@@ -1,4 +1,42 @@
 // @ts-nocheck
+import {
+  registerUserSandboxRoutes, registerCredentialVaultRoutesGroup, registerPageDataRoutesGroup,
+  registerPersonConnectionRoutes, registerBotCapabilitiesRoutesGroup, registerSkillShareRoutesGroup,
+  registerMessagesRoutesGroup, registerProactiveMetricsRoutesGroup, registerPerspicaxRoleRoutes,
+  registerOrgLibraryRoutes,
+} from "./host/services-routes.ts";
+import {
+  registerPreferenceImportRoutesGroup, registerWatchableResourcesRoutes, registerXaiMarketplaceRoutesGroup,
+  registerBotPresetRoutesGroup, registerAchievementRoutesGroup, registerDesktopBridgeRoutesGroup,
+  registerMemoryManagerRoutesGroup, registerTelemetryRoutesGroup,
+} from "./host/workspace-routes.ts";
+import {
+  registerComputerThumbnailRoutesGroup, registerComputerTeachRoutesGroup, registerProactiveChoicesRoutes,
+  registerBackgroundBriefRoutesGroup, registerComputerWorkingBotsRoutesGroup, registerComputerCareRoutes,
+} from "./host/integrations-routes.ts";
+import {
+  registerAccountRoutes, registerCloudAgentRoutes, registerInboxRoute, registerCodeRoutes,
+  registerBotTeamWorkRoutes, registerBotCodeBranchRoutesGroup, registerModerationRoutesGroup,
+  registerNudgeRoutes, registerPersonLabelRoutes,
+} from "./host/rooms-routes.ts";
+import {
+  registerThreadFilePinRoutesGroup, registerDirectGrantRoutes, registerOrgImportRouteGroup,
+  registerPhoneToolRoutes, registerDeviceSettingRoutesGroup, registerPttChannelRoutesGroup,
+  registerReachMeRoutes, registerPresenceRoutesGroup, registerBotTailscaleRoutesGroup,
+  registerHealthReportRoutesGroup, registerModelToolTestsGroup,
+} from "./host/preferences-routes.ts";
+import {
+  registerRecordCardsRoutes, registerShapeAvatarGenerateRoutes, registerMailSettingsRoutes,
+  registerCredentialServesRoutes, registerListeningRoutes, registerClaudeArtifactRoutesGroup,
+  registerHarnessConnectorRoutes, registerHarnessCommandRoutes, registerBotCatalogRoutes, registerBotZipRoutes,
+} from "./host/administration-routes.ts";
+import {
+  registerTemporaryAgentRoutes, registerToolGrantRoutesGroup, registerRemoteSessionRoutesGroup,
+  registerDataRoutesGroup, registerTeamLibraryRoutesGroup, registerRoutinesHttpRoutesGroup,
+  registerFeedbackRoutesGroup,
+} from "./host/teams-routes.ts";
+import { registerThreadsHttpRoutesGroup } from "./host/bots-routes.ts";
+import { registerPlanUsageRoutesGroup, registerBotAvatarGenerateRoutesGroup } from "./host/application-routes.ts";
 import { createThreadFollowUps } from "./proactive/thread-follow-up.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
@@ -12152,11 +12190,7 @@ function userSandboxTurnRunning(principalId: string): boolean {
   }
   return false;
 }
-ROUTES.push(createUserSandboxRoutes({
-  manager: () => userSandbox,
-  organization: IDENTITY.kind === "perspicax",
-  turnRunning: userSandboxTurnRunning
-}));
+registerUserSandboxRoutes({ ROUTES, createUserSandboxRoutes, userSandbox, IDENTITY, userSandboxTurnRunning });
 // ── a person's own connections (organization mode) ─────────────────────
 // Their own MCP servers and GitHub account (server/people/person-connections.ts),
 // encrypted per person with the vault key of mcp-oauth.enc, and their own
@@ -12456,113 +12490,14 @@ async function personBrowserSession(botId: string, threadId: string): Promise<st
   const bot = store.bot(botId);
   return bot && bot.browser !== false && builtInBrowserEnabled(cfg) ? currentBrowserSession(bot.id, bot.browserProfile, threadId) : null;
 }
-ROUTES.push(createCredentialVaultRoutes({
-  vault: credentialVault,
-  secretManager: onePassword,
-  principal: credentialVaultPrincipal,
-  organization: IDENTITY.kind === "perspicax",
-  botExists: (id) => Boolean(store.bot(id)),
-  // The vault card's "I'll sign in myself": the bot's own browser for that
-  // conversation is armed first, and its password and code fields emptied at Done.
-  browser: {
-    armForPerson: async (botId, threadId) => {
-      const session = await personBrowserSession(botId, threadId);
-      return session ? browserRuntime.armForPerson(session, botId) : "This bot has no browser here.";
-    },
-    clearAfterPerson: async (botId, threadId) => {
-      const session = await personBrowserSession(botId, threadId);
-      return session ? browserRuntime.clearAfterPerson(session) : null;
-    },
-    armedForPerson: async (botId, threadId) => {
-      const session = await personBrowserSession(botId, threadId);
-      return session ? browserRuntime.armedForPerson(session) : false;
-    },
-    endForPerson: async (botId, threadId) => {
-      const session = await personBrowserSession(botId, threadId);
-      if (session) browserRuntime.endPersonSignIn(session);
-    }
-  },
-  // Counts and ids only (server/routes/credential-vault.ts): never a name,
-  // a site or a value.
-  // On the desktop and on a server alike (admin-activity, category security).
-  audit: (action, auth, detail) => appendAdminAction(DATA_DIR, {
-    category: "security", action, target: { kind: "person", id: credentialVaultPrincipal(auth) ?? "unknown" },
-    after: detail,
-    actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-  }),
-  // 2026-10-18: an export file holds the values in clear. Only the person
-  // (credentialVaultPersonRefusal), with their security key when they have
-  // one (whatever classes they chose; off an organization server the
-  // vault's owner's key), else a sign-in younger than 15 minutes, as for a
-  // first key. The desktop's own person counts as present; a headless
-  // server's loopback never does (a bot's shell is a loopback caller there).
-  // 2026-10-18: an organization admin may turn exports off for everyone
-  // (organization.allowVaultExport); the list says so to the app.
-  exportBlocked: () => !vaultExportAllowed(),
-  exportGate: (auth, input) => {
-    const refused = credentialVaultPersonRefusal(auth);
-    if (refused) return refused;
-    if (auth.kind === "loopback" && !DESKTOP_MANAGED) return { status: 403, body: { error: "Export your vault from the app, signed in.", code: "reauth_required" } };
-    const person = IDENTITY.kind === "perspicax" ? ruleManager(auth) : localPrincipalId();
-    if (person && securityKeys.hasKey(person)) {
-      return settingsStepUp(securityKeys, person, "credentials.export", { format: input.format }, input.stepUp, []);
-    }
-    // an interactive sign-in, never a session's age: a bot can redeem a
-    // pairing code into a new session (server/auth/recent-sign-in.ts)
-    const fresh = recentPersonSignIn(auth, { desktopManaged: DESKTOP_MANAGED });
-    return fresh ? null : { status: 403, body: { error: "Sign in again, then export your vault.", code: "reauth_required" } };
-  },
-  importGate: (auth) => credentialVaultPersonRefusal(auth),
-  // Reveal and a purchase answer are the person's. Their Primary Bot may
-  // answer a purchase when they asked, in this turn (actConfirmed).
-  ownerGate: (auth) => (actConfirmed()?.primary ? null : credentialVaultPersonRefusal(auth)),
-  viaPrimary: () => actConfirmed()?.primary?.botName ?? null,
-  purchaseStepUp: (auth, detail, stepUp) => settingsStepUpGate(
-    IDENTITY.kind === "perspicax" ? ruleManager(auth) : localPrincipalId(),
-    "purchase.allow", detail, stepUp,
-  ),
-  purchaseAnswered: (listing, note) => outbound.purchaseAnswered(listing, note),
-  cards: {
-    find: (botId, threadId, messageId) => secretMessage(botId, threadId, messageId)?.secret ?? null,
-    patch: (_botId, threadId, messageId, secret) => { store.patchMessage(threadId, messageId, { secret }); },
-    resume: (botId, threadId, messageId, outcome, prompt) => resumeSecretCard(botId, threadId, messageId, outcome, prompt)
-  }
-}));
-// Shared logins of a team bot: managers only (owner, manage grant, org admin).
-ROUTES.push(createTeamBotVaultRoutes({
-  vault: credentialVault,
-  botExists: (id) => Boolean(store.bot(id)),
-  mayManage: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    if (IDENTITY.kind !== "perspicax") {
-      return soloMayManage(auth, {
-        ownerOrAdmin: auth.kind === "loopback" || ownerOrAdminOf(auth, bot),
-        actOrEphemeral: auth.kind === "session" && Boolean(auth.session.ephemeral || isBotActSession(auth.session)),
-        loopbackOptIn: process.env.SAGAX_CREDENTIAL_VAULT_LOOPBACK === "1"
-      });
-    }
-    if (auth.kind === "session" && (auth.session.ephemeral || isBotActSession(auth.session))) return false;
-    return canOnBot(authzViewerFor(auth), "bot.manage", botFacts(bot));
-  },
-  audit: (action, auth, detail) => appendAdminAction(DATA_DIR, {
-    category: "security", action, target: { kind: "bot", id: String(detail.botId ?? "unknown") },
-    after: detail,
-    actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-  })
-}));
-ROUTES.push(outbound.routes({
-  principal: credentialVaultPrincipal,
-  ownerGate: (auth) => (actConfirmed()?.primary ? null : credentialVaultPersonRefusal(auth)),
-  viaPrimary: () => actConfirmed()?.primary?.botName ?? null,
-  isAdmin: (auth) => IDENTITY.kind === "perspicax" && orgAdminCaller(auth),
-  // a call costs money: the same key as a purchase
-  stepUp: (auth, detail, stepUp) => settingsStepUpGate(IDENTITY.kind === "perspicax" ? ruleManager(auth) : localPrincipalId(), "purchase.allow", detail, stepUp),
-  audit: (auth, action, detail) => appendAdminAction(DATA_DIR, {
-    category: "security", action, target: { kind: "person", id: credentialVaultPrincipal(auth) ?? "unknown" },
-    after: detail, actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-  })
-}));
+registerCredentialVaultRoutesGroup({
+  ROUTES, createCredentialVaultRoutes, credentialVault, onePassword, credentialVaultPrincipal, IDENTITY, store,
+  personBrowserSession, browserRuntime, appendAdminAction, DATA_DIR, orgAuditActor, decisionActorFor,
+  vaultExportAllowed, credentialVaultPersonRefusal, DESKTOP_MANAGED, ruleManager, localPrincipalId, securityKeys,
+  settingsStepUp, recentPersonSignIn, actConfirmed, settingsStepUpGate, outbound, secretMessage,
+  resumeSecretCard, createTeamBotVaultRoutes, soloMayManage, ownerOrAdminOf, isBotActSession, canOnBot,
+  authzViewerFor, botFacts, orgAdminCaller,
+});
 const cloudAgentStore = new CloudAgentStore(DATA_DIR);
 const cloudAgentCredentials = new CloudAgentCredentialStore(DATA_DIR, vaultKeySource);
 let cloudAgentManager!: CloudAgentManager;
@@ -12997,58 +12932,13 @@ const pageReaderConnectors = {
     appendDecision(DATA_DIR, { threadId: bot?.threadId ?? `page:${pageId}`, ...(bot ? { botId: bot.id, botName: bot.name } : {}), tool: mcpTool, summary: `A page: ${summary}`, decision, source });
   },
 };
-ROUTES.push(createPageDataRoutes({
-  pages: publishedPages,
-  reader: (auth) => pageReaderFor(auth),
-  botAct: (auth) => auth.kind === "session" && isBotActSession(auth.session),
-  teamsOf: (principalId) => IDENTITY.kind === "perspicax" ? (principals.byId(principalId)?.teams ?? []).map((team) => team.id) : [],
-  ownerActive: pageOwnerActive,
-  names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  sources: pageSources,
-  // the organization's Deny and Ask first for one call a page makes (a data
-  // read, a model question), in the reader's context: no bot of the page's
-  // owner is named (an organization rule applies to every bot and person)
-  orgRule: (call) => pageOrgRule(customRules.orgRules(), call),
-  approvals: pageDataApprovals,
-  links: pageLinkApprovals,
-  watch: pageDataWatch,
-  refresh: pageDataRefresh,
-  store: pageStore,
-  files: pageFiles,
-  // #3413 lot 6: a version the page proposes is its reader's own edit
-  propose: (pageId, input) => publishedPages.edit(pageId, input),
-  redact: redactSecretsInText,
-  live: pageLive,
-  // #3413 lot 4: one tool-free answer on the reader's own engine and account:
-  // their Primary Bot's (else their first visible bot's), never the page owner's
-  model: {
-    ask: async ({ viewer, text }) => {
-      const bot = pageReaderBot(viewer);
-      const engine = bot ? botTextEngine(bot.id, "page-model") : null;
-      if (!engine) throw new Error("no engine of the reader can answer");
-      return engine.generateText(text, { noThinking: true });
-    },
-  },
-  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: (botId) => botMainThread(botId), hold: confirmHeldCard }),
-  // #3413 lot 7, and a chat app's connector.call (R6): the same hub,
-  // verdict, approvals and journal. A chat app is not a second path.
-  connectors: pageReaderConnectors,
-}));
-ROUTES.push(createAppConnectorRoutes({
-  bot: (id) => store.bot(id),
-  room: (threadId) => Boolean(store.groupByThread(threadId)),
-  messages: (threadId) => store.messagesFor(threadId),
-  mayRead: (auth, botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    return !viewerId || botThreadReadable(bot, threadId, viewerId, "thread.read");
-  },
-  reader: (auth) => pageReaderFor(auth),
-  botAct: (auth) => auth.kind === "session" && isBotActSession(auth.session),
-  approvals: pageDataApprovals,
-  connectors: pageReaderConnectors,
-}));
+registerPageDataRoutesGroup({
+  ROUTES, createPageDataRoutes, publishedPages, pageReaderFor, isBotActSession, IDENTITY, principals,
+  pageOwnerActive, pageThreadName, pageSources, pageOrgRule, customRules, pageDataApprovals, pageLinkApprovals,
+  pageDataWatch, pageDataRefresh, pageStore, pageFiles, redactSecretsInText, pageLive, pageReaderBot,
+  botTextEngine, pageActionsHost, DATA_DIR, confirmHeldCard, pageReaderConnectors, createAppConnectorRoutes,
+  store, channelFilterViewerId, botThreadReadable,
+}, { get perspicaxMcp() { return perspicaxMcp; }, get botMainThread() { return botMainThread; } });
 /** The reader's own Primary Bot (else their first visible bot), #3413: whose
  * engine answers a page's model question and whose level a page's change follows. */
 function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }): BotRecord | undefined {
@@ -13272,61 +13162,12 @@ async function updatePersonalMcpServer(principalId: string, name: string, body: 
   if (next.name !== name) await personOAuth(principalId).forget(name).catch(() => undefined);
   if (!previous.enabled) personConnections.setEnabled(principalId, next.name as string, false);
 }
-ROUTES.push(createPersonConnectionRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  ownIntegrationsRefusal,
-  sandboxConfigured: () => Boolean(userSandbox),
-  github: {
-    status: (principalId) => {
-      const { connection, unreadable } = readPersonGithub(principalId);
-      return githubConnect.probeStatus(principalId, connection, unreadable);
-    },
-    startDevice: (principalId) => githubConnect.startDeviceFlow(principalId),
-    connectToken: async (principalId, token) => {
-      await githubConnect.connectWithToken(principalId, token);
-      return personGithubStatus(principalId);
-    },
-    disconnect: async (principalId) => {
-      const previous = personGithub(principalId);
-      githubConnect.disconnect(principalId);
-      await syncGithubToSandbox(principalId, null, undefined, previous);
-    }
-  },
-  servers: {
-    // #4504: each server with its update fields (a command pinned to a package version)
-    list: async (principalId) => (await personalServerListing(principalId)).map((server) => ({
-      ...server,
-      ...connectorUpdates.fields({ scope: "me", target: "me", name: server.name, ...(server.kind === "stdio" ? { command: server.command, args: server.args } : {}) }),
-    })),
-    add: (principalId, body) => addPersonalMcpServer(principalId, body),
-    // Edit from Plugins > Me: the add body replaces the server (renamed when
-    // the body names another one). A token or env left out is kept, so the
-    // screen never has to show a secret; an unchanged OAuth address keeps
-    // its sign-in. Any refusal puts the previous server back as it was.
-    update: (principalId, name, body) => updatePersonalMcpServer(principalId, name, body),
-    setEnabled: async (principalId, name, enabled) => {
-      personConnections.setEnabled(principalId, name, enabled);
-      if (!enabled) stdioRelay.closePerson(principalId, name);
-    },
-    remove: async (principalId, name) => {
-      if (!personConnections.remove(principalId, name)) throw new PersonConnectionsError("No server with that name.", "not_found", 404);
-      stdioRelay.closePerson(principalId, name);
-      await personOAuth(principalId).forget(name).catch(() => undefined);
-    },
-    oauthStart: async (principalId, name, req, body, auth) => {
-      const server = personConnections.servers(principalId)[name];
-      if (!server) return { status: 404, body: { error: "No server with that name.", code: "not_found" } };
-      if (server.kind !== "remote" || server.auth !== "oauth") return { status: 400, body: { error: "This server does not sign in with OAuth.", code: "not_oauth" } };
-      // The callback comes back to this server's public address (the same
-      // /api/mcp-oauth/callback); the state names this person's sign-in.
-      return startMcpSignIn(req, auth, name, personalRemoteSpec(server), body, personOAuth(principalId));
-    },
-    oauthDisconnect: async (principalId, name) => {
-      const server = personConnections.servers(principalId)[name];
-      if (server?.kind === "remote") await personOAuth(principalId).disconnect(name, personalRemoteSpec(server)).catch(() => undefined);
-    }
-  }
-}));
+registerPersonConnectionRoutes({
+  ROUTES, createPersonConnectionRoutes, IDENTITY, ownIntegrationsRefusal, userSandbox, readPersonGithub,
+  githubConnect, personGithubStatus, personGithub, syncGithubToSandbox, personalServerListing,
+  addPersonalMcpServer, updatePersonalMcpServer, personConnections, stdioRelay, PersonConnectionsError,
+  personOAuth, startMcpSignIn, personalRemoteSpec,
+}, { get connectorUpdates() { return connectorUpdates; } });
 // ── a bot's Claude Code plugins (server/bots/bot-plugins.ts) ─────────────────
 function botLoadsPlugins(bot: { modelSelection: { instanceId: string } }): boolean {
   const kind = registry.get(bot.modelSelection.instanceId)?.driverKind;
@@ -13388,87 +13229,14 @@ function readableInstaller(id: string | undefined): { installedBy?: string; inst
   const name = pageThreadName(id);
   return name && name !== id ? { installedBy: name, installedById: id } : {};
 }
-ROUTES.push(createBotCapabilitiesRoutes({ resolve: botCapabilitiesFor }));
-// "Create a Team Bot from this conversation" (routes/team-bot-from-thread.ts):
-// the draft by the conversation's bot model, and the opt-in memory carry-over.
-// The bot itself goes through POST /api/bots and is shared with the team by
-// the existing Team Bot path (Sharing, Perspicax grants).
-ROUTES.push(createTeamBotFromThreadRoutes({
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot && !bot.hidden ? { id: bot.id, name: bot.name } : undefined;
-  },
-  thread: (auth, botId, threadId) => {
-    const bot = store.bot(botId);
-    const task = bot ? store.taskByThread(botId, threadId) : undefined;
-    if (!bot || !task) return null;
-    if (viewerBotLevel(auth, bot) === null && !orgAdminCaller(auth) && auth.kind === "session" && !auth.scopes.includes("admin")) return null;
-    if (cloudThreadRefusal(auth, threadId)) return null;
-    if (!botThreadReadable(bot, threadId, sessionPrincipal(auth) ?? undefined)) return null;
-    return { title: task.title, messages: store.messagesTail(threadId, 400).messages };
-  },
-  mayChange: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    if (IDENTITY.kind !== "perspicax") return auth.kind !== "session" || auth.scopes.includes("admin");
-    const level = viewerBotLevel(auth, bot);
-    return level === "owner" || level === "manage" || orgAdminCaller(auth);
-  },
-  generate: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    const gate = threadTitleGate(bot);
-    return gate.ok && gate.instance.generateText ? botOneShotText(bot, gate.instance, gate.instance.generateText.bind(gate.instance)) : null;
-  },
-  memoryNotes: (botId) => {
-    try {
-      const overview = memoryOverview(botId);
-      return [
-        ...(overview.index.bytes > 0 ? [{ path: MEMORY_INDEX, bytes: overview.index.bytes }] : []),
-        ...overview.topics.map((topic) => ({ path: topic.path, bytes: topic.bytes })),
-      ];
-    } catch {
-      return [];
-    }
-  },
-  readNote: (botId, notePath) => readMemoryDoc(botId, notePath).text,
-  writeNote: (_auth, botId, notePath, text) => { journalMemoryWrite(botId, notePath, text, { actor: "person", via: "api" }); }
-}));
-// The bot creation wizard (routes/bot-wizard.ts): the draft both apps
-// resume. The bot's fields, rules and routines keep their own routes; the
-// wizard's rights are the bot's owner's, never an administrator's.
-ROUTES.push(createBotWizardRoutes({
-  drafts: botWizardStore,
-  principal: (auth) => actorPrincipalId(auth).trim().toLowerCase(),
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot && !bot.hidden ? { id: bot.id, name: bot.name, title: bot.title, description: bot.description, soul: bot.soul } : undefined;
-  },
-  mayChange: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && ownerOrAdminOf(auth, bot!);
-  },
-  generate: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    const gate = threadTitleGate(bot);
-    return gate.ok && gate.instance.generateText ? botOneShotText(bot, gate.instance, gate.instance.generateText.bind(gate.instance)) : null;
-  }
-}));
-ROUTES.push(createPersonalSkillRoutes({
-  skills: personalSkills,
-  enabled: () => skillsLibraryEnabled(cfg),
-  // #4504: a skill of the person's own from GitHub, read with their own access
-  fetchSource: (person, source) => fetchSkillFromSource(source, githubSkillFetch(githubCredentialsFor(person))),
-  updateFields: (skill) => skillUpdates.fields({ scope: "me", target: "me", name: skill.name, importedAt: skill.importedAt, ...(skill.github ? { github: skill.github } : {}) }),
-  person: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
-  bots: (person) => store.bots.filter((bot) => IDENTITY.kind !== "perspicax" || samePerson(effectiveBotOwner(bot), person)).map((bot) => ({
-    id: bot.id,
-    name: bot.name,
-    ownerUserId: effectiveBotOwner(bot),
-    assignedSkills: bot.assignedSkills
-  }))
-}));
+registerBotCapabilitiesRoutesGroup({
+  ROUTES, createBotCapabilitiesRoutes, botCapabilitiesFor, createTeamBotFromThreadRoutes, store, viewerBotLevel,
+  orgAdminCaller, cloudThreadRefusal, botThreadReadable, sessionPrincipal, IDENTITY, threadTitleGate,
+  botOneShotText, memoryOverview, MEMORY_INDEX, readMemoryDoc, journalMemoryWrite, createBotWizardRoutes,
+  botWizardStore, actorPrincipalId, ownerOrAdminOf, createPersonalSkillRoutes, personalSkills,
+  skillsLibraryEnabled, cfg, fetchSkillFromSource, githubSkillFetch, githubCredentialsFor, localPrincipalId,
+  samePerson, effectiveBotOwner,
+}, { get skillUpdates() { return skillUpdates; } });
 function privateNames() {
   const { name: ownerName, computerName } = computerOwnerFields();
   let osUser = "";
@@ -13484,92 +13252,20 @@ function privateNames() {
     other: [osUser].filter(Boolean),
   };
 }
-ROUTES.push(createSkillShareRoutes({
-  privateNames,
-  enabled: () => skillsLibraryEnabled(cfg),
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name, ownerUserId: effectiveBotOwner(bot), assignedSkills: bot.assignedSkills } : null;
-  },
-  botsOfPerson: (person) => store.bots
-    .filter((bot) => IDENTITY.kind !== "perspicax" || (person && samePerson(effectiveBotOwner(bot), person)))
-    .map((bot) => ({ id: bot.id, name: bot.name, ownerUserId: effectiveBotOwner(bot), assignedSkills: bot.assignedSkills })),
-  allBots: () => store.bots.map((bot) => ({ id: bot.id, name: bot.name, ownerUserId: effectiveBotOwner(bot), assignedSkills: bot.assignedSkills })),
-  person: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
-  meRoot: (person) => personalSkills.root(person),
-  mayChangeBot: (auth, botId) => botSkillsRefusal(auth, botId, true),
-  mayShareOrganization: (auth) => {
-    if (computerOwner(auth) || (IDENTITY.kind === "perspicax" && callerCan(auth, "skills.library"))) return null;
-    return {
-      status: 403,
-      body: IDENTITY.kind === "perspicax"
-        ? permissionRefusal("skills.library")
-        : { error: "forbidden: only this computer's owner or an admin can share a skill with the organization", code: "skills_library_owner_only" }
-    };
-  },
-  referenceMe: (person, before, after) => personalSkills.reference(person, before, after),
-  patchAssigned: (botId, assignedSkills) => { store.patchBot(botId, { assignedSkills }); }
-}));
-ROUTES.push(createPersonalPluginRoutes({
-  plugins: personalPlugins,
-  person: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
-  actor: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) ?? undefined : localPrincipalId(),
-  viewer: marketplaceViewer,
-  mayShareOrgWide: mayShareMarketplaceOrgWide,
-  mayManageMarketplaces,
-  policy: pluginMarketplacePolicy,
-  changed: (person, action, detail, auth) => {
-    orgAudit({ category: "security", action: `person.${action}`, target: { kind: "person", id: person.id }, changed: ["plugins"], after: detail, actor: orgAuditActor(auth) });
-  }
-}));
-ROUTES.push(createBotPluginRoutes<BotRecord>({
-  plugins: botPlugins,
-  bot: (id) => store.bot(id) ?? undefined,
-  mayRead: (auth, bot) => viewerBotLevel(auth, bot) !== null || orgAdminCaller(auth),
-  // The owner, or a person who manages the bot (#65 rights), or an
-  // organization admin (who could already change skills). A solo server:
-  // the owner at this computer or an admin session.
-  mayChange: (auth, bot) => {
-    if (IDENTITY.kind !== "perspicax") return auth.kind !== "session" || auth.scopes.includes("admin");
-    const level = viewerBotLevel(auth, bot);
-    return level === "owner" || level === "manage" || orgAdminCaller(auth);
-  },
-  actor: (auth) => sessionPrincipal(auth) ?? undefined,
-  viewer: marketplaceViewer,
-  mayShareOrgWide: mayShareMarketplaceOrgWide,
-  mayManageMarketplaces: (auth) => mayManageMarketplaces(auth),
-  policy: pluginMarketplacePolicy,
-  engineLoadsPlugins: botLoadsPlugins,
-  changed: (bot, action, detail, auth) => {
-    orgAudit({ category: "bot", action, target: auditBotTarget(bot.id), changed: ["plugins"], after: detail, actor: orgAuditActor(auth) });
-  }
-}));
-ROUTES.push(createLifecycleHookRoutes({
-  plugins: botPlugins,
-  bot: (id) => store.bot(id) ?? undefined,
-  mayRead: (auth, bot) => viewerBotLevel(auth, bot) !== null || orgAdminCaller(auth),
-  mayChange: (auth, bot) => {
-    if (IDENTITY.kind !== "perspicax") return auth.kind !== "session" || auth.scopes.includes("admin");
-    const level = viewerBotLevel(auth, bot);
-    return level === "owner" || level === "manage" || orgAdminCaller(auth);
-  }
-}));
+registerSkillShareRoutesGroup({
+  ROUTES, createSkillShareRoutes, privateNames, skillsLibraryEnabled, cfg, store, effectiveBotOwner, IDENTITY,
+  samePerson, sessionPrincipal, localPrincipalId, personalSkills, botSkillsRefusal, computerOwner, callerCan,
+  permissionRefusal, createPersonalPluginRoutes, personalPlugins, marketplaceViewer, mayShareMarketplaceOrgWide,
+  mayManageMarketplaces, pluginMarketplacePolicy, orgAudit, orgAuditActor, createBotPluginRoutes, botPlugins,
+  viewerBotLevel, orgAdminCaller, botLoadsPlugins, createLifecycleHookRoutes,
+}, { get auditBotTarget() { return auditBotTarget; } });
 const openMacPrivacyPane: ((anchor: string) => Promise<boolean>) | undefined = process.platform === "darwin"
   ? async (anchor) => {
     await execChildAsync("open", [`x-apple.systempreferences:com.apple.preference.security?${anchor}`]);
     return true;
   }
   : undefined;
-ROUTES.push(createMessagesRoutes({
-  dataDir: DATA_DIR,
-  host: () => ({ platform: process.platform, identityKind: IDENTITY.kind, bridgeAction: false }),
-  openPrivacyPane: openMacPrivacyPane,
-}));
-ROUTES.push(createMacAppsRoutes({
-  dataDir: DATA_DIR,
-  host: () => ({ platform: process.platform, identityKind: IDENTITY.kind, bridgeAction: false }),
-  openPrivacyPane: openMacPrivacyPane,
-}));
+registerMessagesRoutesGroup({ ROUTES, createMessagesRoutes, DATA_DIR, IDENTITY, openMacPrivacyPane, createMacAppsRoutes });
 // Slice 4: the Perspicax team names (who is in a team lives on each person).
 const orgTeams = new OrgTeams({ path: join(DATA_DIR, "org-teams.json") });
 /** Slice 4 (D10): each person's own engine sign-ins, organization mode. */
@@ -20088,21 +19784,10 @@ function feedbackOnWake(botId: string, topic: string, choice: BriefFeedback, whe
   }
   return { status: 200, body: { ok: true, choice, topic: kind } };
 }
-ROUTES.push(createProactiveMetricsRoutes<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  sees: (auth, bot) => auth.kind === "loopback" || listedBotVisible(bot, auth.session.principalId),
-  seesAll: (auth, bot) => ownerOrAdminOf(auth, bot),
-  read: (botId, days) => proactiveMetrics.read(botId, days)
-}));
-ROUTES.push(createBotEventSubscriptionRoutes<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  sees: (auth, bot) => auth.kind === "loopback" || listedBotVisible(bot, auth.session.principalId),
-  seesAll: (auth, bot) => ownerOrAdminOf(auth, bot),
-  ownerId: (auth) => (auth.kind === "session" ? auth.session.principalId?.trim() : "") || "local",
-  routine: subscriptionRoutine,
-  store: botEventSubscriptions,
-  checkDestination: botEventDestinationCheck
-}));
+registerProactiveMetricsRoutesGroup({
+  ROUTES, createProactiveMetricsRoutes, store, listedBotVisible, ownerOrAdminOf, proactiveMetrics,
+  createBotEventSubscriptionRoutes, subscriptionRoutine, botEventSubscriptions, botEventDestinationCheck,
+});
 /** 2026-11-05 (visible roles, batch 3): the composer's role picker. The
  * signed-in person's own held roles, live; the principal is the one a turn
  * of theirs would carry (orgSpeakerPrincipal), so a pick matches its turn. */
@@ -20139,33 +19824,11 @@ const heldRolesRoute = createHeldRolesRoute({
   },
   heldRolesFor: (principal, botId, threadId, signal) => perspicaxMcp ? perspicaxMcp.heldRolesFor(principal, botId, threadId, signal) : Promise.resolve(null),
 });
-ROUTES.push(createPerspicaxRoleRoutes({
-  actor: (auth) => channelViewerId(auth) ?? localPrincipalId(),
-  mayUseBot: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    const viewer = authzViewerFromId(viewerId);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
-  answerTransition: (input) => answerRoleTransition(input),
-  rules: ({ botId, actor }) => ({ status: 200, body: { rules: roleJournal.rulesFor(botId, actor) } }),
-  removeRule: ({ botId, actor, id }) => roleJournal.removeRule(botId, actor, id) ? { status: 200, body: { ok: true } } : { status: 404, body: { error: "no such rule" } },
-  // 2026-11-05: picker (batch 3), routine coverage (batch 4), Roles tab (batch 5)
-  more: chainRoleRoutes(
-    (ctx, input) => heldRolesRoute(ctx, input),
-    (ctx, input) => routineCoverageRoute(ctx, input),
-    createRoleTabRoutes({
-      journal: roleJournal,
-      perspicaxGet: async (principalId, path) => {
-        const answer = await roleJournalClient.call(principalId, "GET", path, undefined, { timeoutMs: 8_000 });
-        return answer.ok ? { ok: true, body: answer.body } : { ok: false };
-      },
-      sendToAdmins: (input) => sendMissingRoleToAdmins(input),
-    }),
-  ),
-}));
+registerPerspicaxRoleRoutes({
+  ROUTES, createPerspicaxRoleRoutes, channelViewerId, localPrincipalId, store, channelFilterViewerId,
+  authzViewerFromId, canOnBot, botFacts, answerRoleTransition, roleJournal, chainRoleRoutes, heldRolesRoute,
+  routineCoverageRoute, createRoleTabRoutes, sendMissingRoleToAdmins,
+}, { get roleJournalClient() { return roleJournalClient; } });
 
 /** The person's own Perspicax memory notes (link token plus their sign-in):
  * the memory manager's notes (createMeMemoryNotesRoutes) and, #4460, an
@@ -20232,13 +19895,10 @@ orgLibrary = new OrgLibrary({
   if (early) orgLibrary.applyRelay(early.library);
   pendingOrgLibraryRelay = null;
 }
-ROUTES.push(createOrgLibraryRoutes({
-  library: () => orgLibrary,
-  importDeps: async () => packageImportDeps(await defaultSelection()),
-  roomOwner: (auth) => creatingBotOwnerId(auth),
-  projectBot: (bot, auth) => projectBotTranscript(publicBot(store.bot(bot.id) ?? bot), viewerForApproval(auth)),
-  projectGroup: (group) => ({ ...publicGroupState(store.group(group.id) ?? group), messages: [] })
-}));
+registerOrgLibraryRoutes({
+  ROUTES, createOrgLibraryRoutes, packageImportDeps, defaultSelection, creatingBotOwnerId, projectBotTranscript,
+  publicBot, store, viewerForApproval, publicGroupState,
+}, { get orgLibrary() { return orgLibrary; } });
 // The scheduler receipt and room transcript live in separate durable stores.
 // If the process exited between those two writes, prefer the correlated
 // RoutineRun's terminal truth; an uncorrelated manual goal is simply failed
@@ -22069,29 +21729,10 @@ const artifactRefresher = createArtifactRefresher({
   })
 });
 artifactRefresher.start();
-ROUTES.push(createPreferenceImportRoutes({
-  preferences: () => preferenceStore,
-  isOwnPrimary: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot?.chiefOfStaff) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    return effectiveBotOwner(bot) === viewerId;
-  }
-}));
-ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
-  mayUseBot: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    const viewer = authzViewerFromId(viewerId);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
-  owner: (auth) => channelFilterViewerId(auth) ?? undefined,
-  // the same rule as the bot's own list (sameBotTaskOwner, without case)
-  mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
-}));
+registerPreferenceImportRoutesGroup({
+  ROUTES, createPreferenceImportRoutes, preferenceStore, store, channelFilterViewerId, effectiveBotOwner,
+  createBotTaskRoutes, botWaitPanel, botTaskStore, authzViewerFromId, canOnBot, botFacts, sameBotTaskOwner,
+});
 const artifactThumbnails = createArtifactThumbnails((document, view) => widgetRenderer.captureDocument(document, view));
 const artifactRouteDeps: ArtifactRouteDeps = {
   artifacts: () => artifactStore,
@@ -22230,16 +21871,7 @@ function messageUserReachablePeople(ownerId: string): ReachablePerson[] {
 ROUTES.push(createHostedSlackRoutes({ bot: (id) => store.bot(id), hostedReady: () => Boolean(workspaceAccess) && hostedAccessEntitled() }));
 // Mail and telephony inbound (server/mail/inbound-area.ts)
 const { botMailAddresses, botMailResync, inboundMail, smsConversation, publicReception, inboundTelephony } = createMailInboundArea(getLeafHost);
-// #4250: what the viewer can watch in their products, for the routine editor.
-ROUTES.push(createWatchableResourcesRoutes({
-  bot: (id) => store.bot(id),
-  viewer: (auth) => {
-    if (IDENTITY.kind !== "perspicax") return null;
-    const acting = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : localPrincipalId();
-    return acting || null;
-  },
-  list: async (principalId, signal) => perspicaxMcp ? perspicaxMcp.watchableResources(principalId, signal) : null,
-}));
+registerWatchableResourcesRoutes({ ROUTES, createWatchableResourcesRoutes, store, IDENTITY, localPrincipalId }, { get perspicaxMcp() { return perspicaxMcp; } });
 // #4250 (S4): a product, phone line or watched resource change told by the
 // organization server for one person (server/perspicax/perspicax-events.ts).
 // A health change raises or retires that person's keyed fix card in their
@@ -22320,72 +21952,21 @@ const perspicaxEvents = createPerspicaxEventsRoute({
 ROUTES.push(createTeamLibraryGrokRoutes());
 // The xAI Bot Marketplace, a template source of Browse Bots (read a few hours at a time).
 const xaiMarketplace = new XaiMarketplaceSource();
-ROUTES.push(createXaiMarketplaceRoutes({ source: xaiMarketplace }));
-ROUTES.push(createMyChromeRoutes({
-  service: () => myChrome,
-  botsWithShell: () => store.bots.filter((bot) => myChromeBotHasShell(bot.id)).map((bot) => bot.id),
-  // The person, never a bot acting for them: on a headless server a bot's
-  // shell is a loopback caller too and must not grant itself a site or
-  // resume after Stop (security review 2026-10-20, #834). Loopback counts
-  // only on the desktop, whose mutations carry Electron's capability.
-  allowed: (auth) => {
-    if (!adminOrDelegate(auth, "server.settings")) return false;
-    if (auth.kind === "loopback") return DESKTOP_MANAGED && auth.trust !== "service";
-    if (auth.session.ephemeral || isBotActSession(auth.session)) return false;
-    const principalId = auth.session.principalId?.trim();
-    return Boolean(principalId && !principalId.startsWith("anon:"));
-  },
-  botFor: (session) => {
-    const bot = store.bots.find((candidate) => candidate.browserProfile === MY_CHROME_PROFILE && currentBrowserSession(candidate.id, MY_CHROME_PROFILE) === session);
-    return bot ? { id: bot.id, name: bot.name } : null;
-  }
-}));
-ROUTES.push(createBrowserNetworkRoutes({
-  bot: (id) => store.bot(id) ?? null,
-  browserEnabled: () => builtInBrowserEnabled(cfg),
-  browser: (botId, profile) => browserIntegration(botId, profile),
-  authorizeWorkspace: async (req, auth) => {
-    if (!HOSTED_WORKSPACE || auth.kind !== "session") return null;
-    return workspaceAccess ? await workspaceAccess.authorize(req, auth) : { status: 503, error: "Workspace sign-in is unavailable." };
-  },
-  debug: browserNetworkDebug
-}));
+registerXaiMarketplaceRoutesGroup({
+  ROUTES, createXaiMarketplaceRoutes, xaiMarketplace, createMyChromeRoutes, myChrome, store, myChromeBotHasShell,
+  adminOrDelegate, DESKTOP_MANAGED, isBotActSession, MY_CHROME_PROFILE, currentBrowserSession,
+  createBrowserNetworkRoutes, builtInBrowserEnabled, cfg, browserIntegration, HOSTED_WORKSPACE,
+  browserNetworkDebug,
+}, { get workspaceAccess() { return workspaceAccess; } });
 // Install statuses come from the organization library's own state, never
 // its file, so New bot cannot disagree with it. No organization: none.
 const orgInstallStatuses = () => orgLibrary?.installStatuses() ?? new Map();
-ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstallStatuses }));
-// The voice engine alone, for the phone's Voice engine picker (iOS parity).
-ROUTES.push(createTtsProviderRoutes({
-  delegate: (auth) => adminOrDelegate(auth, "server.settings"),
-  current: () => tts.voiceProvider(cfg),
-  busy: () => providerConfigBusy,
-  apply: (provider, clearVoices) => {
-    // The same rule as PUT /api/config: a provider's voice ids never carry
-    // over to another provider, and bot voices go first (see that route).
-    if (clearVoices) store.clearVoiceSelections();
-    saveConfig(parseConfigPatch({ tts: { provider, ...(clearVoices ? { voice: "" } : {}) } }));
-    Object.assign(cfg, loadConfig());
-    const status = configStatus();
-    broadcast({ kind: "config", ...status });
-    return status;
-  },
-  view: (auth, status) => { const viewer = viewerIdentity(auth); return orgXaiMediaView(configForPerson(configForAccess(status as ReturnType<typeof configStatus>, auth.scopes.includes("admin")), viewer), viewer); }
-}));
-ROUTES.push(createUserPreferenceRoutes({
-  store: syncedPreferenceStore,
-  localPrincipal: localPrincipalId,
-  organization: () => IDENTITY.kind === "perspicax"
-}));
-ROUTES.push(createViewerBotOverrideRoutes({
-  store: viewerBotOverrideStore,
-  organization: () => IDENTITY.kind === "perspicax",
-  bot: (id) => store.bot(id) ?? null,
-  // 2026-10-27: a bot the person cannot see answers like a missing one
-  sees: (principalId, id) => {
-    const bot = store.bot(id);
-    return Boolean(bot) && listedBotVisible(bot!, principalId);
-  }
-}));
+registerBotPresetRoutesGroup({
+  ROUTES, createBotPresetRoutes, presetStore, orgInstallStatuses, createTtsProviderRoutes, adminOrDelegate, tts,
+  cfg, store, saveConfig, parseConfigPatch, loadConfig, configStatus, broadcast, viewerIdentity, orgXaiMediaView,
+  configForPerson, configForAccess, createUserPreferenceRoutes, syncedPreferenceStore, localPrincipalId,
+  IDENTITY, createViewerBotOverrideRoutes, viewerBotOverrideStore, listedBotVisible,
+}, { get providerConfigBusy() { return providerConfigBusy; } });
 /** The Claude CLI this solo install runs. `claude` on PATH when unset. */
 function soloClaudeCli(): string {
   const entries = Object.entries(instanceConfigs(cfg)).filter(([, entry]) => entry.driver === "claudeAgent");
@@ -22395,40 +21976,12 @@ function soloClaudeCli(): string {
 }
 /** One `claude auth status` for this process when no marker and no own key. */
 const soloClaudeLinkCache: SoloClaudeLinkCache = { probe: null };
-// A person's achievements (server/achievements/achievements.ts), on every server.
-ROUTES.push(createAchievementRoutes({
-  store: achievementStore,
-  // a person's card (my profile v2): what it may name, what a colleague gets
-  card: createProfileCardAccess(getLeafHost),
-  person: (auth) => actorPrincipalId(auth) || null,
-  unlocked: (person, unlocked) => broadcast({ kind: "achievements", audience: person, unlocked }),
-  linked: (person) => {
-    if (IDENTITY.kind === "perspicax") {
-      const signedIn = engineLogins?.signedInAny(person, "claudeAgent") === true;
-      const sub = principals.byId(person)?.subject?.iss === IDENTITY.issuer ? principals.byId(person)?.subject?.sub : undefined;
-      const held = sub ? perspicaxDirectory?.providerKeys(sub) ?? [] : [];
-      const myKey = providersOfDriver("claudeAgent").some((provider) => held.includes(provider));
-      return claudeAccountLinked({ signedIn, myKey, orgKey: false });
-    }
-    // Marker or own key is enough. Otherwise ask the CLI once per process
-    // (claude auth status), then write the marker. Never read .credentials.json.
-    let dir: string;
-    try {
-      dir = resolveClaudeConfigDir(undefined, process.env);
-    } catch {
-      return false;
-    }
-    const markerPath = join(dir, LOGIN_MARKER);
-    return soloClaudeAccountLinked({
-      loginMarker: existsSync(markerPath),
-      anthropicConfigured: Boolean(cfg.anthropic?.key),
-      cache: soloClaudeLinkCache,
-      probe: () => claudeSignedIn(soloClaudeCli(), process.env),
-      writeMarker: () => writeFileAtomic(markerPath, JSON.stringify({ at: Date.now() }), { mode: 0o600 })
-    });
-  }
-}));
-ROUTES.push(createMediaWidgetRoutes());
+registerAchievementRoutesGroup({
+  ROUTES, createAchievementRoutes, achievementStore, createProfileCardAccess, getLeafHost, actorPrincipalId,
+  broadcast, IDENTITY, engineLogins, principals, providersOfDriver, claudeAccountLinked, resolveClaudeConfigDir,
+  join, LOGIN_MARKER, soloClaudeAccountLinked, existsSync, cfg, soloClaudeLinkCache, claudeSignedIn,
+  soloClaudeCli, writeFileAtomic, createMediaWidgetRoutes,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 // the person's iPhones (push registrations), online while a stream is open
 const myPhones = (person: string) => {
   const live = new Set(tokensOfConnectedDevices(sseClients, person));
@@ -22443,33 +21996,12 @@ const myPhones = (person: string) => {
     };
   });
 };
-ROUTES.push(createDesktopBridgeRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  bridges: desktopBridges, tunnels: desktopTunnels, audit: bridgeAudit,
-  workplace: (person) => workplacePreference(person),
-  localModels: desktopLocalModels,
-  phones: myPhones,
-}));
-// The numbers behind the My profile sections (server/routes/profile-summary.ts).
-ROUTES.push(createProfileSummaryRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  memory: (auth) => memoryEntriesOf(auth),
-  devices: (auth) => {
-    const person = bridgePerson(auth, IDENTITY.kind === "perspicax");
-    return person && auth.kind === "session" ? listMyDevices(desktopBridges, myPhones, person, auth.session.id) : [];
-  },
-}));
-// A personal computer hands its look to the paired phone (shared/desktop-appearance.ts).
-ROUTES.push(createDesktopAppearanceRoutes({ store: createDesktopAppearanceStore(DATA_DIR), organization: () => IDENTITY.kind === "perspicax" }));
-
-// #2695: budget and quiet hours on a personal computer (no preference sync)
-ROUTES.push(createSignalSettingsRoutes({
-  store: {
-    get: () => userPreferenceStore.get(localPrincipalId()).preferences ?? {},
-    merge: (set, remove) => { userPreferenceStore.merge(localPrincipalId(), set, remove); }
-  },
-  organization: () => IDENTITY.kind === "perspicax"
-}));
+registerDesktopBridgeRoutesGroup({
+  ROUTES, createDesktopBridgeRoutes, IDENTITY, desktopBridges, desktopTunnels, bridgeAudit, workplacePreference,
+  desktopLocalModels, myPhones, createProfileSummaryRoutes, memoryEntriesOf, bridgePerson, listMyDevices,
+  createDesktopAppearanceRoutes, createDesktopAppearanceStore, DATA_DIR, createSignalSettingsRoutes,
+  userPreferenceStore, localPrincipalId,
+});
 // The bot-memory panel's routes (MEMORY.md, memory/ topics, journal); the
 // store lookups — the 404 precheck and journal thread titles — stay explicit.
 // Memory manager catalog (local bots + team + Perspicax availability).
@@ -22495,325 +22027,31 @@ function memoryEntriesOf(auth: RequestAuth) {
   if (!teamMemoryMayListAll(auth)) return [];
   return ["", ...store.sections].flatMap((section) => teamMemory.list(section));
 }
-/** Whether GET /api/bots/<id>/memory answers this caller: the request
- * gate's bot visibility and channel checks (the "Bot visibility" and
- * "private threads" blocks of the request handler), then the memory
- * routes' gate. The Memory page lists only these bots: an organization
- * admin used to see every bot there and got "no such bot" on opening one
- * whose Direct is someone else's (2026-11-02). */
-ROUTES.push(createMemoryManagerRoutes({
-  bots: (auth) => store.bots.filter((bot) => !bot.hidden).filter((bot) => {
-    if (IDENTITY.kind !== "perspicax") return true;
-    return viewerBotLevel(auth, bot) !== null || orgAdminCaller(auth);
-  }).map((bot) => ({
-    id: bot.id,
-    name: bot.name,
-    mayWrite: botMemoryMayEdit(auth, bot.id),
-    temporary: Boolean(bot.temporary),
-  })),
-  botReachable: botMemoryReachable,
-  // #4461: console edits and deletes reach local team memory when the page opens
-  syncFromConsole: (auth) => {
-    if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return;
-    const who = memoryPrincipal(auth, IDENTITY.issuer);
-    if (!who) return;
-    const key = teamMemoryKeyForAuth(auth, "");
-    void consoleMemoryMirror.pullForPrincipal(who.principalId, {
-      applyTeamEdit: (entryId, body, title) => {
-        try {
-          teamMemory.update(key, entryId, { name: title, detail: body });
-        } catch {
-          /* a conflict or oversize body never blocks the Memory page */
-        }
-      },
-      applyTeamDelete: (entryId) => {
-        teamMemory.remove(key, entryId);
-      },
-    });
-  },
-  teamSections: (auth) => {
-    // #4460: on an organization server, each person sees their own
-    // memory (their bots' entries, the ones moved out of a shared team
-    // memory among them), never another person's, an admin included
-    if (teamMemoryPersonScoped()) {
-      if (auth.kind === "loopback" && auth.trust === "service") return [];
-      const entries = teamMemory.list(teamMemoryKeyForAuth(auth, ""));
-      const own = { section: "", label: "Your memory", mayWrite: true, count: entries.length, owner: "self" as const };
-      // the entries that left a shared memory with no known author were the
-      // whole server's: its admins list, edit, delete or publish them
-      const unclaimed = teamMemoryUnclaimedReader(auth) ? teamMemory.list(UNCLAIMED_MEMORY_KEY) : [];
-      return unclaimed.length
-        ? [own, { section: UNCLAIMED_MEMORY_KEY, label: "No known author", mayWrite: true, count: unclaimed.length, owner: "unclaimed" as const }]
-        : [own];
-    }
-    if (!teamMemoryMayListAll(auth)) return [];
-    const names = new Set<string>(["", ...store.sections]);
-    return [...names].map((section) => {
-      const entries = teamMemory.list(section);
-      return {
-        section,
-        label: sectionContextLabel(section),
-        mayWrite: true,
-        count: entries.length,
-      };
-    });
-  },
-  perspicax: (auth) => {
-    if (IDENTITY.kind !== "perspicax") return { available: false, reason: "solo" as const };
-    if (!perspicaxDirectory?.linkBearer()) return { available: false, reason: "link" as const };
-    if (auth.kind !== "session" || !auth.session.idp?.sub) return { available: false, reason: "sign_in" as const };
-    return { available: true };
-  },
-}));
-ROUTES.push(createBotMemoryRoutes({
-  bot: (id) => store.bot(id),
-  // the Soul edit's gate, as for the Files category below
-  mayEdit: botMemoryMayEdit,
-  taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
-  upkeep: memoryUpkeep,
-  // the bot's Memory settings: recall by meaning, over its memory and its own chats
-  semantic: (botId) => {
-    const bot = store.bot(botId);
-    return semanticIndex.status(botId, bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : []);
-  },
-  aboutMeOwner: aboutMeOwnerOf,
-  aboutMe: (owner) => personAboutMe.read(owner),
-  saveAboutMe: (owner, aboutMe) => personAboutMe.save(owner, aboutMe)
-}));
-// The persona editor's Files category: the workspace tree, downloads, and
-// document renames, RULES.md and docs/ saves (server/routes/bot-workspace.ts).
-// The Soul edit's gate: owner or admin.
-ROUTES.push(createBotWorkspaceRoutes({
-  bot: (id) => store.bot(id),
-  // the Soul edit's gate (PATCH /api/bots/:id): admin, owner or edit grant;
-  // never a person who may only use shared bots
-  mayEdit: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
-  },
-  // projects/ only for the project person, as the project's own routes
-  projectPerson: (botId) => isProjectPerson({ scopedThreadViewer, localPrincipalId, effectiveBotOwner }, store.bot(botId) ?? {})
-}));
-// The persona editor's Rules section as rule sets (server/routes/bot-rules.ts,
-// server/rules/rule-sets.ts): the Soul edit's gate, like the Files category.
-ROUTES.push(createBotRulesRoutes({
-  bot: (id) => store.bot(id),
-  mayEdit: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
-  },
-  audit: (auth, req, row) => {
-    if (DESKTOP_MANAGED || !adminActivityRecording()) return;
-    appendAdminAction(DATA_DIR, {
-      category: "bot",
-      action: row.action,
-      target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
-      changed: [`rules.${row.setId}`, ...(row.changed ?? []).map((field) => `rules.${row.setId}.${field}`)],
-      ...(row.before ? { before: row.before } : {}),
-      ...(row.after ? { after: row.after } : {}),
-      actor: adminActorFor(auth, req)
-    });
-  }
-}));
-/** Who may read (change false) or change a bot's skills: on an
- * organization server, a person who may use the bot reads them and its
- * owner, a manager or an organization admin changes them (#65 rights),
- * with their existing bot ownership. */
-// Skills > Upload (server/routes/bot-skill-upload.ts): SKILL.md files and
-// zipped skill folders, previewed, then added disabled like an import.
-ROUTES.push(createBotSkillUploadRoutes({
-  bot: (id) => store.bot(id),
-  refusal: (auth, botId) => botSkillsRefusal(auth, botId, true),
-  existingNames: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return [];
-    return [...new Set([...listSkills(botId).map((skill) => skill.name), ...(bot.assignedSkills ?? [])])];
-  },
-  install: (botId, source, files, enabled) => installSkill(botId, source, files, undefined, enabled),
-  audit: (auth, req, row) => {
-    if (DESKTOP_MANAGED || !adminActivityRecording()) return;
-    appendAdminAction(DATA_DIR, {
-      category: "bot",
-      action: "bot.skill-upload",
-      target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
-      changed: row.names.map((name) => `skills.${name}`),
-      after: { skills: row.names, files: row.files, enabled: row.enabled },
-      actor: adminActorFor(auth, req)
-    });
-  }
-}));
-// A path shown once (server/routes/shown-path.ts): preview, save disabled, or refuse.
-// Replacing a skill of the same name needs replace: true. Uploaded skills stay.
-ROUTES.push(createShownPathRoutes({
-  bot: (id) => store.bot(id),
-  refusal: (auth, botId) => botSkillsRefusal(auth, botId, true),
-  existingNames: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return [];
-    return [...new Set([...listSkills(botId).map((skill) => skill.name), ...(bot.assignedSkills ?? [])])];
-  },
-  install: (botId, source, files) => installSkill(botId, source, files),
-  remove: (botId, name) => removeSkill(botId, name),
-  audit: (auth, req, row) => {
-    if (DESKTOP_MANAGED || !adminActivityRecording()) return;
-    appendAdminAction(DATA_DIR, {
-      category: "bot",
-      action: "bot.shown-path",
-      target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
-      changed: [`skills.${row.name}`],
-      after: { skill: row.name, replaced: row.replaced, enabled: false },
-      actor: adminActorFor(auth, req)
-    });
-  }
-}));
-ROUTES.push(createSignInCardRoutes({ settle: settleSignIn }));
-ROUTES.push(createRoomHoldRoutes({
-  group: (id) => store.group(id),
-  setHold: (groupId, botId, held) => {
-    const updated = setRoomHold(groupId, botId, held);
-    return updated ? publicGroupState(updated) : null;
-  },
-}));
-ROUTES.push(createBrowserSiteRoutes({
-  // #4471: a person reaches the browser of their own bot; a profile several
-  // bots share stays an admin's.
-  refusal: (auth, which) => {
-    if (auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin")) return null;
-    if ("profile" in which) return { status: 403, error: "A shared browser profile holds the sign-ins of several bots: only an administrator manages it.", code: "shared_browser_profile" };
-    const bot = store.bot(which.bot);
-    if (!bot) return { status: 404, error: "no such bot" };
-    if (!callerOwnsBot(auth, bot)) return { status: 404, error: "no such bot" };
-    if (sharedBrowserProfileValue(bot.browserProfile)) return { status: 403, error: "This bot uses a shared browser profile, which holds the sign-ins of several bots: only an administrator manages it.", code: "shared_browser_profile" };
-    return null;
-  },
-  target: (which) => {
-    const engine = browserEngineStatus();
-    if (engine.kind !== "ready") return { status: 409, error: engine.reason };
-    let session: string;
-    let profile: string | undefined;
-    if ("profile" in which) {
-      const target = browserProfilePartitionTarget(cfg, which.profile);
-      if (!target) return { status: 404, error: "This browser profile was removed." };
-      session = browserSessionId("", target.partitionId);
-      profile = target.profileId;
-    } else {
-      const bot = store.bot(which.bot);
-      if (!bot) return { status: 404, error: "no such bot" };
-      if (bot.browserProfile === "guest") return { status: 409, error: "A temporary browser saves no sign-ins." };
-      session = currentBrowserSession(bot.id, bot.browserProfile);
-      profile = effectiveBrowserProfile(bot.id, bot.browserProfile);
-    }
-    // My Chrome, or a Chrome attached over CDP, is the person's own: its
-    // sign-ins are theirs to manage in Chrome, never read or cleared here.
-    if (profile === MY_CHROME_PROFILE || browserEngineAttachCdpUrl(cfg) !== null) {
-      return { status: 409, error: "This browser is your own Chrome. Sign in and out of sites there." };
-    }
-    return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile).env, encryptionKey: browserEngineEncryptionKey() };
-  },
-  list: (target) => listSignedInSites(target),
-  signOut: (target, site) => signOutOfSites(target, site),
-}));
-// The usage ledger (JSON and CSV). Admin scope stays in server/auth/request-auth.ts.
-ROUTES.push(createUsageRoutes({
-  dataDir: DATA_DIR,
-  // lot S1: another person's surface bot as one total per person
-  ledgerFor: (rows, auth, range) => surfaceLedger(rows, range, sessionPrincipal(auth) ?? null, (months) => readUsage(DATA_DIR, months)),
-  // its tool calls too: from the rows, and from its live conversations (a turn not booked yet)
-  hiddenThreads: (rows, auth) => {
-    const viewer = sessionPrincipal(auth)?.trim().toLowerCase() ?? null;
-    const hidden = foldedSurfaceThreads(rows, viewer);
-    for (const bot of store.bots) if (isSurfaceBot(bot) && bot.temporary!.ownerPrincipalId !== viewer) for (const task of store.tasks(bot.id)) hidden.add(task.threadId);
-    return hidden;
-  },
-  prices: operatorPrices,
-  budget: () => spendState(cfg, DATA_DIR),
-  currency: () => cfg.billing?.currency ?? "USD",
-  organization: () => IDENTITY.kind === "perspicax"
-}));
-// OTLP export settings (#2609), admin scope.
-ROUTES.push(createTelemetryRoutes({ store: telemetrySettings, tracer }));
-// "Switch them too": a bot's threads on a model of their own follow its model again.
-ROUTES.push(createThreadModelRoutes({
-  bot: (id) => store.bot(id),
-  busy: (botId, threadId) => threadBusy(botId, threadId),
-  follow: (botId, threadIds) => store.followBotModel(botId, threadIds, (from, to) => hostedModels?.resetTask(from, to) ?? {}),
-  // Like updateBotDefault on a thread: on a Cloud home, the owner's alone.
-  mayChangeModel: (_auth) => true,
-  reply: (botId) => publicBot(store.bot(botId)!)
-}));
-// Undo on the one-line receipt of a change that applied without a person.
-// Changes as a version history: restore a whole version (2026-10-15).
-ROUTES.push(createBotVersionRoutes({
-  exists: (botId) => Boolean(store.bot(botId)),
-  ownerOrAdmin: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && ownerOrAdminOf(auth, bot!);
-  },
-  rows: async (botId) => {
-    await flushProfileHistory(botId);
-    return readHistory(botId, Number.MAX_SAFE_INTEGER).reverse();
-  },
-  revision: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? profileRevision(bot) : null;
-  },
-  apply: (auth, botId, patch) => {
-    const bot = store.bot(botId);
-    if (!bot) return { status: 404, error: "no such bot" };
-    const parsed = parseBotProfilePatch(patch, true);
-    if (!parsed.ok) return { status: 400, error: parsed.error };
-    const before = profileSnapshot(bot);
-    // #5019: a version comes back as it was, never sorted again
-    const updated = store.patchBotProfile(botId, parsed.patch, { soulWrite: "restore" });
-    if (!updated) return { status: 404, error: "no such bot" };
-    recordProfileChange(botId, "user", "restore", before, profileSnapshot(updated), historyWriterOf(auth));
-    recordPersonaSave(auth, botId, before, profileSnapshot(updated));
-    const visible = wireBot(updated);
-    broadcast({ kind: "bot", bot: visible });
-    return { bot: visible };
-  }
-}));
-ROUTES.push(createUndoRoutes({
-  // Undo answers the card like "allow" does: owner-only first (approvalAnswerRefusal), then who may answer in this thread.
-  refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow"),
-  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, routineActor(auth)?.actorPrincipalId))
-}));
-// The bot profile's Links, Media and Files tabs and Share as Template
-// (server/routes/bot-library.ts, iOS parity). When the bot is shared, the
-// library covers every non-confidential thread of the share (#2019).
-ROUTES.push(createBotLibraryRoutes<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  threadsFor: (bot) => {
-    const viewer = scopedThreadViewer();
-    if (!viewer || !privateThreads()) {
-      const shown = threadsShownTo(bot, store.tasks(bot.id), viewer).map((task) => task.threadId);
-      return viewer ? shown : [bot.threadId, ...shown];
-    }
-    const mayUse = Boolean(canOnBot(authzViewerFromId(viewer), "bot.use", botFacts(bot)));
-    return libraryThreadsOfSharedBot(store.tasks(bot.id), mayUse, bot.threadId);
-  },
-  messages: (threadId) => activePath(store.messagesFor(threadId), store.activeLeaf(threadId)),
-  files: libraryThreadFiles,
-  mayExport: ownerOrAdminOf,
-  exportBot: (bot) => {
-    const skills = collectTeamSkills([bot], "all");
-    if (!skills.ok) throw new TeamExportError(skills.error);
-    const exported = createTeamPackageExport({
-      team: bot.section?.trim() ?? "",
-      name: bot.name,
-      authorName: cfg.profile?.name?.trim(),
-      bots: [bot],
-      groups: [],
-      routines: routines!.listRoutines().filter((routine) => routine.botId === bot.id),
-      published: null,
-      skillsByBot: skills.skillsByBot,
-      skillSelection: "all",
-      mcpServers: cfg.mcpServers ?? {},
-      skipped: skills.skipped
-    });
-    return { document: exported.document, filename: exported.filename, redacted: exported.redacted, skipped: exported.skipped, summary: packageSummary(exported.document) };
-  }
-}));
+registerMemoryManagerRoutesGroup({
+  ROUTES, createMemoryManagerRoutes, store, IDENTITY, viewerBotLevel, orgAdminCaller, botMemoryMayEdit,
+  botMemoryReachable, memoryPrincipal, teamMemoryKeyForAuth, consoleMemoryMirror, teamMemory,
+  teamMemoryPersonScoped, teamMemoryUnclaimedReader, UNCLAIMED_MEMORY_KEY, teamMemoryMayListAll,
+  sectionContextLabel, createBotMemoryRoutes, memoryUpkeep, semanticIndex, aboutMeOwnerOf, personAboutMe,
+  createBotWorkspaceRoutes, ownerOrAdminOf, callerBotsReadOnly, isProjectPerson, scopedThreadViewer,
+  localPrincipalId, effectiveBotOwner, createBotRulesRoutes, DESKTOP_MANAGED, adminActivityRecording,
+  appendAdminAction, DATA_DIR, adminActorFor, createBotSkillUploadRoutes, botSkillsRefusal, listSkills,
+  installSkill, createShownPathRoutes, removeSkill, createSignInCardRoutes, settleSignIn, createRoomHoldRoutes,
+  setRoomHold, publicGroupState, createBrowserSiteRoutes, callerOwnsBot, sharedBrowserProfileValue,
+  browserEngineStatus, browserProfilePartitionTarget, cfg, browserSessionId, currentBrowserSession,
+  effectiveBrowserProfile, MY_CHROME_PROFILE, browserEngineAttachCdpUrl, browserSessionSpec,
+  browserEngineEncryptionKey, listSignedInSites, signOutOfSites, createUsageRoutes, surfaceLedger,
+  sessionPrincipal, readUsage, foldedSurfaceThreads, isSurfaceBot, operatorPrices, spendState,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
+registerTelemetryRoutesGroup({
+  ROUTES, createTelemetryRoutes, telemetrySettings, tracer, createThreadModelRoutes, store, threadBusy,
+  hostedModels, publicBot, createBotVersionRoutes, ownerOrAdminOf, flushProfileHistory, readHistory,
+  profileRevision, parseBotProfilePatch, profileSnapshot, recordProfileChange, historyWriterOf,
+  recordPersonaSave, wireBot, broadcast, createUndoRoutes, approvalAnswerRefusal, cardAnswerRefusal,
+  withDecisionActor, decisionActorFor, undoAppliedChange, routineActor, createBotLibraryRoutes,
+  scopedThreadViewer, privateThreads, threadsShownTo, canOnBot, authzViewerFromId, botFacts,
+  libraryThreadsOfSharedBot, activePath, libraryThreadFiles, collectTeamSkills, TeamExportError,
+  createTeamPackageExport, cfg, packageSummary,
+}, { get routines() { return routines; } });
 // The phone's native remote control of a bot's computer
 // (server/routes/computer-input.ts, server/computer/computer-input.ts): the desktop
 // the computer panel shows, driven through the same command path its own
@@ -22823,229 +22061,36 @@ const computerInputAudited = new Map<string, number>();
 // the newest capture of each computer, from the screen poller and the
 // person's desktop app.
 const computerThumbnails = new ComputerThumbnails();
-ROUTES.push(createComputerThumbnailRoutes<BotRecord>({
-  thumbnails: computerThumbnails,
-  bot: (id) => store.bot(id) ?? undefined,
-  viewerId: (auth) => channelFilterViewerId(auth) ?? "",
-  mayViewShared: (auth, bot) => IDENTITY.kind !== "perspicax" || ownerOrAdminOf(auth, bot)
-}));
-// A Local VM bot's frame for the phone's viewer (cloud bots answer in the
-// computer route chain below).
-ROUTES.push(createVmScreenshotRoute<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  isLocalVm: (bot) => bot.computer === "vm" && !inheritedTeamComputer(bot),
-  mayDrive: ownerOrAdminOf,
-  refusal: () => hostComputerRefusal(),
-  frame: async (bot) => {
-    const target = localVmTargetForStatus(bot.id, bot.threadId);
-    localVmIdleFor(target).touch();
-    return containerComputerFrame(undefined, undefined, target);
-  }
-}));
-ROUTES.push(createLocalComputerAutoRoutes({
-  localVmAuto,
-  hostRefusal: () => hostComputerRefusal(),
-  setupBusy: () => localVmImageBusy || localVmModeChangeBusy || localVmLifecycleBusy.size > 0,
-  botUsesLocalVm: () => localVmActiveThreads.size > 0,
-  botHoldsLease: (targets) => targets.some((target) => localVmLeaseFor(target).current(localVmOwnerBusy)),
-  listTargets: async () => {
-    const targets: LocalVmTarget[] = [SHARED_LOCAL_VM_TARGET];
-    const runtime = await containerRuntimeStatus();
-    if (runtime.runtime && runtime.daemonUp) {
-      const perBot = await discoverExistingPerBotLocalVms(store.bots, runtime.runtime).catch(() => []);
-      targets.push(...perBot.map(({ target }) => target));
-    }
-    return targets;
-  },
-  withLifecycleBusy: async (targets, run) => {
-    for (const target of targets) localVmLifecycleBusy.add(target.key);
-    try {
-      await run();
-    } finally {
-      for (const target of targets) localVmLifecycleBusy.delete(target.key);
-    }
-  },
-  removeVm: async (target) => {
-    const status = await containerComputerStatus(undefined, undefined, target);
-    // A container Sagax did not create is left alone.
-    if (status.container === "missing" || !status.managed) return;
-    await containerComputerAction("remove", undefined, undefined, target, localVmResources(cfg));
-    localVmIdleFor(target).cancel();
-  },
-  sharedPayload: (auth) => localVmPayload(SHARED_LOCAL_VM_TARGET, auth)
-}));
+registerComputerThumbnailRoutesGroup({
+  ROUTES, createComputerThumbnailRoutes, computerThumbnails, store, channelFilterViewerId, IDENTITY,
+  ownerOrAdminOf, createVmScreenshotRoute, inheritedTeamComputer, hostComputerRefusal, localVmTargetForStatus,
+  localVmIdleFor, containerComputerFrame, createLocalComputerAutoRoutes, localVmAuto, localVmLifecycleBusy,
+  localVmActiveThreads, localVmLeaseFor, localVmOwnerBusy, SHARED_LOCAL_VM_TARGET, containerRuntimeStatus,
+  discoverExistingPerBotLocalVms, containerComputerStatus, containerComputerAction, localVmResources, cfg,
+  localVmPayload,
+}, {
+  get localVmImageBusy() { return localVmImageBusy; },
+  get localVmModeChangeBusy() { return localVmModeChangeBusy; },
+});
 // The desktop a person drives from the phone (computer input) and teaches a
 // task on (computer teach, parity R7): one backend per bot.
 const computerTeach = new ComputerTeachRecordings();
-ROUTES.push(createComputerTeachRoutes<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  mayDrive: ownerOrAdminOf,
-  control: (bot, controlLeaseId) => computerControl.leaseState(botComputerControlKey(bot), controlLeaseId),
-  shell: botComputerShell,
-  recordings: computerTeach
-}));
-ROUTES.push(createComputerInputRoutes<BotRecord>({
-  bot: (id) => store.bot(id) ?? undefined,
-  mayDrive: ownerOrAdminOf,
-  control: (bot, controlLeaseId) => computerControl.leaseState(botComputerControlKey(bot), controlLeaseId),
-  shell: botComputerShell,
-  audit: (auth, req, bot, action, detail) => {
-    // Input arrives many times a second: one row per person and bot a minute.
-    const actor = adminActorFor(auth, req);
-    if (action === "input") {
-      const key = `${bot.id}\n${JSON.stringify(actor)}`;
-      const last = computerInputAudited.get(key) ?? 0;
-      if (Date.now() - last < 60_000) return;
-      computerInputAudited.set(key, Date.now());
-      if (computerInputAudited.size > 1_000) computerInputAudited.delete(computerInputAudited.keys().next().value!);
-    }
-    console.log(`computer: ${action} on bot ${bot.id} (${String(detail.computer)})`);
-    if (adminActivityRecording()) {
-      appendAdminAction(DATA_DIR, { category: "computer", action: `computer.${action}`, target: { kind: "bot", id: bot.id, name: bot.name }, after: detail, actor });
-    }
-  }
-}));
-// Settings > Bot: auto-review default and time zone (server/bots/bot-settings.ts).
-ROUTES.push(createBotSettingsRoutes({
-  store: botSettings,
-  organization: () => IDENTITY.kind === "perspicax",
-  changed: (scope) => {
-    routines?.rescheduleWallClock(scope.kind === "server"
-      ? () => true
-      : (routine) => Boolean(routine.botId) && effectiveRunAs({ botId: routine.botId!, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) === scope.principalId);
-    // Calendar calls keep a stored nextRunAt; recompute it in the new zone (#1714).
-    calendarCalls?.rescheduleWallClock(scope.kind === "server"
-      ? () => true
-      : (call) => Boolean(call.botIds[0]) && effectiveRunAs({ botId: call.botIds[0]! }) === scope.principalId);
-  }
-}));
-// 2026-10-14: a person's own approval rules (server/routes/owner-approvals.ts).
-ROUTES.push(createOwnerApprovalRoutes({
-  store: ownerApprovals,
-  manager: ruleManager,
-  ownedBots: botsOwnedBy,
-  ...ownerApprovalChanges({
-    store, ownerApprovals, botsOwnedBy, effectiveBotOwner, samePerson, settingsStepUpGate,
-    runningTurnLevels, stopTurnForStricterApproval, applyStricterApprovalLive, wireBot,
-    broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
-    auditInheritance: (auth, botId, before, mode) => orgAudit({ category: "approval", action: "approval.mode.inherit", target: auditBotTarget(botId), before: { mode: before }, after: { mode }, actor: orgAuditActor(auth) }),
-  }),
-  botName: (botId) => store.bot(botId)?.name,
-  // 2026-10-21 an Always allow kept on an admin's card of a member's
-  // bot is the bot's: its owner and a workspace admin see everyone's and may
-  // remove them. Review of #938: a holder of host.shell who is neither
-  // answers and saves such cards (strictRuleQualifies) and sees and removes
-  // their own rules for the bot (managesBot below), never someone else's.
-  sharedBotRules: (personId, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return [];
-    const me = personId.trim().toLowerCase();
-    const owner = effectiveBotOwner(bot).trim().toLowerCase() === me;
-    return owner || workspaceAdminPrincipal(me) ? ownerApprovals.adminRulesForBot(botId) : [];
-  },
-  managesBot: (personId, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot && IDENTITY.kind === "perspicax" && strictRuleQualifies(personId.trim().toLowerCase(), bot, "admin"));
-  },
-  personName: (personId) => {
-    const person = principals.byId(personId.trim().toLowerCase());
-    return person?.name?.trim() || person?.email?.trim() || undefined;
-  },
-  ownerOf: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? effectiveBotOwner(bot) : null;
-  },
-  describeLegacy: (key, personId) => describeAllowRule(key, serverApprovalWords(languageOfPerson(personId)), (id) => store.bot(id)?.name ?? store.groups.find((group) => group.id === id)?.name),
-  revokeLegacy: (botId, key) => {
-    const bot = store.bot(botId);
-    if (bot) revokeLegacyKey(bot, key);
-  },
-  audit: (row, auth) => orgAudit({
-    category: "approval", action: row.action,
-    target: row.botId ? auditBotTarget(row.botId) : { kind: "person", id: row.personId },
-    ...(row.before ? { before: row.before } : {}),
-    ...(row.after ? { after: row.after } : {}),
-    actor: orgAuditActor(auth)
-  }),
-  stepUp: (_auth, personId, action, detail, stepUp) => settingsStepUpGate(personId, action, detail, stepUp)
-}));
-// 2026-10-16 (wave 2, package E): security keys and passkeys for sensitive
-// approvals (server/auth/security-keys.ts, server/routes/security-keys.ts,
-// shared/step-up.ts). The Allow of a card in a class the answering person
-// chose needs a step-up signed by their key for that very card, its
-// content and that answer (`stepUpGate`, called by every answer path).
-ROUTES.push(createSecurityKeyRoutes({
-  keys: securityKeys,
-  person: ruleManager,
-  // The first key needs a fresh interactive sign-in (15 minutes), or this
-  // computer's own person at the desktop: a stolen old session cannot enroll
-  // one, nor can a session a bot redeemed from a pairing code, nor a
-  // headless server's loopback (a bot's shell there). server/auth/recent-sign-in.ts
-  recentSignIn: (auth) => recentPersonSignIn(auth, { desktopManaged: DESKTOP_MANAGED }),
-  authorizeApprovalMode: (_auth, person, input) => {
-    const bot = store.bot(input.botId);
-    if (!bot) return { status: 404, body: { error: "no such bot" } };
-    if (!isApprovalMode(input.mode)) return { status: 400, body: { error: "mode must be an approval level" } };
-    if (!["bot", "thread", "refresh", "all-threads"].includes(input.op)) return { status: 400, body: { error: "op must be bot, thread, refresh or all-threads" } };
-    if ((input.op === "thread" || input.op === "refresh") === (input.thread === "*")) return { status: 400, body: { error: "a thread operation names its thread" } };
-    const refresh = input.op === "refresh" ? refreshWidens(bot.id, input.thread) : null;
-    const froms = input.op === "all-threads" ? everyThreadMode(bot)
-      : refresh ? [refresh.from]
-        : [input.thread === "*" ? approvalModeFor(bot) : approvalModeFor(store.projectBotForTask(bot.id, input.thread) ?? bot)];
-    const gate = { person, botId: bot.id, op: input.op, thread: input.thread, froms, to: input.mode, widensAllow: refresh?.widensAllow === true };
-    // never a key ceremony for a level the organization refuses
-    if (memberAutoRefused(bot, froms, input.mode)) return { status: 403, body: { ...MEMBER_AUTO_NOT_ALLOWED } };
-    // nothing looser: nothing to sign, no allowance
-    if (!froms.some((from) => approvalModeLoosens(from, input.mode)) && !gate.widensAllow) return { status: 200, body: { ok: true } };
-    const refused = approvalModeStepUpGate({ ...gate, stepUp: input.stepUp });
-    if (refused) return refused;
-    return { status: 200, body: { ok: true, allowance: securityKeys.allow(person, approvalModeAllowanceKey(input.op, bot.id, input.thread, input.mode)) } };
-  },
-  userName: (auth) => auth.kind === "session"
-    ? (auth.session.email ?? auth.session.label ?? "Sagax").trim() || "Sagax"
-    : (cfg.profile?.email ?? "Sagax"),
-  approvalGrants: (auth, _person, target) => {
-    const source = originApprovals.sourceFor(target.threadId, target.requestId);
-    if (source === false) return { status: 409, error: "This approval is no longer available in this conversation." };
-    if (source) {
-      const view = store.messagesFor(target.threadId).find(row => row.card?.requestId === target.requestId)?.card;
-      if (target.answer?.alwaysAllowKey && target.answer.alwaysAllowKey !== view?.allowKey) return { status: 409, error: "That grant is not on this approval." };
-      target = { ...target, ...source, ...(target.answer?.alwaysAllowKey ? { answer: { ...target.answer, alwaysAllowKey: view?.approvalOrigin?.allowKey } } : {}) };
-    }
-    const message = store.messagesFor(target.threadId).find((row) => row.card?.requestId === target.requestId);
-    const card = message?.card;
-    if (!message || !card || card.answered || card.dismissed || card.expired) return { status: 404, error: "This approval is no longer waiting." };
-    // only who may answer the card may ask a step-up for it
-    const adminCheck = adminApprovalCheck(auth, target.threadId, target.requestId);
-    if (adminCheck === "refused") return { status: 403, error: ADMIN_APPROVAL_REQUIRED.error };
-    const ownerRefusal = adminCheck ? null : approvalAnswerRefusal(auth, target.threadId, target.requestId);
-    if (ownerRefusal) return { status: 403, error: ownerRefusal };
-    const refusal = cardAnswerRefusal(auth, target.threadId, target.requestId, "allow");
-    if (refusal) return { status: 403, error: refusal };
-    const act = card.botActRequest ? botActStepUpContent(target.requestId) : undefined;
-    const found = approvalGrantsFor({ threadId: target.threadId, requestId: target.requestId, card, botId: message.from?.botId ?? store.botByThread(target.threadId)?.id, answer: target.answer, ...(act ? { extraContent: act.content } : {}) });
-    if ("error" in found) return found;
-    const grants = found.grants;
-    const answer = target.answer;
-    const widening = answer?.alwaysAllowKey || answer?.always || answer?.rule === "allow" ? " (always)" : answer?.rememberCommand ? " (remember this command)" : "";
-    return {
-      grants,
-      label: redactSecretsInText(card.plain?.title ?? card.title ?? "").slice(0, 200),
-      summary: redactSecretsInText(`${card.plain?.line ?? card.subtitle ?? ""}${widening}`).slice(0, 300)
-    };
-  },
-  audit: (row, auth) => orgAudit({
-    category: "approval", action: row.action, target: { kind: "person", id: row.personId },
-    ...(row.before ? { before: row.before } : {}),
-    ...(row.after ? { after: row.after } : {}),
-    actor: orgAuditActor(auth)
-  })
-}));
-// 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); ROUTES.push(createScheduledRoomMessageRoutes(getLeafHost, { applyRoomHolds: applyRoomHoldsFromMessage, assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); }, desktopManaged: DESKTOP_MANAGED })); // D-20261213-034 lot 2, #9810
-// #4638: the X draft card's Post, Discard and state
-ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
-ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
+registerComputerTeachRoutesGroup({
+  ROUTES, createComputerTeachRoutes, store, ownerOrAdminOf, computerControl, botComputerControlKey,
+  botComputerShell, computerTeach, createComputerInputRoutes, adminActorFor, computerInputAudited,
+  adminActivityRecording, appendAdminAction, DATA_DIR, createBotSettingsRoutes, botSettings, IDENTITY,
+  effectiveRunAs, createOwnerApprovalRoutes, ownerApprovals, ruleManager, botsOwnedBy, ownerApprovalChanges,
+  effectiveBotOwner, samePerson, settingsStepUpGate, runningTurnLevels, stopTurnForStricterApproval,
+  applyStricterApprovalLive, wireBot, broadcast, orgAudit, auditBotTarget, orgAuditActor,
+  workspaceAdminPrincipal, strictRuleQualifies, principals, describeAllowRule, serverApprovalWords,
+  languageOfPerson, revokeLegacyKey, createSecurityKeyRoutes, securityKeys, recentPersonSignIn, DESKTOP_MANAGED,
+  isApprovalMode, refreshWidens, everyThreadMode, approvalModeFor, memberAutoRefused, MEMBER_AUTO_NOT_ALLOWED,
+  approvalModeLoosens, approvalModeStepUpGate, approvalModeAllowanceKey, cfg, originApprovals,
+  adminApprovalCheck, ADMIN_APPROVAL_REQUIRED, approvalAnswerRefusal, cardAnswerRefusal, botActStepUpContent,
+  approvalGrantsFor, redactSecretsInText, createEmailDraftRoutes, requestEmailDraftSend, emailDraftStatus,
+  createScheduledSendRoutes, getLeafHost, createScheduledRoomMessageRoutes, applyRoomHoldsFromMessage,
+  assertWithinBudget, createXPostRoutes, xPostCard, createThreadWarmRoutes, threadWarmRequest,
+}, { get routines() { return routines; }, get calendarCalls() { return calendarCalls; } });
 /** POST /api/bots/:id/warm (server/routes/thread-warm.ts): same access as a
  * send to the thread, a named thread only (an implicit one could open a
  * viewer's thread). No prewarm for a bot the person cannot use (#1975). */
@@ -23172,42 +22217,11 @@ function watchChatLine(botId: string, line: string): void {
   if (!bot || !threadId) return;
   store.appendMessage(threadId, { role: "bot", kind: "activity", from: { botId: bot.id, name: bot.name, color: bot.color }, tool: { name: line, ok: false } });
 }
-ROUTES.push(createProactiveChoicesRoutes({
-  store: proactiveChoices,
-  person: (auth) => actorPrincipalId(auth),
-  ownBot: (person, botId) => Boolean(watchCarrierOf(person, botId)),
-  mainBot: personMainBot,
-  offered: (person, botId) => flowWatches.offered(person, botId),
-  // #3432: the person's bots, main bot first, with the ambient rows each
-  // can draw (screen context on the desktop app only, the checklist only
-  // when HEARTBEAT.md has items)
-  bots: (person) => {
-    const mine = store.bots
-      .filter((bot) => watchCarrierOf(person, bot.id))
-      .sort((a, b) => Number(b.chiefOfStaff === true) - Number(a.chiefOfStaff === true));
-    const ids = mine.map((bot) => bot.id);
-    const holders = Object.fromEntries(REVIEW_KINDS.map((kind) => [kind, reviewHolder(ids, kind)])) as Record<ReviewKind, string | undefined>;
-    return mine.map((bot) => {
-      const settings = backgroundBriefs.view(bot.id).settings;
-      let checklist: boolean | undefined;
-      try {
-        // #4250: the checklist routine's own on and off (one switch)
-        checklist = heartbeat.on(bot.id);
-      } catch {
-        checklist = undefined;
-      }
-      return {
-        id: bot.id, brief: briefRoutines.on(bot.id),
-        ...(SCREEN_CONTEXT_AVAILABLE ? { screen: settings.screenContext === true } : {}),
-        ...(checklist === undefined ? {} : { checklist }),
-        // #4250 (S8): the person's two reviews, on the bot that holds them
-        ...(holders.end_of_day === bot.id ? { endOfDay: reviewRoutines.on(bot.id, "end_of_day") } : {}),
-        ...(holders.weekly === bot.id ? { weekly: reviewRoutines.on(bot.id, "weekly") } : {}),
-      };
-    });
-  },
-  lastAlert: (person, watchId) => flowWatches.lastAlert(person, watchId)
-}));
+registerProactiveChoicesRoutes({
+  ROUTES, createProactiveChoicesRoutes, proactiveChoices, actorPrincipalId, watchCarrierOf, personMainBot, store,
+  REVIEW_KINDS, reviewHolder, backgroundBriefs, heartbeat, briefRoutines, SCREEN_CONTEXT_AVAILABLE,
+  reviewRoutines,
+}, { get flowWatches() { return flowWatches; } });
 const flowWatchMemory = new WatchMemory(join(DATA_DIR, "proactive-watch-memory.json"));
 /** 2026-11-09, walked from the person's choices since #3423: the Pulsatrix
  * Flow watches of the domains a person turned on
@@ -23569,112 +22583,16 @@ if (!process.env.VITEST) {
     try { heartbeat.syncDue(); } catch (error) { reportBackgroundError(error); }
   }, 60_000).unref();
 }
-ROUTES.push(createBackgroundBriefRoutes({
-  store: backgroundBriefs,
-  owns: (auth, botId) => {
-    const me = ruleManager(auth);
-    return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId));
-  },
-  fastModel: (botId) => store.bot(botId)?.modelSelection.fast?.model ?? null,
-  // the route hands the line already in the person's language (#2879)
-  keep: (botId, line) => {
-    updateMemory(botId, { action: "append", text: line }, { source: "background brief", readers: { kind: "person" } });
-  },
-  language: briefLanguage,
-  remember: rememberBriefFeedback,
-  wakeFeedback: feedbackOnWake,
-  itemShown: (botId, suggestionId, choice, where) => {
-    const bot = store.bot(botId);
-    if (!bot || !connectorThread(bot.id, where.threadId)) return;
-    const message = store.messagesFor(where.threadId).find((row) => row.id === where.messageId);
-    if (!message?.briefItems?.some((item) => item.id === suggestionId)) return;
-    store.patchMessage(where.threadId, message.id, { briefItems: message.briefItems.map((item) => item.id === suggestionId ? { ...item, feedback: choice } : item) });
-  },
-  connected: backgroundBriefConnected,
-  reads: backgroundBriefReads,
-  screenContextAvailable: () => SCREEN_CONTEXT_AVAILABLE,
-  checklist: (botId, on) => heartbeat.setOn(botId, on),
-  routine: {
-    view: (botId) => briefRoutines.view(botId),
-    sync: (botId, patch, settings) => { briefRoutines.sync(botId, patch, settings); }
-  },
-  reviews: {
-    set: (botId, kind, on, timeZone) => reviewRoutines.set(botId, kind, on, timeZone),
-    on: (botId, kind) => reviewRoutines.on(botId, kind)
-  }
-}));
-// The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, facts: botFacts, mayEdit: botMemoryMayEdit, viewer: auth => authzViewerFromId(ruleManager(auth) || undefined),
-  skills: id => store.bot(id)?.assignedSkills ?? botCapabilityStore.assignedSkills(id),
-  personal: IDENTITY.kind !== "perspicax" }));
-ROUTES.push(createCustomRuleRoutes({
-  store: customRules,
-  manager: ruleManager,
-  stepUp: (_auth, personId, action, detail, stepUp) => settingsStepUpGate(personId, action, detail, stepUp),
-  ownedBots: botsOwnedBy,
-  home: serverHome(),
-  products: ruleProductsOfPerson,
-  turnStart: turnStartFor,
-  bindingFor: (personId, where) => {
-    const message = store.messagesFor(where.threadId).find((row) => row.card?.requestId === where.requestId);
-    const card = message?.card;
-    if (!message || !card || card.requestType !== "permission" || card.answered || card.dismissed || card.expired || card.adminApproval) return null;
-    const botId = message.from?.botId ?? store.botByThread(where.threadId)?.id;
-    const bot = botId ? store.bot(botId) : undefined;
-    if (!bot || cardAnswererId(bot, where.threadId, card).toLowerCase() !== personId.toLowerCase()) return null;
-    const binding = card.customRuleCandidate?.binding;
-    return binding ? { ...binding, botId: bot.id } : undefined;
-  },
-  fromCard: (personId, where, rule) => {
-    const message = store.messagesFor(where.threadId).find((row) => row.card?.requestId === where.requestId);
-    const card = message?.card;
-    if (!message || !card || card.requestType !== "permission" || !card.tool || card.answered || card.dismissed || card.expired || card.adminApproval) return null;
-    const botId = message.from?.botId ?? store.botByThread(where.threadId)?.id;
-    const bot = botId ? store.bot(botId) : undefined;
-    if (!bot || cardAnswererId(bot, where.threadId, card).toLowerCase() !== personId.toLowerCase()) return null;
-    if (rule.botId !== bot.id && (rule.behavior === "allow" || rule.botId !== null)) return "not-covered";
-    const binding = card.customRuleCandidate?.binding;
-    const call: CustomRuleCall = {
-      tool: card.tool, ...(card.mcpTool ? { mcpTool: card.mcpTool } : {}), ...(card.toolInput ? { input: card.toolInput } : {}), summary: card.subtitle,
-      ...(binding ? { command: binding.command, ...(binding.cwd ? { cwd: binding.cwd } : {}), ...(binding.providerInstanceId ? { providerInstanceId: binding.providerInstanceId } : {}) } : {})
-    };
-    return ruleCoversCard(rule, call, bot.id, serverHome(), { ...ruleProductsOf(bot.id), startedBy: turnStartFor(where.threadId) }) ? "covered" : "not-covered";
-  },
-  markCard: (where, rule) => {
-    const message = store.messagesFor(where.threadId).find((row) => row.card?.requestId === where.requestId);
-    if (message?.card) store.patchMessage(where.threadId, message.id, { card: { ...message.card, customRuleSaved: { id: rule.id, when: rule.when } } });
-  },
-  audit: (row, auth) => orgAudit({
-    category: "approval", action: row.action,
-    target: row.botId ? auditBotTarget(row.botId) : { kind: "person", id: row.personId },
-    ...(row.before ? { before: row.before } : {}),
-    ...(row.after ? { after: row.after } : {}),
-    actor: orgAuditActor(auth)
-  })
-}));
-ROUTES.push(createAutoReviewRuleRoutes({
-  bots: () => store.bots,
-  rules: (botId) => commandAllowlist.list(botId),
-  remove: (botId, ruleId) => commandAllowlist.remove(botId, ruleId),
-  mayManage: canManageCommandAllowlist
-}));
-// The phone's Bot Computer screen (server/routes/computer-status.ts): the
-// person's server environment on an organization server, this computer's
-// Local VM container on a personal one, behind one set of routes.
-/** Pull or rebuild the shared Local VM with the same guards as its own
- * routes (/api/local-computer/pull, remove, run). */
-ROUTES.push(createComputerStatusRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  sandbox: () => userSandbox,
-  local: { status: localComputerSummary, update: () => localComputerLifecycle("update"), reset: () => localComputerLifecycle("reset") },
-  mayManageLocal: (auth) => auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin") || adminOrDelegate(auth, "host.shell"),
-  // never two updates at once, never under a working bot (parity R7)
-  updateGuard: {
-    claim: (key) => computerCareScheduler.claim(key),
-    release: (key) => computerCareScheduler.release(key),
-    busy: (key) => computerCareScheduler.busy(key)
-  }
-}));
+registerBackgroundBriefRoutesGroup({
+  ROUTES, createBackgroundBriefRoutes, backgroundBriefs, ruleManager, botsOwnedBy, store, updateMemory,
+  briefLanguage, rememberBriefFeedback, feedbackOnWake, connectorThread, backgroundBriefConnected,
+  backgroundBriefReads, SCREEN_CONTEXT_AVAILABLE, heartbeat, briefRoutines, reviewRoutines,
+  createBotOfflineBriefRoutes, botFacts, botMemoryMayEdit, authzViewerFromId, botCapabilityStore, IDENTITY,
+  createCustomRuleRoutes, customRules, settingsStepUpGate, serverHome, ruleProductsOfPerson, turnStartFor,
+  cardAnswererId, ruleCoversCard, ruleProductsOf, orgAudit, auditBotTarget, orgAuditActor,
+  createAutoReviewRuleRoutes, commandAllowlist, canManageCommandAllowlist, createComputerStatusRoutes,
+  userSandbox, localComputerSummary, localComputerLifecycle, adminOrDelegate,
+}, { get computerCareScheduler() { return computerCareScheduler; } });
 // Settings > Computer: who is working on the computer now (same gate as the
 // routes above), so the person can stop a bot's task and let a held-back
 // Update through. The stop itself reuses POST /api/bots/:id/interrupt with its
@@ -23688,53 +22606,11 @@ const localComputerManagementRefusal = (auth: RequestAuth): WorkingBotsRefusal |
 function computerManagementPrincipal(auth: RequestAuth): string | undefined {
   return auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined;
 }
-ROUTES.push(createComputerWorkingBotsRoutes({
-  guard: (auth) => {
-    if (IDENTITY.kind === "perspicax") {
-      return computerManagementPrincipal(auth)
-        ? null
-        : { status: 403, body: { error: "Sign in with Pulsatrix to use a server environment.", code: "identity_perspicax" } };
-    }
-    return localComputerManagementRefusal(auth);
-  },
-  list: async (auth) => workingBots({
-    holders: () => {
-      if (IDENTITY.kind === "perspicax") {
-        const principalId = computerManagementPrincipal(auth);
-        if (!principalId) return [];
-        const out: WorkingBotHold[] = [];
-        for (const bot of store.bots) {
-          if (bot.temporary) continue;
-          for (const task of threadsShownTo(bot, store.tasks(bot.id), principalId)) {
-            if (threadBusy(bot.id, task.threadId)) out.push({ botId: bot.id, threadId: task.threadId });
-          }
-        }
-        return out;
-      }
-      const lease = localVmLeaseFor(SHARED_LOCAL_VM_TARGET).current(localVmOwnerBusy);
-      return lease ? [{ botId: lease.botId, threadId: lease.threadId }] : [];
-    },
-    botName: (botId) => store.bot(botId)?.name ?? null
-  })
-}));
-// The banner across the app while a bot controls this computer's own screen
-// (2026-10-28, shared/host-control.ts): the turn holding the computer:host
-// seat, with Stop through the ordinary task stop. Same gate as the list
-// above; an organization server never drives its own host, so it answers
-// 404 and the app stops asking.
-ROUTES.push(createComputerWorkingBotsRoutes({
-  guard: (auth) => IDENTITY.kind === "perspicax"
-    ? { status: 404, body: { error: "This server never controls its own screen.", code: "host_control_unavailable" } }
-    : localComputerManagementRefusal(auth),
-  list: async () => workingBots({
-    holders: () => {
-      const owner = turnResources.holder(HOST_COMPUTER_RESOURCE);
-      const bot = owner ? store.botByThread(owner.threadId) : undefined;
-      return owner && bot ? [{ botId: bot.id, threadId: owner.threadId }] : [];
-    },
-    botName: (botId) => store.bot(botId)?.name ?? null
-  })
-}, HOST_CONTROL_PATH));
+registerComputerWorkingBotsRoutesGroup({
+  ROUTES, createComputerWorkingBotsRoutes, IDENTITY, computerManagementPrincipal, localComputerManagementRefusal,
+  workingBots, store, threadsShownTo, threadBusy, localVmLeaseFor, SHARED_LOCAL_VM_TARGET, localVmOwnerBusy,
+  turnResources, HOST_COMPUTER_RESOURCE, HOST_CONTROL_PATH,
+});
 // Settings > Computer: scheduled update in a maintenance window and the disk
 // saver (server/computer/computer-care.ts, server/routes/computer-care.ts), for the
 // same computers as the routes above.
@@ -23757,18 +22633,10 @@ async function scheduledLocalVmUpdate(): Promise<void> {
 const SANDBOX_RECENT_USE_MS = 10 * 60_000;
 const computerCareScheduler = new MaintenanceScheduler({ store: computerCare, computer: maintainedComputer, log: (line) => console.warn(line) });
 computerCareScheduler.start();
-ROUTES.push(createComputerCareRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  sandboxConfigured: () => userSandbox !== null,
-  mayManageLocal: (auth) => auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin") || adminOrDelegate(auth, "host.shell"),
-  store: computerCare,
-  scheduler: computerCareScheduler,
-  diskTarget: diskSaverTarget,
-  audit: (auth, action, detail) => {
-    if (!adminActivityRecording()) return;
-    appendAdminAction(DATA_DIR, { category: "computer", action, after: detail, actor: orgAuditActor(auth) });
-  }
-}));
+registerComputerCareRoutes({
+  ROUTES, createComputerCareRoutes, IDENTITY, userSandbox, adminOrDelegate, computerCare, computerCareScheduler,
+  diskSaverTarget, adminActivityRecording, appendAdminAction, DATA_DIR, orgAuditActor,
+});
 // Plugins (server/routes/plugins.ts): the curated catalog and the MCP
 // Registry, what is installed, and adding one with its sign-in.
 const pluginRegistry = createRegistrySearch();
@@ -24155,36 +23023,10 @@ ROUTES.push(createPluginRoutes({
 // and answers zeros. Serialized per person, so the two never run at once for
 // the same principal.
 const personErasures = new Map<string, Promise<{ bots: number; threads: number }>>();
-ROUTES.push(createAccountRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  // Perspicax erases the account first (POST /api/v1/pulsabot/people/me/erase
-  // with the link token and the person's live sign-in access token); nothing
-  // is deleted here unless it did.
-  // 2026-10-18: with the access token of the sign-in the person just made
-  // again for it (accountReauth, POST /api/me/reauth), never the session's
-  // own token, which this server refreshes: Perspicax refuses a refreshed
-  // one (`reauth_required`), so a server that only holds refresh tokens
-  // erases nobody.
-  perspicaxDeletion: (principalId, sessionId) => perspicaxDeletion({
-    subjectOf: (id) => {
-      const person = principals.byId(id.trim().toLowerCase());
-      if (IDENTITY.kind !== "perspicax" || !perspicaxDirectory || !person?.subject || person.subject.iss !== IDENTITY.issuer) return null;
-      return { id: person.id, sub: person.subject.sub };
-    },
-    reauth: accountReauth,
-    erase: (token) => perspicaxDirectory ? perspicaxDirectory.eraseOwnAccount(token) : Promise.resolve({ ok: false, error: "link" }),
-    revoke: (token, hint, why) => idpRevocations?.enqueue(token, hint, why),
-    log: (line) => console.warn(line)
-  })(principalId, sessionId) as Promise<PerspicaxDeletion>,
-  reauthStart: ({ principalId, sessionId, client }) => {
-    const person = principals.byId(principalId.trim().toLowerCase());
-    if (IDENTITY.kind !== "perspicax" || !accountReauth || !person?.subject || person.subject.iss !== IDENTITY.issuer) return { error: "unavailable" };
-    const opened = accountReauth.openTicket({ principalId: person.id, subject: { ...person.subject }, sessionId }, client);
-    const url = `${IDENTITY.publicOrigin.replace(/\/+$/, "")}${ACCOUNT_REAUTH_PATH}?ticket=${encodeURIComponent(opened.ticket)}${client === "phone" ? "&client=phone" : ""}`;
-    return { url, expiresAt: opened.expiresAt };
-  },
-  deletePersonData
-}));
+registerAccountRoutes({ ROUTES, createAccountRoutes, IDENTITY, perspicaxDeletion, principals, ACCOUNT_REAUTH_PATH, deletePersonData }, {
+  get perspicaxDirectory() { return perspicaxDirectory; }, get accountReauth() { return accountReauth; },
+  get idpRevocations() { return idpRevocations; },
+});
 
 // Perspicax runs (the desktop's Code section, lot P1.7). On an organization
 // server Sagax calls Perspicax with its link token, the person's sign-in token as the subject. The
@@ -24348,19 +23190,10 @@ setPersonalCapOrganization(IDENTITY.kind === "perspicax");
 // The disk holding the data folder is nearly full (server/process/low-disk-alert.ts).
 startLowDiskWatch({ dir: DATA_DIR, notify: (text) => broadcast({ kind: "notify", notification: { kind: "spend", botId: "", botName: "", threadId: "", title: text.title, body: text.body } }, { adminOnly: true }) });
 
-ROUTES.push(createCloudAgentRoutes({
-  manager: cloudAgentManager,
-  credentials: cloudAgentCredentials,
-  providerLabel: (id) => cloudAgentProviders.get(id)?.label ?? id,
-  botVisible: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    return listedBotVisible(bot, channelFilterViewerId(auth));
-  },
-  principalId: (auth) => cloudAgentPrincipal(auth),
-  botName: (botId) => store.bot(botId)?.name,
-  recordVisible: (auth, record) => cloudAgentRecordVisible(record, channelFilterViewerId(auth))
-}));
+registerCloudAgentRoutes({
+  ROUTES, createCloudAgentRoutes, cloudAgentCredentials, cloudAgentProviders, store, listedBotVisible,
+  channelFilterViewerId, cloudAgentPrincipal, cloudAgentRecordVisible,
+}, { get cloudAgentManager() { return cloudAgentManager; } });
 
 /** Who sees a cloud agent record: everyone on a solo server (no viewer),
  * else the person who launched it and whoever may read its thread. */
@@ -24388,24 +23221,12 @@ function inboxJournal(_auth: RequestAuth, viewer: InboxViewer, days: number): Jo
   const { rows, truncated } = journalRowsFor(viewer, days);
   return { entries: rows.map(journalWire), days, ...(truncated ? { truncated: true as const } : {}) };
 }
-/** "Tester cette règle": the draft among the person's rules (it replaces
- * the saved rule it edits), each past action read by the real matcher. */
-
-ROUTES.push(createInboxRoute({
-  dataDir: DATA_DIR, store, personSettings,
-  shared: () => IDENTITY.kind === "perspicax" || sharedMembership(),
-  ownsActivity: inboxOwnsActivity,
-  openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
-  recheckRoutineCards: () => routineNeedsWatch.pass(),
-  viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
-  lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
-  journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
-  scopes: (_auth, viewer) => ({
-    org: IDENTITY.kind === "perspicax",
-    team: managedTeamIds(viewer.principalId).size > 0 || Boolean(principals.byId(viewer.principalId)?.teams?.length),
-  }),
-  answer: (auth, item, decision, rule) => answerInboxCard(auth, item.threadId, item.requestId, decision, rule),
-}));
+registerInboxRoute({
+  ROUTES, createInboxRoute, DATA_DIR, store, personSettings, IDENTITY, sharedMembership, inboxOwnsActivity,
+  openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson, routineNeedsWatch, inboxViewer, inboxPending,
+  inboxHistory, inboxLostAccess, inboxJournal, inboxTestRule, inboxRequestSettled, managedTeamIds, principals,
+  answerInboxCard,
+});
 /** [D-20261211-016] The bots of `viewer` whose engine access is refused, for
  * the Inbox's notices: only the person whose access it is reads a row, and a
  * bot that left that engine (or is gone) has none. */
@@ -24465,37 +23286,11 @@ function memberWaitingItems(person: MemberPerson): Array<{ item: WaitingItem; me
     .map(({ item, row }) => ({ item, ...(row.message ? { message: row.message } : {}) })));
 }
 
-ROUTES.push(createCodeRoutes({
-  client: perspicaxAgentsClient,
-  personal: () => subscriptionDepositor,
-  manager: cloudAgentManager,
-  fixture: codeFixture !== null,
-  reachable: (auth) => {
-    if (!perspicaxBase()) return { ok: false, reason: "solo" };
-    return cloudAgentPrincipal(auth) ? { ok: true } : { ok: false, reason: "no_session" };
-  },
-  access: async (auth) => {
-    const base = perspicaxBase();
-    if (!base) return { ok: false, reason: "solo" };
-    const principalId = cloudAgentPrincipal(auth);
-    if (!principalId) return { ok: false, reason: "no_session" };
-    const token = await perspicaxAccessToken(principalId);
-    return token ? { ok: true, principalId, access: perspicaxAgentsAccess(base, token) } : { ok: false, reason: "no_session" };
-  },
-  consoleUrl: () => {
-    const base = perspicaxBase();
-    return base ? new URL("/console/agents", base).toString() : undefined;
-  },
-  botVisible: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && listedBotVisible(bot!, channelFilterViewerId(auth));
-  },
-  threadReadable: (auth, botId, threadId) => {
-    const viewerId = channelFilterViewerId(auth);
-    const bot = store.bot(botId);
-    return Boolean(bot) && (!viewerId || botThreadReadable(bot!, threadId, viewerId, "thread.read"));
-  }
-}));
+registerCodeRoutes({
+  ROUTES, createCodeRoutes, perspicaxAgentsClient, subscriptionDepositor, codeFixture, perspicaxBase,
+  cloudAgentPrincipal, perspicaxAccessToken, perspicaxAgentsAccess, store, listedBotVisible,
+  channelFilterViewerId, botThreadReadable,
+}, { get cloudAgentManager() { return cloudAgentManager; } });
 
 // What a bot is doing (server/routes/bot-activity.ts): its threads, the
 // work it handed other bots and its routine runs, as the viewer may read them.
@@ -24663,19 +23458,10 @@ const teamWorkReader = createTeamWorkReader({
     return { name: target.name, ...(target.title?.trim() ? { title: target.title.trim() } : {}) };
   },
 });
-ROUTES.push(createBotTeamWorkRoutes({
-  bot: (id, auth) => {
-    const bot = store.bot(id);
-    return bot && !bot.hidden && visibleTo(viewerFor(auth)).bot(bot.id) ? bot : null;
-  },
-  viewerId: (auth) => channelFilterViewerId(auth),
-  read: (botId, viewerId, since) => teamWorkReader.read(botId, viewerId, since),
-  // #4421: the person clears their own rows; the hand-overs they read carry the end
-  clear: (botId, viewerId, since, clear) => {
-    const ids = teamWorkClearSteps(teamWorkReader.read(botId, viewerId, since), clear);
-    return ids.length ? coordinator.endWork(ids, { at: Date.now(), outcome: "cleared" }) : 0;
-  },
-}));
+registerBotTeamWorkRoutes({
+  ROUTES, createBotTeamWorkRoutes, store, visibleTo, viewerFor, channelFilterViewerId, teamWorkReader,
+  teamWorkClearSteps, coordinator,
+});
 setPersonNoteSink(createPersonNote({
   thread: (botId, threadId) => store.taskByThread(botId, threadId) ?? undefined,
   bot: (botId) => store.bot(botId) ?? undefined,
@@ -24708,147 +23494,15 @@ setPersonNoteSink(createPersonNote({
 // their GitHub connection, never the server's (no global or system git
 // config, no credential helper, no ssh key, an empty gh config).
 const codeBranchArchive = new BranchArchive(join(DATA_DIR, "code-branch-archive.json"));
-ROUTES.push(createBotCodeBranchRoutes({
-  bot: (id) => store.bot(id),
-  tasks: (botId) => store.tasks(botId),
-  viewerId: (auth) => channelFilterViewerId(auth),
-  threadWritable: (botId, threadId, viewerId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
-  },
-  messages: (threadId, limit) => ({ messages: store.messagesTail(threadId, limit).messages }),
-  repository: (cwd) => repositoryInfo(cwd),
-  organization: () => IDENTITY.kind === "perspicax",
-  credentials: codeBranchCredentials,
-  archive: codeBranchArchive,
-  // A branch the thread's git made on one of the bot's computers runs its
-  // actions there, through the channel the bot's own commands used
-  // (server/remote-support/branch-channels.ts): the viewer's own cloud
-  // computer (in the bot's folder there), their own computer or its Local
-  // VM through their desktop app, a solo server's Local VM, or this bot's
-  // remote session (the same Tailcat transport as its remote_session
-  // shell). Never another person's computer.
-  remote: branchRemoteDeps({
-    organization: IDENTITY.kind === "perspicax",
-    ...(userSandbox ? {
-      sandbox: {
-        status: (principalId: string, botId: string) => userSandbox.status(principalId, botId),
-        exec: (principalId: string, input: SandboxExecInput, botId: string) => {
-          const known = sandboxBotFolders.known(botId);
-          return userSandbox.exec(principalId, known ? inBotFolder(input, botFolderPath(known)) : input, botId);
-        }
-      }
-    } : {}),
-    desktop: {
-      current: (principalId) => desktopBridges.current(principalId),
-      // the desktop the panel's request named (its row says which)
-      request: (principalId, operation, desktopId) => desktopBridges.request(principalId, operation, () => true, undefined, desktopId),
-      // connected, and running a job: a panel command that ran out of time
-      // there reads busy, not "not connected"
-      state: (principalId, desktopId) => {
-        const desktop = desktopBridges.status(principalId).find((entry) => entry.id === desktopId);
-        return desktop ? { online: desktop.online, busy: desktop.busy } : null;
-      }
-    },
-    hostVm: {
-      running: async (botId, threadId) => (await containerComputerStatus(undefined, undefined, localVmTargetForStatus(botId, threadId), { probeDesktop: false })).container === "running",
-      exec: (botId, threadId, command, timeoutSeconds) => containerExec(localVmTargetForStatus(botId, threadId), command, { timeoutSeconds })
-    },
-    remoteSessions: {
-      principalFor: (botId, threadId) => remoteSessions.principalFor(botId, threadId),
-      reachFor: (input) => remoteSessions.reachFor(input),
-      list: (principalId, botId) => remoteSessions.list(principalId, botId),
-      exec: (input) => remoteSessions.exec(input)
-    }
-  }),
-  sandboxFolder: (botId) => {
-    const known = sandboxBotFolders.known(botId);
-    return known ? botFolderPath(known) : null;
-  },
-  // the viewer's own GitHub connection, for their cloud computer only
-  githubToken: (viewerId) => (viewerId ? usablePersonGithub(viewerId)?.token : undefined),
-  audit: (auth, action, target, after) => appendAdminAction(DATA_DIR, {
-    category: "bot",
-    action,
-    target: { kind: "bot", id: target.botId, name: `${target.repo ? `${target.repo} ` : ""}${target.branch}`.slice(0, 200) },
-    ...(after ? { after } : {}),
-    actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-  })
-}));
-// A pull request the conversation already opened: counts from gh, and draft
-// or close through the same verbs and the same person's connection.
-ROUTES.push(createDevPullRoutes({
-  viewerId: (auth) => channelFilterViewerId(auth),
-  threadWritable: (botId, threadId, viewerId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot && connectorThread(botId, threadId)) && botThreadReadable(bot!, threadId, viewerId, "thread.post");
-  },
-  messages: (threadId, limit) => ({ messages: store.messagesTail(threadId, limit).messages }),
-  credentials: codeBranchCredentials,
-  organization: () => IDENTITY.kind === "perspicax",
-  audit: (auth, action, target) => appendAdminAction(DATA_DIR, {
-    category: "bot",
-    action,
-    target: { kind: "bot", id: target.botId, name: `${target.repo ? `${target.repo} ` : ""}${target.branch}`.slice(0, 200) },
-    actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-  })
-}));
-/** The access card a failed routine run left (refused for lack of
- * credentials, or paused), as this viewer may see it: on an organization
- * server only when they are in the card's audience (accessCardVisibleTo),
- * the provider words per accessCardForViewer. Read from the run's own
- * threads, between the run's creation and its end; nothing else of those
- * threads leaves (the bot's owner reads the card of a run that ran as
- * another person, never that person's thread). */
-/** The sub-agents a direct thread started: coordinate_bots work (room
- * handoffs whose parent is this thread) and legacy delegations in flight.
- * Reads only that parent's children through an indexed store join (never
- * coordinator.all() + zod over every assignment). */
-// A group's shared memory (server/routes/group-memory.ts): its people read
-// it, its owner edits it or switches it off.
-ROUTES.push(createGroupMemoryRoutes({
-  group: (id) => store.group(id),
-  // The same filter as GET /api/groups: a personal server's paired phone
-  // (a session without a principal) sees the operator's rooms.
-  canRead: (auth, group) => groupVisible(group as GroupRecord, channelFilterViewerId(auth)),
-  isOwner: (auth, group) => groupOwnerCaller(auth, group as GroupRecord),
-  setEnabled: (groupId, enabled) => {
-    const group = store.patchGroup(groupId, { memoryEnabled: enabled ? undefined : false });
-    if (group) broadcast({ kind: "group", group: publicGroupState(group) });
-  }
-}));
-// Direct conversations between two people (server/people/people-dms.ts).
-ROUTES.push(createPeopleDmRoutes<GroupRecord>({
-  organization: () => IDENTITY.kind === "perspicax",
-  viewerId: (auth) => (auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || undefined : undefined),
-  person: (ref) => {
-    const resolved = resolveOrgGrantee(ref);
-    if (!resolved.ok) return { ok: false, code: "unknown_person" };
-    const principal = principals.byId(resolved.id);
-    const listed = principal?.subject ? perspicaxDirectory?.directory()?.people.find((entry) => entry.sub === principal.subject!.sub) : undefined;
-    if (listed && (listed.kind === "service" || listed.type === "service")) return { ok: false, code: "service_account" };
-    return { ok: true, id: resolved.id, name: personDisplayName(principal) || listed?.login || "" };
-  },
-  displayName: (principalId) => personDisplayName(principals.byId(principalId)) || "",
-  groups: () => store.groups,
-  create: ({ a, b, name }) => store.createGroup(name, [], false, undefined, { defaultResponder: { kind: "mentions" } }, [a, b], { peopleDm: true, createdBy: a }),
-  // Opening the conversation answers its default thread, as before threads,
-  // each person's own unread state and never the other's.
-  project: (group, auth) => peopleDmForViewer({ ...publicGroupState(group), messages: store.messagesFor(group.threadId) }, auth ? groupReaderId(auth) : undefined)
-}));
-// A person's panel, Library tab (#2117), and the caller's own Library (lot 12):
-// a colleague sees shared rooms; the caller sees their bots and their rooms.
-ROUTES.push(createPersonLibraryRoutes({
-  viewerId: (auth) => groupReaderId(auth),
-  groups: () => personLibraryGroups(store.groups, store.bots, localPrincipalId()),
-  visible: (group, viewerId) => groupVisible(group, viewerId),
-  threadsOf: (group) => [group.threadId, ...store.groupTasks(group.id).map((task) => task.threadId)],
-  files: async (threadId, auth) => {
-    const files = await libraryThreadFiles(threadId, auth);
-    const pinned = threadFilePins.ids(threadId);
-    return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
-  }
-}));
+registerBotCodeBranchRoutesGroup({
+  ROUTES, createBotCodeBranchRoutes, store, channelFilterViewerId, botThreadReadable, repositoryInfo, IDENTITY,
+  codeBranchCredentials, codeBranchArchive, branchRemoteDeps, userSandbox, sandboxBotFolders, inBotFolder,
+  botFolderPath, desktopBridges, containerComputerStatus, localVmTargetForStatus, containerExec, remoteSessions,
+  usablePersonGithub, appendAdminAction, DATA_DIR, orgAuditActor, decisionActorFor, createDevPullRoutes,
+  connectorThread, createGroupMemoryRoutes, groupVisible, groupOwnerCaller, broadcast, publicGroupState,
+  createPeopleDmRoutes, resolveOrgGrantee, principals, personDisplayName, peopleDmForViewer, groupReaderId,
+  createPersonLibraryRoutes, personLibraryGroups, localPrincipalId, libraryThreadFiles, threadFilePins,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 personRecordsForBot = wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
@@ -24870,170 +23524,26 @@ function moderationAdminAudience(): string[] {
     : [];
   return [...new Set([...ids, localPrincipalId()].map((id) => id.toLowerCase()))];
 }
-ROUTES.push(createModerationRoutes({
-  store: moderationStore,
-  viewer: moderationViewer,
-  isAdmin: (auth) => IDENTITY.kind === "perspicax"
-    ? orgAdminCaller(auth)
-    : auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin"),
-  message: (threadId, messageId) => {
-    const group = store.groupByThread(threadId);
-    const bot = group ? null : store.botByThread(threadId);
-    if (!group && !bot) return null;
-    const message = store.messagesFor(threadId).find((entry) => entry.id === messageId);
-    if (!message) return null;
-    let author: { id: string; name: string; kind: "person" | "bot" } | null = null;
-    if (message.role === "user") {
-      // A person's line names its sender; one without is the operator's.
-      const senderId = message.sender?.id?.trim();
-      author = senderId
-        ? { id: senderId.toLowerCase(), name: message.sender?.name?.trim() || personDisplayName(principals.byId(senderId)) || "", kind: "person" }
-        : { id: localPrincipalId().toLowerCase(), name: message.sender?.name?.trim() || cfg.profile?.name?.trim() || "", kind: "person" };
-    } else if (message.from?.botId) {
-      author = { id: message.from.botId, name: message.from.name, kind: "bot" };
-    } else if (bot) {
-      author = { id: bot.id, name: bot.name, kind: "bot" };
-    }
-    return {
-      author,
-      text: typeof message.text === "string" ? message.text : "",
-      ...(group ? { group: { id: group.id, name: group.name, peopleDm: group.peopleDm === true } } : {})
-    };
-  },
-  notifyAdmins: (report) => {
-    const where = report.peopleDm ? "a direct conversation" : report.groupName ? report.groupName : "a conversation";
-    broadcast({
-      kind: "notify",
-      notification: {
-        kind: "report",
-        botId: "",
-        botName: "",
-        threadId: "",
-        title: "Message reported",
-        body: `${report.reporterName || "Someone"} reported a message from ${report.reportedName || "someone"} in ${where}.`,
-        audience: moderationAdminAudience()
-      }
-    });
-  }
-}));
-// The folders of a person conversation's threads (server/routes/group-folders.ts).
-ROUTES.push(createGroupFolderRoutes({
-  group: (groupId) => store.group(groupId),
-  folder: (groupId, projectId) => store.groupProject(groupId, projectId),
-  create: (groupId, name, emoji) => store.createGroupProject(groupId, name, emoji),
-  patch: (groupId, projectId, patch) => store.patchGroupProject(groupId, projectId, patch),
-  reorder: (groupId, projectIds) => store.reorderGroupProjects(groupId, projectIds),
-  remove: (groupId, projectId) => store.deleteGroupProject(groupId, projectId) !== null,
-  project: (groupId, auth) => {
-    const group = store.group(groupId);
-    return group ? peopleDmProjection(group, groupReaderId(auth), true) : null;
-  }
-}));
+registerModerationRoutesGroup({
+  ROUTES, createModerationRoutes, moderationStore, moderationViewer, IDENTITY, orgAdminCaller, store,
+  personDisplayName, principals, localPrincipalId, cfg, broadcast, moderationAdminAudience,
+  createGroupFolderRoutes, peopleDmProjection, groupReaderId,
+});
 // One cooldown for every client of this process (server/nudge.ts).
 const nudges = new NudgeCooldown();
-ROUTES.push(createNudgeRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  viewerId: (auth) => (auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || undefined : undefined),
-  person: (ref) => {
-    const resolved = resolveOrgGrantee(ref);
-    if (!resolved.ok) return { ok: false, code: "unknown_person" };
-    const principal = principals.byId(resolved.id);
-    const listed = principal?.subject ? perspicaxDirectory?.directory()?.people.find((entry) => entry.sub === principal.subject!.sub) : undefined;
-    if (listed && (listed.kind === "service" || listed.type === "service")) return { ok: false, code: "service_account" };
-    return { ok: true, id: resolved.id, name: personDisplayName(principal) || listed?.login || "" };
-  },
-  group: (groupId, senderId) => {
-    const group = store.group(groupId);
-    if (!group) return { ok: false, code: "unknown_group" };
-    if (group.peopleDm || group.dm) return { ok: false, code: "not_a_room" };
-    if (!groupPostAllowed(group, senderId)) return { ok: false, code: "forbidden" };
-    const section = roomSectionAccess(group);
-    return {
-      ok: true,
-      room: {
-        id: group.id,
-        name: group.name,
-        humanIds: group.humanIds ?? [],
-        section: section ? { ownerPrincipalId: section.ownerPrincipalId, members: section.members } : null
-      }
-    };
-  },
-  people: () => {
-    const serviceSubs = new Set<string>();
-    for (const entry of perspicaxDirectory?.directory()?.people ?? []) {
-      if (entry.kind === "service" || entry.type === "service") serviceSubs.add(entry.sub);
-    }
-    return principals.list().map((principal) => ({
-      id: principal.id,
-      teams: principal.teams ?? [],
-      service: Boolean(principal.subject && serviceSubs.has(principal.subject.sub)),
-      disabled: principal.disabledAt != null || Boolean(principal.mergedInto)
-    }));
-  },
-  displayName: (principalId) => personDisplayName(principals.byId(principalId)) || "",
-  now: () => Date.now(),
-  cooldown: nudges,
-  deliver: (frame) => broadcast({ kind: "nudge", ...frame }),
-  // The sender's own windows shake and ring too (a kind older apps ignore).
-  echo: (frame) => broadcast({ kind: "nudge.sent", ...frame }),
-  record: (line) => recordNudgeLine({
-    find: (a, b) => {
-      const group = findPeopleDm(store.groups, a, b);
-      return group ? { id: group.id, threadId: group.threadId } : undefined;
-    },
-    create: ({ a, b, name }) => {
-      const group = store.createGroup(name, [], false, undefined, { defaultResponder: { kind: "mentions" } }, [a, b], { peopleDm: true, createdBy: a });
-      return { id: group.id, threadId: group.threadId };
-    },
-    findGroup: (groupId) => {
-      const group = store.group(groupId);
-      return group ? { id: group.id, threadId: group.threadId } : undefined;
-    },
-    append: (threadId, message) => { store.appendMessage(threadId, message); },
-    markUnread: (groupId, personId, threadId) => {
-      const group = store.group(groupId);
-      store.patchGroup(groupId, group?.peopleDm && personId ? peopleDmThreadUnreadPatch(group, personId, true, threadId) : { unread: true });
-    },
-    hasThread: (groupId, threadId) => Boolean(store.groupTaskByThread(groupId, threadId))
-  }, line)
-}));
+registerNudgeRoutes({
+  ROUTES, createNudgeRoutes, IDENTITY, resolveOrgGrantee, principals, personDisplayName, store, groupPostAllowed,
+  roomSectionAccess, nudges, broadcast, recordNudgeLine, findPeopleDm, peopleDmThreadUnreadPatch,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 // People's custom labels (server/routes/person-labels.ts): the directory's
 // people on an organization server, the operator on a solo one.
 const labeledPerson = (principal: Principal): boolean =>
   !principal.mergedInto && (IDENTITY.kind === "perspicax" ? Boolean(principal.subject) || principal.local === true : principal.local === true);
-ROUTES.push(createPersonLabelRoutes({
-  caller: (auth) => {
-    const principalId = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || null
-      : auth.kind === "loopback" && auth.trust !== "service" ? localPrincipalId() : null;
-    // 2026-10-09: people.labelAnyone lets a person change anyone's label.
-    const admin = IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.labelAnyone")
-      : auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
-    const person = IDENTITY.kind === "perspicax" && principalId ? principals.byId(principalId) : null;
-    return { principalId, admin, managedTeamIds: (person?.teams ?? []).filter((team) => team.manager).map((team) => team.id) };
-  },
-  person: (principalId) => {
-    const principal = principals.byId(principalId);
-    return principal && labeledPerson(principal) ? { id: principal.id, ...(principal.label ? { label: principal.label } : {}), teams: principal.teams ?? [] } : null;
-  },
-  labels: () => Object.fromEntries(principals.list().filter((principal) => labeledPerson(principal) && principal.label).map((principal) => [principal.id, principal.label!])),
-  save: (principalId, label) => principals.setLabel(principalId, label) !== null,
-  changed: ({ principalId, before, after, right, auth }) => {
-    broadcast({ kind: "person.label", principalId, label: after });
-    // A change made for someone else (an admin, a team manager) is an
-    // admin action; a person's own label is not.
-    if (right === "self" || !(IDENTITY.kind === "perspicax" || adminActivityRecording())) return;
-    const name = personDisplayName(principals.byId(principalId));
-    appendAdminAction(DATA_DIR, {
-      category: "people",
-      action: "people.label",
-      target: { kind: "person", id: principalId, ...(name ? { name } : {}) },
-      changed: ["label"],
-      before: { label: before },
-      after: { label: after, by: right },
-      actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-    });
-  }
-}));
+registerPersonLabelRoutes({
+  ROUTES, createPersonLabelRoutes, localPrincipalId, IDENTITY, orgAdminCaller, callerCan, principals,
+  labeledPerson, broadcast, adminActivityRecording, personDisplayName, appendAdminAction, DATA_DIR,
+  orgAuditActor, decisionActorFor,
+});
 // Which thread of a person conversation each of its two people has open
 // (server/people/people-dms.ts): theirs, in memory, like a bot's per-viewer thread.
 const peopleDmSelections = new PeopleDmSelections();
@@ -26412,52 +24922,14 @@ if (IDENTITY.kind === "perspicax") {
 }
 // Slice 4 (D10): a person's own engines. What their own turns run with (on
 // their bots and on bots shared with them: engine-credentials.ts), and their
-// own subscription sign-in, in their own login directory.
-ROUTES.push(createThreadFilePinRoutes({
-  hasConversation: (threadId) => Boolean(store.botByThread(threadId) || store.groupByThread(threadId)),
-  hasFile: (threadId, fileId) => threadFileRefsFor(threadId).some((candidate) => candidate.id === fileId),
-  setPin: (threadId, fileId, pinned) => threadFilePins.set(threadId, fileId, pinned)
-}));
-ROUTES.push(createBotHistoryRoutes<BotRecord, ReturnType<typeof wireBot>>({
-  bot: (id) => store.bot(id) ?? undefined,
-  mayManage: (auth, bot) => ownerOrAdminOf(auth, bot),
-  setSoul: (id, soul) => store.setSoul(id, soul) ?? undefined,
-  wireBot: (bot) => wireBot(bot),
-  broadcast: (event) => broadcast(event)
-}));
-
-// The bot's analytics (server/routes/bot-analytics.ts): the ledger rows of
-// the bot over 7, 30 or 90 days. Owner, edit holder or admin read every
-// row; another person who sees the bot reads their own turns only.
-ROUTES.push(createBotAnalyticsRoutes<BotRecord>({
-  dataDir: DATA_DIR,
-  bot: (id) => store.bot(id) ?? undefined,
-  sees: (auth, bot) => auth.kind === "loopback" || listedBotVisible(bot, auth.session.principalId),
-  seesAll: (auth, bot) => ownerOrAdminOf(auth, bot),
-  viewer: (auth) => usageViewerOf(auth),
-  prices: operatorPrices,
-  currency: () => cfg.billing?.currency ?? "USD",
-  runs: (botId) => (routines?.listRunsForBot(botId) ?? []).filter((run) => run.target !== "room-goal"),
-  personName: (principalId) => personDisplayName(principals.byId(principalId)) || "",
-  timeZone: () => routineTimeZone(),
-  localPrincipalId: () => localPrincipalId()
-}));
-ROUTES.push(createConnectorStatusRoutes({ perspicax: () => perspicaxReach?.status() ?? null }));
-ROUTES.push(createBotSendStateRoutes({
-  requestedTaskBot: (botId, threadId) => requestedTaskBot(botId, threadId),
-  sendStateFor: (bot, auth) => sendStateFor(bot, speakerFor(auth)),
-  fixSendState: (bot, fix) => fixSendState(bot, fix)
-}));
-ROUTES.push(createRoutineWatchCheckRoutes({
-  watchDeps: routineWatchDeps,
-  hasBot: (botId) => Boolean(store.bot(botId)),
-  hiddenTarget: (auth, path, botId) => hiddenRoutineTarget({ botId }, visibleTo(viewerFor(auth, path))),
-  needsRun: (auth, botId) => routineNeedsRun(auth, botId),
-  needsRunBody: NEEDS_RUN,
-  routine: (routineId, botId) => listedRoutineWhere(routines, (routine) => routine.id === routineId && routine.botId === botId),
-  effectiveRunAs: (routine) => effectiveRunAs(routine),
-  actorPrincipalId: (auth) => routineActor(auth)?.actorPrincipalId
-}));
+registerThreadFilePinRoutesGroup({
+  ROUTES, createThreadFilePinRoutes, store, threadFileRefsFor, threadFilePins, createBotHistoryRoutes,
+  ownerOrAdminOf, wireBot, broadcast, createBotAnalyticsRoutes, DATA_DIR, listedBotVisible, usageViewerOf,
+  operatorPrices, cfg, personDisplayName, principals, routineTimeZone, localPrincipalId,
+  createConnectorStatusRoutes, createBotSendStateRoutes, requestedTaskBot, sendStateFor, speakerFor,
+  fixSendState, createRoutineWatchCheckRoutes, routineWatchDeps, hiddenRoutineTarget, visibleTo, viewerFor,
+  routineNeedsRun, NEEDS_RUN, listedRoutineWhere, effectiveRunAs, routineActor,
+}, { get routines() { return routines; }, get perspicaxReach() { return perspicaxReach; } });
 if (IDENTITY.kind === "perspicax" && engineLogins) {
   const logins = engineLogins;
   ROUTES.push(createMeEngineModelsRoutes({
@@ -26626,46 +25098,11 @@ if (sectionChannels) {
     })
   }));
 }
-ROUTES.push(createDirectGrantRoutes({
-  bot: (id) => store.bot(id) ?? undefined,
-  // The slice 3 routes speak directGrants: user grants at level use; every
-  // other grant (teams, higher levels of people still listed) is kept.
-  patchBot: (id, patch) => {
-    const bot = store.bot(id);
-    if (!bot) return null;
-    const kept = botGrants(bot);
-    const wanted = new Set(patch.directGrants.map((entry) => `user:${entry.trim().toLowerCase()}`));
-    const next = kept.filter((grant) => !grant.target.startsWith("user:") || wanted.has(grant.target));
-    for (const target of wanted) {
-      if (!next.some((grant) => grant.target === target)) next.push({ target, level: "use", by: effectiveBotOwner(bot), at: Date.now() });
-    }
-    return store.setBotGrants(id, next);
-  },
-  actorId: channelActorId,
-  botsReadOnly: (actorId) => personBotsReadOnly(actorId),
-  shareRefusal: (auth) => (IDENTITY.kind !== "perspicax" || callerCan(auth, "sharing.grants") ? null : permissionRefusal("sharing.grants")),
-  // Called only once the actor owns the bot: resolving an email may create
-  // its principal. Anything that is not a principal id or an account email
-  // is refused.
-  resolveUserId: (ref) => {
-    const id = principalIdFor(ref, principals);
-    return isPrincipalId(id) ? id : null;
-  },
-  ...(IDENTITY.kind === "perspicax" ? { resolveOrgPerson: resolveOrgGrantee } : {}),
-  audit: (auth, row) => orgAudit({
-    category: "rights", action: row.action, target: auditBotTarget(row.botId),
-    ...(row.action === "direct_grant.add" ? { after: { target: `user:${row.userId}`, level: "use" } } : { before: { target: `user:${row.userId}`, level: "use" } }),
-    actor: orgAuditActor(auth)
-  }),
-  // A grant added or removed: every member stream reconnects to a fresh
-  // snapshot of what that person may see (the per-frame filter already
-  // stops the bot's frames), and the owner's list gets the bot's new grants.
-  onChanged: (botId) => {
-    const bot = store.bot(botId);
-    if (bot) broadcast({ kind: "bot", bot: wireBot(bot) });
-    audienceChanged();
-  }
-}));
+registerDirectGrantRoutes({
+  ROUTES, createDirectGrantRoutes, store, botGrants, effectiveBotOwner, channelActorId, personBotsReadOnly,
+  IDENTITY, callerCan, permissionRefusal, principalIdFor, principals, isPrincipalId, resolveOrgGrantee, orgAudit,
+  auditBotTarget, orgAuditActor, broadcast, wireBot, audienceChanged,
+});
 // The organization of a server signed in with Perspicax (slice 3). Tried
 // before the interim organization routes, which serve solo mode only.
 let perspicaxDirectory: PerspicaxDirectory | null = null;
@@ -26730,58 +25167,12 @@ if (IDENTITY.kind === "perspicax" && !cfg.organization?.interimAttach && princip
 /** Slice 8: fold an interim person into a Perspicax person: every bot,
  * grant, room, section and routine of theirs moves, their sessions end, and
  * one audit row names both by principal id only. */
-// Slice 8: "Bring bots from a solo Sagax" (a solo server answers 403).
-ROUTES.push(createOrgImportRoute({
-  organization: IDENTITY.kind === "perspicax",
-  mayCreateBots: botCreationAllowed,
-  importCopy: async ({ document, importer, people }) => {
-    const imported = importTeamBackup(store, routines!, document.backup, await defaultSelection(), {
-      ownerUserId: importer,
-      groupHumanIds: (key) => people.groupsHumans[key],
-      routineRunAs: (index) => people.routinesRunAs[index],
-      ...(sectionChannels ? { sectionChannels } : {})
-    });
-    settleMemberAutoLevels(imported.bots.map((bot) => bot.id));
-    for (const bot of imported.bots) broadcast({ kind: "bot", bot: publicBot(store.bot(bot.id) ?? bot) });
-    for (const group of imported.groups) broadcast({ kind: "group", group: { ...publicGroupState(group), ...transcriptPage(group.threadId, undefined) } });
-    audienceChanged();
-    return {
-      bots: imported.bots.map((bot) => ({ id: bot.id, name: bot.name, section: bot.section ?? "" })),
-      groups: imported.groups.map((group) => ({ id: group.id, name: group.name })),
-      routines: imported.routines.map((routine) => ({ id: routine.id, name: routine.name }))
-    };
-  },
-  audit: (auth, details) => orgAudit({
-    category: "org", action: "org.import", target: { kind: "server" }, after: { ...details }, actor: orgAuditActor(auth)
-  })
-}));
-// Admin force actions on any bot (Settings > Organization > Sharing).
-ROUTES.push(createOrgBotForceRoutes({
-  organization: IDENTITY.kind === "perspicax",
-  isAdmin: (auth) => orgAdminCaller(auth) || callerCan(auth, "people.manage"),
-  mayActOn: mayActOnPerson,
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name, ownerPrincipalId: botFacts(bot).ownerPrincipalId } : null;
-  },
-  actorId: actorPrincipalId,
-  stop: forceStopBot,
-  remove: (botId) => deleteBotWithLifecycle(botId),
-  audit: (auth, action, bot) => orgAudit({
-    category: "bot", action, target: { kind: "bot", id: bot.id, name: bot.name },
-    before: { ownerPrincipalId: bot.ownerPrincipalId }, actor: orgAuditActor(auth)
-  }),
-  notifyOwner: (bot, action, auth) => {
-    const admin = principals.byId(actorPrincipalId(auth));
-    const who = admin ? personDisplayName(admin) || "An admin" : "An admin";
-    notify({
-      kind: "admin-action", botId: bot.id, botName: bot.name, threadId: store.bot(bot.id)?.threadId ?? "",
-      title: action === "stop" ? `${bot.name} was stopped by an admin` : `${bot.name} was deleted by an admin`,
-      body: action === "stop" ? `${who} stopped all of its work.` : `${who} deleted this bot.`,
-      audience: [bot.ownerPrincipalId]
-    });
-  }
-}));
+registerOrgImportRouteGroup({
+  ROUTES, createOrgImportRoute, IDENTITY, botCreationAllowed, importTeamBackup, store, defaultSelection,
+  sectionChannels, settleMemberAutoLevels, broadcast, publicBot, publicGroupState, transcriptPage,
+  audienceChanged, orgAudit, orgAuditActor, createOrgBotForceRoutes, orgAdminCaller, callerCan, mayActOnPerson,
+  botFacts, actorPrincipalId, forceStopBot, deleteBotWithLifecycle, principals, personDisplayName, notify,
+}, { get routines() { return routines; } });
 // An organization admin lists and revokes one person's own connections.
 const orgPersonConnectionDeps: OrgPersonConnectionsDeps = {
   organization: IDENTITY.kind === "perspicax",
@@ -26845,34 +25236,10 @@ if (ownerIdentity) {
 const { presence, presenceHiddenFor } = createPresenceHost({ userPreferenceStore, broadcastPresence });
 // The person's own iPhone answers phone tool requests (server/routes/phone-tools.ts):
 // a paired phone through the companion (its vouched device), or a signed-in
-// device session; never a bot's session, a browser, or a service.
-ROUTES.push(createPhoneToolRoutes({
-  broker: () => phoneTools,
-  // Only native clients (review of #960): a phone the companion vouched for,
-  // or the native app's bearer session (never a browser's cookie, a bot's
-  // session or an ephemeral one). The transport is the connection's own.
-  phone: (req, auth) => {
-    const person = actorPrincipalId(auth);
-    if (!person) return null;
-    if (auth.kind === "loopback") {
-      const device = req.headers["x-openmausbot-companion-device"];
-      if (req.headers["x-openmausbot-companion"] !== "1" || typeof device !== "string" || !/^[\w-]{1,128}$/.test(device)) return null;
-      const transport = req.headers["x-openmausbot-companion-transport"] === "protected" ? "protected" as const : "local" as const;
-      return { person, deviceId: `companion:${device}`, transport };
-    }
-    if (auth.via !== "bearer" || auth.session.ephemeral || isBotActSession(auth.session)) return null;
-    const forwarded = req.headers["x-forwarded-proto"];
-    const transport = phoneConnectionTransport({
-      encrypted: Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted),
-      ipc: ipcPeer(req),
-      remoteAddress: req.socket?.remoteAddress,
-      forwardedProto: Array.isArray(forwarded) ? forwarded[0] : forwarded
-    });
-    return { person, deviceId: `session:${auth.session.id}`, transport };
-  },
-  botName: (botId) => store.bot(botId)?.name,
-  live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id)
-}));
+registerPhoneToolRoutes({
+  ROUTES, createPhoneToolRoutes, phoneTools, actorPrincipalId, isBotActSession, phoneConnectionTransport,
+  ipcPeer, store, sessions,
+});
 // #1545 (2026-10-28): the settings kept on the person's device, read and
 // changed by a bot through their open Sagax app (server/device-settings.ts)
 const deviceSettings = createDeviceSettingsBroker({
@@ -26888,49 +25255,12 @@ const deviceSettings = createDeviceSettingsBroker({
     return count;
   }
 });
-ROUTES.push(createDeviceSettingRoutes({
-  broker: () => deviceSettings,
-  // the person's own app: never a bot's act replay, a short-lived copy or a service
-  app: (req, auth) => {
-    if (remoteCallerIsAgent(req, auth)) return null;
-    if (auth.kind === "session" && isBotActSession(auth.session)) return null;
-    const person = actorPrincipalId(auth);
-    if (!person) return null;
-    return { person, appId: auth.kind === "session" ? `session:${auth.session.id}` : "loopback" };
-  },
-  person: (auth) => actorPrincipalId(auth) || null,
-  isKey: (key) => DEVICE_REQUEST_KEYS.has(key),
-  saveSynced: (person, key, value) => {
-    if (IDENTITY.kind !== "perspicax" || !isSyncedPreference(key)) return false;
-    savePersonPreferences(person, () => userPreferenceStore.merge(person, { [key]: value }, []));
-    return true;
-  }
-}));
-// "Scanner avec l'iPhone" (row 84): the person at their own computer asks
-// their phone to read a card; told apart by the session (cardScanRequester),
-// never by a header a phone could send.
-ROUTES.push(createPhoneCardScanRoutes({
-  broker: () => phoneTools,
-  desktop: (req, auth) => {
-    const owner = req.headers["x-openmausbot-desktop-owner"];
-    return cardScanRequester({
-      person: actorPrincipalId(auth),
-      auth: auth.kind === "loopback"
-        ? "loopback"
-        : auth.session.ephemeral || isBotActSession(auth.session) ? "bot" : auth.via === "bearer" ? "bearer" : "cookie",
-      desktopManaged: DESKTOP_MANAGED && Boolean(desktopMutationToken),
-      desktopOwnerHeader: secureTokenMatch(typeof owner === "string" ? owner : undefined, desktopMutationToken ?? "")
-    });
-  }
-}));
-// This person's phones for APNs pushes (server/routes/push-devices.ts).
-ROUTES.push(createPushDeviceRoutes({
-  person: (auth) => actorPrincipalId(auth) || undefined,
-  store: pushDevices,
-  android: { store: androidPushDevices, configured: () => fcmConfig.configured },
-  configured: () => pushHub.enabled,
-  defaultEnvironment: () => (apnsConfig.configured ? apnsConfig.config.environment : "production")
-}));
+registerDeviceSettingRoutesGroup({
+  ROUTES, createDeviceSettingRoutes, deviceSettings, remoteCallerIsAgent, isBotActSession, actorPrincipalId,
+  DEVICE_REQUEST_KEYS, IDENTITY, isSyncedPreference, savePersonPreferences, userPreferenceStore,
+  createPhoneCardScanRoutes, phoneTools, cardScanRequester, DESKTOP_MANAGED, secureTokenMatch,
+  createPushDeviceRoutes, pushDevices, androidPushDevices, fcmConfig, pushHub, apnsConfig,
+}, { get desktopMutationToken() { return desktopMutationToken; } });
 // Push to Talk: the phone's channel and the bot's spoken answer (server/push/ptt.ts).
 const pttChannels = createPttChannelStore(DATA_DIR);
 setPttReplySink((input) => sendPttReply({
@@ -26939,34 +25269,11 @@ setPttReplySink((input) => sendPttReply({
   send: (device, request) => pushHub.relaySend(device, request),
   botName: (botId) => store.bot(botId)?.name ?? ""
 }, input));
-ROUTES.push(createPttChannelRoutes({
-  person: (auth) => actorPrincipalId(auth) || undefined,
-  store: pttChannels,
-  mayUseBot: (person, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    if (IDENTITY.kind !== "perspicax") return true;
-    const viewer = authzViewerFromId(person);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
-  defaultEnvironment: () => (apnsConfig.configured ? apnsConfig.config.environment : "production")
-}));
-// App Attest: a phone attests its key and proves it on sign-in; log only.
-ROUTES.push(createAppAttestRoutes({
-  person: (auth) => actorPrincipalId(auth) || undefined,
-  store: appAttestStore,
-  appId: () => {
-    const team = (process.env.SAGAX_APNS_TEAM_ID?.trim() || DEFAULT_APNS_TEAM_ID).toUpperCase();
-    const bundle = process.env.SAGAX_APNS_BUNDLE_ID?.trim() || DEFAULT_APNS_BUNDLE_ID;
-    return `${team}.${bundle}`;
-  }
-}));
-ROUTES.push(createPushActivityRoutes({
-  person: (auth) => actorPrincipalId(auth) || undefined,
-  store: pushActivities,
-  configured: () => liveActivityHub.enabled,
-  defaultEnvironment: () => (apnsConfig.configured ? apnsConfig.config.environment : "production")
-}));
+registerPttChannelRoutesGroup({
+  ROUTES, createPttChannelRoutes, actorPrincipalId, pttChannels, store, IDENTITY, authzViewerFromId, canOnBot,
+  botFacts, apnsConfig, createAppAttestRoutes, appAttestStore, DEFAULT_APNS_TEAM_ID, DEFAULT_APNS_BUNDLE_ID,
+  createPushActivityRoutes, pushActivities, liveActivityHub,
+});
 // ── "Me joindre" (server/reach-me/, 2026-10-26) ─────────────────────────
 // The bot reaches the person outside the app when a card waits on them, by
 // the channels and hours they chose for THAT bot, and the card is answered
@@ -26987,146 +25294,24 @@ const {
   principals, pushHub, signalGate, signalLedger,
   webhookIngress: () => webhookIngress, webhookPublicUrl: WEBHOOK_PUBLIC_URL,
 });
-ROUTES.push(createReachMeRoutes({
-  person: (auth) => {
-    const id = actorPrincipalId(auth);
-    return id ? reachMePerson(id) : undefined;
-  },
-  bot: (id) => store.bot(id),
-  settings: reachMeSettings,
-  channelStatus: (person, botId) => ({
-    push: { ready: pushHub.enabled && (pushDevices.list(person).length + androidPushDevices.list(person).length) > 0, devices: pushDevices.list(person).length + androidPushDevices.list(person).length, ...(pushHub.enabled ? {} : { reason: "Phone notifications are not set up on this server." }) },
-    sms: reachMeService!.channelStatus("sms", person, botId),
-    teams: reachMeService!.channelStatus("teams", person, botId),
-    telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
-    whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
-  }),
-  telegram: reachMeTelegram,
-  whatsapp: reachMeWhatsApp
-}));
+registerReachMeRoutes({
+  ROUTES, createReachMeRoutes, actorPrincipalId, reachMePerson, store, reachMeSettings, pushHub, pushDevices,
+  androidPushDevices, reachMeService, reachMeTelegram, reachMeWhatsApp,
+});
 if (IDENTITY.kind === "perspicax") setInterval(() => presence.sweep(), PRESENCE_SWEEP_MS).unref();
-ROUTES.push(createPresenceRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  viewer: presenceViewer,
-  people: () => {
-    if (IDENTITY.kind !== "perspicax" || !perspicaxDirectory) return [];
-    return orgDirectoryEntries(IDENTITY.issuer, perspicaxDirectory.people(), (iss, sub) => principals.bySubject(iss, sub))
-      .filter((entry) => !entry.service && !entry.disabled)
-      .map((entry) => entry.principalId);
-  },
-  view: (principalId) => presence.view(principalId),
-  hidden: presenceHiddenFor,
-  heartbeat: (principalId, sessionId, beat) => presence.heartbeat(principalId, sessionId, beat)
-}));
-// "Only when I'm here" routines (server/routines/routine-away.ts, routes/routine-away.ts).
-ROUTES.push(createLimitResetRoutes({
-  limits: (auth) => {
-    if (IDENTITY.kind !== "perspicax") return limitReset.view(SERVER_LIMIT_SCOPE, () => SERVER_LIMIT_SCOPE);
-    const principalId = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || "" : "";
-    if (!isPrincipalId(principalId)) return limitReset.view(SERVER_LIMIT_SCOPE, () => SERVER_LIMIT_SCOPE);
-    return limitReset.view(personPayer(principalId), (engine) => limitScopeFor(principalId, engine));
-  },
-  routines: routines!,
-  requests: routineRequests,
-  threadTitle: (botId, threadId, auth) => {
-    const bot = store.bot(botId);
-    return bot && botThreadReadable(bot, threadId, channelFilterViewerId(auth)) ? store.taskByThread(botId, threadId)?.title ?? null : null;
-  },
-  person: (auth, _botId, threadId) => IDENTITY.kind === "perspicax" ? routineActor(auth)?.actorPrincipalId ?? turnPerson.conversation(threadId) : undefined,
-  threadEngine: (botId, threadId) => {
-    const live = runningTurnEngines.get(threadId)?.instanceId;
-    if (live) return live;
-    const task = store.taskByThread(botId, threadId);
-    return task?.modelSelection?.instanceId ?? store.bot(botId)?.modelSelection?.instanceId;
-  },
-  engineName: (engine) => engineLabel(engine, registry.get(engine) ?? undefined),
-  heldUntil: (botId, threadId) => limitFailover.heldUntil(botId, threadId)
-}));
-// #4558: the person's "always" choices on a routine's cards
-// (routes/routine-always-choices.ts, proactive/answer-learning.ts).
-ROUTES.push(createRoutineAlwaysChoicesRoutes({
-  scopeOf: (id) => {
-    const routine = routines?.routineById(id);
-    return routine ? routineAnswerScope(routine) : undefined;
-  },
-  list: (scope) => alwaysChoices(signalLedger, scope),
-  forget: (scope, id) => forgetAlwaysChoice(signalLedger, scope, id),
-}));
-ROUTES.push(createRoutineAwayRoutes<Routine>({
-  organization: () => IDENTITY.kind === "perspicax",
-  beat: (beat) => {
-    localRoutineAway.beat(beat, Date.now());
-    return localRoutineAway.verdict(Date.now());
-  },
-  verdict: (auth) => routineAwayVerdict(auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined),
-  routineFor: (auth, id) => {
-    const routine = listedRoutine(routines, id);
-    if (!routine) return undefined;
-    if (auth.kind !== "session" || auth.scopes.includes("admin")) return routine;
-    const viewer = auth.session.principalId?.trim().toLowerCase();
-    return viewer && effectiveRunAs(routine)?.toLowerCase() === viewer ? routine : undefined;
-  },
-  clear: (id) => routines?.clearAwaySkips(id) ?? null,
-  onWire: (routine) => routineOnWire(routine)
-}));
-// Several routines of one bot on, off or deleted at once (2026-10-29,
-// server/routes/routine-bulk.ts): each one by its own PATCH or DELETE code.
-ROUTES.push(createRoutineBulkRoutes({
-  access: (auth, botId) => {
-    const visible = visibleTo(viewerFor(auth, "/api/routines/bulk"));
-    if (!store.bot(botId) || hiddenRoutineTarget({ botId }, visible)) return "hidden";
-    return routineNeedsRun(auth, botId) ? "needs_run" : "ok";
-  },
-  routines: () => routines?.listRoutines() ?? null,
-  patch: (auth, req, id, enabled) => patchRoutineAs(auth, req, id, { enabled }),
-  remove: (auth, id) => deleteRoutineAs(auth, id)
-}));
-// Routine folders (server/routes/routine-folders.ts): whoever may change a
-// bot's routines arranges their folders, no admin right.
-ROUTES.push(createRoutineFolderRoutes<Routine>({
-  access: (auth, botId) => {
-    const visible = visibleTo(viewerFor(auth, "/api/routines/folders"));
-    if (!store.bot(botId) || hiddenRoutineTarget({ botId }, visible)) return "hidden";
-    return routineNeedsRun(auth, botId) ? "needs_run" : "ok";
-  },
-  manager: () => routines ?? null,
-  onWire: (routine) => routineOnWire(routine)
-}));
-// Routine outcomes (#4098, server/routes/routine-outcomes.ts): group routines
-// under a named result; same right as changing the bot's routines.
-ROUTES.push(createRoutineOutcomeRoutes<Routine>({
-  access: (auth, botId) => {
-    const visible = visibleTo(viewerFor(auth, "/api/routines/outcomes"));
-    if (!store.bot(botId) || hiddenRoutineTarget({ botId }, visible)) return "hidden";
-    return routineNeedsRun(auth, botId) ? "needs_run" : "ok";
-  },
-  manager: () => routines ?? null,
-  onWire: (routine) => routineOnWire(routine)
-}));
-// The person's web search provider and key (server/routes/web-search.ts):
-// their own, no admin right, on a solo or an organization server.
-ROUTES.push(createWebSearchRoutes({
-  store: webSearchStore,
-  scope: (auth) => webSearchScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
-  refuseAddress: webSearchAddressRefusal
-}));
-ROUTES.push(createMemesRoutes({
-  store: memeStore,
-  scope: (auth) => memeScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
-  owner: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
-}));
-ROUTES.push(createWebBotAuthRoutes({
-  store: webBotAuthStore,
-  scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-}));
-// The person's own research runs (server/routes/research.ts): theirs, no admin right.
-ROUTES.push(personSearchRoutes.person);
-// Linked Grok (#2193): the person's own webhook URL and sealed key.
-ROUTES.push(createGrokBridgeRoutes({
-  service: grokBridgeService,
-  store: grokBridgeStore,
-  principal: (auth) => sessionPrincipal(auth),
-}));
+registerPresenceRoutesGroup({
+  ROUTES, createPresenceRoutes, IDENTITY, presenceViewer, orgDirectoryEntries, principals, presence,
+  presenceHiddenFor, createLimitResetRoutes, limitReset, SERVER_LIMIT_SCOPE, isPrincipalId, personPayer,
+  limitScopeFor, routineRequests, store, botThreadReadable, channelFilterViewerId, routineActor, turnPerson,
+  runningTurnEngines, engineLabel, registry, limitFailover, createRoutineAlwaysChoicesRoutes, routineAnswerScope,
+  alwaysChoices, signalLedger, forgetAlwaysChoice, createRoutineAwayRoutes, localRoutineAway, routineAwayVerdict,
+  listedRoutine, effectiveRunAs, routineOnWire, createRoutineBulkRoutes, visibleTo, viewerFor,
+  hiddenRoutineTarget, routineNeedsRun, patchRoutineAs, deleteRoutineAs, createRoutineFolderRoutes,
+  createRoutineOutcomeRoutes, createWebSearchRoutes, webSearchStore, webSearchScope, sessionPrincipal,
+  webSearchAddressRefusal, createMemesRoutes, memeStore, memeScope, localPrincipalId, createWebBotAuthRoutes,
+  webBotAuthStore, webBotAuthScope, personSearchRoutes, createGrokBridgeRoutes, grokBridgeService,
+  grokBridgeStore,
+}, { get perspicaxDirectory() { return perspicaxDirectory; }, get routines() { return routines; } });
 INTERNAL_ROUTES.push(createGrokBridgeInternalRoutes({
   service: grokBridgeService,
   listLeases: (personId) => grokBridgeStore.listLeases(personId),
@@ -27141,28 +25326,11 @@ INTERNAL_ROUTES.push(createGrokBridgeInternalRoutes({
   botLabel: (botId) => store.bot(botId)?.name ?? botId,
 }));
 // Connect apps > Tailscale: the person's own bot computer joins their
-// private tailnet. No admin for a personal connection.
-ROUTES.push(createBotTailscaleRoutes({
-  service: botTailscaleService,
-  scope: (auth) => botTailscaleScopeFor(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
-  ownIntegrationsRefusal,
-}));
-ROUTES.push(createOpenApiRoutes({
-  store: openApiStore,
-  scope: (auth) => openApiScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-}));
-ROUTES.push(createWorkflowRoutes({
-  store: workflowStore,
-  scope: workflowCallerScope,
-  owns: workflowOwned,
-  deliver: (bot, thread, text) => {
-    const record = store.bot(bot);
-    if (!record) return;
-    if (record.threadId !== thread && !record.tasks?.some((task) => task.threadId === thread)) return;
-    store.appendMessage(thread, { role: "bot", kind: "text", text });
-  },
-  now: () => Date.now()
-}));
+registerBotTailscaleRoutesGroup({
+  ROUTES, createBotTailscaleRoutes, botTailscaleService, botTailscaleScopeFor, IDENTITY, sessionPrincipal,
+  ownIntegrationsRefusal, createOpenApiRoutes, openApiStore, openApiScope, createWorkflowRoutes, workflowStore,
+  workflowCallerScope, workflowOwned, store,
+});
 if (!process.env.VITEST) {
   const workflowClock = setInterval(() => {
     // Per-run try/catch inside resumeDueWorkflows: one write failure stops or
@@ -27179,241 +25347,28 @@ if (!process.env.VITEST) {
   }, 2_000);
   workflowClock.unref?.();
 }
-ROUTES.push(createHealthReportRoutes({
-  read: () => {
-    try { return readFileSync(join(DATA_DIR, "health-reports", "latest.md"), "utf8"); } catch { return null; }
-  }
-}));
-// The person's usage measure (server/routes/usage-meter.ts): off until they
-// turn it on. Their own switch, no admin right, on a solo or an organization server.
-ROUTES.push(createUsageMeterRoutes({
-  meter: usageMeter,
-  scope: (auth) => usageMeterScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-}));
-// A person's own Experimental switches and browser profiles (#1098,
-// server/routes/person-settings.ts): theirs, on an organization server, the operator at its own computer included.
-ROUTES.push(createCredentialConfirmRoutes({ rememberPaidKey: confirmPaidKey }));
-ROUTES.push(createPersonSettingsRoutes({
-  store: personSettings,
-  principal: (auth) => personSettingsOwner(actorPrincipalId(auth)),
-  removalRefusal: (principalId, removed) => {
-    const busy = store.bots.find((bot) => bot.busy && recordedBotOwner(bot) === principalId && removed.includes(bot.browserProfile ?? ""));
-    return busy ? `stop ${busy.name}'s turn before removing its browser profile` : null;
-  },
-  saved: (principalId, before, after) => {
-    if ((before.features.shareBotFiles !== false) !== (after.features.shareBotFiles !== false)) broadcast({ kind: "config", ...configStatus() });
-    const kept = new Set(after.browserProfiles.map((profile) => profile.id));
-    const removed = before.browserProfiles.map((profile) => profile.id).filter((id) => !kept.has(id));
-    if (!removed.length) return;
-    for (const bot of store.bots) {
-      if (recordedBotOwner(bot) === principalId && removed.includes(bot.browserProfile ?? "")) store.patchBot(bot.id, { browserProfile: undefined });
-    }
-    // The removed profiles' signed-in state goes with them.
-    for (const id of removed) void forgetBrowserProfile(principalId, id);
-  }
-}));
+registerHealthReportRoutesGroup({
+  ROUTES, createHealthReportRoutes, readFileSync, join, DATA_DIR, createUsageMeterRoutes, usageMeter,
+  usageMeterScope, IDENTITY, sessionPrincipal, createCredentialConfirmRoutes, confirmPaidKey,
+  createPersonSettingsRoutes, personSettings, personSettingsOwner, actorPrincipalId, store, recordedBotOwner,
+  broadcast, configStatus, forgetBrowserProfile,
+});
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
-ROUTES.push(createModelToolTests({
-  owner: auth => personSettingsPrincipal(IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : actorPrincipalId(auth)),
-  settings: personSettings, organization: IDENTITY.kind === "perspicax",
-  catalog: harnessCatalogFor, engine: id => registry.get(id), disabled: orgDisabledModels,
-  defaults: personHarnessDefaults,
-  account: (owner, threadId, driverKind, model, current, pool) => {
-    const payer = IDENTITY.kind === "perspicax" ? owner : "server";
-    return accountSwitch.choose({ payer, threadId, driverKind, model, current, pool, fresh: true })?.instanceId;
-  },
-  access: async (owner, thread, engine, model) => {
-    withholdHostToolsFor(engine);
-    const bot = { id: thread, ownerUserId: owner, modelSelection: { instanceId: engine.instanceId, model } };
-    return IDENTITY.kind === "perspicax"
-      ? orgTurnAccess(thread, bot, engine, { origin: "person", principalId: owner }, model)
-      : (await botOneShotAccess(bot, engine)).access;
-  },
-  run: (owner, model, driver, work) => withDesktopModelPerson(owner, () => {
-    if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(owner, model, driver);
-    return work();
-  }),
-  cleanup: thread => turnAccessByThread.delete(thread),
-}));
-
-// 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
-ROUTES.push(createModelSwitchRoutes({
-  org: () => orgDisabledModels(),
-  owner: (auth) => {
-    if (IDENTITY.kind === "perspicax") return personSettingsOwner(sessionPrincipal(auth));
-    return callerCan(auth, "server.settings") ? "installation" : null;
-  },
-  mine: (owner) => (owner === "installation" ? personDisabledModels(null) : personDisabledModels(owner)),
-  save: (owner, list) => {
-    if (owner === "installation") {
-      saveConfig({ disabledModels: list });
-      cfg.disabledModels = list;
-      applyModelSwitches();
-      broadcast({ kind: "config", ...configStatus() });
-    } else {
-      personSettings.setDisabledModels(owner, list);
-      applyModelSwitches(owner);
-      // each stream gets its own person's list (configForPerson)
-      broadcast({ kind: "config", ...configStatus() });
-    }
-  },
-  // #2050: the person's starred models (model selector), no broadcast: the
-  // stars are the selector's own, read when it opens.
-  favorites: (owner) => (owner === "installation" ? cleanFavoriteModels(cfg.favoriteModels) : (personSettings.get(owner).favoriteModels ?? [])),
-  saveFavorites: (owner, list) => {
-    if (owner === "installation") {
-      saveConfig({ favoriteModels: list });
-      cfg.favoriteModels = list;
-    } else {
-      personSettings.setFavoriteModels(owner, list);
-    }
-  },
-  // #4329 lot 5: what runs the person's bots, per provider
-  harnessDefaults: {
-    read: (owner) => harnessDefaultsOf(owner),
-    refusal: (auth, provider, harness) => harnessChoice.defaultRefusal(auth, provider, harness),
-    save: async (owner, map, auth) => {
-      // a provider taken off: its bots that followed the default go back
-      const cleared = Object.fromEntries(Object.entries(harnessDefaultsOf(owner)).filter(([provider]) => !(provider in map)));
-      if (owner === "installation") {
-        saveConfig({ harnessByProvider: map });
-        cfg.harnessByProvider = map;
-      } else {
-        personSettings.setHarnessDefaults(owner, map);
-      }
-      await applyHarnessDefaults(owner, auth, cleared);
-    },
-  },
-  // M-20261125-074: the person's own modes, read per turn
-  modeModels: {
-    read: (owner) => modeModelsOf(owner),
-    save: (owner, value) => {
-      if (owner === "installation") {
-        saveConfig({ modeModels: value });
-        cfg.modeModels = value;
-      } else {
-        personSettings.setModeModels(owner, value);
-      }
-    },
-  },
-  summaryModel: summaryTasks.route,
-  // #5014: the person's account strategy per provider, read per turn
-  accountSwitchDefaults: {
-    read: (owner) => accountSwitchDefaultsOf(owner),
-    save: (owner, map) => {
-      if (owner === "installation") {
-        saveConfig({ accountSwitchByProvider: map });
-        cfg.accountSwitchByProvider = map;
-      } else {
-        personSettings.setAccountSwitchDefaults(owner, map);
-      }
-    },
-  },
-  learnedRouting: {
-    read: (owner) => personLearnedRouting(owner === "installation" ? null : owner),
-    save: (owner, on) => {
-      if (owner === "installation") {
-        saveConfig({ learnedRouting: on });
-        cfg.learnedRouting = on;
-      } else {
-        personSettings.setLearnedRouting(owner, on);
-      }
-    },
-  },
-  // #4417: the person's default context size per provider, read per turn
-  contextDefaults: {
-    read: (owner) => contextDefaultsOf(owner),
-    save: (owner, map) => {
-      if (owner === "installation") {
-        saveConfig({ contextByProvider: map });
-        cfg.contextByProvider = map;
-      } else {
-        personSettings.setContextDefaults(owner, map);
-      }
-    },
-  },
-}));
-ROUTES.push(createProviderAccountsRoutes({
-  accounts: providerAccounts,
-  listed: (view, owner) => syncPersonalProviders(owner, view),
-  beforeChange: () => engineLaunches(providerConfigs()),
-  changed: async (before, owner) => {
-    if (!owner) await reloadProviders(before as Record<string, unknown>);
-    await syncPersonalProviders(owner);
-    broadcast({ kind: "config", ...configStatus() });
-  },
-  owner: (auth) => {
-    if (IDENTITY.kind !== "perspicax") return undefined;
-    return providerAccountOwner(sessionPrincipal(auth));
-  },
-  // #4329: one list by provider, read from the same engines GET /api/instances lists
-  catalog: providerCatalogDeps,
-}));
-// Capabilities lot 4 (server/routes/org-capabilities.ts): the organization's
-// capabilities, owned by Perspicax on a linked server that serves them,
-// written with the link AND the acting admin's live sign-in; a person's own
-// switch for an offered one stays in their Me state.
-ROUTES.push(createOrgCapabilityRoutes({
-  owner: () => orgCapabilitiesOwner(),
-  person: (auth) => {
-    if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return null;
-    const principalId = auth.session.principalId?.trim().toLowerCase();
-    const person = principalId ? principals.byId(principalId) : undefined;
-    if (!person?.subject || person.subject.iss !== IDENTITY.issuer || person.disabledAt !== undefined) return null;
-    return { principalId: person.id };
-  },
-  subjectToken: async (principalId) => {
-    const person = principals.byId(principalId);
-    if (!idpSessions || !person?.subject) return null;
-    const outcome = await idpSessions.subjectToken({ iss: person.subject.iss, sub: person.subject.sub });
-    return outcome.ok ? outcome.token : null;
-  },
-  call: (method, path, body, subjectToken) => perspicaxDirectory
-    ? perspicaxDirectory.linkJson(method, path, body, { ...ORG_CAPABILITIES_CALL, subjectToken })
-    : Promise.resolve({ ok: false as const, error: "link" as const }),
-  refreshed: () => { directoryRefresh.request(); },
-  views: () => orgCapabilities.views(),
-  isMember: (principalId) => orgMemberActive(principalId),
-  activeFor: (view, principalId) => orgCapabilities.activeFor(view, principalId),
-  setChoice: (principalId, id, enabled) => {
-    personConnections.setOrgCapability(principalId, id, enabled);
-    broadcast({ kind: "config", ...configStatus() });
-  },
-  folderOf: (principalId, id) => orgCapabilities.mountsFor(principalId).find((mount) => mount.view.id === id)?.dir ?? null,
-  policy: () => perspicaxDirectory?.capabilityMarketplacePolicy(),
-  historical: () => historicalPluginMarketplacePolicy(),
-  dataDir: DATA_DIR
-}));
-// The signed-in person's own photo (server/routes/me-avatar.ts): written to
-// Perspicax with their own sign-in token, then shown everywhere at once.
-ROUTES.push(createMeAvatarRoutes({
-  organization: () => IDENTITY.kind === "perspicax" && perspicaxDirectory !== null,
-  person: (auth) => {
-    if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return null;
-    const principalId = auth.session.principalId?.trim().toLowerCase();
-    const person = principalId ? principals.byId(principalId) : undefined;
-    if (!person?.subject || person.subject.iss !== IDENTITY.issuer || person.disabledAt !== undefined) return null;
-    return { principalId: person.id, sub: person.subject.sub };
-  },
-  subjectToken: async (principalId) => {
-    const person = principals.byId(principalId);
-    if (!idpSessions || !person?.subject) return { ok: false, error: "no_session" };
-    const outcome = await idpSessions.subjectToken({ iss: person.subject.iss, sub: person.subject.sub });
-    return outcome.ok ? { ok: true, token: outcome.token } : { ok: false, error: outcome.error };
-  },
-  write: (token, image) => perspicaxDirectory
-    ? perspicaxDirectory.writeOwnAvatar(token, image)
-    : Promise.resolve({ ok: false as const, error: "link" as const }),
-  applied: ({ principalId, sub, avatar }) => {
-    perspicaxDirectory?.forgetAvatar(sub);
-    const person = principals.setAvatar(principalId, avatar);
-    const avatarUrl = personAvatarUrl(person) ?? null;
-    broadcast({ kind: "person.avatar", principalId, avatarUrl });
-    // Perspicax also asks for it after the audit row; coalesced either way.
-    directoryRefresh.request();
-    return avatarUrl;
-  }
-}));
+registerModelToolTestsGroup({
+  ROUTES, createModelToolTests, personSettingsPrincipal, IDENTITY, sessionPrincipal, actorPrincipalId,
+  personSettings, harnessCatalogFor, registry, orgDisabledModels, personHarnessDefaults, accountSwitch,
+  withholdHostToolsFor, orgTurnAccess, botOneShotAccess, withDesktopModelPerson, desktopLocalModels,
+  turnAccessByThread, createModelSwitchRoutes, personSettingsOwner, callerCan, personDisabledModels, saveConfig,
+  cfg, applyModelSwitches, broadcast, configStatus, cleanFavoriteModels, harnessDefaultsOf, applyHarnessDefaults,
+  modeModelsOf, summaryTasks, accountSwitchDefaultsOf, personLearnedRouting, contextDefaultsOf,
+  createProviderAccountsRoutes, providerAccounts, syncPersonalProviders, engineLaunches, providerConfigs,
+  reloadProviders, providerAccountOwner, providerCatalogDeps, createOrgCapabilityRoutes, orgCapabilitiesOwner,
+  principals, ORG_CAPABILITIES_CALL, orgCapabilities, orgMemberActive, personConnections,
+  historicalPluginMarketplacePolicy, DATA_DIR, createMeAvatarRoutes, personAvatarUrl,
+}, {
+  get harnessChoice() { return harnessChoice; }, get idpSessions() { return idpSessions; },
+  get perspicaxDirectory() { return perspicaxDirectory; }, get directoryRefresh() { return directoryRefresh; },
+});
 // #4185: the person's Perspicax products in Connect Apps (server/routes/person-products.ts),
 // read and written as the person (their own sign-in token) through the link.
 function personProductsOwner(auth: RequestAuth): { principalId: string; sub: string } | null {
@@ -27510,23 +25465,10 @@ const recordCards = createRecordCardsClient({
     ? perspicaxDirectory.linkJson(method, path, body, limits)
     : Promise.resolve({ ok: false as const, error: "link" as const }),
 });
-ROUTES.push(createRecordCardsRoutes({
-  organization: personProductsLinked,
-  person: personProductsOwner,
-  subjectToken: personProductsSubjectToken,
-  client: recordCards,
-  // only the organization's Refuse and Ask first rules, as for a bot's read of that product
-  orgRule: async (principalId, token, ref, change) => {
-    const rules = customRules.orgRules().filter((rule) => rule.enabled);
-    if (!rules.length) return { kind: "none" };
-    const listed = await personProducts.list(principalId, token);
-    if (listed.ok) recordLinks.noteProducts(principalId, listed.products);
-    const name = listed.ok ? listed.products.find((product) => product.id === ref.product)?.name : undefined;
-    const read = recordReadOrgRule(rules, ref, name, serverHome());
-    return change && read.kind !== "deny" ? recordReadOrgRule(rules, ref, name, serverHome(), change) : read;
-  },
-  language: languageOfRequest,
-}));
+registerRecordCardsRoutes({
+  ROUTES, createRecordCardsRoutes, personProductsLinked, personProductsOwner, personProductsSubjectToken,
+  recordCards, customRules, personProducts, recordLinks, recordReadOrgRule, serverHome, languageOfRequest,
+});
 /** #4507: a bot's final message with its record links checked, its plain
  * numbers linked when that turn's person read the record in this
  * conversation, and the names of the records that same turn read linked
@@ -27548,17 +25490,7 @@ function recordLinksInReply(text: string, threadId: string, bot: { id?: string }
 function shapeAvatarGenerator(...args: any[]) {
   return (_shapeAvatarGeneratorImpl ??= createShapeAvatarGenerator(getLeafHost) as any)(...args);
 }
-ROUTES.push(createShapeAvatarGenerateRoutes({
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot && !bot.hidden ? { id: bot.id } : undefined;
-  },
-  mayChange: (auth, botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot) && ownerOrAdminOf(auth, bot!);
-  },
-  generate: shapeAvatarGenerator
-}));
+registerShapeAvatarGenerateRoutes({ ROUTES, createShapeAvatarGenerateRoutes, store, ownerOrAdminOf, shapeAvatarGenerator });
 if (IDENTITY.kind === "perspicax") {
   const issuer = IDENTITY.issuer;
   // A person's Perspicax avatar (personAvatarUrl), read through the link and
@@ -27785,18 +25717,7 @@ if (IDENTITY.kind !== "perspicax") ROUTES.push(createSoloOrgRoutes({
 // Settings > Email (server/mail/mail-routes.ts): the mail transport of a solo
 // server, admin only. Saved fields go to config.json's `mail` block and win
 // over the SAGAX_MAIL_* environment; an organization server answers 403
-// identity_perspicax (Perspicax sends its mail).
-ROUTES.push(createMailSettingsRoutes({
-  organization: IDENTITY.kind === "perspicax",
-  saved: () => cfg.mail,
-  save: (next) => {
-    saveConfig({ mail: next });
-    cfg.mail = next;
-  },
-  env: () => process.env,
-  mailer,
-  callerEmail: actorEmail
-}));
+registerMailSettingsRoutes({ ROUTES, createMailSettingsRoutes, IDENTITY, cfg, saveConfig, mailer, actorEmail });
 
 const openAiStt = createOpenAiStt();
 // OpenAI speaks and, since the second step, listens too (server/tts/openai-stt.ts)
@@ -28199,38 +26120,11 @@ async function credentialServesTextCandidates(principalId: string): Promise<Cred
   }
   return out;
 }
-ROUTES.push(createCredentialServesRoutes({
-  build: async (auth) => {
-    const principalId = (sessionPrincipal(auth as never) || actorPrincipalId(auth as never) || "").trim();
-    const speaker = voiceSpeakerOf(principalId);
-    const organization = IDENTITY.kind === "perspicax";
-    return buildCredentialServesFromDeps({
-      organization,
-      textCandidates: () => credentialServesTextCandidates(principalId),
-      imageEntries: async () => {
-        const chain = await personImageCredentials(imagePeople, principalId || null);
-        if (!Array.isArray(chain)) return { keys: [], heldForms: [] };
-        const who = principalId || "solo";
-        const ordered = imageKeyRefusals.order(who, chain);
-        return {
-          keys: ordered.map((entry) => ({
-            source: entry.candidate.source,
-            ...(entry.refused ? { refused: entry.refused } : {}),
-          })),
-          heldForms: [],
-        };
-      },
-      voiceEntries: () => voiceModeRoutes.servesVoice(speaker),
-      phoneEntries: () => voiceModeRoutes.servesVoice(speaker, { phoneLine: true }),
-      connectorCandidates: () => {
-        const signedIn = Boolean(principalId && engineLogins?.signedInAny(principalId, "grokAgent"));
-        return signedIn
-          ? [{ form: "personal-account" as const, via: "subscription", present: true, available: true, paid: false }]
-          : [];
-      },
-    });
-  },
-}));
+registerCredentialServesRoutes({
+  ROUTES, createCredentialServesRoutes, sessionPrincipal, actorPrincipalId, voiceSpeakerOf, IDENTITY,
+  buildCredentialServesFromDeps, credentialServesTextCandidates, personImageCredentials, imagePeople,
+  imageKeyRefusals, voiceModeRoutes, engineLogins,
+});
 
 // #4100: listening to a conversation. The person's own sessions, sealed
 // under their conversation's key; one row patched in place and a frame to
@@ -28263,19 +26157,7 @@ function listeningSoFarFor(threadId: string, principal: string, text: string): s
   return withListeningSoFar(text, live);
 }
 setInterval(() => { try { listeningSessions.sweep(); } catch (error) { reportBackgroundError(error); } }, 30_000).unref();
-ROUTES.push(createListeningRoutes({
-  sessions: listeningSessions,
-  person: (auth) => actorPrincipalId(auth).trim().toLowerCase(),
-  // the voice listen socket's rule: the named conversation when the person
-  // may post to it, else their own; never an AI client's hidden one
-  conversation: (auth, botId, threadId) => {
-    const target = voiceModeDeps.target(auth, botId, threadId);
-    if ("status" in target) return target;
-    // never in a room, never an AI client's hidden conversation (#4100)
-    if (store.groupByThread(target.threadId) || aiClientConversation(target.botId, target.threadId)) return { status: 404, error: "no such conversation" };
-    return { botId: target.botId, threadId: target.threadId };
-  },
-}));
+registerListeningRoutes({ ROUTES, createListeningRoutes, listeningSessions, actorPrincipalId, voiceModeDeps, store, aiClientConversation });
 
 // The caller's own claude.ai connectors, read through their own Claude
 // account (server/harness-connectors.ts); always on, no server switch.
@@ -28501,62 +26383,14 @@ function claudeArtifactPrincipal(auth: RequestAuth): string | undefined {
   if (auth.kind === "loopback" && auth.trust === "service") return undefined;
   return actorPrincipalId(auth) || (IDENTITY.kind === "solo" ? localPrincipalId() : undefined);
 }
-ROUTES.push(createClaudeArtifactRoutes({
-  principalId: claudeArtifactPrincipal,
-  call: personClaudeArtifactCall,
-  cache: claudeArtifactSummaryCache(),
-  tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination, wrote) => {
-    const bot = store.bot(botId);
-    if (!bot) return { status: 404, error: "unknown bot" };
-    const viewerId = channelFilterViewerId(auth);
-    const viewer = viewerId ? authzViewerFromId(viewerId) : undefined;
-    if (viewerId && !(viewer && canOnBot(viewer, "bot.use", botFacts(bot)))) return { status: 403, error: "not your bot" };
-    const thread = threadId ?? botMainThread(botId);
-    if (!thread) return { status: 404, error: "no conversation" };
-    if (destination === "sagax") {
-      if (!store.taskByThread(botId, thread) || !botThreadReadable(bot, thread, viewerId, "thread.post") || store.groupByThread(thread)) {
-        return { status: 404, error: "no such conversation" };
-      }
-      if (store.isConfidentialThread(thread)) return { status: 409, error: "Pages are not available in confidential conversations." };
-    }
-    try {
-      await acceptDirectSend({
-        botId, threadId: thread,
-        text: destination === "sagax"
-          ? claudeArtifactSagaxCopyPrompt(url, languageOfRequest(auth))
-          : claudeArtifactCopyPrompt(url),
-        sendId: randomUUID().replaceAll("-", ""),
-        sender: messageSender(auth),
-        trigger: usageTriggerFor(auth),
-        speaker: speakerFor(auth),
-        personPresent: true, ...wrote
-      });
-      return { ok: true };
-    } catch (error) {
-      if (error instanceof DirectSendRefused) return { status: error.status, error: error.message };
-      throw error;
-    }
-  }
-}));
-
-// "Connect Microsoft Teams" cards (server/routes/connector-setup.ts): the
-// person who asked checks theirs; Claude's inventory is read again.
-ROUTES.push(createConnectorSetupRoutes({
-  ...connectorSetupStore(),
-  macAccess: () => probeFullDiskAccess() === "granted",
-  principalId: (auth) => {
-    if (auth.kind === "loopback" && auth.trust === "service") return undefined;
-    return actorPrincipalId(auth) || (IDENTITY.kind === "solo" ? localPrincipalId() : undefined);
-  },
-  claudeConnectors: async (principalId) => {
-    if (IDENTITY.kind === "solo" && principalId !== localPrincipalId().trim().toLowerCase()) return null;
-    const account = claudeAccountForPrincipal(principalId);
-    if ("unavailable" in account) return null;
-    const inventory = await claudeAiInventory.read(account.key, { cli: account.cli, env: account.env }, true);
-    return inventory.auth === "subscription" ? inventory.connectors : null;
-  }
-}));
+registerClaudeArtifactRoutesGroup({
+  ROUTES, createClaudeArtifactRoutes, claudeArtifactPrincipal, personClaudeArtifactCall,
+  claudeArtifactSummaryCache, claudeArtifactTracked, store, channelFilterViewerId, authzViewerFromId, canOnBot,
+  botFacts, botMainThread, botThreadReadable, acceptDirectSend, claudeArtifactSagaxCopyPrompt, languageOfRequest,
+  claudeArtifactCopyPrompt, randomUUID, messageSender, usageTriggerFor, speakerFor, DirectSendRefused,
+  createConnectorSetupRoutes, connectorSetupStore, probeFullDiskAccess, actorPrincipalId, IDENTITY,
+  localPrincipalId, claudeAccountForPrincipal, claudeAiInventory,
+});
 /** The person a sign-in card is for: the one speaking, never a routine or a peer. */
 /** #2749: a connector call refused because its sign-in expired posts the
  * Connect card (the sign-in link) in that conversation, for the person whose
@@ -28670,23 +26504,11 @@ function connectorSetupSpeaker(threadId: string): string | undefined {
   return connectorPrincipalFor({ identity: IDENTITY.kind, speaker, ownerPrincipalId: bot ? effectiveBotOwner(bot) : "", localPrincipalId: localPrincipalId() }) || undefined;
 }
 
-ROUTES.push(createHarnessConnectorRoutes({
-  settingsDelegate: (auth) => adminOrDelegate(auth, "server.settings"),
-  organization: IDENTITY.kind === "perspicax",
-  restrictedByPolicy: () => managedPolicy.restrictsMcp(),
-  principalFor: (auth) => {
-    if (auth.kind === "loopback" && auth.trust === "service") return "";
-    const id = actorPrincipalId(auth) || (IDENTITY.kind === "solo" ? localPrincipalId() : "");
-    return id.trim().toLowerCase();
-  },
-  localPrincipalId,
-  isAdmin: (auth) => (IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) : true),
-  claudeAccountFor: claudeAccountForPrincipal,
-  inventory: claudeAiInventory,
-  registry: connectorRegistry,
-  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
-  onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
-}));
+registerHarnessConnectorRoutes({
+  ROUTES, createHarnessConnectorRoutes, adminOrDelegate, IDENTITY, managedPolicy, actorPrincipalId,
+  localPrincipalId, orgAdminCaller, claudeAccountForPrincipal, claudeAiInventory, connectorRegistry,
+  keyRunsTurns, orgOfferedEngines, registry, signInRecheck,
+}, { get myEngineAccess() { return myEngineAccess; } });
 
 // The engines' own slash commands in the chat (server/harness-commands.ts):
 // listed by the engine itself in the folder and isolation the bot's turns
@@ -28709,38 +26531,11 @@ function harnessCommandSpeaker(auth: RequestAuth): TurnSpeaker {
   const viewerId = actorPrincipalId(auth);
   return viewerId ? { origin: "person", principalId: viewerId } : { origin: "operator" };
 }
-ROUTES.push(createHarnessCommandRoutes({
-  catalog: harnessCommands,
-  sourceFor: (auth, botId, threadId, groupId) => {
-    const bot = store.bot(botId);
-    if (!bot) return { status: 404, error: "no such bot" };
-    const viewerId = actorPrincipalId(auth);
-    const speaker = harnessCommandSpeaker(auth);
-    if (groupId) {
-      // A member of a group the caller posts in: its commands for that group.
-      // Listing starts the engine (a CLI run on the caller's subscription),
-      // so it takes channel.post like the send does, not only channel.read.
-      const group = store.group(groupId);
-      if (!group || group.peopleDm || !group.memberIds.includes(bot.id)) return { status: 404, error: "no such group" };
-      if (IDENTITY.kind === "perspicax") {
-        const channelViewer = channelViewerId(auth);
-        if (!groupVisible(group, channelViewer)) return { status: 404, error: "no such group" };
-        if (!groupPostAllowed(group, channelViewer)) return { status: 403, error: "you may read this channel, not post in it" };
-      }
-      const groupThread = threadId ?? group.threadId;
-      const ownsThread = group.dm ? group.threadId === groupThread : Boolean(store.groupTaskByThread(group.id, groupThread));
-      if (!ownsThread) return { status: 404, error: "no such conversation" };
-      return harnessCommandSource(bot, groupThread, { group, speaker });
-    }
-    if (threadId && !store.taskByThread(bot.id, threadId)) return { status: 404, error: "no such conversation" };
-    if (IDENTITY.kind === "perspicax") {
-      const viewer = authzViewerFromId(viewerId);
-      if (!viewer || !canOnBot(viewer, "bot.use", botFacts(bot))) return { status: 404, error: "no such bot" };
-      if (threadId && !botThreadReadable(bot, threadId, viewerId, "thread.post")) return { status: 404, error: "no such conversation" };
-    }
-    return harnessCommandSource(bot, threadId ?? (IDENTITY.kind === "perspicax" ? viewerThreadOf(bot, viewerId) : bot.threadId), { speaker });
-  }
-}));
+registerHarnessCommandRoutes({
+  ROUTES, createHarnessCommandRoutes, harnessCommands, store, actorPrincipalId, harnessCommandSpeaker, IDENTITY,
+  channelViewerId, groupVisible, groupPostAllowed, harnessCommandSource, authzViewerFromId, canOnBot, botFacts,
+  botThreadReadable, viewerThreadOf,
+});
 
 // Invite links (/join#token=...): public like /api/auth/email/start, and
 // counted against the same per-source lockout as pairing. Security model:
@@ -29606,108 +27401,13 @@ const orgBotsDeps: BotsDeps = {
 /** The organisation bot catalogue, Browse Bots (server/routes/bot-catalog.ts).
  * Import reuses the console's clone, for the viewer. */
 const CATALOG_MEMORY_MAX = 200;
-ROUTES.push(createBotCatalogRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  // lot S1: a surface bot is in no catalogue
-  bots: () => store.bots.filter((bot) => !isSurfaceBot(bot)).map((bot) => ({
-    id: bot.id,
-    name: bot.name,
-    title: bot.title ?? "",
-    description: bot.description ?? "",
-    look: {
-      color: bot.color,
-      ...(bot.mascotExpression !== undefined ? { mascotExpression: bot.mascotExpression } : {}),
-      ...(bot.mascotBody !== undefined ? { mascotBody: bot.mascotBody } : {}),
-      ...(bot.mascotSkin !== undefined ? { mascotSkin: bot.mascotSkin } : {}),
-      ...(bot.mascotLook !== undefined ? { mascotLook: bot.mascotLook } : {}),
-      avatarUrl: bot.avatarUrl ?? null,
-      ...(bot.avatarCrop ? { avatarCrop: bot.avatarCrop } : {})
-    },
-    ownerPrincipalId: effectiveBotOwner(bot),
-    archived: bot.hidden === true,
-    primary: bot.chiefOfStaff === true,
-    ...(bot.catalog?.published ? { catalog: bot.catalog } : {})
-  })),
-  viewer: (auth) => {
-    const principalId = actorPrincipalId(auth);
-    if (!principalId) return null;
-    return { principalId, admin: orgAdminCaller(auth), canCreate: botCreationAllowed(auth), botsReadOnly: callerBotsReadOnly(auth), feature: callerCan(auth, "bots.catalogFeature") };
-  },
-  level: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    // The operator at this computer holds every bot; the catalogue still
-    // calls "mine" only the bots they own on an organization server.
-    if (IDENTITY.kind === "perspicax" && !authzViewerFor(auth)) return effectiveBotOwner(bot) === actorPrincipalId(auth) ? "owner" : null;
-    return viewerBotLevel(auth, bot);
-  },
-  personName: (principalId) => adminPerson(principalId).name,
-  detail: (botId, options) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    let memories: string[] | null = null;
-    if (options.memories) {
-      memories = [];
-      if (bot.memoryEnabled !== false) {
-        const today = new Date().toISOString().slice(0, 10);
-        try {
-          memories = parseMemoryEntries(readMemoryDoc(bot.id, MEMORY_INDEX).text)
-            .filter((entry) => !entry.struck && !memoryEntryExpired(entry, today) && entry.body)
-            .map((entry) => entry.body)
-            .slice(0, CATALOG_MEMORY_MAX);
-        } catch {
-          memories = [];
-        }
-      }
-    }
-    return {
-      soul: bot.soul ?? "",
-      memories,
-      skills: listBotSkills(bot).filter((skill) => skill.enabled).map((skill) => ({ name: skill.name, description: skill.description ?? "" })),
-      routines: (routines?.listRoutines() ?? []).filter((routine) => routine.botId === bot.id)
-        .map((routine) => ({ name: routine.name, schedule: routine.schedule, enabled: routine.enabled })),
-      integrations: [
-        ...(bot.mcpServers ?? []).map((name) => ({ name, kind: "mcp" as const })),
-        ...(bot.browser ? [{ name: "browser", kind: "browser" as const }] : []),
-      ]
-    };
-  },
-  setListing: (botId, listing) => {
-    const bot = store.bot(botId);
-    if (!bot) return;
-    store.patchBot(botId, { catalog: listing ?? undefined });
-    const current = store.bot(botId);
-    if (current) broadcast({ kind: "bot", bot: publicBot(current) });
-  },
-  clone: async (botId, input) => {
-    const id = await orgBotsDeps.clone(botId, { ownerPrincipalId: input.ownerPrincipalId, ...(input.name ? { name: input.name } : {}) });
-    const source = store.bot(botId);
-    // Account roles never travel with a bot. A member's copy goes back to
-    // member defaults for where it runs and what it reaches on the host (an
-    // admin's keeps the source's settings).
-    store.patchBot(id, {
-      // 2026-10-26: a copy of the person's own bot keeps its remote
-      // MCP servers; a stdio one runs on the organization's server
-      ...(input.asMember ? memberImportReset(input.ownSource ? {
-        mcpServers: source?.mcpServers ?? [],
-        remote: (name) => {
-          const parsed = parseStoredMcpServer(name, cfg.mcpServers?.[name]);
-          return parsed.ok && isRemoteMcpServer(parsed.server);
-        }
-      } : undefined) : {})
-    });
-    const current = store.bot(id);
-    if (current) broadcast({ kind: "bot", bot: publicBot(current) });
-    return id;
-  },
-  audit: (auth, row) => {
-    appendAdminAction(DATA_DIR, {
-      category: "bot",
-      ...row,
-      actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-    });
-  }
-}));
+registerBotCatalogRoutes({
+  ROUTES, createBotCatalogRoutes, IDENTITY, store, isSurfaceBot, effectiveBotOwner, actorPrincipalId,
+  orgAdminCaller, botCreationAllowed, callerBotsReadOnly, callerCan, authzViewerFor, viewerBotLevel, adminPerson,
+  parseMemoryEntries, readMemoryDoc, MEMORY_INDEX, memoryEntryExpired, CATALOG_MEMORY_MAX, listBotSkills,
+  broadcast, publicBot, orgBotsDeps, memberImportReset, parseStoredMcpServer, cfg, isRemoteMcpServer,
+  appendAdminAction, DATA_DIR, orgAuditActor, decisionActorFor,
+}, { get routines() { return routines; } });
 
 /** A bot as one zip (server/bots/bot-zip.ts, server/routes/bot-zip.ts): the
  * persona editor's Export and Import, New bot, Browse Bots > Templates and
@@ -29753,39 +27453,11 @@ const botZipHost: BotZipHost = {
     return { botId: first.id, warnings };
   }
 };
-ROUTES.push(createBotZipRoutes({
-  host: botZipHost,
-  stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
-  mayExport: botZipAccess.mayExport,
-  reads: botZipAccess.reads,
-  projects: botZipAccess.projects,
-  importer: (auth) => {
-    const principalId = creatingBotOwnerId(auth);
-    if (auth.kind === "session" && !principalId) return null;
-    return {
-      principalId: principalId || undefined,
-      key: principalId || "local",
-      canCreate: botCreationAllowed(auth) && !callerBotsReadOnly(auth),
-      asMember: IDENTITY.kind === "perspicax" && !orgAdminCaller(auth)
-    };
-  },
-  audit: (auth, row) => {
-    appendAdminAction(DATA_DIR, {
-      category: "bot",
-      ...row,
-      actor: IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth)
-    });
-  },
-  imported: (botId) => {
-    const bot = store.bot(botId);
-    if (bot) broadcast({ kind: "bot", bot: publicBot(bot) });
-  },
-  wireBot: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? publicBot(bot) : undefined;
-  },
-  xaiMarketplaceBot: async (slug) => (await xaiMarketplace.bot(slug)).bot
-}));
+registerBotZipRoutes({
+  ROUTES, createBotZipRoutes, botZipHost, join, DATA_DIR, botZipAccess, creatingBotOwnerId, botCreationAllowed,
+  callerBotsReadOnly, IDENTITY, orgAdminCaller, appendAdminAction, orgAuditActor, decisionActorFor, store,
+  broadcast, publicBot, xaiMarketplace,
+});
 
 /** The console's Routines and Approvals (server/org/org-admin-routines.ts). */
 const orgRoutinesDeps: RoutinesDeps = {
@@ -30631,18 +28303,7 @@ function botLastActivity(bot: BotRecord): number {
 function temporaryAudit(...args: any[]) {
   return (_temporaryAuditImpl ??= createTemporaryAudit(getLeafHost) as any)(...args);
 }
-/** Archive what has been idle past its expiry; delete what has been archived
- * past its retention. Runs every few minutes and once at start. */
-ROUTES.push(createTemporaryAgentRoutes({
-  temporary: (botId) => store.bot(botId)?.temporary,
-  personId: (auth) => actorPrincipalId(auth).trim().toLowerCase(),
-  orgAdmin: orgAdminCaller,
-  save: (botId, next) => { store.setBotTemporary(botId, next); },
-  audit: (botId, pinned, principalId) => {
-    const bot = store.bot(botId);
-    if (bot) temporaryAudit(pinned ? "agents.temporary.pinned" : "agents.temporary.unpinned", bot, {}, { principalId });
-  }
-}));
+registerTemporaryAgentRoutes({ ROUTES, createTemporaryAgentRoutes, store, actorPrincipalId, orgAdminCaller, temporaryAudit });
 setTimeout(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, 30_000).unref?.();
 setInterval(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, TEMP_AGENT_SWEEP_MS).unref?.();
 const agentApiCallerBot = (caller: AgentCaller) => (caller.kind === "bot" ? store.bot(caller.id) ?? null : null);
@@ -30682,120 +28343,13 @@ function personAgentThreads(principalId: string, agent: BotRecord): TaskRecord[]
 // B2 securable tool layer (docs/tool-policy.md): grants per bot and person;
 // SAGAX_TOOL_GUARD=shadow (default) audits the decision, enforce applies it.
 const toolGrants = ToolGrantStore.inDataDir(DATA_DIR);
-// B3a: the settings page reviews, grants and revokes them (admin only).
-ROUTES.push(createToolGrantRoutes({
-  grants: toolGrants,
-  botExists: (id) => Boolean(store.bot(id)),
-  audit: (action, auth, req, detail) => appendAdminAction(DATA_DIR, {
-    category: "rights", action,
-    ...(detail.subject && (detail.subject as { kind: string }).kind === "bot" ? { target: { kind: "bot", id: (detail.subject as { id: string }).id } } : {}),
-    after: detail, actor: adminActorFor(auth, req)
-  })
-}));
-// 2026-10-26: a person's own tool access (the guard's "speaker" grants),
-// theirs to manage without an admin within their own environment
-// (server/routes/my-tool-grants.ts).
-ROUTES.push(createMyToolGrantRoutes({
-  person: (auth) => inboxViewer(auth)?.principalId ?? null,
-  // #3151/#3196: a bot acting as its person reads that person's grants; it
-  // still never writes them. Every act copy counts: a live session's "Bot
-  // act" copy, a routine's one-request "Routine act" session while its owner
-  // is signed out (performBotActRoute, actAs), and this computer's owner on
-  // a personal server, where a routine acts through loopback.
-  reader: (auth) => {
-    if (auth.kind === "session" && auth.session.ephemeral) return auth.session.principalId?.trim() || null;
-    if (auth.kind === "loopback") return approvalCallerUserId(auth) || null;
-    return inboxViewer(auth)?.principalId ?? null;
-  },
-  isAdmin: (auth) => auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin"),
-  grants: toolGrants,
-  audit: (action, auth, req, detail) => appendAdminAction(DATA_DIR, {
-    category: "rights", action,
-    target: { kind: "person", id: (detail.subject as { id: string }).id },
-    after: detail, actor: adminActorFor(auth, req)
-  })
-}));
-// A bot's own parallel conversations, automatic recovery and tool access
-// (server/routes/bot-runtime-settings.ts 2026-10-15): the bot's owner
-// (with bots.behaviour / bots.tools on an organization server) or an admin.
-ROUTES.push(createBotRuntimeSettingsRoutes({
-  bot: (id) => store.bot(id),
-  global: () => cfg,
-  mayManage: (auth, target, area) => {
-    const record = store.bot(target.id);
-    if (!record) return false;
-    if (auth.kind === "loopback") return auth.trust !== "service";
-    if (auth.scopes.includes("admin")) return true;
-    if (callerBotsReadOnly(auth) || !memberOwnsBot(auth, record)) return false;
-    return IDENTITY.kind === "perspicax" && callerCan(auth, area === "tools" ? "bots.tools" : "bots.behaviour");
-  },
-  isAdmin: (auth) => auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin"),
-  checkBackup: (selection, bot) => {
-    // #4435: the bot's owner may back it up with their own added account
-    const owner = store.bot(bot.id);
-    const checked = checkedModelSelection(selection, undefined, true, owner ? effectiveBotOwner(owner) : undefined);
-    if (!checked.ok) return { ok: false, status: checked.status, error: checked.error };
-    const target = registry.get(checked.selection.instanceId);
-    if (!target?.enabled) return { ok: false, status: 400, error: "Enable the backup engine before selecting it for recovery." };
-    const refusal = policyModelRefusal(target);
-    if (refusal) return { ok: false, status: 403, error: refusal, code: "managed_policy" };
-    return { ok: true, selection: checked.selection };
-  },
-  save: (botId, patch) => {
-    const updated = store.patchBot(botId, patch);
-    if (updated) broadcast({ kind: "bot", bot: wireBot(updated) });
-    // A higher limit lets waiting work start, as a Settings change used to.
-    if (updated && (patch.maxConcurrentThreads !== undefined || patch.maxParallelPerPerson !== undefined)) {
-      // hand-offs and parked roots are the runtime's: its tick admits them
-      drainQueuedSends();
-    }
-    return updated;
-  },
-  turnPayerDefault: (target) => {
-    const record = store.bot(target.id);
-    return record ? defaultTurnPayerFor(record) : "speaker";
-  },
-  grants: toolGrants,
-  audit: (action, auth, req, detail) => appendAdminAction(DATA_DIR, action === "bot.runtime_settings"
-    ? {
-      category: "bot", action,
-      target: { kind: "bot", ...(detail.bot as { id: string; name?: string }) },
-      changed: detail.changed as string[], before: detail.before as Record<string, unknown>, after: detail.after as Record<string, unknown>,
-      actor: adminActorFor(auth, req)
-    }
-    : {
-      category: "rights", action,
-      target: { kind: "bot", id: (detail.subject as { id: string }).id },
-      after: detail, actor: adminActorFor(auth, req)
-    })
-}));
-// #1137: a group's override of who pays for one of its bots (server/routes/group-bot-payer.ts).
-ROUTES.push(createGroupBotPayerRoutes({
-  organization: () => IDENTITY.kind === "perspicax",
-  group: (id) => store.group(id),
-  bot: (id) => store.bot(id),
-  mayChoose: (auth, botId) => {
-    const record = store.bot(botId);
-    if (!record) return false;
-    if (auth.kind === "loopback") return auth.trust !== "service";
-    if (auth.scopes.includes("admin")) return true;
-    return !callerBotsReadOnly(auth) && memberOwnsBot(auth, record);
-  },
-  save: (groupId, botPayers) => {
-    const updated = store.patchGroup(groupId, { botPayers });
-    if (!updated) return null;
-    const wire = publicGroupState(updated);
-    broadcast({ kind: "group", group: wire });
-    return wire;
-  },
-  audit: (auth, req, detail) => appendAdminAction(DATA_DIR, {
-    category: "bot", action: "bot.turn_payer",
-    target: { kind: "bot", ...detail.bot },
-    changed: [`groups.${detail.group.id}.turnPayer`],
-    before: { turnPayer: detail.before }, after: { turnPayer: detail.after, ...(detail.group.name ? { group: detail.group.name } : {}) },
-    actor: adminActorFor(auth, req)
-  })
-}));
+registerToolGrantRoutesGroup({
+  ROUTES, createToolGrantRoutes, toolGrants, store, appendAdminAction, DATA_DIR, adminActorFor,
+  createMyToolGrantRoutes, inboxViewer, approvalCallerUserId, createBotRuntimeSettingsRoutes, cfg,
+  callerBotsReadOnly, memberOwnsBot, IDENTITY, callerCan, checkedModelSelection, effectiveBotOwner, registry,
+  policyModelRefusal, broadcast, wireBot, drainQueuedSends, defaultTurnPayerFor, createGroupBotPayerRoutes,
+  publicGroupState,
+});
 const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentCallerForMember, agentApiForMember, orgMember } = createAgentApiHost({
   BOTS_READ_ONLY, IDENTITY, MAX_COMMS_DEPTH, TEMP_AGENT_DEFAULT_IDLE_HOURS, adminPerson, agentApiAudit,
   agentApiCallerBot, agentApiSecret, agentApiStageFiles, agentConversationFor, agentModelHealthSources, agentModelSummary,
@@ -30888,91 +28442,15 @@ terminalFeature.wire(ROUTES, {
   upgrade: (req) => desktopViewer.upgradeOf(req),
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
-ROUTES.push(createRemoteSessionRoutes({
-  sessions: remoteSessions,
-  principalId: terminalPrincipalId,
-  resumeStatus: unattendedHosts.resumeStatus,
-  renew: async (principalId, botId, options) => {
-    if (options.hostId) {
-      const opened = await reopenHost(unattendedHosts, remoteBotHosts, principalId, botId, options.hostId, options);
-      return opened.ok ? { session: opened.session, botId: opened.botId } : null;
-    }
-    const threadId = store.bot(botId)?.threadId;
-    return threadId ? unattendedHosts.invite(principalId, { botId, threadId }, options) : null;
-  },
-}));
-// Live control (stage 2): a WebSocket per session, screen frames out and
-// validated input in, open only to the person who owns the session.
-ROUTES.push(createRemoteControlRoutes({
-  principalId: terminalPrincipalId,
-  live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id)),
-  openControl: (input) => {
-    // The notice on the end user's screen names who is in control. The request
-    // is passed as-is: the service sets input.onDrop to count dropped frames.
-    const person = isPrincipalId(input.principalId) ? principals.byId(input.principalId) : undefined;
-    const org = process.env.SAGAX_ORG_NAME?.trim() || "Pulsatrix";
-    input.technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
-    return remoteSessions.openControl(input);
-  },
-  upgrade: (req) => desktopViewer.upgradeOf(req)
-}));
-ROUTES.push(createRemoteSessionFileRoutes({ sessions: remoteSessions, principalId: terminalPrincipalId }));
-ROUTES.push(createRemoteSessionsAdminRoutes({
-  admin: remoteSessionsAdmin,
-  hosts: unattendedHosts,
-  principalId: terminalPrincipalId,
-  orgAdmin: orgAdminCaller,
-  hostAccess: (principalId) => remoteHostAccess.forPrincipal(principalId),
-  // Bot scope and sharing (#2957). Solo: every bot is the person's.
-  hostSharing: {
-    botScopes: (principalId) => remoteHostSharing.botScopes(principalId),
-    setBotScope: (principalId, hostId, botIds) => remoteHostSharing.setBotScope(principalId, hostId, botIds),
-    ownsBot: (principalId, botId) => {
-      const bot = store.bot(botId);
-      if (!bot || bot.temporary) return false;
-      if (IDENTITY.kind !== "perspicax") return true;
-      return effectiveBotOwner(bot).trim().toLowerCase() === principalId.trim().toLowerCase();
-    },
-    sharesByOwner: (principalId) => remoteHostSharing.sharesByOwner(principalId),
-    share: (principalId, hostId, target) => remoteHostSharing.share(principalId, hostId, target),
-    unshare: (principalId, hostId, target) => remoteHostSharing.unshare(principalId, hostId, target),
-    forget: (principalId, hostId) => remoteHostSharing.forget(principalId, hostId),
-    targetName: (target) => {
-      if (target.kind === "team") return orgTeams.name(target.id) ?? (principals.membersOfTeam(target.id).length ? target.id : null);
-      const person = principals.byId(target.id);
-      return person ? personDisplayName(person) || target.id : null;
-    },
-  },
-}));
-ROUTES.push(createRemoteBotHostsRoutes({ hosts: remoteBotHosts, principalId: terminalPrincipalId }));
-ROUTES.push(createHostComputersRoutes({
-  router: hostComputers,
-  store: hostComputerStore,
-  principalId: terminalPrincipalId,
-  // Solo: every bot is the person's. Organization: their own bots only.
-  ownsBot: (principalId, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    if (IDENTITY.kind !== "perspicax") return true;
-    return effectiveBotOwner(bot).trim().toLowerCase() === principalId.trim().toLowerCase();
-  }
-}));
-ROUTES.push(createRemoteHostsRoutes({
-  principalId: terminalPrincipalId,
-  available: (principalId) => remoteBotHosts.available(principalId),
-  installCode: (principalId, options) => unattendedHosts.installCode({ principalId }, options),
-  teams: remoteHostTeams,
-  access: remoteHostAccess,
-  sectionsFor: (auth) => (sectionChannels
-    ? orgVisibleSections(orgSectionNames(), auth.kind === "session" ? auth.session.principalId?.trim() || undefined : localPrincipalId())
-    : store.sections),
-  resolveSectionId: (section, auth) => {
-    if (!sectionChannels) return undefined;
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    return sectionChannels.byNameForOwner(section, owner)?.id;
-  }
-}));
-ROUTES.push(resourceUsage.route);
+registerRemoteSessionRoutesGroup({
+  ROUTES, createRemoteSessionRoutes, remoteSessions, terminalPrincipalId, unattendedHosts, reopenHost,
+  remoteBotHosts, store, createRemoteControlRoutes, sessions, isPrincipalId, principals, personDisplayName,
+  desktopViewer, createRemoteSessionFileRoutes, createRemoteSessionsAdminRoutes, remoteSessionsAdmin,
+  orgAdminCaller, remoteHostAccess, remoteHostSharing, IDENTITY, effectiveBotOwner, orgTeams,
+  createRemoteBotHostsRoutes, createHostComputersRoutes, hostComputers, hostComputerStore,
+  createRemoteHostsRoutes, remoteHostTeams, sectionChannels, orgVisibleSections, orgSectionNames,
+  localPrincipalId, resourceUsage,
+});
 
 // Live calls (GPT-Live as the voice, the bot as the brain). A client holds
 // the WebRTC audio; the harness creates the session with the key (which
@@ -31093,54 +28571,12 @@ const liveCalls = new LiveCallController({
 // check would only notice within 15 s). A paired phone's unpairing arrives
 // from the companion instead (POST /api/live/device-revoked).
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
-ROUTES.push(createDataRoutes({
-  bot: (id) => store.bot(id),
-  engine: dataEngine,
-  sheets: dataSheets,
-  compileChart, validateVegaLite, renderer: chartRenderer,
-  exportRoots: dataExportRoots,
-  scope: dataScopeForViewer
-}));
-ROUTES.push(createLiveRoutes({
-  enabled: () => liveCallsEnabled(),
-  calls: liveCalls,
-  resolveTarget: (botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    const target = threadId ?? bot.threadId;
-    if (store.botByThread(target)?.id !== bot.id || !connectorThread(bot.id, target)) return null;
-    return { botId: bot.id, botName: bot.name, threadId: target };
-  },
-  settings: () => liveSettingsFor(cfg),
-  // #5147: matched against a call's audience, as a stream's approvalUserId is
-  person: (auth) => approvalCallerUserId(auth),
-  // Non-secret settings only, written the way PUT /api/config writes a
-  // section: saveConfig merges into `live`, so the key stays where it is.
-  saveSettings: async (patch) => {
-    if (providerConfigBusy) throw Object.assign(new Error("Settings are already being updated. Try again in a moment."), { status: 409 });
-    saveConfig({ live: patch });
-    Object.assign(cfg, loadConfig());
-    broadcast({ kind: "config", ...configStatus() });
-    return liveSettingsFor(cfg);
-  }
-}));
-// #1388 P5: config write pipeline (early refusals live in config-http.ts).
-
-// #1388 wave 0b: empty ROUTES anchors in original handleRequest order (first
-// path of each public slice). Each worker replaces only its own line with
-// ROUTES.push(createXRoutes({...})).
-// ROUTES-ANCHOR:testing-routes
-// ROUTES-ANCHOR:team-map
-ROUTES.push(createTeamMapRoutes({
-  bots: () => store.bots,
-  groups: () => store.groups,
-  messagesFor: (threadId) => store.messagesFor(threadId),
-  group: (id) => store.group(id),
-  visibleFor: (auth) => visibleTo(viewerFor(auth)),
-  delegationWatchEntries: () => delegationWatch.entries(),
-  liveHandoffEdges: () => coordinator.liveEdges(),
-  handoffCounts: (since) => coordinator.handoffCounts(since)
-}));
+registerDataRoutesGroup({
+  ROUTES, createDataRoutes, store, dataEngine, dataSheets, compileChart, validateVegaLite, chartRenderer,
+  dataExportRoots, dataScopeForViewer, createLiveRoutes, liveCallsEnabled, liveCalls, connectorThread,
+  liveSettingsFor, cfg, approvalCallerUserId, saveConfig, loadConfig, broadcast, configStatus,
+  createTeamMapRoutes, visibleTo, viewerFor, delegationWatch, coordinator,
+}, { get providerConfigBusy() { return providerConfigBusy; } });
 const teamExportImportDeps: TeamExportImportRouteDeps = {
   profileName: () => cfg.profile?.name,
   bots: () => store.bots,
@@ -31199,264 +28635,35 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
 ROUTES.push(createTeamExportImportRoutes(teamExportImportDeps));
 // #2669: the bot tool import_plugin_team runs the same import as the route.
 const importPluginTeam = createPluginTeamImporter(teamExportImportDeps);
-ROUTES.push(createTeamLibraryRoutes());
-ROUTES.push(createSidebarSectionsRoutes({
-  sections: () => store.sections,
-  // #2045: on an organization server each person sees only their own teams.
-  sectionsFor: (auth) => (sectionChannels ? orgVisibleSections(orgSectionNames(), auth.kind === "session" ? auth.session.principalId?.trim() || undefined : localPrincipalId()) : store.sections),
-  mayFile: (auth, bot) => !sectionChannels || auth.kind !== "session" || effectiveBotOwner(bot).trim().toLowerCase() === (auth.session.principalId ?? "").trim().toLowerCase(),
-  onSectionCreated: (section, auth) => {
-    if (!sectionChannels) return;
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    const existed = sectionChannels.byNameForOwner(section, owner);
-    const record = sectionChannels.ensure(section, owner);
-    // #2045 isolation: the creator stays on record, the evidence of ownership.
-    if (!existed) orgAudit({ category: "section", action: "section.create", target: { kind: "section", id: record.id, name: record.name }, actor: orgAuditActor(auth) });
-  },
-  sectionIdFor: (section, auth) => {
-    if (!sectionChannels) return undefined;
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    return sectionChannels.byNameForOwner(section, owner)?.id;
-  },
-  bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
-  assertTeamComputerChangeIdle,
-  teamComputerForSection: (section, auth) => {
-    if (!sectionChannels || !auth) return teamComputers.forSection(section);
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    const id = sectionChannels.byNameForOwner(section, owner)?.id;
-    return teamComputers.forSection(section, id);
-  },
-  deleteSection: (section, auth) => {
-    if (sectionChannels) {
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      const id = sectionChannels.byNameForOwner(section, owner)?.id;
-      return store.deleteSectionForOwner(section, owner, id) ?? null;
-    }
-    return store.deleteSection(section) ?? null;
-  },
-  renameSection: (section, nextName, auth) => {
-    if (sectionChannels) {
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      const id = sectionChannels.byNameForOwner(section, owner)?.id;
-      const failed = store.renameSectionForOwner(section, nextName, owner, teamComputers, id);
-      if (!failed) remoteHostTeams.renameSection(section, nextName.trim());
-      return failed ?? null;
-    }
-    const failed = store.renameSection(section, nextName, teamComputers);
-    if (!failed) remoteHostTeams.renameSection(section, nextName.trim());
-    return failed ?? null;
-  },
-  updateTeamMembers: (section, addBotIds, removeBotIds, sectionId) => store.updateTeamMembers(section, [...addBotIds], [...removeBotIds], sectionId),
-  setBotsSection: (botIds, name, sectionId) => store.setBotsSection([...botIds], name, sectionId),
-  wireBot,
-  onSectionRemoved: (section, auth) => {
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    sectionChannels?.removeByName(section, owner);
-  },
-  onSectionRenamed: (from, to, auth) => {
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    const id = sectionChannels?.byNameForOwner(from, owner)?.id
-      ?? sectionChannels?.byNameForOwner(to, owner)?.id;
-    sectionChannels?.rename(from, to, owner);
-    if (id) {
-      try { renamePublishedTeam(from, to, id); }
-      catch (error) {
-        console.warn(`[teams] Could not move the shared-package record for this team: ${(error as Error).message}`);
-      }
-    }
-  },
-}));
-ROUTES.push(createTeamMemoryHttpRoutes({
-  list: (section) => teamMemory.list(section),
-  propose: (section, entry, meta) => teamMemory.propose(section, entry, meta),
-  resolve: (section, entryId, decision) => teamMemory.resolve(section, entryId, decision),
-  remove: (section, entryId) => teamMemory.remove(section, entryId),
-  update: (section, entryId, patch) => teamMemory.update(section, entryId, patch),
-  storageKey: (auth, section) => teamMemoryKeyForAuth(auth, section),
-  // #4460: a person's own memory is theirs to manage, no admin
-  mayUse: (auth) => teamMemoryPersonScoped() || auth.kind === "loopback" || auth.scopes.includes("admin"),
-  // #4460: a person moves an entry of their own memory to a tier of the
-  // organization console (a team of theirs), as themselves
-  ...(IDENTITY.kind === "perspicax" ? {
-    publish: (auth: RequestAuth, note: Parameters<NonNullable<Parameters<typeof createTeamMemoryHttpRoutes>[0]["publish"]>>[1]) => {
-      const who = IDENTITY.kind === "perspicax" ? memoryPrincipal(auth, IDENTITY.issuer) : null;
-      if (!who) return Promise.resolve({ ok: false as const, error: "unauthorized" as const });
-      return memoryNotesClient.call(who.principalId, "POST", memoryReadPath("/entry"), note);
-    },
-  } : {}),
-  settleCards: settleTeamMemoryCards
-}));
-ROUTES.push(createSectionContextRoutes({
-  sections: () => store.sections,
-  bots: () => store.bots,
-  groups: () => store.groups,
-  sectionKey,
-  storageKey: (auth, section) => teamStorageKeyForAuth(auth, section),
-  read: readSectionContext,
-  write: writeSectionContext
-}));
-ROUTES.push(createTeamDefaultsRoutes({
-  sections: () => store.sections,
-  bots: () => store.bots,
-  groups: () => store.groups,
-  sectionKey,
-  storageKey: (auth, section) => teamStorageKeyForAuth(auth, section),
-  sectionsFor: sectionChannels
-    ? (auth) => orgVisibleSections(orgSectionNames(), auth.kind === "session" ? auth.session.principalId?.trim() || undefined : localPrincipalId())
-    : undefined,
-  read: readTeamDefaults,
-  write: writeTeamDefaults
-}));
-ROUTES.push(createTeamComputersRoutes({
-  listPayload: teamComputersPayload,
-  get: (id) => teamComputers.get(id),
-  create: (name, requestId) => teamComputers.create(name, requestId),
-  assign: (id, section, sectionId) => teamComputers.assign(id, section, sectionId),
-  resolveSectionId: (section, auth) => {
-    if (!sectionChannels || section === null || section === "") return undefined;
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    return sectionChannels.byNameForOwner(section, owner)?.id;
-  },
-  setProblem: (id, problem) => teamComputers.setProblem(id, problem),
-  sections: () => store.sections,
-  // #2045: assignment and the inventory list use this caller's teams only.
-  sectionsFor: (auth) => (sectionChannels
-    ? orgVisibleSections(orgSectionNames(), auth.kind === "session" ? auth.session.principalId?.trim() || undefined : localPrincipalId())
-    : store.sections),
-  sectionIdsFor: (auth) => {
-    if (!sectionChannels) return [];
-    const owner = (auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId()).trim().toLowerCase();
-    return sectionChannels.list().filter((record) => record.ownerPrincipalId.trim().toLowerCase() === owner).map((record) => record.id);
-  },
-  sectionKey,
-  bots: () => store.bots,
-  botHasActiveTurn,
-  activeRunForBot: (botId) => routines?.activeRunForBot(botId),
-  botComputerControlSnapshot,
-  computerControl,
-  sessionsIsLive: (sessionId) => sessions.isLive(sessionId),
-  boxProviderBusy: () => computerProviderConfigTransitions.has("box"),
-  providerTransitionMessage: () => providerTransitionMessage("box"),
-  boatLifecycleBusy: (ownerKey) => boatLifecycleBusyBots.has(ownerKey),
-  claimLifecycle: claimTeamComputerLifecycle,
-  claimBotLifecycle: (ownerKey) => claimBotComputerLifecycle(ownerKey),
-  teamComputerInUse,
-  boatConfigured: () => boat.boatConfigured(cfg),
-  findBoat: (ownerKey) => boat.findBoat(cfg, ownerKey),
-  provisionBoat: (ownerKey, name) => boat.provisionBoat(cfg, ownerKey, name),
-  sleepBoat: (ownerKey) => boat.sleepBoat(cfg, ownerKey),
-  joinReadyBoat: (ownerKey) => boat.joinReadyBoat(cfg, ownerKey)
-}));
+registerTeamLibraryRoutesGroup({
+  ROUTES, createTeamLibraryRoutes, createSidebarSectionsRoutes, store, sectionChannels, orgVisibleSections,
+  orgSectionNames, localPrincipalId, effectiveBotOwner, orgAudit, orgAuditActor, assertTeamComputerChangeIdle,
+  teamComputers, remoteHostTeams, wireBot, renamePublishedTeam, createTeamMemoryHttpRoutes, teamMemory,
+  teamMemoryKeyForAuth, teamMemoryPersonScoped, IDENTITY, memoryPrincipal, memoryNotesClient, memoryReadPath,
+  settleTeamMemoryCards, createSectionContextRoutes, sectionKey, teamStorageKeyForAuth, readSectionContext,
+  writeSectionContext, createTeamDefaultsRoutes, readTeamDefaults, writeTeamDefaults, createTeamComputersRoutes,
+  teamComputersPayload, botHasActiveTurn, botComputerControlSnapshot, computerControl, sessions,
+  computerProviderConfigTransitions, providerTransitionMessage, boatLifecycleBusyBots,
+  claimTeamComputerLifecycle, claimBotComputerLifecycle, teamComputerInUse, boat, cfg,
+}, { get routines() { return routines; } });
 const sharedRoutines = routineShares(DATA_DIR);
-// ROUTES-ANCHOR:routines-http
-ROUTES.push(createRoutinesHttpRoutes({
-  shares: sharedRoutines,
-  listRoutines: () => routines!.listRoutines(),
-  // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
-  listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,
-  listFolders: () => routines!.listFolders(),
-  listOutcomes: () => routines!.listOutcomes(),
-  fullReport: (run) => routineFullReport(run),
-  normalizeBody: normalizeRoutineBody,
-  create: (body, request, opts) => routines!.create(body as never, request, opts as never),
-  wakeHold: () => routines!.wakeHold(),
-  runNow: (id, request, startedBy) => routines!.runNow(id, request, startedBy),
-  check: (routine) => routines!.checkReadiness(routine),
-  runStanding: (runId) => routines!.runStanding(runId),
-  markAllSeen: (allow) => routines!.markAllSeen(allow),
-  clearRuns: (allow) => routines!.clearRuns(allow),
-  cancelRun: async (id) => {
-    // #3300: a run whose setup never returns leaves its conversation free
-    const run = routines!.listRunsRaw().find((one) => one.id === id);
-    const free = run?.threadId && run.target !== "room-goal" ? idleThreads.stopping(run.botId, run.threadId) : () => {};
-    const cancelled = await routines!.cancelRun(id);
-    free();
-    return cancelled;
-  },
-  markSeen: (id) => routines!.markSeen(id),
-  routineBotId,
-  inFlightRun: (routineId) => routineInFlightRun(routineId),
-  visible: (auth, path) => visibleTo(viewerFor(auth, path)),
-  viewerId: (auth) => channelFilterViewerId(auth),
-  scopeCaller: (auth, viewerId) => routineScopeCaller(auth, viewerId),
-  scopeDeps: (auth, visible, viewerId) => routineScopeDeps(auth, visible as VisibleSet, viewerId),
-  scheduleTimeZone: routineWallClockZone,
-  needsRun: (auth, botId) => routineNeedsRun(auth, botId),
-  needsRunBody: NEEDS_RUN,
-  createRefused: (auth, botId) => routineCreateRefused(auth, botId),
-  hiddenTarget: (body, visible) => hiddenRoutineTarget(body, visible as VisibleSet),
-  resultsRefusal: (auth, body) => routineResultsRefusalFor(auth, body),
-  runAsChoice: (auth, body) => routineRunAsChoice(auth, body),
-  actorKey: (auth) => actorKey(auth),
-  nobodyKey: () => CLOUD_NOBODY_KEY,
-  withWriter: (writer, work) => withRoutineWriter(writer, work),
-  routineActor: (auth) => routineActor(auth), withheldNotice: (auth, id) => withheldNotice(routines!, id, languageOfPerson(routineActor(auth)?.actorPrincipalId)), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
-  isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
-  bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
-  auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),
-  onWire: (routine) => routineOnWire(routine),
-  mayRunNow: (auth, routine) => mayRunRoutineNow(auth, routine),
-  receiptFacts: (routine, run) => routineRunReceiptFacts(routine, run),
-  auditRunNow: (auth, routine, run) => auditRoutineRunNow(auth, routine, run),
-  routineVisible: (routine, visible) => routineVisible(routine, visible as VisibleSet),
-  routineSeenBy: (routine, viewerId) => routineSeenBy(routine, viewerId),
-  runAsChooser: (auth) => runAsChooserFor(auth),
-  runAsPeople: () => runAsPeople(),
-  bot: (id) => store.bot(id),
-  botOwner: (bot) => effectiveBotOwner(bot),
-  principalMayRun: (principalId, run) => principalMayRunRoutine(principalId, run),
-  consentActive: (principalId) => routineConsents?.status(principalId).state === "active",
-  principalName: (principalId) => {
-    const person = principals.byId(principalId);
-    return person ? { name: person.name, login: person.login } : null;
-  },
-  patchAs: (auth, req, id, body) => patchRoutineAs(auth, req, id, body),
-  deleteAs: (auth, id) => deleteRoutineAs(auth, id),
-  mayCancel: (auth, run, routine) => mayCancelRoutineRun(auth, run, routine),
-  auditCleared: (auth, count) => auditRoutineRunsCleared(auth, count),
-  runPlace: (routine) => routineWirePlace(getLeafHost(), routine), // #7933: the place a routine's pages read
-  effectiveRunAs: (routine) => effectiveRunAs(routine)
-}));
-ROUTES.push(createCalendarCallsRoutes({
-  list: () => calendarCalls!.list(),
-  get: (id) => calendarCalls!.get(id),
-  create: (body) => calendarCalls!.create(body as never),
-  update: (id, body) => calendarCalls!.update(id, body as never),
-  remove: (id) => calendarCalls!.remove(id),
-  viewerEverything: (auth, path) => viewerFor(auth, path).kind === "all",
-  botVisible: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId),
-  needsRun: (auth, botId) => routineNeedsRun(auth, botId),
-  roomAudienceConflict: (botIds) => roomAudienceConflict(botIds),
-  ensureRoom: (call) => ensureCalendarCallRoom(call),
-  publicGroup: (group) => publicGroupState(group as GroupRecord),
-  projectMessages: (threadId, messages, viewer) => projectMessages(threadId, messages as never[], viewer as never),
-  approvalViewer: (auth) => viewerForApproval(auth),
-  messagesFor: (threadId) => store.messagesFor(threadId)
-}));
-ROUTES.push(createWebhooksRoutes({
-  list: () => webhooks.list(),
-  listAttempts: () => webhooks.listAttempts(),
-  create: (input) => webhooks.create(input as never),
-  update: (id, input) => webhooks.update(id, input as never),
-  remove: (id) => webhooks.remove(id),
-  revealPendingToken: (id) => webhooks.revealPendingToken(id),
-  test: (id, body) => webhooks.test(id, body as never),
-  rotatePending: (id) => webhooks.rotatePending(id),
-  rotateSecret: (id) => webhooks.rotateSecret(id),
-  isPerspicax: () => IDENTITY.kind === "perspicax",
-  channelViewerId: (auth) => channelViewerId(auth),
-  botVisible: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId),
-  webhookSeenBy: (botId, viewerId) => webhookSeenBy(botId, viewerId),
-  everything: (auth) => visibleTo(viewerFor(auth)).everything,
-  orgAdmin: (auth) => orgAdminCaller(auth),
-  ingressStatus: () => webhookIngressStatus(),
-  graphConnectorOptions: () => graphConnectorOptions(graphTokens),
-  delegateRefusal: (auth, webhookIds, body) => webhookDelegateRefusal(auth, webhookIds, body),
-  execTargetAdminOnly: (runOn) => webhookExecTargetAdminOnly(runOn),
-  adminOrDelegate: (auth) => adminOrDelegate(auth, "server.settings"),
-  savePollerCredentials: (id, credentials) => savePollerCredentials(id, credentials),
-  isBotAct: (auth) => auth.kind === "session" && isBotActSession(auth.session)
-}));
+registerRoutinesHttpRoutesGroup({
+  ROUTES, createRoutinesHttpRoutes, sharedRoutines, routineFullReport, normalizeRoutineBody, idleThreads,
+  routineBotId, routineInFlightRun, visibleTo, viewerFor, channelFilterViewerId, routineScopeCaller,
+  routineScopeDeps, routineWallClockZone, routineNeedsRun, NEEDS_RUN, routineCreateRefused, hiddenRoutineTarget,
+  routineResultsRefusalFor, routineRunAsChoice, actorKey, CLOUD_NOBODY_KEY, withRoutineWriter, routineActor,
+  withheldNotice, languageOfPerson, isTriggerSchedule, bindOwnedTrigger, auditRoutineRunAs, routineOnWire,
+  mayRunRoutineNow, routineRunReceiptFacts, auditRoutineRunNow, routineVisible, routineSeenBy, runAsChooserFor,
+  runAsPeople, store, effectiveBotOwner, principalMayRunRoutine, principals, patchRoutineAs, deleteRoutineAs,
+  mayCancelRoutineRun, auditRoutineRunsCleared, routineWirePlace, getLeafHost, effectiveRunAs,
+  createCalendarCallsRoutes, roomAudienceConflict, ensureCalendarCallRoom, publicGroupState, projectMessages,
+  viewerForApproval, createWebhooksRoutes, webhooks, IDENTITY, channelViewerId, webhookSeenBy, orgAdminCaller,
+  webhookIngressStatus, graphConnectorOptions, graphTokens, webhookDelegateRefusal, webhookExecTargetAdminOnly,
+  adminOrDelegate, savePollerCredentials, isBotActSession,
+}, {
+  get routines() { return routines; }, get routineConsents() { return routineConsents; },
+  get calendarCalls() { return calendarCalls; },
+});
 // #2618, #3299: /feedback in any chat. Reports are anonymized on the server
 // and filed as GitHub issues with the server's own token
 // (feedback/config.json or SAGAX_FEEDBACK_GITHUB_TOKEN); without one they
@@ -31485,512 +28692,94 @@ try {
   console.warn(`[feedback] the old Feedback bot could not be removed: ${error instanceof Error ? error.message : String(error)}`);
 }
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
-ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
-ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
-  feedback: feedbackService,
-  // #3471: a waiting card skipped (never a deny): closed, the turn told
-  skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
-  // #3431: the first question at the end of a new bot's intro
-  proactiveIntroQuestion,
-  // #2633: a question declined from an AI client is told to the bot in the
-  // language of the person who declined it.
-  questionDeclinedText: (auth: RequestAuth) => serverApprovalWords(languageOfRequest(auth)).t("question.card.declinedByClient"),
-  // #3514: a declined card ends the turn that posted it at its safe point
-  cardTurnSettled,
-  // 2026-11-05 (#2032): chat no longer picks a role; Flow routines use actAs
-  pickPerspicaxRole: (_bot: BotRecord, _threadId: string, _auth: RequestAuth, _slug: string) => {},
-  originApprovals,
-  approvalBus,
-  ADMIN_APPROVAL_REQUIRED,
-  CONFIDENTIAL_CARD_DELEGATED,
-  DESKTOP_MANAGED,
-  DUPLEX_JOIN_RUNNING_TURN,
-  HOSTED_WORKSPACE,
-  IDENTITY,
-  achievementCallStarts,
-  activeGroupTurnForBot,
-  actorPrincipalId,
-  adminApprovalCheck,
-  answerRequest,
-  answeringCardAs,
-  appendSoloGoalRow,
-  approvalAnswerRefusal,
-  autoRoutableThread,
-  botAtThreadCapacity,
-  botForThread,
-  browserIntegration,
-  browserLive,
-  busyClassifyEngine,
-  cancelDirectTurnDispatch,
-  cancelGroupTurnOperations,
-  cardAnswerRefusal,
-  cfg,
-  clearUnattended,
-  closeCutToolRows,
-  closeOpenApprovals,
-  cloudOwnerSession,
-  commandRememberRefusal,
-  computerSelectionTurns,
-  confirmStop,
-  currentBrowserSession,
-  delegatedRequest,
-  deliverLateQuestionAnswer,
-  devPodsThreads,
-  directTurnDispatchClaims,
-  drainQueuedSends,
-  engineReference,
-  get enginesRead() { return enginesRead; },
-  engineRead: (instanceId: string) => registry.engineRead(instanceId),
-  finishUntilRuns,
-  guardedSendSchema,
-  handoffs,
-  harnessCommandSource,
-  harnessCommandSpeaker,
-  harnessCommands,
-  isBotActCard,
-  isConfidentialMemoryCard,
-  isInternalTurn,
-  liveTurnByThread,
-  liveVoiceUtteranceByThread,
-  masteryThreadModel,
-  messageSender,
-  misuseActor,
-  noteStreamSend,
-  followUpPreference,
-  orgAdminCaller,
-  orgFullAccessPolicy,
-  orgJoinsRunningTurn,
-  ownPageContext,
-  parksBehindCoordination,
-  phoneSecretSubmissions,
-  policyModelRefusal,
-  preemptAtSafePoint,
-  recordAchievements,
-  recordMastery,
-  refreshUnsetModelSelections,
-  registry,
-  requestBehavior,
-  requestedTaskBot,
-  requirePinnedClientThread: (auth: RequestAuth, req: IncomingMessage, botId: string, threadId: unknown) => {
-    const owner = store.bot(botId);
-    if (threadId === undefined &&
-      (auth.kind === "session" || req.headers["x-openmausbot-companion"] === "1") &&
-      (owner ? threadsShownTo(owner, store.tasks(botId), scopedThreadViewer()) : store.tasks(botId)).filter((task) => !isAgentConversation(task)).length > 1) {
-      throw Object.assign(new Error("This bot has several conversations and the change did not say which one. Open the conversation to change, then try again."), { status: 409, code: "thread_required" });
-    }
-  },
-  resolveAndSendCwAction,
-  resolveAndSendEmailDraft,
-  resolveAndSendMeeting,
-  resolveAndSendPhoneCallConsent,
-  resolveAndSendModel,
-  resolveAndSendProfile,
-  resolveAndSendRoutine,
-  resolveAndSendRule, memberRulesChange,
-  resolveAndSendTeamSetup,
-  resolveAndSendTrust,
-  resolveImessageCard,
-  resolveReplyTarget,
-  resolveSkillRequest,
-  revokeInternalCapabilitiesForThread,
-  routableSteers,
-  routeThreadId,
-  connectorThread,
-  routineActor,
-  routineKeyReveal,
-  routines,
-  ruleManager,
-  runningRequestText,
-  runningTurnInstance,
-  engineSteersImages,
-  saveOwnerRuleFromCard,
-  scopedThreadViewer,
-  sendSequencer,
-  sendSkillResolution,
-  sessions,
-  settleBotActCard,
-  settleConfidentialMemoryCard,
-  soloGoalReceipts,
-  soloGoals,
-  startCallBrainTurn,
-  startDuplexCallTurn,
-  startOfflineBriefTurn,
-  startOrQueueDirectMessage,
-  startParallelTask,
-  startTurn,
-  stepUpAnswerOf,
-  stepUpGate,
-  idleThreads,
-  stopDirectThreadByPerson,
-  stopParallelTask,
-  stoppingThreads,
-  store,
-  teamSetupApplyRefusal,
-  terminalAnswerExtras,
-  terminalFeature,
-  terminalPrincipalId,
-  threadBusy,
-  turnSelection,
-  usageTriggerFor,
-  videoGenerations,
-  viewerBotLevel,
-  voiceCalls,
-  voiceLatency,
+registerFeedbackRoutesGroup({
+  ROUTES, createFeedbackRoutes, DATA_DIR, feedbackService, actorPrincipalId, createBotsMessagesRoutes,
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend, waitingCardSkip,
+  proactiveIntroQuestion, serverApprovalWords, languageOfRequest, cardTurnSettled, originApprovals, approvalBus,
+  ADMIN_APPROVAL_REQUIRED, CONFIDENTIAL_CARD_DELEGATED, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
+  HOSTED_WORKSPACE, IDENTITY, achievementCallStarts, activeGroupTurnForBot, adminApprovalCheck, answerRequest,
+  answeringCardAs, appendSoloGoalRow, approvalAnswerRefusal, autoRoutableThread, botAtThreadCapacity,
+  botForThread, browserIntegration, browserLive, busyClassifyEngine, cancelDirectTurnDispatch,
+  cancelGroupTurnOperations, cardAnswerRefusal, cfg, clearUnattended, closeCutToolRows, closeOpenApprovals,
+  cloudOwnerSession, commandRememberRefusal, computerSelectionTurns, confirmStop, currentBrowserSession,
+  delegatedRequest, deliverLateQuestionAnswer, devPodsThreads, directTurnDispatchClaims, drainQueuedSends,
+  engineReference, registry, finishUntilRuns, guardedSendSchema, handoffs, harnessCommandSource,
+  harnessCommandSpeaker, harnessCommands, isBotActCard, isConfidentialMemoryCard, isInternalTurn,
+  liveTurnByThread, liveVoiceUtteranceByThread, masteryThreadModel, messageSender, misuseActor, noteStreamSend,
+  followUpPreference, orgAdminCaller, orgFullAccessPolicy, orgJoinsRunningTurn, ownPageContext,
+  parksBehindCoordination, phoneSecretSubmissions, policyModelRefusal, preemptAtSafePoint, recordAchievements,
+  recordMastery, refreshUnsetModelSelections, requestBehavior, requestedTaskBot, store, threadsShownTo,
+  scopedThreadViewer, isAgentConversation, resolveAndSendCwAction, resolveAndSendEmailDraft,
+  resolveAndSendMeeting, resolveAndSendPhoneCallConsent, resolveAndSendModel, resolveAndSendProfile,
+  resolveAndSendRoutine, resolveAndSendRule, memberRulesChange, resolveAndSendTeamSetup, resolveAndSendTrust,
+  resolveImessageCard, resolveReplyTarget, resolveSkillRequest, revokeInternalCapabilitiesForThread,
+  routableSteers, routeThreadId, connectorThread, routineActor, routineKeyReveal, ruleManager,
+  runningRequestText, runningTurnInstance, engineSteersImages, saveOwnerRuleFromCard, sendSequencer,
+  sendSkillResolution, sessions, settleBotActCard, settleConfidentialMemoryCard, soloGoalReceipts, soloGoals,
+  startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask,
+  startTurn, stepUpAnswerOf, stepUpGate, idleThreads, stopDirectThreadByPerson, stopParallelTask,
+  stoppingThreads, teamSetupApplyRefusal, terminalAnswerExtras, terminalFeature, terminalPrincipalId, threadBusy,
+  turnSelection, usageTriggerFor, videoGenerations, viewerBotLevel, voiceCalls, voiceLatency,
   widgetPressesInFlight,
-  get workspaceAccess() { return workspaceAccess; }
-}));
+}, {
+  get enginesRead() { return enginesRead; }, get routines() { return routines; },
+  get workspaceAccess() { return workspaceAccess; },
+});
 // M-20261210-026: a bot's file link on the reader's own computer (server/computer/files-host.ts).
 const computerFilesHost: ComputerFilesHost = createComputerFilesHost({
   organization: IDENTITY.kind === "perspicax", home: homedir, computerPerson: localPrincipalId, threadPerson: achievementThreadPerson,
   desktopBridges,
 });
-ROUTES.push(createThreadsHttpRoutes({
-  store,
-  identityKind: IDENTITY.kind,
-  attachmentsDir: ATTACHMENTS_DIR,
-  eventsDir: EVENTS_DIR,
-  nativeDir: NATIVE_DIR,
-  defaultPage: DEFAULT_PAGE,
-  sseHeartbeatMs: SSE_HEARTBEAT_MS,
-  streamId: STREAM_ID,
-  cfg,
-  actorPrincipalId,
-  requestCwAction,
-  threadReadsFor,
-  personSendsReadReceipts,
-  notePushRead: (viewer, threadId) => pushHub.noteRead(viewer, threadId),
-  pageSize,
-  viewerForApproval,
-  messageWindow,
-  messagePage,
-  turnWorkplacePrincipal: (threadId) => turnWorkplaces.get(threadId)?.decision.principal ?? undefined,
-  messageFileRootsForThread,
-  closedProjectsForThread,
-  threadFileRefForPath,
-  threadFileRefsFor,
-  threadFileRoots,
-  threadFileRefForId,
-  threadFilePins,
-  botFileGrant,
-  computerFiles: (auth, threadId) => computerFilesFor(computerFilesHost, actorPrincipalId(auth), threadId),
-  streamOpenedHttpFile,
-  projectMessages,
-  reactionPersonFor,
-  legacyReactionUser,
-  viewerFor,
-  visibleTo,
-  presenceViewer,
-  presence,
-  listedBotVisible,
-  groupVisible,
-  viewerId: (auth) => channelFilterViewerId(auth),
-  channelViewerId,
-  localPrincipalId,
-  viewerIdentity,
-  pageReaderFor,
-  sessions,
-  sseClients,
-  cursorSeq,
-  lastSeq: () => sseHub.lastSeq,
-  audienceChangedAt: () => sseHub.audienceChangedAt,
-  replayBuffer,
-  wants,
-  sseFrameFor,
-  flushPendingStreamDeltas: () => {
-    bus.flushPendingText();
-    runtimeDeltaCoalescer.flushAll();
-  },
-}));
-ROUTES.push(createUploadsRoutes({
-  uploadOwner: (auth) => channelViewerId(auth) ?? localPrincipalId() ?? "workspace",
-  recordUploader: (name, auth) => {
-    const who = channelViewerId(auth) ?? (auth.kind === "loopback" && auth.trust !== "service" ? localPrincipalId() : undefined);
-    if (who) attachmentUploaders.record(name, who);
-  },
-  encryptionOwner: (auth) => encryptionOwnerForUpload(auth, IDENTITY.kind === "perspicax"),
-  extractArchivesHere: () => IDENTITY.kind !== "perspicax"
-}));
-ROUTES.push(createSearchRoutes({
-  botByThread: (threadId) => store.botByThread(threadId),
-  groupByThread: (threadId) => store.groupByThread(threadId),
-  taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
-  groupTaskByThread: (groupId, threadId) => store.groupTaskByThread(groupId, threadId),
-  activePath: (threadId) => store.activePath(threadId),
-  messagesFor: (threadId) => store.messagesFor(threadId),
-  visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
-  viewerId: (auth) => channelFilterViewerId(auth),
-  privateThreads: () => privateThreads(),
-  searchMessages: searchMessagesAsync,
-  authorizeWorkspace: HOSTED_WORKSPACE
-    ? async (req, auth) => workspaceAccess
-      ? workspaceAccess.authorize(req, auth)
-      : { status: 503, error: "Workspace sign-in is unavailable." }
-    : undefined,
-  resolveAuth: (req, url) => resolveRequestAuth(req, {
-    sessions, cookieName: SESSION_COOKIE, streamPath: "/api/events", url,
-    loopbackMutationToken: desktopMutationToken, companionMutationToken,
-    features: { sharedComputers: lendingEnabled(), orgPairing: IDENTITY.kind === "perspicax", orgDirectory: IDENTITY.kind === "perspicax", serverCatalogue: IDENTITY.kind !== "perspicax" }, loopbackTrust: LOOPBACK.trust, cliOwnerToken, trustLocalBrowser: LOOPBACK.localBrowsers,
-    workerRelayToken: WORKER_RELAY_TOKEN
-  }),
-  visibleNow: (auth, path) => visibleTo(viewerFor(auth, path)),
-  channelFilterViewerId,
-  // lot S1: a surface bot's conversations are never search hits
-  hitVisibleNow: (threadId, viewerId) => !isSurfaceBot(store.botByThread(threadId)) && searchHitVisibleNow(threadId, viewerId),
-  privateRowHidden,
-  viewerForApproval
-}));
-ROUTES.push(createGroupOrderRoutes({
-  store,
-  visibleFor: (auth) => visibleTo(viewerFor(auth, "/api/groups/order")),
-}));
-ROUTES.push(createGroupsHttpRoutes({
-  store, botmailConfined,
-  dataDir: DATA_DIR,
-  roomMemberContexts,
-  visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
-  viewerId: (auth) => channelFilterViewerId(auth),
-  groupVisible,
-  peopleDmProjection,
-  groupReaderId,
-  knowsPersonThreads,
-  publicGroupState,
-  refusePlacedBots,
-  isPerspicax: IDENTITY.kind === "perspicax",
-  channelActorRole,
-  refuseHumanEdit,
-  createChannel,
-  withCreatorListed,
-  channelActorId,
-  mayPlaceRoomIn,
-  recordRoomPlacement: (section, groupId) => sectionChannels?.recordRoomPlacement(section, groupId),
-  phoneHasGroup: (groupId) => phoneSecretSubmissions.hasGroup(groupId),
-  phoneHasThread: (threadId) => phoneSecretSubmissions.hasThread(threadId),
-  peopleDmSetSelection: (groupId, person, threadId) => {
-    if (person) peopleDmSelections.set(groupId, person, threadId);
-  },
-  peopleDmForgetThread: (threadId) => peopleDmSelections.forgetThread(threadId),
-  recordThreadStarter: (threadId, actor) => threadStarters.set(threadId, actor),
-  defaultPage: DEFAULT_PAGE,
-  viewerForApproval,
-  actorKey,
-  projectGroupTranscript,
-  groupWithThread,
-  pageSize,
-  messagePage,
-  groupThreadIsWorking,
-  applyRoomHoldsFromMessage,
-  groupOwnerRuleApplies,
-  groupActor,
-  effectiveBotOwner,
-  companionRequest,
-  callerCan,
-  roomSectionMoveRefusal,
-  recordRoomMove,
-  updateChannel,
-  workingFolder,
-  botGrants,
-  principalById: (id) => principals.byId(id),
-  channelTurnOpen,
-  failTurnIfMemberLeft,
-  broadcast,
-  disableRoutinesForGroup: (groupId) => routines!.disableForGroup(groupId),
-  notePushRead: (personId, threadId) => {
-    if (personId) pushHub.noteRead(personId, threadId);
-  },
-  actorPrincipalId,
-  readCursor,
-  peopleDmThreadOf,
-  groupIsWorking,
-  stagedSkillCleanupsForThread,
-  clearLastReply: (threadId) => { lastReply.delete(threadId); },
-  cancelTeamSetupResumesForThread,
-  clearTurnDigestState,
-  closeWarmEnginesForThreads,
-  revokeInternalCapabilitiesForThread,
-  rejectDeletedThreadSkillStages,
-  groupPostAllowed,
-  misuseActor,
-  usageTriggerFor,
-  assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); },
-  stopGroupThreads,
-  groupEngineCommandRoute,
-  harnessCommandSource,
-  harnessCommandSpeaker,
-  harnessCommands,
-  desktopManaged: DESKTOP_MANAGED,
-  followUpPreference,
-  runSend: (key, fingerprint, work) => sendSequencer.run(key, fingerprint, work),
-  notifyRoomMentions,
-  messageSender,
-  startGroupTurn,
-  resolveReplyTarget,
-  sendPeopleDmMessage,
-  groupSpeakerBotId: (threadId) => groupSpeakers.get(threadId)?.botId,
-  runningTurnInstance,
-  engineSteersImages,
-  activeGroupOperations: (groupId) => [...(groupTurnOperations.get(groupId) ?? [])],
-  drainQueuedChannelSends,
-  profileName: () => cfg.profile?.name?.trim() || "User"
-}));
-/** #2045: resolve (and ensure) the caller's team channel id for a display name. */
-ROUTES.push(createBotsCoreRoutes({
-  soulSorter,
-  harnessChoice,
-  newBotSelection,
-  store,
-  resolveSectionId,
-  teamDefaultsFor: teamDefaultsForAuth,
-  cfg,
-  identity: IDENTITY,
-  desktopManaged: DESKTOP_MANAGED,
-  fixedWorkspaceSeam: FIXED_WORKSPACE_SEAM,
-  threadDeletedMessage: THREAD_DELETED,
-  visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
-  viewerId: (auth) => channelFilterViewerId(auth),
-  refreshGroupUsage: () => { try { groupUsageReader.refresh(); } catch { /* accounting must not block a snapshot */ } },
-  pageSize,
-  listedBotVisible,
-  publicBotQueuedMessages,
-  threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
-  privateThreads,
-  ensureViewerThread,
-  wireBot: (bot) => wireBot(bot) as unknown as Record<string, unknown>,
-  viewerBotActivity,
-  listedTasks,
-  threadsShownTo,
-  wireTask,
-  messagePage,
-  viewerForApproval,
-  threadKeyedForViewer,
-  orgVisibleSections,
-  groupVisible,
-  peopleDmProjection,
-  groupReaderId,
-  knowsPersonThreads,
-  publicGroupState,
-  botComputerControlSnapshot,
-  watchCards: () => watchCardsFor(new Set(store.bots.filter((bot) => !bot.temporary).map((bot) => bot.id)), botWaits.all()),
-  newBotApprovalMode,
-  memberDefaultSelection,
-  defaultSelection: () => defaultSelection(),
-  githubCredentialsFor,
-  orgAvatarImageConfig,
-  requesterPrincipal: imageRequester,
-  personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
-  takeTemporaryCreateToken,
-  botCreationAllowed,
-  personBotsReadOnly,
-  botsReadOnlyRefusal,
-  memberBotFieldRefusal,
-  presetStore,
-  orgInstallStatuses,
-  requestedWorksOn,
-  memberAutoRefused,
-  creatingBotOwnerId,
-  storedAvatarExists,
-  imageReach: serverImageReach(getLeafHost),
-  personalProfileOf,
-  workingFolder,
-  checkedModelSelection,
-  hostedModels,
-  ownerChosenVisibility,
-  routines: {
-    create: (input) => routines!.create(input as never),
-    remove: (id) => { routines!.remove(id); },
-    update: (id, patch) => { routines!.update(id, patch as never); },
-    isActiveThread: (threadId) => routines!.isActiveThread(threadId)
-  },
-  projectBotTranscript,
-  publicBot,
-  botEditsNeedOwner,
-  memberOwnsBot,
-  viewerBotLevel,
-  lockedLookRefusal,
-  ownerSettingsForbidden,
-  recordPersonaSave,
-  broadcast,
-  actorPrincipalId,
-  effectiveBotOwner,
-  ownerOrAdminOf,
-  computerOwner,
-  previewSystemPrompt,
-  botOverview,
-  requestedTaskBot,
-  requirePinnedClientThread: (auth, req, botId, threadId) => {
-    const owner = store.bot(botId);
-    if (threadId === undefined &&
-      (auth.kind === "session" || req.headers["x-openmausbot-companion"] === "1") &&
-      (owner ? threadsShownTo(owner, store.tasks(botId), scopedThreadViewer()) : store.tasks(botId)).filter((task) => !isAgentConversation(task)).length > 1) {
-      throw Object.assign(new Error("This bot has several conversations and the change did not say which one. Open the conversation to change, then try again."), { status: 409, code: "thread_required" });
-    }
-  },
-  threadBusy,
-  phoneSecretSubmissions,
-  callerCan,
-  terminalPrincipalId,
-  remoteSessions,
-  callerBotsReadOnly,
-  orgFullAccessRefusalFor,
-  localPrincipalId,
-  personComputers: (person) => desktopBridges.devices(person ?? null).map((device) => ({ key: device.key, online: device.online })),
-  sharedWorkspaceFullAccessEnabled,
-  approvalModeStepUpGate,
-  ruleManager,
-  supportsApprovalMode,
-  confidentialThreadsByDefault,
-  scopedThreadViewer,
-  conversationThreadFor,
-  selectViewerThread,
-  noteStreamSend,
-  refreshStreamDigests,
-  actorKey,
-  threadStarters,
-  makeThreadConfidential,
-  privateFolderThread,
-  liveCoordination,
-  computerSelectionMoves,
-  checkedTaskModelSwitch,
-  auditApprovalModeChange,
-  runningTurnLevels,
-  applyStricterApprovalLive,
-  stricterApprovalStopError,
-  primaryAskedReplay,
-  memberOwnedInOrg,
-  stagedSkillCleanupsForThread,
-  coordinator,
-  cancelTeamSetupResumesForThread,
-  confidentialThreadAttachments,
-  stagedFilesOfThread,
-  removeStagedFiles: removeBotStagedFiles,
-  threadEngineKeys,
-  wipeConfidentialThread,
-  clearTurnDigestState,
-  revokeInternalCapabilitiesForThread,
-  handoffs,
-  routableSteers,
-  directTurnGenerationByThread,
-  settleDirectFollowup,
-  rejectDeletedThreadSkillStages,
-  threadTitleGate,
-  titleRegenerations,
-  generateThreadTitle: (instance, excerpt, kind, bot) => generateThreadTitle((bot ? botTitleEngine(bot as BotRecord, instance as ProviderInstance) : instance) as never, excerpt, kind as never),
-  // #5367: sagax_settings thread.compact
-  compactThread: async (botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot) return { ok: false, status: 404, error: "no such bot" };
-    const task = store.taskByThread(botId, threadId);
-    if (!task) return { ok: false, status: 404, error: "no such task" };
-    const selection = task.modelSelection ?? bot.modelSelection;
-    const instance = registry.get(selection.instanceId);
-    if (!instance) return { ok: false, status: 409, error: "this conversation has no engine to compact with" };
-    await compactConversation({
-      bot, threadId, generation: directTurnGenerationByThread.get(threadId) ?? "manual-compact",
-      instance, model: selection.model, excludedIds: new Set(), manual: true,
-    });
-    return { ok: true };
-  },
-}));
+registerThreadsHttpRoutesGroup({
+  ROUTES, createThreadsHttpRoutes, store, IDENTITY, ATTACHMENTS_DIR, EVENTS_DIR, NATIVE_DIR, DEFAULT_PAGE,
+  SSE_HEARTBEAT_MS, STREAM_ID, cfg, actorPrincipalId, requestCwAction, threadReadsFor, personSendsReadReceipts,
+  pushHub, pageSize, viewerForApproval, messageWindow, messagePage, turnWorkplaces, messageFileRootsForThread,
+  closedProjectsForThread, threadFileRefForPath, threadFileRefsFor, threadFileRoots, threadFileRefForId,
+  threadFilePins, botFileGrant, computerFilesFor, computerFilesHost, streamOpenedHttpFile, projectMessages,
+  reactionPersonFor, legacyReactionUser, viewerFor, visibleTo, presenceViewer, presence, listedBotVisible,
+  groupVisible, channelFilterViewerId, channelViewerId, localPrincipalId, viewerIdentity, pageReaderFor,
+  sessions, sseClients, cursorSeq, sseHub, replayBuffer, wants, sseFrameFor, bus, runtimeDeltaCoalescer,
+  createUploadsRoutes, attachmentUploaders, encryptionOwnerForUpload, createSearchRoutes, privateThreads,
+  searchMessagesAsync, HOSTED_WORKSPACE, resolveRequestAuth, SESSION_COOKIE, lendingEnabled, LOOPBACK,
+  WORKER_RELAY_TOKEN, isSurfaceBot, searchHitVisibleNow, privateRowHidden, createGroupOrderRoutes,
+  createGroupsHttpRoutes, botmailConfined, DATA_DIR, roomMemberContexts, peopleDmProjection, groupReaderId,
+  knowsPersonThreads, publicGroupState, refusePlacedBots, channelActorRole, refuseHumanEdit, createChannel,
+  withCreatorListed, channelActorId, mayPlaceRoomIn, sectionChannels, phoneSecretSubmissions, peopleDmSelections,
+  threadStarters, actorKey, projectGroupTranscript, groupWithThread, groupThreadIsWorking,
+  applyRoomHoldsFromMessage, groupOwnerRuleApplies, groupActor, effectiveBotOwner, companionRequest, callerCan,
+  roomSectionMoveRefusal, recordRoomMove, updateChannel, workingFolder, botGrants, principals, channelTurnOpen,
+  failTurnIfMemberLeft, broadcast, readCursor, peopleDmThreadOf, groupIsWorking, stagedSkillCleanupsForThread,
+  lastReply, cancelTeamSetupResumesForThread, clearTurnDigestState, closeWarmEnginesForThreads,
+  revokeInternalCapabilitiesForThread, rejectDeletedThreadSkillStages, groupPostAllowed, misuseActor,
+  usageTriggerFor, assertWithinBudget, stopGroupThreads, groupEngineCommandRoute, harnessCommandSource,
+  harnessCommandSpeaker, harnessCommands, DESKTOP_MANAGED, followUpPreference, sendSequencer, notifyRoomMentions,
+  messageSender, startGroupTurn, resolveReplyTarget, sendPeopleDmMessage, groupSpeakers, runningTurnInstance,
+  engineSteersImages, groupTurnOperations, drainQueuedChannelSends, createBotsCoreRoutes, soulSorter,
+  harnessChoice, newBotSelection, resolveSectionId, teamDefaultsForAuth, FIXED_WORKSPACE_SEAM, THREAD_DELETED,
+  groupUsageReader, publicBotQueuedMessages, ensureViewerThread, wireBot, viewerBotActivity, listedTasks,
+  threadsShownTo, wireTask, threadKeyedForViewer, orgVisibleSections, botComputerControlSnapshot, watchCardsFor,
+  botWaits, newBotApprovalMode, memberDefaultSelection, defaultSelection, githubCredentialsFor,
+  orgAvatarImageConfig, imageRequester, personLanguageCode, languageOfPerson, takeTemporaryCreateToken,
+  botCreationAllowed, personBotsReadOnly, botsReadOnlyRefusal, memberBotFieldRefusal, presetStore,
+  orgInstallStatuses, requestedWorksOn, memberAutoRefused, creatingBotOwnerId, storedAvatarExists,
+  serverImageReach, getLeafHost, personalProfileOf, checkedModelSelection, hostedModels, ownerChosenVisibility,
+  projectBotTranscript, publicBot, botEditsNeedOwner, memberOwnsBot, viewerBotLevel, lockedLookRefusal,
+  ownerSettingsForbidden, recordPersonaSave, ownerOrAdminOf, computerOwner, previewSystemPrompt, botOverview,
+  requestedTaskBot, scopedThreadViewer, isAgentConversation, threadBusy, terminalPrincipalId, remoteSessions,
+  callerBotsReadOnly, orgFullAccessRefusalFor, desktopBridges, sharedWorkspaceFullAccessEnabled,
+  approvalModeStepUpGate, ruleManager, supportsApprovalMode, confidentialThreadsByDefault, conversationThreadFor,
+  selectViewerThread, noteStreamSend, refreshStreamDigests, makeThreadConfidential, privateFolderThread,
+  liveCoordination, computerSelectionMoves, checkedTaskModelSwitch, auditApprovalModeChange, runningTurnLevels,
+  applyStricterApprovalLive, stricterApprovalStopError, primaryAskedReplay, memberOwnedInOrg, coordinator,
+  confidentialThreadAttachments, stagedFilesOfThread, removeBotStagedFiles, threadEngineKeys,
+  wipeConfidentialThread, handoffs, routableSteers, directTurnGenerationByThread, settleDirectFollowup,
+  threadTitleGate, titleRegenerations, generateThreadTitle, botTitleEngine, registry, compactConversation,
+}, {
+  get workspaceAccess() { return workspaceAccess; }, get desktopMutationToken() { return desktopMutationToken; },
+  get companionMutationToken() { return companionMutationToken; }, get cliOwnerToken() { return cliOwnerToken; },
+  get routines() { return routines; },
+  get threadsWithActiveCoordination() { return threadsWithActiveCoordination; },
+});
 ROUTES.push(createComputersRoutes({
   listBoxes: () => boat.listManagedBoats(cfg, managedBoatOwners()),
   sleepBox: (id) => boat.sleepManagedBoat(cfg, managedBoatOwners(), id, claimManagedBoatMutation),
@@ -32249,26 +29038,11 @@ ROUTES.push(createBrowserEngineRoutes({
   broadcastConfig: () => broadcast({ kind: "config", ...configStatus() })
 }));
 const planHistory = createPlanHistoryStore(DATA_DIR, reportBackgroundError);
-ROUTES.push(createPlanUsageRoutes({
-  cfg: () => cfg,
-  isOrganization: () => IDENTITY.kind === "perspicax",
-  engineLogins: () => engineLogins,
-  principals,
-  perspicaxDirectory: () => perspicaxDirectory,
-  identityIssuer: () => (IDENTITY.kind === "perspicax" ? IDENTITY.issuer : ""),
-  localPrincipalId,
-  announcePlanThresholds,
-  accountName: (principalId, instanceId) => accountNames.get(principalId, instanceId),
-  planHistory
-}));
-ROUTES.push(createKeysTestRoutes({ cfg: () => cfg }));
-ROUTES.push(createDecisionsRoutes({ dataDir: DATA_DIR }));
-ROUTES.push(createAdminActivityRoutes({
-  dataDir: DATA_DIR,
-  hidden: surfaceRecord,
-  adminPersonName: (principalId) => adminPerson(principalId).name,
-  adminActivityRecording
-}));
+registerPlanUsageRoutesGroup({
+  ROUTES, createPlanUsageRoutes, cfg, IDENTITY, engineLogins, principals, localPrincipalId,
+  announcePlanThresholds, accountNames, planHistory, createKeysTestRoutes, createDecisionsRoutes, DATA_DIR,
+  createAdminActivityRoutes, surfaceRecord, adminPerson, adminActivityRecording,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 // The provider-account edits both the instance routes and a person's own
 // list (removeAccountEntry, #4435) go through.
 const addedAccountRemoval: AddedAccountRemovalDeps = {
@@ -32610,191 +29384,44 @@ const widgetRenderer = new WidgetRenderer({
   log: (line) => console.log(line)
 });
 const widgetCheckAttempts = new WidgetCheckAttempts();
-ROUTES.push(createBotAvatarGenerateRoutes({
-  store, ownerOrAdminOf, requesterPrincipal: imageRequester, orgAvatarImageConfig, orgXaiRefusal,
-  personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
-  wireBot, broadcast,
-}));
-ROUTES.push(createBotObservabilityRoutes({ store, ownerOrAdminOf, computerOwner }));
-ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
-ROUTES.push(createBotSecretCardRoutes({
-  getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,
-  // #4471: a member answers the cards of their own conversations, never
-  // another person's (private threads, server/threads/thread-privacy.ts).
-  mayAnswer: (_auth, botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = scopedThreadViewer();
-    if (!viewerId) return true;
-    const room = store.groupByThread(threadId);
-    if (room) return groupVisible(room, viewerId) && groupPostAllowed(room, viewerId);
-    return botThreadReadable(bot, threadId, viewerId, "thread.post");
-  },
-}));
-ROUTES.push(createBotsMutateRoutes({
-  // #5019: what a soul write adds is filed out of the soul before it is saved
-  soulSorter,
-  resolveSectionId,
-  // #4329 lot 5: a bot's engine and model are resolved together when written
-  harnessChoice,
-  effectiveBotOwner,
-  teamDefaultsFor: teamDefaultsForAuth,
-  originApprovals,
-  ADMIN_APPROVAL_REQUIRED,
-  BOTS_READ_ONLY,
-  COMMAND_ALLOWLIST_ADD_REFUSAL,
-  COMMAND_ALLOWLIST_DRIVERS,
-  DESKTOP_MANAGED,
-  IDENTITY,
-  MAX_MCP_SERVERS,
-  MAX_WORKSPACE_BOTS,
-  MEMBER_AUTO_NOT_ALLOWED,
-  MEMBER_BOT_FULL_ACCESS,
-  MY_CHROME_PROFILE,
-  activeGroupTurnForBot,
-  cancelGroupTurnOperations,
-  activeVpsThreads,
-  actorPrincipalId,
-  alwaysAllowStepUpGate,
-  applyStricterApprovalLive,
-  approvalAnswerRefusal,
-  approvalModeFor,
-  approvalModeStepUpGate,
-  approvalOwnerId,
-  assertRequestTarget,
-  assertTeamComputerChangeIdle,
-  assignBotHost,
-  atLeast,
-  audienceChanged,
-  auditApprovalModeChange,
-  autoEnginesFor,
-  autoModelRecord,
-  autoPayerKey,
-  autoPickForTurn, autoCatalogLookup,
-  autoRefusalsFor,
-  orgEngineInput, refusalAccount, turnSlotFor,
-  botEditsNeedOwner,
-  botRecoveryBackups,
-  botRunning,
-  browserLive,
-  browserNetworkDebug,
-  browserProfileChangeRefusal,
-  browserRuntime,
-  cacheKeepWarm,
-  callerBotsReadOnly,
-  canManageCommandAllowlist,
-  cardAnswerRefusal,
-  cfg,
-  channelActorId,
-  checkedModelSelection,
-  clientBotPatchViolation,
-  closeOpenApprovals,
-  cloudBackendChangeError,
-  commandAllowlist,
-  commandAllowlistCandidate,
-  commandAllowlistResponse,
-  companionBotFieldViolation,
-  companionRequest,
-  computerOwner,
-  currentBrowserSession,
-  deleteBotWithLifecycle,
-  directRequestOwners,
-  directTurnBots,
-  engineDisplayName,
-  engineSwitchNeedsAsk,
-  explainPick,
-  forgetTemporaryBrowser,
-  guardedRequestSnapshot,
-  handoffs,
-  hostedModels,
-  interruptAllDirectThreads,
-  interruptDirectThread,
-  isAgentConversation,
-  isApprovalMode,
-  isProactiveMode,
-  isTeamMemorySharing,
-  limitFailover,
-  liveApprovalChange,
-  localPrincipalId,
-  lockedLookRefusal,
-  maySetBotHost,
-  releaseMachineTurnsForBot,
-  mcpServerNameError,
-  memberAutoRefused,
-  memberBotFieldRefusal,
-  memberBotFieldViolation,
-  workingFolder,
-  memberOwnedInOrg,
-  memberOwnsBot,
-  memoryUpkeep,
-  skillReview,
-  myChrome,
-  normalizeAllowedRecipients,
-  normalizeOutboundPolicy,
-  normalizeProactiveMode,
-  parsePageTargetDefault,
-  orgFullAccessRefusalFor,
-  ownerChosenVisibility,
-  ownerOrAdminOf,
-  ownerSettingsForbidden,
-  parseBotProfilePatch,
-  parseMcpAccountChoices,
-  parseOrgFullAccessBody,
-  parseToolScope,
-  parseVisibility,
-  pendingApprovalCards,
-  permissionRefusal,
-  personalProfileOf,
-  personalProviderInstances,
-  primaryAskedReplay,
-  profileSnapshot,
-  projectMessages,
-  publicGroupState,
-  pushHub,
-  readCursor,
-  recordPersonaSave,
-  recordProfileChange,
-  recordedBotOwner,
-  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
-  get registeredWorkers() { return registeredWorkers; },
-  registry,
-  remoteSessions,
-  requestConflict,
-  requestSource,
-  requestedTaskBot,
-  requestedWorksOn,
-  revokeInternalCapabilitiesForThread,
-  routeThreadId,
-  routines,
-  ruleManager,
-  runningTurnInstance,
-  engineSteersImages,
-  runningTurnLevels,
-  scopedThreadViewer,
-  sectionKey,
-  securityKeys,
-  selectionOnMachine,
-  sessionPrincipal,
-  sessions,
-  settingsStepUpGate,
-  speakerFor,
-  standingGrantsAllowed,
-  store,
-  storedAvatarExists,
-  imageReach: serverImageReach(getLeafHost),
-  stricterApprovalStopError,
-  supportsApprovalMode,
-  terminalPrincipalId,
-  threadBusy,
-  threadFollowsFullGrant,
-  threadsShownTo,
-  toolScopeWidens,
-  viewerBotLevel,
-  viewerForApproval,
-  wireBot,
-  z,
-  broadcast
-}));
+registerBotAvatarGenerateRoutesGroup({
+  ROUTES, createBotAvatarGenerateRoutes, store, ownerOrAdminOf, imageRequester, orgAvatarImageConfig,
+  orgXaiRefusal, personLanguageCode, languageOfPerson, wireBot, broadcast, createBotObservabilityRoutes,
+  computerOwner, createFleetRoutes, entitled, fleetSocketPath, fleetAvailable, fleetRequest,
+  createBotSecretCardRoutes, cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions,
+  phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKeyCard,
+  scopedThreadViewer, groupVisible, groupPostAllowed, botThreadReadable, createBotsMutateRoutes, soulSorter,
+  resolveSectionId, harnessChoice, effectiveBotOwner, teamDefaultsForAuth, originApprovals,
+  ADMIN_APPROVAL_REQUIRED, BOTS_READ_ONLY, COMMAND_ALLOWLIST_ADD_REFUSAL, COMMAND_ALLOWLIST_DRIVERS,
+  DESKTOP_MANAGED, IDENTITY, MAX_MCP_SERVERS, MAX_WORKSPACE_BOTS, MEMBER_AUTO_NOT_ALLOWED,
+  MEMBER_BOT_FULL_ACCESS, MY_CHROME_PROFILE, activeGroupTurnForBot, cancelGroupTurnOperations, activeVpsThreads,
+  actorPrincipalId, alwaysAllowStepUpGate, applyStricterApprovalLive, approvalAnswerRefusal, approvalModeFor,
+  approvalModeStepUpGate, approvalOwnerId, assertRequestTarget, assertTeamComputerChangeIdle, assignBotHost,
+  atLeast, audienceChanged, auditApprovalModeChange, autoEnginesFor, autoModelRecord, autoPayerKey,
+  autoPickForTurn, autoCatalogLookup, autoRefusalsFor, orgEngineInput, refusalAccount, turnSlotFor,
+  botEditsNeedOwner, botRecoveryBackups, botRunning, browserLive, browserNetworkDebug,
+  browserProfileChangeRefusal, browserRuntime, cacheKeepWarm, callerBotsReadOnly, canManageCommandAllowlist,
+  cardAnswerRefusal, channelActorId, checkedModelSelection, clientBotPatchViolation, closeOpenApprovals,
+  cloudBackendChangeError, commandAllowlist, commandAllowlistCandidate, commandAllowlistResponse,
+  companionBotFieldViolation, companionRequest, currentBrowserSession, deleteBotWithLifecycle,
+  directRequestOwners, directTurnBots, engineDisplayName, engineSwitchNeedsAsk, explainPick,
+  forgetTemporaryBrowser, guardedRequestSnapshot, handoffs, hostedModels, interruptAllDirectThreads,
+  interruptDirectThread, isAgentConversation, isApprovalMode, isProactiveMode, isTeamMemorySharing,
+  limitFailover, liveApprovalChange, localPrincipalId, lockedLookRefusal, maySetBotHost,
+  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal,
+  memberBotFieldViolation, workingFolder, memberOwnedInOrg, memberOwnsBot, memoryUpkeep, skillReview, myChrome,
+  normalizeAllowedRecipients, normalizeOutboundPolicy, normalizeProactiveMode, parsePageTargetDefault,
+  orgFullAccessRefusalFor, ownerChosenVisibility, ownerSettingsForbidden, parseBotProfilePatch,
+  parseMcpAccountChoices, parseOrgFullAccessBody, parseToolScope, parseVisibility, pendingApprovalCards,
+  permissionRefusal, personalProfileOf, personalProviderInstances, primaryAskedReplay, profileSnapshot,
+  projectMessages, publicGroupState, pushHub, readCursor, recordPersonaSave, recordProfileChange,
+  recordedBotOwner, registry, remoteSessions, requestConflict, requestSource, requestedTaskBot, requestedWorksOn,
+  revokeInternalCapabilitiesForThread, routeThreadId, ruleManager, runningTurnInstance, engineSteersImages,
+  runningTurnLevels, sectionKey, securityKeys, selectionOnMachine, sessionPrincipal, sessions,
+  settingsStepUpGate, speakerFor, standingGrantsAllowed, storedAvatarExists, serverImageReach, getLeafHost,
+  stricterApprovalStopError, supportsApprovalMode, terminalPrincipalId, threadBusy, threadFollowsFullGrant,
+  threadsShownTo, toolScopeWidens, viewerBotLevel, viewerForApproval, z,
+}, { get registeredWorkers() { return registeredWorkers; }, get routines() { return routines; } });
 
 /** #1388 wave 4 step 2: PRE_AUTH_ROUTES, static, media, template and published pages. */
 

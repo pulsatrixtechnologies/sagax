@@ -155,7 +155,8 @@ server" instead of "Not installed"):
   ([verification](verification/named-engines.md)).
 - **Command Code** (`commandCodeAgent`): it does ship on npm, so an app that
   has npm on PATH installs it itself (`npm install -g command-code`), the way
-  it installs Cline. Its sign-in is `cmd login`, or `COMMAND_CODE_API_KEY`.
+  it installs Cline. Its sign-in is `command-code login`, or `COMMAND_CODE_API_KEY`.
+  On Windows Sagax runs it as `command-code`: `cmd` is the system's own prompt there.
   Its package publishes no open-source licence, so the
   public image does not carry it. Qualified on 2026-11-29
   ([verification](verification/named-engines.md)).

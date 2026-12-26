@@ -74,7 +74,7 @@ extension ChatView {
                 .accessibilityIdentifier("chat-name")
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
-        .padding(.top, 6)
+        .padding(.top, Theme.isGrok ? GrokBot.headerTop : 6)
         .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)

@@ -198,6 +198,7 @@ extension ChatView {
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.leading, Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4)
+                        .padding(.trailing, Theme.isGrok ? 6 : 0)
                         .padding(.top, Theme.isDuet ? 14.5 : Theme.isGrok ? 15.5 : 12.35)
                         .padding(.bottom, Theme.isDuet ? 15 : Theme.isGrok ? 16.5 : 13.65)
                         .focused($composerFocused)

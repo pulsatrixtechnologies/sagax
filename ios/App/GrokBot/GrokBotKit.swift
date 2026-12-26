@@ -16,6 +16,9 @@ enum GrokBot {
     static let gap: CGFloat = 8
     /// The Primary Bot's name on the home: as wide as its face.
     static let leadLabel: CGFloat = 108
+    /// The top buttons touch the safe area; a phone with no home indicator
+    /// has its status bar right above them and keeps a gap.
+    @MainActor static var headerTop: CGFloat { UIScreen.main.bounds.height < 700 ? 6 : 0 }
     /// The + card.
     static let cardWidth: CGFloat = 276
     static let cardRow: CGFloat = 52
@@ -90,6 +93,7 @@ extension ChatView {
                 .frame(width: GrokBot.cardWidth)
                 .background(Theme.menuGlass.opacity(0.82), in: RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous))
                 .themeGlass(RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous), interactive: false)
+                .chatGlassRim(RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous))
                 .padding(.top, 70)
                 .padding(.leading, composerSide)
                 .padding(.bottom, composerBottomSpace)
@@ -97,6 +101,8 @@ extension ChatView {
             }
             .frame(maxWidth: CompanionLayout.composerMaxWidth)
             .frame(maxWidth: .infinity)
+            // the message bar is measured from the screen's edge, not from the safe area
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 

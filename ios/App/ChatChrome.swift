@@ -265,7 +265,8 @@ extension View {
     /// inner veil of the glass fill brings it back to the measured values.
     func chatGlassRim<S: InsettableShape>(_ shape: S) -> some View {
         overlay(
-            shape.strokeBorder(Theme.glassFill.opacity(0.35), lineWidth: 1)
+            // on the Grok Bot layout's near-white page the glass needs an edge all around
+            shape.strokeBorder(Theme.isGrok && !Theme.palette.isDark ? Theme.hairline.opacity(0.7) : Theme.glassFill.opacity(0.35), lineWidth: 1)
                 .allowsHitTesting(false)
         )
     }

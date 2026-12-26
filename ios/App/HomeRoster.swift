@@ -10,10 +10,10 @@ import CompanionCore
 /// The measured home geometry.
 enum HomeMetrics {
     /// Header controls sit this far below the safe area (y 68 on a 62 pt top).
-    static let headerTop: CGFloat = 6
+    @MainActor static var headerTop: CGFloat { Theme.isGrok ? GrokBot.headerTop : 6 }
     static let headerHeight: CGFloat = 44
     /// From the safe-area top to the first pinned mascot (y 149.3).
-    static let pinnedTop: CGFloat = 87.3
+    static var pinnedTop: CGFloat { Theme.isGrok ? 90.7 : 87.3 }
     static let pinnedColumn: CGFloat = 134
     static let pinnedMascot: CGFloat = 85
     /// One pinned row, mascot top to the next block (149.3 to 281.7).
@@ -618,10 +618,10 @@ struct HomeSearchPill: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 19, weight: .medium))
+                    .font(.system(size: Theme.isGrok ? 17 : 19, weight: Theme.isGrok ? .regular : .medium))
                     .foregroundStyle(Theme.textPrimary)
                 Text("Search")
-                    .font(.system(size: 17))
+                    .font(.system(size: Theme.isGrok ? 14 : 17))
                     .foregroundStyle(Theme.composerPlaceholder)
                     .lineLimit(1)
                 Spacer(minLength: 0)

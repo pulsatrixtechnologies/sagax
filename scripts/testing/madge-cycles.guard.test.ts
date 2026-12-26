@@ -11,7 +11,7 @@
 // lower the matching number in the same PR (strict equality).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join, posix, win32, type PlatformPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -122,7 +122,10 @@ function circularCount(root: keyof typeof MAX): number {
     cwd: ROOT,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
-    env: madgeProcessEnv(),
+    // The account's own home, not the throwaway one the test setup points HOME
+    // at (server/testing/setup.ts): pnpm keeps the tool it downloads there, so
+    // one download serves every run instead of one per run.
+    env: { ...madgeProcessEnv(), HOME: userInfo().homedir },
     // Never a shell: cmd.exe and the pnpm batch shim would each parse the caret.
     shell: false,
   });

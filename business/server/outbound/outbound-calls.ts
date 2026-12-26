@@ -42,7 +42,8 @@ import {
   callDigestSource, canadianNumber, conversationDisclosure, formatPhone, maskPhone, parseOutboundCall, voiceCallArgs,
   type CallLanguage, type OutboundCallRequest,
 } from "../../../shared/outbound-call.ts";
-import type { CallRefusal, OutboundFeatures } from "../../../server/outbound-features.ts";
+import type { CallRefusal } from "../../../shared/approval-waiting.ts";
+import type { OutboundFeatures } from "../../../server/outbound-features.ts";
 import { wrapUntrusted } from "../../../shared/safety-review.ts";
 import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 

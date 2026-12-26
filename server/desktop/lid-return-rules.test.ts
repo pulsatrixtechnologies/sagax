@@ -25,7 +25,7 @@ type Card = { threadId: string; botId: string; tool: string; summary: string; to
 
 /** The bridges with the server's own conversation side: real rule stores,
  * and what the conversation, the cards and the decision journal received. */
-function world() {
+function world(botOwner = ADA) {
   const home = mkdtempSync(join(tmpdir(), "lid-rules-"));
   const customRules = new CustomRuleStore(join(home, "custom-approval-rules.json"));
   const ownerApprovals = new OwnerApprovalStore(join(home, "owner-approvals.json"));
@@ -46,7 +46,7 @@ function world() {
     customRules,
     ownerApprovals,
     ruleProductsOf: () => ({}),
-    effectiveBotOwner: () => ADA,
+    effectiveBotOwner: () => botOwner,
     confirmHeldCard: async (request: Card) => { cards.push(request); return answers.shift() ?? "timeout"; },
     appendDecision: (_dataDir: string, row: Record<string, unknown>) => { decisions.push(row); },
     DATA_DIR: home,
@@ -57,7 +57,7 @@ function world() {
   };
   const made = lidWorld(undefined, createLidReturnHost(() => leaf));
   cleanup.push(() => { made.close(); rmSync(home, { recursive: true, force: true }); });
-  return { made, customRules, ownerApprovals, rows, cards, decisions, answers };
+  return { made, leaf, customRules, ownerApprovals, rows, cards, decisions, answers };
 }
 
 function desk(made: ReturnType<typeof world>["made"], person = ADA, session = "ada-1", name = "Maple"): Desk {
@@ -80,6 +80,29 @@ function folderRule(store: OwnerApprovalStore, person: string, path: string, beh
   const candidate = folderRuleCandidate({ tool: WRITE, input: JSON.stringify({ path, content: "x" }) }, {})!;
   return store.add({ ownerId: person, botId: null, tool: candidate.tool, scope: candidate.scope, behavior, description: `changes in ${candidate.scope.path_in}` });
 }
+
+it("stops before the next file when the person loses access to an existing conversation", async () => {
+  const { made, leaf, rows } = world();
+  const maple = asleep(made, ["one.txt", "two.txt"]);
+  maple.connect();
+  await maple.work((operation) => {
+    if (operation.action === "write_file") leaf.botThreadReadable = () => false;
+  });
+  expect(maple.files()).toEqual(["one.txt"]);
+  expect(rows).toEqual([]);
+});
+
+it("uses the computer user's rules when a shared bot belongs to someone else", async () => {
+  const { made, ownerApprovals, customRules, decisions } = world(BOB);
+  const maple = asleep(made, ["guarded/plan.txt", "private/plan.txt", "shared/plan.txt"]);
+  const tool = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), "deny");
+  const words = customRules.add({ ownerId: ADA, botId: null, when: `writing files in ${maple.path("private")}`, behavior: "deny" });
+  folderRule(ownerApprovals, BOB, maple.path("shared/plan.txt"), "deny");
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual([join("shared", "plan.txt")]);
+  expect(decisions.map((row) => row.rule)).toEqual([tool.id, words.id]);
+});
 
 it("a Refuse rule of the person, set during the sleep, writes nothing, says so once and keeps the file on the server", async () => {
   const { made, ownerApprovals, rows, cards, decisions } = world();

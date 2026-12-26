@@ -65,6 +65,14 @@ describe("recording a chord", () => {
     expect(pastChatsChord.get()).toBe("ctrl+shift+f");
   });
 
+  // Ctrl with "+" is typed as Ctrl+Shift+=, and zooms as Ctrl+= does
+  it.each([["+", "Equal", true], ["0", "Digit0", false], ["_", "Minus", true]] as const)("refuses the zoom chord on %s", async (key, code, shiftKey) => {
+    await record();
+    await press(document.body, key, { code, ctrlKey: true, shiftKey });
+    expect(pastChatsChord.get()).toBeNull();
+    expect(status()).toBe("Used for editing or the browser");
+  });
+
   it("stops reading on Escape, and keeps nothing", async () => {
     await record();
     expect(await press(document.body, "Escape")).toBe(true);

@@ -42,7 +42,8 @@ import {
   callDigestSource, canadianNumber, conversationDisclosure, formatPhone, maskPhone, parseOutboundCall, voiceCallArgs,
   type CallLanguage, type OutboundCallRequest,
 } from "../../../shared/outbound-call.ts";
-import type { CallRefusal, OutboundFeatures } from "../../../server/outbound-features.ts";
+import type { CallRefusal } from "../../../shared/approval-waiting.ts";
+import type { OutboundFeatures } from "../../../server/outbound-features.ts";
 import { wrapUntrusted } from "../../../shared/safety-review.ts";
 import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 
@@ -580,7 +581,7 @@ export interface PlaceCallDeps {
   autoPlace?: boolean;
   /** Asks the person first, in a turn that something from outside woke, when the call would leave with no card of its own:
    * null, it goes on as it is; "allowed", it leaves with no other card. One place for every way a call is asked for. */
-  asksFirst?(call: Record<string, unknown> & { to: string; objective: string }): Promise<CallRefusal | "allowed" | null>;
+  asksFirst?(call: Record<string, unknown> & { to: string; objective: string }, unasked: boolean): Promise<CallRefusal | "allowed" | null>;
   /** The server clock (the live card's liveStartedAt). */
   now?: () => number;
   /** The person's "Reach me" text number: voice_call's `take_over_to`,
@@ -759,7 +760,9 @@ async function placeConversation(
   const waiting = deps.calls.pending(context.principalId).some((row) => row.botId === context.botId && row.threadId === context.threadId && row.digest === digestOf(request, names));
   const capped = waiting ? null : deps.calls.overLimit(context.principalId, "cards");
   if (capped) return { text: capped, isError: true };
-  const asked = await deps.asksFirst?.(askedCall(request)) ?? null;
+  // a number the person always lets the bot call is so in their own turns: it answers nothing that came from outside
+  const unasked = deps.autoPlace === true || (standingGrantsAllowed() && deps.calls.standingFor(context.principalId, request.to));
+  const asked = await deps.asksFirst?.(askedCall(request), unasked) ?? null;
   if (asked !== null && asked !== "allowed") return { text: asked.body.error, isError: true, refused: asked };
   // the dry run checks the person's own line; it needs a ref of the right shape
   const dry = await callVoice(deps, voiceCallArgs(request, { botName: names.botName, botId: context.botId, ref: `call_${"0".repeat(16)}`, dryRun: true }));

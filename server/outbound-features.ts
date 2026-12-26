@@ -27,6 +27,7 @@ import type { PrimaryCard } from "./approvals/primary-approvals.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
 import type { InternalRouteHandler } from "./routes/internal-route.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
+import type { CallRefusal } from "../shared/approval-waiting.ts";
 import type { PurchaseListing } from "./vault/credential-vault.ts";
 
 /** What the pilot form reads and writes. */
@@ -35,9 +36,6 @@ export interface PhoneCallPilotSettings {
   callbackNumber?: string;
   doNotCall: string[];
 }
-
-/** What a route answers for a call the person was asked about first and that was not placed, or not yet. */
-export interface CallRefusal { status: number; body: { error: string; code: string } }
 
 /** What a Primary Bot's answer means on a call or a purchase card. */
 export type PrimaryOutboundDecision =

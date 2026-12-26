@@ -406,7 +406,7 @@ export function outboundWiring(deps: OutboundWiringDeps) {
       const turn = { threadId: context.threadId, generation: context.generation, botId: context.botId };
       const voice = deps.voice;
       const allows = consent.allows(context.principalId);
-      const mode = deps.approvalMode?.(context.botId, context.threadId), autoPlace = mode === "auto" || mode === "full";
+      const mode = deps.approvalMode?.(context.botId, context.threadId);
       return placePhoneCall({
         calls,
         ...(voice ? { voice: (callArgs: Record<string, unknown>) => voice(turn, callArgs) } : {}),
@@ -422,8 +422,8 @@ export function outboundWiring(deps: OutboundWiringDeps) {
         card: (row, messageId, live) => callRow(row, messageId, undefined, live),
         consentAllows: allows,
         stageConsent: () => stageConsentCard(context.principalId!, context.botId, context.threadId),
-        autoPlace,
-        ...(deps.asksCall ? { asksFirst: (call) => deps.asksCall!(turn, { tool, ...call }, autoPlace) } : {}),
+        autoPlace: mode === "auto" || mode === "full",
+        ...(deps.asksCall ? { asksFirst: (call, unasked) => deps.asksCall!(turn, { tool, ...call }, unasked) } : {}),
         ...(deps.now ? { now: deps.now } : {}),
       }, { principalId: context.principalId, botId: context.botId, threadId: context.threadId }, args);
     },

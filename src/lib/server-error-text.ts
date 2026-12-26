@@ -60,6 +60,10 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   idp_recheck_pending: "serverError.idpRecheckPending",
   idp_unreachable: "serverError.idpUnreachable",
   in_use: "serverError.inUse",
+  // the folder shared with a private desktop (server/computer/desktop-shared-folder.ts)
+  shared_folder_missing: "serverError.sharedFolderMissing",
+  shared_folder_protected: "serverError.sharedFolderProtected",
+  shared_folder_writable: "serverError.sharedFolderWritable",
   input_failed: "serverError.inputFailed",
   interim_attach_closed: "serverError.interimAttachClosed",
   invalid_domains: "serverError.invalidDomains",

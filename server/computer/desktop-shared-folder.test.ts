@@ -1,0 +1,199 @@
+// One more folder of this computer, read-only, for one private desktop (#9879).
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DATA_DIR } from "../config.ts";
+import {
+  BASE_IMAGE_DIGEST, BASE_IMAGE_LABEL, CUA_DRIVER_VERSION, DRIVER_LABEL, IMAGE, IMAGE_LAYER_LABEL, IMAGE_LAYER_VERSION,
+  MANAGED_LABEL, TARGET_LABEL, VM_WORKSPACE_GUEST, WORKSPACE_LABEL,
+  containerComputerAction, containerComputerStatus, containerRunArgs, localVmDesktopSpec, localVmResumable, perBotLocalVmTarget,
+  type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
+} from "./container-computer.ts";
+import {
+  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder,
+} from "./desktop-shared-folder.ts";
+
+const chosen = perBotLocalVmTarget("ada");
+const other = perBotLocalVmTarget("nimbus");
+let root = "";
+let folder = "";
+
+beforeEach(() => {
+  mkdirSync(DATA_DIR, { recursive: true });
+  root = realpathSync(mkdtempSync(join(tmpdir(), "sagax-shared-folder-")));
+  folder = join(root, "Plans, 2026");
+  mkdirSync(folder);
+});
+afterEach(() => {
+  setDesktopSharedFolder(chosen.key, null);
+  setDesktopSharedFolder(other.key, null);
+  rmSync(root, { recursive: true, force: true });
+});
+
+const labels = {
+  [MANAGED_LABEL]: "1", [DRIVER_LABEL]: CUA_DRIVER_VERSION, [BASE_IMAGE_LABEL]: BASE_IMAGE_DIGEST, [IMAGE_LAYER_LABEL]: IMAGE_LAYER_VERSION,
+};
+const workspaceMount = (target: LocalVmTarget) => ({ Type: "bind", Source: target.workspaceDir, Destination: VM_WORKSPACE_GUEST, RW: true });
+const folderMount = (source: string, RW = false) => ({ Type: "bind", Source: source, Destination: SHARED_FOLDER_GUEST, RW });
+
+/** A Docker holding at most one stopped, compatible desktop with these mounts. */
+function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mountinfo?: string }) {
+  const calls: string[][] = [];
+  const run: CommandRunner = async (command, args) => {
+    calls.push([command, ...args]);
+    const line = args.join(" ");
+    if (command === "/usr/bin/which" && line === "docker") return { stdout: "docker\n" };
+    if (line === "info --format {{.ServerVersion}}") return { stdout: "29\n" };
+    if (line === `image inspect ${IMAGE}`) return { stdout: JSON.stringify([{ Id: "sha256:img", Config: { Labels: labels } }]) };
+    if (line === `inspect ${target.containerName}` && state.mounts) {
+      return { stdout: JSON.stringify([{
+        Config: { Image: IMAGE, Labels: { ...labels, [WORKSPACE_LABEL]: "1", [TARGET_LABEL]: target.label }, Env: [] },
+        State: { Running: false }, Image: "sha256:img",
+        HostConfig: {
+          Memory: 4 * 1024 ** 3, MemorySwap: 4 * 1024 ** 3, NanoCpus: 2_000_000_000, PidsLimit: 512, CapDrop: ["ALL"],
+          CapAdd: ["CAP_SETUID", "CAP_SETGID"], Privileged: false, IpcMode: "private", CgroupnsMode: "private", ShmSize: 512 * 1024 ** 2,
+          RestartPolicy: { Name: "no", MaximumRetryCount: 0 }, PortBindings: { "6901/tcp": [{ HostIp: "127.0.0.1" }] },
+        },
+        Mounts: state.mounts,
+      }]) };
+    }
+    if (args[0] === "run") { state.mounts = [workspaceMount(target), folderMount(folder)]; return { stdout: "id" }; }
+    if (args[0] === "rm") { state.mounts = null; return { stdout: "" }; }
+    if (args[0] === "exec" && line.endsWith("cat /proc/self/mountinfo") && state.mountinfo !== undefined) return { stdout: state.mountinfo };
+    throw new Error(`unexpected command: ${command} ${line}`);
+  };
+  return { calls, run };
+}
+
+describe("the folder shared with one desktop", () => {
+  it("is mounted read-only in the chosen desktop and nowhere else", async () => {
+    setDesktopSharedFolder(chosen.key, folder);
+    expect(desktopSharedFolder(chosen.key)).toBe(folder);
+    expect(desktopSharedFolder(other.key)).toBeNull();
+
+    const args = containerRunArgs("docker", "pw", chosen, { platform: "darwin", resources: { memoryGb: 4, cpus: 2 }, hostUser: null, sharedFolder: folder });
+    // a comma in the path stays in the path: the runtime reads --mount as CSV
+    expect(args).toContain(`type=bind,"source=${folder}",target=${SHARED_FOLDER_GUEST},readonly`);
+    const podman = containerRunArgs("podman", "pw", chosen, { platform: "linux", resources: { memoryGb: 4, cpus: 2 }, hostUser: null, sharedFolder: join(root, "plain") });
+    // never relabels or changes the owner of the person's own folder
+    expect(podman).toContain(`type=bind,source=${join(root, "plain")},target=${SHARED_FOLDER_GUEST},readonly,bind-nonrecursive`);
+    expect(containerRunArgs("docker", "pw", other).join(" ")).not.toContain(SHARED_FOLDER_GUEST);
+    expect(JSON.stringify(localVmDesktopSpec())).not.toContain(SHARED_FOLDER_GUEST);
+  });
+
+  it("refuses a desktop whose mounts are not exactly the person's choice", async () => {
+    const inspect = async (target: LocalVmTarget, mounts: unknown[]): Promise<ContainerComputerStatus> =>
+      containerComputerStatus(docker(target, { mounts }).run, "linux", target);
+    setDesktopSharedFolder(chosen.key, folder);
+
+    // the runtime lists mounts in any order
+    const good = await inspect(chosen, [folderMount(folder), workspaceMount(chosen)]);
+    expect(good.persistence).toBe("durable");
+    expect(good.shared_folder).toBe(folder);
+    expect(localVmResumable(good)).toBe(true);
+
+    expect((await inspect(chosen, [workspaceMount(chosen), folderMount(folder, true)])).persistence).toBe("unsafe");
+    expect((await inspect(chosen, [workspaceMount(chosen), folderMount(root)])).persistence).toBe("unsafe");
+    expect((await inspect(chosen, [workspaceMount(chosen)])).persistence).toBe("unsafe");
+    const outsider = await inspect(other, [workspaceMount(other), folderMount(folder)]);
+    expect(outsider.persistence).toBe("unsafe");
+    expect(outsider.shared_folder).toBeNull();
+    expect(localVmResumable(outsider)).toBe(false);
+  });
+
+  it("creates the desktop only once every mount under the folder is read-only", async () => {
+    setDesktopSharedFolder(chosen.key, folder);
+    const line = (point: string, options: string) => `36 35 98:0 / ${point} ${options} - ext4 /dev/a rw\n`;
+    const sealed = docker(chosen, { mounts: null, mountinfo: line(SHARED_FOLDER_GUEST, "ro,relatime") });
+    await containerComputerAction("run", sealed.run, "linux", chosen);
+    expect(sealed.calls.some((call) => call[1] === "rm")).toBe(false);
+
+    // another drive mounted inside the folder, which this Docker left writable
+    const leaky = docker(chosen, { mounts: null, mountinfo: line(SHARED_FOLDER_GUEST, "ro,relatime") + line(`${SHARED_FOLDER_GUEST}/usb`, "rw,relatime") });
+    await expect(containerComputerAction("run", leaky.run, "linux", chosen)).rejects.toMatchObject({ status: 409, code: "shared_folder_writable" });
+    expect(leaky.calls.some((call) => call[1] === "rm")).toBe(true);
+  });
+
+  it("says the folder is gone instead of creating a desktop without it", async () => {
+    setDesktopSharedFolder(chosen.key, folder);
+    rmSync(folder, { recursive: true });
+    const fake = docker(chosen, { mounts: null });
+    expect((await containerComputerStatus(fake.run, "linux", chosen)).problem).toMatch(/shared with this desktop/);
+    await expect(containerComputerAction("run", fake.run, "linux", chosen)).rejects.toMatchObject({ status: 409, code: "shared_folder_missing" });
+    expect(fake.calls.some((call) => call[1] === "run")).toBe(false);
+  });
+});
+
+describe("choosing the folder", () => {
+  it("keeps the real folder, links resolved", () => {
+    const link = join(root, "link");
+    symlinkSync(folder, link, "junction");
+    expect(checkSharedFolder(link)).toEqual({ ok: true, folder });
+    expect(checkSharedFolder(null)).toEqual({ ok: true, folder: null });
+  });
+
+  it("refuses what is not an existing folder", () => {
+    const file = join(root, "note.txt");
+    writeFileSync(file, "x");
+    for (const input of [file, join(root, "absent"), "relative", 7, undefined, ""]) {
+      expect(checkSharedFolder(input), String(input)).toMatchObject({ ok: false, code: "shared_folder_missing" });
+    }
+  });
+
+  it("refuses Sagax's own data and any folder that holds it or a credential store", () => {
+    mkdirSync(join(DATA_DIR, "vm-homes"), { recursive: true });
+    const home = join(root, "home");
+    mkdirSync(join(home, ".ssh"), { recursive: true });
+    mkdirSync(join(home, "Documents"));
+    for (const input of [DATA_DIR, join(DATA_DIR, "vm-homes"), "/", home, join(home, ".ssh")]) {
+      expect(checkSharedFolder(input, home), input).toMatchObject({ ok: false, code: "shared_folder_protected" });
+    }
+    expect(checkSharedFolder(join(home, "Documents"), home)).toMatchObject({ ok: true });
+  });
+});
+
+describe("changing it", () => {
+  const status = (over: Partial<ContainerComputerStatus>) =>
+    ({ daemonUp: true, image: true, managed: true, container: "running", persistence: "durable", ...over }) as ContainerComputerStatus;
+
+  it("creates a running desktop again with the folder, and again without it", async () => {
+    const act = vi.fn(async () => status({}));
+    await changeSharedFolder(chosen, folder, { status: async () => status({}), act });
+    expect(act.mock.calls).toEqual([["remove"], ["run"]]);
+    expect(desktopSharedFolder(chosen.key)).toBe(folder);
+    act.mockClear();
+    await changeSharedFolder(chosen, null, { status: async () => status({}), act });
+    expect(act.mock.calls).toEqual([["remove"], ["run"]]);
+    expect(desktopSharedFolder(chosen.key)).toBeNull();
+  });
+
+  it("keeps a stopped desktop stopped", async () => {
+    const act = vi.fn(async () => status({ container: "missing" }));
+    await changeSharedFolder(chosen, folder, { status: async () => status({ container: "stopped" }), act });
+    expect(act.mock.calls).toEqual([["remove"]]);
+  });
+
+  it("goes back to the earlier choice when the new desktop cannot be created", async () => {
+    let runs = 0;
+    const act = vi.fn(async (action: string) => {
+      if (action === "run" && ++runs === 1) throw new Error("mount denied");
+      return status({});
+    });
+    await expect(changeSharedFolder(chosen, folder, { status: async () => status({}), act })).rejects.toThrow("mount denied");
+    expect(desktopSharedFolder(chosen.key)).toBeNull();
+    expect(act.mock.calls).toEqual([["remove"], ["run"], ["remove"], ["run"]]);
+  });
+
+  it("a folder no longer shared stays unshared whatever the runtime answers", async () => {
+    setDesktopSharedFolder(chosen.key, folder);
+    const act = vi.fn(async () => { throw new Error("runtime gone"); });
+    await expect(changeSharedFolder(chosen, null, { status: async () => status({}), act })).rejects.toThrow("runtime gone");
+    expect(desktopSharedFolder(chosen.key)).toBeNull();
+    // asked again, it still removes the desktop that holds the folder
+    act.mockClear();
+    await expect(changeSharedFolder(chosen, null, { status: async () => status({ persistence: "unsafe" }), act })).rejects.toThrow();
+    expect(act).toHaveBeenCalledWith("remove");
+  });
+});

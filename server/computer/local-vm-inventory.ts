@@ -29,6 +29,8 @@ export interface LocalVmInventoryEntry {
   ready: boolean;
   problem: string | null;
   inUse: boolean;
+  /** The one host path here: the folder the person chose for this desktop. */
+  sharedFolder: string | null;
 }
 
 /** Idle cleanup is destructive. An exact derived name alone is not ownership:
@@ -96,5 +98,6 @@ export function localVmInventoryEntry(
     ready: status.ready,
     problem: status.problem,
     inUse,
+    sharedFolder: status.shared_folder ?? null,
   };
 }

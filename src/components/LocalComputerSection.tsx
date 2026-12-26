@@ -30,6 +30,7 @@ import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
 import { ComputerBrowserSettings } from "./settings/ComputerBrowserSettings";
+import { SharedFolderControl, SharedFolderText } from "./LocalComputerSection.tsx-parts/SharedFolderControl";
 import { LocalVmAutoStatus } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
 import { SubPageEntry } from "./settings/sub-page-entry";
 import { YourComputerCard } from "./settings/YourComputerCard";
@@ -42,6 +43,8 @@ import {
   confirmComputerAction,
   localVmEnsurePlan,
   localVmResetPlan,
+  requestSharedFolder,
+  sharedFolderPlan,
 } from "./LocalComputerSection.tsx-parts/inventoryApi";
 import type {
   Action,
@@ -457,19 +460,27 @@ export function LocalVmInventoryCard({
   maxInstances,
   loading,
   deletingBotId,
+  sharingBotId = null,
+  sharedFolderPath = "",
   error,
   unavailableReason,
   onRefresh,
   onDelete,
+  onShareFolder,
 }: {
   instances: LocalVmInventoryInstance[];
   maxInstances: number;
   loading: boolean;
   deletingBotId: string | null;
+  /** The bot whose desktop is being created again with its shared folder. */
+  sharingBotId?: string | null;
+  /** Where a shared folder is in each desktop. */
+  sharedFolderPath?: string;
   error: string | null;
   unavailableReason: string | null;
   onRefresh: () => void;
   onDelete: (instance: LocalVmInventoryInstance) => void;
+  onShareFolder?: (instance: LocalVmInventoryInstance, folder: string | null) => void;
 }) {
   return (
     <Card
@@ -570,11 +581,23 @@ export function LocalVmInventoryCard({
                 {managed && instance.inUse && (
                   <div className="mt-1 text-[11.5px] text-ink-secondary">{t("vm.perBot.stopFirst")}</div>
                 )}
+                {managed && onShareFolder && (
+                  <div className="mt-2 flex flex-col gap-1.5 text-[11.5px] text-ink-secondary">
+                    <div><SharedFolderText folder={instance.sharedFolder ?? null} guestPath={sharedFolderPath} /></div>
+                    <SharedFolderControl
+                      folder={instance.sharedFolder ?? null}
+                      busy={sharingBotId === instance.botId}
+                      disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
+                      desktop={instance.name}
+                      onSave={(folder) => onShareFolder(instance, folder)}
+                    />
+                  </div>
+                )}
               </div>
               {managed && <button
                 type="button"
                 onClick={() => onDelete(instance)}
-                disabled={loading || instance.inUse || deletingBotId !== null}
+                disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
                 aria-busy={deleting || undefined}
                 title={
                   instance.inUse
@@ -897,6 +920,7 @@ export function LocalComputerSection({ part = "main" }: {
   useEffect(() => () => actionController.current?.abort(), []);
   const [error, setError] = useState<string | null>(null);
   const [policyPending, setPolicyPending] = useState(false);
+  const [sharingFolder, setSharingFolder] = useState(false);
   const [autoPending, setAutoPending] = useState<"ensure" | "reset" | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [announcement, setAnnouncement] = useState("");
@@ -1055,7 +1079,27 @@ export function LocalComputerSection({ part = "main" }: {
     }
   };
 
-  const autoBusy = pending !== null || autoPending !== null || policyPending;
+  const autoBusy = pending !== null || autoPending !== null || policyPending || sharingFolder;
+
+  const shareFolder = async (folder: string | null) => {
+    if (autoBusy) return;
+    const request = await confirmComputerAction(
+      sharedFolderPlan(null, folder, { exists: status?.container !== "missing", folder: status?.shared_folder ?? null }),
+      confirmDanger,
+    );
+    if (!request) return;
+    setSharingFolder(true);
+    setError(null);
+    try {
+      await requestSharedFolder(request);
+      setAnnouncement(t("vm.sharedFolder.announce"));
+      await refresh();
+    } catch (e) {
+      setError(readableError(e));
+    } finally {
+      setSharingFolder(false);
+    }
+  };
 
   // The person's own Start or Retry: a fresh budget for the automatic care.
   // The answer says where the care is right now; the poll brings the rest.
@@ -1163,6 +1207,8 @@ export function LocalComputerSection({ part = "main" }: {
       onWatch={() => void openLocalVmViewer(() => fetch(localVmViewerPath()), reserveConnectionPage()).then((opened) => { if (!opened) setError(t("notice.openFailed")); })}
       onEnsure={() => void ensureVm()}
       onReset={() => void resetVm()}
+      sharingFolder={sharingFolder}
+      onShareFolder={(folder) => void shareFolder(folder)}
       onSavePolicy={(mode, max) => void savePolicy(mode, max)}
       onSaveIdleTimeout={saveIdleTimeout}
       resources={{
@@ -1204,6 +1250,8 @@ function LocalComputerSectionView({
   onAct,
   onEnsure,
   onReset,
+  sharingFolder,
+  onShareFolder,
   onSavePolicy,
   onSaveIdleTimeout,
   resources,
@@ -1237,6 +1285,8 @@ function LocalComputerSectionView({
   onAct: (action: Action) => void;
   onEnsure: () => void;
   onReset: () => void;
+  sharingFolder: boolean;
+  onShareFolder: (folder: string | null) => void;
   onSavePolicy: (mode: Status["mode"], maxInstances: number) => void;
   onSaveIdleTimeout: (minutes: number) => Promise<void>;
   resources: { memoryGb: number; cpus: number };
@@ -1262,6 +1312,8 @@ function LocalComputerSectionView({
     inventoryError,
     inventoryUnavailableReason,
     deletingBotId,
+    sharingBotId,
+    shareBotFolder,
     bumpInventoryRefresh,
     cloudInventory,
     cloudConfigured,
@@ -1365,6 +1417,15 @@ function LocalComputerSectionView({
               </button>
             )}
           </DescribedRow>
+          {status?.mode === "shared" && (
+            <DescribedRow
+              label={t("vm.sharedFolder.title")}
+              rowId="localVmSharedFolder"
+              description={<SharedFolderText folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} />}
+            >
+              <SharedFolderControl folder={status.shared_folder ?? null} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
+            </DescribedRow>
+          )}
         </div>
         {cloudCard}
         {vpsCard}
@@ -1520,6 +1581,9 @@ function LocalComputerSectionView({
           maxInstances={inventoryMax || status?.max_instances || 2}
           loading={inventoryLoading}
           deletingBotId={deletingBotId}
+          sharingBotId={sharingBotId}
+          sharedFolderPath={status?.shared_folder_guest_path}
+          onShareFolder={(instance, folder) => void shareBotFolder(instance, folder)}
           error={inventoryError}
           unavailableReason={inventoryUnavailableReason}
           onRefresh={() => bumpInventoryRefresh()}

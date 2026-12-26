@@ -9,6 +9,8 @@ import {
   perBotLocalVmDeletePlan,
   reconcileCloudInventoryPayload,
   reconcileCloudInventorySnapshot,
+  requestSharedFolder,
+  sharedFolderPlan,
   vpsComputerRemovePlan,
   waitForCloudDeleteRefresh,
 } from "./inventoryApi";
@@ -42,6 +44,7 @@ export function useComputerInventories({
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [inventoryUnavailableReason, setInventoryUnavailableReason] = useState<string | null>(null);
   const [deletingBotId, setDeletingBotId] = useState<string | null>(null);
+  const [sharingBotId, setSharingBotId] = useState<string | null>(null);
   const [inventoryRefreshKey, setInventoryRefreshKey] = useState(0);
   const [cloudInventory, setCloudInventory] = useState<CloudComputerInventoryInstance[]>([]);
   const [cloudConfigured, setCloudConfigured] = useState<boolean | null>(null);
@@ -191,6 +194,25 @@ export function useComputerInventories({
     }
   };
 
+  const shareBotFolder = async (instance: LocalVmInventoryInstance, folder: string | null) => {
+    const request = await confirmComputerAction(
+      sharedFolderPlan(instance.botId, folder, { exists: true, folder: instance.sharedFolder ?? null }),
+      confirmDanger,
+    );
+    if (!request) return;
+    setSharingBotId(instance.botId);
+    setInventoryError(null);
+    try {
+      await requestSharedFolder(request);
+      setAnnouncement(t("vm.sharedFolder.announce"));
+      await refreshInventory();
+    } catch (e) {
+      setInventoryError(readableError(e));
+    } finally {
+      setSharingBotId(null);
+    }
+  };
+
   const actOnCloudComputer = async (action: CloudAction, instance: CloudComputerInventoryInstance) => {
     const request = await confirmComputerAction(cloudComputerActionPlan(action, instance), confirmDanger);
     if (!request) return;
@@ -307,6 +329,8 @@ export function useComputerInventories({
     inventoryError,
     inventoryUnavailableReason,
     deletingBotId,
+    sharingBotId,
+    shareBotFolder,
     bumpInventoryRefresh: () => setInventoryRefreshKey((key) => key + 1),
     cloudInventory,
     cloudConfigured,

@@ -1556,6 +1556,20 @@ add({
   write: (_ids, v) => ({ method: "POST", path: `/api/local-computer/${String(v)}`, body: v === "ensure" ? { reason: "person" } : {} }),
   classes: (v, ctx) => v === "remove" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
 });
+/** The folder of this computer one desktop reads (null: none). */
+const sharedFolderValue = (v: unknown) => v === null || typeof v === "string" ? null : "value is a folder's full path, or null to stop sharing.";
+add({
+  key: "computer.localVmSharedFolder", family: "computer", target: "none", value: "string|null", label: "The folder of this computer the shared Local VM may read, read-only (null: none; its desktop is created again)", where: "Settings > Computer > Advanced > Local VM",
+  read: () => ({ path: "/api/local-computer", field: "shared_folder" }),
+  write: (_ids, v) => sharedFolderValue(v) ?? { method: "POST", path: "/api/local-computer/shared-folder", body: { folder: v } },
+  classes: serverWide,
+});
+add({
+  key: "bot.localVmSharedFolder", family: "bot", target: "bot", value: "string|null", label: "The folder of this computer this bot's own Local VM may read, read-only (null: none; its desktop is created again)", where: "Settings > Computer > Advanced > Per-bot desktops",
+  read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/local-computer`, field: "shared_folder" }),
+  write: (ids, v) => sharedFolderValue(v) ?? { method: "POST", path: `/api/bots/${enc(ids.target!)}/local-computer/shared-folder`, body: { folder: v } },
+  classes: selfReach,
+});
 action("bot.localVmRemove", "bot", "bot", (ids) => `/api/bots/${enc(ids.target!)}/local-computer/remove`, "Delete this bot's own Local VM", "Bot panel > Computer > Delete", always("delete"));
 // computer care (admin, host.shell)
 add({

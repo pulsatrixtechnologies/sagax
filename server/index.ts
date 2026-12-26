@@ -280,6 +280,7 @@ import {
   autoLocalVmAttachable,
   type ContainerComputerStatus
 } from "./computer/container-computer.ts";
+import { changeSharedFolder } from "./computer/desktop-shared-folder.ts";
 import { LocalVmAutoStarter } from "./computer/local-vm-auto.ts";
 import {
   cacheUntilConfigChanges,
@@ -32123,6 +32124,20 @@ ROUTES.push(createLocalComputerRoutes({
     } finally {
       if (action === "pull") localVmImageBusy = false;
       else localVmLifecycleBusy.delete(SHARED_LOCAL_VM_TARGET.key);
+    }
+  },
+  shareFolder: async (botId, folder, auth) => {
+    const target = botId ? localVmTargetForBot(botId) : SHARED_LOCAL_VM_TARGET;
+    localVmLifecycleBusy.add(target.key);
+    try {
+      const status = await changeSharedFolder(target, folder, {
+        status: () => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
+        act: (action) => containerComputerAction(action, undefined, undefined, target, localVmResources(cfg)),
+      });
+      if (status.container === "running") localVmIdleFor(target).touch();
+      return { ...localVmViewerStatus(status, auth), commands: setupCommands(status.runtime, process.platform, target) };
+    } finally {
+      localVmLifecycleBusy.delete(target.key);
     }
   },
   sharedScreenshot: () => containerComputerScreenshot(undefined, undefined, SHARED_LOCAL_VM_TARGET),

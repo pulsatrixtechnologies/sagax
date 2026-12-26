@@ -22164,7 +22164,22 @@
       "outbound.refusal.notDeclined": "33af1ba9d67b31ac5030638a77a662f2c9cf1abd6442b1da13a6acc592498ed1",
       "outbound.refusal.answered": "2dcdd203aca741e685b6ef59eb6d8851065f9756c5cf0a246ecaba3115f45068",
       "outbound.refusal.expired": "ed0114457b14ac70b30b7ac990a0d8a1748d12b30b428f0359ee1e627445afd4",
-      "outbound.refusal.unknown": "665850ed0e322fe6e781fbbe97c8dce665cd28f08e4882ca6f5bba4a436eecda"
+      "outbound.refusal.unknown": "665850ed0e322fe6e781fbbe97c8dce665cd28f08e4882ca6f5bba4a436eecda",
+      "vm.sharedFolder.title": "42683445c773951bdb97f22bf099af7469183ea75e5ea10775f61861557abafe",
+      "vm.sharedFolder.ofBot": "663a7f491200de4f5ccbed1e33de4912a845a68da2aed2df6f35a315663e44f4",
+      "vm.sharedFolder.none": "db987fb34efbf3c52f7ecf00d7a3324f90bf6673eb3dd55fa870c2f7b7604c0c",
+      "vm.sharedFolder.on": "d186ea170e91c8b95faf65896b1e0bb90242936a3ab46f19ee81a96c7c65e287",
+      "vm.sharedFolder.choose": "dbdbacffd9f6d2ffa10cb514478ecc82ddfd92507c1895a02943be959e75a6d8",
+      "vm.sharedFolder.share": "29887a5ff9846ccc23327565a07e17fa6dcaea6211f1898ae825f84ae38f4223",
+      "vm.sharedFolder.stop": "b2c78147ed570babeb64f6e3ccf179349af11a8634d494d6015f409b661bccd8",
+      "vm.sharedFolder.placeholder": "2ece9c10190e8cc363c65a154fffb1e9fd4b8c8c9ff6afa1680e875988476e1b",
+      "vm.sharedFolder.confirmShare": "489e647a0b02e02950f540fa5d785c63f0ee05b42d02029535518bd037f72f74",
+      "vm.sharedFolder.confirmStop": "94962f5c93515e5fee0ca2f5315e212c67a9ad9a41906fe21b2d2433399a1d51",
+      "vm.sharedFolder.announce": "b7eacd97b769a3390778ce72583c1df2412759532f3a9d3cdc1eb5a9d03cdcab",
+      "vm.sharedFolder.error": "d657edb33ad491ab8f729127abcb230ae1edd78846143571c630ca31cca24514",
+      "serverError.sharedFolderMissing": "9064923d05c0157227283b702210691cd3fb0c68616993b08420206bfc02aca3",
+      "serverError.sharedFolderProtected": "dfbda04ab749f7239ed35104b629c7d32034e67f14b8478aa5a5c5e70f85ff24",
+      "serverError.sharedFolderWritable": "1322e9f7b12fbe96698e5c3ec189a90f01fcd188b2efb23c17a408d1b2ac4cda"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

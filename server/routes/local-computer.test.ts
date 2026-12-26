@@ -1,6 +1,9 @@
 // Characterization of P6 local-computer routes moved out of server/index.ts
 // (#1388): interrupt, shared Local VM, bot Local VM. Auth gate already ran.
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -50,6 +53,7 @@ function baseDeps(over: Partial<LocalComputerRouteDeps> = {}): LocalComputerRout
       runtime: "podman",
       commands: [],
     })),
+    shareFolder: vi.fn(async () => ({ ready: true, viewer_url: "http://127.0.0.1:1/#password=secret" })),
     sharedScreenshot: vi.fn(async () => "img"),
     touchSharedIdle: () => undefined,
     cancelSharedIdle: () => undefined,
@@ -264,6 +268,49 @@ describe("createLocalComputerRoutes", () => {
     });
     expect(result.sent?.status).toBe(200);
     expect(deps.runSharedAction).toHaveBeenCalledWith("start", expect.anything());
+  });
+
+  describe("the folder shared with one desktop (#9879)", () => {
+    const share = (deps: LocalComputerRouteDeps, path: string, folder: unknown) =>
+      call(deps, { method: "POST", path, headers: { "content-type": "application/json" }, body: { folder } });
+
+    it("shares an existing folder with that desktop, and stops sharing it", async () => {
+      const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "sagax-share-route-")));
+      try {
+        const deps = baseDeps();
+        const shared = await share(deps, "/api/local-computer/shared-folder", folder);
+        expect(shared.sent?.status).toBe(200);
+        expect(shared.sent?.body).not.toHaveProperty("viewer_url");
+        expect(deps.shareFolder).toHaveBeenLastCalledWith(null, folder, expect.anything());
+        await share(deps, "/api/bots/b1/local-computer/shared-folder", folder);
+        expect(deps.shareFolder).toHaveBeenLastCalledWith("b1", folder, expect.anything());
+        await share(deps, "/api/bots/b1/local-computer/shared-folder", null);
+        expect(deps.shareFolder).toHaveBeenLastCalledWith("b1", null, expect.anything());
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
+
+    it("changes nothing for a wrong folder, a desktop in use, another mode or an organization server", async () => {
+      const shared = "/api/local-computer/shared-folder";
+      const bot = "/api/bots/b1/local-computer/shared-folder";
+      const cases: Array<[Partial<LocalComputerRouteDeps>, string, unknown, number]> = [
+        [{}, shared, "/no/such/folder", 400],
+        [{}, shared, undefined, 400],
+        [{ sharedInUse: () => true }, shared, null, 409],
+        [{ sharedLifecycleBusy: () => true }, shared, null, 409],
+        [{ mode: () => "per-bot" }, shared, null, 409],
+        [{ hostRefusal: () => "not here" }, shared, null, 403],
+        [{ botInUse: () => true }, bot, null, 409],
+        [{ botTargetShared: () => true }, bot, null, 409],
+        [{ hostRefusal: () => "not here" }, bot, null, 403],
+      ];
+      for (const [over, path, folder, status] of cases) {
+        const deps = baseDeps(over);
+        expect((await share(deps, path, folder)).sent?.status, `${path} ${Object.keys(over)}`).toBe(status);
+        expect(deps.shareFolder).not.toHaveBeenCalled();
+      }
+    });
   });
 
   it("refuses bot Local VM when the bot is missing", async () => {

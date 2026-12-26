@@ -58,6 +58,7 @@ describe("Local VM inventory", () => {
       ready: true,
       problem: null,
       inUse: true,
+      sharedFolder: null,
     });
     expect(JSON.stringify(entry)).not.toMatch(/secret|workspace|command|target/i);
     expect(localVmInventoryEntry(

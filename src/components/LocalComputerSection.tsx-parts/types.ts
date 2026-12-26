@@ -35,6 +35,9 @@ export interface Status {
   container_name: string;
   workspace_path: string;
   workspace_guest_path: string;
+  /** The folder of this computer this desktop reads, or null. */
+  shared_folder?: string | null;
+  shared_folder_guest_path?: string;
   idle_timeout_ms: number;
   stop_reason?: "idle" | null;
   mode: "shared" | "per-bot" | "pool";
@@ -64,6 +67,7 @@ export interface LocalVmInventoryInstance {
   managed: boolean;
   problem: string | null;
   inUse: boolean;
+  sharedFolder?: string | null;
 }
 
 export interface LocalVmInventoryPayload {

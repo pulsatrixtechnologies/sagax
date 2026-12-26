@@ -68,6 +68,9 @@ struct ChatView: View {
     @Environment(\.desktopChat) var desktopChat
     /// The desktop transcript's tokens (set with `desktopChat`).
     @Environment(\.desktopChatText) var desktopChatText
+    /// Duet's first screen (App/Duet): this chat is the Primary Bot's, with
+    /// the layout's own header; nil everywhere else.
+    @Environment(\.duetHome) var duetHome
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -641,8 +644,15 @@ struct ChatView: View {
             // Leaving the conversation hangs up, as on the desktop; a profile
             // or the computer pushed over it keeps the call.
             let chat = current
+            // Duet's first screen is never pushed: another conversation over it
+            // hangs up, and so does leaving Duet or handing the role to another
+            // bot (the first screen is no longer this conversation); a panel or
+            // the computer does not.
             DispatchQueue.main.async {
-                if !isPresented, call.isOnCall(chat) { call.end() }
+                let left = duetHome.map { home in
+                    DuetRules.leftFirstScreen(covered: home.covered(), worn: Theme.isDuet, primary: DuetGate.shared.primary(session), botId: chat.id)
+                } ?? !isPresented
+                if left, call.isOnCall(chat) { call.end() }
             }
         }
         // Can this bot answer the person now? Asked on opening, on a bot,
@@ -653,6 +663,9 @@ struct ChatView: View {
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
         .observeBeside {
             Color.clear
+                // Duet's page opens over the home: these settings, a cover, give way.
+                // Beside the chain, never one more level above the transcript (#5159).
+                .onReceive(DuetGate.shared.$request) { if $0 != nil, showingEngineSettings { showingEngineSettings = false } }
                 .onValueChange(of: scenePhase) { phase in
                     if phase != .active {
                         dictation.stop()
@@ -798,7 +811,8 @@ struct ChatView: View {
                 }
                 .onValueChange(of: session.state.hasLoadedPage(forThread: threadId)) { loaded in
                     let requestedThread = threadId
-                    if !loaded { Task { await session.loadThreadIfNeeded(requestedThread) } }
+                    // a deleted bot takes its thread along: nothing to load again
+                    if !loaded, !selectedThreadWasRemoved { Task { await session.loadThreadIfNeeded(requestedThread) } }
                 }
                 .onValueChange(of: current.unread) { unread in
                     // A message can arrive while this chat is already on screen. The
@@ -1039,7 +1053,7 @@ struct ChatView: View {
                         // a desktop group's header is a band (the shared
                         // 56 pt `--app-topbar-height`) with its notices
                         // under it (GroupView.tsx), not a float
-                        Color.clear.frame(height: Self.topBarHeight)
+                        Color.clear.frame(height: barHeight)
                         if let desktopRoom {
                             DesktopRoomBanners(room: desktopRoom)
                         }
@@ -1082,6 +1096,9 @@ struct ChatView: View {
                     // fade: no layout level more above a row (#5169).
                     if emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
                         EmptyConversationView(chat: current)
+                    } else if desktopChat == nil, Theme.isDuet {
+                        // Duet: the thread is gone behind the header and comes back under it
+                        DuetStatusFade(header: barHeight)
                     } else if desktopChat == nil {
                         ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
                     } else if let desktop = desktopChatText, desktopRoom == nil {
@@ -1103,7 +1120,7 @@ struct ChatView: View {
                         ConnectionNoticeBanner()
                         TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
                     }
-                    .padding(.top, Self.topBarHeight + 6)
+                    .padding(.top, barHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
                     let showsJump = !follow.following && !follow.held && !transcript.isEmpty

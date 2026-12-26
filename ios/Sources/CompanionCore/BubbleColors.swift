@@ -75,8 +75,9 @@ public enum BubbleColors {
 
     /// Black, the default skin, is the Grok look (2026-11-01): the person's
     /// bubble is a neutral grey a step lighter than the bot's, as in Grok
-    /// Bot. Every other skin keeps the accent and bot-colour rule below.
-    public static func keepsNeutralBubbles(_ skin: SkinID) -> Bool { skin == .black }
+    /// Bot. Duet draws its own clay bubble whoever the bot is. Every other
+    /// skin keeps the accent and bot-colour rule below.
+    public static func keepsNeutralBubbles(_ skin: SkinID) -> Bool { skin == .black || skin.isDuet }
 
     /// The person's bubble in a bot's colour (a 1:1 with that bot, 2026-10-28):
     /// the bot's colour in white text (`user(accent:)`), so a skin with a neutral accent

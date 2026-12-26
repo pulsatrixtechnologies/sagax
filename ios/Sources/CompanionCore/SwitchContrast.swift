@@ -144,7 +144,13 @@ public extension SkinPalette {
     /// The switch's colours on this palette, from its accent track (a bot's
     /// colour included) and its ink.
     var switchColors: SwitchColors {
-        SwitchContrast.colors(accent: toggleOn, ink: textPrimary, surfaces: switchSurfaces, dark: isDark)
+        SwitchContrast.colors(accent: toggleOn, ink: switchInk, surfaces: switchSurfaces, dark: isDark)
+    }
+
+    /// Duet's ink is a warm white: the off track cut from its hue read olive.
+    private var switchInk: SkinColor {
+        guard id.isDuet else { return textPrimary }
+        return isDark ? SkinColor(0xF9F9F9) : SkinColor(0x0B0B0B)
     }
 
     /// Inside a bot's panel (a bot chat on screen and the screens it opens)
@@ -153,6 +159,6 @@ public extension SkinPalette {
     /// no bot colour, or when the accent already is the bot's, the skin's own.
     func switchColors(bot: SkinColor?) -> SwitchColors {
         guard let bot, botAccent == nil, !id.switchesKeepTheAccent else { return switchColors }
-        return SwitchContrast.colors(accent: bot, ink: textPrimary, surfaces: switchSurfaces, dark: isDark)
+        return SwitchContrast.colors(accent: bot, ink: switchInk, surfaces: switchSurfaces, dark: isDark)
     }
 }

@@ -134,7 +134,8 @@ enum Theme {
     /// track is the bot's colour, with the setting off as well as on.
     private static var switches: SwitchColors {
         // read while SwiftUI draws, on the main actor (as BubbleColor.botReply)
-        let name = MainActor.assumeIsolated { ThemeStore.shared.openBotColor }
+        // (Duet's first screen always is a bot's chat: its switches keep its one accent)
+        let name = isDuet ? nil : MainActor.assumeIsolated { ThemeStore.shared.openBotColor }
         let bot = name.flatMap { MausColors.hex(for: $0) }.flatMap { SkinColor(css: $0) }
         return palette.switchColors(bot: bot)
     }
@@ -190,7 +191,8 @@ enum Theme {
     // MARK: Type (SF Pro at the measured sizes; no Dynamic Type)
     enum Font {
         /// Chat bubble, profile rows, composer: 14 regular, 18.1 line pitch.
-        static let bodySize: CGFloat = 14
+        /// Duet reads one point larger.
+        static var bodySize: CGFloat { Theme.isDuet ? 15 : 14 }
         static var body: SwiftUI.Font { Theme.font(bodySize) }
         static var bodyMedium: SwiftUI.Font { Theme.font(14, .medium) }
         /// Settings rows.
@@ -222,6 +224,7 @@ enum Theme {
             if DesktopFonts.available { return DesktopFonts.geist(size, weight) }
             return .system(size: size, weight: weight, design: .default)
         case .serif: return .system(size: size, weight: weight, design: .serif)
+        case .duet: return DuetFont.font(size, weight, scale: palette.textScale)
         case .retro:
             let bold = weight == .semibold || weight == .bold || weight == .heavy || weight == .black
             return .custom(bold ? "Verdana-Bold" : "Verdana", size: size * 0.9)
@@ -236,7 +239,10 @@ enum Theme {
     }
 
     /// Body text renders at a 16.7 pt natural line; the reference pitch is 18.1.
-    static let bodyLineSpacing: CGFloat = 1.4
+    static var bodyLineSpacing: CGFloat { isDuet ? 1.3 : 1.4 }
+
+    /// The Duet layout is worn (iPhone only, `ThemeStore.offersDuet`).
+    static var isDuet: Bool { palette.id.isDuet }
 
     // MARK: Geometry
     enum Metric {

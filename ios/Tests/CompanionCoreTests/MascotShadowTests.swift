@@ -33,6 +33,8 @@ final class MascotShadowTests: XCTestCase {
                 continue
             }
             let shadow = try XCTUnwrap(tone, "\(id.rawValue) is light: a shadow")
+            // the phone's own layout has no block in the desktop's stylesheet
+            if id.isDuet { continue }
             let color = try XCTUnwrap(rgba("--mascot-shadow-color", skin: id.rawValue, in: css), "\(id.rawValue) in styles.css")
             let wide = try XCTUnwrap(rgba("--mascot-shadow-wide", skin: id.rawValue, in: css))
             XCTAssertEqual(shadow.color.hex, color.0, id.rawValue)

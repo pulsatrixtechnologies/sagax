@@ -68,7 +68,7 @@ final class SkinsTests: XCTestCase {
     }
 
     func testLightAndDarkNature() {
-        let light: Set<SkinID> = [.sagaxLight, .pulsatrixLight, .atelier, .lagoon, .linen, .daylight, .retro98]
+        let light: Set<SkinID> = [.sagaxLight, .pulsatrixLight, .atelier, .lagoon, .linen, .daylight, .retro98, .duetLight]
         for id in SkinID.allCases {
             XCTAssertEqual(id.isDark, !light.contains(id), id.rawValue)
             // bubble text follows the surface it sits on, never the phone
@@ -138,7 +138,7 @@ final class SkinsTests: XCTestCase {
         XCTAssertFalse(SkinID.visible(retroUnlocked: false, active: .retro98).contains(.retro98))
         XCTAssertFalse(SkinID.visible(retroUnlocked: true).contains(.retro98))
         // the legacy skins are worn as a base and a colour, never listed
-        XCTAssertEqual(Set(SkinID.visible(retroUnlocked: true)), [.black, .dim, .sagaxDark, .sagaxLight, .pulsatrix, .pulsatrixLight, .midnight, .atelier, .foundry, .daylight])
+        XCTAssertEqual(Set(SkinID.visible(retroUnlocked: true)), [.black, .dim, .sagaxDark, .sagaxLight, .pulsatrix, .pulsatrixLight, .midnight, .atelier, .foundry, .daylight, .duetDark, .duetLight])
     }
 
     func testSharedDefaults() throws {

@@ -38,7 +38,8 @@ public struct SkinLook: Equatable, Hashable, Sendable {
         }
         if let tint = out.tint, !SkinVariants.offers(out.skin, tint) { out.tint = nil }
         if out.depth == .full, out.tint?.group != .color { out.depth = .accent }
-        if out.skin == .retro98 { out.texture = .none }
+        // Hibou 98 and Duet draw their ground plain
+        if out.skin == .retro98 || out.skin.isDuet { out.texture = .none }
         return out
     }
 

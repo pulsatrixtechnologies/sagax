@@ -132209,6 +132209,156 @@
         }
       }
     },
+    "One thread, with your Primary Bot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un seul fil, avec ton bot principal."
+          }
+        }
+      }
+    },
+    "Its face is at the top, in Duet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son visage est en haut, dans Duet"
+          }
+        }
+      }
+    },
+    "Choose your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis ton bot principal"
+          }
+        }
+      }
+    },
+    "%@ will be your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sera ton bot principal"
+          }
+        }
+      }
+    },
+    "Who replaces %@?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qui remplace %@?"
+          }
+        }
+      }
+    },
+    "Duet starts with a bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet commence par un bot"
+          }
+        }
+      }
+    },
+    "Duet is a conversation with your Primary Bot. Create it, and Duet opens with it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet est une conversation avec ton bot principal. Crée-le, et Duet s'ouvrira avec lui."
+          }
+        }
+      }
+    },
+    "Your former Primary Bot was deleted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ancien bot principal a été supprimé."
+          }
+        }
+      }
+    },
+    "Your former Primary Bot is in the archives.\nIts messages are kept.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ancien bot principal est aux archives.\nSes messages sont gardés."
+          }
+        }
+      }
+    },
+    "Your main thread will be with this bot,\nand its face at the top of the screen.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton fil principal sera avec ce bot,\net son visage en haut de l'écran."
+          }
+        }
+      }
+    },
+    "Your main thread will be with this bot.\nIt coordinates your other bots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton fil principal sera avec ce bot.\nIl coordonne tes autres bots."
+          }
+        }
+      }
+    },
+    "Search for a bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher un bot"
+          }
+        }
+      }
+    },
+    "Your choice was not saved, and your look did not change. Check your connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton choix n'a pas été enregistré, et ton thème n'a pas changé. Vérifie ta connexion."
+          }
+        }
+      }
+    },
+    "Your choice was not saved. Check your connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton choix n'a pas été enregistré. Vérifie ta connexion."
+          }
+        }
+      }
+    },
+    "No bot has that name.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun bot ne porte ce nom."
+          }
+        }
+      }
+    },
     "Perspicax's own look: neutral dark chrome, Geist and Pulsatrix blue.": {
       "localizations": {
         "fr": {
@@ -132661,6 +132811,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "La VM locale existante a perdu son dossier durable : recrée-la."
+          }
+        }
+      }
+    },
+    "Turn on Duet with %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer Duet avec %@"
+          }
+        }
+      }
+    },
+    "Choose %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir %@"
+          }
+        }
+      }
+    },
+    "Create my bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer mon bot"
+          }
+        }
+      }
+    },
+    "Unarchive %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désarchiver %@"
+          }
+        }
+      }
+    },
+    "Leave Duet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter Duet"
+          }
+        }
+      }
+    },
+    "Not right now": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas maintenant"
+          }
+        }
+      }
+    },
+    "Bots and groups": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots et salons"
+          }
+        }
+      }
+    },
+    "%@, your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ton bot principal"
+          }
+        }
+      }
+    },
+    "Opens the profile. Touch and hold for more.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre le profil. Garde le doigt dessus pour plus d'options."
+          }
+        }
+      }
+    },
+    "Back to the conversation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour à la conversation"
+          }
+        }
+      }
+    },
+    "needs you": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a besoin de toi"
+          }
+        }
+      }
+    },
+    "working": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "au travail"
           }
         }
       }

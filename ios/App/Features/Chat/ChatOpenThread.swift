@@ -25,7 +25,7 @@ extension ChatView {
             ChatOpenProblemView(
                 problem: problem,
                 name: chat.name,
-                showsBack: desktopChat == nil,
+                showsBack: desktopChat == nil && duetHome == nil,
                 retry: retryOpen,
                 back: { dismiss() }
             )
@@ -33,7 +33,7 @@ extension ChatView {
             ChatOpenProblemView(
                 problem: nil,
                 name: chat.name,
-                showsBack: desktopChat == nil,
+                showsBack: desktopChat == nil && duetHome == nil,
                 retry: retryOpen,
                 back: { dismiss() }
             )

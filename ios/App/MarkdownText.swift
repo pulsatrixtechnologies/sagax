@@ -761,6 +761,7 @@ enum MarkdownParseCache {
         style.combine(ThemeRuntime.palette.id)
         style.combine(ThemeRuntime.palette.isDark)
         style.combine(ThemeRuntime.typeface.rawValue)
+        style.combine(ThemeRuntime.palette.textScale)
         style.combine(ThemeRuntime.desktopFace)
         style.combine(mentions)
         style.combine(everyone)

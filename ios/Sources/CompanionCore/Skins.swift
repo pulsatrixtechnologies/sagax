@@ -87,6 +87,10 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     case pulsatrix
     case pulsatrixLight = "pulsatrix-light"
     case midnight, atelier, foundry, lagoon, graphite, linen, dusk, daylight, retro98
+    /// Duet, the iPhone's own layout (shared/desktop-appearance.ts
+    /// APPEARANCE_PHONE_SKIN_IDS): the computer stores it and wears its default.
+    case duetDark = "duet-dark"
+    case duetLight = "duet-light"
 
     public var id: String { rawValue }
 
@@ -107,6 +111,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .dusk: "Dusk"
         case .daylight: "Daylight"
         case .retro98: "Hibou 98"
+        case .duetDark, .duetLight: "Duet"
         }
     }
 
@@ -129,6 +134,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .dusk: String(localized: "Muted plum after dark, calm and low-key.")
         case .daylight: String(localized: "Midnight in reverse. Near-white, ink-black bubbles.")
         case .retro98: String(localized: "Bevelled grey windows on a teal desktop, straight out of the late 90s.")
+        case .duetDark, .duetLight: String(localized: "One thread, with your Primary Bot.")
         }
     }
 
@@ -137,6 +143,13 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
 
     /// True for the phone's own references (not on the desktop).
     public var phoneOnly: Bool { self == .black || self == .dim }
+
+    /// The Duet layout: one conversation with the Primary Bot, on the iPhone.
+    public var isDuet: Bool { self == .duetDark || self == .duetLight }
+
+    /// The skin a surface without the Duet layout wears for it (the iPad), the
+    /// computer's own rule (`PHONE_SKINS`, src/lib/skin-families.ts).
+    public var withoutDuet: SkinID { self == .duetDark ? .sagaxDark : self == .duetLight ? .sagaxLight : self }
 
     public var isDark: Bool { palette.isDark }
 
@@ -167,6 +180,8 @@ public enum SkinTypeface: String, Sendable {
     case system
     /// New York.
     case serif
+    /// Schibsted Grotesk, the face of the Duet layout.
+    case duet
     /// The Hibou 98 fallback for MS Sans Serif / Tahoma (Verdana on iOS).
     case retro
 
@@ -214,6 +229,9 @@ public struct SkinPalette: Equatable, Sendable {
     public var accentGradient: [SkinColor] = []
     /// The open bot's colour as the accent (BotAccent.swift), nil for the skin's own.
     public var botAccent: BotAccentColors? = nil
+    /// How much the person's text size enlarges the face (Duet only, 1 elsewhere).
+    /// Part of the palette so a new size redraws every view, as a new skin does.
+    public var textScale: Double = 1
 
     // surfaces
     public var bg, card, cardRaised, hairline, tabHairline: SkinColor
@@ -249,6 +267,8 @@ public struct SkinPalette: Equatable, Sendable {
         case .black: return black
         case .dim: return dim
         case .retro98: return retro98
+        case .duetDark: return duetDark
+        case .duetLight: return duetLight
         default: return derived(id, DesktopSkins.tokens(id)!)
         }
     }
@@ -311,6 +331,114 @@ public struct SkinPalette: Equatable, Sendable {
         // #2F6CE7 measures 2.9:1 on the lifted card; one step brighter clears 3:1
         p.accentText = SkinColor(0x4A85F2)
         return p.bubbled()
+    }()
+
+    /// Duet, dark: near-black page, warm greys, one clay accent.
+    public static let duetDark: SkinPalette = {
+        var p = blackBase
+        p.id = .duetDark
+        p.typeface = .duet
+        p.bg = SkinColor(0x0B0B0B)
+        p.desktop = p.bg
+        p.card = SkinColor(0x232323)
+        p.cardRaised = SkinColor(0x3C3C3C)
+        p.hairline = SkinColor(0x3B3B3B)
+        p.tabHairline = SkinColor(0x2A2A29)
+        p.inset = SkinColor(0x252523)
+        p.chip = SkinColor(0x2C2C2C)
+        p.chipText = SkinColor(0xC2C0B6)
+        p.pill = SkinColor(0x232323)
+        p.pillBorder = SkinColor(0x3B3B3B)
+        p.glassFill = SkinColor(0x262626)
+        p.menuGlass = SkinColor(0x2B2B2A)
+        p.primaryFill = SkinColor(0xF9F9F7)
+        p.primaryInk = SkinColor(0x0B0B0B)
+        p.textPrimary = SkinColor(0xF9F9F7)
+        p.textSecondary = SkinColor(0xC2C0B6)
+        p.textSecondaryHome = p.textSecondary
+        p.textTertiary = SkinColor(0x8C8B85)
+        p.textDisabled = SkinColor(0x6B6A66)
+        p.placeholder = SkinColor(0x9C9A92)
+        p.chevron = SkinColor(0x8C8B85)
+        p.iconGrey = SkinColor(0xC2C0B6)
+        p.accent = SkinColor(0xCC785C)
+        p.accentText = SkinColor(0x7AA7EC)
+        // the page's near-black: white on the clay is 3.3 to 1, under what a
+        // filled button's words need (ThemeCoverageTests)
+        p.accentInk = SkinColor(0x0B0B0B)
+        p.unreadDot = SkinColor(0xC4694A)
+        p.caret = p.textPrimary
+        p.focus = p.textPrimary
+        p.toggleOn = p.accent
+        p.warning = SkinColor(0xD1A446)
+        p.success = SkinColor(0x8EBC3F)
+        p.bubbleAssistant = p.card
+        p.bubbleAssistantText = p.textPrimary
+        p.bubbleUser = SkinColor(0x4E2716)
+        p.bubbleUserText = p.textPrimary
+        p.chatTimestamp = SkinColor(0xB5B3AA)
+        p.bulletDot = p.textPrimary
+        p.composerPlaceholder = SkinColor(0x9C9A92)
+        p.composerMic = p.textPrimary
+        p.attentionSurface = SkinColor(0x20201E)
+        p.attentionBorder = SkinColor(0x2E2E2C)
+        p.attentionText = p.textPrimary
+        p.attentionSecondary = p.textSecondary
+        return p
+    }()
+
+    /// Duet, light: grey cards on off-white, the same clay.
+    public static let duetLight: SkinPalette = {
+        var p = duetDark
+        p.id = .duetLight
+        p.isDark = false
+        p.bg = SkinColor(0xF9F9F7)
+        p.desktop = p.bg
+        p.card = SkinColor(0xEDEDEB)
+        p.cardRaised = SkinColor(0xFFFFFF)
+        p.hairline = SkinColor(0xCBCBC7)
+        p.tabHairline = SkinColor(0xDCDCD8)
+        p.inset = SkinColor(0xFBFBF9)
+        p.chip = SkinColor(0xE4E4E1)
+        p.chipText = SkinColor(0x55544F)
+        p.pill = p.card
+        p.pillBorder = SkinColor(0xCBCBC7)
+        p.glassFill = SkinColor(0xFBFBF9)
+        p.glassRimLight = SkinColor(0xFFFFFF)
+        p.glassRimDark = SkinColor(0xDCDCD8)
+        p.menuGlass = SkinColor(0xFBFBF9)
+        p.primaryFill = SkinColor(0x0B0B0B)
+        p.primaryInk = SkinColor(0xFFFFFF)
+        p.textPrimary = SkinColor(0x0B0B0B)
+        p.textSecondary = SkinColor(0x55544F)
+        p.textSecondaryHome = p.textSecondary
+        p.textTertiary = SkinColor(0x6B6A65)
+        p.textDisabled = SkinColor(0x9A9993)
+        p.placeholder = SkinColor(0x6B6A65)
+        p.chevron = SkinColor(0x6B6A65)
+        p.iconGrey = SkinColor(0x55544F)
+        p.addedText = p.textSecondary
+        p.showMore = p.textSecondary
+        p.accentText = SkinColor(0x06438E)
+        p.caret = p.textPrimary
+        p.focus = p.textPrimary
+        p.destructive = SkinColor(0xB3261E)
+        p.destructiveMenu = SkinColor(0xB3261E)
+        p.danger = SkinColor(0xB3261E)
+        p.warning = SkinColor(0x8A5A00)
+        p.success = SkinColor(0x3F6B14)
+        p.successInk = SkinColor(0xFFFFFF)
+        p.bubbleAssistant = p.card
+        p.bubbleAssistantText = p.textPrimary
+        p.chatTimestamp = SkinColor(0x6B6A65)
+        p.bulletDot = p.textPrimary
+        p.composerPlaceholder = SkinColor(0x6B6A65)
+        p.composerMic = p.textPrimary
+        p.attentionSurface = p.card
+        p.attentionBorder = SkinColor(0xDCDCD8)
+        p.attentionText = p.textPrimary
+        p.attentionSecondary = p.textSecondary
+        return p
     }()
 
     /// Hibou 98: grey 3D faces, white sunken fields, navy selection, and
@@ -736,9 +864,9 @@ public struct MascotShadowTone: Equatable, Sendable {
         case .atelier: return rgba(40, 30, 16)
         case .lagoon: return rgba(12, 36, 34)
         case .linen: return rgba(20, 24, 36)
-        case .daylight: return rgba(20, 20, 20)
+        case .daylight, .duetLight: return rgba(20, 20, 20)
         case .retro98: return rgba(0, 0, 0)
-        case .black, .dim, .sagaxDark, .pulsatrix, .midnight, .foundry, .graphite, .dusk: return nil
+        case .black, .dim, .sagaxDark, .pulsatrix, .midnight, .foundry, .graphite, .dusk, .duetDark: return nil
         }
     }
 }

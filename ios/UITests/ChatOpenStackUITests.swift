@@ -57,6 +57,30 @@ final class ChatOpenStackUITests: XCTestCase {
         XCTAssertLessThan(report.rowBodyDepthBytes, Self.rowBodyBudget, report.summary)
     }
 
+    /// Duet (#9616) draws the Primary Bot's conversation as the first screen,
+    /// in a hosting controller of its own (`DuetDetached`): inside the home's
+    /// tree every level of the home and of the shell sat between the window
+    /// and a row. Same two conversations, same two budgets as the ordinary
+    /// layout. The deepest row here is not one the app's own frames lay out:
+    /// it is one this test asks for when it reads the screen through the
+    /// accessibility tree (643 049 bytes on 2026-12-25, asked at once or ten
+    /// seconds after the launch), so the number also covers that reading.
+    @MainActor
+    func testDuetRichLongChatOpensWithinTheStackBudget() throws {
+        let report = try openChat(rich: 600, duet: true)
+        XCTAssertGreaterThan(report.rowKinds.count, 1, "the rich conversation is drawn: \(report.rowKinds)")
+        XCTAssertLessThan(report.chatOpenPeak, Self.budget, report.summary)
+        XCTAssertLessThan(report.rowBodyDepthBytes, Self.rowBodyBudget, report.summary)
+    }
+
+    @MainActor
+    func testDuetPlainLongChatOpensWithinTheStackBudget() throws {
+        let report = try openChat(long: 2000, duet: true)
+        XCTAssertGreaterThan(report.rowBodyDepthBytes, 0, "the transcript is laid out: \(report.summary)")
+        XCTAssertLessThan(report.chatOpenPeak, Self.budget, report.summary)
+        XCTAssertLessThan(report.rowBodyDepthBytes, Self.rowBodyBudget, report.summary)
+    }
+
     struct Report: Decodable {
         let stackSize: Int
         let peakBytes: Int
@@ -91,7 +115,7 @@ final class ChatOpenStackUITests: XCTestCase {
     }
 
     @MainActor
-    private func openChat(rich: Int? = nil, long: Int? = nil) throws -> Report {
+    private func openChat(rich: Int? = nil, long: Int? = nil, duet: Bool = false) throws -> Report {
         continueAfterFailure = false
         let out = "/tmp/sagax-stack-\(UUID().uuidString).json"
         let app = XCUIApplication()
@@ -105,18 +129,28 @@ final class ChatOpenStackUITests: XCTestCase {
         ]
         if let rich { args += ["-rich-transcript-preview", String(rich)] }
         if let long { args += ["-long-transcript-preview", String(long)] }
+        // Scout holds the Primary Bot role in the fixture: Duet opens on its conversation
+        if duet { args += ["-paritySkin", "duet-dark"] }
         app.launchArguments = args
+        let launchedAt = Date().timeIntervalSince1970
         app.launch()
-        var row = app.buttons["chat-row.preview-scout"]
-        if !row.waitForExistence(timeout: 20) {
-            app.terminate()
-            app.launch()
-            row = app.buttons["chat-row.preview-scout"]
+        let openedAt: Double
+        if duet {
+            openedAt = launchedAt
+            XCTAssertTrue(app.buttons["duet-menu"].waitForExistence(timeout: 60), "Duet's own header")
+            XCTAssertFalse(app.buttons["chat-row.preview-scout"].exists, "the conversation is the first screen, not a row to tap")
+        } else {
+            var row = app.buttons["chat-row.preview-scout"]
+            if !row.waitForExistence(timeout: 20) {
+                app.terminate()
+                app.launch()
+                row = app.buttons["chat-row.preview-scout"]
+            }
+            XCTAssertTrue(row.waitForExistence(timeout: 30), "Scout on the home roster")
+            openedAt = Date().timeIntervalSince1970
+            row.tap()
         }
-        XCTAssertTrue(row.waitForExistence(timeout: 30), "Scout on the home roster")
-        let openedAt = Date().timeIntervalSince1970
-        row.tap()
-        XCTAssertTrue(app.buttons["chat-name"].waitForExistence(timeout: 60), "chat opened")
+        if !duet { XCTAssertTrue(app.buttons["chat-name"].waitForExistence(timeout: 60), "chat opened") }
         // the probe reads the stack every 0.25 s
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertEqual(app.state, .runningForeground, "the app is still running")

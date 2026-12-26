@@ -128,6 +128,7 @@ describe("code blocks around a leak", () => {
     ["a fence line with a language, which closes nothing", `${F}\na\n${F}js\nb\n${F}\nok\n${LEAK}`, `${F}\na\n${F}js\nb\n${F}\nok`],
     ["a code block never closed", `${F}\ncode\n${LEAK}`, `${F}\ncode`],
     ["a code block closed by a shorter fence only", `${F}\`\ncode\n${F}\n${LEAK}`, `${F}\`\ncode\n${F}`],
+    ["a fence closed at another indent, then a second one", `a\n\n  ${F}\n  b\n${F}\n${LEAK}\n  ${F}`, `a\n\n  ${F}\n  b\n${F}\n\n  ${F}`],
     ["a leak that leaves the list item its code block is in", `- a\n  ${F}\n${LEAK}\n  ${F}`, `- a\n  ${F}\n\n  ${F}`],
     ["a leak that leaves the quote its code block is in", `> ${F}\n${LEAK}\n> ${F}`, `> ${F}\n\n> ${F}`],
     ["a fence that opens nothing in a paragraph", `a\n    ~~~\n    ${LEAK}\n    ~~~`, "a\n    ~~~\n    \n    ~~~"],

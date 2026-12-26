@@ -15,8 +15,8 @@
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
- * &card=person-message|short-message|page-source|page-delete (what an email's turn asks, confined-cards.ts)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &card=person-message|short-message|page-source|page-delete (what an email's turn asks, confined-cards.ts)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)

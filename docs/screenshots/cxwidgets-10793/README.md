@@ -1,0 +1,16 @@
+- [claude-dark-1440.png](claude-dark-1440.png) Claude, dark, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [claude-dark-390.png](claude-dark-390.png) Claude, dark, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [claude-light-1440.png](claude-light-1440.png) Claude, light, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [claude-light-390.png](claude-light-390.png) Claude, light, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [dots-dark-1440.png](dots-dark-1440.png) Dots, dark, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [dots-dark-390.png](dots-dark-390.png) Dots, dark, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [dots-light-1440.png](dots-light-1440.png) Dots, light, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [dots-light-390.png](dots-light-390.png) Dots, light, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [grok-dark-1440.png](grok-dark-1440.png) Grok, dark, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz. The conversation accent is enabled.
+- [grok-dark-390.png](grok-dark-390.png) Grok, dark, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz. The conversation accent is enabled.
+- [grok-light-1440.png](grok-light-1440.png) Grok, light, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz. The conversation accent is enabled.
+- [grok-light-390.png](grok-light-390.png) Grok, light, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz. The conversation accent is enabled.
+- [sagax-dark-1440.png](sagax-dark-1440.png) Sagax, dark, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [sagax-dark-390.png](sagax-dark-390.png) Sagax, dark, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [sagax-light-1440.png](sagax-light-1440.png) Sagax, light, 1440 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.
+- [sagax-light-390.png](sagax-light-390.png) Sagax, light, 390 px, French. Before on the left and after on the right. Counter after two denied writes, folded choice and graded quiz.

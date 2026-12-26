@@ -1,10 +1,11 @@
 // Who is reading a published page right now, and its annotations as they
 // change (2026-10-28, the reader's bar). One event stream per open reader's
 // bar (GET /api/pages/:id/live, server/routes/published-pages.ts), for the
-// people who may annotate the page only:
+// people who may annotate or edit the page only:
 //   event: presence  { people: [{ id, name }] }  who has the page open
 //   event: threads   {}                          the annotations changed: read them again
 //   event: state     {}                          the page's shared state changed (#1544)
+//   event: board     {}                          the page's drawing changed: read it again
 //   event: data      { name }                    a data source this person's page
 //                                                reads changed (#3413): to that person only
 //   event: connector { name }                    the page's data schedule read this
@@ -130,6 +131,11 @@ export class PageLive {
   /** The page's shared state changed: every open bar reads it again. */
   stateChanged(pageId: string): void {
     this.send(pageId, sseEvent("state", {}));
+  }
+
+  /** The page's drawing changed: every open editor reads it again. */
+  boardChanged(pageId: string): void {
+    this.send(pageId, sseEvent("board", {}));
   }
 
   /** Whether this person has the page open now. */

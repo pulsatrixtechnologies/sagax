@@ -12958,7 +12958,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
@@ -13088,7 +13088,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive, sessions: pageSessions,
+  live: pageLive, sessions: pageSessions, boards: pageBoards,
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);

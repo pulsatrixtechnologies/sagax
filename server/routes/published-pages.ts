@@ -50,6 +50,7 @@
 //          While a writing session is open this returns 409 live_session.
 //   GET    /api/pages/:id/session          who may edit: the live writing socket
 //   DELETE /api/pages/:id/session          the page's person drops the live files
+//   GET, POST /api/pages/:id/board         who may edit: its shared drawing (page-board.ts)
 //   GET    /api/pages/:id/comments          { comments }
 //   POST   /api/pages/:id/comments          { text, version?, anchor? }
 //   DELETE /api/pages/:id/comments/:cid
@@ -113,6 +114,7 @@ import { servePageThumbnail } from "./published-page-thumbnail.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { handlePageSession, isPageSessionPath } from "./page-session.ts";
+import { handlePageBoard } from "./page-board.ts";
 import { APP_MANIFEST_ROUTE, appManifestFor } from "./app-manifest.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -868,6 +870,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;
     }
+    const board = await handlePageBoard(deps, { req, res, method, auth, json, readBody }, path);
+    if (board !== PASS) return board;
     // The app's own web manifest (#6606), answered in app-manifest.ts. Ahead
     // of the literal routes: no page of the person has that id, and a literal
     // would then read it as one.
@@ -1083,6 +1087,11 @@ export function pageAnnotator(page: PageRecord, viewer: PageViewer, input: { pol
   return live && pageReadable(page, viewer, input.policy, input.teamsOf) ? { by: viewer.principalId, owner: false } : null;
 }
 
+/** Someone on the page's editors list, as pageAnnotator answers. Pure. */
+function editorOf(page: PageRecord, viewer: PageViewer): { by: string; owner: boolean } | null {
+  return viewer?.principalId && pageMayEdit(page, viewer) ? { by: viewer.principalId, owner: false } : null;
+}
+
 /** Annotations, from the reader's bar: the same checks for every route, the
  * text cut and stripped of secret-shaped words, a thread or reply deleted
  * only by its author or the page's person. */
@@ -1091,7 +1100,9 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
   const { route, match } = thread;
   const page = deps.pages.get(match[1]!);
   const now = deps.now?.() ?? Date.now();
-  const who = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true }) : null;
+  const who = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true })
+    // an editor of a page not published yet hears its drawing change too
+    ?? (route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null) : null;
   if (!page || !who) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
   const clean = (text: string) => (deps.redact ? deps.redact(text) : text);
   const answer = (): PageThreadsAnswer => {

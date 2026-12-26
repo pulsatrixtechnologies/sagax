@@ -1,4 +1,5 @@
 // Turn runner for createOpenAIChatRuntime (extracted for the #1383 function-size budget).
+import { settingsSandbox } from "../workspace/engine-settings-sandbox.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { warmResourcePerson } from "../resources/warm-resources.ts";
 import { newId } from "../contracts.ts";
@@ -222,7 +223,9 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   const original = ctx.originalCompact;
   const tight = tightChatWindow(turn.threadId, window);
   if (compact && original && tight) compact = chatTurnCore(original);
+  const settingsProfile = settingsSandbox(turn);
   let toolsFp = chatToolsFingerprint(mountIntegrations, {
+    settingsProfile,
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
     toolLimit,
@@ -243,7 +246,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     warmToolSessions.claim(turn.threadId);
     turnTrace(turn.threadId, "tools-reused");
   } else {
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
+    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
       toolsReused = true; // The cache owns cleanup for new mounts too.
@@ -271,6 +274,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     else await tools.close();
     compact = fallback;
     toolsFp = chatToolsFingerprint(mountIntegrations, {
+      settingsProfile,
       computerUse: Boolean(options.computerUse),
       toolScope: turn.toolScope,
       toolLimit,
@@ -278,7 +282,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
       schemaProfile: schemaProfile?.id,
       compact,
     });
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
+    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
     toolsReused = false;
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });

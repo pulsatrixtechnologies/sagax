@@ -394,6 +394,67 @@ it("sorts linked personal skills by last use and counts them in the library over
   }
 });
 
+describe("#10561: recovering an orphaned skill folder through the route", () => {
+  it("archives a real request and leaves the folder gone", async () => {
+    const { existsSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const orphansDir = join(workspaceDir(bot.id), "skills");
+    mkdirSync(join(orphansDir, "alpha"), { recursive: true });
+    writeFileSync(join(orphansDir, "alpha", "SKILL.md"), "---\nname: alpha\ndescription: A skill the person wrote by hand.\n---\n\nDo the thing.\n", "utf8");
+    const handler = createBotsContentRoutes(baseDeps());
+    try {
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/alpha/recover", "POST", sessionOwner, { action: "archive" });
+      expect(await handler(ctx), "the route answers, it is not passed on").not.toBe(PASS);
+      expect(json).toHaveBeenCalledWith(json.mock.calls[0]![0], 200, expect.objectContaining({ archived: true }));
+      expect(existsSync(join(orphansDir, "alpha"))).toBe(false);
+    } finally {
+      rmSync(join(orphansDir, "alpha"), { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a person who is neither owner nor manager and leaves the folder untouched", async () => {
+    const { mkdirSync, rmSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const folder = join(workspaceDir(bot.id), "skills", "beta");
+    mkdirSync(folder, { recursive: true });
+    const handler = createBotsContentRoutes(baseDeps({
+      identity: { kind: "perspicax" },
+      botSkillsRefusal: () => ({ status: 403, body: { code: "skills_owner_only" } }),
+    }));
+    try {
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/beta/recover", "POST", sessionOther, { action: "archive" });
+      await handler(ctx);
+      expect(json).toHaveBeenCalledWith(expect.anything(), 403, expect.objectContaining({ code: "skills_owner_only" }));
+      expect(statSync(folder).isDirectory()).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("answers 404 for another bot's folder and never touches it", async () => {
+    const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const otherId = "b2";
+    const otherBot = { ...bot, id: otherId } as unknown as BotRecord;
+    const store = storeStub({ bots: [bot, otherBot], bot: (id) => (id === bot.id ? bot : id === otherId ? otherBot : null) });
+    const folder = join(workspaceDir(otherId), "skills", "gamma");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\nname: gamma\ndescription: Someone else's folder.\n---\n\nDo not touch.\n", "utf8");
+    const handler = createBotsContentRoutes(baseDeps({ store }));
+    try {
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/gamma/recover", "POST", sessionOwner, { action: "archive" });
+      await handler(ctx);
+      expect(json.mock.calls[0]?.[1]).toBe(404);
+      expect(json.mock.calls.filter((call) => call[1] === 200), "never archived").toHaveLength(0);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 it("counts a personal skill read once when both fields contain its recorded path", async () => {
   const { skillUsagePath } = await import("../skills/skill-usage.ts");
   const path = skillUsagePath("weekly", "me");

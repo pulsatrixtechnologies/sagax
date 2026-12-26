@@ -47,9 +47,9 @@ export function PinnedCardAction({ item, threadId, sole = false, onAnswered, onS
           <UiMovable zoneId="waitingActions" id="done" label={t("approvals.attention.handled")} inertContent>
             <button type="button" className="ui-button ui-button-sm shrink-0 whitespace-nowrap" data-report-done="" disabled={settling} onClick={() => void done()}
               aria-label={t("approvals.attention.handled")} title={t("approvals.attention.handled")}>
-              {/* narrow: the check alone, so the title keeps its room */}
-              <Check className="size-4 sm:hidden" aria-hidden="true" />
-              <span className="hidden sm:inline">{t("approvals.attention.handled")}</span>
+              {/* a narrow card (not window): the check alone */}
+              <Check className="size-4 @[34rem]/pinrow:hidden" aria-hidden="true" />
+              <span className="hidden @[34rem]/pinrow:inline">{t("approvals.attention.handled")}</span>
             </button>
           </UiMovable>
         </span>

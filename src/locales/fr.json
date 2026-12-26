@@ -16826,6 +16826,7 @@
   "teamWork.wait.start": "attend de démarrer",
   "teamWork.work.aria": "{name}, {done} étapes sur {total}",
   "waitingCard.skipAria": "Passer sans répondre",
+  "waitingCard.handled": "Marqué comme traité",
   "waitingCard.skipped": "Passé, sans réponse",
   "waitingCard.expired": "Expiré, sans réponse",
   "approval.pill.skipped": "Passée",

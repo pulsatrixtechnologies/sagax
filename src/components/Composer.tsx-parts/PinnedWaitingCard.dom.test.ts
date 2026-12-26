@@ -797,6 +797,19 @@ describe("the only open request is marked done (#9817)", () => {
     expect(done()).not.toBeNull();
   });
 
+  // the card can be narrow in a wide window (bot panel open): the label goes
+  // by the card's own width, and the title keeps a minimum beside the button
+  it("keeps the title's room by the card's width, never the window's", async () => {
+    await render([], [], [handoff("one", 1)]);
+    const row = done()!.closest("[data-pinned-body] > div")!;
+    expect(row.className).toContain("@container/pinrow");
+    expect(row.querySelector("[data-pinned-title]")!.className).toContain("min-w-[7rem]");
+    expect(done()!.querySelector("svg")!.getAttribute("class")).toContain("@[34rem]/pinrow:hidden");
+    expect(done()!.querySelector("span")!.className).toContain("@[34rem]/pinrow:inline");
+    // the jump's long label gives its room up the same way
+    expect(row.querySelector("[data-pinned-jump] span")!.className).toContain("@[34rem]/pinrow:inline");
+  });
+
   it("offers it on the folded card's one line too", async () => {
     await render([], [], [handoff("one", 1)]);
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-pinned-fold]")!.click(); });

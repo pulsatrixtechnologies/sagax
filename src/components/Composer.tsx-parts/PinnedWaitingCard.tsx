@@ -140,6 +140,11 @@ export function pinnedItemMessageId(item: PinnedItem, threadId: string): string 
   return item.pending.message.id;
 }
 
+// #9817: with a direct action on the row, the title keeps a minimum and the
+// controls wrap under it on a card too narrow for both
+const HEAD_ROW = "@container/pinrow group/pinrow mb-2 flex min-w-0 items-center gap-2 has-[[data-report-done]]:flex-wrap";
+const HEAD_TITLE = "min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary group-has-[[data-report-done]]/pinrow:min-w-[7rem]";
+
 export function PinnedWaitingCard({
   pinned,
   threadId,
@@ -199,6 +204,9 @@ export function PinnedWaitingCard({
     if (current.kind === "other" && current.threadId && current.threadId !== threadId) openThread(dispatch, { botId: current.item.botId, threadId: current.threadId }, getState(), showThreads);
     if (messageId) dispatch({ type: "focusMessage", threadId: askedIn, messageId });
   };
+  // #9817: a sole request's row also carries the direct action, so its jump
+  // label goes by the card's width, not the window's
+  const byCard = pinned.sole && "item" in current && current.item.kind === "request";
   const jumpButton = messageId || current.kind === "other" ? (
     <button
       type="button"
@@ -209,8 +217,8 @@ export function PinnedWaitingCard({
       data-pinned-jump=""
     >
       {/* narrow: the arrow alone, so the title keeps its room */}
-      <CornerLeftUp className="size-4 sm:hidden" aria-hidden="true" />
-      <span className="hidden sm:inline">{t("pinned.seeInConversation")}</span>
+      <CornerLeftUp className={cn("size-4", byCard ? "@[34rem]/pinrow:hidden" : "sm:hidden")} aria-hidden="true" />
+      <span className={cn("hidden", byCard ? "@[34rem]/pinrow:inline" : "sm:inline")}>{t("pinned.seeInConversation")}</span>
     </button>
   ) : null;
   // #3471: one quiet skip at the end of the top row, for every kind
@@ -236,7 +244,7 @@ export function PinnedWaitingCard({
       <section
         aria-label={t("pinned.aria", { name })}
         data-pinned-waiting="collapsed"
-        className={cn(frame, "flex items-center gap-2 py-1.5 pe-1.5 ps-3")}
+        className={cn(frame, "@container/pinrow flex items-center gap-2 py-1.5 pe-1.5 ps-3")}
       >
         {mark}
         <button
@@ -267,9 +275,9 @@ export function PinnedWaitingCard({
         // answers in words (a routine run's form) takes them here, as a
         // question in words does, never its text alone
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="other">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           {/* #10167: a meeting's or a call's consent request answers on its
@@ -285,9 +293,9 @@ export function PinnedWaitingCard({
         </div>
       ) : current.kind === "request" ? (
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="request">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <PersonRequestCard key={current.key} message={current.message} card={current.card} threadId={askedIn} conversationBotId={current.item.botId} embedded />
@@ -296,9 +304,9 @@ export function PinnedWaitingCard({
         // #3512: an offer the bot posted on its own (the daily brief's, a
         // watch domain's), drawn flat as a question is, skipped from the top row
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="offer">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <OptionCard key={current.key} botId={current.message.from?.botId ?? current.item.botId} threadId={askedIn} message={current.message} embedded />
@@ -315,9 +323,9 @@ export function PinnedWaitingCard({
             setCollapsed(true);
           }}
         >
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           {!current.message.card?.questionRequest ? (
@@ -339,9 +347,9 @@ export function PinnedWaitingCard({
         // #4638: a bot's own X post call is the draft card, one card, one state
         // (the same component as the Approvals inbox)
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="x-post">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <XHeldDraft

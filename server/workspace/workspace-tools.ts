@@ -156,16 +156,16 @@ export function previewRulesUpdate(botId: string, update: RulesUpdate): { ok: tr
   return preview.ok ? { ok: true, entry: preview.applied.entry } : preview;
 }
 
-/** Whether the line an append would add is already a line of its set, word
- * for word: the same addition accepted a second time is not written twice
- * (server/rules/member-rules-change.ts). False for anything else, and for a
- * set the bot does not have. */
+/** Whether the line an append would add is already a line of what its set
+ * loads (comments are not loaded), word for word: the same addition accepted
+ * a second time is not written twice (server/rules/member-rules-change.ts).
+ * False for anything else, and for a set the bot does not have. */
 export function rulesHoldLine(botId: string, update: RulesUpdate): boolean {
   if (update.action !== "append" || typeof update.text !== "string" || !update.text.trim()) return false;
   try {
     const sets = listRuleSets(botId);
     const file = findRuleSet(sets, update.set)?.file ?? (sets.length === 0 && !update.set?.trim() ? RULES_PATH : null);
-    return file !== null && readMemoryDoc(botId, file).text.split("\n").includes(ruleLine(update.text));
+    return file !== null && effectiveRulesText(readMemoryDoc(botId, file).text).split("\n").includes(ruleLine(update.text));
   } catch {
     return false;
   }

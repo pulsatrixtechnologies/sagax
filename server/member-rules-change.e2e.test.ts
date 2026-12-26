@@ -21,6 +21,8 @@
 //       is sent the line it was not handed (#10632)
 //   #9  the same addition asked by two members: a card each, and accepting
 //       both writes the rule once (#10632)
+//   #9b an addition whose words are only in a comment of the rules (an
+//       example of the editor's starting text) is written and loads (#10632)
 //   #10 the owner deletes the conversation that holds the open card, after
 //       a restart: the member reads that it closed without an answer (#10632)
 import { spawn, type ChildProcess } from "node:child_process";
@@ -30,6 +32,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { effectiveRulesText } from "./rules/rule-sets.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "./testing/fake-oidc-provider.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -435,6 +438,23 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     await interrupt(dana, two.threadId);
   }, 240_000);
 
+  it("#9b an addition that is only an example in a comment of the rules is written once and loads", async () => {
+    const firstSet = async () => (await api("GET", `/api/bots/${botId}/rules`, owen)).body.sets[0] as { id: string; text: string };
+    const template = (await api("GET", `/api/bots/${botId}/rules`, owen)).body.template as string;
+    const example = "Always answer in the language the person writes in.";
+    expect(template).toContain(`- ${example}`);
+    const saved = await api("PUT", `/api/bots/${botId}/rules/sets/${(await firstSet()).id}/text`, owen, { text: template });
+    expect(saved.status, saved.text).toBe(200);
+    const loaded = async () => effectiveRulesText((await firstSet()).text).split("\n").filter((line) => line === `- ${example}`).length;
+    expect(await loaded()).toBe(0);
+    const turn = await heldTurn(carl, "add a rule");
+    void ask(turn, example);
+    const allowed = await answer((await openCard(example)).card.requestId, "allow");
+    expect(allowed.status, allowed.text).toBe(200);
+    expect(await told(carl, turn.threadId, /accepted your rules change[\s\S]*Always answer in the language/)).toBeTruthy();
+    expect(await loaded(), "a rule said saved is a rule the bot loads").toBe(1);
+    await interrupt(carl, turn.threadId);
+  }, 240_000);
   it("#10 the owner deletes the conversation that holds the open card: the member reads that it closed without an answer", async () => {
     const turn = await heldTurn(carl, "add a rule");
     void ask(turn, "Member rule eleven.");
@@ -457,4 +477,5 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect((await openCard("Member rule eleven.")).card.rulesChangeRequest.threadId).toBe(again.threadId);
     await interrupt(carl, again.threadId);
   }, 240_000);
+
 });

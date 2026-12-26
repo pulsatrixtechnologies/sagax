@@ -215,7 +215,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     menuChanged?.();
   }
   function pointItem() {
-    if (!canPoint()) return;
+    // A page from before this entry sends no words for it.
+    if (!canPoint() || !roster.labels.point) return;
     // The keys are shown, never taken here: the global shortcut is the Quick bar's own.
     return { label: roster.labels.point + "…", accelerator: key.accelerator || undefined,
       registerAccelerator: false, click: () => point() };

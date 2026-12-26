@@ -221,3 +221,9 @@ test("a page that is not the app's, or a bot the bar does not list, starts nothi
   emit("quick:point", source, { id: "wren" });
   assert.equal(panels().length, 0);
 });
+
+test("a page that sends no words for the entry adds none", t => {
+  const { bar } = setup(t);
+  bar.sync({ ...roster, labels: { bar: "Quick bar" } }, true);
+  assert.equal(bar.pointItem(), undefined);
+});

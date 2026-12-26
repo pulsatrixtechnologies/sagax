@@ -126,6 +126,17 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
+  private scrollListeners = new Set<() => void>();
+  addEventListener(_: "scroll", listener: () => void) {
+    this.scrollListeners.add(listener);
+  }
+  removeEventListener(_: "scroll", listener: () => void) {
+    this.scrollListeners.delete(listener);
+  }
+  /** The browser's scroll event, after a move. */
+  scrolled() {
+    for (const listener of this.scrollListeners) listener();
+  }
   scrollTo(options: ScrollToOptions) {
     this.calls.push(options);
     this.phases.push(react.runtime.phase);
@@ -385,31 +396,89 @@ describe("transcript viewport", () => {
     expect(scroller.scrollTop).toBe(500 - 92);
   });
 
-  it("keeps the end in view when the pane narrows, and a reader scrolled up still", () => {
-    const view = mount({ messages: rows(30) });
-    const paneResized = () => {
-      for (const watch of resizeWatch) if (watch.targets.includes(scroller)) watch.callback();
+  describe("a reader who does not follow (#10559)", () => {
+    const resized = () => {
+      for (const watch of resizeWatch) watch.callback();
     };
-    // a scrollbar grab leaves follow off while the reader rests at the end
-    view.act(() =>
-      view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never),
-    );
-    expect(view.current.following).toBe(false);
-    expect(scroller.scrollTop).toBe(scroller.bottom);
+    /** At the end, with follow off: they took the scrollbar there. */
+    const releasedAtEnd = () => {
+      const view = mount({ messages: rows(30) });
+      scroller.scrolled();
+      view.act(() =>
+        view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never),
+      );
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      return view;
+    };
+    const narrow = () => {
+      scroller.clientWidth -= 140;
+      scroller.extra += 300;
+      resized();
+    };
 
-    // a file opens beside the chat: the pane narrows, the rows wrap taller
-    // and the content grows. A reader resting at the end stays at the end
-    // instead of finding the chat looking scrolled up.
-    scroller.clientWidth = 260;
-    scroller.extra += 300;
-    paneResized();
-    expect(scroller.scrollTop).toBe(scroller.bottom);
+    it("keeps the end in view when the pane narrows and the rows wrap taller", () => {
+      releasedAtEnd();
+      narrow();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      // and again, as a panel slides in over several frames
+      narrow();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+    });
 
-    // a reader who really scrolled up keeps their place
-    scroller.scrollTop = 500;
-    scroller.extra += 120;
-    paneResized();
-    expect(scroller.scrollTop).toBe(500);
+    it("keeps their place when the pane narrows after they scrolled up", () => {
+      releasedAtEnd();
+      scroller.scrollTop = 500;
+      scroller.scrolled();
+      narrow();
+      expect(scroller.scrollTop).toBe(500);
+    });
+
+    it("lets them leave the end while the pane is still narrowing", () => {
+      releasedAtEnd();
+      scroller.clientWidth -= 20;
+      scroller.extra += 40;
+      scroller.scrollTop -= 60;
+      scroller.scrolled();
+      const reading = scroller.scrollTop;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("is not pulled by a reply that grows, nor afterwards by a narrower pane", () => {
+      releasedAtEnd();
+      const reading = scroller.scrollTop;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+      // the last line is below the fold now: they are no longer at the end
+      narrow();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("stays on their row when earlier rows mount above it", () => {
+      const view = mount({ messages: rows(300) });
+      scroller.scrollTop = 200;
+      scroller.scrolled();
+      view.act(() => view.current.showEarlier());
+      const reading = scroller.scrollTop;
+      expect(reading).toBe(200 + 120 * ROW);
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("stays on their row when an older page arrives, even as the pane narrows", () => {
+      const view = mount({ messages: rows(50, 100) });
+      scroller.scrollTop = 300;
+      scroller.scrolled();
+      view.act(() => view.current.loadOlder());
+      view.rerender({ messages: [...rows(50, 50), ...rows(50, 100)] });
+      const reading = scroller.scrollTop;
+      expect(reading).toBe(300 + 50 * ROW);
+      scroller.clientWidth -= 20;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
   });
 
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {

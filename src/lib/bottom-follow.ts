@@ -144,6 +144,10 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
   return true;
 }
 
+function atEnd(scroller: HTMLElement): boolean {
+  return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < BOTTOM_FOLLOW_THRESHOLD;
+}
+
 /**
  * Keep a pinned transcript at its true bottom when descendants mount or
  * resize after the parent's one-shot message scroll (for example TurnPresence),
@@ -151,7 +155,10 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
  * error, a routine that failed, the turn timing line, the voice dock) or a
  * shorter window used to leave the bottom of the turn, the working line
  * included, below the fold until the next row arrived (2026-10-29). A reader
- * who scrolled up keeps the rows they read where they are on screen.
+ * who scrolled up keeps the rows they read where they are on screen. One who
+ * does not follow but rests at the end keeps the end when the pane itself is
+ * resized (a file opens beside the chat and the rows wrap taller), never when
+ * rows or text arrive (#10559).
  */
 export function useBottomFollowResize(
   scrollRef: RefObject<HTMLElement | null>,
@@ -166,32 +173,41 @@ export function useBottomFollowResize(
     if (!scroller || !transcript || observeKey === null) return;
 
     let paneTop = scroller.getBoundingClientRect().top;
-    // The geometry of the last callback: "was the reader at the end?" is a
-    // question about before this resize, which re-wraps the rows and grows
-    // the height when the pane narrows.
-    let lastHeight = scroller.scrollHeight;
-    let lastClient = scroller.clientHeight;
+    // Whether the reader rests at the end, as last settled: read once the pane
+    // has its new size, the rows have already wrapped taller and it is too late.
+    let settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) };
+    const paneChanged = () => scroller.clientWidth !== settled.width || scroller.clientHeight !== settled.height;
+    const settle = () => {
+      settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) };
+    };
+    // resized since: the rows moved the end, so only a move up is the reader's
+    const leftEnd = () => {
+      if (scroller.scrollTop < settled.top && !atEnd(scroller)) settled.atEnd = false;
+    };
+    const onScroll = () => {
+      if (paneChanged()) leftEnd();
+      else settle();
+    };
     const observer = new ResizeObserver(() => {
       // the pane moved on screen by `shift` (a banner shown or gone above
       // it): a reader who is not following is scrolled by as much
       const top = scroller.getBoundingClientRect().top;
       const shift = top - paneTop;
       paneTop = top;
-      const wasAtEnd = lastHeight - lastClient - scroller.scrollTop <= BOTTOM_FOLLOW_THRESHOLD;
-      lastHeight = scroller.scrollHeight;
-      lastClient = scroller.clientHeight;
-      if (followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) return;
-      // A reader resting at the end keeps the end in view when the pane
-      // narrows (a file opening beside the chat) and the rows grow; one who
-      // scrolled up keeps their place.
-      if (wasAtEnd) scroller.scrollTo({ top: scroller.scrollHeight });
-      else if (shift) scroller.scrollTop += shift;
+      if (!followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) {
+        leftEnd();
+        if (settled.atEnd && paneChanged()) scroller.scrollTo({ top: scroller.scrollHeight });
+        else if (shift) scroller.scrollTop += shift;
+      }
+      settle();
     });
     // Dock padding is part of the scroll height but outside the content box.
     observer.observe(transcript, { box: "border-box" });
     // the pane's own box: its height changes when something around it shows
     observer.observe(scroller);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      scroller.removeEventListener("scroll", onScroll);
       observer.disconnect();
       haltBottomChase(scroller);
     };

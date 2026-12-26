@@ -66,14 +66,18 @@ test("2026-12-06: the connect carries the other names, and an older server that 
     identity: async () => ({ name: "Ada's MacBook Pro", aliases: ["ADA-MBP.localdomain"] }),
   });
   bridge.sync();
-  for (let tries = 0; tries < 100 && bodies.length < 2; tries++) await new Promise(resolve => setTimeout(resolve, 30));
+  for (let tries = 0; tries < 100 && bodies.length < 3; tries++) await new Promise(resolve => setTimeout(resolve, 30));
   bridge.close();
   server.close();
   assert.equal(bodies[0].name, "Ada's MacBook Pro");
   assert.deepEqual(bodies[0].aliases, ["ADA-MBP.localdomain"]);
-  assert.equal(bodies[1].name, "Ada's MacBook Pro");
-  assert.equal(bodies[1].aliases, undefined);
-  assert.deepEqual(bodies[1].capabilities, bodies[0].capabilities);
+  // #8850: the names go a second time with the newest offer from before the create-only write.
+  assert.deepEqual(bodies[1].aliases, ["ADA-MBP.localdomain"]);
+  assert.equal(bodies[0].capabilities.exclusiveWrite, true);
+  assert.equal(bodies[1].capabilities.exclusiveWrite, undefined);
+  assert.equal(bodies[2].name, "Ada's MacBook Pro");
+  assert.equal(bodies[2].aliases, undefined);
+  assert.deepEqual(bodies[2].capabilities, bodies[0].capabilities);
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -96,4 +100,13 @@ test("the newest offer says a file can be created without replacing one, and an 
   assert.deepEqual(reply, { ok: true });
   assert.equal(sent.length, 2);
   assert.equal(sent[1].capabilities.exclusiveWrite, undefined);
+  // A Mac with other names, on a server that knows the names and not the new capability: the names still arrive.
+  const named = [];
+  await registerComputer({
+    identity: async () => ({ name: "Ada's Mac", aliases: ["ada.local"] }), registration: { id: "id-2", platform: "darwin", attachmentsDir: "/tmp", capabilities: base }, offers,
+    send: async (body) => { named.push(body); if (body.capabilities.exclusiveWrite) throw Object.assign(new Error("Invalid desktop registration"), { status: 400 }); return { ok: true }; },
+  });
+  assert.equal(named.length, 2);
+  assert.deepEqual(named[1].aliases, ["ada.local"]);
+  assert.deepEqual(named[1].capabilities, offers[1]);
 });

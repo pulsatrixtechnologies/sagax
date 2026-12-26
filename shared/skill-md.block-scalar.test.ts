@@ -57,10 +57,23 @@ describe("block scalars are one line and keep their breaks (#10561 review)", () 
     expect(good.version).toBe("1.2.0-rc1+build.3");
   });
 
+  it("keeps a 64-character version and drops a longer one", () => {
+    const version = "a".repeat(64);
+    expect(parsed(["description: d", `version: ${version}`]).version).toBe(version);
+    expect(parsed(["description: d", `version: ${version}b`]).version).toBeUndefined();
+  });
+
+  it.each([">-", "|-"])("strips trailing breaks with %s", (header) => {
+    expect(front([`description: ${header}`, "  text", ""]).description).toBe("text");
+  });
+
   it("folds a > block the way the yaml package does", () => {
     const cases: string[][] = [
       ["  Example:", "    run one", "    run two", "  End."],
       ["  a", "", "  b"],
+      ["  a", "", "    b"],
+      ["  a", "  \tb", "  c"],
+      ["   "],
       ["  a", "    b", "", "  c"],
       ["  a", "    b", "    c", "  d"],
       ["  a", "  b"],
@@ -70,7 +83,7 @@ describe("block scalars are one line and keep their breaks (#10561 review)", () 
     for (const lines of cases) {
       const mine = front(["description: >", ...lines]).description;
       const reference = YAML.parse(`description: >\n${lines.join("\n")}\n`).description;
-      expect(mine, lines.join(" | ")).toBe(reference);
+      expect.soft(mine, lines.join(" | ")).toBe(reference);
     }
   });
 });

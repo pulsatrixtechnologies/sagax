@@ -144,6 +144,13 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
   return true;
 }
 
+/** Frames after the pane is resized during which its content may still move the end. */
+const RESIZE_FRAMES = 10;
+
+function atEnd(scroller: HTMLElement): boolean {
+  return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < BOTTOM_FOLLOW_THRESHOLD;
+}
+
 /**
  * Keep a pinned transcript at its true bottom when descendants mount or
  * resize after the parent's one-shot message scroll (for example TurnPresence),
@@ -151,7 +158,10 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
  * error, a routine that failed, the turn timing line, the voice dock) or a
  * shorter window used to leave the bottom of the turn, the working line
  * included, below the fold until the next row arrived (2026-10-29). A reader
- * who scrolled up keeps the rows they read where they are on screen.
+ * who scrolled up keeps the rows they read where they are on screen. One who
+ * does not follow but rests at the end keeps the end when the pane itself is
+ * resized (a file opens beside the chat and the rows wrap taller), never when
+ * rows or text arrive (#10559).
  */
 export function useBottomFollowResize(
   scrollRef: RefObject<HTMLElement | null>,
@@ -159,6 +169,10 @@ export function useBottomFollowResize(
   followingRef: RefObject<boolean>,
   observeKey: string | null,
   smoothRef?: RefObject<boolean>,
+  /** True while a search jump lands: an end it reaches is not a place the reader chose. */
+  landingRef?: RefObject<boolean>,
+  /** Where this hook moved a reader who does not follow, until the scroll event it causes. */
+  keptEndRef?: RefObject<number | null>,
 ): void {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -166,22 +180,61 @@ export function useBottomFollowResize(
     if (!scroller || !transcript || observeKey === null) return;
 
     let paneTop = scroller.getBoundingClientRect().top;
+    // Whether the reader rests at the end, as last settled: read once the pane
+    // has its new size, the rows have already wrapped taller and it is too late.
+    const read = () => ({ width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) });
+    let settled = read();
+    const paneChanged = () => scroller.clientWidth !== settled.width || scroller.clientHeight !== settled.height;
+    const settle = () => {
+      settled = read();
+    };
+    // A resize reaches the rows and the message box over a few frames, each one
+    // moving the end again: until it is over, only a move up is the reader's.
+    // Counted in frames, not in time: a busy machine draws them seconds apart.
+    let framesLeft = 0;
+    let frame = 0;
+    const countDown = () => {
+      framesLeft -= 1;
+      frame = framesLeft > 0 ? raf(countDown) : 0;
+    };
+    const resizing = () => paneChanged() || framesLeft > 0;
+    const leftEnd = () => {
+      if (landingRef?.current || (scroller.scrollTop < settled.top && !atEnd(scroller))) settled.atEnd = false;
+    };
+    const onScroll = () => {
+      if (resizing()) leftEnd();
+      else settle();
+    };
     const observer = new ResizeObserver(() => {
       // the pane moved on screen by `shift` (a banner shown or gone above
       // it): a reader who is not following is scrolled by as much
       const top = scroller.getBoundingClientRect().top;
       const shift = top - paneTop;
       paneTop = top;
-      if (followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) return;
-      if (shift) scroller.scrollTop += shift;
+      if (!followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) {
+        leftEnd();
+        if (settled.atEnd && resizing()) {
+          const before = scroller.scrollTop;
+          scroller.scrollTo({ top: scroller.scrollHeight });
+          if (keptEndRef && scroller.scrollTop !== before) keptEndRef.current = scroller.scrollTop;
+        } else if (shift) scroller.scrollTop += shift;
+      }
+      if (paneChanged()) {
+        framesLeft = RESIZE_FRAMES;
+        frame ||= raf(countDown);
+      }
+      settle();
     });
     // Dock padding is part of the scroll height but outside the content box.
     observer.observe(transcript, { box: "border-box" });
     // the pane's own box: its height changes when something around it shows
     observer.observe(scroller);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       haltBottomChase(scroller);
     };
-  }, [followingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
+  }, [followingRef, keptEndRef, landingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
 }

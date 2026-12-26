@@ -77,54 +77,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "coordinates a lead and its specialist from ordinary chat, returns to Clive, and leaves unrelated tasks untouched",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "opens a fresh thread on a teammate with coordinate_bots thread \"new\" and gets the result back",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "withholds direct results when the owner's cross-team grant is revoked",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "retains returned direct reports for follow-up turns but rechecks access before replay",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/comms.test.ts",
       "test": "routine comms on the job runtime > returns a teammate's 64-step cap to its requester without an unattended Continue thread",
       "platforms": [

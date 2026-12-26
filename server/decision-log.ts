@@ -35,6 +35,7 @@ import { basename, join } from "node:path";
 import type { AutoVerdictSource } from "./approvals/auto-approve.ts";
 import { DATA_DIR } from "./config.ts";
 import { appendLog, LogReader, registerSealedLog, sealLogLine, sealLogLines, withLogFileLock } from "./encryption/content-at-rest.ts";
+import { BLOCK_PREFIX } from "./encryption/content-file-crypto.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { JOURNAL_GENESIS, sealLink, type JournalSealFields, type JournalSealLink } from "./encryption/journal-seal.ts";
 import { redactSecrets } from "./redact.ts";
@@ -198,6 +199,8 @@ registerSealedLog({
   dir: join(DATA_DIR, DIR),
   scope: (record) => (typeof record.threadId === "string" && record.threadId ? { thread: record.threadId } : { owner: WORKSPACE_OWNER }),
   projection: (record) => ({ at: record.at, threadId: record.threadId, botId: record.botId, decision: record.decision, source: record.source }),
+  // the chain of hashes holds no content and its readers read it line by line
+  plainFiles: ["chain.ndjson"],
 });
 const LEGACY_FILE = "decisions.ndjson";
 const MONTH_FILE = /^(\d{4})-(\d{2})\.ndjson$/;
@@ -395,10 +398,23 @@ function chainFile(dataDir: string): string {
   return join(dataDir, DIR, CHAIN_FILE);
 }
 
+/** The links of the chain, as written. The file stays plain (`plainFiles` above); a link an earlier migration
+ * sealed is opened (null: it does not open here), so its readers never see a sealed line. */
+function chainLines(dataDir: string): Array<string | null> {
+  let text: string;
+  try { text = readFileSync(chainFile(dataDir), "utf8"); } catch { return []; }
+  const lines = text.split("\n").filter(Boolean);
+  if (!lines.some((line) => line.startsWith(BLOCK_PREFIX))) return lines;
+  const reader = new LogReader(chainFile(dataDir), undefined, { fromDisk: true });
+  return lines.map((_line, index) => {
+    try { return reader.raw(lines, index) ?? null; } catch { return null; }
+  });
+}
+
 function lastChainHash(dataDir: string): string {
   try {
-    const text = readFileSync(chainFile(dataDir), "utf8");
-    const line = text.trim().split("\n").at(-1);
+    // a link an earlier migration sealed is opened: the chain goes on from it
+    const line = chainLines(dataDir).at(-1);
     if (!line) return JOURNAL_GENESIS;
     const hash = (JSON.parse(line) as { hash?: unknown }).hash;
     return typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash) ? hash : JOURNAL_GENESIS;
@@ -409,14 +425,8 @@ function lastChainHash(dataDir: string): string {
 
 /** The chain sealed as each line was written. Missing file: an empty chain. */
 export function readSealedChain(dataDir: string): { version: 1; genesis: string; entries: JournalSealLink[] } {
-  let text = "";
-  try {
-    text = readFileSync(chainFile(dataDir), "utf8");
-  } catch {
-    return { version: 1, genesis: JOURNAL_GENESIS, entries: [] };
-  }
   const entries: JournalSealLink[] = [];
-  for (const line of text.split("\n")) {
+  for (const line of chainLines(dataDir)) {
     if (!line) continue;
     try {
       const value = JSON.parse(line) as JournalSealLink;

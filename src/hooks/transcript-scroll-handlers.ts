@@ -32,6 +32,7 @@ type ScrollRefs = {
   previousScrollHeight: { current: number };
   touchY: { current: number };
   landingRef: { current: boolean };
+  keptEndRef: { current: number | null };
   setBottomFollow: (next: boolean) => void;
   canScrollUp: () => boolean;
   atEnd: () => boolean;
@@ -46,6 +47,7 @@ export function transcriptScrollHandlers({
   previousScrollHeight,
   touchY,
   landingRef,
+  keptEndRef,
   setBottomFollow,
   canScrollUp,
   atEnd,
@@ -112,6 +114,10 @@ export function transcriptScrollHandlers({
       // for one frame: the browser clamps the jump onto an end that is not the
       // real one. Arming follow there pulled the reader off the match (#10764).
       const clampedLanding = landingRef.current && height < previousScrollHeight.current;
+      // The pane was resized and kept the end in view: not the reader's scroll,
+      // so one who took the scrollbar there is not made to follow (#10559).
+      const keptEnd = keptEndRef.current === scrollTop;
+      keptEndRef.current = null;
       previousScrollHeight.current = height;
       const distanceFromBottom = height - scrollTop - el.clientHeight;
       const resume = shouldResumeBottomFollow({
@@ -130,7 +136,7 @@ export function transcriptScrollHandlers({
       // rest position must not detach follow; this does, once they have.
       if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
         setBottomFollow(false);
-      } else if (!clampedLanding && (resume || (!followRef.current && atRest))) {
+      } else if (!clampedLanding && !keptEnd && (resume || (!followRef.current && atRest))) {
         setBottomFollow(true);
       } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
         triggerAutoEarlier();

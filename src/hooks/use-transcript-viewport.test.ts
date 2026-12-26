@@ -126,6 +126,17 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
+  private scrollListeners = new Set<() => void>();
+  addEventListener(_: "scroll", listener: () => void) {
+    this.scrollListeners.add(listener);
+  }
+  removeEventListener(_: "scroll", listener: () => void) {
+    this.scrollListeners.delete(listener);
+  }
+  /** The browser's scroll event, after a move. */
+  scrolled() {
+    for (const listener of this.scrollListeners) listener();
+  }
   scrollTo(options: ScrollToOptions) {
     this.calls.push(options);
     this.phases.push(react.runtime.phase);
@@ -383,6 +394,153 @@ describe("transcript viewport", () => {
     paneResized();
     expect(view.current.following).toBe(false);
     expect(scroller.scrollTop).toBe(500 - 92);
+  });
+
+  describe("a reader who does not follow (#10559)", () => {
+    const resized = () => {
+      for (const watch of resizeWatch) watch.callback();
+    };
+    const frame = () => {
+      for (const step of frames.splice(0)) step(0);
+    };
+    /** At the end, with follow off: they took the scrollbar there. */
+    const releasedAtEnd = () => {
+      const view = mount({ messages: rows(30) });
+      scroller.scrolled();
+      view.act(() =>
+        view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never),
+      );
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      return view;
+    };
+    const narrow = () => {
+      scroller.clientWidth -= 140;
+      scroller.extra += 300;
+      resized();
+    };
+
+    it("keeps the end in view when the pane narrows and the rows wrap taller", () => {
+      releasedAtEnd();
+      narrow();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      // and again, as a panel slides in over several frames
+      narrow();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+    });
+
+    it("keeps the end in view when the pane only gets shorter", () => {
+      releasedAtEnd();
+      scroller.clientHeight -= 120;
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      // and when it gets taller while the rows grow with it
+      scroller.clientHeight += 40;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+    });
+
+    it("keeps the end when the message box grows a frame after the pane narrowed, and no longer than that", () => {
+      releasedAtEnd();
+      narrow();
+      scroller.extra += 36;
+      frame();
+      scroller.scrolled();
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      const reading = scroller.scrollTop;
+      for (let count = 0; count < 10; count++) frame();
+      expect(frames).toHaveLength(0);
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("does not take the end it kept for the reader's own scroll: a growing reply still leaves them there", () => {
+      const view = releasedAtEnd();
+      narrow();
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(view.current.following).toBe(false);
+      for (let count = 0; count < 10; count++) frame();
+      const reading = scroller.scrollTop;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+      // their own scroll to the end follows again
+      scroller.scrollTop = scroller.bottom;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(view.current.following).toBe(true);
+    });
+
+    it("follows again when they scroll back to the end the pane kept for them", () => {
+      const view = releasedAtEnd();
+      narrow();
+      view.act(() => view.current.scrollHandlers.onScroll());
+      view.act(() => {
+        scroller.scrollTop -= 200;
+        view.current.scrollHandlers.onScroll();
+      });
+      view.act(() => {
+        scroller.scrollTop = scroller.bottom;
+        view.current.scrollHandlers.onScroll();
+      });
+      expect(view.current.following).toBe(true);
+    });
+
+    it("keeps their place when the pane narrows after they scrolled up", () => {
+      releasedAtEnd();
+      scroller.scrollTop = 500;
+      scroller.scrolled();
+      narrow();
+      expect(scroller.scrollTop).toBe(500);
+    });
+
+    it("lets them leave the end while the pane is still narrowing", () => {
+      releasedAtEnd();
+      scroller.clientWidth -= 20;
+      scroller.extra += 40;
+      scroller.scrollTop -= 60;
+      scroller.scrolled();
+      const reading = scroller.scrollTop;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("is not pulled by a reply that grows, nor afterwards by a narrower pane", () => {
+      releasedAtEnd();
+      const reading = scroller.scrollTop;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+      // the last line is below the fold now: they are no longer at the end
+      narrow();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("stays on their row when earlier rows mount above it", () => {
+      const view = mount({ messages: rows(300) });
+      scroller.scrollTop = 200;
+      scroller.scrolled();
+      view.act(() => view.current.showEarlier());
+      const reading = scroller.scrollTop;
+      expect(reading).toBe(200 + 120 * ROW);
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
+
+    it("stays on their row when an older page arrives, even as the pane narrows", () => {
+      const view = mount({ messages: rows(50, 100) });
+      scroller.scrollTop = 300;
+      scroller.scrolled();
+      view.act(() => view.current.loadOlder());
+      view.rerender({ messages: [...rows(50, 50), ...rows(50, 100)] });
+      const reading = scroller.scrollTop;
+      expect(reading).toBe(300 + 50 * ROW);
+      scroller.clientWidth -= 20;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+    });
   });
 
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {
@@ -723,6 +881,57 @@ describe("transcript viewport", () => {
       view.current.scrollHandlers.onScroll();
     });
     expect(view.current.following).toBe(true);
+  });
+
+  it("stays on a search result when the pane is resized while the jump rests on a temporary end", () => {
+    // the end was the reader's before the jump, and is reached again by it
+    for (const scrolledBefore of [false, true]) {
+      const view = mount({ messages: rows(30) });
+      scroller.scrolled();
+      store.state.focusMessage = { threadId: "thread", messageId: "m25", nonce: scrolledBefore ? 2 : 1, consumed: false };
+      view.rerender({});
+      scroller.extra = -400;
+      scroller.scrollTop = scroller.bottom;
+      const landed = scroller.scrollTop;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      if (scrolledBefore) scroller.scrolled();
+      scroller.extra = 0;
+      scroller.clientHeight -= 60;
+      for (const watch of resizeWatch) watch.callback();
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(landed);
+      // the resize is over
+      for (let count = 0; count < 10; count++) for (const step of frames.splice(0)) step(0);
+      // the reader's own scroll to the end is a place they chose again
+      view.act(() => {
+        view.current.scrollHandlers.onWheel({ deltaY: 40, deltaX: 0 } as never);
+        scroller.scrollTop = scroller.bottom;
+        view.current.scrollHandlers.onScroll();
+      });
+      scroller.scrolled();
+      view.act(() => view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never));
+      scroller.clientHeight -= 60;
+      for (const watch of resizeWatch) watch.callback();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      react.runtime.slots = [];
+      resizeWatch = [];
+      scroller = new Scroller();
+      store.state.focusMessage = null;
+    }
+  });
+
+  it("stays on a search result far up a thread when the pane is resized before the jump settles", () => {
+    const view = mount({ messages: rows(300) });
+    scroller.scrolled();
+    const before = scroller.scrollTop;
+    store.state.focusMessage = { threadId: "thread", messageId: "m150", nonce: 1, consumed: false };
+    view.rerender({});
+    // more rows are mounted: the match can sit lower in the pane than the end did
+    scroller.extra = 6000;
+    const landed = scroller.scrollTop = before + 200;
+    scroller.clientHeight -= 60;
+    for (const watch of resizeWatch) watch.callback();
+    expect(scroller.scrollTop).toBe(landed);
   });
 
   it("stays on a cited passage when that ask is sent, and still follows a later message", () => {

@@ -51,8 +51,8 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   Trophy,
-  ChevronDown,
 } from "lucide-react";
+import { AccountLine, GamertagSlot } from "./SidebarAccountLine";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -598,8 +598,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   /** with avatarOnly: the wide foot's rounded pill, the avatar then the
    * name (the foot's own update and routines buttons stay beside it) */
   withName?: boolean;
-  /** with withName: one quiet line, a small avatar, the name, the points, a chevron (Claude's foot, #10941) */
-  line?: boolean;
+  line?: boolean; // with withName: one quiet line under a small avatar (AccountLine, #10941)
   /** Items listed before the profile items (Archived bots). */
   places?: SidebarMenuItem[];
   /** the title and points line under the name; false while the sidebar
@@ -849,16 +848,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
             )}
           </span>
           <WhenOpen open={open} onChange={onMenuOpenChange} />
-          {line ? (
-            <span data-account-pill-line="" className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] leading-5 text-sidebar-ink">
-              <span data-account-pill-name="" className="min-w-0 truncate">{name}</span>
-              {showLine && pointsText && <>
-                <span aria-hidden="true" className="-mr-1 text-sidebar-ink-secondary">·</span>
-                <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} />
-              </>}
-              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-sidebar-ink-secondary" />
-            </span>
-          ) : showLine ? (
+          {line ? <AccountLine name={name} points={showLine ? pointsText : null} slotRef={setGamertagSlot} /> : showLine ? (
             // name on top, then the viewer's title and points (the same line
             // as the account row); the row's custom property grows both foot
             // tiles to fit it (styles.css, --foot-tile-h)
@@ -1018,19 +1008,6 @@ export function AccountMenuUpdateBanner({ onInstall }: { onInstall: () => void }
         {t("settings.updates.install")}
       </button>
     </div>
-  );
-}
-
-/** The trophy and the points under the person's name (#4586). The account
- * button cannot hold a second button, so inside it this is only the
- * invisible slot that keeps the room; the real control is `GamertagButton`,
- * a native button laid over the slot outside the account button. */
-export function GamertagSlot({ points, size, slotRef }: { points: string; size: number; slotRef: (node: HTMLSpanElement | null) => void }) {
-  return (
-    <span ref={slotRef} data-gamertag-slot="" aria-hidden="true" className="achievement-gamertag invisible shrink-0 hover:!bg-transparent" data-footer="">
-      <Trophy size={size} strokeWidth={2.4} />
-      <span>{points}</span>
-    </span>
   );
 }
 

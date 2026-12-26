@@ -67,6 +67,21 @@
     font-size: 14px;
   }
 
+  /* Search says its keys, and a row's mark gives its place to the row's "…" */
+  & [data-places-chord] {
+    opacity: 0;
+    transition: opacity var(--transition-duration-fast);
+  }
+  & [data-sidebar-place="search"]:is(:hover, :focus-visible) + [data-places-chord] {
+    opacity: 1;
+  }
+  & [data-thread-unread] {
+    transition: opacity var(--transition-duration-fast);
+  }
+  & .group\/thread:is(:hover, :focus-within) [data-thread-unread] {
+    opacity: 0;
+  }
+
   /* the foot: one 44 px line under a hairline */
   & [data-sidebar-foot] {
     padding: 0;
@@ -108,7 +123,7 @@
   @media (hover: hover) {
     & [data-greeting-host] [data-chat-breadcrumb] {
       opacity: 0;
-      transition: opacity 160ms;
+      transition: opacity var(--transition-duration-base);
     }
     & [data-greeting-host] .content-topbar:is(:hover, :focus-within) [data-chat-breadcrumb] {
       opacity: 1;
@@ -384,7 +399,7 @@
     width: 14px;
     padding: 0;
     opacity: 0;
-    transition: opacity 120ms;
+    transition: opacity var(--transition-duration-fast);
   }
   & [data-composer-box] :is([data-voice-split]:hover, [data-voice-split]:focus-within) [data-composer-voice-menu-toggle],
   & [data-composer-box] [data-composer-voice-menu-toggle][aria-expanded="true"] {

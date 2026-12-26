@@ -113,7 +113,7 @@ export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: bo
         {customize.active && <CreationRows choices={creation.choices} ids={creation.ids} />}
       </div>
       : place.key === "search" ? <div className="group/search relative">{row}
-        <span aria-hidden="true" data-places-chord="" className="pointer-events-none absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover/search:opacity-100"><ShortcutHint id="command-palette" /></span>
+        <span aria-hidden="true" data-places-chord="" className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ShortcutHint id="command-palette" /></span>
       </div> : row)} />
     <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
       renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>

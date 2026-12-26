@@ -26,11 +26,15 @@ export function MessageBar({
   beneath = false,
   beforeMore,
   persistent,
+  timeAtRest = false,
   children,
   view,
 }: {
   side: "user" | "bot";
-  time: string;
+  /** null keeps the time's line and draws nothing in it. */
+  time: string | null;
+  /** The time stays in sight while the actions wait for the pointer. */
+  timeAtRest?: boolean;
   /** The message's text, when it has any to copy. */
   copy?: string;
   onReply?: () => void;
@@ -65,7 +69,9 @@ export function MessageBar({
         !beneath && (mirrored ? "items-end" : "items-start"),
         open || visible
           ? "opacity-100"
-          : "opacity-0 focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
+          : timeAtRest
+            ? "*:data-hover-actions:opacity-0 focus-within:*:data-hover-actions:opacity-100 group-hover:*:data-hover-actions:opacity-100 group-focus-within:*:data-hover-actions:opacity-100 touch:*:data-hover-actions:opacity-100"
+            : "opacity-0 focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
       )}
     >
       <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
@@ -74,7 +80,7 @@ export function MessageBar({
       {/* #10176: no tabular figures on the time: a static stamp does not
           jitter, and tabular digits put a digit's width around the colon. */}
       <MessageExtra id="time">
-        <span data-message-time data-time={time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
+        <span data-message-time data-time={time ?? "\u00a0"} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
       </MessageExtra>
     </div>
   );

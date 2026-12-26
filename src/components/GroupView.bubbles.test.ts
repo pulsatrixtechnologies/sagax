@@ -226,3 +226,21 @@ it("removes a room's access row after its requester gets an answer on the same e
   expect(settled).not.toContain("data-access-card");
   expect(settled).toContain(answer.text);
 });
+
+describe("the end time of a run in a room (#9862)", () => {
+  const line = (id: string, at: number, turnId: string): Message => ({ ...bot(id, "maya", id, at), turnId });
+  const times = (markup: string) => [...markup.matchAll(/<span data-room-time="" class="([^"]*)">([^<]*)<\/span>/g)]
+    .map(([, cls, text]) => ({ atRest: !cls!.split(" ").includes("opacity-0"), text: text!.trim() }))
+    .filter((time) => time.text);
+
+  it("shows one time under each finished run of three lines", () => {
+    const markup = render([
+      person("ask", { name: "Owner", id: Owner }, "ask", t0),
+      line("a1", t0 + min, "t1"), line("a2", t0 + 2 * min, "t1"), line("a3", t0 + 3 * min, "t1"),
+      person("again", { name: "Owner", id: Owner }, "again", t0 + 4 * min),
+      line("b1", t0 + 5 * min, "t2"), line("b2", t0 + 6 * min, "t2"), line("b3", t0 + 7 * min, "t2"),
+    ], memberConfig);
+    const botTimes = times(markup).filter((time) => time.atRest);
+    expect(botTimes.map((time) => time.text)).toEqual([formatTime(t0 + 3 * min), formatTime(t0 + 7 * min)]);
+  });
+});

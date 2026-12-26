@@ -5,6 +5,8 @@ import { isOutsideLine } from "../../../shared/outside-line";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { useEffect, useRef, useState } from "react";
 import { t, activeLocale } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import type { RunStamp } from "@/lib/run-stamps";
 import { formatTime, useStore, type Bot, type Group, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -76,6 +78,7 @@ export function RoomTextMessage({
   mentionPeers,
   transcript,
   emerging,
+  runStamp,
   eager,
   mine,
   joinsAbove,
@@ -90,6 +93,8 @@ export function RoomTextMessage({
   mentionPeers: readonly MentionPeer[];
   transcript: Message[];
   emerging: boolean;
+  /** A finished run of a bot carries one time (src/lib/run-stamps.ts). */
+  runStamp?: RunStamp;
   eager: boolean;
   /** Your own line: the end side, in your bubble (src/lib/room-authors.ts). */
   mine: boolean;
@@ -102,6 +107,7 @@ export function RoomTextMessage({
 }) {
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
+  const atRest = useInterfaceLayout().runEnd === "rest";
   const dispatch = useStoreDispatch();
   const focus = useStoreSelector((current) => current.focusMessage);
   const tts = useStoreSelector((current) => current.config?.tts);
@@ -222,10 +228,14 @@ export function RoomTextMessage({
   // 82px the bubble's cap leaves for them (as MessageBar does in a bot's own
   // conversation): as one more item of the row it had no room beside a
   // bubble at its cap, and left the column under the right panel (#5230).
+  // A finished run's time is on its last line (#9862); its other lines keep
+  // the time's room, empty, so nothing moves when the run ends.
+  const stamp = user ? undefined : runStamp;
   const time = (
     <MessageExtra id="time">
-      <span data-room-time="" className="select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
-        {formatTime(m.at)}
+      <span data-room-time="" className={cn("select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary transition-opacity group-hover:opacity-100",
+        typeof stamp === "number" && atRest ? "opacity-100" : "opacity-0")}>
+        {stamp === null ? "\u00a0" : formatTime(stamp ?? m.at)}
       </span>
     </MessageExtra>
   );

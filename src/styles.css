@@ -7207,7 +7207,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    no longer fit beside it. */
 [data-ui-customize="1"] [data-transcript-viewport] {
   & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
-  & [data-testid="message-actions"], & [data-room-time] { opacity: 1; pointer-events: auto; }
+  & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
   & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 

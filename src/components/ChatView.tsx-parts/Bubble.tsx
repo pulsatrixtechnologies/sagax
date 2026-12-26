@@ -16,6 +16,7 @@ import {
 import { cancelLocalSend, sendLeftMessageBox } from "@/lib/send-cancel";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { MessageBar, MessageMenuItem } from "../MessageBar";
+import { useRunStamp } from "./run-stamp";
 import { ChatBusyContext, IdleOnly } from "../MessageActions";
 import { HOVER_ICON } from "../MessageHoverActions";
 import { useHoverDwell } from "@/hooks/use-hover-dwell";
@@ -161,6 +162,8 @@ export const Bubble = memo(function Bubble({
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
   const layout = useInterfaceLayout();
   const lastBeneath = layout.lastReplyBar === "beneath" && onRegenerate !== undefined;
+  // a finished run carries one time, on its last message (#9862)
+  const stamp = useRunStamp(fileGroup?.map((row) => row.id) ?? [message.id]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
   // Emoji reactions (src/components/Reactions.tsx): the smiley of the hover
@@ -486,7 +489,8 @@ export const Bubble = memo(function Bubble({
         {!user && (
           <MessageBar
             side="bot"
-            time={formatTime(message.at)}
+            time={stamp === null ? null : formatTime(stamp ?? message.at)}
+            timeAtRest={typeof stamp === "number" && layout.runEnd === "rest"}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}

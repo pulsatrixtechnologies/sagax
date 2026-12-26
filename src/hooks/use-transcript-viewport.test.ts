@@ -889,6 +889,20 @@ describe("transcript viewport", () => {
     }
   });
 
+  it("stays on a search result far up a thread when the pane is resized before the jump settles", () => {
+    const view = mount({ messages: rows(300) });
+    scroller.scrolled();
+    const before = scroller.scrollTop;
+    store.state.focusMessage = { threadId: "thread", messageId: "m150", nonce: 1, consumed: false };
+    view.rerender({});
+    // more rows are mounted: the match can sit lower in the pane than the end did
+    scroller.extra = 6000;
+    const landed = scroller.scrollTop = before + 200;
+    scroller.clientHeight -= 60;
+    for (const watch of resizeWatch) watch.callback();
+    expect(scroller.scrollTop).toBe(landed);
+  });
+
   it("stays on a cited passage when that ask is sent, and still follows a later message", () => {
     const view = mount({ messages: rows(30) });
     view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));

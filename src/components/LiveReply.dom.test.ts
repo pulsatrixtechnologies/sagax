@@ -214,7 +214,7 @@ describe("LiveReply", () => {
     expect(bubble()?.textContent).toContain("Oui.");
     draw({ hidden: true });
     expect(bubble()).toBeNull();
-    for (const internal of ["<SYSTEM_MESSAGE>internal", "[What Scout did in an earlier"]) {
+    for (const internal of ["<SYSTEM_MESSAGE>internal", "[What Scout"]) {
       streaming = { [THREAD]: internal };
       draw();
       expect(bubble()).toBeNull();

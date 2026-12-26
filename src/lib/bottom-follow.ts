@@ -180,7 +180,7 @@ export function useBottomFollowResize(
     let paneTop = scroller.getBoundingClientRect().top;
     // Whether the reader rests at the end, as last settled: read once the pane
     // has its new size, the rows have already wrapped taller and it is too late.
-    const read = () => ({ width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: !landingRef?.current && atEnd(scroller) });
+    const read = () => ({ width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) });
     let settled = read();
     const paneChanged = () => scroller.clientWidth !== settled.width || scroller.clientHeight !== settled.height;
     const settle = () => {

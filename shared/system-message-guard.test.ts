@@ -160,7 +160,7 @@ describe("code blocks around a leak", () => {
     ["a fence that opens nothing in raw HTML", `<div>\n${F}\n\n${LEAK}\n${F}`, `<div>\n${F}\n\n\n${F}`],
     ["a fence closed at another indent in a quote written without spaces", `>~~~~\n>${LEAK}\n>    ~~~~\n>${LEAK}\n>~~~~`, ">~~~~\n>\n>    ~~~~\n>\n>~~~~"],
     ["a fence that opens nothing under a list item's own text", `1. a\n   3) ~~~\n      ${LEAK}\n      ~~~`, "1. a\n   3) ~~~\n      \n      ~~~"],
-    ["a fence after a removed message, in the middle of its paragraph", `10. <SYSTEM_MESSAGE>\nx</SYSTEM_MESSAGE> a\n    ~~~\n    ${LEAK}\n    ~~~`, "10.  a\n    ~~~\n    \n    ~~~"],
+    ["a fence after a removed message, in the middle of its paragraph", `a <SYSTEM_MESSAGE>\nx</SYSTEM_MESSAGE>\n    ~~~\n    ${LEAK}\n    ~~~`, "a \n    ~~~\n    \n    ~~~"],
     ["a leak in a quote", `> cité\n> ${LEAK}\n\nok`, "> cité\n> \n\nok"],
     ["a leak in a list item", `- un\n- ${LEAK}\n- deux`, "- un\n- \n- deux"],
     ["a leak that names its tag twice", `The following is a <SYSTEM_MESSAGE> x\n${LEAK}\nok`, "ok"],
@@ -177,6 +177,11 @@ describe("code blocks around a leak", () => {
     ["the message has no preamble", `${LEAK} Bonjour.\nThe following is a <SYSTEM_MESSAGE> x\n${LEAK}\nok`, "Bonjour.\n\nok"],
   ])("keeps the reply written on the line of a closed message when %s", (_name, text, shown) => {
     expect(stripLeakedSystemHarnessMessages(text)).toBe(shown);
+  });
+
+  it("keeps a whole quoted message when a stray closing tag comes later", () => {
+    const quote = `${F}\n${LEAK}\n${F}\nC'est tout.`;
+    expect(stripLeakedSystemHarnessMessages(`${quote}</SYSTEM_MESSAGE>`)).toBe(quote);
   });
 
   it("keeps a quoted opening tag and the reply after it, a later leak removed", () => {

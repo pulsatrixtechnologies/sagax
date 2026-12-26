@@ -61,6 +61,20 @@ describe("sagax_help", () => {
     }
   });
 
+  // #10416: asked where an admin grants security.triage, sagax_help had no place to give
+  it.each([
+    "Où un administrateur accorde la permission security.triage ?",
+    "Where does an admin grant security.triage?",
+    "Mon bot refuse le travail de défense, quelle permission faut-il ?",
+  ])("says where security.triage is granted: « %s »", (question) => {
+    expect(searchKnowledge(index, question, 4, { organization: true }).map((match) => match.section.id)).toContain("guide:security-triage");
+    const answer = helpAnswer(index, question, { organization: true, role: "member", perspicaxTools: true });
+    expect(answer.ids).toContain("guide:security-triage");
+    expect(answer.text).toContain("/sagax/permissions");
+    expect(answer.text).toContain("Do defensive security work");
+    expect(answer.text.length).toBeLessThan(4000);
+  });
+
   it("gives a guide that matches best whole, with its steps (#2734)", () => {
     const answer = helpAnswer(index, "install sagax remote access unattended on my Linux server", { organization: false });
     expect(answer.ids).toEqual(["guide:remote-access-unattended"]);

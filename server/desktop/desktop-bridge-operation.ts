@@ -27,6 +27,9 @@ export const desktopBridgeCapabilities = z.object({
    * one body (`request` refuses it a larger chat). */
   localChatStream: z.boolean().optional(),
   agentSessions: z.boolean().optional(),
+  /** write_file with `exclusive` creates a file and never replaces one
+   * (#8850). A desktop without it is sent no returned file. */
+  exclusiveWrite: z.boolean().optional(),
 }).strict();
 export type DesktopBridgeCapabilities = z.infer<typeof desktopBridgeCapabilities>;
 
@@ -91,6 +94,9 @@ export const desktopBridgeOperation = z.object({
   /** stage_file, extract_archive: the file name in the desktop's attachments folder. */
   name: z.string().max(255).optional(),
   final: z.boolean().optional(),
+  /** write_file: create the file, and fail when the name exists (a link
+   * included) instead of replacing it. */
+  exclusive: z.literal(true).optional(),
   /** local_model: an endpoint id the desktop published. Not a URL. */
   endpoint: z.string().max(40).optional(),
   http_method: z.enum(["GET", "POST"]).optional(),

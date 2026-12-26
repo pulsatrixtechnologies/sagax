@@ -367,7 +367,6 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Menu bar or notification area icon (primary bot by default or usage) | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.menuBarIcon` | simple |
 | Show the item in the menu bar (macOS) or the notification area (Windows), desktop app | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.usageMenuBar` | simple |
 | Send key | Settings > General > Appearance | `sagax_settings` get, set `appearance.sendKey` | simple |
-| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 | This run card | Settings > General > Appearance | `sagax_settings` get, set `appearance.runCard` | simple |
 | Sidebar logo | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarLogo` | simple |
 | Keep people apart from bots in Unassigned (on, the default; off mixes them again) | Settings > Permissions > Privacy | `sagax_settings` get, set `appearance.sidebarPeopleApart` | simple |
@@ -407,6 +406,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
 | Interface layout (the window's arrangement alone: sagax, claude, grok, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
 | Apply an interface preset by its id (sagax: today's window, claude, grok, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 
 ### Notifications et confidentialité
 

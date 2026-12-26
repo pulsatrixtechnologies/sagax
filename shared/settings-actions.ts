@@ -837,7 +837,6 @@ pref("appearance.botHotkeyChord", "appearance", "sagax.botHotkeyModifier.v1", "e
 pref("appearance.menuBarIcon", "appearance", "sagax.menuBarIcon.v1", "enum:bot|usage", "Menu bar or notification area icon (primary bot by default or usage)", "Settings > General > Appearance > Usage");
 pref("appearance.usageMenuBar", "appearance", "sagax.usageMenuBar.v1", "boolean", "Show the item in the menu bar (macOS) or the notification area (Windows), desktop app", "Settings > General > Appearance > Usage");
 pref("appearance.sendKey", "appearance", "omb-send-key", "enum:enter|mod-enter", "Send key", "Settings > General > Appearance");
-pref("appearance.pastChatsChord", "appearance", "sagax.pastChatsChord.v1", "string", "Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it)", "Keyboard shortcuts");
 pref("appearance.runCard", "appearance", "omb-show-run-card", "boolean", "This run card", "Settings > General > Appearance");
 pref("appearance.sidebarLogo", "appearance", "sagax-show-sidebar-logo", "boolean", "Sidebar logo", "Settings > General > Appearance");
 pref("appearance.sidebarPeopleApart", "appearance", "sagax.sidebarPeopleApart.v1", "enum:on|off", "Keep people apart from bots in Unassigned (on, the default; off mixes them again)", "Settings > Permissions > Privacy");

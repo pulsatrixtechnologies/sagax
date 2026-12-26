@@ -1,4 +1,9 @@
 // @ts-nocheck
+import type { AttentionRelayDeps } from "../turns/person-attention-relay.ts";
+import type { GraphTokenSource } from "../graph-subscriptions.ts";
+import type { MaintenanceQueue } from "../backup/workspace-backup-maintenance.ts";
+import type { ArtifactRouteDeps } from "../routes/artifacts.ts";
+import type { InternalRouteHandler } from "../routes/internal-route.ts";
 
 export function buildPersonAttentionDeps({
   store, attentionPerson, aiClientConversation, personItemCards, syncItemCardsIn, PEER_ITEM_SCOPE,

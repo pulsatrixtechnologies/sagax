@@ -1,4 +1,6 @@
 // @ts-nocheck
+import type { PerspicaxDeletion } from "../routes/account.ts";
+import type { SandboxExecInput } from "../sandbox/sandboxd-core.ts";
 
 export function registerAccountRoutes({ ROUTES, createAccountRoutes, IDENTITY, perspicaxDeletion, principals, ACCOUNT_REAUTH_PATH, deletePersonData }: Record<string, any>, liveDeps: Record<string, any>) {
   ROUTES.push(createAccountRoutes({

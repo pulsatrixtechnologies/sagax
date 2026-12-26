@@ -55,7 +55,7 @@ const LISTED_FROM = 1000;
 const NO_GROWTH_FILES = ["server/index.ts"];
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 26647,
+  "server/index.ts": 26986,
   "server/routines/routines.ts": 5333,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,

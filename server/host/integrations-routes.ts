@@ -1,4 +1,6 @@
 // @ts-nocheck
+import type { CustomRuleCall } from "../rules/custom-rules-review.ts";
+import type { WorkingBotHold } from "../computer/computer-working-bots.ts";
 
 export function registerComputerThumbnailRoutesGroup({
   ROUTES, createComputerThumbnailRoutes, computerThumbnails, store, channelFilterViewerId, IDENTITY,

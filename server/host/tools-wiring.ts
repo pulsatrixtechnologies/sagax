@@ -1,4 +1,7 @@
 // @ts-nocheck
+import type { BotActivityRouteDeps } from "../routes/bot-activity.ts";
+import type { RunEngine } from "../cloud-agents/subscription-access.ts";
+import type { OrgPersonConnectionsDeps } from "../org/org-person-connections.ts";
 
 export function buildFlowWatches({
   FlowWatches, proactiveChoices, store, watchCarrierOf, IDENTITY, registry, scopedPluginFolders, heldSkillNames,

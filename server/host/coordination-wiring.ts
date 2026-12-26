@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { Coordinator } from "../coordinator.ts";
 
 export function buildCoordinator({
   createCoordinator, DATA_DIR, store, coordinatorValidate, reviewHolds, parkedComputerSeatTaken, parkedSeats,

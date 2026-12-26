@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { PublishedPageRouteDeps } from "../routes/published-pages.ts";
 
 export function buildPushHub({
   PushHub, apnsConfig, apnsRelayConfig, ApnsRelaySender, DEFAULT_APNS_BUNDLE_ID, pushDevices, androidPushDevices,
@@ -100,55 +101,6 @@ export function buildMasteryFrameLookups({ achievementThreadPerson, masteryThrea
     }
   };
   return masteryFrameLookups;
-}
-
-export function buildBrowserCleanup({
-  BrowserCleanupCoordinator, join, DATA_DIR, browserEngineStatus, browserSessionId, clearBrowserSessionState,
-  browserEngineEncryptionKey, rmSync, browserProfileDirectory,
-}: Record<string, any>) {
-  // The coordinator keeps its durable journal and replay; this is its outbox.
-  const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator({
-    file: join(DATA_DIR, "browser-cleanups.json"),
-    send: (request) => {
-      // Cleanup may only run the engine Sagax itself configured or
-      // downloaded. A binary the ambient PATH turned up — on a dev machine, a
-      // global wrapper that shadows the harness PATH and rewrites the session
-      // key — is not that engine: a close through it can fail and wedge the
-      // journal on retries. Without a managed engine no daemon could still
-      // autosave the session, so the erase below can acknowledge directly.
-      const status = browserEngineStatus({ managedOnly: true });
-      // Guest sessions are throwaway and never saved, so only the bot's own
-      // session and shared profile sessions have state to clear.
-      const sessions = request.type === "openmausbot:browser-bot-deleted" && request.botId
-        ? [browserSessionId(request.botId, "")]
-        : request.partitionId
-          ? [browserSessionId("", request.partitionId)]
-          : [];
-      // Failed erasure leaves the committed intent pending for retry; it must
-      // never acknowledge that saved state was removed when it was not.
-      const work = status.kind === "ready" && sessions.length
-        ? Promise.all(sessions.map(async (session) => {
-            const ok = await clearBrowserSessionState(status.binaryPath, session, { encryptionKey: browserEngineEncryptionKey() });
-            if (!ok) console.warn(`browser cleanup: could not clear saved state for session ${session}; restart Sagax to retry this profile's cleanup. Do not use state clear --all: it erases other profiles too.`);
-            return ok;
-          }))
-        : Promise.resolve(sessions.map((session) => {
-            // No engine to ask: the kept Chrome profile (sign-ins) is still removed from disk.
-            try { rmSync(browserProfileDirectory(session), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); return true; }
-            catch { return false; }
-          }));
-      void work.then((results) => results.every(Boolean), (error) => {
-        console.warn("browser cleanup: could not clear saved session state", error);
-        return false;
-      }).then((ok) => {
-        browserCleanup.receive({ type: "openmausbot:browser-lifecycle-result", requestId: request.requestId, ok });
-      }).catch((error) => {
-        console.warn("browser cleanup: could not acknowledge cleanup", error);
-      });
-      return true;
-    }
-  });
-  return browserCleanup;
 }
 
 export function buildManagedDesktop({

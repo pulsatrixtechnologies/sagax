@@ -1,4 +1,11 @@
 // @ts-nocheck
+import type { BotZipHost } from "../bots/bot-zip.ts";
+import type { ComputersDeps } from "../org/org-admin-computers.ts";
+import type { PeopleDeps } from "../org/org-admin-people.ts";
+import type { BotsDeps } from "../org/org-admin-bots.ts";
+import type { RoutinesDeps } from "../org/org-admin-routines.ts";
+import type { ConnectionsView, OpsDeps } from "../org/org-admin-ops.ts";
+import type { EnginesDeps } from "../org/org-admin-engines.ts";
 
 export function buildOidcLogin({
   IDENTITY, oidcRp, idpSessions, createOidcLoginRoutes, accountReauth, idpRevocations, SESSION_COOKIE, orgTeams,

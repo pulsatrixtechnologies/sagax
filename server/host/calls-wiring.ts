@@ -1,4 +1,6 @@
 // @ts-nocheck
+import type { LiveSocket } from "../voice/live-call-controller.ts";
+import type { TeamExportImportRouteDeps } from "../routes/team-export-import.ts";
 
 export function buildOrgAdmin({
   createOrgAdminRoutes, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,

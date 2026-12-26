@@ -163,46 +163,10 @@ export function registerOrgImportRouteGroup({
   }));
 }
 
-export function registerPhoneToolRoutes({
-  ROUTES, createPhoneToolRoutes, phoneTools, actorPrincipalId, isBotActSession, phoneConnectionTransport,
-  ipcPeer, store, sessions,
-}: Record<string, any>) {
-  // device session; never a bot's session, a browser, or a service.
-  ROUTES.push(createPhoneToolRoutes({
-    broker: () => phoneTools,
-    // Only native clients (review of #960): a phone the companion vouched for,
-    // or the native app's bearer session (never a browser's cookie, a bot's
-    // session or an ephemeral one). The transport is the connection's own.
-    phone: (req, auth) => {
-      const person = actorPrincipalId(auth);
-      if (!person) return null;
-      if (auth.kind === "loopback") {
-        const device = req.headers["x-openmausbot-companion-device"];
-        if (req.headers["x-openmausbot-companion"] !== "1" || typeof device !== "string" || !/^[\w-]{1,128}$/.test(device)) return null;
-        const transport = req.headers["x-openmausbot-companion-transport"] === "protected" ? "protected" as const : "local" as const;
-        return { person, deviceId: `companion:${device}`, transport };
-      }
-      if (auth.via !== "bearer" || auth.session.ephemeral || isBotActSession(auth.session)) return null;
-      const forwarded = req.headers["x-forwarded-proto"];
-      const transport = phoneConnectionTransport({
-        encrypted: Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted),
-        ipc: ipcPeer(req),
-        remoteAddress: req.socket?.remoteAddress,
-        forwardedProto: Array.isArray(forwarded) ? forwarded[0] : forwarded
-      });
-      return { person, deviceId: `session:${auth.session.id}`, transport };
-    },
-    botName: (botId) => store.bot(botId)?.name,
-    live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id)
-  }));
-}
-
-export function registerDeviceSettingRoutesGroup({
+export function registerDeviceSettingRoutes({
   ROUTES, createDeviceSettingRoutes, deviceSettings, remoteCallerIsAgent, isBotActSession, actorPrincipalId,
   DEVICE_REQUEST_KEYS, IDENTITY, isSyncedPreference, savePersonPreferences, userPreferenceStore,
-  createPhoneCardScanRoutes, phoneTools, cardScanRequester, DESKTOP_MANAGED, secureTokenMatch,
-  createPushDeviceRoutes, pushDevices, androidPushDevices, fcmConfig, pushHub, apnsConfig,
-}: Record<string, any>, liveDeps: Record<string, any>) {
+}: Record<string, any>) {
   ROUTES.push(createDeviceSettingRoutes({
     broker: () => deviceSettings,
     // the person's own app: never a bot's act replay, a short-lived copy or a service
@@ -221,23 +185,12 @@ export function registerDeviceSettingRoutesGroup({
       return true;
     }
   }));
-  // "Scanner avec l'iPhone" (row 84): the person at their own computer asks
-  // their phone to read a card; told apart by the session (cardScanRequester),
-  // never by a header a phone could send.
-  ROUTES.push(createPhoneCardScanRoutes({
-    broker: () => phoneTools,
-    desktop: (req, auth) => {
-      const owner = req.headers["x-openmausbot-desktop-owner"];
-      return cardScanRequester({
-        person: actorPrincipalId(auth),
-        auth: auth.kind === "loopback"
-          ? "loopback"
-          : auth.session.ephemeral || isBotActSession(auth.session) ? "bot" : auth.via === "bearer" ? "bearer" : "cookie",
-        desktopManaged: DESKTOP_MANAGED && Boolean(liveDeps.desktopMutationToken),
-        desktopOwnerHeader: secureTokenMatch(typeof owner === "string" ? owner : undefined, liveDeps.desktopMutationToken ?? "")
-      });
-    }
-  }));
+}
+
+export function registerPushDeviceRoutes({
+  ROUTES, createPushDeviceRoutes, actorPrincipalId, pushDevices, androidPushDevices, fcmConfig, pushHub,
+  apnsConfig,
+}: Record<string, any>) {
   // This person's phones for APNs pushes (server/routes/push-devices.ts).
   ROUTES.push(createPushDeviceRoutes({
     person: (auth) => actorPrincipalId(auth) || undefined,

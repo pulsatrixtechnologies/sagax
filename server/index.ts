@@ -1,9 +1,9 @@
 // @ts-nocheck
 import {
-  buildPushHub, buildPhoneTools, buildMasteryFrameLookups, buildBrowserCleanup, buildManagedDesktop,
-  buildBrowserRuntime, buildHeadlessTasks, buildUserSandbox, buildBotTailscaleService, buildSummaryTasks,
-  buildPersonAboutMe, buildPluginMarketplaces, buildDefaultInstalls, buildPageReaderConnectors,
-  buildPublishedPageRouteDeps, buildEngineLogins, buildApprovalModeForTurn,
+  buildPushHub, buildPhoneTools, buildMasteryFrameLookups, buildManagedDesktop, buildBrowserRuntime,
+  buildHeadlessTasks, buildUserSandbox, buildBotTailscaleService, buildSummaryTasks, buildPersonAboutMe,
+  buildPluginMarketplaces, buildDefaultInstalls, buildPageReaderConnectors, buildPublishedPageRouteDeps,
+  buildEngineLogins, buildApprovalModeForTurn,
 } from "./host/startup-wiring.ts";
 import {
   registerUserSandboxRoutes, registerCredentialVaultRoutesGroup, registerPageDataRoutesGroup,
@@ -48,9 +48,9 @@ import {
 } from "./host/rooms-routes.ts";
 import {
   registerThreadFilePinRoutesGroup, registerDirectGrantRoutes, registerOrgImportRouteGroup,
-  registerPhoneToolRoutes, registerDeviceSettingRoutesGroup, registerPttChannelRoutesGroup,
-  registerReachMeRoutes, registerPresenceRoutesGroup, registerBotTailscaleRoutesGroup,
-  registerHealthReportRoutesGroup, registerModelToolTestsGroup,
+  registerDeviceSettingRoutes, registerPushDeviceRoutes, registerPttChannelRoutesGroup, registerReachMeRoutes,
+  registerPresenceRoutesGroup, registerBotTailscaleRoutesGroup, registerHealthReportRoutesGroup,
+  registerModelToolTestsGroup,
 } from "./host/preferences-routes.ts";
 import {
   registerRecordCardsRoutes, registerShapeAvatarGenerateRoutes, registerMailSettingsRoutes,
@@ -66,7 +66,6 @@ import { buildOrgAdmin, buildLiveCalls, buildTeamExportImportDeps } from "./host
 import {
   registerTemporaryAgentRoutes, registerToolGrantRoutesGroup, registerRemoteSessionRoutesGroup,
   registerDataRoutesGroup, registerTeamLibraryRoutesGroup, registerRoutinesHttpRoutesGroup,
-  registerFeedbackRoutesGroup,
 } from "./host/teams-routes.ts";
 import { registerThreadsHttpRoutesGroup } from "./host/bots-routes.ts";
 import { registerPlanUsageRoutesGroup, registerBotAvatarGenerateRoutesGroup } from "./host/application-routes.ts";
@@ -178,7 +177,6 @@ import { createComputerFilesHost } from "./computer/files-host.ts";
 import {
   createCoordinator,
   type ComposedTurn,
-  type Coordinator,
   type HandoffView,
   type HostTurnResult
 } from "./coordinator.ts";
@@ -229,7 +227,7 @@ import { askedBotChange, askedChange, createSettingsActions } from "./settings-a
 import { createCwActionPasses } from "./widgets/cw-widget-actions.ts";
 import { cwActionInstruction, parseCwAction } from "../shared/cw-widgets/actions.ts";
 import { cwRecordLink, cwSite } from "../shared/cw-widgets/links.ts";
-import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, relayPersonAttention, type AttentionRelayDeps } from "./turns/person-attention-relay.ts";
+import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, relayPersonAttention } from "./turns/person-attention-relay.ts";
 import { personAttention, type PersonAttentionItem } from "../shared/person-attention.ts";
 import { answeredItemKeys, PEER_ITEM_SCOPE, releasedItemCards, syncPersonItemCards } from "./turns/person-item-cards.ts";
 import { createApprovalModeSupport } from "./capabilities/harness-capabilities.ts";
@@ -425,7 +423,7 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
-import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceSpeaker } from "./voice/voice-mode.ts";
 import { phoneLineVoice } from "./voice/phone-line-voice.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
@@ -736,7 +734,7 @@ import * as tts from "./tts/index.ts";
 import { createDecider, deciderReady } from "./decider/index.ts";
 import { decideRoomResponder } from "./decider/room-routing.ts";
 import { createLiveSession, liveAttachUrl, liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./voice/live-call.ts";
-import { LiveCallController, LiveCallSignedOutError, type LiveSocket } from "./voice/live-call-controller.ts";
+import { LiveCallController, LiveCallSignedOutError } from "./voice/live-call-controller.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./voice/live-call-record.ts";
 import { narrateTool, toUtterances } from "./tts/speech-text.ts";
 import { toolWorkingStep } from "./working-step.ts";
@@ -963,7 +961,7 @@ import { createTunnelRequestHandler, listenWebhookIngress, resolveWebhookPublicU
 import { assertModelVariantSupported, memberTurnSelection } from "./turns/member-turn.ts";
 import { WebhookManager } from "./triggers/webhooks.ts";
 import { EXEC_USE_BOT_COMPUTER, ownPlaceRefusal, webhookExecTargetAdminOnly, workplaceIsBotComputer } from "./exec-target.ts";
-import { GraphSubscriptions, graphConnectorOptions, type GraphTokenSource } from "./graph-subscriptions.ts";
+import { GraphSubscriptions, graphConnectorOptions } from "./graph-subscriptions.ts";
 import { TriggerPollers } from "./triggers/trigger-pollers.ts";
 import { TriggerPollerCredentials } from "./triggers/trigger-poller-credentials.ts";
 import { openTriggerSeenStore } from "./triggers/trigger-seen-store.ts";
@@ -1005,7 +1003,7 @@ import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
 import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, conversationTitleNow, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
-import { WorkspaceBackupMaintenance, type MaintenanceQueue } from "./backup/workspace-backup-maintenance.ts";
+import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
@@ -1203,7 +1201,7 @@ import { createMailInboundArea } from "./mail/inbound-area.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts";
 import { createBotCatalogRoutes, memberImportReset } from "./routes/bot-catalog.ts";
 import { createBotZipRoutes } from "./routes/bot-zip.ts";
-import { BotZipError, closeInspected, importBotZip, inspectBotZip, planBotZip, previewBotZip, stageBotZipUpload, writeBotZip, type BotZipHost } from "./bots/bot-zip.ts";
+import { BotZipError, closeInspected, importBotZip, inspectBotZip, planBotZip, previewBotZip, stageBotZipUpload, writeBotZip } from "./bots/bot-zip.ts";
 import { MEMORY_INDEX, memoryOverview, readMemoryDoc } from "./memory/memory-store.ts";
 import { isExpired as memoryEntryExpired, parseMemoryEntries } from "./memory/memory-entries.ts";
 import { createBotLibraryRoutes } from "./routes/bot-library.ts";
@@ -1218,7 +1216,7 @@ import { SETTINGS_ACTION_CLASS, STEP_UP_CLASSES, approvalModeLoosens, botActClas
 import { createComputerStatusRoutes, diskStateForFree } from "./routes/computer-status.ts";
 import { createComputerCareRoutes } from "./routes/computer-care.ts";
 import { createComputerWorkingBotsRoutes, HOST_CONTROL_PATH, type WorkingBotsRefusal } from "./routes/computer-working-bots.ts";
-import { workingBots, type WorkingBotHold } from "./computer/computer-working-bots.ts";
+import { workingBots } from "./computer/computer-working-bots.ts";
 import { createBrowserNetworkRoutes } from "./routes/browser-network.ts";
 import { createMyChromeRoutes } from "./routes/my-chrome.ts";
 import { createTeamLibraryGrokRoutes } from "./routes/team-library-grok.ts";
@@ -1235,7 +1233,7 @@ import { startOfficialCatalogsAuto, type OfficialCatalogsAuto } from "./plugins/
 import { PluginMarketplaces, marketplaceVisibleTo, startMarketplaceBackgroundRefresh, type MarketplaceBackgroundRefresh, type MarketplacePullScope, type MarketplaceViewer } from "./plugins/plugin-marketplaces.ts";
 import { DefaultInstalls } from "./org/default-installs.ts";
 import { librarySkillFolder, listFolderFiles } from "./skills/skill-person-edit.ts";
-import { createAccountRoutes, type PerspicaxDeletion } from "./routes/account.ts";
+import { createAccountRoutes } from "./routes/account.ts";
 import { ACCOUNT_REAUTH_PATH, AccountReauth, perspicaxDeletion } from "./auth/account-reauth.ts";
 import { createRegistrySearch } from "./plugins/plugin-registry.ts";
 import { BotPluginError, BotPlugins, effectiveMarketplacePolicy, marketplaceAllowed, migrateBotMarketplaces, marketplacePolicySchema, parseGitSource, type MarketplacePolicy } from "./bots/bot-plugins.ts";
@@ -1339,7 +1337,7 @@ import { createSoulSorter } from "./bots/soul-sort.ts";
 import { soulSortWriters } from "./bots/soul-sort-writers.ts";
 import { RULE_MAX_CHARS } from "./rules/rule-sets.ts";
 import { markWorkspaceUse, promptSectionPaths } from "./workspace/workspace-usage.ts";
-import { createBotActivityReader, createBotActivityRoutes, type BotActivityRouteDeps } from "./routes/bot-activity.ts";
+import { createBotActivityReader, createBotActivityRoutes } from "./routes/bot-activity.ts";
 import { createBotTeamWorkRoutes } from "./routes/bot-team-work.ts";
 import { createTeamWorkReader } from "./team-work/team-work.ts";
 import { teamWorkClearSteps } from "../shared/team-work.ts";
@@ -1361,7 +1359,7 @@ import { TEAM_BOARD_ENTRIES_PER_BOT, TEAM_BOARD_WORK_WINDOW_MS, waitingCardOf } 
 import { createGithubBoardReader, ghGraphqlVia, ghRestVia } from "./team-board/github-board.ts";
 import { createBotCodeBranchRoutes } from "./routes/bot-code-branches.ts";
 import { branchRemoteDeps } from "./remote-support/branch-channels.ts";
-import type { SandboxExecInput } from "./sandbox/sandboxd-core.ts";
+
 import { createDevPullRoutes } from "./routes/dev-pull.ts";
 import { BranchArchive, hostGit } from "./code-branches.ts";
 import { CloudAgentStore } from "./cloud-agents/store.ts";
@@ -1375,7 +1373,7 @@ import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts"
 import { type InboxBulkRefusal, type InboxKind, type InboxLostAccess } from "../shared/approvals-inbox.ts";
 import { PerspicaxAgentsClient } from "./cloud-agents/perspicax-client.ts";
 import { SubscriptionDepositor } from "./cloud-agents/subscription-depositor.ts";
-import { ENGINE_DRIVER, readSubscriptionAccess, renewWithCli, type RunEngine } from "./cloud-agents/subscription-access.ts";
+import { ENGINE_DRIVER, readSubscriptionAccess, renewWithCli } from "./cloud-agents/subscription-access.ts";
 import { claudeSubscriptionHomeKey, ensureClaudeSubscriptionFresh, onClaudeSubscriptionRenewed } from "./engines/claude-subscription-refresh.ts";
 import { createSignInRecheck, settleSignInRefusal } from "./engines/sign-in-recheck.ts";
 import { cloudAgentInternalAction, handleCloudAgentInternal } from "./routes/cloud-agents-internal.ts";
@@ -1411,7 +1409,7 @@ import { PHONE_TOOLS_FRAME } from "../shared/phone-tools.ts";
 import { createArtifactStore } from "./artifacts/artifacts.ts";
 import { createPreferenceStore } from "./people/preference-import.ts";
 import { createPreferenceImportRoutes } from "./routes/preference-import.ts";
-import { createArtifactInternalRoutes, createArtifactRoutes, type ArtifactRouteDeps } from "./routes/artifacts.ts";
+import { createArtifactInternalRoutes, createArtifactRoutes } from "./routes/artifacts.ts";
 import { createPageCatalogRoutes } from "./routes/page-catalog.ts";
 import { createClaudeArtifactInternalRoutes, createClaudeArtifactRoutes } from "./routes/claude-artifacts.ts";
 import { onArtifactPublished } from "./claude-artifacts/events.ts";
@@ -1438,7 +1436,7 @@ import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
 import { TemplateLinks } from "./template-links.ts";
 import { pageOwnerFor, PublishedPages } from "./pages/published-pages.ts";
-import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer, type PublishedPageRouteDeps } from "./routes/published-pages.ts";
+import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer } from "./routes/published-pages.ts";
 import { publicLinkReachable } from "./pages/page-slug.ts";
 import { createTeamBotFromThreadRoutes } from "./routes/team-bot-from-thread.ts";
 import { createBotWizardRoutes } from "./routes/bot-wizard.ts";
@@ -1522,7 +1520,7 @@ import { createAgentApiHost } from "./agent-api/host.ts";
 import { parseHideList, planHiddenAgentThreads, planHiddenBotThreads } from "./threads/agent-threads.ts";
 import { backgroundIdleMs, planBackgroundSweep, RESERVED_RUN_PREFIX } from "./threads/background-sweep.ts";
 import { MemberLiveText } from "./people/member-live-text.ts";
-import { computersRoutes, type ComputersDeps } from "./org/org-admin-computers.ts";
+import { computersRoutes } from "./org/org-admin-computers.ts";
 import { createOrgAdminRoutes, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
 import { RevocationQueue } from "./auth/idp-revocations.ts";
 import { IDP_SWEEP_INTERVAL_MS, IdpGrantVault, IdpSessionManager, refreshAfterMs, resolveIdpVaultKey, settledWithin } from "./auth/idp-session.ts";
@@ -1536,7 +1534,7 @@ import { PerspicaxMcp, perspicaxUnavailableWhy } from "./perspicax/perspicax-mcp
 import { parseGoMessage } from "./perspicax/go-message.ts";
 import { withClaimsFlag } from "./perspicax/perspicax-claims.ts";
 import { createPerspicaxClaimsInternalRoutes } from "./routes/perspicax-claims-internal.ts";
-import { dispatchInternalRoutes, type InternalCapabilityView, type InternalRouteHandler } from "./routes/internal-route.ts";
+import { dispatchInternalRoutes, type InternalCapabilityView } from "./routes/internal-route.ts";
 import { createInternalRoutesHost } from "./internal-routes/host.ts";
 import type { ParkedTurnAttachment, TurnWorkplace } from "./internal-routes/host.ts";
 import { createPerspicaxToolInternalRoutes } from "./routes/perspicax-tool-internal.ts";
@@ -1558,17 +1556,17 @@ import { ORG_FULL_ACCESS_DEFAULT_MARKER, orgFullAccessAllowed, orgFullAccessGran
 import { createInterimAttachRoutes, INTERIM_WINDOW_DAYS } from "./interim-attach-routes.ts";
 import { createLinkedSubjectsRoute, createOrgExportRoute } from "./org/org-export.ts";
 import { createOrgBotForceRoutes } from "./org/org-bot-force.ts";
-import { createOrgPersonConnectionRoutes, orgConnectionListing, revokeOrgConnections, type OrgPersonConnectionsDeps } from "./org/org-person-connections.ts";
-import { peopleRoutes, type PeopleDeps } from "./org/org-admin-people.ts";
-import { botsRoutes, type BotsDeps } from "./org/org-admin-bots.ts";
+import { createOrgPersonConnectionRoutes, orgConnectionListing, revokeOrgConnections } from "./org/org-person-connections.ts";
+import { peopleRoutes } from "./org/org-admin-people.ts";
+import { botsRoutes } from "./org/org-admin-bots.ts";
 import { adminBotEngine } from "./org/org-admin-bot-engine.ts";
 import { botLook, botPersona, readBotAvatar } from "./org/org-admin-look.ts";
 import { ConsoleRefusal } from "./org/org-admin-console.ts";
 import { routineScheduleLabel } from "./org/org-admin-schedule.ts";
-import { routinesRoutes, type RoutinesDeps } from "./org/org-admin-routines.ts";
+import { routinesRoutes } from "./org/org-admin-routines.ts";
 import { routineRunsRoutes, type RoutineRunsDeps } from "./org/org-admin-runs.ts";
-import { opsRoutes, type ConnectionsView, type OpsDeps } from "./org/org-admin-ops.ts";
-import { enginesRoutes, orgEngineRow, type EnginesDeps } from "./org/org-admin-engines.ts";
+import { opsRoutes } from "./org/org-admin-ops.ts";
+import { enginesRoutes, orgEngineRow } from "./org/org-admin-engines.ts";
 import { createOrgImportRoute } from "./org/org-import-routes.ts";
 import { sandboxdKeySource } from "./sandbox/sandboxd-auth.ts";
 import { sandboxBackendFor, sandboxRouteFromEnv } from "./sandbox/sandbox-route.ts";
@@ -1652,7 +1650,7 @@ import { createInternalIntegrationsRoutes, raiseProductKeyCard, type OwnerProduc
 // IMPORT-ANCHOR:team-map
 import { createTeamMapRoutes } from "./routes/team-map.ts";
 import { createTeamLibraryRoutes } from "./routes/team-library.ts";
-import { createPluginTeamImporter, createTeamExportImportRoutes, type TeamExportImportRouteDeps } from "./routes/team-export-import.ts";
+import { createPluginTeamImporter, createTeamExportImportRoutes } from "./routes/team-export-import.ts";
 import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
@@ -10166,9 +10164,47 @@ import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
-const browserCleanup = buildBrowserCleanup({
-  BrowserCleanupCoordinator, join, DATA_DIR, browserEngineStatus, browserSessionId, clearBrowserSessionState,
-  browserEngineEncryptionKey, rmSync, browserProfileDirectory,
+// The coordinator keeps its durable journal and replay; this is its outbox.
+const browserCleanup: BrowserCleanupCoordinator = new BrowserCleanupCoordinator({
+  file: join(DATA_DIR, "browser-cleanups.json"),
+  send: (request) => {
+    // Cleanup may only run the engine Sagax itself configured or
+    // downloaded. A binary the ambient PATH turned up — on a dev machine, a
+    // global wrapper that shadows the harness PATH and rewrites the session
+    // key — is not that engine: a close through it can fail and wedge the
+    // journal on retries. Without a managed engine no daemon could still
+    // autosave the session, so the erase below can acknowledge directly.
+    const status = browserEngineStatus({ managedOnly: true });
+    // Guest sessions are throwaway and never saved, so only the bot's own
+    // session and shared profile sessions have state to clear.
+    const sessions = request.type === "openmausbot:browser-bot-deleted" && request.botId
+      ? [browserSessionId(request.botId, "")]
+      : request.partitionId
+        ? [browserSessionId("", request.partitionId)]
+        : [];
+    // Failed erasure leaves the committed intent pending for retry; it must
+    // never acknowledge that saved state was removed when it was not.
+    const work = status.kind === "ready" && sessions.length
+      ? Promise.all(sessions.map(async (session) => {
+          const ok = await clearBrowserSessionState(status.binaryPath, session, { encryptionKey: browserEngineEncryptionKey() });
+          if (!ok) console.warn(`browser cleanup: could not clear saved state for session ${session}; restart Sagax to retry this profile's cleanup. Do not use state clear --all: it erases other profiles too.`);
+          return ok;
+        }))
+      : Promise.resolve(sessions.map((session) => {
+          // No engine to ask: the kept Chrome profile (sign-ins) is still removed from disk.
+          try { rmSync(browserProfileDirectory(session), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); return true; }
+          catch { return false; }
+        }));
+    void work.then((results) => results.every(Boolean), (error) => {
+      console.warn("browser cleanup: could not clear saved session state", error);
+      return false;
+    }).then((ok) => {
+      browserCleanup.receive({ type: "openmausbot:browser-lifecycle-result", requestId: request.requestId, ok });
+    }).catch((error) => {
+      console.warn("browser cleanup: could not acknowledge cleanup", error);
+    });
+    return true;
+  }
 });
 const phoneSecrets = new PhoneSecretBridge(postDesktopPrivateMessage, undefined, undefined, DESKTOP_MANAGED);
 // A personal computer's owner as their organization knows them, handed over
@@ -22608,10 +22644,34 @@ if (ownerIdentity) {
 const { presence, presenceHiddenFor } = createPresenceHost({ userPreferenceStore, broadcastPresence });
 // The person's own iPhone answers phone tool requests (server/routes/phone-tools.ts):
 // a paired phone through the companion (its vouched device), or a signed-in
-registerPhoneToolRoutes({
-  ROUTES, createPhoneToolRoutes, phoneTools, actorPrincipalId, isBotActSession, phoneConnectionTransport,
-  ipcPeer, store, sessions,
-});
+// device session; never a bot's session, a browser, or a service.
+ROUTES.push(createPhoneToolRoutes({
+  broker: () => phoneTools,
+  // Only native clients (review of #960): a phone the companion vouched for,
+  // or the native app's bearer session (never a browser's cookie, a bot's
+  // session or an ephemeral one). The transport is the connection's own.
+  phone: (req, auth) => {
+    const person = actorPrincipalId(auth);
+    if (!person) return null;
+    if (auth.kind === "loopback") {
+      const device = req.headers["x-openmausbot-companion-device"];
+      if (req.headers["x-openmausbot-companion"] !== "1" || typeof device !== "string" || !/^[\w-]{1,128}$/.test(device)) return null;
+      const transport = req.headers["x-openmausbot-companion-transport"] === "protected" ? "protected" as const : "local" as const;
+      return { person, deviceId: `companion:${device}`, transport };
+    }
+    if (auth.via !== "bearer" || auth.session.ephemeral || isBotActSession(auth.session)) return null;
+    const forwarded = req.headers["x-forwarded-proto"];
+    const transport = phoneConnectionTransport({
+      encrypted: Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted),
+      ipc: ipcPeer(req),
+      remoteAddress: req.socket?.remoteAddress,
+      forwardedProto: Array.isArray(forwarded) ? forwarded[0] : forwarded
+    });
+    return { person, deviceId: `session:${auth.session.id}`, transport };
+  },
+  botName: (botId) => store.bot(botId)?.name,
+  live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id)
+}));
 // #1545 (2026-10-28): the settings kept on the person's device, read and
 // changed by a bot through their open Sagax app (server/device-settings.ts)
 const deviceSettings = createDeviceSettingsBroker({
@@ -22627,12 +22687,31 @@ const deviceSettings = createDeviceSettingsBroker({
     return count;
   }
 });
-registerDeviceSettingRoutesGroup({
+registerDeviceSettingRoutes({
   ROUTES, createDeviceSettingRoutes, deviceSettings, remoteCallerIsAgent, isBotActSession, actorPrincipalId,
   DEVICE_REQUEST_KEYS, IDENTITY, isSyncedPreference, savePersonPreferences, userPreferenceStore,
-  createPhoneCardScanRoutes, phoneTools, cardScanRequester, DESKTOP_MANAGED, secureTokenMatch,
-  createPushDeviceRoutes, pushDevices, androidPushDevices, fcmConfig, pushHub, apnsConfig,
-}, { get desktopMutationToken() { return desktopMutationToken; } });
+});
+// "Scanner avec l'iPhone" (row 84): the person at their own computer asks
+// their phone to read a card; told apart by the session (cardScanRequester),
+// never by a header a phone could send.
+ROUTES.push(createPhoneCardScanRoutes({
+  broker: () => phoneTools,
+  desktop: (req, auth) => {
+    const owner = req.headers["x-openmausbot-desktop-owner"];
+    return cardScanRequester({
+      person: actorPrincipalId(auth),
+      auth: auth.kind === "loopback"
+        ? "loopback"
+        : auth.session.ephemeral || isBotActSession(auth.session) ? "bot" : auth.via === "bearer" ? "bearer" : "cookie",
+      desktopManaged: DESKTOP_MANAGED && Boolean(desktopMutationToken),
+      desktopOwnerHeader: secureTokenMatch(typeof owner === "string" ? owner : undefined, desktopMutationToken ?? "")
+    });
+  }
+}));
+registerPushDeviceRoutes({
+  ROUTES, createPushDeviceRoutes, actorPrincipalId, pushDevices, androidPushDevices, fcmConfig, pushHub,
+  apnsConfig,
+});
 // Push to Talk: the phone's channel and the bot's spoken answer (server/push/ptt.ts).
 const pttChannels = createPttChannelStore(DATA_DIR);
 setPttReplySink((input) => sendPttReply({
@@ -24974,39 +25053,161 @@ try {
   console.warn(`[feedback] the old Feedback bot could not be removed: ${error instanceof Error ? error.message : String(error)}`);
 }
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
-registerFeedbackRoutesGroup({
-  ROUTES, createFeedbackRoutes, DATA_DIR, feedbackService, actorPrincipalId, createBotsMessagesRoutes,
-  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend, waitingCardSkip,
-  proactiveIntroQuestion, serverApprovalWords, languageOfRequest, cardTurnSettled, originApprovals, approvalBus,
-  ADMIN_APPROVAL_REQUIRED, CONFIDENTIAL_CARD_DELEGATED, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
-  HOSTED_WORKSPACE, IDENTITY, achievementCallStarts, activeGroupTurnForBot, adminApprovalCheck, answerRequest,
-  answeringCardAs, appendSoloGoalRow, approvalAnswerRefusal, autoRoutableThread, botAtThreadCapacity,
-  botForThread, browserIntegration, browserLive, busyClassifyEngine, cancelDirectTurnDispatch,
-  cancelGroupTurnOperations, cardAnswerRefusal, cfg, clearUnattended, closeCutToolRows, closeOpenApprovals,
-  cloudOwnerSession, commandRememberRefusal, computerSelectionTurns, confirmStop, currentBrowserSession,
-  delegatedRequest, deliverLateQuestionAnswer, devPodsThreads, directTurnDispatchClaims, drainQueuedSends,
-  engineReference, registry, finishUntilRuns, guardedSendSchema, handoffs, harnessCommandSource,
-  harnessCommandSpeaker, harnessCommands, isBotActCard, isConfidentialMemoryCard, isInternalTurn,
-  liveTurnByThread, liveVoiceUtteranceByThread, masteryThreadModel, messageSender, misuseActor, noteStreamSend,
-  followUpPreference, orgAdminCaller, orgFullAccessPolicy, orgJoinsRunningTurn, ownPageContext,
-  parksBehindCoordination, phoneSecretSubmissions, policyModelRefusal, preemptAtSafePoint, recordAchievements,
-  recordMastery, refreshUnsetModelSelections, requestBehavior, requestedTaskBot, store, threadsShownTo,
-  scopedThreadViewer, isAgentConversation, resolveAndSendCwAction, resolveAndSendEmailDraft,
-  resolveAndSendMeeting, resolveAndSendPhoneCallConsent, resolveAndSendModel, resolveAndSendProfile,
-  resolveAndSendRoutine, resolveAndSendRule, memberRulesChange, resolveAndSendTeamSetup, resolveAndSendTrust,
-  resolveImessageCard, resolveReplyTarget, resolveSkillRequest, revokeInternalCapabilitiesForThread,
-  routableSteers, routeThreadId, connectorThread, routineActor, routineKeyReveal, ruleManager,
-  runningRequestText, runningTurnInstance, engineSteersImages, saveOwnerRuleFromCard, sendSequencer,
-  sendSkillResolution, sessions, settleBotActCard, settleConfidentialMemoryCard, soloGoalReceipts, soloGoals,
-  startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask,
-  startTurn, stepUpAnswerOf, stepUpGate, idleThreads, stopDirectThreadByPerson, stopParallelTask,
-  stoppingThreads, teamSetupApplyRefusal, terminalAnswerExtras, terminalFeature, terminalPrincipalId, threadBusy,
-  turnSelection, usageTriggerFor, videoGenerations, viewerBotLevel, voiceCalls, voiceLatency,
+ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
+ROUTES.push(createBotsMessagesRoutes({
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
+  feedback: feedbackService,
+  // #3471: a waiting card skipped (never a deny): closed, the turn told
+  skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
+  // #3431: the first question at the end of a new bot's intro
+  proactiveIntroQuestion,
+  // #2633: a question declined from an AI client is told to the bot in the
+  // language of the person who declined it.
+  questionDeclinedText: (auth: RequestAuth) => serverApprovalWords(languageOfRequest(auth)).t("question.card.declinedByClient"),
+  // #3514: a declined card ends the turn that posted it at its safe point
+  cardTurnSettled,
+  // 2026-11-05 (#2032): chat no longer picks a role; Flow routines use actAs
+  pickPerspicaxRole: (_bot: BotRecord, _threadId: string, _auth: RequestAuth, _slug: string) => {},
+  originApprovals,
+  approvalBus,
+  ADMIN_APPROVAL_REQUIRED,
+  CONFIDENTIAL_CARD_DELEGATED,
+  DESKTOP_MANAGED,
+  DUPLEX_JOIN_RUNNING_TURN,
+  HOSTED_WORKSPACE,
+  IDENTITY,
+  achievementCallStarts,
+  activeGroupTurnForBot,
+  actorPrincipalId,
+  adminApprovalCheck,
+  answerRequest,
+  answeringCardAs,
+  appendSoloGoalRow,
+  approvalAnswerRefusal,
+  autoRoutableThread,
+  botAtThreadCapacity,
+  botForThread,
+  browserIntegration,
+  browserLive,
+  busyClassifyEngine,
+  cancelDirectTurnDispatch,
+  cancelGroupTurnOperations,
+  cardAnswerRefusal,
+  cfg,
+  clearUnattended,
+  closeCutToolRows,
+  closeOpenApprovals,
+  cloudOwnerSession,
+  commandRememberRefusal,
+  computerSelectionTurns,
+  confirmStop,
+  currentBrowserSession,
+  delegatedRequest,
+  deliverLateQuestionAnswer,
+  devPodsThreads,
+  directTurnDispatchClaims,
+  drainQueuedSends,
+  engineReference,
+  get enginesRead() { return enginesRead; },
+  engineRead: (instanceId: string) => registry.engineRead(instanceId),
+  finishUntilRuns,
+  guardedSendSchema,
+  handoffs,
+  harnessCommandSource,
+  harnessCommandSpeaker,
+  harnessCommands,
+  isBotActCard,
+  isConfidentialMemoryCard,
+  isInternalTurn,
+  liveTurnByThread,
+  liveVoiceUtteranceByThread,
+  masteryThreadModel,
+  messageSender,
+  misuseActor,
+  noteStreamSend,
+  followUpPreference,
+  orgAdminCaller,
+  orgFullAccessPolicy,
+  orgJoinsRunningTurn,
+  ownPageContext,
+  parksBehindCoordination,
+  phoneSecretSubmissions,
+  policyModelRefusal,
+  preemptAtSafePoint,
+  recordAchievements,
+  recordMastery,
+  refreshUnsetModelSelections,
+  registry,
+  requestBehavior,
+  requestedTaskBot,
+  requirePinnedClientThread: (auth: RequestAuth, req: IncomingMessage, botId: string, threadId: unknown) => {
+    const owner = store.bot(botId);
+    if (threadId === undefined &&
+      (auth.kind === "session" || req.headers["x-openmausbot-companion"] === "1") &&
+      (owner ? threadsShownTo(owner, store.tasks(botId), scopedThreadViewer()) : store.tasks(botId)).filter((task) => !isAgentConversation(task)).length > 1) {
+      throw Object.assign(new Error("This bot has several conversations and the change did not say which one. Open the conversation to change, then try again."), { status: 409, code: "thread_required" });
+    }
+  },
+  resolveAndSendCwAction,
+  resolveAndSendEmailDraft,
+  resolveAndSendMeeting,
+  resolveAndSendPhoneCallConsent,
+  resolveAndSendModel,
+  resolveAndSendProfile,
+  resolveAndSendRoutine,
+  resolveAndSendRule, memberRulesChange,
+  resolveAndSendTeamSetup,
+  resolveAndSendTrust,
+  resolveImessageCard,
+  resolveReplyTarget,
+  resolveSkillRequest,
+  revokeInternalCapabilitiesForThread,
+  routableSteers,
+  routeThreadId,
+  connectorThread,
+  routineActor,
+  routineKeyReveal,
+  routines,
+  ruleManager,
+  runningRequestText,
+  runningTurnInstance,
+  engineSteersImages,
+  saveOwnerRuleFromCard,
+  scopedThreadViewer,
+  sendSequencer,
+  sendSkillResolution,
+  sessions,
+  settleBotActCard,
+  settleConfidentialMemoryCard,
+  soloGoalReceipts,
+  soloGoals,
+  startCallBrainTurn,
+  startDuplexCallTurn,
+  startOfflineBriefTurn,
+  startOrQueueDirectMessage,
+  startParallelTask,
+  startTurn,
+  stepUpAnswerOf,
+  stepUpGate,
+  idleThreads,
+  stopDirectThreadByPerson,
+  stopParallelTask,
+  stoppingThreads,
+  store,
+  teamSetupApplyRefusal,
+  terminalAnswerExtras,
+  terminalFeature,
+  terminalPrincipalId,
+  threadBusy,
+  turnSelection,
+  usageTriggerFor,
+  videoGenerations,
+  viewerBotLevel,
+  voiceCalls,
+  voiceLatency,
   widgetPressesInFlight,
-}, {
-  get enginesRead() { return enginesRead; }, get routines() { return routines; },
-  get workspaceAccess() { return workspaceAccess; },
-});
+  get workspaceAccess() { return workspaceAccess; }
+}));
 // M-20261210-026: a bot's file link on the reader's own computer (server/computer/files-host.ts).
 const computerFilesHost: ComputerFilesHost = createComputerFilesHost({
   organization: IDENTITY.kind === "perspicax", home: homedir, computerPerson: localPrincipalId, threadPerson: achievementThreadPerson,
@@ -25036,32 +25237,170 @@ registerThreadsHttpRoutesGroup({
   usageTriggerFor, assertWithinBudget, stopGroupThreads, groupEngineCommandRoute, harnessCommandSource,
   harnessCommandSpeaker, harnessCommands, DESKTOP_MANAGED, followUpPreference, sendSequencer, notifyRoomMentions,
   messageSender, startGroupTurn, resolveReplyTarget, sendPeopleDmMessage, groupSpeakers, runningTurnInstance,
-  engineSteersImages, groupTurnOperations, drainQueuedChannelSends, createBotsCoreRoutes, soulSorter,
-  harnessChoice, newBotSelection, resolveSectionId, teamDefaultsForAuth, FIXED_WORKSPACE_SEAM, THREAD_DELETED,
-  groupUsageReader, publicBotQueuedMessages, ensureViewerThread, wireBot, viewerBotActivity, listedTasks,
-  threadsShownTo, wireTask, threadKeyedForViewer, orgVisibleSections, botComputerControlSnapshot, watchCardsFor,
-  botWaits, newBotApprovalMode, memberDefaultSelection, defaultSelection, githubCredentialsFor,
-  orgAvatarImageConfig, imageRequester, personLanguageCode, languageOfPerson, takeTemporaryCreateToken,
-  botCreationAllowed, personBotsReadOnly, botsReadOnlyRefusal, memberBotFieldRefusal, presetStore,
-  orgInstallStatuses, requestedWorksOn, memberAutoRefused, creatingBotOwnerId, storedAvatarExists,
-  serverImageReach, getLeafHost, personalProfileOf, checkedModelSelection, hostedModels, ownerChosenVisibility,
-  projectBotTranscript, publicBot, botEditsNeedOwner, memberOwnsBot, viewerBotLevel, lockedLookRefusal,
-  ownerSettingsForbidden, recordPersonaSave, ownerOrAdminOf, computerOwner, previewSystemPrompt, botOverview,
-  requestedTaskBot, scopedThreadViewer, isAgentConversation, threadBusy, terminalPrincipalId, remoteSessions,
-  callerBotsReadOnly, orgFullAccessRefusalFor, desktopBridges, sharedWorkspaceFullAccessEnabled,
-  approvalModeStepUpGate, ruleManager, supportsApprovalMode, confidentialThreadsByDefault, conversationThreadFor,
-  selectViewerThread, noteStreamSend, refreshStreamDigests, makeThreadConfidential, privateFolderThread,
-  liveCoordination, computerSelectionMoves, checkedTaskModelSwitch, auditApprovalModeChange, runningTurnLevels,
-  applyStricterApprovalLive, stricterApprovalStopError, primaryAskedReplay, memberOwnedInOrg, coordinator,
-  confidentialThreadAttachments, stagedFilesOfThread, removeBotStagedFiles, threadEngineKeys,
-  wipeConfidentialThread, handoffs, routableSteers, directTurnGenerationByThread, settleDirectFollowup,
-  threadTitleGate, titleRegenerations, generateThreadTitle, botTitleEngine, registry, compactConversation,
+  engineSteersImages, groupTurnOperations, drainQueuedChannelSends,
 }, {
   get workspaceAccess() { return workspaceAccess; }, get desktopMutationToken() { return desktopMutationToken; },
   get companionMutationToken() { return companionMutationToken; }, get cliOwnerToken() { return cliOwnerToken; },
   get routines() { return routines; },
-  get threadsWithActiveCoordination() { return threadsWithActiveCoordination; },
 });
+/** #2045: resolve (and ensure) the caller's team channel id for a display name. */
+ROUTES.push(createBotsCoreRoutes({
+  soulSorter,
+  harnessChoice,
+  newBotSelection,
+  store,
+  resolveSectionId,
+  teamDefaultsFor: teamDefaultsForAuth,
+  cfg,
+  identity: IDENTITY,
+  desktopManaged: DESKTOP_MANAGED,
+  fixedWorkspaceSeam: FIXED_WORKSPACE_SEAM,
+  threadDeletedMessage: THREAD_DELETED,
+  visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
+  viewerId: (auth) => channelFilterViewerId(auth),
+  refreshGroupUsage: () => { try { groupUsageReader.refresh(); } catch { /* accounting must not block a snapshot */ } },
+  pageSize,
+  listedBotVisible,
+  publicBotQueuedMessages,
+  threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
+  privateThreads,
+  ensureViewerThread,
+  wireBot: (bot) => wireBot(bot) as unknown as Record<string, unknown>,
+  viewerBotActivity,
+  listedTasks,
+  threadsShownTo,
+  wireTask,
+  messagePage,
+  viewerForApproval,
+  threadKeyedForViewer,
+  orgVisibleSections,
+  groupVisible,
+  peopleDmProjection,
+  groupReaderId,
+  knowsPersonThreads,
+  publicGroupState,
+  botComputerControlSnapshot,
+  watchCards: () => watchCardsFor(new Set(store.bots.filter((bot) => !bot.temporary).map((bot) => bot.id)), botWaits.all()),
+  newBotApprovalMode,
+  memberDefaultSelection,
+  defaultSelection: () => defaultSelection(),
+  githubCredentialsFor,
+  orgAvatarImageConfig,
+  requesterPrincipal: imageRequester,
+  personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
+  takeTemporaryCreateToken,
+  botCreationAllowed,
+  personBotsReadOnly,
+  botsReadOnlyRefusal,
+  memberBotFieldRefusal,
+  presetStore,
+  orgInstallStatuses,
+  requestedWorksOn,
+  memberAutoRefused,
+  creatingBotOwnerId,
+  storedAvatarExists,
+  imageReach: serverImageReach(getLeafHost),
+  personalProfileOf,
+  workingFolder,
+  checkedModelSelection,
+  hostedModels,
+  ownerChosenVisibility,
+  routines: {
+    create: (input) => routines!.create(input as never),
+    remove: (id) => { routines!.remove(id); },
+    update: (id, patch) => { routines!.update(id, patch as never); },
+    isActiveThread: (threadId) => routines!.isActiveThread(threadId)
+  },
+  projectBotTranscript,
+  publicBot,
+  botEditsNeedOwner,
+  memberOwnsBot,
+  viewerBotLevel,
+  lockedLookRefusal,
+  ownerSettingsForbidden,
+  recordPersonaSave,
+  broadcast,
+  actorPrincipalId,
+  effectiveBotOwner,
+  ownerOrAdminOf,
+  computerOwner,
+  previewSystemPrompt,
+  botOverview,
+  requestedTaskBot,
+  requirePinnedClientThread: (auth, req, botId, threadId) => {
+    const owner = store.bot(botId);
+    if (threadId === undefined &&
+      (auth.kind === "session" || req.headers["x-openmausbot-companion"] === "1") &&
+      (owner ? threadsShownTo(owner, store.tasks(botId), scopedThreadViewer()) : store.tasks(botId)).filter((task) => !isAgentConversation(task)).length > 1) {
+      throw Object.assign(new Error("This bot has several conversations and the change did not say which one. Open the conversation to change, then try again."), { status: 409, code: "thread_required" });
+    }
+  },
+  threadBusy,
+  phoneSecretSubmissions,
+  callerCan,
+  terminalPrincipalId,
+  remoteSessions,
+  callerBotsReadOnly,
+  orgFullAccessRefusalFor,
+  localPrincipalId,
+  personComputers: (person) => desktopBridges.devices(person ?? null).map((device) => ({ key: device.key, online: device.online })),
+  sharedWorkspaceFullAccessEnabled,
+  approvalModeStepUpGate,
+  ruleManager,
+  supportsApprovalMode,
+  confidentialThreadsByDefault,
+  scopedThreadViewer,
+  conversationThreadFor,
+  selectViewerThread,
+  noteStreamSend,
+  refreshStreamDigests,
+  actorKey,
+  threadStarters,
+  makeThreadConfidential,
+  privateFolderThread,
+  liveCoordination,
+  computerSelectionMoves,
+  checkedTaskModelSwitch,
+  auditApprovalModeChange,
+  runningTurnLevels,
+  applyStricterApprovalLive,
+  stricterApprovalStopError,
+  primaryAskedReplay,
+  memberOwnedInOrg,
+  stagedSkillCleanupsForThread,
+  coordinator,
+  cancelTeamSetupResumesForThread,
+  confidentialThreadAttachments,
+  stagedFilesOfThread,
+  removeStagedFiles: removeBotStagedFiles,
+  threadEngineKeys,
+  wipeConfidentialThread,
+  clearTurnDigestState,
+  revokeInternalCapabilitiesForThread,
+  handoffs,
+  routableSteers,
+  directTurnGenerationByThread,
+  settleDirectFollowup,
+  rejectDeletedThreadSkillStages,
+  threadTitleGate,
+  titleRegenerations,
+  generateThreadTitle: (instance, excerpt, kind, bot) => generateThreadTitle((bot ? botTitleEngine(bot as BotRecord, instance as ProviderInstance) : instance) as never, excerpt, kind as never),
+  // #5367: sagax_settings thread.compact
+  compactThread: async (botId, threadId) => {
+    const bot = store.bot(botId);
+    if (!bot) return { ok: false, status: 404, error: "no such bot" };
+    const task = store.taskByThread(botId, threadId);
+    if (!task) return { ok: false, status: 404, error: "no such task" };
+    const selection = task.modelSelection ?? bot.modelSelection;
+    const instance = registry.get(selection.instanceId);
+    if (!instance) return { ok: false, status: 409, error: "this conversation has no engine to compact with" };
+    await compactConversation({
+      bot, threadId, generation: directTurnGenerationByThread.get(threadId) ?? "manual-compact",
+      instance, model: selection.model, excludedIds: new Set(), manual: true,
+    });
+    return { ok: true };
+  },
+}));
 ROUTES.push(createComputersRoutes({
   listBoxes: () => boat.listManagedBoats(cfg, managedBoatOwners()),
   sleepBox: (id) => boat.sleepManagedBoat(cfg, managedBoatOwners(), id, claimManagedBoatMutation),

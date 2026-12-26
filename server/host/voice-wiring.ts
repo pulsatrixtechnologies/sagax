@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { VoiceModeDeps } from "../voice/voice-mode.ts";
 
 export function buildVideoGenerations({
   VideoGenerations, videoJobsDir, createXaiVideoProvider, videoFixtureUrl, videoScopeValid, VideoJobError,

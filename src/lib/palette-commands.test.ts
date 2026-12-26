@@ -123,6 +123,16 @@ describe("buildPaletteSections", () => {
     expect(settings.items[0]!.shortcut).toBeUndefined();
   });
 
+  // #10223: in the sidebar, and "Projects" found nothing here
+  it("finds Projects, in both languages, only while they are on", () => {
+    const found = (query: string, projects: boolean) => buildPaletteSections(context({ query, projects }))
+      .flatMap((section) => section.items).find((item) => item.id === "cmd:projects");
+    expect(found("Projects", true)).toMatchObject({ group: "navigation", label: "Projects", action: { kind: "projects" } });
+    expect(found("Projects", false)).toBeUndefined();
+    setLocale("fr");
+    expect(found("projets", true)?.label).toBe("Projets");
+  });
+
   it("keeps Routines and Team map beside My profile (#6129, #6476)", () => {
     const ids = buildPaletteSections(context({}))
       .flatMap((section) => section.items.map((item) => item.id));

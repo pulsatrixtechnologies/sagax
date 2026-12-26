@@ -13,7 +13,7 @@ it.skipIf(process.platform === "win32")("a bot's call and the person's own call 
     const ada = await s.signIn(ADA as never);
     expect(await s.api("GET", "/api/org/phone-calls", ada), "the organization's settings").toMatchObject({ status: 200 });
     const { id: botId, threadId } = (await s.api("POST", "/api/bots", ada, { name: "Nimbus" })).body.bot;
-    const minted = await s.api("POST", "/api/testing/internal-capability", undefined, { botId, threadId }, { "x-openmausbot-test-capability": KEY });
+    const minted = await s.api("POST", "/api/testing/internal-capability", undefined, { botId, threadId }, { "x-sagax-test-capability": KEY });
     expect(minted.status, JSON.stringify(minted.body)).toBe(201);
     const call = await s.api("POST", "/api/internal/phone-call", undefined, { to: "+15145550142", objective: "Say it is ready." }, { authorization: `Bearer ${minted.body.token}` });
     expect(call.status, JSON.stringify(call.body)).toBe(200);

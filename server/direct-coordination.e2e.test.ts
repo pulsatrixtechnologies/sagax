@@ -1336,3 +1336,32 @@ it("tells the Chief a teammate's turn stopped because its engine's settings chan
   expect(resumed.prompt.message.content).toContain("Turn interrupted — provider settings changed.");
   expect(resumed.prompt.message.content).not.toContain("The coordinated turn was interrupted");
 }, {}, { prepareDataDir: seedClaudeApiKeyForInterrupt }), 45_000);
+
+// #10558 item 1: the resume a settled teammate's report opens must name the
+// request that started the work (the root's stored request message), not the
+// person's latest line, which by then may be an unrelated question asked
+// while the delegation was running.
+it("ties the teammate's report to the request that started the work, not the latest message", () => fixture(async f => {
+  const ready = join(f.session.info.dataDir, "specialist-done");
+  f.plan[f.specialist.id] = { reply: "CSV boundary cases verified", readyFile: ready };
+  f.plan[f.chief.id].resumeReply = "must not run";
+  await f.start();
+  await expect.poll(() => existsSync(ready), { timeout: 20_000 }).toBe(true);
+  const request = (await f.messages(f.chief.activeTaskId)).find((message: any) => message.text?.startsWith("Please have Engineering build"));
+  await f.cli("send", "--bot", f.chief.id, "--task", f.chief.activeTaskId, "--text", "Also, what day is it today?");
+  expect((await f.wait()).status).toBe("settled");
+  const resumed = f.evidence().find((turn: any) => turn.botId === f.chief.id && turn.resumed);
+  // The turn's own text, after the replayed history (the unrelated line is
+  // in the history, and must not decide the resume's work).
+  const own = (() => {
+    const content = (resumed.prompt as any)?.message?.content;
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((block: any) => typeof block === "string" ? block : block?.text ?? "").join("\n") : "";
+    const at = text.lastIndexOf("[Now reply to the user's latest message:]");
+    return at < 0 ? text : text.slice(at);
+  })();
+  expect(own).toContain(request.text);
+  expect(own).toContain("Finish that report.");
+  // the quoted line is the original request, not the unrelated one
+  expect(own).toContain(`This finishes the request that started it, not the latest message: "${request.text}"`);
+  expect(own).not.toContain(`started it, not the latest message: "Also, what day`);
+}), 45_000);

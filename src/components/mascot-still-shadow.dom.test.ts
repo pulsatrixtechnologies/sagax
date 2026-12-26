@@ -10,7 +10,8 @@ import { OgreMascot } from "./OgreMascot";
 import { ShibaMascot } from "./ShibaMascot";
 import { STILL_SHADOW_MAX } from "./mascot-still-shadow";
 
-type Mascot = ComponentType<{ color: string; size?: number; animated?: boolean; mood?: "idle" | "listening" }>;
+interface Props { size?: number; animated?: boolean; mood?: "idle" | "listening"; skin?: string; detail?: "full" }
+type Mascot = ComponentType<Props & { color: string }>;
 const CHARACTERS: [string, Mascot][] = [["bunbu-body", BunbuMascot], ["shiba-whole", ShibaMascot], ["grump-whole", GrumpMascot], ["ogre-whole", OgreMascot], ["frog-whole", FrogMascot], ["crab-whole", CrabMascot]] as [string, Mascot][];
 
 let host: HTMLElement;
@@ -53,20 +54,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const skin = (filter: string) => host.style.setProperty("--mascot-filter", filter);
-const show = (mascot: Mascot, props: { size?: number; animated?: boolean; mood?: "idle" | "listening" } = {}) =>
+const show = (mascot: Mascot, props: Props = {}) =>
   act(async () => { root.render(createElement(mascot, { color: "blue", size: 40, ...props })); await new Promise((done) => setTimeout(done, 0)); });
 const own = () => host.querySelector("[data-own-shadow]");
 
 it.each(CHARACTERS)("%s breathes over one still picture of its shadow", async (group, mascot) => {
   await show(mascot);
   expect(own()).toBeTruthy();
-  // in the group that breathes, under everything it draws
-  const picture = host.querySelector(`.${group} > image`)!;
-  expect(picture.previousElementSibling).toBeNull();
+  // in a copy of the group that breathes, with nothing drawn before it
+  const picture = host.querySelector(`[data-still-shadow] > .${group} > image`)!;
+  expect(own()!.querySelector("svg, img, canvas")).toBe(picture.closest("svg"));
   expect(picture.getAttribute("href")).toBe("data:image/png;base64,shadow");
   expect(stills).toHaveLength(1);
   await show(mascot);
   expect(stills).toHaveLength(1);
+});
+
+it.each(["neon", "molten", "crystal"])("keeps the shadow under the glow of the %s skin", async (skin) => {
+  await show(BunbuMascot as Mascot, { skin, detail: "full", size: 32 });
+  const shadow = host.querySelector<SVGElement>("[data-still-shadow]")!;
+  const glow = own()!.querySelector('[stroke-width][filter^="url("]')!;
+  expect(glow.closest(".bunbu-body")).toBeNull();
+  expect(shadow.compareDocumentPosition(glow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(shadow.style.zIndex).toBe("-1");
+});
+
+it("moves in step with the body, paused or not", async () => {
+  const body = { startTime: 1200 as number | null, currentTime: 300 };
+  const shadow: { startTime?: number; currentTime?: number } = {};
+  const animations = function (this: Element) { return this.querySelector("image") ? [shadow] : [body]; };
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: animations });
+  try {
+    await show(BunbuMascot as Mascot);
+    expect(shadow).toEqual({ startTime: 1200 });
+    delete shadow.startTime;
+    body.startTime = null;
+    await show(BunbuMascot as Mascot, { size: 36 });
+    expect(shadow).toEqual({ currentTime: 300 });
+  } finally {
+    delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+  }
 });
 
 it("gives the skin's filter back as soon as the outline may change", async () => {

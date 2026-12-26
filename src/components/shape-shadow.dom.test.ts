@@ -4,12 +4,15 @@ import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { engineFrame, runtimeStill, moodFrame, shapeDefinition, type StillFrame } from "./shape-avatar";
 import { SHADOW_LAYERS } from "./mascot-shadow";
 import { bodyPlace, paintShadow } from "./shape-shadow";
+import { skinFace, skinRims } from "./ShapeMascot";
+import { shapeSkinBase, shapeSkinLayers } from "./skin-fx/shape-skins";
 
 const css = skinBlockSheets();
 const BOX = { size: 101, edge: 54 };
 
 /** Every blur the canvases were asked for, and what each frame drew. */
 let blurs: number[] = [];
+let strokes: number[][] = [];
 let drawn: { canvas: HTMLCanvasElement; at: number[] }[] = [];
 
 /** Custom properties as a browser inherits them. */
@@ -32,6 +35,7 @@ beforeEach(() => {
   inheritCustomProperties();
   blurs = [];
   drawn = [];
+  strokes = [];
   vi.stubGlobal("Path2D", class {});
   const contexts = new WeakMap<HTMLCanvasElement, unknown>();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
@@ -39,7 +43,7 @@ beforeEach(() => {
     const known = contexts.get(this) ?? {
       canvas: this,
       resetTransform() { at = []; }, setTransform(...m: number[]) { at = m; }, transform() {}, save() {}, restore() {},
-      clearRect() {}, fill() {}, stroke() {}, beginPath() {}, roundRect() {},
+      clearRect() {}, fill() {}, stroke() { strokes.push([this.lineWidth, this.globalAlpha]); }, lineWidth: 1, globalAlpha: 1, beginPath() {}, roundRect() {},
       set shadowBlur(value: number) { blurs.push(value); },
       drawImage: () => { drawn.push({ canvas: this, at }); },
     };
@@ -99,6 +103,27 @@ it("shares one picture between the mascots of a shape", () => {
   paintShadow(mascot("drop-shadow(0 0 1px black)"), "shared", still, BOX, 2);
   paintShadow(mascot("drop-shadow(0 0 1px black)"), "shared", still, BOX, 2);
   expect(blurs).toHaveLength(3);
+});
+
+it("casts what a skin draws along the outline, asked for once per shadow", () => {
+  const still = moodFrame(runtimeStill(definition), "idle");
+  const face = skinFace(still)!;
+  const layers = shapeSkinLayers("neon", face.union, "#3b93f0", "t", false);
+  const rims = skinRims(layers, shapeSkinBase("neon", "#3b93f0"));
+  // the tube and the white line in it
+  expect(rims).toEqual([{ width: 4, opacity: 1 }, { width: 1.3, opacity: 0.9 }]);
+  const outline = vi.fn(() => ({ d: face.union, matrix: face.matrix, rims }));
+  const canvas = mascot("drop-shadow(0 0 1px black)");
+  paintShadow(canvas, "neon", still, BOX, 2, outline);
+  paintShadow(canvas, "neon", still, BOX, 2, outline);
+  expect(outline).toHaveBeenCalledOnce();
+  expect(strokes).toEqual([[4, 1], [1.3, 0.9]]);
+});
+
+it("a skin with a line of its own casts it too", () => {
+  const base = shapeSkinBase("gold", "#3b93f0");
+  expect(base.stroke).toBeTruthy();
+  expect(skinRims(shapeSkinLayers("gold", "M0 0H9V9Z", "#3b93f0", "t", false), base)).toEqual([{ width: base.strokeWidth, opacity: 1 }]);
 });
 
 it("draws nothing in a skin that casts no shadow", () => {

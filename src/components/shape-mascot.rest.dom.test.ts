@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { subscribeFrames } from "open-bot-avatar/dom";
 import { ShapeMascot, type ShapeMascotProps } from "./ShapeMascot";
 import { loadAllBakedStills } from "./shape-stills";
+import { SHAPE_SKINS } from "../../shared/mascot-look";
 
 vi.mock("open-bot-avatar/dom", async (original) => ({
   ...await original<typeof import("open-bot-avatar/dom")>(),
@@ -79,6 +80,18 @@ it("draws its own shadow while its bitmap moves, and takes the skin's filter oth
   expect(host.querySelector("canvas[data-shape-shadow]")!.parentElement!.className).toContain("contain-layout");
   await draw({ agentState: "working" });
   expect(host.querySelector("[data-own-shadow]")).toBeNull();
+  expect(host.querySelector("[data-shape-shadow]")).toBeNull();
   await draw({ alive: false });
+  expect(host.querySelector("[data-own-shadow]")).toBeNull();
+});
+
+it.each(SHAPE_SKINS)("a shape in the %s skin moves over its own shadow in the sidebar", async (skin) => {
+  await draw({ skin, animated: false });
+  expect(host.querySelector(".shape-mascot[data-own-shadow] [data-shape-live]")).toBeTruthy();
+  // under everything it draws
+  expect(host.querySelector(".shape-mascot")!.firstElementChild!.firstElementChild).toBe(host.querySelector("[data-shape-shadow]"));
+});
+it("a premium skin's large look keeps the filter: its glow and particles move on their own", async () => {
+  await draw({ skin: "galaxy", animated: true });
   expect(host.querySelector("[data-own-shadow]")).toBeNull();
 });

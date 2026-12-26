@@ -1,6 +1,6 @@
 // The shadow of a small character drawn in SVG (Bunbu, Shiba, Grump, Ogre, Frog, Crab) while it breathes
-// (mascot-shadow.ts, #10188). Its still is blurred once, and the picture goes into the moving group of its own drawing,
-// under everything: the body's breath or bob carries it, and the page blurs nothing again.
+// (mascot-shadow.ts, #10188). Its still is blurred once, and the picture goes under the whole drawing, skin glow
+// included, in a group that moves in step with the character's own: the page blurs nothing again.
 import { useLayoutEffect, type RefObject } from "react";
 import { castShadows, onSkinTurn, shadowInk, SHADOW_REACH, surface } from "./mascot-shadow";
 
@@ -42,18 +42,24 @@ function stillDocument(svg: SVGSVGElement, square: { x: number; y: number; side:
 /** Whether the drawing's own box cuts it (the crab's does). */
 const clips = (svg: SVGSVGElement) => getComputedStyle(svg).overflow !== "visible";
 
-/** A drawing of the same box, uncut, whose one group moves in step with the character's own. */
-function around(svg: SVGSVGElement, group: SVGGElement, image: SVGImageElement): SVGSVGElement {
-  const under = svg.cloneNode(false) as SVGSVGElement;
-  under.setAttribute("style", "position: absolute; inset: 0; z-index: -1; overflow: visible; pointer-events: none");
-  under.removeAttribute("class");
+/** A drawing of the same box, uncut, put under the character's own: its one group carries `image` and moves in step
+ * with the character's (the same class, so the same breath or bob). */
+function under(svg: SVGSVGElement, group: SVGGElement, image: SVGImageElement): SVGSVGElement {
+  const below = svg.cloneNode(false) as SVGSVGElement;
+  below.setAttribute("style", "position: absolute; inset: 0; z-index: -1; overflow: visible; pointer-events: none");
+  below.removeAttribute("class");
   const step = group.cloneNode(false) as SVGGElement;
   step.append(image);
-  under.append(step);
-  svg.before(under);
+  below.append(step);
+  svg.before(below);
   const own = group.getAnimations?.() ?? [];
-  step.getAnimations?.().forEach((animation, i) => { if (own[i]) animation.startTime = own[i].startTime; });
-  return under;
+  step.getAnimations?.().forEach((animation, i) => {
+    if (!own[i]) return;
+    // one that is paused (off screen) has no start time, only the moment it stopped at
+    if (own[i].startTime === null) animation.currentTime = own[i].currentTime;
+    else animation.startTime = own[i].startTime;
+  });
+  return below;
 }
 
 async function shadowUrl(svg: SVGSVGElement, square: { x: number; y: number; side: number }, room: number, side: number, ratio: number, colors: readonly string[]): Promise<string> {
@@ -65,7 +71,7 @@ async function shadowUrl(svg: SVGSVGElement, square: { x: number; y: number; sid
   return castShadows(cast, ratio, colors).toDataURL();
 }
 
-/** Puts the character's own shadow in its moving group (`body`) while `on`, in place of the skin's filter around it.
+/** Puts the character's own shadow under its drawing, moving with its group `body`, while `on`, in place of the skin's filter around it.
  * `look` names everything that changes the outline. Until the picture is ready, and in every other state, the filter
  * is there: a mascot is never without its shadow. */
 export function useStillShadow(root: RefObject<HTMLElement | null>, body: string, on: boolean, size: number, look: string) {
@@ -104,11 +110,7 @@ export function useStillShadow(root: RefObject<HTMLElement | null>, body: string
       image.setAttribute("y", String(square.y - room));
       image.setAttribute("width", String(square.side + 2 * room));
       image.setAttribute("height", String(square.side + 2 * room));
-      if (clips(svg)) shadow = around(svg, group, image);
-      else {
-        group.prepend(image);
-        shadow = image;
-      }
+      shadow = under(svg, group, image);
       shadow.setAttribute("data-still-shadow", "");
       host.setAttribute("data-own-shadow", "");
     };

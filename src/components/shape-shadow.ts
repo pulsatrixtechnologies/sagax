@@ -40,6 +40,35 @@ const inverse = ([a, b, c, d, e, f]: Matrix): Matrix | null => {
   return Math.abs(det) < 1e-6 ? null : [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 };
 
+/** A line drawn along a body's outline, in the 0..100 box. */
+export interface Rim {
+  width: number;
+  opacity: number;
+}
+
+/** What a skin draws along the outline `d` of the face, placed by `matrix`. */
+export interface Outline {
+  d: string;
+  matrix: Matrix;
+  rims: readonly Rim[];
+}
+
+function strokeOutline(canvas: HTMLCanvasElement, { d, matrix, rims }: Outline) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const scale = canvas.width / 150;
+  ctx.setTransform(scale, 0, 0, scale, 25 * scale, 25 * scale);
+  ctx.transform(...matrix);
+  ctx.strokeStyle = "#000";
+  ctx.lineJoin = "round";
+  const path = new Path2D(d);
+  for (const { width, opacity } of rims) {
+    ctx.lineWidth = width;
+    ctx.globalAlpha = opacity;
+    ctx.stroke(path);
+  }
+}
+
 /** How far apart, in the 0..100 box, the body's ends may slide before the turn shows another outline: about half a
  * pixel on a sidebar's mascot. */
 const TURN_STEP = 1.2;
@@ -75,8 +104,9 @@ export function bodyPlace(frame: StillFrame): { at: Matrix; turn: string } | nul
 const shaded = new WeakSet<HTMLCanvasElement>();
 
 /** Draws the body's shadow where the body is in this frame, or nothing in a skin that casts none. `name` tells the
- * body and its pose from every other. */
-export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: StillFrame, box: ShadowBox, ratio: number) {
+ * body, its pose and its skin from every other; `outline` is what the skin draws along the face, asked for only when a
+ * new shadow is cast. */
+export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: StillFrame, box: ShadowBox, ratio: number, outline?: () => Outline | null) {
   const colors = shadowInk(canvas);
   const place = colors && bodyPlace(frame);
   if (!place && !shaded.has(canvas)) return;
@@ -94,6 +124,8 @@ export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: Stil
   else {
     const body = surface(box.size);
     paintBitmap(body, frame, "#000", "#000");
+    const line = outline?.();
+    if (line) strokeOutline(body, line);
     const cast = surface(box.size + 2 * box.edge);
     cast.getContext("2d")?.drawImage(body, box.edge, box.edge);
     shadow = { picture: castShadows(cast, ratio, colors), from: place.at };

@@ -128,8 +128,9 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
 - A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
-- Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
-- A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
+- Auto skips disabled providers and disabled or refused models. Refusals climb to stronger models. Pins win (2026-10-29, 2026-10-30).
+- Re-ask once when a local model announces an action without a tool call. Only Auto with a configured backup escalates failed local answer checks (2026-12-26, #9185).
+- All modes, Auto included, pick and name the next usable model, keeping the person's setting. If all are limited, keep the list and show the next reset without naming a model (2026-11-26, #5403).
 - A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).

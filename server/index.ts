@@ -366,7 +366,6 @@ import { createTelemetryRoutes } from "./routes/telemetry.ts";
 import { createTracer } from "./telemetry/otel.ts";
 import { createAgentSpans } from "./telemetry/agent-spans.ts";
 import { createTelemetrySettingsStore } from "./telemetry/settings-store.ts";
-import { createWebBotAuthRoutes } from "./routes/web-bot-auth.ts";
 import { createGrokBridgeRoutes } from "./routes/grok-bridge.ts";
 import { createGrokBridgeInboundRoutes } from "./routes/grok-bridge-inbound.ts";
 import { askInputDetail } from "./tools/tool-summary.ts";
@@ -378,7 +377,7 @@ import { createBotTailscaleRoutes, botTailscaleScopeFor } from "./routes/bot-tai
 import { BotTailscaleService } from "./bots/bot-tailscale.ts";
 import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
-import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
+import { createPersonOwnRoutes } from "./host/person-own-routes.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
 import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
@@ -4342,7 +4341,6 @@ bindLeafHost({
   get createOpenAiStt() { return createOpenAiStt; },
   get createOpenAiVoice() { return createOpenAiVoice; },
   get createOpenApiInternalRoutes() { return createOpenApiInternalRoutes; },
-  get createOpenApiRoutes() { return createOpenApiRoutes; },
   get createOpenApiToolsEnv() { return createOpenApiToolsEnv; },
   get createOpenMeetingBrowser() { return createOpenMeetingBrowser; },
   get createOpenPersonCard() { return createOpenPersonCard; },
@@ -4898,7 +4896,6 @@ bindLeafHost({
   get createWakeDelegationSource() { return createWakeDelegationSource; },
   get createWakeFromCloudAgentCompletion() { return createWakeFromCloudAgentCompletion; },
   get createWarmPayerAccountModels() { return createWarmPayerAccountModels; },
-  get createWebBotAuthRoutes() { return createWebBotAuthRoutes; },
   get createWebSearchAddressRefusal() { return createWebSearchAddressRefusal; },
   get createWebSearchInternalRoutes() { return createWebSearchInternalRoutes; },
   get createWebSearchRoutes() { return createWebSearchRoutes; },
@@ -27115,10 +27112,6 @@ ROUTES.push(createMemesRoutes({
   scope: (auth) => memeScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
   owner: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
 }));
-ROUTES.push(createWebBotAuthRoutes({
-  store: webBotAuthStore,
-  scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-}));
 // The person's own research runs (server/routes/research.ts): theirs, no admin right.
 ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
@@ -27147,9 +27140,9 @@ ROUTES.push(createBotTailscaleRoutes({
   scope: (auth) => botTailscaleScopeFor(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
   ownIntegrationsRefusal,
 }));
-ROUTES.push(createOpenApiRoutes({
-  store: openApiStore,
-  scope: (auth) => openApiScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
+ROUTES.push(...createPersonOwnRoutes({
+  organization: IDENTITY.kind === "perspicax", webBotAuthStore, openApiStore, personConnections, person: cloudAgentPrincipal,
+  active: (principalId) => principals.byId(principalId)?.erasedAt === undefined,
 }));
 ROUTES.push(createWorkflowRoutes({
   store: workflowStore,

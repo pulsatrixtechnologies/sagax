@@ -181,15 +181,16 @@ if (params.get("card") === "question") {
 // &card=reach|reach-call|reach-file: an email's run at Full access asks before it writes to a colleague, calls or attaches
 // a file of the machine (server/request-pipeline/unproven-action.ts)
 const reach = {
-  reach: ["agents__message_person", fr ? "Atlas veut écrire à une personne de ton organisation : Ada : La facture est classée." : "Atlas wants to write to a person of your organization: Ada: The invoice is filed.", { principalId: "Ada", message: fr ? "La facture est classée." : "The invoice is filed." }],
-  "reach-call": ["agents__place_phone_call", fr ? "Atlas veut lancer un appel téléphonique : +15145550142 : Confirmer la livraison de vendredi." : "Atlas wants to place a phone call: +15145550142: Confirm Friday's delivery.", { to: "+15145550142", objective: fr ? "Confirmer la livraison de vendredi." : "Confirm Friday's delivery." }],
-  "reach-file": ["agents__attach_file", fr ? "Atlas veut joindre un fichier qui est hors de son dossier : /srv/reports/ledger.csv" : "Atlas wants to attach a file that is outside its folder: /srv/reports/ledger.csv", { path: "/srv/reports/ledger.csv" }],
-}[params.get("card") ?? ""] as [string, string, Record<string, string>] | undefined;
+  reach: ["message_person", fr ? "écrire à une personne de ton organisation" : "write to a person of your organization", fr ? "Ada : La facture est classée." : "Ada: The invoice is filed.", { to: "Ada", message: fr ? "La facture est classée." : "The invoice is filed." }],
+  "reach-call": ["place_phone_call", fr ? "lancer un appel téléphonique" : "place a phone call", fr ? "+15145550142 : Confirmer la livraison de vendredi." : "+15145550142: Confirm Friday's delivery.", { to: "+15145550142", objective: fr ? "Confirmer la livraison de vendredi." : "Confirm Friday's delivery." }],
+  "reach-file": ["attach_file", fr ? "joindre un fichier qui est hors de son dossier" : "attach a file that is outside its folder", "/srv/reports/ledger.csv", { path: "/srv/reports/ledger.csv" }],
+}[params.get("card") ?? ""] as [string, string, string, Record<string, string>] | undefined;
 if (reach) {
-  const [tool, subtitle, input] = reach;
+  const [tool, action, subtitle, input] = reach;
   const rule = { tool: `safety:${tool}`, from: "unproven", scope: { call: "c1", source: "mail" }, description: fr ? "Cette demande exacte, par courriel" : "This exact request, by email" };
   conversation.push({ id: "a-reach", role: "bot", kind: "options", at: at + 9 * 60_000, text: "", parentId: "page", confinedTurn: true, card: {
-    title: "Approval needed", subtitle, tool, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], requestId: "req-reach", heldCode: "approval.held.native", ownerRule: rule,
+    title: "Approval needed", subtitle, tool, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], requestId: "req-reach", held: "x", heldCode: "approval.held.confined", ownerRule: rule,
+    plain: { title: fr ? `Permettre à Atlas de ${action} ?` : `Allow Atlas to ${action}?`, line: subtitle, action, locale: fr ? "fr" : "en" },
     ownerRuleTool: { ...rule, scope: { source: "mail" }, description: fr ? "Toute demande de cet outil, par courriel" : "Every request of this tool, by email" },
   } } as unknown as Message);
 }

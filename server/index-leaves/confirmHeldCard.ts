@@ -11,7 +11,7 @@ export type Host = Record<string, any>;
 export function createConfirmHeldCard(getHost: () => Host): any {
 async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string };
   /** How long the card waits, when not the safety review's own time; all that is asked, for a rule that keeps it exactly; the card's plain words. */
-  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; plain?: NonNullable<Message["card"]>["plain"] }) {
+  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; /** why it is held, when it is not the provider that asks */ heldCode?: keyof typeof HELD_NOTE; plain?: NonNullable<Message["card"]>["plain"] }) {
   const host = getHost();
   const { DATA_DIR, appendDecision, deliverableNotification } = host;
 
@@ -52,8 +52,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
       ...(() => { const recordTexts = request.toolInput && bot && host.recordLinksInReply ? argumentRecordTexts(request.toolInput, (text) => host.recordLinksInReply(text, threadId, bot), request.tool) : undefined; return recordTexts ? { recordTexts } : {}; })(),
       ...(request.toolHints ? { toolHints: request.toolHints } : {}),
       ...(request.allowKey ? { allowKey: request.allowKey } : {}),
-      held: HELD_NOTE["approval.held.native"],
-      heldCode: "approval.held.native",
+      held: HELD_NOTE[request.heldCode ?? "approval.held.native"],
+      heldCode: request.heldCode ?? "approval.held.native",
       ...(bot && !request.once && alwaysAllowHolds({}) ? { ownerRule: { ...candidate, from: candidate.from ?? "hold" as const } } : {}),
       ...(request.plain ? { plain: request.plain } : {})
     }

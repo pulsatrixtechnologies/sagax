@@ -30,6 +30,48 @@ final class BottomFollowTests: XCTestCase {
         XCTAssertTrue(follow.following)
     }
 
+    func testAnAnchoredTranscriptLeftShortOfItsEndLandsOnItOnceStill() async throws {
+        let follow = BottomFollow()
+        follow.endAnchored = true
+        let scroll = transcript()
+        follow.attach(scroll)
+        // rows taller than their estimates, and no answer from SwiftUI
+        scroll.contentSize.height = 2074
+        XCTAssertEqual(scroll.contentOffset.y, 1200, "not from inside the pass that changed the height")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(scroll.contentOffset.y, 1274, "the newest message is above the message bar")
+        XCTAssertTrue(follow.following)
+    }
+
+    func testAReaderAwayFromTheEndIsNotTakenBackToIt() async throws {
+        let follow = BottomFollow()
+        follow.endAnchored = true
+        let scroll = transcript()
+        follow.attach(scroll)
+        follow.pause()
+        scroll.contentOffset.y = 300
+        scroll.contentSize.height = 2074
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(scroll.contentOffset.y, 300)
+    }
+
+    func testAHeightThatNeverSettlesDoesNotMoveTheTranscriptForever() async throws {
+        let follow = BottomFollow()
+        follow.endAnchored = true
+        let scroll = transcript()
+        follow.attach(scroll)
+        // each move makes the content grow again, as an estimate can
+        var moves = 0
+        let watch = scroll.observe(\.contentOffset, options: [.new, .old]) { view, change in
+            guard change.newValue != change.oldValue else { return }
+            MainActor.assumeIsolated { moves += 1; view.contentSize.height += 60 }
+        }
+        scroll.contentSize.height = 2074
+        try await Task.sleep(nanoseconds: 4_000_000_000)
+        watch.invalidate()
+        XCTAssertLessThanOrEqual(moves, 8)
+    }
+
     func testATranscriptWithoutAnAnchorFollowsItsEnd() {
         let follow = BottomFollow()
         let scroll = transcript()

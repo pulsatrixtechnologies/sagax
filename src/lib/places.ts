@@ -9,7 +9,7 @@
 // they are, and its account menu is unchanged.
 //
 // Projects and the library belong to Claude's column alone (#10941): the host
-// says whether Projects is on, and opens the library itself.
+// says whether Projects is on, and the library is My apps' page, with its tabs.
 import { AppWindow, Brain, CalendarClock, Clock, GalleryVerticalEnd, LibraryBig, Network, Plug, Plus, Search, Smartphone, Trophy, UserRound, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { AppsGridIcon } from "@/components/AppsGridIcon";
@@ -44,20 +44,20 @@ export interface PlaceHandlers {
   compose(): void;
   palette(): void;
   link(url: string): void;
-  /** Claude's column shows its library in place. */
-  library?(): void;
-}
+  }
 
 export interface Place {
   id: PlaceId;
   label: LocaleKey;
   icon: PlaceIcon;
-  /** A store action, the shell's New (write to a bot or a room), its palette (⌘K), the mobile link, or the column's own library. */
-  open: Action | "compose" | "palette" | "mobile" | "library";
+  /** A store action, the shell's New (write to a bot or a room), its palette (⌘K), or the mobile link. */
+  open: Action | "compose" | "palette" | "mobile";
   /** Another name and glyph in one left column (Claude's, #10941). */
   as?: Partial<Record<InterfaceLayout["left"], { label: LocaleKey; icon: PlaceIcon }>>;
   /** Drawn by one left column only, never offered by another layout. */
   only?: InterfaceLayout["left"];
+  /** Under another name in this left column: its library is My apps' page. */
+  except?: InterfaceLayout["left"];
   active?: (view: PlaceView) => boolean;
   /** The guided tour's anchor on the place's row. */
   tourId?: string;
@@ -70,9 +70,9 @@ export const PLACES: Readonly<Record<PlaceId, Place>> = {
   new: { id: "new", label: "sidebar.new", icon: Plus, open: "compose" },
   search: { id: "search", label: "sidebar.search", icon: Search, open: "palette" },
   projects: { id: "projects", label: "projects.title", icon: GalleryVerticalEnd, open: { type: "showProjects" }, active: onView("projects"), only: "places", shown: (ctx) => ctx.projects === true },
-  library: { id: "library", label: "botPanel.tab.library", icon: LibraryBig, open: "library", only: "places" },
+  library: { id: "library", label: "botPanel.tab.library", icon: LibraryBig, open: { type: "showPublishedPages" }, active: onView("pages"), only: "places" },
   "team-map": { id: "team-map", label: "sidebar.nav.teamMap", icon: Network, open: { type: "showTeamMap" }, active: onView("team-map") },
-  pages: { id: "pages", label: "settings.section.pages", icon: AppWindow, open: { type: "showPublishedPages" }, active: onView("pages") },
+  pages: { id: "pages", label: "settings.section.pages", icon: AppWindow, open: { type: "showPublishedPages" }, active: onView("pages"), except: "places" },
   routines: { id: "routines", label: "routines.title", icon: CalendarClock, open: { type: "showRoutines" }, active: onView("routines"), as: { places: { label: "sidebar.places.scheduled", icon: Clock } } },
   capabilities: { id: "capabilities", label: "capabilities.panel.title", icon: AppsGridIcon, open: { type: "togglePlugins", open: true }, active: onView("apps"), as: { places: { label: "sidebar.places.plugins", icon: Plug } } },
   memory: { id: "memory", label: "sidebar.nav.memory", icon: Brain, open: { type: "toggleMemoryManager", open: true }, active: onView("memory") },
@@ -105,7 +105,7 @@ export interface PlacesLaidOut {
  * they hid), the More menu (every other place, the hidden ones included) and
  * the account menu (its own rows the list does not show). */
 export function layOutPlaces(left: InterfaceLayout["left"], zone: ZoneLayout, ctx: PlaceContext): PlacesLaidOut {
-  const shown = (id: PlaceId) => (PLACES[id].only ?? left) === left && (PLACES[id].shown?.(ctx) ?? true);
+  const shown = (id: PlaceId) => (PLACES[id].only ?? left) === left && PLACES[id].except !== left && (PLACES[id].shown?.(ctx) ?? true);
   const list = (orderedOf(zone, LISTS[left]) as PlaceId[]).filter(shown);
   const account = ACCOUNT_PLACES.filter((id) => shown(id) && !list.includes(id));
   const more = LISTS[left].length === 0 ? [] : PLACE_IDS.filter((id) => shown(id) && !list.includes(id) && !(account as PlaceId[]).includes(id));
@@ -116,7 +116,6 @@ export function layOutPlaces(left: InterfaceLayout["left"], zone: ZoneLayout, ct
 export function openPlace(place: Place, handlers: PlaceHandlers, ctx: PlaceContext): void {
   if (place.open === "compose") handlers.compose();
   else if (place.open === "palette") handlers.palette();
-  else if (place.open === "library") handlers.library?.();
   else if (place.open === "mobile") { if (ctx.mobileUrl) handlers.link(ctx.mobileUrl); }
   else handlers.dispatch(place.open);
 }

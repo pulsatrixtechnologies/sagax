@@ -446,6 +446,336 @@
   }
 }
 
+:root[data-interface-layout="claude"] {
+  /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */
+  /* one 956 px column, a serif title 26 px, its controls 28 px tall */
+  --page-column: max(24px, calc((100% - 956px) / 2));
+  & :is([data-page-serif], [data-page-header]:not([data-page-look]) h1, [data-page-look="profile"] h1, #plugins-title) {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 420;
+    line-height: 34px;
+    letter-spacing: -0.012em;
+  }
+  & [data-page-column] {
+    padding: 59px var(--page-column) 0;
+    font-size: 14px;
+  }
+  & [data-page-header]:not([data-page-look]) {
+    border: 0;
+    background: transparent;
+    padding: 59px var(--page-column) 0;
+  }
+  & [data-page-header]:not([data-page-look]) > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 8px;
+  }
+  & [data-page-header]:not([data-page-look]) > div > :first-child {
+    display: contents;
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-title] {
+    flex: 1 1 auto;
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
+    display: none;
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-subtitle] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-toolbar] {
+    margin: 0;
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-actions] {
+    order: 3;
+  }
+  & [data-page-header]:not([data-page-look]) + .content-card-body > * > *,
+  & [data-page-column] + .content-card-body > * > * {
+    padding: 30px var(--page-column) 48px;
+  }
+  /* the reference's three buttons: the main one, a quiet one, a bare one */
+  & :is(.ui-button, [data-page-main-button]) {
+    border-radius: 8px;
+  }
+  & [data-page-main-button] {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-size: 14px;
+  }
+  & :is([data-page-header], [data-dialog-footer]) .ui-button {
+    height: 28px;
+    min-height: 28px;
+    padding-inline: 10px;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  & [data-page-header] [data-page-toolbar] > button {
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  & [data-page-header] [data-page-toolbar] > button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  }
+  & [data-page-search] {
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+    font-size: 14px;
+  }
+  & [data-page-search] input {
+    font-size: 14px;
+  }
+
+  /* a project: a quiet card */
+  & [data-project-card] {
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+    padding: 16px 18px;
+  }
+  & [data-project-card] > :first-child > :last-child {
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  /* the library: what to make, then each page as a drawing on a quiet ground */
+  & [data-library-make-kind] > :first-child {
+    background: #323232;
+    color: #d6d6d6;
+  }
+  & [data-library-make-kind="markdown"] > :first-child {
+    background: #17386b;
+    color: #9cc6fb;
+  }
+  & [data-library-make-kind="presentation"] > :first-child {
+    background: #58270f;
+    color: #f6ab84;
+  }
+  & [data-library-make-kind="design"] > :first-child {
+    background: #33236e;
+    color: #bcaef8;
+  }
+  & [data-library-look] {
+    & section > h2 {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 20px;
+      color: var(--color-ink-secondary);
+    }
+    & [data-pages-section] > p {
+      font-size: 13px;
+    }
+    & [data-page-tiles] {
+      margin-top: 12px;
+    }
+    & [data-page-tiles] > li {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & [data-page-tiles] > li > :last-child {
+      border: 0;
+      padding: 10px 2px 6px 8px;
+    }
+    & [data-page-tile-title] {
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 22px;
+    }
+    & [data-page-tile-line] {
+      font-size: 14px;
+      line-height: 22px;
+    }
+  }
+  & [data-library-look="grid"] {
+    & [data-page-tiles] {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+      gap: 26px 24px;
+    }
+    & [data-page-thumb] {
+      aspect-ratio: 302 / 170;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+    }
+    & [data-page-thumb] > :is(img, span) {
+      inset: 36px 7% auto;
+      width: 86%;
+      height: 100%;
+      border-radius: 8px 8px 0 0;
+      object-fit: cover;
+      object-position: top;
+      transition: translate var(--transition-duration-base) var(--ease-out-quint);
+    }
+    & [data-page-tiles] > li:hover [data-page-thumb] > :is(img, span) {
+      translate: 0 -4px;
+    }
+  }
+  & [data-library-look="list"] {
+    & [data-page-thumb] > span > * {
+      width: 1100%;
+      height: 1100%;
+      scale: 0.0909;
+    }
+    & [data-page-tiles] {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      margin-inline: -10px;
+    }
+    & [data-page-tiles] > li {
+      flex-direction: row;
+      align-items: center;
+      border-radius: 8px;
+      padding-inline: 10px;
+    }
+    & [data-page-tiles] > li:hover {
+      background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    }
+    & [data-page-thumb] {
+      position: static;
+      flex: none;
+      width: 48px;
+      height: 32px;
+      aspect-ratio: auto;
+      border-radius: 5px;
+    }
+    & [data-page-thumb] > :not(button) {
+      position: relative;
+      inset: auto;
+      display: block;
+      width: 48px;
+      height: 32px;
+      font-size: 0;
+    }
+    & [data-page-tiles] > li > :last-child {
+      flex: 1;
+      align-items: center;
+      padding: 6px 0 6px 12px;
+    }
+    & [data-page-tiles] > li > :last-child > :first-child {
+      display: flex;
+      gap: 16px;
+      justify-content: space-between;
+    }
+    & [data-page-tile-more] {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  /* Plugins, drawn in the main column */
+  & [data-plugins-as-page] {
+    --color-inset: var(--color-app);
+    container-type: inline-size;
+  }
+  & [data-plugins-as-page] > div {
+    width: 100%;
+    max-width: 1020px;
+    margin-inline: auto;
+  }
+
+  & [data-plugins-as-page] [data-plugins-head] {
+    padding-right: 32px;
+  }
+  & [data-plugins-as-page] :is([data-plugins-chip], [data-card-action] button, [data-discover-card] button, [data-plugins-main] button.rounded-full) {
+    border-radius: 8px;
+  }
+  & [data-plugins-as-page] [data-plugins-chip] {
+    background: transparent;
+    color: var(--color-ink);
+  }
+  & [data-plugins-as-page] [data-plugins-chip]:is(:hover, [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  }
+  & [data-plugins-as-page] [data-plugins-search-box] {
+    border-color: transparent;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  }
+
+  /* Scheduled: the profile's frame without the person's pill and round buttons */
+  & [data-profile-view="routines"] [data-profile-frame-bar] {
+    display: none;
+  }
+  & [data-profile-view="routines"] [data-profile-frame-column] {
+    max-width: 1020px;
+    padding-top: 35px;
+  }
+  & [data-profile-view="routines"] [data-page-segment],
+  & [data-profile-view="routines"] [data-page-segment] > button {
+    border-radius: 8px;
+    padding-block: 0;
+    height: 28px;
+    box-shadow: none;
+  }
+  & [data-profile-view="routines"] [data-page-segment] > [aria-pressed="true"] {
+    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  }
+
+  /* ── The windows ──────────────────────────────────────────────────── */
+  & :is([role="dialog"], [role="alertdialog"])[aria-labelledby]:not([data-command-palette]) {
+    border-color: color-mix(in srgb, var(--color-ink) 14%, transparent);
+    border-radius: 16px;
+  }
+  & :is([data-dialog-frame], [role="alertdialog"]) {
+    background: var(--color-composer);
+  }
+  & [role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"]) {
+    border: 0;
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+  & [data-dialog-frame] h2 {
+    font-size: 19px;
+    font-weight: 500;
+  }
+  & [data-dialog-frame] [data-dialog-close] {
+    top: 17px;
+    right: 17px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--color-ink);
+  }
+  & [data-dialog-frame] > :is(:first-child:not([data-dialog-close]), [data-dialog-close] + div) {
+    padding: 20px 60px 4px 24px;
+  }
+  & [data-dialog-frame] [data-dialog-body] {
+    padding-inline: 24px;
+    font-size: 14px;
+  }
+  & [data-dialog-frame] [data-dialog-body] label {
+    color: var(--color-ink);
+    font-size: 14px;
+  }
+  & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select) {
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    font-size: 14px;
+  }
+  & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select):focus {
+    border-color: var(--places-unread);
+    outline: 2px solid color-mix(in srgb, var(--places-unread) 35%, transparent);
+  }
+  & [data-dialog-frame] [data-dialog-footer] {
+    padding: 8px 24px 22px;
+  }
+  & [data-dialog-frame] [data-dialog-footer] .ui-button:not(.ui-button-primary) {
+    border: 0;
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+}
+
 /* ── Dark ground: the reference's own steps ─────────────────────────── */
 :root[data-interface-layout="claude"][data-skin="claude-dark"] {
   --layout-user-bubble: #242424;

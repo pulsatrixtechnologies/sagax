@@ -18197,5 +18197,17 @@
   "ui.customize.zone.home": "Nouvelle conversation",
   "ui.customize.item.contextBot": "Qui répond",
   "ui.customize.item.contextPlace": "Où il travaille",
-  "ui.customize.item.greeting": "Salutation"
+  "ui.customize.item.greeting": "Salutation",
+  "palette.typed.attention": "À traiter",
+  "palette.typed.actions": "Actions",
+  "palette.typed.pages": "Pages",
+  "palette.typed.changeType": "Changer de type",
+  "palette.typed.move": "Se déplacer",
+  "palette.typed.none": "Aucun résultat",
+  "library.tab.recents": "Récents",
+  "library.makeNew": "Créer du nouveau",
+  "library.view": "Affichage",
+  "library.view.grid": "Grille",
+  "library.view.list": "Liste",
+  "library.empty": "Rien ici pour l'instant."
 }

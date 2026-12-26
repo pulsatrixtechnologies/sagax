@@ -338,21 +338,23 @@ describe("the Claude layout's left column", () => {
     expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune", "Atlas"]);
   });
 
-  it("opens an older conversation from the full library in chat", async () => {
-    state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 15 }, (_, i) => ({
-      threadId: "report-" + i, createdAt: at(14 - i), title: "Weekly report",
+  it("opens an older conversation in chat from another page, and leaves the rest to the library's Conversations tab (#10941)", async () => {
+    state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 40 }, (_, i) => ({
+      threadId: "report-" + i, createdAt: at(14) - i * 60_000, title: "Weekly report",
     })) as Bot["tasks"] }));
     state.activeView = "projects";
     await draw();
-    await act(async () => q("[data-sidebar-place='library']")!.click());
-    await act(async () => q("[data-sidebar-thread-row='report-14']")!.click());
+    await act(async () => q("[data-sidebar-thread-row='report-3']")!.click());
     expect(state.activeView).toBe("chat");
     expect(state.selectedId).toBe("archive");
     const selected = state.bots.find(bot => bot.id === state.selectedId)!;
-    expect(selected.switchingTo).toBe("report-14");
+    expect(selected.switchingTo).toBe("report-3");
     state = reducer(state, { type: "taskSwitched", bot: { ...selected, threadId: selected.switchingTo! } });
     await draw();
-    expect(q("[data-sidebar-thread-row='report-14']")?.getAttribute("aria-current")).toBe("page");
+    expect(q("[data-sidebar-thread-row='report-3']")?.getAttribute("aria-current")).toBe("page");
+    await act(async () => q("[data-show-library]")!.click());
+    expect(actions.at(-1)).toEqual({ type: "showPublishedPages" });
+    expect((await import("./LibraryView")).libraryTab.get()).toBe("chats");
   });
 
   it("keeps waiting approvals clickable even with the column folded", async () => {
@@ -426,15 +428,15 @@ describe("the Claude layout's left column", () => {
     expect(interfaceLayoutChoice.get()).toBe("sagax");
   });
 
-  it("keeps a library document in a section when returning to recent conversations", async () => {
+  it("puts a library page in a section from its own menu", async () => {
     vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("/api/pages?")
       ? { catalog: true, pages: [{ id: "report", title: "Weekly report", botId: "atlas", threadId: "t-atlas" }] }
       : {}), { headers: { "Content-Type": "application/json" } }));
     await draw();
-    await act(async () => q("[data-sidebar-place='library']")!.click());
-    await act(async () => q("[data-places-item='file:report'] button[aria-label='Move to section']")!.click());
+    // the library page's own "Move to section" (PublishedPagesPage.tsx)
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
     await createSection();
-    await act(async () => q("[data-sidebar-place='back']")!.click());
     expect(q("[data-places-section]")?.textContent).toContain("Weekly report");
   });
 
@@ -546,15 +548,12 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-thread-row='t-old']")).toBeNull();
     await act(async () => fold.click());
     await act(async () => q("[data-sidebar-place='library']")!.click());
-    expect(q("[data-sidebar-place='files']")!.textContent).toContain("Atlas");
-    expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("Conversations");
-    await act(async () => { q("[data-sidebar-place='files']")!.click(); });
-    expect(actions.at(-1)).toEqual({ type: "pickBotPanelTab", botId: "atlas", tab: "library" });
-    await act(async () => { q("[data-sidebar-place='pages']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showPublishedPages" });
+    await draw();
+    expect(q("[data-sidebar-place='library']")!.getAttribute("aria-current")).toBe("page");
   });
 
-  it.each([40, 500])("reaches old conversations and restores focus for a history of %i", async (count) => {
+  it.each([40, 500])("reaches old conversations with All time for a history of %i", async (count) => {
     state.bots = [bot("atlas", "Atlas", { tasks: Array.from({ length: count }, (_, i) => ({
       threadId: "item-" + i, createdAt: at(17 - i), title: i === 0 ? "  " : "**Report** " + i,
     })) as Bot["tasks"] })];
@@ -564,13 +563,6 @@ describe("the Claude layout's left column", () => {
     expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(30);
     expect(rows()[0]!.textContent).toContain(t("task.newShort"));
     expect(rows()[1]!.querySelector("[dir=auto]")!.textContent).toBe("Report 1");
-    await act(async () => q("[data-show-library]")!.click());
-    expect(document.activeElement).toBe(q("[data-sidebar-place='back']"));
-    expect(q("[data-places-pinned]")).toBeNull();
-    expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(count);
-    expect(rows().length).toBeLessThanOrEqual(24);
-    await act(async () => q("[data-sidebar-place='back']")!.click());
-    expect(document.activeElement).toBe(q("[data-show-library]"));
     await act(async () => q("[data-recent-threads] button[aria-haspopup]")!.click());
     await act(async () => document.querySelector<HTMLElement>("[data-menu-key='all']")!.click());
     expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(count);
@@ -600,18 +592,14 @@ describe("the Claude layout's left column", () => {
     await draw();
     await act(async () => q("[data-places-rail] [data-sidebar-place='projects']")!.click());
     expect(actions.at(-1)).toEqual({ type: "showProjects" });
-    const library = q("[data-places-rail] [data-sidebar-place='library']")!;
-    await act(async () => library.click());
-    const back = document.querySelector<HTMLElement>("[data-sidebar-place='back']")!;
-    expect(document.activeElement).toBe(back);
-    await act(async () => { back.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    expect(document.activeElement).toBe(library);
+    await act(async () => q("[data-places-rail] [data-sidebar-place='library']")!.click());
+    expect(actions.at(-1)).toEqual({ type: "showPublishedPages" });
     await act(async () => q("[data-places-rail] button[aria-label='More']")!.click());
     await act(async () => document.querySelector<HTMLElement>("[data-menu-key='team-map']")!.click());
     expect(actions.at(-1)).toEqual({ type: "showTeamMap" });
   });
 
-  it("draws one icon per destination on the medium rail, and names the library window once (#10521)", async () => {
+  it("draws one icon per destination on the medium rail (#10521)", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: Number(/min-width:\s*(\d+)px/.exec(query)?.[1]) <= 700,
       addEventListener() {}, removeEventListener() {},
@@ -623,12 +611,6 @@ describe("the Claude layout's left column", () => {
     const shape = (key: string) => icon(key).split(" ").find((name) => name.startsWith("lucide-"))!;
     const places = all("[data-places-rail] [data-sidebar-place]").map((row) => row.dataset.sidebarPlace!);
     expect(new Set(places.map(shape)).size).toBe(places.length);
-    await act(async () => q("[data-places-rail] [data-sidebar-place='library']")!.click());
-    const dialog = document.querySelector<HTMLElement>("[role='dialog']")!;
-    const named = [...dialog.querySelectorAll("h1, h2, h3")].filter((heading) => heading.textContent === t("botPanel.tab.library"));
-    expect(named).toHaveLength(1);
-    // the list keeps its name for a screen reader
-    expect(dialog.querySelector("[data-recent-threads]")!.getAttribute("aria-label")).toBe(t("sidebar.places.conversations"));
   });
 
   it("filters rolling periods, including empty results and all time", async () => {

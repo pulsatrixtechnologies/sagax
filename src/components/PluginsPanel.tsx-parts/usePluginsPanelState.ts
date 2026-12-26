@@ -401,7 +401,8 @@ export function usePluginsPanelState() {
         else if (action === "close") close();
         return;
       }
-      if (event.key !== "Tab" || !dialog) return;
+      // a page (the Claude layout) keeps no focus to itself
+      if (event.key !== "Tab" || !dialog || dialog.getAttribute("aria-modal") !== "true") return;
       const items = focusable();
       if (items.length === 0) {
         event.preventDefault();

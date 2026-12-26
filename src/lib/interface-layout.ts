@@ -104,8 +104,10 @@ export interface InterfaceLayout {
   empty: "plain" | "greeting" | "meet";
   /** Tools on inline message tables and untitled code fences. */
   richBlockTools: "always" | "reveal";
-  /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
-  search: "one" | "split";
+  /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696), or the one window lists the kinds of things as tabs (Claude, #10941). */
+  search: "one" | "split" | "typed";
+  /** The library and Plugins fill the main column, as pages of the left column's places (Claude, #10941). */
+  toolPages?: true;
   routineList?: "compact";
   /** Send a cropped browser frame or document page with a note. */
   regionNotes: boolean;
@@ -151,6 +153,8 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     leftPx: 320,
     homePages: true,
     ownConversations: true,
+    search: "typed",
+    toolPages: true,
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
     empty: "greeting",

@@ -75,8 +75,8 @@ export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null
 }
 
 /** The places, then More. `rail`: the icons alone. */
-export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: boolean; library: boolean; toggleLibrary: () => void; startNew: () => void }) {
-  const handlers = { ...usePlaceHandlers(startNew), library: toggleLibrary };
+export function PlacesNav({ rail, startNew }: { rail: boolean; startNew: () => void }) {
+  const handlers = usePlaceHandlers(startNew);
   const activeView = useStoreSelector((state) => state.activeView);
   const ownProfile = useStoreSelector(ownProfileShown);
   const threads = useShowThreads();
@@ -93,10 +93,9 @@ export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: bo
   const creation = useCreation();
   const view = { activeView, ownProfile };
   const open = (place: Place) => () => openPlace(place, handlers, context);
-  const lit = (place: Place) => place.id === "library" ? library : place.id === "new" ? fresh && !library : place.active?.(view) ?? false;
+  const lit = (place: Place) => place.id === "new" ? fresh : place.active?.(view) ?? false;
   const rows: SidebarPlace[] = list.map((place) => ({
     key: place.id, label: t(place.label), icon: place.icon, active: lit(place),
-    ...(place.id === "library" ? { expanded: library } : {}),
     ...(place.id === "routines" && failed ? { attention: true } : {}),
     onSelect: open(place),
   }));

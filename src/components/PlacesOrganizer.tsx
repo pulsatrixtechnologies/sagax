@@ -24,6 +24,9 @@ import { UiMovableBlock, useUiCustomize } from "./ui-customize";
 type Arrangement = { names: string[]; pins: string[]; membership: Record<string, string> };
 type Shortcut = SidebarPlace & { pinned: boolean };
 const DRAG = "application/x-sagax-place";
+const MOVE_TO_SECTION = "sagax-places-move";
+/** Asks the left column to put `id` in one of the person's sections. */
+export const moveToSection = (id: string) => window.dispatchEvent(new CustomEvent(MOVE_TO_SECTION, { detail: id }));
 export function conversationKey(entry: AttentionThread) {
   return entry.kind + ":" + (entry.kind === "bot" ? entry.botId : entry.groupId) + ":" + entry.task.threadId;
 }
@@ -42,17 +45,22 @@ function useArrangement(viewer: string) {
   const key = "sagax.places.v1:" + viewer;
   const [saved, setSaved] = useState(() => read(key));
   const [editing, edit] = useState<string | null>(null);
-  const [library, setLibrary] = useState(false);
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchPageCatalog>>>([]);
   const hasFiles = Object.keys(saved.membership).some(id => id.startsWith("file:"));
   useEffect(() => {
-    if (!library && !hasFiles) return;
+    if (!hasFiles) return;
     let live = true;
     void fetchPageCatalog().then(pages => { if (live) setCatalog(pages); }).catch(() => {
       if (live) setCatalog([]);
     });
     return () => { live = false; };
-  }, [library, hasFiles]);
+  }, [hasFiles]);
+  // the library page offers its own rows a place among these sections
+  useEffect(() => {
+    const move = (event: Event) => edit((event as CustomEvent<string>).detail);
+    window.addEventListener(MOVE_TO_SECTION, move);
+    return () => window.removeEventListener(MOVE_TO_SECTION, move);
+  }, []);
   const dispatch = useStoreDispatch();
   const apps = useConnectedApps();
   const panels = useWebPanels();
@@ -114,7 +122,7 @@ function useArrangement(viewer: string) {
       key: item.key, label: item.label, subtitle: t("sidebar.places.move"), icon: <item.icon size={16} />, onSelect: () => edit(item.key),
     })),
   ];
-  return { library, setLibrary, shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
+  return { shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
 }
 
 const Organizer = createContext<ReturnType<typeof useArrangement> | null>(null);

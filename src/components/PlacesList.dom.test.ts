@@ -115,7 +115,7 @@ describe("the account menu reads the same registry", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showPublishedPages" });
   });
 
-  it("leaves My apps to the list when the layout's list shows it (Dots), and keeps it where the list has the library instead (Claude, #10941)", () => {
+  it("leaves My apps to the list when the layout's list shows it (Dots), or shows the library instead (Claude, #10941)", () => {
     interfaceLayoutChoice.set("dots");
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
     const keys = menuKeys();
@@ -125,6 +125,6 @@ describe("the account menu reads the same registry", () => {
     root = createRoot(host);
     act(() => { interfaceLayoutChoice.set("claude"); });
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
-    expect(menuKeys()).toContain("pages");
+    expect(menuKeys()).not.toContain("pages");
   });
 });

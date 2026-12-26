@@ -8,6 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { rankFuzzy } from "@/lib/palette-rank";
 import { visibleSearchHits, type SearchHit } from "@/lib/search-hit";
 import type { AppSettingsSection, Bot, Group, Message } from "@/state/store";
+import type { AttentionThread } from "@/components/SidebarBotActivity";
+import type { PublishedPageSummary } from "../../shared/published-pages";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run";
 import { PALETTE_RECENTS_KEY } from "../../shared/user-preferences";
 
@@ -60,6 +62,9 @@ export type PaletteAction =
   | { kind: "message"; hit: SearchHit }
   | { kind: "olderMessages" }
   | { kind: "artifact"; botId: string; artifactId: string; title: string }
+  | { kind: "conversation"; entry: AttentionThread }
+  | { kind: "page"; page: PublishedPageSummary }
+  | { kind: "project"; botId: string; projectId: string }
   | { kind: "newConversation" }
   | { kind: "newBot" }
   | { kind: "routines"; routineId?: string; botId?: string; at?: number }

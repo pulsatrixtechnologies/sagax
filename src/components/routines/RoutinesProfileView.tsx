@@ -22,6 +22,7 @@ import { PageBody, PageHeader, PageSearch, PageSegment } from "@/components/cont
 import { atLocalTime } from "@/lib/routine-calendar";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import type { RunsPeriod } from "@/lib/routine-figures";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
@@ -48,6 +49,8 @@ type Tab = "list" | "calendar" | "logs";
 const TAB_VIEW = { list: "routines", calendar: "routines-calendar", logs: "routines-logs" } as const;
 
 export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrome: RoutinesPanelsChrome & { CalendarGrid: ComponentType<CalendarGridProps> } }) {
+  // the page keeps the name of its place in a column of places (#10941)
+  const places = useInterfaceLayout().left === "places";
   const {
     onOpenRoom, state, dispatch, advanced, routinesOnly, newMenuRef, navMenuRef, section, scoped,
     botFilter, setBotFilter, routineFilter, setRoutineFilter, statusFilter, setStatusFilter, calls, setSelected,
@@ -150,7 +153,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
       <PageHeader
         name="automations"
         icon={CalendarDays}
-        title={t("sidebar.nav.automations")}
+        title={t(places ? "sidebar.places.scheduled" : "sidebar.nav.automations")}
         subtitle={subtitle}
         titleProps={{ "data-tour": "automations-page" }}
         actions={<NewRoutineMenu menuRef={newMenuRef} composing={m.quick !== null}

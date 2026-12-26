@@ -1,18 +1,16 @@
 // The places column uses the shared project dialog, thread rows and destinations.
-import { ArrowLeft, ChevronDown, Files, ListFilter } from "lucide-react";
+import { ArrowLeft, ChevronDown, ListFilter } from "lucide-react";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { VirtualRow } from "./VirtualRow";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { DialogFrame, DialogLayer } from "./SettingsPrimitives";
-import { useId, useRef, useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
 import { useInboxTrayOpen } from "@/lib/inbox-tray";
-import { openPlace, PLACES } from "@/lib/places";
 import { PlacesNav, PlacesTitleBar } from "./PlacesNav";
 import { PlacesOrganizer, useOrganizer, PlacesSections, PlaceItem, conversationKey } from "./PlacesOrganizer";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { cn } from "@/lib/cn";
+import { libraryTab } from "./LibraryView";
 import { localChoice } from "@/lib/local-choice";
 import { t } from "@/lib/i18n";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
@@ -21,12 +19,10 @@ import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
-import { PLACE_CONTEXT, usePlaceHandlers } from "./PlacesList";
 import { OwnerThreadRow, useRecentDays } from "./RecentThreads";
 import { sectionLabel } from "./Sidebar.tsx-parts/helpers";
 import type { SidebarPinnedRows } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
-import { SidebarPlaces } from "./SidebarPlaces";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
@@ -51,81 +47,27 @@ function PlacesColumn({ rail, onCollapse, onCompose, pinnedBots, renderBot, fold
   renderBot: (bot: Bot) => ReactNode;
   fold: Fold;
 }) {
-  const { library, setLibrary } = useOrganizer();
   const startNew = useNewConversation(onCompose);
-  const origin = useRef<string | null>(null);
-  const column = useRef<HTMLDivElement>(null);
-  const showLibrary = (fromHistory = false) => {
-    origin.current = fromHistory ? "[data-show-library]" : '[data-sidebar-place="library"]';
-    setLibrary(true);
-  };
-  const back = () => setLibrary(false);
-  useEffect(() => {
-    if (library) column.current?.querySelector<HTMLElement>('[data-sidebar-place="back"]')?.focus();
-    else if (origin.current) {
-      document.querySelector<HTMLElement>(origin.current)?.focus();
-      origin.current = null;
-    }
-  }, [library, rail]);
-  const nav = <PlacesNav rail={rail} library={library} toggleLibrary={library ? back : () => showLibrary()} startNew={startNew} />;
+  const dispatch = useStoreDispatch();
+  const showAll = () => { libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
+  const nav = <PlacesNav rail={rail} startNew={startNew} />;
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
       <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto">
         {nav}
       </div>
-      {library && <RailLibrary back={back}>
-        <div ref={column} data-virtual-root="" className="max-h-[65vh] overflow-y-auto">
-          <LibraryHeader onBack={back} />
-          <ConversationHistory library titled showAll={() => showLibrary(true)} />
-        </div>
-      </RailLibrary>}
     </>;
   }
   return <>
     <PlacesTitleBar onCollapse={onCollapse} />
-    <div ref={column} data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
+    <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
       {nav}
-      {library ? <LibraryHeader onBack={back} /> : <>
-        <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
-        <PlacesSections renderThread={entry => <SectionThread entry={entry} />} />
-      </>}
-      <ConversationHistory library={library} showAll={() => showLibrary(true)} />
+      <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
+      <PlacesSections renderThread={entry => <SectionThread entry={entry} />} />
+      <ConversationHistory showAll={showAll} />
     </div>
   </>;
-}
-
-function RailLibrary({ back, children }: { back: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const titleId = useId();
-  useModalDialog(dialog, back, { popoversOwnEscape: true });
-  return <DialogLayer onBackdropMouseDown={back}>
-    <DialogFrame frameRef={dialog} titleId={titleId} title={t("botPanel.tab.library")} closeLabel={t("common.close")} onClose={back}>
-      <div onClick={(event) => {
-        if ((event.target as Element).closest("[data-sidebar-thread-row], [data-sidebar-place]")) back();
-      }}>{children}</div>
-    </DialogFrame>
-  </DialogLayer>;
-}
-
-function LibraryHeader({ onBack }: { onBack: () => void }) {
-  const { shortcuts } = useOrganizer();
-  const handlers = usePlaceHandlers();
-  const bot = useStoreSelector((state) => state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden));
-  const botId = bot?.id;
-  const openFiles = () => {
-    if (!botId) return;
-    handlers.dispatch({ type: "toggleSettings", open: true, botId });
-    handlers.dispatch({ type: "pickBotPanelTab", botId, tab: "library" });
-  };
-  return <div className="mt-4">
-    <SidebarPlaces divider={false} places={[
-      { key: "back", label: t("sidebar.places.back"), icon: ArrowLeft, onSelect: onBack },
-      ...(botId ? [{ key: "files", label: t("sidebar.places.files", { name: bot.name.trim() || bot.title.trim() || t("botWizard.unnamed") }), icon: Files, onSelect: openFiles }] : []),
-      { key: "pages", label: t(PLACES.pages.label), icon: PLACES.pages.icon, onSelect: () => openPlace(PLACES.pages, handlers, PLACE_CONTEXT) },
-    ]} />
-    {shortcuts.filter(item => item.key.startsWith("file:")).map(item => <PlaceItem key={item.key} item={item} />)}
-  </div>;
 }
 
 /** A conversation New opened that nothing was ever written in: New comes back
@@ -210,7 +152,7 @@ const recentsFold = localChoice("sagax.placesRecents.v1", ["open", "folded"] as 
 /** How many the column lists before "Show all" opens the library. */
 const LATEST = 30;
 
-function ConversationHistory({ library, titled = false, showAll }: { library: boolean; /** the window around the list already shows its name (#10521) */ titled?: boolean; showAll: () => void }) {
+function ConversationHistory({ showAll }: { showAll: () => void }) {
   const bots = useStoreSelector((state) => state.bots);
   const groups = useStoreSelector((state) => state.groups);
   // #10229: before the store is hydrated an empty list is not yet an answer;
@@ -218,42 +160,39 @@ function ConversationHistory({ library, titled = false, showAll }: { library: bo
   const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
-  const folded = recentsFold.use() === "folded" && !library;
+  const folded = recentsFold.use() === "folded";
   const names = threadOwnerNames.use() === "on";
   const labels = { latest: t("sidebar.recents.title"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const { assigned, move } = useOrganizer();
-  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => library
-    || !assigned(conversationKey(entry)) && !isBlank(entry.task));
-  const title = library ? t("sidebar.places.conversations") : labels[range];
+  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => !assigned(conversationKey(entry)) && !isBlank(entry.task));
+  const title = labels[range];
   const cutoff = now - (range === "week" ? 7 : 1) * DAY;
-  const matches = library || range === "all" || range === "latest" ? entries
+  const matches = range === "all" || range === "latest" ? entries
     : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
-  const full = library || range === "all";
+  const full = range === "all";
   const visible = folded ? [] : full ? matches : matches.slice(0, LATEST);
 
   return <section data-recent-threads="" aria-label={title} className="group/recents mt-[18px] flex flex-col gap-0.5"
-    onDragOver={event => { if (!library && event.dataTransfer.types.includes("application/x-sagax-place")) event.preventDefault(); }}
+    onDragOver={event => { if (event.dataTransfer.types.includes("application/x-sagax-place")) event.preventDefault(); }}
     onDrop={event => {
-      if (library) return;
       const id = event.dataTransfer.getData("application/x-sagax-place");
       if (id && assigned(id)) { event.preventDefault(); move(id, ""); }
     }}>
-    {!titled && <div className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
-      <h3 className="min-w-0 font-normal">{library ? title
-        : <button type="button" data-recents-fold="" aria-expanded={!folded} onClick={() => recentsFold.set(folded ? "open" : "folded")}
+    <div className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
+      <h3 className="min-w-0 font-normal"><button type="button" data-recents-fold="" aria-expanded={!folded} onClick={() => recentsFold.set(folded ? "open" : "folded")}
           className="flex max-w-full items-center gap-1.5 rounded-md outline-none hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
           <span className="truncate">{title}</span>
           <ChevronDown size={13} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 transition-transform duration-fast", folded && "-rotate-90")} />
-        </button>}</h3>
-      {!library && <span data-recents-filter="" className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover/recents:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100">
+        </button></h3>
+      <span data-recents-filter="" className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover/recents:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100">
         <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
           items={[
             ...ranges.map((key) => ({ key, label: key === "latest" ? t("sidebar.places.latest") : labels[key], active: range === key, onSelect: () => setRange(key) })),
             { key: "owner-names", label: t("sidebar.places.ownerNames"), active: names, separatorBefore: true, onSelect: () => threadOwnerNames.set(names ? "off" : "on") },
           ]}
           renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover hover:text-sidebar-ink"><ListFilter size={16} strokeWidth={1.6} /></span>} />
-      </span>}
-    </div>}
+      </span>
+    </div>
     {visible.map((entry, index) => {
       const key = `${entry.kind === "bot" ? entry.botId : entry.groupId}:${entry.task.threadId}`;
       return <VirtualRow key={key} rowKey={`places:${key}`} eager={index < 24} estimate={32}>

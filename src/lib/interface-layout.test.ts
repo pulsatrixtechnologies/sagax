@@ -102,6 +102,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       leftPx: 320,
       homePages: true,
       ownConversations: true,
+      search: "typed",
+      toolPages: true,
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
       empty: "greeting",
@@ -130,8 +132,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });
-    // every other layout keeps the one palette
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
+    // Claude lists the kinds of things as tabs (#10941); the others keep the one palette
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : id === "claude" ? "typed" : "one");
   });
 
   it("only grok keeps the voice conversation's button out of a box that holds a draft (#8694)", () => {

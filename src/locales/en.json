@@ -18197,5 +18197,17 @@
   "ui.customize.zone.home": "New conversation",
   "ui.customize.item.contextBot": "Who answers",
   "ui.customize.item.contextPlace": "Where it works",
-  "ui.customize.item.greeting": "Greeting"
+  "ui.customize.item.greeting": "Greeting",
+  "palette.typed.attention": "Needs attention",
+  "palette.typed.actions": "Actions",
+  "palette.typed.pages": "Pages",
+  "palette.typed.changeType": "Change type",
+  "palette.typed.move": "Move",
+  "palette.typed.none": "No results",
+  "library.tab.recents": "Recents",
+  "library.makeNew": "Make something new",
+  "library.view": "View",
+  "library.view.grid": "Grid",
+  "library.view.list": "List",
+  "library.empty": "Nothing here yet."
 }

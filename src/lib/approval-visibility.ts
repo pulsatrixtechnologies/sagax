@@ -13,6 +13,14 @@ const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-c
 // or cancelled; what sits behind it keeps its shape instead of withdrawing
 // (#8497: the approval card's buttons changed while the dialog was open).
 const modalOverlay = "[data-modal-overlay]";
+// The phone's list of conversations, and the shade beside it, pass over the
+// whole chat: the copy over the composer would be under them too. Left there
+// by the tap that opens a conversation, they sent its card to that copy for a
+// moment, and a pane carried to its new end in that moment never gave it back
+// (#10796).
+const drawer = '[data-sidebar-layout="drawer"], [data-drawer-scrim]';
+/** What says nothing of a card's own place in the chat. */
+const passesOver = (candidate: Element) => Boolean(candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
 
 // The overlay mounts and unmounts while the chat stays mounted, so its
 // presence is watched on its own: the cards behind it are painted but must
@@ -92,7 +100,7 @@ function hit(element: HTMLElement, aside = false) {
   // skipped where this control is clear of it.
   const yields = aside || Boolean(element.closest(pane) && clearOfStrip(element));
   return document.elementsFromPoint?.(x, y).find((candidate) =>
-    !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !(yields && candidate.closest(strip)),
+    !passesOver(candidate) && !(yields && candidate.closest(strip)),
   ) ?? null;
 }
 
@@ -197,7 +205,35 @@ function freeWithoutStrip(element: HTMLElement) {
   return Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)")).every((button) => {
     const { left, top, width, height } = button.getBoundingClientRect();
     const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
-      .find((candidate) => !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !candidate.closest(strip));
+      .find((candidate) => !passesOver(candidate) && !candidate.closest(strip));
+    return !over || viewport.contains(over);
+  });
+}
+
+/** The pane was carried into the room the strip took (a row settled while it
+ * followed its end), and the card with it, above the window. Without the strip
+ * the pane falls back, and the card stands where the reader left it: it is
+ * handed back when every answer is free there, and the strip holds nothing
+ * else that would keep that room (#10796). */
+function returnsWithoutStrip(element: HTMLElement) {
+  const viewport = element.closest<HTMLElement>(pane);
+  const scope = element.closest(column);
+  const overlay = scope?.querySelector<HTMLElement>(strip);
+  if (!viewport || !scope || !overlay || !restsAtEnd(viewport)) return false;
+  if (Array.from(overlay.children).some((child) => child.tagName === "SECTION")) return false;
+  const held = [...snapshot.locations].filter(([, location]) => location.fallback && location.element.closest(column) === scope);
+  if (!held.every(([key]) => [...sources.values()].some((source) => !source.fallback && source.element === element && source.ids.includes(key)))) return false;
+  const view = viewport.getBoundingClientRect();
+  // read from the end of the log: the room outlives the strip by a frame
+  const log = viewport.querySelector('[role="log"]')!.getBoundingClientRect();
+  const fall = Math.min(viewport.scrollTop, view.bottom - log.bottom);
+  const buttons = Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)"));
+  if (fall <= BOTTOM_FOLLOW_THRESHOLD || !buttons.length || buttons[0]!.getBoundingClientRect().top >= view.top) return false;
+  return buttons.every((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    if (top + fall < view.top || top + height + fall > view.bottom) return false;
+    const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
+      .find((candidate) => !passesOver(candidate) && !candidate.closest(strip));
     return !over || viewport.contains(over);
   });
 }
@@ -223,6 +259,7 @@ function holdsFocus(element: HTMLElement) {
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
   if (holdsFocus(element)) return true;
+  if (returnsWithoutStrip(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
   return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
 }

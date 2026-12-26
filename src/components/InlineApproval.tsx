@@ -4,6 +4,7 @@ import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, se
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
+import { scrollMotion } from "@/lib/motion";
 import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -52,33 +53,109 @@ const ASKED_MAX = 240;
 /** The scroller's own padding over and under the card, and a little air. */
 const ASKED_AIR = 16;
 
+/** The line that says more answers wait below, in px (h-7). */
+const MORE_PX = 28;
+
+/** Every line of what the card asks, where it is drawn. */
+function textLines(card: HTMLElement): DOMRect[] {
+  return Array.from(card.querySelectorAll(ASKED)).flatMap((part) => {
+    const lines: DOMRect[] = [];
+    const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      lines.push(...(range.getClientRects?.() ?? []));
+    }
+    return lines;
+  });
+}
+
+interface Foot { under: number; low: boolean; more: boolean }
+const WHOLE: Foot = { under: 0, low: false, more: false };
+
 /** The answers of a floating card stay at its foot while what they answer
- * reads above them. In a low window they would cover it (#10796): they then go
- * under the foot by what is missing, the rest one scroll of the card away.
- * Answers that amount in px, 0 when they are whole. A request read whole keeps
- * its own rule (styles.css). Nothing is laid out anew, so this never loops. */
-function useAnswersUnderFoot(active: boolean, ref: RefObject<HTMLDivElement | null>) {
-  const [under, setUnder] = useState(0);
+ * reads above them. In a low window they would cover it (#10796): Deny and
+ * Allow once then share the first row, and the wider answers go under the foot
+ * by what is missing, one scroll of the card away. The first row and the line
+ * that says more waits below never go under. A request read whole keeps its own
+ * rule (styles.css). `low` is decided on the answers' ordinary height, so the
+ * shorter ones never turn it back: this never loops. */
+function useAnswersUnderFoot(active: boolean, ref: RefObject<HTMLDivElement | null>): Foot {
+  const [foot, setFoot] = useState<Foot>(WHOLE);
+  const now = useRef(WHOLE);
   useLayoutEffect(() => {
     const card = ref.current;
-    if (!active || !card) return setUnder(0);
-    const scroller = card.closest("[data-approval-scroller]");
-    if (!scroller) return;
+    const put = (next: Foot) => {
+      if (next.under === now.current.under && next.low === now.current.low && next.more === now.current.more) return;
+      now.current = next;
+      setFoot(next);
+    };
+    const scroller = active ? card?.closest<HTMLElement>("[data-approval-scroller]") : null;
+    if (!card || !scroller) return put(WHOLE);
+    let ordinary = { width: 0, height: 0 };
+    let folded = 0;
     const measure = () => {
-      const answers = card.querySelector("[data-approval-buttons]");
-      const room = scroller.getBoundingClientRect().height - (answers?.getBoundingClientRect().height ?? 0);
-      const top = card.getBoundingClientRect().top;
-      const asked = Math.max(0, ...Array.from(card.querySelectorAll(ASKED), (part) => part.getBoundingClientRect().bottom - top)) + ASKED_AIR;
-      setUnder(!answers || card.querySelector("[data-request-text]") ? 0 : Math.max(0, Math.ceil(Math.min(asked, ASKED_MAX) - room)));
+      const answers = card.querySelector<HTMLElement>("[data-approval-buttons]");
+      const first = answers?.querySelectorAll<HTMLElement>("[data-decision]") ?? [];
+      if (!answers || !first.length || card.querySelector("[data-request-text]")) return put(WHOLE);
+      const view = scroller.getBoundingClientRect();
+      // the foot stands on the scroller's padding
+      const room = view.height - (Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0);
+      const box = answers.getBoundingClientRect();
+      if (!now.current.low || ordinary.width !== view.width) ordinary = { width: view.width, height: box.height };
+      const at = (y: number) => y - view.top + scroller.scrollTop;
+      const toggle = card.querySelector<HTMLElement>("[data-expandable-toggle]");
+      let asked = Math.max(0, ...Array.from(card.querySelectorAll(ASKED), (part) => at(part.getBoundingClientRect().bottom))) + ASKED_AIR;
+      // the way to read a message whole stays in view, and its answers stay where they were once it is open
+      if (toggle?.getAttribute("aria-expanded") === "false") folded = asked;
+      asked = toggle ? folded || Math.min(asked, ASKED_MAX) : Math.min(asked, ASKED_MAX);
+      const low = asked > room - ordinary.height && (now.current.low || scroller.scrollHeight > scroller.clientHeight + 1);
+      let under = 0;
+      if (low && now.current.low) {
+        const row = Math.max(...Array.from(first, (button) => button.getBoundingClientRect().bottom)) - box.top;
+        under = Math.max(0, Math.min(Math.ceil(asked - (room - box.height)), Math.floor(box.height - row - ASKED_AIR / 2 - MORE_PX)));
+        // never through the middle of a line, nor of the control that opens the message
+        const edge = room - box.height + under;
+        const crossed = textLines(card).filter(({ top, bottom }) => at(top) < edge - 1 && at(bottom) > edge + 1).map(({ top }) => edge - at(top));
+        under = Math.max(0, Math.floor(under - Math.max(0, ...crossed)));
+      }
+      put({ under, low, more: low && box.bottom > view.bottom + 2 });
     };
     measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    observer.observe(card);
-    return () => observer.disconnect();
+    // another window: decided again from the ordinary answers
+    const again = () => put(WHOLE);
+    scroller.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", again);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(scroller);
+    observer?.observe(card);
+    return () => {
+      scroller.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", again);
+      observer?.disconnect();
+    };
   }, [active, ref]);
-  return under;
+  // the answers as they are now drawn are measured before the paint
+  useLayoutEffect(() => {
+    ref.current?.closest("[data-approval-scroller]")?.dispatchEvent(new Event("scroll"));
+  }, [foot.low, ref]);
+  return foot;
+}
+
+/** Says that more answers wait under the foot, and brings them up. It takes no
+ * room of its own: nothing moves when it goes. */
+function MoreAnswers({ card }: { card: RefObject<HTMLDivElement | null> }) {
+  return (
+    <div className="sticky bottom-0 z-[2] h-0" data-approval-more="">
+      <button type="button" onClick={() => {
+        const scroller = card.current?.closest("[data-approval-scroller]");
+        scroller?.scrollTo({ top: scroller.scrollHeight, behavior: scrollMotion() });
+      }} className="approval-float-fill absolute inset-x-0 -bottom-1.5 flex before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-gradient-to-t before:from-composer h-7 items-center justify-center gap-1 text-[12px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
+        {t("approval.card.moreAnswers")}
+        <ChevronDown size={13} aria-hidden="true" />
+      </button>
+    </div>
+  );
 }
 
 /** The card left the pane with the keyboard on one of its controls: its
@@ -139,7 +216,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
-  const under = useAnswersUnderFoot(Boolean(fallback) && !line, ref);
+  const { under, low, more } = useAnswersUnderFoot(Boolean(fallback) && !line, ref);
   useFocusFollows(Boolean(withdrawn), ref, message.id);
   // a request read whole: the press that shows it opens the card with it
   const review = useRequestReview(reviewPrintOf(message.card));
@@ -213,6 +290,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
           // over the composer the card and the line scroll: their answers stay
           // at the foot, in view without a scroll, where what they answer reads too
           fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          low && "approval-low",
           // reached by the keyboard they stand in their place, so the card scrolls to them whole
           under > 0 && "has-[button:focus-visible]:static",
           // the line's answers sit at its end, without the card's padding
@@ -223,6 +301,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
             : <PendingApprovalActions variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
         </div>
       )}
+      {more && canAnswer && !covered && <MoreAnswers card={ref} />}
     </div>
   );
 }

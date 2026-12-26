@@ -294,6 +294,7 @@
   "approval.action.allowAllReadOnly": "Tout autoriser en lecture seule ({count})",
   "approval.action.allowAllReadOnlyHint": "Autorise seulement les demandes en attente qui ne font que lire des données",
   "approval.card.expiresIn": "Expire dans {time}",
+  "approval.card.moreAnswers": "Plus de réponses",
   "approval.card.reviewPending": "Voir l’approbation en attente",
   "approval.line.factName": "{name} :",
   "approval.line.fold": "Réduire à une ligne",

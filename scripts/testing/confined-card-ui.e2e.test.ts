@@ -68,9 +68,9 @@ suite("the card of a message an email's turn asks to send", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number) => {
+  const open = async (layout: string, width: number, height: number, card = "person-message", lang = "en") => {
     const page = await browser!.newPage({ viewport: { width, height } });
-    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=person-message&page=closed`, { timeout: 120_000 });
+    await page.goto(`${base}?layout=${layout}&lang=${lang}&skin=daylight&card=${card}&name=${card.endsWith("names") ? "long" : "medium"}&page=closed`, { timeout: 120_000 });
     await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
     // a conversation that just opened settles at its end first
@@ -149,6 +149,57 @@ suite("the card of a message an email's turn asks to send", () => {
       await page.mouse.wheel(0, 2000);
       await page.waitForTimeout(300);
       expect(await reads(page, "[data-decision=allow]")).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  /** What of the floating card is cut at its edges: a control, a line of what
+   * it asks, and whether each decision can be pressed where it stands. */
+  const foot = (page: Page) => page.evaluate((float) => {
+    const card = document.querySelector<HTMLElement>(float)!;
+    const view = card.querySelector("[data-approval-scroller]")!.getBoundingClientRect();
+    const answers = card.querySelector<HTMLElement>("[data-approval-buttons]")!;
+    const whole = (element: Element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return top >= view.top && top + height <= view.bottom + 1 && [2, height - 2].every((y) => element.contains(document.elementFromPoint(left + width / 2, top + y)));
+    };
+    const edge = answers.getBoundingClientRect().top;
+    const cut = [...card.querySelectorAll("[data-approval-title], [data-approval-summary]")].flatMap((part) => {
+      const lines: DOMRect[] = [];
+      const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        lines.push(...range.getClientRects());
+      }
+      return lines.filter(({ top, bottom }) => top < edge - 1 && bottom > edge + 1);
+    });
+    const toggle = card.querySelector("[data-expandable-toggle]");
+    const more = card.querySelector("[data-approval-more] button");
+    return {
+      deny: whole(answers.querySelector("[data-decision=deny]")!), allow: whole(answers.querySelector("[data-decision=allow]")!),
+      hidden: [...answers.querySelectorAll("button")].filter((button) => !whole(button)).length > 0,
+      more: Boolean(more && whole(more)), cut: cut.length, toggle: toggle ? whole(toggle) : undefined,
+    };
+  }, FLOAT);
+
+  it.each([
+    ["page-source", "fr", 390, 600], ["page-source", "en", 390, 600], ["page-source", "fr", 390, 667],
+    ["person-message", "fr", 390, 600], ["person-message", "en", 390, 600], ["person-message", "fr", 390, 667],
+    ["person-message-names", "fr", 390, 844], ["person-message-names", "en", 390, 844], ["person-message-names", "fr", 390, 667],
+  ])("keeps Deny and Allow once in reach, says when more waits below, and cuts no line: %s %s %ix%i", async (card, lang, width, height) => {
+    const page = await open("sagax", width, height, card, lang);
+    try {
+      await away(page);
+      await page.waitForTimeout(400);
+      const at = await foot(page);
+      expect(at).toMatchObject({ deny: true, allow: true, cut: 0 });
+      expect(at.more, "says it exactly when an answer is not whole").toBe(at.hidden);
+      if (card === "person-message" || height === 844) expect(at.toggle, "the way to read the message").toBe(true);
+      if (!at.more) return;
+      await page.locator(`${FLOAT} [data-approval-more] button`).click();
+      await expect.poll(async () => { const { hidden, more } = await foot(page); return { hidden, more }; }).toEqual({ hidden: false, more: false });
     } finally {
       await page.close();
     }

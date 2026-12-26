@@ -333,6 +333,7 @@
   "approval.action.allowAllReadOnly": "Allow all read-only ({count})",
   "approval.action.allowAllReadOnlyHint": "Allows only the waiting requests that just read data",
   "approval.card.expiresIn": "Expires in {time}",
+  "approval.card.moreAnswers": "More answers",
   "approval.card.reviewPending": "Review pending approval",
   "approval.line.factName": "{name}:",
   "approval.line.fold": "Show as one line",

@@ -578,8 +578,14 @@ it.each([
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (!this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
     if (this.matches("[data-approval-buttons]")) return new DOMRect(16, 0, 300, 230);
+    if (this.matches("[data-decision]")) return new DOMRect(16, 10, 140, 28);
     return new DOMRect(16, 0, 300, this.matches("[data-approval-summary]") ? 200 : this.className.includes("overflow-auto") ? height : 90);
   });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(480);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   await mount();
-  expect(floating()!.querySelector<HTMLElement>("[data-approval-buttons]")!.style.bottom).toBe(bottom);
+  const answers = floating()!.querySelector<HTMLElement>("[data-approval-buttons]")!;
+  expect(answers.style.bottom).toBe(bottom);
+  // Deny and Allow once then share the first row, which never goes under
+  expect(answers.classList.contains("approval-low")).toBe(bottom !== "");
 });

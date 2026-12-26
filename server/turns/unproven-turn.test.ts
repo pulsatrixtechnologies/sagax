@@ -30,6 +30,12 @@ describe("how an engine runs a confined turn", () => {
     expect(confinementInput("none", () => "why")).toEqual({});
   });
 
+  it("a confined turn that no trigger's run opened asks on an engine whose only confined mode is Ask; a run's keeps its level", () => {
+    expect(confinementInput("confined", () => "why", false)).toEqual({ guestConfined: true, confinedAsks: true, confinedWhy: "why" });
+    expect(confinementInput("confined", () => "why", true)).toEqual({ guestConfined: true, confinedWhy: "why" });
+    for (const confinement of ["asks", "withheld", "none"] as const) expect(confinementInput(confinement, () => "why", false), confinement).not.toHaveProperty("confinedAsks");
+  });
+
   it("an engine that can do neither is refused in the words of what it is", () => {
     const refusal = (source: string | null) => {
       const botmailConfined = Object.assign(() => true, { unprovenBy: () => source, cards: () => source !== null });

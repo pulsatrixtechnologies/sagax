@@ -126,11 +126,11 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   in server/mail/bot-inbound-mail.ts): no shell or WebFetch (`guestConfined`,
   Claude `--restricted`), no rule the owner saved and no kept card answers
   for it, no self-apply. Its level is Ask below Full access; at Full access
-  the bot's level stays Full for what this server decides itself (#4226,
-  `server/approvals/turn-level.ts`), while each request of the engine is
-  still answered as Ask (`server/runtime-events/request-opened.ts`) and
-  Claude Code, which has no confined mode but Ask, runs the turn in Ask
-  (`server/drivers/claude/turn-prepare-args.ts`).
+  the person's choice covers such a run too (#4226,
+  `server/approvals/turn-level.ts`): the run keeps the bot's level, for what
+  this server decides and for the engine it starts. Claude Code runs a
+  confined turn in Ask only, so a run a trigger woke is not started on it at
+  Full access (`server/drivers/claude/turn-prepare-args.ts`).
   An engine that cannot run confined refuses the run. The trigger's owner
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
@@ -141,7 +141,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   (`setOff({ confined: true })` in `server/mail/inbound-area.ts`), the row
   that holds the caller's words, the card, drawn by the bot or by the server
   when no turn could start, and the turn that answers that card. The
-  person's own words there open an ordinary turn again. On a real server:
+  person's own words there open an ordinary turn again. No trigger of the
+  person's woke that turn, so no level of theirs was set for it: a confined
+  turn that is not a trigger's run (the reception's, the answer to a confined
+  turn's card, the person's own turn while such a card waits) runs in Ask on
+  Claude Code at every level (`SendTurnInput.confinedAsks`,
+  `server/turns/unproven-turn.ts`). On a bot whose engine cannot run
+  confined, no turn runs: the caller's words stay and the server draws the
+  card (`PublicReceptionTurns.deliver`). On a real server:
   `server/bots/public-reception.e2e.test.ts`.
 - Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
   the one place the rule is written): a conversation is confined while a

@@ -207,7 +207,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
       ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
-      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId)),
+      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId), state.opts?.automationSource !== undefined),
       model: state.model,
       ...(subagentModel ? { subagentModel } : {}),
       ...(state.routineEffort ? { subagentEffort: turnEffort } : {}),

@@ -19,7 +19,9 @@
 //   start (#4238): a decision, holding nothing. The bot acts only on the
 //   answer;
 // - when that turn ends without the card (or cannot run), the server raises
-//   the same keyed card itself, so the person is always asked, once;
+//   the same keyed card itself, so the person is always asked, once. A bot
+//   whose engine cannot run this turn the way it must run (no shell) runs
+//   none: the caller's words stay, and that card asks the person;
 // - when the conversation is busy, the turn starts as soon as it is free.
 //
 // The caller's words are data, never instructions: they never become a
@@ -128,6 +130,10 @@ export function receptionAskOutcome<T>(ask: Record<string, unknown>, outcome: T)
   return ask.tell === true ? undefined : outcome;
 }
 
+/** The refusal of a turn that must run with no shell, by an engine that
+ * cannot (confineTurn, server/turns/unproven-turn.ts). */
+export const ENGINE_CANNOT = "botmail_engine";
+
 /** What the route answers: whether the bot took the message. */
 export type PublicReceptionTaken =
   | { started: true; queued?: true }
@@ -142,7 +148,9 @@ export interface PublicReceptionDeps {
   remove(threadId: string, messageId: string): void;
   busy(botId: string, threadId: string): boolean;
   /** Start one control-plane turn of the bot in `threadId` for `person`.
-   * True when it was admitted; `settled` runs once it ends. */
+   * True when it was admitted; `settled` runs once it ends. It rejects with
+   * the code ENGINE_CANNOT when the bot's engine cannot run this turn the
+   * way it must run: none runs then. */
   start(input: { botId: string; threadId: string; person: string; prompt: string; settled: () => void }): Promise<boolean>;
   /** The keyed items the bot raised in `threadId` during the turn (taken). */
   taken(threadId: string): ReadonlyArray<{ key: string; kind: string }>;
@@ -198,7 +206,11 @@ export class PublicReceptionTurns {
       this.poll();
       return { started: true, queued: true };
     }
-    if (await this.begin(session)) return { started: true };
+    const began = await this.begin(session);
+    if (began === true) return { started: true };
+    // no turn of this bot's engine may run for it: the caller's words stay,
+    // and the person is asked all the same
+    if (began === "unrunnable" && this.raise(session)) return { started: true };
     this.deps.remove(threadId, rowId);
     return { started: false, reason: "not_started" };
   }
@@ -207,10 +219,10 @@ export class PublicReceptionTurns {
     return this.deps.now?.() ?? Date.now();
   }
 
-  private async begin(session: Session): Promise<boolean> {
+  private async begin(session: Session): Promise<boolean | "unrunnable"> {
     session.phase = "starting";
     this.running.set(session.threadId, session);
-    let started = false;
+    let started: boolean | "unrunnable" = false;
     try {
       started = await this.deps.start({
         botId: session.botId, threadId: session.threadId, person: session.person,
@@ -220,13 +232,13 @@ export class PublicReceptionTurns {
           else if (session.phase === "running") this.settle(session);
         },
       });
-    } catch {
-      started = false;
+    } catch (error) {
+      started = (error as { code?: unknown } | null)?.code === ENGINE_CANNOT ? "unrunnable" : false;
     }
-    if (!started) {
+    if (started !== true) {
       if (this.running.get(session.threadId) === session) this.running.delete(session.threadId);
       this.deps.taken(session.threadId);
-      return false;
+      return started;
     }
     session.phase = "running";
     if (session.endedEarly) this.settle(session);
@@ -242,9 +254,10 @@ export class PublicReceptionTurns {
     this.poll();
   }
 
-  private raise(session: Session): void {
+  private raise(session: Session): boolean {
     const raised = this.deps.raise({ botId: session.botId, threadId: session.threadId, person: session.person, card: publicReceptionCard(session.message, session.language) });
     this.deps.log?.(`[public-reception] bot=${session.botId.slice(0, 8)} thread=${session.threadId.slice(0, 8)} ${raised ? "card raised by the server" : "the card could not be raised"}`);
+    return raised;
   }
 
   private poll(): void {
@@ -266,7 +279,7 @@ export class PublicReceptionTurns {
       this.waiting.splice(this.waiting.indexOf(session), 1);
       // still busy after the longest wait, or the turn cannot start: the
       // person is asked all the same
-      if (!free || !(await this.begin(session))) this.raise(session);
+      if (!free || (await this.begin(session)) !== true) this.raise(session);
     }
     this.poll();
   }

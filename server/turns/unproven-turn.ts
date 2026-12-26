@@ -25,9 +25,12 @@ export function confinedEngineTurn(engine: Engine, confined: boolean, cards: boo
   return guestTurns === "confined" ? "confined" : "refused";
 }
 
-/** What the driver is told. */
-export function confinementInput(confinement: EngineConfinement, why: () => string): Pick<SendTurnInput, "guestConfined" | "confinedWhy" | "callLine" | "asksEach" | "withholdHostTools"> {
-  if (confinement === "confined") return { guestConfined: true, confinedWhy: why() };
+/** What the driver is told. `run`: the turn is a run's own, woken by a trigger (an email, a phone message). At Full access
+ * its level stays the one the person set (approvals/turn-level.ts), which an engine whose only confined mode is Ask cannot
+ * run. Any other confined turn of a conversation asks on such an engine instead (`confinedAsks`): no trigger of the
+ * person's opened it, so no level of theirs was set for it. */
+export function confinementInput(confinement: EngineConfinement, why: () => string, run = true): Pick<SendTurnInput, "guestConfined" | "confinedAsks" | "confinedWhy" | "callLine" | "asksEach" | "withholdHostTools"> {
+  if (confinement === "confined") return { guestConfined: true, ...(run ? {} : { confinedAsks: true as const }), confinedWhy: why() };
   if (confinement === "asks") return { callLine: true, asksEach: true };
   if (confinement === "withheld") return { callLine: true, asksEach: true, withholdHostTools: true };
   return {};

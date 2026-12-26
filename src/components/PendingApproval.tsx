@@ -39,6 +39,7 @@ import { CustomRuleNoticeLine, riskList } from "./CustomRuleNotice";
 import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 import { AlwaysAllowCandidate, AlwaysAllowRecipients } from "./PendingApproval.tsx-parts/AlwaysAllowRules";
+import { KeepsNoRule } from "./PendingApproval.tsx-parts/KeepsNoRule";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
@@ -597,6 +598,8 @@ export function PendingApprovalActions({
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
         ...(rule && savedRule(ruleScope) && (shown || whole === undefined) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
+        // the receipt says what became of "Always allow" on such a card, as the server notes it
+        ...(rule === "allow" && whole !== undefined ? { ruleKept: shown } : {}),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
@@ -795,6 +798,9 @@ export function PendingApprovalActions({
       {t("approval.action.alwaysAllowMailToolCovers")}
     </span>
   ) : null;
+  // D-20261226-002: the rule comes with the answer, and is kept only from a card whose words were all on screen
+  const ruleComesWithAnswer = widening && (orgPolicy.alwaysAllow || durableRequest) && (mailTool || (ownerRule && !(recipientKeys && bot)));
+  const keepsNoRule = ruleComesWithAnswer && pending.message.card?.wholeText !== undefined ? <KeepsNoRule messageId={pending.message.id} /> : null;
   const ruleSaveError = pending.message.card?.ruleSaveError;
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
@@ -804,6 +810,7 @@ export function PendingApprovalActions({
       {appLine}
       {riskHint}
       {mailToolCovers}
+      {keepsNoRule}
       {/* #10228: a phone-width floating card lists the answers one per row,
       Allow once on top; the DOM order never changes, only the column does. */}
       <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst

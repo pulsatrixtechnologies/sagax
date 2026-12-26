@@ -112,7 +112,7 @@ function botActs() {
           after: { rule: saved.id, behavior: saved.behavior, tool: saved.tool, ...(savedBotId === null ? { personWide: true } : {}) },
           actor: host.IDENTITY.kind === "perspicax" && person ? { kind: "person", principalId: person, via: "sagax" } : { kind: "loopback" }
         });
-        return null;
+        return { saved: { id: saved.id, behavior: saved.behavior, description: saved.description } };
       } catch (error) {
         const status = (error as { status?: number }).status;
         return { status: status === 409 || status === 503 ? status : 500, error: error instanceof Error ? error.message : String(error) };
@@ -126,7 +126,7 @@ function botActs() {
     patchCard: (threadId, messageId, patch) => {
       const message = host.store.messagesFor(threadId).find((row) => row.id === messageId);
       if (!message?.card) return;
-      host.store.patchMessage(threadId, messageId, { card: { ...message.card, ...patch } });
+      host.store.patchMessage(threadId, messageId, { card: { ...message.card, ...(patch.ruleSaved && message.card.wholeText ? { ruleKept: true } : {}), ...patch } });
     },
     findCard: (threadId, requestId) => {
       const message = host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId && row.card.botActRequest);

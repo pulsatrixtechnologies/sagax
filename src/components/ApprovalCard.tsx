@@ -209,6 +209,18 @@ function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"
   );
 }
 
+/** D-20261226-002: what became of "Always allow" on a card whose yes covers its words, said with the receipt's own
+ * status. Only where the person pressed it: a call that a kept rule lets through later says nothing of it (2026-10-28). */
+function withRule(label: string, card: Pick<OptionCardData, "answered" | "expired" | "undone" | "ruleKept">): string {
+  if (card.ruleKept === undefined || card.answered !== "allow" || card.expired || card.undone) return label;
+  return `${label} · ${t(card.ruleKept ? "approval.receipt.ruleKept" : "approval.receipt.noRuleKept")}`;
+}
+
+/** Why no rule was kept, in the receipt's detail. */
+function NoRuleKeptNote({ card, className }: { card: Pick<OptionCardData, "answered" | "ruleKept">; className?: string }) {
+  return card.answered === "allow" && card.ruleKept === false ? <div data-no-rule-kept="" className={className}>{t("approval.receipt.noRuleWhy")}</div> : null;
+}
+
 /** When a routine runs, in the plain words the receipt line uses. Never a
  * raw cron expression: a schedule without a plain name says nothing. */
 function plainWhen(schedule: RoutineRequestSchedule): string {
@@ -460,7 +472,7 @@ export function ApprovalCard({
     const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
     return (
       <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
-        label={granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label}
+        label={withRule(granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label, card)}
         target={granted && step.title ? undefined : step.target}
         below={shownCommand ? <div data-approval-command="" title={shownCommand} className="line-clamp-4 w-full min-w-0 break-words font-mono text-[12px] leading-[18px] text-ink-tertiary">{shownCommand}</div> : undefined}>
         {() => (
@@ -497,7 +509,7 @@ export function ApprovalCard({
           {pill?.tone === "success" ? <Check size={13} aria-hidden="true" className="text-success" />
             : <X size={13} aria-hidden="true" className={pill?.tone === "danger" ? "text-danger" : "text-ink-tertiary"} />}
         </span>}
-        label={pill?.label ?? outcome ?? ""}
+        label={withRule(pill?.label ?? outcome ?? "", card)}
         keepLabel
         target={action ? action[0]!.toLocaleUpperCase() + action.slice(1) : undefined}
         extra={byVoice}
@@ -513,6 +525,7 @@ export function ApprovalCard({
               </pre>
             )}
             {heldNote && <div className="text-ink-secondary">{heldNote}</div>}
+            <NoRuleKeptNote card={card} />
             {card.answered === "allow" && card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
             {card.answered && card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
             {card.customRule && <CustomRuleNoticeLine notice={card.customRule} />}
@@ -538,6 +551,7 @@ export function ApprovalCard({
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}
+      <NoRuleKeptNote card={card} className="mt-2 text-[12.5px] text-ink-secondary" />
       {card.answered === "allow" && card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
       {card.answered && card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
     </>
@@ -553,7 +567,7 @@ export function ApprovalCard({
         testId="proposal-receipt"
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}
-        label={outcome ?? ""}
+        label={withRule(outcome ?? "", card)}
         keepLabel
         target={proposalTarget(card)}
         extra={byVoice}

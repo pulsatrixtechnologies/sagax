@@ -339,6 +339,46 @@ function holderOf(card: HTMLElement, words: string): HTMLElement | undefined {
   return holder;
 }
 
+/** The cards some words of which are out of view, once the page went still: "Always allow" keeps no rule from them. */
+const wholeLeft = new Set<string>();
+/** The page is taken for still this long after its last change, in ms. A card that opens, slides in or is brought into
+ * view by a scroll says nothing of its words before that. */
+const STILL = 150;
+
+function setLeft(id: string, left: boolean): void {
+  if (wholeLeft.has(id) === left) return;
+  if (left) wholeLeft.add(id);
+  else wholeLeft.delete(id);
+  for (const listener of listeners) listener();
+}
+
+/** Whether some of a card's words are out of view, to say before "Always allow" is pressed that no rule will be kept. */
+export function useWordsLeft(id: string): boolean {
+  const read = useCallback(() => wholeLeft.has(id), [id]);
+  return useSyncExternalStore(subscribe, read, () => false);
+}
+
+/** Tells whether a line of a text that no look has counted has to be brought into view: it stands out of the window,
+ * past the edge of a box that scrolls it, or under what belongs to the conversation (the composer, the answers, a pill).
+ * Under anything else (a sheet over the page) it waits for that to leave, unless the person already `reached` the card. */
+function lineLeft(text: HTMLElement, reached: boolean): (top: number, bottom: number) => boolean {
+  const { left, width, bottom: foot } = text.getBoundingClientRect();
+  const answers = answersOf(text)?.getBoundingClientRect();
+  let from = 0;
+  let to = Math.min(window.innerHeight, transcriptEnd(text), answers?.height ? answers.top : Infinity, foot);
+  for (let box = text.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === "visible" || box.clientHeight <= 0) continue;
+    const edge = box.getBoundingClientRect();
+    from = Math.max(from, edge.top);
+    to = Math.min(to, edge.bottom);
+  }
+  const column = text.closest("[data-approval-column]");
+  return (top, bottom) => top + 1 < from || bottom - 1 >= to || [0.1, 0.5, 0.9].some((at) => {
+    const over = document.elementFromPoint?.(left + width * at, bottom - 2);
+    return Boolean(over && !text.contains(over) && (reached || over.contains(text) || column?.contains(over)));
+  });
+}
+
 type Letter = { node: Text; at: number };
 
 /** The last letter a text writes. */
@@ -440,6 +480,7 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     // the last ones seen stay: a card answered much later is still one that was read
     if (!wholeSeen.has(id) && wholeSeen.size >= 64) wholeSeen.delete(wholeSeen.keys().next().value!);
     wholeSeen.set(id, words);
+    setLeft(id, false);
     for (const told of wholeWatches) told();
   };
   /** Reads the lines of the words, unless they stand as they were read. */
@@ -503,6 +544,32 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     return reading!.last.size > 0;
   };
 
+  /** When the page last changed, and whether the pointer or the focus came to the card or its answers since it was drawn. */
+  let changed = 0;
+  let toCard = false;
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  /** Once the page is still: some words are out of view. Said once, and until every one of them was on screen. */
+  const tell = () => {
+    telling = undefined;
+    if (stopped || wholeLeft.has(id)) return;
+    const rest = STILL - (performance.now() - changed);
+    // the look under way comes first: it may count the last lines
+    if (frame || rest > 0) { telling = setTimeout(tell, Math.max(rest, 16)); return; }
+    const drawn = held() ?? card;
+    const box = drawn.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= window.innerHeight || drawn.clientHeight <= 0 || getComputedStyle(drawn).visibility === "hidden") return;
+    // words the card does not write whole, or cuts short on their line
+    if (!holder || (drawn.scrollWidth > drawn.clientWidth + 1 && getComputedStyle(drawn).overflowX !== "visible")) return setLeft(id, true);
+    if (!reading?.lines.length) return setLeft(id, drawn.scrollHeight > drawn.clientHeight + 2);
+    const left = lineLeft(drawn, toCard);
+    const at = box.top - drawn.scrollTop * scaleOf(drawn);
+    if (reading.lines.some((line, index) => !reading!.read.has(index) && left(at + line.top, at + line.bottom))) setLeft(id, true);
+  };
+  const change = () => {
+    changed = performance.now();
+    if (!wholeLeft.has(id)) telling ??= setTimeout(tell, STILL);
+  };
+
   const schedule = () => { if (!frame && !stopped) frame = requestAnimationFrame(tick); };
   const tick = () => {
     frame = 0;
@@ -517,16 +584,17 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     }
   };
   /** More than a scroll may have changed what is in sight. */
-  const wake = () => { woken = true; after = LOOK_AFTER.length; schedule(); };
+  const wake = () => { woken = true; after = LOOK_AFTER.length; change(); schedule(); };
+  const reachedNow = () => { toCard = true; wake(); };
   /** Where the pointer or the focus wakes the watch: the card, and the rows of its answers. */
   const reached = new Set<HTMLElement>();
   const reach = (place: HTMLElement) => {
     if (stopped || reached.has(place)) return;
     reached.add(place);
-    for (const type of REACHED) place.addEventListener(type, wake, { passive: true });
+    for (const type of REACHED) place.addEventListener(type, reachedNow, { passive: true });
   };
   const leave = (place: HTMLElement) => {
-    if (reached.delete(place)) for (const type of REACHED) place.removeEventListener(type, wake);
+    if (reached.delete(place)) for (const type of REACHED) place.removeEventListener(type, reachedNow);
   };
   /** The answers that wait for the look under way, and the timer that lets them go when no frame comes. */
   let waiters: Array<() => void> = [];
@@ -552,12 +620,14 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     // lines that scroll inside the box of the words, apart from it, are read again
     if (reading && holder && event.target instanceof Node && event.target !== holder && holder.contains(event.target)) reading.size = "";
     after = LOOK_AFTER.length;
+    change();
     schedule();
   };
   const stop = () => {
     stopped = true;
     cancelAnimationFrame(frame);
     clearTimeout(timer);
+    clearTimeout(telling);
     wholeWatches.delete(told);
     sizes?.disconnect();
     entries?.disconnect();
@@ -566,7 +636,10 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     window.removeEventListener("resize", wake);
     for (const place of reached) leave(place);
     const others = wholeWatchesOf.get(id);
-    if (others?.delete(self) && !others.size) wholeWatchesOf.delete(id);
+    if (others?.delete(self) && !others.size) {
+      wholeWatchesOf.delete(id);
+      setLeft(id, false);
+    }
     counted();
   };
   const told = () => { if (seen()) stop(); };

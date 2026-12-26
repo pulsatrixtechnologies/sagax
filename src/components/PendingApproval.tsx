@@ -262,7 +262,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const titleName = relayAsk?.by?.trim() && relayAsk.for?.trim()
     ? t("chat.relayVia.botForPerson", { bot: relayAsk.by.trim(), person: relayAsk.for.trim() })
     : relayAsk?.by?.trim() || bot?.name;
-  const view = !proposal && card ? toolApprovalView(card, inline ? undefined : titleName) : undefined;
+  const view = !proposal && card ? toolApprovalView(card, inline && !card.confinedRequest ? undefined : titleName ?? askerName) : undefined;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an
@@ -376,6 +376,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={summary}
+        expandableMessage={inline && card?.confinedRequest?.kind === "person-message"}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">

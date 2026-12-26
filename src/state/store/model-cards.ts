@@ -10,6 +10,7 @@ import type { SkillRequestCardData } from "../../../shared/skill-request";
 
 export interface OptionCardData {
   mascotProposal?: import("../../../shared/mascot-proposal").MascotProposal;
+  confinedRequest?: import("../../../shared/wire").OptionCardData["confinedRequest"];
   approvalOrigin?: import("../../../shared/wire").OptionCardData["approvalOrigin"];
   approvalDestination?: import("../../../shared/wire").OptionCardData["approvalDestination"];
   /** #4219: a room card addressed to one person of the room. */

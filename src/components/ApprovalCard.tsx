@@ -440,6 +440,8 @@ export function ApprovalCard({
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
   // the settled line writes the call with the same mask as the waiting card
   const shown = maskedCard(card);
+  const receiptAction = () => card.confinedRequest?.kind === "page-source" && view?.action
+    ? view.action : toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
   const proposalTitle = approvalProposalTitle(card, bot?.name);
   const batch = card.skillRequest?.batch;
   const batchMany = Boolean(batch && batch.length > 1);
@@ -454,7 +456,7 @@ export function ApprovalCard({
     // names what was allowed and never says it ran; a command reads whole under
     // it (the step's own target is only its program and first argument).
     const granted = card.ruleSaved?.behavior === "allow" || Boolean(card.alwaysAllowed);
-    const action = toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
+    const action = receiptAction();
     // #10607: the mask's words follow the app's language, and the command
     // breaks between words where it can (break-all split mid-word at 390 px)
     const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
@@ -488,7 +490,7 @@ export function ApprovalCard({
     const pill = approvalPill(card);
     // what was asked, as an action: "Send to Linear", "View accounts in Twilio"
     const outbound = outboundSummary(shown);
-    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
+    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : receiptAction();
     return (
       <StepRow
         testId="approval-receipt"

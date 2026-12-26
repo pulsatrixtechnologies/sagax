@@ -15,6 +15,8 @@ import { setLocale, t } from "@/lib/i18n";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot, Message } from "@/state/store";
 import { pendingApprovals, type Pending } from "../PendingApproval";
+import { approvalFacts } from "../ApprovalFacts";
+import { toolApprovalView, toolLabel } from "../approval-card-display";
 import { InlineApproval } from "../InlineApproval";
 import { ApprovalReminder } from "./ApprovalReminder";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
@@ -331,4 +333,74 @@ describe("the floating approval in the grok layout", () => {
     expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
     expect(floating()!.querySelector("[data-approval-line-fold]")).toBeNull();
   });
+});
+
+it("opens the entire long message from the floating card", async () => {
+  interfaceLayoutChoice.set("sagax");
+  room = 390;
+  const text = "Livraison à la porte bleue. ".repeat(30) + "Merci.";
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, subtitle: "Ada: Livraison…", toolInput: JSON.stringify({ user: "Ada", text }) });
+  await mount();
+  const summary = floating()?.querySelector("[data-approval-summary]");
+  const toggle = summary?.querySelector("[data-expandable-toggle]");
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  await click(toggle);
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(summary?.textContent).toContain(text);
+  expect(send).not.toHaveBeenCalled();
+});
+
+const source = { kind: "tool", tool: "parcels__list", args: { door: "blue" } };
+function page(extra: Record<string, unknown> = {}) {
+  return toolApprovalView({
+    title: "Approval", options: ["Allow", "Deny"], tool: "update_artifact", confinedRequest: { kind: "page-source" },
+    subtitle: `« Colis: ${JSON.stringify(source)} · 300 s »`,
+    toolInput: JSON.stringify({ title: "Colis", source, interval_seconds: 300, ...extra }),
+  }, "Ada");
+}
+
+it.each(["en", "fr"] as const)("describes the refresh in %s and keeps raw details", (locale) => {
+  setLocale(locale);
+  const view = page({ page_id: "packages" });
+  expect(view.summary).toContain(locale === "fr" ? "Colis : List · Parcels" : "Colis: List · Parcels");
+  expect(view.summary).toContain("blue");
+  expect(view.summary).toMatch(/5\sminutes/);
+  expect(view.summary).not.toMatch(/[{}]|__|300 s/);
+  expect(view.args).toContain("parcels__list");
+});
+
+it("keeps the unchanged source and interval on a partial update", () => {
+  const view = page({ page_id: "packages", source: undefined, interval_seconds: undefined });
+  expect(view.summary).toContain("List · Parcels");
+  expect(view.summary).toMatch(/5\sminutes/);
+});
+
+it("distinguishes creation from a change", () => {
+  expect(page().summary).toContain("create a page");
+  setLocale("fr");
+  expect(page().action).toContain("créer une page");
+  expect(page().summary).toContain("créer une page");
+  expect(page({ page_id: "packages" }).action).toContain("régler une page");
+});
+
+it("quotes the whole message with French spacing and preserves its punctuation", () => {
+  setLocale("fr");
+  const view = toolApprovalView({
+    title: "Approval", options: [], tool: "message_user", confinedRequest: { kind: "person-message" },
+    subtitle: "« Ada: Rendez-vous… »", toolInput: JSON.stringify({ user: "Ada", text: "Rendez-vous à 10:30" }),
+  }, "Orla");
+  expect(view.summary).toContain("« Ada : Rendez-vous à 10:30 »");
+});
+
+it("names all three fields in French", () => {
+  setLocale("fr");
+  const facts = approvalFacts({ title: "", tool: "message_user", args: '{"user":"Ada","page_id":"packages","interval_seconds":300}' });
+  expect(facts.map(([name]) => name.text)).toEqual(["Destinataire", "Identifiant de la page", "Intervalle en secondes"]);
+});
+
+it("uses localized actions on receipts", () => {
+  setLocale("fr");
+  expect(toolLabel("message_user")).toContain("écrire à une personne");
+  expect(toolLabel("update_artifact")).toContain("régler une page");
+  expect(toolLabel("delete_page")).toBe("supprimer une page");
 });

@@ -1,6 +1,7 @@
 // Pieces shared by the in-chat approval card and the composer's pending
 // approval panel, so both read the same way: an icon, a human title, the
 // read or write mark, and the raw tool id + JSON only behind "Details".
+import { ExpandableText } from "./ExpandableText";
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
@@ -47,6 +48,7 @@ export function RiskChip({ risk }: { risk: ApprovalRisk }) {
 export function ApprovalHeading({
   title,
   summary,
+  expandableMessage,
   risk,
   context,
   aside,
@@ -54,6 +56,7 @@ export function ApprovalHeading({
 }: {
   title: ReactNode;
   summary?: string;
+  expandableMessage?: boolean;
   risk?: ApprovalRisk;
   /** a quiet line on where it comes from (another bot, a parallel task) */
   context?: ReactNode;
@@ -96,7 +99,10 @@ export function ApprovalHeading({
             {risk && <RiskChip risk={risk} />}
             {risk && line && !folded && <span aria-hidden="true">·</span>}
             {/* M-20261210-001: the line may quote what runs: its words whole, a record beside them */}
-            {line && <span data-approval-line="" className="min-w-0 break-words">{line}<CardRecordRefs text={line} /></span>}
+            {line && <div data-approval-line="" className="min-w-0 break-words">
+              {expandableMessage ? <ExpandableText key={line} text={line} moreLabel={t("approval.confined.readMessage")} /> : line}
+              <CardRecordRefs text={line} />
+            </div>}
           </div>
         )}
         {context}

@@ -26,7 +26,7 @@ export function approvalFacts(view: ToolApprovalView, shownText?: string): Array
     if (args && Object.getPrototypeOf(args) === Object.prototype) {
       facts = Object.entries(args).flatMap(([key, value]) => {
         const scalar = (item: unknown) => typeof item === "string" || typeof item === "number" || typeof item === "boolean";
-        const label = factName(key);
+        const label = factName(view.tool === "message_user" && key === "user" ? "recipient" : key);
         if (scalar(value) && String(value) !== shownText) return [[label, String(value)]];
         if (Array.isArray(value) && value.length && value.every(scalar)) return [[label, value.join(", ")]];
         return [];

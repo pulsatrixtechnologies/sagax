@@ -144,7 +144,39 @@ describe("the record of an earlier turn (digestPromptLine), echoed", () => {
 });
 
 describe("code blocks around a leak", () => {
+  it("hides a message between CRLF code blocks even while writing", () => {
+    const first = [F, "npm test", F].join("\r\n");
+    const last = [F, "npm run build", F].join("\r\n");
+    const text = [first, LEAK, last].join("\r\n");
+    for (const writing of [true, false]) {
+      expect(stripLeakedSystemHarnessMessages(text, { writing })).toBe(`${first}\r\n\r\n${last}`);
+    }
+  });
+
+  it("holds unfinished system tags only while they can still complete", () => {
+    for (const tag of ["<SYSTEM_MESSAGE>", "<system_notification>", "</SYSTEM_MESSAGE>"]) {
+      for (let length = 1; length < tag.length; length++) {
+        const text = F + tag.slice(0, length);
+        expect(stripLeakedSystemHarnessMessages(text, { writing: true })).toBe(F);
+        expect(stripLeakedSystemHarnessMessages(text)).toBe(text);
+      }
+    }
+    expect(stripLeakedSystemHarnessMessages("a <strong", { writing: true })).toBe("a <strong");
+  });
+
+  it("tracks a message starting on the opening fence line through its closing tag", () => {
+    const partial = `${F}<SYSTEM_MESSAGE>\nexit code 0\n${F}\ninternal`;
+    expect(stripLeakedSystemHarnessMessages(partial, { writing: true })).toBe(F);
+    expect(stripLeakedSystemHarnessMessages(`${partial}\n</SYSTEM_MESSAGE>\nDone`)).toBe(`${F}\nDone`);
+  });
+
   it.each([
+    ["a block ending with the wrong delimiter", `${F}\n${LEAK}\n~~~`, `${F}\n\n~~~`],
+    ["a closing fence indented four spaces", `  ${F}\n  ${LEAK}\n    ${F}`, `${F}\n  \n    ${F}`],
+    ["a backtick in the info string", `${F}a\`b\n${LEAK}\n${F}`, `${F}a\`b\n\n${F}`],
+    ["a stray closing tag before another message", `Ok</SYSTEM_MESSAGE>${LEAK}`, "Ok"],
+    ["a lowercase message spanning a fence", `${F}\n<system_message>\n${F}\ninternal\n</system_message>\nDone`, `${F}\n\nDone`],
+    ["a fence exposed by removing a closing tag", `</SYSTEM_MESSAGE>${F}\n${F}\n${LEAK}\n${F}`, `${F}\n${F}\n\n${F}`],
     ["a system message holding a code block", `<SYSTEM_MESSAGE>\ndone\n${F}\nlog\n${F}\ninternal\n</SYSTEM_MESSAGE>\nVoici.`, "Voici."],
     ["the same, never closed", `The following is a <SYSTEM_MESSAGE> done\n<SYSTEM_MESSAGE>\n${F}\nlog\n${F}\ninternal`, ""],
     ["a system message closed inside its own code block", `<SYSTEM_MESSAGE>\n${F}\nlog </SYSTEM_MESSAGE>\n${F}\nVoici.\n${LEAK}`, "Voici."],

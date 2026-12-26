@@ -14,6 +14,7 @@
 // were no code block at all.
 
 const TAG_NAME = "SYSTEM_(?:MESSAGE|NOTIFICATION)";
+const SYSTEM_TAGS = ["<SYSTEM_MESSAGE>", "<SYSTEM_NOTIFICATION>", "</SYSTEM_MESSAGE>", "</SYSTEM_NOTIFICATION>"];
 const INTERNAL_REGEX = new RegExp(`</?${TAG_NAME}>|\\[What .{1,200}? did in an earlier`, "i");
 /** An opening tag, with the preamble the runtimes write in front of it. */
 const PREAMBLE = "(?:The following is a|Notice: This is a)\\s*";
@@ -85,7 +86,7 @@ function fenceEnd(text: string, from: number, fence: Fence): number {
 }
 
 function closesFence(rest: string, { delimiter }: Fence): boolean {
-  const run = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(rest)?.[1];
+  const run = /^ {0,3}(`{3,}|~{3,})[ \t\r]*$/.exec(rest)?.[1];
   return run !== undefined && run[0] === delimiter[0] && run.length >= delimiter.length;
 }
 
@@ -152,6 +153,17 @@ function beginsDigest(line: string, writing: boolean): boolean {
  * still arriving, so what may turn out to be internal is held back. */
 export function stripLeakedSystemHarnessMessages(text: string | null | undefined, { writing = false } = {}): string {
   if (!text || typeof text !== "string") return "";
+  // A streamed opening fence can expose the tag before its final ">" arrives.
+  if (writing) {
+    const tail = text.slice(-"</SYSTEM_NOTIFICATION>".length);
+    const start = tail.lastIndexOf("<");
+    if (start >= 0) {
+      const partial = tail.slice(start).toUpperCase();
+      if (SYSTEM_TAGS.some(tag => tag.length > partial.length && tag.startsWith(partial))) {
+        text = text.slice(0, -partial.length);
+      }
+    }
+  }
   if (!INTERNAL_REGEX.test(text) && !(writing && beginsDigest(text.slice(text.lastIndexOf("\n") + 1), true))) return text.trim();
   let out = "";
   let previous = "";
@@ -167,7 +179,7 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
     const wholeLine = pos === 0 || text[pos - 1] === "\n";
     if (fence && fence !== "doubt" && wholeLine) {
       const after = fenceEnd(text, next, fence);
-      if (after >= 0 && !messageLeavesBlock(text, next, after, writing)) {
+      if (after >= 0 && !messageLeavesBlock(text, pos, after, writing)) {
         out += text.slice(pos, after);
         previous = "";
         pos = after;

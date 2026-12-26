@@ -2,12 +2,13 @@
 // stored and read back, nothing readable from another bot's file, a name
 // that cannot escape the folder, and a conversation marked as answered from
 // a brief while the organization server is down.
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { isOwnerOnlyProtected } from "./owner-only-acl.ts";
 import {
   listOfflineBriefs, markOfflineConversation, offlineBriefFingerprint, readOfflineBrief,
   readOfflineConversation, saveOfflineBrief, type OfflineBrief,
@@ -36,7 +37,7 @@ describe("offline brief store", () => {
     const dir = root();
     saveOfflineBrief(dir, brief());
     expect(readOfflineBrief(dir, "bot-1")).toMatchObject({ botId: "bot-1", soul: "A chief of staff. Warm, brief.", rules: "Never invent a result." });
-    expect(statSync(join(dir, "offline-briefs", "bot-1.json")).mode & 0o077).toBe(0);
+    expect(isOwnerOnlyProtected(join(dir, "offline-briefs", "bot-1.json"))).toBe(true);
   });
 
   it("reads nothing from another bot's file, and nothing from a name that escapes the folder", () => {

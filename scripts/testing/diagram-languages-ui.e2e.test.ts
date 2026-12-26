@@ -46,6 +46,10 @@ describe.skipIf(!ready && !required)("a diagram in the built app", () => {
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.activeTaskId, text: "Show it", singleStream: true });
     await runControlOmb(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60", "--url", url]);
     browser = await chromium.launch({ executablePath, headless: true });
+    // the first run's tour would cover the conversation in the captures
+    const { context, page } = await openChat({ "omb-language": "en" }, { width: 1280, height: 900 });
+    await page.getByRole("button", { name: "Skip tour" }).click({ timeout: 60_000 });
+    await context.close();
   }, 180_000);
   afterAll(async () => {
     await browser?.close();

@@ -91,7 +91,7 @@ describe("where a personal server runs", () => {
     ] }).rows.map((row) => createElement("li", { key: row.key }, row.node)));
     flushSync(() => root.render(createElement(Rows)));
     expect(host.textContent).toContain("on Studio-Server, enrolled computer");
-    expect(host.textContent).toContain("which is not answering right now: turn that computer on");
+    expect(host.textContent).toContain("Its computer is not answering: turn it on.");
     expect(host.textContent).toContain("on your private network");
     expect(host.textContent).not.toContain(STUDIO);
   });

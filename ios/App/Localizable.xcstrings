@@ -42579,90 +42579,90 @@
         }
       }
     },
-    "It runs on a computer you enrolled for remote access, which is not answering right now: turn that computer on.": {
+    "Its computer is not answering: turn it on.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It runs on a computer you enrolled for remote access, which is not answering right now: turn that computer on."
+            "value": "Its computer is not answering: turn it on."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il tourne sur un ordinateur que tu as inscrit pour l'accès à distance et qui ne répond pas en ce moment : allume cet ordinateur."
+            "value": "Son ordinateur ne répond pas : allume-le."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ele roda em um computador que você cadastrou para acesso remoto e que não está respondendo agora: ligue esse computador."
+            "value": "O computador dele não está respondendo: ligue-o."
           }
         }
       }
     },
-    "Your rule for the computer that reaches it keeps your bots out: change it in Remote sessions.": {
+    "Your rule for its computer keeps bots out: change that computer's access for your bots.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your rule for the computer that reaches it keeps your bots out: change it in Remote sessions."
+            "value": "Your rule for its computer keeps bots out: change that computer's access for your bots."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ta règle pour l'ordinateur qui y mène garde tes bots dehors : change-la dans Sessions à distance."
+            "value": "Ta règle pour son ordinateur garde les bots dehors : change l'accès de tes bots à cet ordinateur."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sua regra para o computador que leva até ele mantém seus bots de fora: mude-a em Sessões remotas."
+            "value": "Sua regra para o computador dele mantém os bots de fora: mude o acesso dos seus bots a esse computador."
           }
         }
       }
     },
-    "It is on your private network, reached through Sagax running on your computer, which is not connected to this server.": {
+    "Your computer is not connected: open Sagax there to reach your private network.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It is on your private network, reached through Sagax running on your computer, which is not connected to this server."
+            "value": "Your computer is not connected: open Sagax there to reach your private network."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il est sur ton réseau privé, joint par Sagax ouvert sur ton ordinateur, qui n'est pas connecté à ce serveur."
+            "value": "Ton ordinateur n'est pas connecté : ouvres-y Sagax pour joindre ton réseau privé."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ele está na sua rede privada, acessada pelo Sagax aberto no seu computador, que não está conectado a este servidor."
+            "value": "Seu computador não está conectado: abra o Sagax nele para acessar sua rede privada."
           }
         }
       }
     },
-    "It is on your private network, reached through your computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.": {
+    "\"Route traffic through this computer\" is off on your computer: turn it on to reach your private network.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It is on your private network, reached through your computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it."
+            "value": "\"Route traffic through this computer\" is off on your computer: turn it on to reach your private network."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il est sur ton réseau privé, joint par ton ordinateur, où « Acheminer le trafic par cet ordinateur » est désactivé : active-le pour que tes bots y accèdent."
+            "value": "« Acheminer le trafic par cet ordinateur » est désactivé sur ton ordinateur : active-le pour joindre ton réseau privé."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ele está na sua rede privada, acessada pelo seu computador, onde \"Route traffic through this computer\" está desativado: ative para que seus bots possam acessá-lo."
+            "value": "\"Route traffic through this computer\" está desativado no seu computador: ative para acessar sua rede privada."
           }
         }
       }

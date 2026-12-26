@@ -564,6 +564,8 @@ export type PillOption<T extends string> = {
   quiet?: boolean;
   /** What the closed control reads while this option is chosen (a short name for a long list entry). */
   triggerLabel?: string;
+  /** Said after the value on the closed control, never cut with it (a voice's language). */
+  triggerSuffix?: string;
 };
 
 /** A page's own bottom bar (Cancel / Save) stays uncovered: the menu flips
@@ -673,7 +675,7 @@ export function PillSelect<T extends string>({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         disabled={disabled}
-        title={typeof shown === "string" ? shown : undefined}
+        title={typeof shown === "string" ? (current?.triggerSuffix ? `${shown} (${current.triggerSuffix})` : shown) : undefined}
         onClick={() => (open ? close() : show())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -690,6 +692,7 @@ export function PillSelect<T extends string>({
       >
         {leading}
         <span data-quiet-field-value={quiet} className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
+        {current?.triggerSuffix && <span className="shrink-0 text-ink-secondary">{current.triggerSuffix}</span>}
         {current?.count !== undefined && <span className="shrink-0 tabular-nums text-ink-tertiary">{current.count}</span>}
         <ChevronDown size={13} aria-hidden="true" data-quiet-field-chevron={quiet} className="shrink-0 text-ink-secondary" />
       </button>

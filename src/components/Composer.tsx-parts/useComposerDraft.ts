@@ -68,7 +68,7 @@ export function useComposerDraftState({
   setCaret,
   setDismissedAt,
   imageTargetsSupport,
-  imageTargetsTextOnly,
+  textOnlyLine,
 }: {
   draftId: string;
   bot?: Bot;
@@ -78,7 +78,7 @@ export function useComposerDraftState({
   setCaret: Dispatch<SetStateAction<number>>;
   setDismissedAt: Dispatch<SetStateAction<number | null>>;
   imageTargetsSupport: (message: string, mode: "chat" | "goal") => boolean;
-  imageTargetsTextOnly: (message: string, mode: "chat" | "goal") => boolean;
+  textOnlyLine: (message: string, mode: "chat" | "goal") => string | null;
 }) {
   // Per-thread draft: switching bots unmounts this component, so both the
   // text and its attachment chips have to outlive it (see lib/drafts).
@@ -184,7 +184,7 @@ export function useComposerDraftState({
   const effectiveText = typedGoalText ?? text;
   const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
   const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
-  const picturesUnread = imageTargetsTextOnly(effectiveText, effectiveChannelMode);
+  const picturesUnread = textOnlyLine(effectiveText, effectiveChannelMode);
 
   return {
     draftId,

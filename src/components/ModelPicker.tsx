@@ -516,6 +516,7 @@ export function ModelPicker({
       limitEngine={autoInstance?.instanceId ?? selection.instanceId}
       busyUpdatesBotDefault={busyUpdatesBotDefault}
       menuSections={menuSections}
+      homeInstanceId={choose?.pickedOnly ? selection.instanceId : undefined}
       onRow={onRow}
       favoriteKeys={favoriteKeys}
       openProviders={openProviders}
@@ -586,6 +587,7 @@ function ModelPickerShell({
   contextSize,
   customModel,
   modeMenu,
+  homeInstanceId,
   note,
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
@@ -631,6 +633,7 @@ function ModelPickerShell({
   customModel?: { label: (text: string) => string; onPick: (text: string) => void };
   /** #4900, #5088: the chat bar's mode menu, the model panel's short view. */
   modeMenu?: ModelPanelProps["modes"];
+  homeInstanceId?: string;
   /** What opening the menu just changed (a turned-off model). */
   note?: string | null;
 }) {
@@ -732,6 +735,7 @@ function ModelPickerShell({
         contextSize,
         customModel,
         modeMenu,
+        homeInstanceId,
         note,
       }))}
     </div>

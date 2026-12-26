@@ -293,7 +293,7 @@ export function ComposerShell({
           onRemove={removeAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current: typeof attachments) => current.map((attachment: (typeof attachments)[number]) => attachment.id === citation.id ? citation : attachment))}
           onDisplayInChatBox={displayPasteInChatBox}
-          allowImages={engineSupportsImages || picturesUnread}
+          allowImages={engineSupportsImages || picturesUnread !== null}
           picturesUnread={picturesUnread}
           notice={attachmentNotice}
           onNotice={setAttachmentNotice}

@@ -863,6 +863,7 @@
   "composer.error.clipboardImage": "Não foi possível ler a imagem da área de transferência. Tente anexar o arquivo da imagem.",
   "composer.error.noImages": "O respondente selecionado não aceita imagens anexadas.",
   "composer.error.modelTextOnly": "Este modelo não consegue ler imagens. Remova a imagem ou escolha um modelo que consiga.",
+  "composer.error.roomTextOnly": "O modelo de {bot} não consegue ler imagens. Remova a imagem ou mencione outro bot.",
   "composer.failed.attachment": "anexo",
   "composer.failed.dismiss": "Descartar",
   "composer.failed.dismissAria": "Descartar a mensagem que falhou",

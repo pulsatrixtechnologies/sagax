@@ -2834,6 +2834,7 @@
   "composer.error.noEngine": "Ce bot n'a pas de moteur : choisis-en un dans Modifier le bot > Modèle",
   "composer.error.noImages": "Le répondeur sélectionné ne prend pas en charge les images jointes.",
   "composer.error.modelTextOnly": "Ce modèle ne peut pas lire les images. Retire l'image ou choisis un modèle qui le peut.",
+  "composer.error.roomTextOnly": "Le modèle de {bot} ne peut pas lire les images. Retire l'image ou mentionne un autre bot.",
   "composer.failed.attachment": "pièce jointe",
   "composer.failed.dismiss": "Ignorer",
   "composer.failed.dismissAria": "Ignorer le message en échec",

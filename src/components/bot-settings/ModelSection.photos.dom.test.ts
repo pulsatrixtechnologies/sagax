@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, ConfigStatus, InstanceInfo } from "@/state/store";
 import { withCatalogPictures } from "../../../shared/picture-read";
 import { setLocale } from "@/lib/i18n";
+import { SettingsSurfaceProvider } from "../SettingsPrimitives";
 import type { ModelChoose } from "../ModelPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -171,6 +172,16 @@ describe("Bot > Model > Photo model", () => {
   it("never lets the photo menu replace the saved choice on its own", async () => {
     await render(bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }));
     expect(choose().pickedOnly).toBe(true);
+  });
+
+  it("sets its note under the title, past the row's icon", async () => {
+    fixture.instances = [fixture.instances[0]!];
+    const section = createElement(ModelSection, { bot: bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }) });
+    await act(async () => { root.render(createElement(SettingsSurfaceProvider, { surface: "plain", children: section })); });
+    // the icon (20px) and its gap (8px): the title and description start there
+    expect(host.querySelector("[data-photo-model-unavailable]")!.className).toContain("pl-7");
+    await act(async () => { root.render(createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(ModelSection, { bot: bot() }) })); });
+    expect(host.querySelector("[data-photo-model-none]")!.className).toContain("pl-7");
   });
 
   it("names the chosen model by its label", async () => {

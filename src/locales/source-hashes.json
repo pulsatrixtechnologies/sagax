@@ -22168,7 +22168,8 @@
       "outbound.refusal.unknown": "665850ed0e322fe6e781fbbe97c8dce665cd28f08e4882ca6f5bba4a436eecda",
       "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
-      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5"
+      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -30798,7 +30799,8 @@
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
-      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5"
+      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

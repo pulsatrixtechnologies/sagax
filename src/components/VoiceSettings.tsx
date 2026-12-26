@@ -14,9 +14,6 @@ import { t } from "@/lib/i18n";
 import { VoiceProviderSettings } from "./settings/VoiceProviderSettings";
 import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface } from "./SettingsPrimitives";
 
-/** #10557: the paired Mac's voice with its language, "Samantha (en-US)". */
-export const macVoiceLabel = (voice: { label: string; locale?: string }) => voice.locale ? `${voice.label} (${voice.locale})` : voice.label;
-
 export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = false, providers = true }: {
   bot: Bot;
   onPatch: (patch: Partial<Pick<Bot, "voice" | "speakReplies" | "voiceNotes">>) => void;
@@ -60,7 +57,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
                   { value: "", label: t("botPanel.voice.macDefault") },
                   ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
                   // the language on its own line: a long name is cut, never the language
-                  ...voices.map((voice) => ({ value: voice.id, label: voice.label, ...(voice.locale ? { hint: voice.locale, triggerLabel: macVoiceLabel(voice) } : {}) })),
+                  ...voices.map((voice) => ({ value: voice.id, label: voice.label, ...(voice.locale ? { hint: voice.locale, triggerSuffix: voice.locale } : {}) })),
                 ]} />
             </span>
             <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}

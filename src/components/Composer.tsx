@@ -64,7 +64,7 @@ export function Composer({
     setCaret: focus.setCaret,
     setDismissedAt: focus.setDismissedAt,
     imageTargetsSupport: session.imageTargetsSupport,
-    imageTargetsTextOnly: session.imageTargetsTextOnly,
+    textOnlyLine: session.textOnlyLine,
   });
 
   useComposerChromeBind(draftId, () => ({
@@ -132,7 +132,7 @@ export function Composer({
     setChannelMode: draft.setChannelMode,
     attachmentPending: draft.attachmentPending,
     imageTargetsSupport: session.imageTargetsSupport,
-    imageTargetsTextOnly: session.imageTargetsTextOnly,
+    textOnlyLine: session.textOnlyLine,
     locked: session.locked,
     busy: session.busy,
     canSteer: session.canSteer,

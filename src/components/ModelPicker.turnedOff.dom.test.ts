@@ -53,6 +53,7 @@ const engine = (instanceId: string, driverKind: string, models: Array<[string, s
 } as unknown as InstanceInfo);
 const claude = engine("claude", "claudeAgent", [["claude-sonnet-5", "Claude Sonnet 5"], ["claude-fable-5-2", "Claude Fable 5.2"]]);
 const codex = engine("codex", "codex", [["gpt-5.6", "GPT-5.6"]]);
+const local = engine("local", "openaiCompat", [["words-model", "Words"], ["sight-model", "Sight"]]);
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const everything = ["claude/claude-sonnet-5", "claude/claude-fable-5-2", "codex/gpt-5.6"];
 
@@ -77,7 +78,7 @@ function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-a
   function Harness() {
     const [own, setOwn] = useState(bot);
     const [value, setValue] = useState<{ instanceId?: string; model: string }>(bot.modelSelection);
-    fixture.state = { instances: [claude, codex], bots: [own], config: { myDisabledModels: off }, modelFallbacks: {}, modelVariantSessions: {} };
+    fixture.state = { instances: bot.modelSelection.instanceId === "local" ? [claude, local] : [claude, codex], bots: [own], config: { myDisabledModels: off }, modelFallbacks: {}, modelVariantSessions: {} };
     fixture.apply = (action) => {
       if (action.type !== "setModel") return;
       const selection = action.selection as ModelSelection;
@@ -91,7 +92,7 @@ function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-a
       const choose = { value, label: value.model, onPick: (pick: { instanceId?: string; model: string }) => { picks.push(pick); setValue(pick); } };
       // a saved setting (the photo model) whose own filter leaves the saved row out
       return createElement(ModelPicker, { choose: options.pickedOnly
-        ? { ...choose, pickedOnly: true, model: (option: object) => (option as { id?: string }).id !== "claude-sonnet-5" }
+        ? { ...choose, pickedOnly: true, model: (option: object) => (option as { id?: string }).id !== "claude-sonnet-5" && (option as { id?: string }).id !== "words-model" }
         : choose });
     }
     return createElement(ModelPicker, { bot: threadBot(own), threadId: options.threadId, inComposer: options.inComposer ?? true, viewerLocal: options.viewerLocal });
@@ -190,6 +191,16 @@ describe("a picker over a turned-off model", () => {
       expect(notice()).toBeUndefined();
     },
   );
+
+  it("opens All models on the saved model's engine when that model is no longer offered", async () => {
+    mount(makeBot({ instanceId: "local", model: "words-model" }), [], { choose: true, pickedOnly: true });
+    open();
+    act(() => { document.querySelector<HTMLElement>("[data-model-panel-all]")!.click(); });
+    const segments = [...document.querySelectorAll("[data-model-panel-segment]")];
+    expect(segments).toHaveLength(2);
+    expect(document.querySelector('[data-model-panel-segment][aria-checked="true"]')).toBe(segments[1]);
+    expect(document.querySelector("[data-model-menu]")!.textContent).toContain("Sight");
+  });
 
   it("opens under a chip near the top of the window, so the line does not push Custom out", () => {
     mount(makeBot(sonnet), ["claude/claude-sonnet-5"], { threadId: "thread-atlas", inComposer: false });

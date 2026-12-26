@@ -6,18 +6,19 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Bot, InstanceInfo } from "@/state/store";
+import type { Bot, Group, InstanceInfo } from "@/state/store";
 import { currentDraftAttachments, restoreComposerDraft } from "@/lib/drafts";
 
 const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   instances: [] as InstanceInfo[],
   bots: [] as Bot[],
+  groups: [] as Group[],
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, api: vi.fn(async () => ({})), useStore: () => ({
-    state: { ...original.initialState, bots: fixture.bots, instances: fixture.instances },
+    state: { ...original.initialState, bots: fixture.bots, groups: fixture.groups, instances: fixture.instances },
     dispatch: fixture.dispatch,
   }) };
 });
@@ -61,6 +62,7 @@ beforeEach(() => {
   setLocale("en");
   fixture.dispatch.mockClear();
   fixture.bots = [bot];
+  fixture.groups = [];
   fixture.instances = [engine(false)];
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
@@ -88,14 +90,32 @@ describe("a picture for a text-only model", () => {
     expect(host.querySelector("[data-composer-picture-unread]")?.textContent).toBe(warning);
   });
 
-  it("is not sent without the picture: Send says why and keeps the draft", async () => {
+  it("is not sent without the picture: the one line stays and no banner repeats it", async () => {
     render();
     await pasteImage();
     host.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     await settle();
     expect(fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "send")).toEqual([]);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "error", message: warning });
+    // the line above the preview says it; a top banner would say it twice and outlive the picture
+    expect(fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "error")).toEqual([]);
+    expect(host.querySelectorAll("[data-composer-picture-unread]")).toHaveLength(1);
     expect(attachedImages()).toHaveLength(1);
+  });
+
+  it("names the bot in a room, where there is no model control", async () => {
+    const group = {
+      id: "room-1", threadId: "room-thread", name: "Room", memberIds: ["ada"], humanIds: [],
+      defaultResponder: { kind: "member", botId: "ada" }, bulletin: "", unread: false, createdAt: 1,
+      tasks: [{ threadId: "room-thread", title: "Room", createdAt: 1 }], messages: [],
+    } as unknown as Group;
+    fixture.groups = [group];
+    const roomDraft = "group:room-1:room-thread";
+    restoreComposerDraft(roomDraft, { text: "", attachments: [] });
+    flushSync(() => root.render(createElement(Composer, { group, members: [bot] })));
+    await pasteImage();
+    expect(currentDraftAttachments(roomDraft)).toHaveLength(1);
+    expect(host.querySelector("[data-composer-picture-unread]")?.textContent).toBe("Ada's model cannot read pictures. Remove the picture or mention another bot.");
+    restoreComposerDraft(roomDraft, { text: "", attachments: [] });
   });
 
   it("says nothing for a model that reads pictures", async () => {

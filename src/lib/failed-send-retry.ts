@@ -56,18 +56,22 @@ export function composerImageTargetsSupport(
     return roomTakesImages(group, roomRespondersForComposer(message, members, group, viewerId), botSupportsImages);
   };
   // The engine takes pictures but the model in use reads text only: the
-  // composer keeps the picture and says so, instead of turning it into a file.
+  // composer keeps the picture and says this line, instead of turning it into
+  // a file. A room has no model control, so its line names the bot.
   const botReadsTextOnly = (candidate?: Bot) => {
     const own = candidate && instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
     return Boolean(own) && candidate!.modelSelection.auto !== true && engineTakesPictures(own) && !mainModelReadsPictures(own, candidate!.modelSelection);
   };
-  const imageTargetsTextOnly = (message: string, mode: SendMode) => {
-    if (imageTargetsSupport(message, mode)) return false;
-    if (!group) return botReadsTextOnly(bot);
-    if (mode === "goal") return botReadsTextOnly(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
-    return roomRespondersForComposer(message, members, group, viewerId).some(botReadsTextOnly);
+  const textOnlyLine = (message: string, mode: SendMode): string | null => {
+    if (imageTargetsSupport(message, mode)) return null;
+    if (!group) return botReadsTextOnly(bot) ? t("composer.error.modelTextOnly") : null;
+    const targets = mode === "goal"
+      ? [goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined]
+      : roomRespondersForComposer(message, members, group, viewerId);
+    const reader = targets.find(botReadsTextOnly);
+    return reader ? t("composer.error.roomTextOnly", { bot: reader.name }) : null;
   };
-  return { botSupportsImages, imageTargetsSupport, imageTargetsTextOnly };
+  return { botSupportsImages, imageTargetsSupport, textOnlyLine };
 }
 
 export function sendRefusalReason(reason: string, failure: unknown): string {

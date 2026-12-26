@@ -129,6 +129,8 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const away = textOnly
     ? (ownReads ? "botModel.photos.textOnly" : "botModel.photos.textOnlyHeld")
     : (ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld");
+  // on the plain surface the notes start with the title, past the row's icon
+  const noteClass = cn("mt-2 text-[12px] leading-4 text-ink-secondary", plain && "pl-7");
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (
@@ -162,8 +164,8 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
           <p className="mt-2 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</p>
         </>
       )}
-      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(away)}</p>}
-      {!saved && reads.length === 0 && <p data-photo-model-none="" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.none")}</p>}
+      {missing && <p data-photo-model-unavailable="" role="status" className={noteClass}>{t(away)}</p>}
+      {!saved && reads.length === 0 && <p data-photo-model-none="" className={noteClass}>{t("botModel.photos.none")}</p>}
     </div>
   );
 }

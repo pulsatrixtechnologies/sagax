@@ -69,7 +69,7 @@ export function useComposerSend({
   setChannelMode,
   attachmentPending,
   imageTargetsSupport,
-  imageTargetsTextOnly,
+  textOnlyLine,
   locked,
   busy,
   canSteer,
@@ -111,7 +111,7 @@ export function useComposerSend({
   setChannelMode: (mode: "chat" | "goal") => void;
   attachmentPending: boolean;
   imageTargetsSupport: (message: string, mode: "chat" | "goal") => boolean;
-  imageTargetsTextOnly: (message: string, mode: "chat" | "goal") => boolean;
+  textOnlyLine: (message: string, mode: "chat" | "goal") => string | null;
   locked: boolean;
   busy: boolean;
   canSteer: boolean;
@@ -176,7 +176,7 @@ export function useComposerSend({
   // read, and Send holds the message, so it is never turned into a file.
   const keepsPicture = () => {
     const { effectiveText, effectiveChannelMode } = liveDraft();
-    return imageTargetsSupport(effectiveText, effectiveChannelMode) || imageTargetsTextOnly(effectiveText, effectiveChannelMode);
+    return imageTargetsSupport(effectiveText, effectiveChannelMode) || textOnlyLine(effectiveText, effectiveChannelMode) !== null;
   };
   const pickFiles = async (picked: FileList | readonly File[] | null) => {
     if (!picked?.length) return;
@@ -353,7 +353,8 @@ export function useComposerSend({
       attachments.some((attachment) => attachment.kind === "image") &&
       !imageTargetsSupport(effectiveText, effectiveChannelMode)
     ) {
-      dispatch({ type: "error", message: t(imageTargetsTextOnly(effectiveText, effectiveChannelMode) ? "composer.error.modelTextOnly" : "composer.error.noImages") });
+      // a text-only model already says why above the preview: no second banner
+      if (textOnlyLine(effectiveText, effectiveChannelMode) === null) dispatch({ type: "error", message: t("composer.error.noImages") });
       return;
     }
     // named `body`, not `t` — that name belongs to the catalog lookup now

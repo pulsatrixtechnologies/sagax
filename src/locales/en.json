@@ -3435,6 +3435,7 @@
   "composer.error.noEngine": "This bot has no engine: choose one in Edit bot > Model",
   "composer.error.noImages": "The selected responder does not support image attachments.",
   "composer.error.modelTextOnly": "This model cannot read pictures. Remove the picture or choose a model that can.",
+  "composer.error.roomTextOnly": "{bot}'s model cannot read pictures. Remove the picture or mention another bot.",
   "composer.failed.attachment": "attachment",
   "composer.failed.dismiss": "Dismiss",
   "composer.failed.dismissAria": "Dismiss failed message",

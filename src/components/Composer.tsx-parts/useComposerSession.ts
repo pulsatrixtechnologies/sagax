@@ -127,7 +127,7 @@ export function useComposerSession({
   // `members.some` would let a mixed room send <attached-image> to Grok.
   const perspicaxOrg = usePerspicaxOrg();
   const viewerId = config?.viewer?.principalId ?? null;
-  const { botSupportsImages, imageTargetsSupport, imageTargetsTextOnly } = composerImageTargetsSupport(instances, bot, group, members ?? [], viewerId ?? undefined);
+  const { botSupportsImages, imageTargetsSupport, textOnlyLine } = composerImageTargetsSupport(instances, bot, group, members ?? [], viewerId ?? undefined);
   // Approval mode belongs to one bot; a room has several, each with its own.
   const modeBot = group ? undefined : bot;
   const trustedThreadAccess = Boolean(!remoteClient && window.ogb?.approvals && capabilities.host.packaged);
@@ -172,7 +172,7 @@ export function useComposerSession({
     autoRoutesBusySend,
     botSupportsImages,
     imageTargetsSupport,
-    imageTargetsTextOnly,
+    textOnlyLine,
     modeBot,
     trustedThreadAccess,
     perspicaxOrg,

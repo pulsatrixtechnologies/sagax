@@ -84,6 +84,7 @@ import type { WireVideoWidget } from "./video-widget.ts";
 import type { ArtifactsFrame } from "./artifacts.ts";
 import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
+import type { CallerRowFields } from "./caller-row.ts";
 import type { WaitCardField, WaitLineField, WaitNoticeField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
@@ -984,7 +985,7 @@ export function commPreview(message: string): string {
   return points.length > COMM_PREVIEW_MAX ? `${points.slice(0, COMM_PREVIEW_MAX - 1).join("").trimEnd()}…` : line;
 }
 
-export interface WireMessage extends WaitLineField {
+export interface WireMessage extends WaitLineField, CallerRowFields {
   roomRequest?: { id: string; phase: "request" | "result" };
   /** A bot's own progress line that summarises what its teammates answered
    * (server/runtime-coordinator.ts peerReport), shown to the person in chat.
@@ -1218,15 +1219,6 @@ export interface WireMessage extends WaitLineField {
    * its words. On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
-  /** #4236: a bot row of a phone call (a hand-over, a handed bot's call
-   * summary) whose text, after its first line and a blank line, is the
-   * caller's words. Every client shows `text` as is; the model reads those
-   * words inside the untrusted markers (server/bots/bot-inbound-telephony.ts
-   * callRowContext). */
-  callerData?: boolean;
-  /** #4241: on the row of a message left at a phone line's public reception, the key of that message's card
-   * (server/bots/public-reception.ts receptionHolds). The server alone writes it. */
-  receptionKey?: string;
   /** user messages sent INTO a running turn (capabilities.queueing). */
   steered?: boolean;
   /** user messages a peer bot handed to this thread's RUNNING turn through

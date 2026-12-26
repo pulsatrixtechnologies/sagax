@@ -93,7 +93,7 @@
   }
 
   /* ── The conversation's header: a title, bare buttons ─────────────── */
-  & .content-topbar {
+  & .content-topbar:not([data-page-header]) {
     min-height: 45px;
     height: 45px;
     padding-block: 0;

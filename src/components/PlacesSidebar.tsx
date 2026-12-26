@@ -128,6 +128,11 @@ function LibraryHeader({ onBack }: { onBack: () => void }) {
   </div>;
 }
 
+/** A conversation New opened that nothing was ever written in: New comes back
+ * to it instead of leaving one behind at each click, and the lists skip it. */
+const isBlank = (task: AttentionThread["task"] | NonNullable<Bot["tasks"]>[number]) => task.updatedAt === task.createdAt && !task.busy && !task.unread
+  && !task.pinned && !task.projectId && !task.openedBy && !task.confidential && threadTitleForDisplay(task.title) === t("task.newShort");
+
 /** New, as Claude's: a new conversation with the bot on screen (else the
  * person's Primary Bot), whose home greets them and offers "To:" to choose
  * another bot (lot D3d, GreetingHome). Threads shown: a new thread; one
@@ -142,7 +147,12 @@ function useNewConversation(onCompose: () => void): () => void {
   });
   return () => {
     if (!bot) onCompose();
-    else if (showThreads) dispatch({ type: "newTask", botId: bot.id });
+    else if (showThreads) {
+      const blank = bot.tasks?.find(isBlank);
+      if (!blank) dispatch({ type: "newTask", botId: bot.id });
+      else if (blank.threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
+      else dispatch({ type: "switchTask", botId: bot.id, threadId: blank.threadId });
+    }
     else startNewTopic(dispatch, bot);
   };
 }
@@ -212,10 +222,8 @@ function ConversationHistory({ library, titled = false, showAll }: { library: bo
   const names = threadOwnerNames.use() === "on";
   const labels = { latest: t("sidebar.recents.title"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const { assigned, move } = useOrganizer();
-  // the empty conversation New just opened is New's own page, not a recent one yet
-  const blank = useStoreSelector((state) => state.bots.find((bot) => bot.id === state.selectedId && bot.messages.length === 0 && !bot.busy)?.threadId);
   const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => library
-    || !assigned(conversationKey(entry)) && !(entry.task.threadId === blank && threadTitleForDisplay(entry.task.title) === t("task.newShort")));
+    || !assigned(conversationKey(entry)) && !isBlank(entry.task));
   const title = library ? t("sidebar.places.conversations") : labels[range];
   const cutoff = now - (range === "week" ? 7 : 1) * DAY;
   const matches = library || range === "all" || range === "latest" ? entries

@@ -515,6 +515,26 @@ describe("the Claude layout's left column", () => {
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
   });
 
+  it("comes back to the conversation nothing was written in instead of leaving one behind at each New (#10941)", async () => {
+    const atlas = state.bots.find((each) => each.id === "atlas")!;
+    atlas.tasks = [...atlas.tasks!, { threadId: "t-blank", title: "New thread", createdAt: at(17, 11), updatedAt: at(17, 11) }] as Bot["tasks"];
+    await draw();
+    // New's own page is not a conversation yet: the list does not name it
+    expect(q("[data-sidebar-thread-row='t-blank']")).toBeNull();
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "switchTask", botId: "atlas", threadId: "t-blank" });
+    state = { ...state, bots: state.bots.map((each) => each.id === "atlas" ? { ...each, threadId: "t-blank", switchingTo: undefined, messages: [] } : each) } as AppState;
+    await draw();
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "select", id: "atlas" });
+    // one word in it, and it is a conversation like the others
+    state = { ...state, bots: state.bots.map((each) => each.id === "atlas" ? { ...each, tasks: each.tasks!.map((task) => task.threadId === "t-blank" ? { ...task, updatedAt: at(17, 12) } : task) } : each) } as AppState;
+    await draw();
+    expect(q("[data-sidebar-thread-row='t-blank']")).not.toBeNull();
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
   it("folds Recents, opens the library and reaches published pages", async () => {
     await draw();
     expect(q("[data-sidebar-thread-row='t-old']")).not.toBeNull();

@@ -534,11 +534,11 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const customCall: CustomRuleCall | null = permission && asker && event.requestId
         ? customRuleCallOf(event, asker.modelSelection.instanceId)
         : null;
-      // M-20261224-016: asked by email or by text, where an allow answers only when the rule says it does there
+      // M-20261224-016, D-20261225-002: asked by email, by text or by an authorized application, where an allow answers only when the rule says it does there
       const fromOutside = askedBy !== null && !host.cloudGuestDriven(event.threadId);
       const turnStart = host.turnStartFor(event.threadId);
       const ownWordRules = customCall && asker ? host.customRules.rulesOf(cardAnswerer, asker.id, { ownSandbox: ownSandboxCall }) : [];
-      const wordRules = fromOutside ? wordRulesOutside(ownWordRules, turnStart, askedBy) : ownWordRules;
+      const wordRules = fromOutside ? wordRulesOutside(ownWordRules, turnStart) : ownWordRules;
       const customReview = customCall && asker
         ? reviewCustomRules(wordRules, customCall, asker.id, serverHome(), { ...host.ruleProductsOf(asker.id), ...(fromOutside ? {} : { startedBy: turnStart }) })
         : null;
@@ -770,7 +770,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         ? { botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}) }
         : null;
       const strictCall = guestDriven ? null : strictAsk;
-      // M-20261224-016: asked by email or by text, only by one that says it answers there
+      // M-20261224-016, D-20261225-002: asked from outside (an email, a text, an application), only by one that says it answers there
       const strictOutside: string | false = fromOutside ? askedBy : false;
       // 2026-10-20 (security review): never on a turn that is not the
       // person's own (a routine, a webhook, another bot)
@@ -910,5 +910,5 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some((rule) => answersOutside(rule, askedBy)) ? { outsideWordRules: wordRules } : {}) });
+      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some(answersOutside) ? { outsideWordRules: wordRules } : {}) });
 }

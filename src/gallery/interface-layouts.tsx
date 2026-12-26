@@ -20,7 +20,9 @@
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
  * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
- * &page=closed (no page beside the conversation in Claude's layout) */
+ * &page=closed (no page beside the conversation in Claude's layout)
+ * &tools=1 (players, a diagram, a wide table and suggestions, each under its
+ * own message, #10166 and #10177; the media addresses are made up) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -28,7 +30,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
-import { UiCustomizeContextMenu, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
 import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
@@ -137,6 +139,28 @@ if (params.get("blocks") === "1") {
       "| " + (fr ? "File" : "Queue") + " | " + (fr ? "Vide" : "Empty") + " |",
       "| " + (fr ? "Imprimante" : "Printer") + " | " + (fr ? "Prête" : "Ready") + " |",
     ].join("\n"), 9, "u-blocks"),
+  );
+}
+// #10166 and #10177's shots: everything of a message that carries tools.
+if (params.get("tools") === "1") {
+  const media = "https://media.example.test";
+  const fence = "```";
+  const texts = [
+    `${fr ? "La vidéo de la formation" : "The training video"} : https://www.youtube.com/watch?v=dQw4w9WgXcQ`,
+    `${fr ? "Le lien d'hier" : "Yesterday's link"} : ${media}/v1/share/recordings/revue-mensuelle-des-billets-du-centre-de-services.m3u8?u=1&exp=1000000000&t=sig`,
+    `${fr ? "Le clip de démo" : "The demo clip"} : ${media}/demo-clip.mp4`,
+    `${fr ? "La note vocale" : "The voice note"} : ${media}/message-du-client.mp3`,
+    `${fr ? "Le parcours d'un billet" : "How a ticket moves"} :\n\n${fence}mermaid\nflowchart LR\n  A[${fr ? "Reçu" : "Received"}] --> B[${fr ? "Trié" : "Sorted"}] --> C[${fr ? "Fermé" : "Closed"}]\n${fence}`,
+    `${fr ? "Le bilan" : "The summary"} :\n\n| Poste | État | Responsable | Dernière_vérification | Prochaine_vérification |\n| --- | --- | --- | --- | --- |\n| File | Vide | Nova | 2026-11-01T13:00:00 | 2026-11-08T13:00:00 |`,
+    `${fr ? "La diffusion" : "The stream"} :\n\n${fence}video\n${JSON.stringify({ sagaxVideos: [{ kind: "live", url: `${media}/live/index.m3u8`, title: fr ? "Atelier en direct sur le tri des billets" : "Live workshop on sorting tickets", streamer: fr ? "Centre de services" : "Service desk", viewerCount: 1240, category: "Formation" }] })}\n${fence}`,
+  ];
+  texts.forEach((text, i) => conversation.push(line(`tool${i}`, "bot", text, 12 + i, conversation.at(-1)!.id)));
+  conversation.push(
+    line("voice", "bot", "", 20, conversation.at(-1)!.id, { attachments: [{ kind: "audio", path: "/gallery/voice.mp3", mime: "audio/mpeg", durationMs: 42_000 }] } as Partial<Message>),
+    line("last", "bot", fr ? "C'est tout pour aujourd'hui." : "That is all for today.", 21, "voice", {
+      turnTerminal: true, turnSucceeded: true,
+      followUpSuggestions: fr ? ["Montre-moi les billets ouverts", "Prépare le rapport de la semaine"] : ["Show me the open tickets", "Prepare the weekly report"],
+    } as Partial<Message>),
   );
 }
 if (params.get("card") === "question") {
@@ -313,6 +337,7 @@ createRoot(document.getElementById("root")!).render(
   <UiCustomizeProvider>
     <UiCustomizeContextMenu />
     <CustomizeBegin />
+    {params.get("tools") === "1" && <UiCustomizeChrome />}
     <Gallery />
   </UiCustomizeProvider>,
 );

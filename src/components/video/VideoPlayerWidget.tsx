@@ -4,7 +4,8 @@ import { ExternalLink, FastForward, PictureInPicture2, Rewind } from "lucide-rea
 import type { WireVideoWidget } from "../../../shared/video-widget.ts";
 import { t } from "@/lib/i18n";
 import { formatMediaTime, MediaPlayerChrome, type MediaChromeActions, type MediaLiveWindow } from "./MediaPlayerChrome";
-import { ExpiredLinkPanel, runStageKey, VideoExtraControls, type QualityLevel } from "./VideoPlayerParts";
+import { ExpiredLinkPanel, runStageKey, VideoExpandButton, VideoMoreMenu, type QualityLevel } from "./VideoPlayerParts";
+import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
 import { useMediaLoader, useRetryTimer } from "./useMediaLoader";
 import { useSourceFallback } from "./useSourceFallback";
 import { useVideoClocks } from "./useVideoClocks";
@@ -265,6 +266,8 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
   // what a narrow card's bar has no room for, in its "…" menu
   const popOutUrl = directUrl ?? video.playbackUrl;
   const canSeek = !isLive || hasDvr(liveWindow);
+  // a tool the person hid from the bar does not come back in the menu
+  const hiddenTools = useUiCustomize().draft.zones.videoTools.hidden;
   const narrowItems = [
     ...(canSeek ? [
       { key: "back", label: t("video.seekBack", { seconds: SEEK_STEP_SECONDS }), icon: <Rewind size={14} aria-hidden />, onSelect: () => seekTo(current - SEEK_STEP_SECONDS) },
@@ -276,10 +279,10 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
     ...(/^https?:\/\//i.test(popOutUrl) || popOutUrl.startsWith("/")
       ? [{ key: "popout", label: t("video.popOut"), icon: <ExternalLink size={14} aria-hidden />, onSelect: () => { window.open(new URL(popOutUrl, window.location.origin).href, "_blank", "noopener,noreferrer"); } }]
       : []),
-  ];
+  ].filter((item) => !hiddenTools.includes(item.key));
 
-  const extraControls = (
-    <VideoExtraControls
+  const moreControl = (
+    <VideoMoreMenu
       menuOpen={menuOpen}
       setMenuOpen={setMenuOpen}
       levels={showcase ? [{ index: 1, label: "1080p" }, { index: 0, label: "720p" }] : levels}
@@ -291,8 +294,6 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
       }}
       zoom={zoom}
       setZoomTo={setZoomTo}
-      expanded={expanded}
-      setExpand={setExpand}
       narrowItems={narrowItems}
     />
   );
@@ -322,7 +323,8 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
       playing={playing}
       onPlayToggle={showExpired ? undefined : togglePlay}
       stageProps={stageProps}
-      extraControls={extraControls}
+      moreControl={moreControl}
+      expandControl={<VideoExpandButton expanded={expanded} setExpand={setExpand} />}
       native={{
         videoRef,
         isLive,

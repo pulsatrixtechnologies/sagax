@@ -95,6 +95,7 @@ import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
 import { diagramIsSaveable } from "@/lib/diagram-save";
+import { BlockActions } from "./BlockActions";
 import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
 import { ToolButton } from "./rich-ui";
 import { cn } from "@/lib/cn";
@@ -299,6 +300,8 @@ export interface MermaidDiagramProps {
 }
 
 const MERMAID_DEFAULT_FONT_PX = 14;
+/** A diagram's tools are a finger's size on touch. */
+const DIAGRAM_TOOL = "touch:min-h-11 touch:min-w-11";
 
 /** The app's text size where the diagram sits, so a diagram's labels follow
  * the app text size (and window zoom) instead of a fixed 16 px. */
@@ -508,21 +511,24 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
           {t("chatMarkdown.mermaid")}
         </span>
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 whitespace-nowrap">
+          <BlockActions zone="diagramTools">
           {svg && !error && (
-            <ToolButton onClick={openViewer} label={t("diagram.fullscreen")}>
+            <ToolButton key="expand" className={DIAGRAM_TOOL} onClick={openViewer} label={t("diagram.fullscreen")}>
               <Maximize2 size={12} aria-hidden="true" />
               <span className="hidden @lg:inline">{t("diagram.expand")}</span>
             </ToolButton>
           )}
-          <ToolButton onClick={() => setShowSource((visible) => !visible)} pressed={showSource} label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}>
+          <ToolButton key="source" className={DIAGRAM_TOOL} onClick={() => setShowSource((visible) => !visible)} pressed={showSource} label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}>
             <WrapText size={12} aria-hidden="true" />
             <span className="hidden @lg:inline">{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
           </ToolButton>
-          <ToolButton data-diagram-save="" disabled={!canSave} onClick={saveDiagram} label={t("diagram.exportSvg")}>
+          <ToolButton key="save" className={DIAGRAM_TOOL} data-diagram-save="" disabled={!canSave} onClick={saveDiagram} label={t("diagram.exportSvg")}>
             <Download size={12} aria-hidden="true" />
             <span className="hidden @lg:inline">{t("diagram.exportSvg")}</span>
           </ToolButton>
           <ToolButton
+            key="copy"
+            className={DIAGRAM_TOOL}
             onClick={() => void copy()}
             title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("diagram.copySource")}
             label={copied === "copied" ? t("chatMarkdown.diagramCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyDiagramAria")}
@@ -534,6 +540,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
               {t(copied === "failed" ? "common.copyFailed" : copied === "copied" ? "chatMarkdown.copied" : "chat.copy")}
             </span>
           </ToolButton>
+          </BlockActions>
         </div>
       </div>
       {failed && (

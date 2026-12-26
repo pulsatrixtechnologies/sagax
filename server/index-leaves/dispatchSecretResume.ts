@@ -94,7 +94,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
 export function createWakeFromOutbound(getHost: () => Host, outsideVoice: OutsideVoice) {
   return (botId: string, threadId: string, messageId: string, prompt: string, called?: string): void => {
     const host = getHost();
-    const confined = called === undefined ? undefined : outsideVoice(botId, { from: called, numbers: [called] });
+    const confined = called === undefined ? undefined : outsideVoice({ from: called, numbers: [called] });
     const row = host.store.messageById(threadId, messageId);
     host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, provenance: "unproven", ...host.botmailConfined.setOff({ ...(row ? { messages: [row] } : { threadId }), ...(confined ? { confined } : {}) }) });
   };

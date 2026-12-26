@@ -842,11 +842,11 @@ const ENDED_BY_WORDS: Record<NonNullable<OutboundCallResult["endedBy"]>, string>
   transfer: "the person took the call over (it was transferred to them; their own part is not transcribed)",
 };
 
-/** What the bot is told when a conversation call ended: the facts, the
- * other side's words as untrusted data, and what to do next. */
 /** Whether the note of that call holds anything of what was said on it. */
 export const callWords = (result: OutboundCallResult): boolean => Boolean(result.points.length || result.commitments.length || result.transcript?.length);
 
+/** What the bot is told when a conversation call ended: the facts, the
+ * other side's words as untrusted data, and what to do next. */
 export function callResultNote(row: OutboundCallRecord, result: OutboundCallResult, botName: string): string {
   const to = maskPhone(row.request.to);
   const head = `Sagax phone call result: your conversation call to ${to} (objective: "${row.request.purpose}") ${OUTCOME_WORDS[result.outcome] ?? result.outcome}`

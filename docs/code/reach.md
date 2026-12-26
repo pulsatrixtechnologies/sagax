@@ -615,7 +615,7 @@ only wakes a routine, like bot email. Covered by
   outside the organization was heard, and an ordinary one between its people
   (D-20261226-008). `server/index-leaves/outsideVoice.ts` says which: a voice is
   inside when the server can tell whose it is (a number a person gave as their
-  own in Reach me, a voice the device named after one of them). One it cannot
+  own in Reach me, for any bot, a voice the device named after one of them). One it cannot
   name is from outside; the online notetaker names none, so its notes are always
   confined. A result that holds nothing of what was said (nobody answered)
   confines nothing. The conversation goes on confined (`confinedFrom`,

@@ -2566,7 +2566,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     const { h, threadId: mail, chat } = await beside();
     const home = chat();
     const woke: unknown[] = [];
-    const wake = createWakeFromOutbound(() => ({ ...h.host, dispatchSecretResume: (entry: { confined?: true }) => woke.push(entry.confined) }), (_bot, heard) => (heard.from === "outside" ? "unproven:a1" : undefined));
+    const wake = createWakeFromOutbound(() => ({ ...h.host, dispatchSecretResume: (entry: { confined?: true }) => woke.push(entry.confined) }), (heard) => (heard.from === "outside" ? "unproven:a1" : undefined));
     const own = store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." });
     const run = h.confined.shownFor(mail, () => store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." }));
     wake(bot.id, home, run.id, "The call ended.");

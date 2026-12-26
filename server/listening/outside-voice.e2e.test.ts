@@ -15,7 +15,8 @@ import { adasLine } from "../testing/org-phone-line.ts";
 afterEach(closeMailServers, 60_000);
 
 const ACT = "mcp__parcels__run_command";
-const COLLEAGUE = "+15145550142", OUTSIDER = "+15145550177";
+const COLLEAGUE = "+15145550142", ADAS = "+15145550143", OUTSIDER = "+15145550177";
+const BEN = { sub: "01J9S6BEN00000000000000B1", name: "Ben", preferred_username: "ben", email: "ben@acme.test", role: "employee", teams: [] } as const;
 
 describe.skipIf(process.platform === "win32")("the turn that sums up what people said", () => {
   it("asks before each action once someone it cannot name was heard, on every engine, and not when only the person spoke", async () => {
@@ -81,10 +82,15 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
     const ran = join(dir, "ran.jsonl");
     const { s, ada, bot, phone, app } = await adasLine({ FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__sagax-environment__run_command", input: { command: "send notes" }, when: "Sagax phone call result" }]) });
     try {
-      expect((await s.api("PUT", `/api/bots/${bot}/reach-me`, ada, { channels: [], smsNumber: COLLEAGUE, hours: { mode: "always" } })).status, "Ada's own number").toBeLessThan(300);
+      // Ada gave her number for the bot that calls; Ben, a colleague, gave his for a bot of his own
+      expect((await s.api("PUT", `/api/bots/${bot}/reach-me`, ada, { channels: [], smsNumber: ADAS, hours: { mode: "always" } })).status, "Ada's own number").toBeLessThan(300);
+      s.idp.directoryPeople = [...s.idp.directoryPeople, s.idp.personOf(BEN as never)];
+      const ben = await s.signIn(BEN as never);
+      const bens = (await s.api("POST", "/api/bots", ben, { name: "Cirrus" })).body.bot.id as string;
+      expect((await s.api("PUT", `/api/bots/${bens}/reach-me`, ben, { channels: [], smsNumber: COLLEAGUE, hours: { mode: "always" } })).status, "Ben's own number, on his bot").toBeLessThan(300);
       const threadId = (await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot).threadId as string;
       const { principalId } = (await s.api("GET", "/api/org/directory", ada)).body.people[0];
-      const calls = { outside: [OUTSIDER, "call_00000000000000a1"], silent: [OUTSIDER, "call_00000000000000a2"], inside: [COLLEAGUE, "call_00000000000000a3"] } as const;
+      const calls = { outside: [OUTSIDER, "call_00000000000000a1"], silent: [OUTSIDER, "call_00000000000000a2"], inside: [COLLEAGUE, "call_00000000000000a3"], hers: [ADAS, "call_00000000000000a4"] } as const;
       const record = ([to, id]: readonly [string, string]) => [id, { id, principalId, botId: bot, threadId, digest: "d", status: "placed", createdAt: Date.now(), answeredAt: Date.now(),
         request: { to, purpose: "Confirm Friday.", mode: "conversation", language: "en", maxMinutes: 5 } }];
       await s.restart("SIGTERM");
@@ -105,16 +111,20 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
       await expect.poll(acted, { timeout: 60_000, message: `a call with a person of the organization: ${s.log().slice(-1500)}` }).toBe(1);
       expect(await waiting(), "asks nothing").toEqual([]);
       await idle();
+      await ends(calls.hers);
+      await expect.poll(acted, { timeout: 60_000, message: "a call to the person herself" }).toBe(2);
+      expect(await waiting(), "asks nothing").toEqual([]);
+      await idle();
       await ends(calls.silent, false);
-      await expect.poll(acted, { timeout: 60_000, message: "a call nobody answered holds no one's words" }).toBe(2);
+      await expect.poll(acted, { timeout: 60_000, message: "a call nobody answered holds no one's words" }).toBe(3);
       await idle();
       await ends(calls.outside);
       await expect.poll(async () => (await waiting()).length, { timeout: 60_000, message: `a call with someone outside: ${s.log().slice(-1500)}` }).toBe(1);
-      expect(acted(), "nothing ran before the yes").toBe(2);
+      expect(acted(), "nothing ran before the yes").toBe(3);
       const [card] = await waiting();
       expect.soft(card.confinedTurn).toBe(true);
       expect((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: card.card.requestId, behavior: "allow" })).status).toBe(200);
-      await expect.poll(acted, { timeout: 60_000, message: "the yes lets it act" }).toBe(3);
+      await expect.poll(acted, { timeout: 60_000, message: "the yes lets it act" }).toBe(4);
       await idle();
     } finally {
       await s.close();

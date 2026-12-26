@@ -38,7 +38,7 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routines/readiness-deps.ts": [6, 2],
   // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends and routines, and wrappers.
-  "index.ts": [29, 6],
+  "index.ts": [28, 6],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {
@@ -72,6 +72,7 @@ const MAKES: Record<string, number> = {
 /** The conversation's own state decides, or the trigger of the run; or no turn at all (a warm-up, a type, another `runNow`). */
 const OTHER: Record<string, number> = {
   "engines/local-prefix-read.ts": 1, "index-leaves/prewarmThread.ts": 2, // warm-ups
+  "index-leaves/outsideVoice.ts": 1, // a meeting's summary: startMeetingSummary.ts asks
   "index-leaves/runGroupGoalStep.ts": 1, "index-leaves/startGroupTurn.ts": 1,
   "turns/group-member-turn-launch-tools.ts": 1, "turns/group-member-turn-launch.ts": 2,
   "index-leaves/deliverCalendarCall.ts": 2, // an entry of the person's calendar

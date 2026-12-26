@@ -6,6 +6,7 @@
  * A voice is inside when the server can tell whose it is: a number a person of the organization gave as their own, a
  * voice the device named after one of them. A voice it cannot name is from outside. */
 import type { ConfinedBy } from "../../shared/confined-by.ts";
+import type { MeetingServiceDeps } from "../meetings/meeting-requests.ts";
 import { confinedByUnproven, unprovenSourceOf } from "../messages/written-by.ts";
 
 export interface Heard {
@@ -19,8 +20,8 @@ export interface Heard {
 export interface OutsideVoiceDeps {
   /** The people of this server's organization, as they are now. */
   people(): readonly { id: string; names: readonly (string | undefined)[] }[];
-  /** The number that person gave as their own, for that bot. */
-  numberOf(principalId: string, botId: string): string | undefined;
+  /** Every number that person gave as their own, whichever bot it was for. */
+  numbersOf(principalId: string): readonly (string | undefined)[];
 }
 
 const folded = (name: string | undefined): string => (name ?? "").normalize("NFKC").trim().toLowerCase();
@@ -28,17 +29,22 @@ const digits = (number: string | undefined): string => (number ?? "").replace(/\
 
 export function createOutsideVoice(deps: OutsideVoiceDeps) {
   /** What confines the turn, or undefined when every voice is one of the organization's. */
-  return (botId: string, heard: Heard): ConfinedBy | undefined => {
+  return (heard: Heard): ConfinedBy | undefined => {
     const verdict = confinedByUnproven(unprovenSourceOf(heard.from, "call"));
     try {
       const names = heard.names ?? [], numbers = heard.numbers ?? [];
       if (!names.length && !numbers.length) return verdict;
       const people = deps.people();
       const inside = names.every((name) => folded(name) && people.some((person) => person.names.some((one) => folded(one) === folded(name))))
-        && numbers.every((number) => digits(number) && people.some((person) => digits(deps.numberOf(person.id, botId)) === digits(number)));
+        && numbers.every((number) => digits(number) && people.some((person) => deps.numbersOf(person.id).some((own) => digits(own) === digits(number))));
       return inside ? undefined : verdict;
     } catch {
       return verdict;
     }
   };
 }
+
+/** The end of a meeting the bot noted, as the service of meetings says it (server/meetings/meeting-requests.ts): nothing
+ * tells whose voice each line is, so its summary is confined, and what was said is kept for the person if it cannot run. */
+export const summarizeMeeting = (startMeetingSummary: (botId: string, threadId: string, prompt: string, options: { confined?: ConfinedBy; transcript: string }) => void, outsideVoice: ReturnType<typeof createOutsideVoice>): MeetingServiceDeps["summarize"] =>
+  (botId, threadId, prompt, { meeting, transcript }) => startMeetingSummary(botId, threadId, prompt, { confined: outsideVoice({ from: meeting }), transcript });

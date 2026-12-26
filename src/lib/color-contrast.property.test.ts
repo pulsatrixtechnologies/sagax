@@ -198,6 +198,15 @@ describe("toneForSurface keeps text readable on every background", () => {
     }
   });
 
+  it("lightens where black and white both reach the minimum, as on any ground that dark", () => {
+    for (const surface of ["#757575", "#767676"]) {
+      for (const extreme of ["#000000", "#ffffff"]) expect(contrastRatio(extreme, surface)).toBeGreaterThanOrEqual(4.5);
+      const tone = toneForSurface("#888888", surface);
+      expect(contrastRatio(tone, surface)).toBeGreaterThanOrEqual(4.5);
+      expect(relativeLuminance(tone)).toBeGreaterThan(relativeLuminance("#888888"));
+    }
+  });
+
   it("still lightens on a dark page and deepens on a light one", () => {
     const dark = toneForSurface("#444444", "#101010");
     expect(contrastRatio(dark, "#101010")).toBeGreaterThanOrEqual(4.5);

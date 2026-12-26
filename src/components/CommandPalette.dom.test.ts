@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import type { Action, Bot, Group } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
+import { projectsSwitch } from "@/lib/project-view";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { openCommandPalette } from "@/lib/command-palette-open";
 import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
@@ -86,7 +87,7 @@ const { StoreProvider, useStore } = await import("@/state/store");
 const { CommandPalette } = await import("./CommandPalette");
 
 function Shell() {
-  const { dispatch } = useStore();
+  const { dispatch, state } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
     send({
@@ -102,7 +103,7 @@ function Shell() {
     } as never);
     send({ type: "select", id: "bot-scout" } as never);
   }, [dispatch]);
-  return createElement(CommandPalette, null);
+  return createElement("div", { "data-view": state.activeView }, createElement(CommandPalette, null));
 }
 
 let host: HTMLDivElement;
@@ -148,6 +149,21 @@ afterEach(() => {
 });
 
 describe("CommandPalette rendering (#5986)", () => {
+  it("opens the Projects view when its row is picked", async () => {
+    projectsSwitch.set("on");
+    try {
+      localStorage.setItem(PALETTE_RECENTS_KEY, JSON.stringify(["cmd:projects"]));
+      await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+      await settle();
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      act(() => host.querySelector<HTMLElement>('[data-palette-row="cmd:projects"]')!.click());
+      expect(host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("projects");
+    } finally {
+      act(() => { projectsSwitch.set("off"); });
+    }
+  });
+
   it("updates Recent while open when another browser selects a room", async () => {
     await act(async () => {
       root.render(createElement(StoreProvider, null, createElement(Shell)));

@@ -3455,6 +3455,7 @@
   "composer.mention.agent": "Agent",
   "composer.mention.allMany": "Notifies the {count} people in this group chat",
   "composer.mention.allOne": "Notifies the 1 person in this group chat",
+  "composer.mention.documentScope": "Documents from this topic and the {count} most recent earlier topics",
   "composer.mention.aria": "Tag a bot",
   "composer.mention.teamOne": "1 bot of your team in this room",
   "composer.mention.teamMany": "{count} bots of your team in this room",

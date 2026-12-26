@@ -61,7 +61,7 @@ function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [b
     const listRef = useRef<HTMLDivElement>(null);
     const commands = useComposerCommands({
       text, caret: text.length, setCaret: noop, editText, setChannelMode: noop,
-      ...(alone ? { bot: alone } : { bot, group: { ...room, mentionAll } as Group, members: roomMembers }), storeBots: roomMembers, config,
+      ...(alone ? { bot: alone } : { bot: roomMembers[0] ?? bot, group: { ...room, mentionAll } as Group, members: roomMembers }), storeBots: roomMembers, config,
       instances: [], routines: [], ownerOrAdmin: true, remoteClient: false,
       threadId: bot.threadId, draftId: `bot:${bot.id}:${bot.threadId}`, api: (() => Promise.resolve({})) as never,
       dispatch: noop as (action: Action) => void,
@@ -94,6 +94,35 @@ afterEach(() => {
 });
 
 describe("the room composer's @ list (Refs #5722)", () => {
+  const earlier = Array.from({ length: 11 }, (_, i) => ({ threadId: `old-${i}`, title: `Topic ${i}`, createdAt: i + 1 }));
+  const many = { ...bot, tasks: [...earlier, { threadId: bot.threadId, title: "Today", createdAt: 12 }] };
+
+  it("reads only the newest ten earlier topics", () => {
+    offeredNames("@plan", false, [], many);
+    expect(mentionFiles).toHaveBeenLastCalledWith([bot.threadId, ...earlier.slice(1).reverse().map(task => task.threadId)]);
+  });
+
+  it("shows the document scope only when older topics were omitted", () => {
+    offeredNames("@plan", false, [], many);
+    expect(commandsForTest.documentTopicLimit).toBe(10);
+    offeredNames("@plan", false, [], { ...many, tasks: many.tasks.slice(1) });
+    expect(commandsForTest.documentTopicLimit).toBeUndefined();
+  });
+
+  it("never requests a room member's earlier documents in a room", () => {
+    offeredNames("@plan", false, [many]);
+    expect(mentionFiles).toHaveBeenLastCalledWith([bot.threadId]);
+  });
+
+  it("distinguishes equal document names by their source topic", () => {
+    mentionFiles.mockReturnValue([files[0], { ...files[0], threadId: "old-10", at: 1 }]);
+    offeredNames("@plan", false, [], many);
+    expect(commandsForTest.candidates).toMatchObject([
+      { name: "Plan A.pdf", documentTopic: "Today" },
+      { name: "Plan A.pdf", documentTopic: "Topic 10" },
+    ]);
+  });
+
   it("lists matching thread documents newest first", () => {
     mentionFiles.mockReturnValue(files);
     expect([...new Set(offeredNames("@plan", true))]).toEqual(["Plan B.pdf", "Plan C.pdf", "Plan A.pdf"]);

@@ -2854,6 +2854,7 @@
   "composer.mention.agent": "Agent",
   "composer.mention.allMany": "Avise les {count} personnes de ce groupe",
   "composer.mention.allOne": "Avise la personne de ce groupe",
+  "composer.mention.documentScope": "Documents de ce sujet et des {count} sujets précédents",
   "composer.mention.aria": "Mentionner un bot",
   "composer.mention.person": "Personne",
   "composer.mention.personDetail": "Recevra une notification",

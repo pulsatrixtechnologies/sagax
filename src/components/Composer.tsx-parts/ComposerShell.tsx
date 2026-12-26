@@ -263,6 +263,7 @@ export function ComposerShell({
             listRef={mentionListRef}
             className={mentionMotion.className}
             exitProps={mentionMotion.exitProps}
+            documentTopicLimit={commands.documentTopicLimit}
             candidates={candidates}
             highlight={highlight}
             roomPeopleCount={roomPeople.length}

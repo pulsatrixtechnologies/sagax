@@ -283,3 +283,12 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/\uE004(\d+)\uE005/g, (_, index: string) => markers[Number(index)] ?? "");
   return out.replace(/\s+/g, " ").trim();
 }
+
+/** Older automatic titles can end mid-address. Complete the clipped link
+ * for the plain-text reader, then drop any standalone internal address. */
+export function plainTopicTitle(title: string): string {
+  const complete = title.replace(/\]\((\/api\/[^\s)]*)$/, "]($1)");
+  return markdownToPlainText(complete)
+    .replace(/(?:https?:\/\/[^/\s]+)?\/api\/\S*/gi, "")
+    .trim();
+}

@@ -274,7 +274,6 @@ export function useComposerCommands({
   const showThreads = useShowThreads();
   const searching = mention && mention.start !== dismissedAt && threadId;
   const earlier = searching && !showThreads && !group ? segmentsAbove(bot?.tasks, threadId) : [];
-  const documentTopicLimit = earlier.length > MENTION_TOPICS ? MENTION_TOPICS : undefined;
   const mentionThreads = searching ? [threadId, ...earlier.slice(0, MENTION_TOPICS).map(task => task.threadId)] : [];
   const files = useMentionFiles(mentionThreads);
   const documents = useMemo(() => visibleFiles(files, {
@@ -309,7 +308,10 @@ export function useComposerCommands({
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
-  const mentionPickerOpen = candidates.length > 0;
+  const emptySearch = !candidates.length && Boolean(mention?.query);
+  const documentTopicLimit = earlier.length > MENTION_TOPICS
+    && (emptySearch || candidates.some(choice => choice.documentId)) ? MENTION_TOPICS : undefined;
+  const mentionPickerOpen = candidates.length > 0 || documentTopicLimit !== undefined;
   const commandMotion = useMenuMotion(commandPickerOpen);
   const mentionMotion = useMenuMotion(mentionPickerOpen);
 

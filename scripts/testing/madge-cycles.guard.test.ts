@@ -118,6 +118,7 @@ export function madgeProcessEnv(source: NodeJS.ProcessEnv = process.env): NodeJS
 
 /** Each scan takes about 30 s; a machine busy with other work can make it wait minutes, and says nothing of the code. */
 const SCAN_LIMIT_MS = 600_000;
+const KEPT_DOWNLOADS = join(userInfo().homedir, ".cache", "sagax-import-cycle-guard");
 
 function circularCount(root: keyof typeof MAX): number {
   const launch = madgeLaunch(root);
@@ -125,10 +126,10 @@ function circularCount(root: keyof typeof MAX): number {
     cwd: ROOT,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
-    // The account's own home, not the throwaway one the test setup points HOME
-    // at (server/testing/setup.ts): pnpm keeps the tool it downloads there, so
-    // one download serves every run instead of one per run.
-    env: { ...madgeProcessEnv(), HOME: userInfo().homedir },
+    // Only what pnpm downloads is kept between runs, under the account's home.
+    // HOME stays the throwaway one of the test setup: madge and pnpm would read
+    // personal settings there, and a ~/.madgerc can hide a cycle.
+    env: { ...madgeProcessEnv(), XDG_CACHE_HOME: join(KEPT_DOWNLOADS, "cache"), XDG_DATA_HOME: join(KEPT_DOWNLOADS, "data") },
     // Never a shell: cmd.exe and the pnpm batch shim would each parse the caret.
     shell: false,
   });

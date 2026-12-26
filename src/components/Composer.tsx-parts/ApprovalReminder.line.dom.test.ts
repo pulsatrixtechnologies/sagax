@@ -325,6 +325,44 @@ describe("the floating approval in the grok layout", () => {
     expect(floating()!.querySelector("[data-allow-first]")).toBeNull();
   });
 
+  // a card whose yes covers its words (wire.ts `wholeText`): the line writes them in a box four lines high
+  it.each([
+    ["allowed with no scroll, it is not said shown", "The end of it.", [] as number[]],
+    ["read to its end, it is said shown", "Its last words.", [60, 120, 150]],
+  ])("a text longer than the line's box: %s", async (_what, end, moves) => {
+    const text = `Nimbus · Every day at 9:00 AM · ${"Read the reports and say what changed. ".repeat(6)}${end}`;
+    ask({ tool: "agents__sagax_act", subtitle: text, toolInput: JSON.stringify({ prompt: "Read the reports.", target: { routine: "Reports", does: "create" } }), botActRequest: { id: "request" }, wholeText: text.length });
+    // twelve lines of 20 in the box of the line, 90 high, its answers under it
+    let scrolled = 0;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
+      return this.matches("[data-approval-buttons]") ? new DOMRect(16, 270, 560, 40) : new DOMRect(16, 180, 560, 90);
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(90);
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+      Array.from({ length: 12 }, (_, line) => new DOMRect(16, 180 + line * 20 - scrolled, 400, 18)) as unknown as DOMRectList);
+    const words = () => floating()!.querySelector("[data-approval-line-content] [data-approval-summary]");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (_x: number, y: number) => (y >= 180 && y < 270 ? words() : null) });
+    const frames = async () => { for (let left = 4; left; left -= 1) await new Promise((done) => requestAnimationFrame(done)); };
+    try {
+      await mount();
+      expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+      expect(words()?.textContent).toContain(end);
+      await frames();
+      for (const top of moves) {
+        scrolled = top;
+        document.dispatchEvent(new Event("scroll"));
+        await frames();
+      }
+      await click(floating()!.querySelector("[data-decision=allow]"));
+      const [answer] = send.mock.calls.map(([action]) => action).filter((action) => action.type === "decideRequest");
+      expect(answer).toMatchObject({ behavior: "allow" });
+      expect(answer.shown).toBe(moves.length ? text.length : undefined);
+    } finally {
+      Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
+
   it("keeps the whole card in the other layouts", async () => {
     interfaceLayoutChoice.set("sagax");
     await mount();

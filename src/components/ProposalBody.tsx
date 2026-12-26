@@ -119,7 +119,8 @@ export function ProposalBody({
   ariaLabel: string;
   /** the card is confirmed only once this text was read whole (lib/request-review.ts) */
   reviewPrint?: string;
-  /** its yes covers the whole text (`wholeText`): in view from the start and to its end, with no press */
+  /** its yes covers the whole text (`wholeText`): written from the start and to its end, with no press; its answer
+   * says it was shown once it was on screen (lib/request-review.ts wholeTextShown) */
   startsOpen?: boolean;
 }) {
   const [ownOpen, setOwnOpen] = useState(startsOpen);

@@ -1,14 +1,5 @@
-// A waiting approval card must not change copy between frames while the
-// conversation rests (#10158). At the largest text size the root is zoomed,
-// so a measured rectangle reports visual pixels while scroll offsets stay in
-// the pane's own: while the room kept for the card mixed the two, the room
-// grew with the copy on screen and the choice between the thread's card and
-// the copy over the composer flipped on the next frame. This sweeps every
-// third scroll position from 0 to 420 px above the end at that text size,
-// watches the card rest for eight frames at each, and counts the positions
-// where its copy changes more than once. The sweep finds the defect on the
-// code before #10379 and reads zero on this one.
-//
+// At maximum text size the waiting card used to alternate between the thread
+// and the composer at rest (#10158). Follow the gallery message across both.
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
 // (a chrome-headless-shell or Chrome binary). Without one it is skipped with
 // a notice; SAGAX_UI_E2E=1 makes the missing browser a failure.
@@ -42,47 +33,32 @@ const TOP = 420;
 const FRAMES = 8;
 const PANE = "[data-transcript-viewport]";
 
-/** The card's copy at this frame: the one drawn in the thread (1), the one
- * withdrawn because the copy over the composer draws it (2), or no card
- * (3). Both copies carry the same marker, so what counts is which is drawn. */
-function cardCopyState(): number {
-  const cards = document.querySelectorAll<HTMLElement>("[data-inline-approval]");
-  let drawn = 3;
-  let seen = 0;
-  for (const card of cards) {
-    if (card.style.visibility === "hidden") continue;
-    seen++;
-    drawn = 1;
-  }
-  return seen > 1 ? 2 : drawn;
-}
-
 suite("the waiting approval card rests at the largest text size (#10158)", () => {
-  const cacheDir = mkdtempSync(join(tmpdir(), "approval-flicker-e2e-"));
+  let cacheDir: string | undefined;
   let gallery: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let base = "";
 
   beforeAll(async () => {
+    cacheDir = mkdtempSync(join(tmpdir(), "approval-flicker-e2e-"));
     gallery = await createServer({ root, configFile: join(root, "vite.gallery.config.ts"), cacheDir, logLevel: "error", server: { host: "127.0.0.1", port: 0 } });
     await gallery.listen();
     const address = gallery.httpServer!.address();
     const port = typeof address === "object" && address ? address.port : 0;
     base = `http://127.0.0.1:${port}`;
     browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
-    // a throwaway load: Vite optimizes dependencies on the first visit
-    const warm = await browser.newPage();
-    warm.setDefaultTimeout(300_000);
-    await warm.goto(`${base}/src/gallery/interface-layouts.html?card=approval&lang=en`, { waitUntil: "load" });
-    await warm.waitForSelector(PANE).catch(async () => {
-      await warm.goto(`${base}/src/gallery/interface-layouts.html?card=approval&lang=en`, { waitUntil: "load" });
-      await warm.waitForSelector(PANE);
-    });
-    await warm.close();
-  }, 600_000);
+  }, 60_000);
 
   afterAll(async () => {
-    try { await browser?.close(); } finally { await gallery?.close(); await removeTempDir(cacheDir); }
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await gallery?.close();
+      } finally {
+        if (cacheDir) await removeTempDir(cacheDir);
+      }
+    }
   });
 
   for (const window of WINDOWS) {
@@ -96,50 +72,79 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
         try { localStorage.setItem("sagax.a11y.textSize.v1", "xlarge"); } catch { /* a private window */ }
       });
       await page.route("**/{api,v1}/**", (route) => route.abort());
-      await page.goto(`${base}/src/gallery/interface-layouts.html?card=approval&lang=${window.lang}&skin=sagax-light`, { waitUntil: "load" });
-      await page.evaluate(() => document.documentElement.setAttribute("data-text-size", "xlarge"));
       const viewport = page.locator(PANE).first();
-      await viewport.waitFor();
-      const zoom = await page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom));
-      expect(zoom).toBeGreaterThan(1);
-
-      const sample = () => page.evaluate(cardCopyState);
-      // The reader stays put: eight frames, the copy each one.
-      const restingFrames = async () => {
-        const states: number[] = [];
-        for (let frame = 0; frame < FRAMES; frame++) {
-          states.push(await sample());
-          await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+      const openGallery = async () => {
+        await page.goto(`${base}/src/gallery/interface-layouts.html?card=approval&lang=${window.lang}&skin=sagax-light`);
+        await viewport.waitFor();
+        await page.evaluate(() => document.documentElement.setAttribute("data-text-size", "xlarge"));
+        await page.locator('[data-inline-approval="a-write"]').first().waitFor({ state: "attached" });
+      };
+      try {
+        // Vite can reload the first page as it finishes optimizing dependencies.
+        try {
+          await openGallery();
+        } catch (first) {
+          if (!(first instanceof Error && first.message.includes("Execution context was destroyed"))) throw first;
+          try {
+            await openGallery();
+          } catch (second) {
+            throw new AggregateError([first, second], "Gallery failed to start after reload");
+          }
         }
-        return states;
-      };
-      const restAt = async (top: number) => {
-        await viewport.evaluate((node, value) => { node.scrollTop = value; }, top);
-        return restingFrames();
-      };
 
-      // Settle at the end of the conversation, then walk up.
-      const range = Math.min(TOP, await viewport.evaluate((node) => node.scrollHeight - node.clientHeight));
-      await restAt(range);
-      const settled = await sample();
-      expect(settled).toBeLessThan(3);
+        const { zoom, samples } = await viewport.evaluate(async (pane, { step, limit, frames }) => {
+          await document.fonts.ready;
+          const zoom = Number(getComputedStyle(document.documentElement).zoom);
+          const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const samples = [];
+          pane.scrollTop = pane.scrollHeight;
+          await nextFrame();
+          await nextFrame();
+          for (let distance = 0; distance <= limit; distance += step) {
+            const maxScroll = pane.scrollHeight - pane.clientHeight;
+            pane.scrollTop = maxScroll - distance;
+            // Dispatch scroll before sampling so the layout observer can schedule its frame.
+            await nextFrame();
+            for (let frame = 0; frame < frames; frame++) {
+              await nextFrame();
+              const visible = [];
+              for (const card of document.querySelectorAll<HTMLElement>('[data-inline-approval="a-write"]')) {
+                const rect = card.getBoundingClientRect();
+                if (!card.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+                    !rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight ||
+                    rect.right <= 0 || rect.left >= innerWidth) continue;
+                visible.push(card.closest("[data-approval-fallback]") ? "floating" : "thread");
+              }
+              samples.push({ distance, frame, top: pane.scrollTop, max: pane.scrollHeight - pane.clientHeight,
+                copy: visible.join("+") || "missing" });
+            }
+          }
+          return { zoom, samples };
+        }, { step: STEP, limit: TOP, frames: FRAMES });
 
-      const flickering: number[] = [];
-      let measured = 0;
-      for (let top = range; top >= 0; top -= STEP) {
-        const states = await restAt(top);
-        measured++;
-        // A position flickers when the copy changes more than once over the
-        // frames at rest: one flip is the pane catching up, a flicker is the
-        // card moving between its two copies.
-        let changes = 0;
-        for (let frame = 1; frame < states.length; frame++) if (states[frame] !== states[frame - 1]) changes++;
-        if (changes > 1) flickering.push(top);
+        expect(zoom).toBe(1.25);
+        expect(samples).toHaveLength((TOP / STEP + 1) * FRAMES);
+        const positions = new Set<number>();
+        const copies = new Set<string>();
+        for (const [index, sample] of samples.entries()) {
+          const { top, max, distance, frame, copy } = sample;
+          const previous = samples[index - 1];
+          const where = `a-write at ${distance}px above end, scrollTop=${top}, max=${max}, frame=${frame}`;
+          // The dimensions are rounded independently and zoom allows fractional offsets.
+          if (Math.abs(max - top - distance) > 1) throw new Error(`Missed position: ${where}`);
+          if (copy !== "thread" && copy !== "floating") throw new Error(`${copy}: ${where}`);
+          if (frame && top !== previous.top) throw new Error(`Scroll moved from ${previous.top}: ${where}`);
+          if (previous?.top === top && previous.copy !== copy) {
+            throw new Error(`${previous.copy} -> ${copy}: ${where}`);
+          }
+          positions.add(top);
+          copies.add(copy);
+        }
+        expect(positions.size).toBe(TOP / STEP + 1);
+        expect(copies).toEqual(new Set(["thread", "floating"]));
+      } finally {
+        await page.close();
       }
-
-      expect(flickering, `${window.name} ${window.lang} flickers at ${flickering.join(", ")} px above the end`).toEqual([]);
-      expect(measured).toBeGreaterThan(0);
-      await page.close();
-    }, 300_000);
+    }, 120_000);
   }
 });

@@ -28,7 +28,9 @@ export class GithubPageFolder implements PageRemoteRepository {
     });
     if (method === "GET" && response.status === 404 && path.startsWith("/contents/")) return null;
     if (!response.ok) throw Error("GitHub request failed");
-    return response.json();
+    const value: unknown = await response.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid GitHub response");
+    return value as Record<string, unknown>;
   }
 
   private path(name: string) {
@@ -39,9 +41,9 @@ export class GithubPageFolder implements PageRemoteRepository {
     for (const name of names) {
       const file = await this.call(this.path(name), "GET");
       if (file === null) continue;
-      if (file.type !== "file" || !file.sha || file.submodule_git_url) throw Error("Expected a file");
+      if (file.type !== "file" || typeof file.sha !== "string" || !file.sha || file.submodule_git_url) throw Error("Expected a file");
       const blob = file.encoding === "none" ? await this.call("/git/blobs/" + encodeURIComponent(file.sha), "GET") : file;
-      if (blob.encoding !== "base64" || typeof blob.content !== "string") throw Error("Missing content");
+      if (blob?.encoding !== "base64" || typeof blob.content !== "string") throw Error("Missing content");
       this.files.set(name, { sha: file.sha, content: new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(blob.content, "base64")) });
     }
   }

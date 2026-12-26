@@ -549,7 +549,9 @@ covered by `server/meetings/*.test.ts` and `server/routes/meetings.test.ts`:
   the bot's own browser profile. No audio and no transcript file is written:
   the text lives in memory, then in the bot's summary turn. Only
   `DATA_DIR/meetings/live.json` (ids of running meetings, 0600) is kept.
-- The transcript reaches the bot's summary turn behind `wrapUntrusted`.
+- The transcript reaches the bot's summary turn behind `wrapUntrusted`. Nothing
+  tells whose voice each line is, so that turn asks before each action
+  (D-20261226-008, `docs/code/reach.md`).
 - Speech to text follows the person's Settings > Voice `stt` choice (and the
   bot's own), with the same key order and fallback as dictation
   (`resolveMeetingTranscriber` in `server/voice/voice-mode.ts`, #5416): xAI,

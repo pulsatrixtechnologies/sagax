@@ -26,6 +26,8 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routes/internal-rooms-compare.ts": [1, 1], "routes/internal-rooms-engine.ts": [1, 1],
   // a request to another bot, its answer that comes back, the return line of a message, the later turn of a request
   "index-leaves/startAgentPrompt.ts": [2, 1], "index-leaves/agentReplyWakes.ts": [2, 3], "index-leaves/resumeSenderOfReply.ts": [2, 1], "index-leaves/runRootTurn.ts": [1, 1],
+  // what a call, a meeting or a conversation listened to leaves to sum up, with a voice from outside (outsideVoice.ts)
+  "index-leaves/startMeetingSummary.ts": [2, 1],
   // the person's answer to a card for a secret, and a call or a purchase that wakes the bot late
   "index-leaves/dispatchSecretResume.ts": [3, 3],
   // the turn that parked, once the computer it waited for is free
@@ -44,7 +46,7 @@ const SAME_LINE: Record<string, number> = {
 /** The person's words, press or answer: read from the line itself, or from the card it settles. */
 const PERSON: Record<string, number> = {
   "index-leaves/acceptDirectSend.ts": 5, "index-leaves/deliverLateQuestionAnswer.ts": 3, "index-leaves/answerProactiveProposal.ts": 1, "index-leaves/dispatchTeamSetupResume.ts": 2,
-  "index-leaves/routeSteeredMessage.ts": 2, "index-leaves/startCallBrainTurn.ts": 3, "index-leaves/startDuplexCallTurn.ts": 1, "index-leaves/startMeetingSummary.ts": 2,
+  "index-leaves/routeSteeredMessage.ts": 2, "index-leaves/startCallBrainTurn.ts": 3, "index-leaves/startDuplexCallTurn.ts": 1,
   "index-leaves/startOrQueueDirectMessageNow.ts": 2, "index-leaves/startParallelTask.ts": 2, "listening/listening-turn.ts": 2, "org/org-admin-routines.ts": 2, "routes/bots-messages-edit.ts": 2,
   "routes/bots-messages-send.ts": 10, // one of them the line nothing proves the sender of: its own mark confines it (`unproven`)
   "routes/groups-http-messages.ts": 2, "routes/routines-http.ts": 2, "routines/routine-problem-answer.ts": 2, "routines/routine-requests.ts": 3, // a routine they confirm on its card

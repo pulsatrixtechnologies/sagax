@@ -102,7 +102,7 @@ export function withListeningSoFar(text: string, record: ListeningRecord | null)
 
 export interface ListeningTurnDeps {
   /** One turn in the session's conversation, speaking for the person who listened. */
-  startTurn(turn: { botId: string; threadId: string; prompt: string; principalId: string }): void;
+  startTurn(turn: { botId: string; threadId: string; prompt: string; principalId: string; /** the session, and the names its voices carry */ heard: { from: string; names: string[] } }): void;
 }
 
 /** The sessions' onEnded: the turn after the person's stop. */
@@ -110,7 +110,8 @@ export function listeningEndedTurn(deps: ListeningTurnDeps): (record: ListeningR
   return (record, cause) => {
     if (cause !== "stop" || record.lines.length === 0) return;
     const prompt = record.purpose === "meeting" ? inPersonMeetingPrompt(record) : listeningStopPrompt(record);
-    deps.startTurn({ botId: record.botId, threadId: record.threadId, prompt, principalId: record.principalId });
+    deps.startTurn({ botId: record.botId, threadId: record.threadId, prompt, principalId: record.principalId,
+      heard: { from: record.id, names: [...new Set(record.lines.map((line) => labelOf(record, line.speaker)))] } });
   };
 }
 

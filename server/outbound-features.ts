@@ -233,7 +233,7 @@ export interface OutboundLayerHooks {
   principalName(principalId: string): string | undefined;
   principalSub(principalId: string): string | null;
   /** Start the bot's next turn with this note. */
-  wake(botId: string, threadId: string, messageId: string, prompt: string): void;
+  wake(botId: string, threadId: string, messageId: string, prompt: string, /** the number talked with, when the note holds what was said */ called?: string): void;
   /** Perspicax tools as the turn's speaker; false when Perspicax is not linked. */
   perspicaxCallTool(name: string, turn: { threadId: string; generation: string; botId: string }, args: Record<string, unknown>): Promise<OutboundToolAnswer>;
   /** The person's own Perspicax access outside any running turn. */

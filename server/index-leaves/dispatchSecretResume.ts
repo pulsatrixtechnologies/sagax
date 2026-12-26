@@ -3,6 +3,7 @@
 import { isCustomSecret, savedSecretText } from "../host/custom-secrets.ts";
 import { isTurnAdmissionBlocked } from "../turns/turn-dispatch-guard.ts";
 import { PRODUCT_KEY_TARGET } from "../../shared/credential-request.ts";
+type OutsideVoice = ReturnType<typeof import("./outsideVoice.ts").createOutsideVoice>;
 export type Host = Record<string, any>;
 
 export function createDispatchSecretResume(getHost: () => Host): any {
@@ -73,7 +74,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
   host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
   void host.startTurn(entry.botId, prompt, {
     threadId: entry.threadId,
-    cardContinuation: true, ...(entry.provenance ? { provenance: entry.provenance } : {}),
+    cardContinuation: true, ...(entry.provenance ? { provenance: entry.provenance } : {}), ...(entry.confined ? { confined: entry.confined } : {}),
     onDispatchError: (message) => host.markSecretResumeFailed(entry.threadId, entry.messageId, message),
     ...(speaker ? { speaker } : {})
   }).catch((error) => {
@@ -88,11 +89,13 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
   return dispatchSecretResume;
 }
 
-/** A call that ended, or a purchase, wakes the bot: as what the turn of its row was, however late. */
-export function createWakeFromOutbound(getHost: () => Host) {
-  return (botId: string, threadId: string, messageId: string, prompt: string): void => {
+/** A call that ended, or a purchase, wakes the bot: as what the turn of its row was, however late, and as what was said on
+ * a call with someone from outside the organization is (`called`: the number that was talked with; outsideVoice.ts). */
+export function createWakeFromOutbound(getHost: () => Host, outsideVoice: OutsideVoice) {
+  return (botId: string, threadId: string, messageId: string, prompt: string, called?: string): void => {
     const host = getHost();
+    const confined = called === undefined ? undefined : outsideVoice(botId, { from: called, numbers: [called] });
     const row = host.store.messageById(threadId, messageId);
-    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, provenance: "unproven", ...host.botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
+    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, provenance: "unproven", ...host.botmailConfined.setOff({ ...(row ? { messages: [row] } : { threadId }), ...(confined ? { confined } : {}) }) });
   };
 }

@@ -150,16 +150,16 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   read back after the app starts again: one way to Customize is left). The
   rule of the last way: `ios/Tests/CompanionCoreTests/UILayoutDuetWayTests.swift`.
 
-## Grok Bot on the iPhone and the iPad (2026-12-26, #9671)
+## The reference layout on the iPhone and the iPad (2026-12-26, #9671)
 
 - The native app wears it as a skin family (`SkinFamilyID.grok`), like Duet,
   with the desktop's own ids (`reference-dark`, `reference-light`): "Same as my
   computer" wears it too. `Theme.isGrok` gives a view its measures
-  (`ios/App/GrokBot`); no component is copied and the other looks keep theirs.
+  (`ios/App/GrokLook`); no component is copied and the other looks keep theirs.
 - A bot is "name · role" on one line in the list, the title and the field.
 - The message bar is one row: +, field, microphone, then the call or Send, in
   the bot's colour. The + opens a card of four rows (photo, camera, scan,
   file); its last, quiet row holds every other action, the model included.
 - Customize moves and hides the bar's buttons (`.composerBar`) and hides the
   microphone (`.grokParts`).
-- Tests: `ios/Tests/CompanionCoreTests/GrokBotLayoutTests.swift`.
+- Tests: `ios/Tests/CompanionCoreTests/GrokLookTests.swift`.

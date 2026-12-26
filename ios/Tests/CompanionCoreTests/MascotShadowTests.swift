@@ -9,7 +9,7 @@ final class MascotShadowTests: XCTestCase {
     private func styles() throws -> String {
         // ios/Tests/CompanionCoreTests/<this file> -> the repository root
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        // the Grok Bot theme has a sheet of its own
+        // the reference theme has a sheet of its own
         return try ["src/styles.css", "src/styles/skins/reference.css"]
             .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }

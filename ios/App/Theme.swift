@@ -244,7 +244,7 @@ enum Theme {
 
     /// The Duet layout is worn (iPhone only, `ThemeStore.offersDuet`).
     static var isDuet: Bool { palette.id.isDuet }
-    /// The Grok Bot layout is worn (App/GrokBot).
+    /// The reference layout is worn (App/GrokLook).
     static var isGrok: Bool { palette.id.isGrok }
 
     // MARK: Geometry

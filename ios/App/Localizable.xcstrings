@@ -34,18 +34,18 @@
         }
       }
     },
-    "Inspired by Grok Bot: quiet greys, and your messages in the bot's color.": {
+    "Quiet greys, and your messages in the bot's color.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inspired by Grok Bot: quiet greys, and your messages in the bot's color."
+            "value": "Quiet greys, and your messages in the bot's color."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inspiré de Grok Bot : des gris discrets, et tes messages à la couleur du bot."
+            "value": "Des gris discrets, et tes messages à la couleur du bot."
           }
         }
       }

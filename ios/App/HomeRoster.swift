@@ -10,7 +10,7 @@ import CompanionCore
 /// The measured home geometry.
 enum HomeMetrics {
     /// Header controls sit this far below the safe area (y 68 on a 62 pt top).
-    @MainActor static var headerTop: CGFloat { Theme.isGrok ? GrokBot.headerTop : 6 }
+    @MainActor static var headerTop: CGFloat { Theme.isGrok ? GrokLook.headerTop : 6 }
     static let headerHeight: CGFloat = 44
     /// From the safe-area top to the first pinned mascot (y 149.3).
     static var pinnedTop: CGFloat { Theme.isGrok ? 90.7 : 87.3 }
@@ -300,7 +300,7 @@ struct HomePinnedCell: View {
                             .lineLimit(1)
                     }
                 }
-                .frame(maxWidth: isLead ? (Theme.isGrok ? GrokBot.leadLabel * scale : HomeMetrics.leadLabelMax) : nil)
+                .frame(maxWidth: isLead ? (Theme.isGrok ? GrokLook.leadLabel * scale : HomeMetrics.leadLabelMax) : nil)
                 .fixedSize(horizontal: !isLead, vertical: false)
                 if !isLead, showsUnread { unreadDot }
             }
@@ -498,9 +498,9 @@ struct HomeChatRow: View {
 
     /// The name, and the role to stack under it for a bot with a role
     /// (never twice when the name already carries it).
-    /// `oneLine`: "name · role", the Grok Bot layout.
+    /// `oneLine`: "name · role", the reference layout.
     static func nameAndRole(_ chat: Chat, name: String, oneLine: Bool = false) -> (name: String, role: String?) {
-        if oneLine { return (GrokBot.title(chat, name: name), nil) }
+        if oneLine { return (GrokLook.title(chat, name: name), nil) }
         guard case let .bot(bot) = chat else { return (name, nil) }
         return HomeNameLine.lines(name: name, role: bot.displayRole)
     }

@@ -245,12 +245,12 @@ extension ChatView {
                         }
                             .scaleEffect(recording ? 1.25 : 1)
                             .modifier(GrokRound(on: Theme.isGrok))
-                            .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokBot.round : 32, height: composerRow)
+                            .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
                             .contentShape(Rectangle())
                             .pulseCompat(isActive: dictation.isListening || recording)
                             .gesture(micPress, including: micDisabled ? .subviews : .all)
                             .opacity(micDisabled ? 0.45 : 1)
-                            .padding(.trailing, Theme.isDuet ? 0 : Theme.isGrok ? GrokBot.gap : 6.3)
+                            .padding(.trailing, Theme.isDuet ? 0 : Theme.isGrok ? GrokLook.gap : 6.3)
                             .accessibilityElement()
                             .accessibilityAddTraits(.isButton)
                             .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
@@ -313,12 +313,12 @@ extension ChatView {
             voice: startVoiceMode
         )
         .padding(.leading, Theme.isDuet ? 7 : 0)
-        .padding(.trailing, Theme.isDuet ? 7 : Theme.isGrok ? GrokBot.inset : 9.3)
-        .padding(.bottom, Theme.isDuet ? 7 : Theme.isGrok ? GrokBot.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+        .padding(.trailing, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : 9.3)
+        .padding(.bottom, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
     }
 
     /// The message row's height at one line.
-    private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.isGrok ? GrokBot.field : Theme.Metric.glassLarge }
+    private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.isGrok ? GrokLook.field : Theme.Metric.glassLarge }
 
     /// The microphone hides in the layouts whose Customize lists it.
     private var showsDictation: Bool {
@@ -337,10 +337,10 @@ extension ChatView {
             switch id {
             case "plus":
                 composerPlusButton
-                    .padding(.leading, Theme.isDuet ? 4 : Theme.isGrok ? GrokBot.inset : 6)
+                    .padding(.leading, Theme.isDuet ? 4 : Theme.isGrok ? GrokLook.inset : 6)
             case "model":
                 // centred in Duet's taller row
-                // the Grok Bot layout keeps the model in the + menu
+                // the reference layout keeps the model in the + menu
                 if !Theme.isGrok { composerModelButton.frame(height: composerRow) }
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
@@ -566,7 +566,7 @@ extension ChatView {
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
         if Theme.isDuet { return String(localized: "Write to \(current.name)") }
-        if Theme.isGrok { return String(localized: "Ask \(GrokBot.title(current, name: current.name))") }
+        if Theme.isGrok { return String(localized: "Ask \(GrokLook.title(current, name: current.name))") }
         return String(localized: "Message \(current.name)")
     }
 }

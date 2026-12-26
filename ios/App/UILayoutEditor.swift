@@ -104,7 +104,7 @@ struct UILayoutEditor: View {
         return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
-    /// The Grok Bot layout draws no model button in the bar (the + menu has it): no dead switch.
+    /// The reference layout draws no model button in the bar (the + menu has it): no dead switch.
     private func skips(_ id: String) -> Bool { zones.contains(.grokParts) && id == "model" }
 
     private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {

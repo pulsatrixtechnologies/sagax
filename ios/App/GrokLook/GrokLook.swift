@@ -1,4 +1,4 @@
-// The Grok Bot layout on the iPhone and the iPad (#9671): the ordinary home
+// The reference layout on the iPhone and the iPad (#9671): the ordinary home
 // and conversation, dressed and placed as that app does. It is a skin family
 // (`SkinFamilyID.grok`), like Duet: a view asks `Theme.isGrok` for a measure
 // and never copies a component. Measures: that app on a 402 pt wide iPhone.
@@ -6,7 +6,7 @@ import CompanionCore
 import SwiftUI
 import VisionKit
 
-enum GrokBot {
+enum GrokLook {
     /// The message bar: one row, 49 pt, 30 pt in from the screen's edges.
     static let field: CGFloat = 49
     static let composerMargin: CGFloat = 30
@@ -39,7 +39,7 @@ struct GrokRound: ViewModifier {
     func body(content: Content) -> some View {
         if on {
             content
-                .frame(width: GrokBot.round, height: GrokBot.round)
+                .frame(width: GrokLook.round, height: GrokLook.round)
                 .background(palette.pill.color, in: Circle())
         } else {
             content
@@ -60,7 +60,7 @@ extension ChatView {
                 .foregroundStyle(Theme.composerMic)
                 .rotationEffect(.degrees(showingPlus ? 45 : 0))
                 .modifier(GrokRound(on: true))
-                .frame(height: GrokBot.field)
+                .frame(height: GrokLook.field)
                 .contentShape(Rectangle())
         }
         .contextMenu { customizeComposerButton }
@@ -90,10 +90,10 @@ extension ChatView {
                     grokPlusList
                     ScrollView(showsIndicators: false) { grokPlusList }
                 }
-                .frame(width: GrokBot.cardWidth)
-                .background(Theme.menuGlass.opacity(0.82), in: RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous))
-                .themeGlass(RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous), interactive: false)
-                .chatGlassRim(RoundedRectangle(cornerRadius: GrokBot.cardRadius, style: .continuous))
+                .frame(width: GrokLook.cardWidth)
+                .background(Theme.menuGlass.opacity(0.82), in: RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
+                .themeGlass(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous), interactive: false)
+                .chatGlassRim(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
                 .padding(.top, 70)
                 .padding(.leading, composerSide)
                 .padding(.bottom, composerBottomSpace)
@@ -139,7 +139,7 @@ extension ChatView {
                 HStack(spacing: 0) {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 16, weight: .medium))
-                        .frame(width: GrokBot.round, height: 40)
+                        .frame(width: GrokLook.round, height: 40)
                         .padding(.leading, 17)
                     Text("More").font(Theme.font(14)).padding(.leading, 14)
                     Spacer(minLength: 12)
@@ -166,7 +166,7 @@ extension ChatView {
                 Image(systemName: symbol)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(.white)
-                    .frame(width: GrokBot.round, height: GrokBot.round)
+                    .frame(width: GrokLook.round, height: GrokLook.round)
                     .background(disc, in: Circle())
                     .padding(.leading, 17)
                 Text(title)
@@ -177,7 +177,7 @@ extension ChatView {
                     .padding(.leading, 14)
                 Spacer(minLength: 12)
             }
-            .frame(minHeight: GrokBot.cardRow)
+            .frame(minHeight: GrokLook.cardRow)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

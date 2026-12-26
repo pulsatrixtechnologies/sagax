@@ -24,7 +24,7 @@ extension ChatView {
         plusRows(actions.filter(\.destructive))
     }
 
-    /// The Grok Bot layout's + > More: every action the card's own rows do not
+    /// The reference layout's + > More: every action the card's own rows do not
     /// hold, in the same groups. `close` puts the card away first.
     @ViewBuilder
     func plusMoreList(close: @escaping () -> Void) -> some View {

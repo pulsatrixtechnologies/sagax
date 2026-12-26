@@ -214,7 +214,7 @@ struct DesktopTheme: Equatable {
         face = e.face
     }
 
-    /// Black, Dim and the Grok Bot layout: the phone palette placed on the desktop roles.
+    /// Black, Dim and the reference layout: the phone palette placed on the desktop roles.
     private static func phone(_ p: SkinPalette) -> DesktopTheme {
         DesktopTheme(
             skin: p.id, dark: p.isDark,

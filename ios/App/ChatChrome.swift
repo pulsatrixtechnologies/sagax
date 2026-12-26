@@ -58,7 +58,7 @@ struct ChatNameCapsule: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(verbatim: Theme.isGrok ? GrokBot.title(chat, name: people.name(chat, session: session)) : people.name(chat, session: session))
+                Text(verbatim: Theme.isGrok ? GrokLook.title(chat, name: people.name(chat, session: session)) : people.name(chat, session: session))
                     .font(Theme.Font.bodyMedium)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -151,7 +151,7 @@ struct ComposerVoiceSendButton: View {
     var blocked = false
     /// Duet: the turn's Stop, while nothing is typed; nil everywhere else.
     var stop: (() -> Void)?
-    /// Grok Bot: the round wears the bot's colour, as the person's bubble does.
+    /// Reference layout: the round wears the bot's colour, as the person's bubble does.
     var botColor: String?
     let send: () -> Void
     let voice: () -> Void
@@ -195,7 +195,7 @@ struct ComposerVoiceSendButton: View {
                 }
             }
             .foregroundStyle(grok ? botInk : Theme.primaryInk)
-            .frame(width: duet ? 37 : grok ? GrokBot.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokBot.round : Theme.Chat.voiceCapsule.height)
+            .frame(width: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.height)
             .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : grok ? AnyShapeStyle(botFill) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
             .contentShape(Capsule())
@@ -265,7 +265,7 @@ extension View {
     /// inner veil of the glass fill brings it back to the measured values.
     func chatGlassRim<S: InsettableShape>(_ shape: S) -> some View {
         overlay(
-            // on the Grok Bot layout's near-white page the glass needs an edge all around
+            // on the reference layout's near-white page the glass needs an edge all around
             shape.strokeBorder(Theme.isGrok && !Theme.palette.isDark ? Theme.hairline.opacity(0.7) : Theme.glassFill.opacity(0.35), lineWidth: 1)
                 .allowsHitTesting(false)
         )

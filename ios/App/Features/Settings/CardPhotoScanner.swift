@@ -99,7 +99,7 @@ struct CardPhotoScanner: View {
 }
 
 /// The system's document camera: the front and the back of a card, or the
-/// pages of a document for the message (the Grok Bot layout's +).
+/// pages of a document for the message (the reference layout's +).
 struct CardCamera: UIViewControllerRepresentable {
     var pages = 2
     let done: ([UIImage]) -> Void

@@ -91,7 +91,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     /// APPEARANCE_PHONE_SKIN_IDS): the computer stores it and wears its default.
     case duetDark = "duet-dark"
     case duetLight = "duet-light"
-    /// The Grok Bot layout: the desktop's own ids for that theme
+    /// The reference layout: the desktop's own ids for that theme
     /// (`src/lib/skins.ts`), so the computer's choice is worn here as it is.
     case grokDark = "reference-dark"
     case grokLight = "reference-light"
@@ -116,7 +116,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .daylight: "Daylight"
         case .retro98: "Hibou 98"
         case .duetDark, .duetLight: "Duet"
-        case .grokDark, .grokLight: "Grok Bot"
+        case .grokDark, .grokLight: "Sand"
         }
     }
 
@@ -140,7 +140,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .daylight: String(localized: "Midnight in reverse. Near-white, ink-black bubbles.")
         case .retro98: String(localized: "Bevelled grey windows on a teal desktop, straight out of the late 90s.")
         case .duetDark, .duetLight: String(localized: "One thread, with your Primary Bot.")
-        case .grokDark, .grokLight: String(localized: "Inspired by Grok Bot: quiet greys, and your messages in the bot's color.")
+        case .grokDark, .grokLight: String(localized: "Quiet greys, and your messages in the bot's color.")
         }
     }
 
@@ -153,7 +153,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     /// The Duet layout: one conversation with the Primary Bot, on the iPhone.
     public var isDuet: Bool { self == .duetDark || self == .duetLight }
 
-    /// The Grok Bot layout: the ordinary home and conversation, dressed and
+    /// The reference layout: the ordinary home and conversation, dressed and
     /// placed as that app does (#9671). On the iPhone and on the iPad.
     public var isGrok: Bool { self == .grokDark || self == .grokLight }
 
@@ -192,7 +192,7 @@ public enum SkinTypeface: String, Sendable {
     case serif
     /// Schibsted Grotesk, the face of the Duet layout.
     case duet
-    /// The system's own face whatever the app bundles (the Grok Bot layout).
+    /// The system's own face whatever the app bundles (the reference layout).
     case native
     /// The Hibou 98 fallback for MS Sans Serif / Tahoma (Verdana on iOS).
     case retro
@@ -455,7 +455,7 @@ public struct SkinPalette: Equatable, Sendable {
         return p
     }()
 
-    /// The Grok Bot layout, dark: Black's own measures (the same app, an
+    /// The reference layout, dark: Black's own measures (the same app, an
     /// earlier version) with what its current one changed: the cards and the
     /// bot's bubble one step darker, the round fills, and quiet text that
     /// still reads (4.5:1).
@@ -483,7 +483,7 @@ public struct SkinPalette: Equatable, Sendable {
         return p
     }()
 
-    /// The Grok Bot layout, light: the desktop theme's greys
+    /// The reference layout, light: the desktop theme's greys
     /// (`src/styles/skins/reference.css`), read from that app itself.
     public static let grokLight: SkinPalette = {
         var p = grokDark

@@ -18,7 +18,7 @@ public struct UILayout {
         /// call, the drawer's sections, and the parts that stand alone and
         /// are only shown or hidden. Kept as stored by the other clients too.
         case duetCall, duetDrawer, duetParts
-        /// The Grok Bot layout's parts that are only shown or hidden.
+        /// The reference layout's parts that are only shown or hidden.
         case grokParts
 
         public var items: [String] {

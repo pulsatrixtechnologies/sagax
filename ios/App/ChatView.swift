@@ -162,7 +162,7 @@ struct ChatView: View {
     @State var showingPhotoPicker = false
     /// The composer's "+" > Take Photo: the system camera.
     @State var showingCamera = false
-    /// The Grok Bot layout's + > Scan document.
+    /// The reference layout's + > Scan document.
     @State var showingScanner = false
     @State var showingFileImporter = false
     @State var selectedPhotos: [PhotosPickerItem] = []

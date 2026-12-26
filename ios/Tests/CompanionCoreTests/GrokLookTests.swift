@@ -1,8 +1,8 @@
 import XCTest
 @testable import CompanionCore
 
-/// The Grok Bot layout on the phone (#9671).
-final class GrokBotLayoutTests: XCTestCase {
+/// The reference layout on the phone (#9671).
+final class GrokLookTests: XCTestCase {
     func testTheComputersChoiceIsWornAsItIs() {
         XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "reference-dark"]).skin, .grokDark)
         XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "reference-light"]).skin, .grokLight)

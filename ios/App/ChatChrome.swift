@@ -58,7 +58,7 @@ struct ChatNameCapsule: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(verbatim: people.name(chat, session: session))
+                Text(verbatim: Theme.isGrok ? GrokBot.title(chat, name: people.name(chat, session: session)) : people.name(chat, session: session))
                     .font(Theme.Font.bodyMedium)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -151,9 +151,14 @@ struct ComposerVoiceSendButton: View {
     var blocked = false
     /// Duet: the turn's Stop, while nothing is typed; nil everywhere else.
     var stop: (() -> Void)?
+    /// Grok Bot: the round wears the bot's colour, as the person's bubble does.
+    var botColor: String?
     let send: () -> Void
     let voice: () -> Void
+    private var botFill: Color { BubbleColors.user(botColor: botColor)?.fill.color ?? Theme.primaryFill }
+    private var botInk: Color { BubbleColors.user(botColor: botColor)?.ink.color ?? Theme.primaryInk }
     private var duet: Bool { themePalette.id.isDuet }
+    private var grok: Bool { themePalette.id.isGrok }
 
     private var held: Bool { blocked && !(onCall && !canSend) }
 
@@ -180,14 +185,18 @@ struct ComposerVoiceSendButton: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 17, weight: .medium))
                         .transition(.scale.combined(with: .opacity))
+                } else if grok {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 17, weight: .medium))
+                        .transition(.scale.combined(with: .opacity))
                 } else {
                     VoiceWaveformGlyph()
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .foregroundStyle(Theme.primaryInk)
-            .frame(width: duet ? 37 : Theme.Chat.voiceCapsule.width, height: duet ? 37 : Theme.Chat.voiceCapsule.height)
-            .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : Theme.primaryFillStyle, in: Capsule())
+            .foregroundStyle(grok ? botInk : Theme.primaryInk)
+            .frame(width: duet ? 37 : grok ? GrokBot.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokBot.round : Theme.Chat.voiceCapsule.height)
+            .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : grok ? AnyShapeStyle(botFill) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
             .contentShape(Capsule())
         }

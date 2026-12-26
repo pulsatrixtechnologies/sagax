@@ -100,15 +100,19 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
-        if zones.contains(.duetHeader) { return "Customize" }
+        if zones.contains(.duetHeader) || zones.contains(.grokParts) { return "Customize" }
         return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
+    /// The Grok Bot layout draws no model button in the bar (the + menu has it): no dead switch.
+    private func skips(_ id: String) -> Bool { zones.contains(.grokParts) && id == "model" }
+
     private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {
-        let shown = zone == .composerBar
+        let listed = zone == .composerBar
             ? layout.composerItems(beforeField: true) + ["field"] + layout.composerItems(beforeField: false)
             : layout.visible(zone)
-        let hidden = layout.hidden(zone)
+        let shown = listed.filter { !skips($0) }
+        let hidden = layout.hidden(zone).filter { !skips($0) }
         return Section {
             ForEach(shown, id: \.self) { id in
                 row(zone, id: id, order: shown)
@@ -319,7 +323,7 @@ private extension UILayout.Zone {
         case .duetPlaces: "Bottom bar"
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
-        case .duetParts: "Other parts"
+        case .duetParts, .grokParts: "Other parts"
         }
     }
 
@@ -328,7 +332,7 @@ private extension UILayout.Zone {
 extension UILayout.Zone {
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? [.composerBar, .grokParts] : [.composerBar]
     }
 }
 

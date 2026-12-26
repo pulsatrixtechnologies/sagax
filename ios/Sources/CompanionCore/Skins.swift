@@ -91,6 +91,10 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     /// APPEARANCE_PHONE_SKIN_IDS): the computer stores it and wears its default.
     case duetDark = "duet-dark"
     case duetLight = "duet-light"
+    /// The Grok Bot layout: the desktop's own ids for that theme
+    /// (`src/lib/skins.ts`), so the computer's choice is worn here as it is.
+    case grokDark = "reference-dark"
+    case grokLight = "reference-light"
 
     public var id: String { rawValue }
 
@@ -112,6 +116,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .daylight: "Daylight"
         case .retro98: "Hibou 98"
         case .duetDark, .duetLight: "Duet"
+        case .grokDark, .grokLight: "Grok Bot"
         }
     }
 
@@ -135,6 +140,7 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         case .daylight: String(localized: "Midnight in reverse. Near-white, ink-black bubbles.")
         case .retro98: String(localized: "Bevelled grey windows on a teal desktop, straight out of the late 90s.")
         case .duetDark, .duetLight: String(localized: "One thread, with your Primary Bot.")
+        case .grokDark, .grokLight: String(localized: "Inspired by Grok Bot: quiet greys, and your messages in the bot's color.")
         }
     }
 
@@ -146,6 +152,10 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
 
     /// The Duet layout: one conversation with the Primary Bot, on the iPhone.
     public var isDuet: Bool { self == .duetDark || self == .duetLight }
+
+    /// The Grok Bot layout: the ordinary home and conversation, dressed and
+    /// placed as that app does (#9671). On the iPhone and on the iPad.
+    public var isGrok: Bool { self == .grokDark || self == .grokLight }
 
     /// The skin a surface without the Duet layout wears for it (the iPad), the
     /// computer's own rule (`PHONE_SKINS`, src/lib/skin-families.ts).
@@ -182,6 +192,8 @@ public enum SkinTypeface: String, Sendable {
     case serif
     /// Schibsted Grotesk, the face of the Duet layout.
     case duet
+    /// The system's own face whatever the app bundles (the Grok Bot layout).
+    case native
     /// The Hibou 98 fallback for MS Sans Serif / Tahoma (Verdana on iOS).
     case retro
 
@@ -269,6 +281,8 @@ public struct SkinPalette: Equatable, Sendable {
         case .retro98: return retro98
         case .duetDark: return duetDark
         case .duetLight: return duetLight
+        case .grokDark: return grokDark
+        case .grokLight: return grokLight
         default: return derived(id, DesktopSkins.tokens(id)!)
         }
     }
@@ -436,6 +450,93 @@ public struct SkinPalette: Equatable, Sendable {
         p.composerMic = p.textPrimary
         p.attentionSurface = p.card
         p.attentionBorder = SkinColor(0xDCDCD8)
+        p.attentionText = p.textPrimary
+        p.attentionSecondary = p.textSecondary
+        return p
+    }()
+
+    /// The Grok Bot layout, dark: Black's own measures (the same app, an
+    /// earlier version) with what its current one changed: the cards and the
+    /// bot's bubble one step darker, the round fills, and quiet text that
+    /// still reads (4.5:1).
+    public static let grokDark: SkinPalette = {
+        var p = blackBase
+        p.id = .grokDark
+        p.typeface = .native
+        p.card = SkinColor(0x1F1F1F)
+        p.cardRaised = SkinColor(0x2D2D2F)
+        p.hairline = SkinColor(0x313131)
+        p.pill = SkinColor(0x444446)
+        p.menuGlass = SkinColor(0x333335)
+        p.textTertiary = SkinColor(0x8E8E93)
+        p.chatTimestamp = SkinColor(0x8E8E93)
+        p.placeholder = SkinColor(0x98989D)
+        p.composerPlaceholder = SkinColor(0x98989D)
+        p.composerMic = SkinColor(0xC7C7CC)
+        p.accentText = SkinColor(0x7CB5FF)
+        p.unreadDot = SkinColor(0x1884FC)
+        p.bubbleAssistant = p.card
+        // a room's own bubble; with one bot it is the bot's colour
+        p.bubbleUser = SkinColor(0x3B3B3B)
+        p.attentionSurface = p.card
+        p.attentionBorder = p.hairline
+        return p
+    }()
+
+    /// The Grok Bot layout, light: the desktop theme's greys
+    /// (`src/styles/skins/reference.css`), read from that app itself.
+    public static let grokLight: SkinPalette = {
+        var p = grokDark
+        p.id = .grokLight
+        p.isDark = false
+        p.bg = SkinColor(0xFCFCFC)
+        p.desktop = p.bg
+        p.card = SkinColor(0xEEEEEE)
+        p.cardRaised = SkinColor(0xE4E4E4)
+        p.hairline = SkinColor(0xD0D0D0)
+        p.tabHairline = SkinColor(0xDCDCDC)
+        p.inset = SkinColor(0xF4F4F4)
+        p.chip = SkinColor(0xE6E6E6)
+        p.chipText = SkinColor(0x55555A)
+        p.pill = SkinColor(0xE6E6E6)
+        p.pillBorder = SkinColor(0xD0D0D0)
+        p.glassFill = SkinColor(0xF6F6F6)
+        p.glassRimLight = SkinColor(0xFFFFFF)
+        p.glassRimDark = SkinColor(0xD8D8D8)
+        p.menuGlass = SkinColor(0xFAFAFA)
+        p.disabledCapsule = SkinColor(0xD8D8D8)
+        p.disabledCapsuleText = SkinColor(0x55555A)
+        p.primaryFill = SkinColor(0x1C1C1C)
+        p.primaryInk = SkinColor(0xFFFFFF)
+        p.textPrimary = SkinColor(0x1C1C1C)
+        p.textSecondary = SkinColor(0x5F5F64)
+        p.textSecondaryHome = p.textSecondary
+        p.textTertiary = SkinColor(0x66666B)
+        p.textDisabled = SkinColor(0x9A9A9F)
+        p.placeholder = SkinColor(0x66666B)
+        p.chevron = SkinColor(0x808085)
+        p.iconGrey = p.textSecondary
+        p.addedText = p.textSecondary
+        p.showMore = p.textSecondary
+        p.accentText = SkinColor(0x0952AD)
+        p.unreadDot = SkinColor(0x1680F3)
+        p.destructive = SkinColor(0xAF2834)
+        p.destructiveMenu = SkinColor(0xAF2834)
+        p.danger = SkinColor(0xAF2834)
+        p.success = SkinColor(0x1A6943)
+        p.successInk = SkinColor(0xFFFFFF)
+        p.warning = SkinColor(0x825400)
+        p.selectionRing = SkinColor(0x9A9A9F)
+        p.bubbleAssistant = p.card
+        p.bubbleAssistantText = p.textPrimary
+        p.bubbleUser = SkinColor(0x1C1C1C)
+        p.bubbleUserText = SkinColor(0xFCFCFC)
+        p.chatTimestamp = SkinColor(0x66666B)
+        p.bulletDot = SkinColor(0x808085)
+        p.composerPlaceholder = SkinColor(0x66666B)
+        p.composerMic = SkinColor(0x48484C)
+        p.attentionSurface = p.card
+        p.attentionBorder = p.hairline
         p.attentionText = p.textPrimary
         p.attentionSecondary = p.textSecondary
         return p
@@ -864,9 +965,9 @@ public struct MascotShadowTone: Equatable, Sendable {
         case .atelier: return rgba(40, 30, 16)
         case .lagoon: return rgba(12, 36, 34)
         case .linen: return rgba(20, 24, 36)
-        case .daylight, .duetLight: return rgba(20, 20, 20)
+        case .daylight, .duetLight, .grokLight: return rgba(20, 20, 20)
         case .retro98: return rgba(0, 0, 0)
-        case .black, .dim, .sagaxDark, .pulsatrix, .midnight, .foundry, .graphite, .dusk, .duetDark: return nil
+        case .black, .dim, .sagaxDark, .pulsatrix, .midnight, .foundry, .graphite, .dusk, .duetDark, .grokDark: return nil
         }
     }
 }

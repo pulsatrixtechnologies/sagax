@@ -224,6 +224,7 @@ enum Theme {
             if DesktopFonts.available { return DesktopFonts.geist(size, weight) }
             return .system(size: size, weight: weight, design: .default)
         case .serif: return .system(size: size, weight: weight, design: .serif)
+        case .native: return .system(size: size, weight: weight, design: .default)
         case .duet: return DuetFont.font(size, weight, scale: palette.textScale)
         case .retro:
             let bold = weight == .semibold || weight == .bold || weight == .heavy || weight == .black
@@ -239,20 +240,22 @@ enum Theme {
     }
 
     /// Body text renders at a 16.7 pt natural line; the reference pitch is 18.1.
-    static var bodyLineSpacing: CGFloat { isDuet ? 1.3 : 1.4 }
+    static var bodyLineSpacing: CGFloat { isDuet ? 1.3 : isGrok ? 3.1 : 1.4 }
 
     /// The Duet layout is worn (iPhone only, `ThemeStore.offersDuet`).
     static var isDuet: Bool { palette.id.isDuet }
+    /// The Grok Bot layout is worn (App/GrokBot).
+    static var isGrok: Bool { palette.id.isGrok }
 
     // MARK: Geometry
     enum Metric {
-        static let screenEdge: CGFloat = 18
+        static var screenEdge: CGFloat { Theme.isGrok ? 16 : 18 }
         static let controlGap: CGFloat = 8
         static let glassLarge: CGFloat = 44
         static let glassSheet: CGFloat = 42
         static let glassSmall: CGFloat = 38
         static var cardRadius: CGFloat { Theme.palette.bevelled ? 0 : 16 }
-        static var bubbleRadius: CGFloat { Theme.palette.bevelled ? 0 : 20 }
+        static var bubbleRadius: CGFloat { Theme.palette.bevelled ? 0 : Theme.isGrok ? 22 : 20 }
         static let rowInset: CGFloat = 17.5
         static let rowHeight: CGFloat = 44.5
         static let toggleRowHeight: CGFloat = 53.67
@@ -274,11 +277,11 @@ enum Theme {
         /// Assistant bubble: x 16 to 349 on a 402 pt screen.
         static let bubbleLeading: CGFloat = 16
         /// The far side keeps 53 pt free: 16 pt margin plus this spacer.
-        static let bubbleTrailingGap: CGFloat = 37
+        static var bubbleTrailingGap: CGFloat { Theme.isGrok ? 44 : 37 }
         static let bubblePaddingH: CGFloat = 14
         static let bubblePaddingV: CGFloat = 10
         /// Extra space between paragraphs and list items.
-        static var paragraphSpacing: CGFloat { Theme.isDuet ? 10.5 : 9.21 }
+        static var paragraphSpacing: CGFloat { Theme.isDuet ? 10.5 : Theme.isGrok ? 11.2 : 9.21 }
         /// Bullet: 5 pt dot 5 pt in from the text column, text at +26.
         static var bulletDot: CGFloat { Theme.isDuet ? 6 : 5 }
         static var bulletDotInset: CGFloat { Theme.isDuet ? 11 : 5 }

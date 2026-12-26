@@ -18,6 +18,8 @@ public struct UILayout {
         /// call, the drawer's sections, and the parts that stand alone and
         /// are only shown or hidden. Kept as stored by the other clients too.
         case duetCall, duetDrawer, duetParts
+        /// The Grok Bot layout's parts that are only shown or hidden.
+        case grokParts
 
         public var items: [String] {
             switch self {
@@ -35,13 +37,14 @@ public struct UILayout {
             case .duetCall: ["callMute", "callEnd"]
             case .duetDrawer: ["topics", "bots"]
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
+            case .grokParts: ["dictation"]
             }
         }
 
         /// Whether the order of this zone's items is drawn. The parts of
         /// `duetParts` each stand in a place of their own: they are shown or
         /// hidden, never moved.
-        public var ordered: Bool { self != .duetParts }
+        public var ordered: Bool { self != .duetParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }

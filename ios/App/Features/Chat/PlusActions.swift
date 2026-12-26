@@ -24,6 +24,25 @@ extension ChatView {
         plusRows(actions.filter(\.destructive))
     }
 
+    /// The Grok Bot layout's + > More: every action the card's own rows do not
+    /// hold, in the same groups. `close` puts the card away first.
+    @ViewBuilder
+    func plusMoreList(close: @escaping () -> Void) -> some View {
+        let rest = plusActions.filter { !["photos", "camera", "files"].contains($0.id) }.map { action in
+            PlusAction(id: action.id, systemImage: action.systemImage, title: action.title, subtitle: action.subtitle,
+                       destructive: action.destructive, disabled: action.disabled) { close(); action.run() }
+        }
+        plusRows(rest.filter { !$0.destructive })
+        if case .bot = current, let label = composerModelLabel {
+            Section {
+                Button("Model: \(label)", systemImage: "brain") { close(); openModelSheet() }
+                    .accessibilityIdentifier("plus-model")
+            }
+        }
+        Section { Button("Customize", systemImage: "slider.horizontal.3") { close(); customizingComposer = true } }
+        plusRows(rest.filter(\.destructive))
+    }
+
     /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
     /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
     /// the + menu keeps its row.

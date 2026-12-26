@@ -13,4 +13,11 @@ public enum HomeNameLine {
         if name.range(of: trimmedRole, options: [.caseInsensitive, .diacriticInsensitive]) != nil { return (name, nil) }
         return (name, trimmedRole)
     }
+
+    /// Name and role on one line, as the Grok Bot layout writes them in the
+    /// list, in the conversation's title and in the message field.
+    public static func joined(name: String, role: String) -> String {
+        guard let role = lines(name: name, role: role).role else { return name }
+        return "\(name) · \(role)"
+    }
 }

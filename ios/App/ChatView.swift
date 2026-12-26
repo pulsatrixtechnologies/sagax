@@ -162,6 +162,8 @@ struct ChatView: View {
     @State var showingPhotoPicker = false
     /// The composer's "+" > Take Photo: the system camera.
     @State var showingCamera = false
+    /// The Grok Bot layout's + > Scan document.
+    @State var showingScanner = false
     @State var showingFileImporter = false
     @State var selectedPhotos: [PhotosPickerItem] = []
     @State var attachments: [PendingMessageAttachment] = []
@@ -435,6 +437,7 @@ struct ChatView: View {
             // Duet's + card, in the layer the screen already has: not one
             // more level above a row (#5159)
             duetPlusSheet
+            grokPlusSheet
         }
         // Stays on the screen: the record opens out of its card in the transcript.
         .themedSheet(item: $recordSheet) { item in

@@ -18,7 +18,8 @@ final class BubbleColorsTests: XCTestCase {
                     }
                     // cut from the accent: white text on a coloured one (#4096);
                     // Black, the Grok look, keeps its neutral grey (2026-11-01)
-                    if !BubbleColors.keepsNeutralBubbles(p.id), p.bubbleUser != BubbleColors.user(accent: p.accent, buttonInk: p.accentInk).fill {
+                    // the Grok Bot layout names its own room bubble (a 1:1 wears the bot's colour)
+                    if !BubbleColors.keepsNeutralBubbles(p.id), !p.id.isGrok, p.bubbleUser != BubbleColors.user(accent: p.accent, buttonInk: p.accentInk).fill {
                         failures.append("\(family.id.rawValue)/\(variant.id) \(scheme.rawValue): bubble is not cut from the accent")
                     }
                     if !BubbleColors.keepsNeutralBubbles(p.id), !BubbleColors.isNeutral(p.accent), p.bubbleUserText != SkinColor(0xFFFFFF) {

@@ -281,7 +281,7 @@ struct HomePinnedCell: View {
                 // the lead reads its name in the primary ink with its role
                 // BELOW (the owner 2026-11-06, never "Name · Role"); the grid keeps
                 // the quiet name
-                let lines = isLead ? HomeChatRow.nameAndRole(chat, name: people.name(chat, session: session)) : (name: people.name(chat, session: session), role: nil)
+                let lines = isLead ? HomeChatRow.nameAndRole(chat, name: people.name(chat, session: session), oneLine: Theme.isGrok) : (name: people.name(chat, session: session), role: nil)
                 VStack(spacing: 1) {
                     HStack(spacing: HomeMetrics.unreadGap) {
                         // the lead's dot is against its name, and the same
@@ -300,7 +300,7 @@ struct HomePinnedCell: View {
                             .lineLimit(1)
                     }
                 }
-                .frame(maxWidth: isLead ? HomeMetrics.leadLabelMax : nil)
+                .frame(maxWidth: isLead ? (Theme.isGrok ? GrokBot.leadLabel * scale : HomeMetrics.leadLabelMax) : nil)
                 .fixedSize(horizontal: !isLead, vertical: false)
                 if !isLead, showsUnread { unreadDot }
             }
@@ -498,19 +498,21 @@ struct HomeChatRow: View {
 
     /// The name, and the role to stack under it for a bot with a role
     /// (never twice when the name already carries it).
-    static func nameAndRole(_ chat: Chat, name: String) -> (name: String, role: String?) {
+    /// `oneLine`: "name · role", the Grok Bot layout.
+    static func nameAndRole(_ chat: Chat, name: String, oneLine: Bool = false) -> (name: String, role: String?) {
+        if oneLine { return (GrokBot.title(chat, name: name), nil) }
         guard case let .bot(bot) = chat else { return (name, nil) }
         return HomeNameLine.lines(name: name, role: bot.displayRole)
     }
 
     private var roleText: String? {
-        Self.nameAndRole(chat, name: people.name(chat, session: session)).role
+        Self.nameAndRole(chat, name: people.name(chat, session: session), oneLine: Theme.isGrok).role
     }
 
     private var nameLine: some View {
         HStack(spacing: 7.5) {
             // the name alone: the role sits on its own line below
-            Text(verbatim: people.name(chat, session: session))
+            Text(verbatim: Self.nameAndRole(chat, name: people.name(chat, session: session), oneLine: Theme.isGrok).name)
                 .font(Theme.font(14 * scale, .medium))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)

@@ -98,11 +98,13 @@ struct CardPhotoScanner: View {
     }
 }
 
-/// The system's document camera, for the front and the back of the card.
-private struct CardCamera: UIViewControllerRepresentable {
+/// The system's document camera: the front and the back of a card, or the
+/// pages of a document for the message (the Grok Bot layout's +).
+struct CardCamera: UIViewControllerRepresentable {
+    var pages = 2
     let done: ([UIImage]) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    func makeCoordinator() -> Coordinator { Coordinator(pages: pages, done: done) }
 
     func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
         let controller = VNDocumentCameraViewController()
@@ -113,11 +115,12 @@ private struct CardCamera: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
 
     final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let pages: Int
         let done: ([UIImage]) -> Void
-        init(done: @escaping ([UIImage]) -> Void) { self.done = done }
+        init(pages: Int, done: @escaping ([UIImage]) -> Void) { self.pages = pages; self.done = done }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            done((0..<min(scan.pageCount, 2)).map { scan.imageOfPage(at: $0) })
+            done((0..<min(scan.pageCount, pages)).map { scan.imageOfPage(at: $0) })
         }
 
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { done([]) }

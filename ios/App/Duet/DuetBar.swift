@@ -346,7 +346,7 @@ extension ChatView {
     }
 
     var composerSide: CGFloat {
-        guard Theme.isDuet else { return Theme.Chat.composerMargin }
+        guard Theme.isDuet else { return Theme.isGrok ? GrokBot.composerMargin : Theme.Chat.composerMargin }
         return composerFocused || duetTyping ? 8 : Duet.edge
     }
 

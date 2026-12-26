@@ -97,29 +97,44 @@ function readBlockScalar(lines: readonly string[], startIndex: number, header: R
   if (style === "|") {
     text = contentLines.join("\n");
   } else {
+    // Folded: a break between two ordinary text lines is one space, a break
+    // around a blank line is kept, and a more-indented line keeps its breaks
+    // as text (the `yaml` package agrees; its BAD_INDENT cases stay empty).
+    // `collected` still carries the full indent, so the extra depth is readable.
+    const extraIndent = (index: number) => {
+      const full = collected[index]!;
+      return full.trim() === "" ? 0 : leadingSpaces(full) - blockIndent;
+    };
     let out = "";
-    let blankRun = 0;
-    let hasContent = false;
-    for (const line of contentLines) {
+    let prev: string | null = null;
+    let prevExtra = 0;
+    let leadingBreaks = 0;
+    for (let index = 0; index < contentLines.length; index += 1) {
+      const line = contentLines[index]!;
+      const extra = line === "" ? 0 : extraIndent(index);
       if (line === "") {
-        blankRun += 1;
+        if (prev !== null && prevExtra > 0) out += "\n";
+        leadingBreaks += 1;
+        prev = null;
         continue;
       }
-      if (!hasContent) {
-        out += "\n".repeat(blankRun) + line;
-        hasContent = true;
-      } else if (blankRun > 0) {
-        out += "\n".repeat(blankRun) + line;
-      } else {
-        out += ` ${line}`;
-      }
-      blankRun = 0;
+      const breaks = leadingBreaks > 0 ? "\n".repeat(leadingBreaks) : prev === null ? "" : prevExtra > 0 || extra > 0 ? "\n" : " ";
+      out += breaks + line;
+      leadingBreaks = 0;
+      prev = line;
+      prevExtra = extra;
     }
     text = out;
   }
   if (chomp === "-") return { value: text, nextIndex: cursor };
   if (chomp === "+") return { value: `${text}${"\n".repeat(1 + trailingBlanks)}`, nextIndex: cursor };
   return { value: `${text}\n`, nextIndex: cursor };
+}
+
+/** A folded `>` block is text, not a line break: any run of whitespace folds
+ * to one space (YAML folds the line breaks; only blank lines keep one). */
+function foldToSingleLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
 }
 
 /** The `key: value` fields of a SKILL.md's frontmatter, keys lowercased; a
@@ -199,7 +214,9 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
   if (!frontmatter) return { error: "SKILL.md has no YAML frontmatter (--- block) at the top" };
   const { fields } = frontmatter;
   const name = fields.name ?? "";
-  const description = (fields.description ?? "").trim();
+  // A description is one line everywhere it is shown or listed, whatever the
+  // frontmatter wrote it as (a `>` or `|` block keeps its breaks).
+  const description = foldToSingleLine(fields.description ?? "");
   if (!isSkillName(name)) {
     return { error: `frontmatter name ${JSON.stringify(name)} is not a valid skill name (lowercase, hyphens, max ${SKILL_NAME_MAX})` };
   }
@@ -207,8 +224,10 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
     return { error: `frontmatter description is required and must be at most ${DESCRIPTION_MAX} characters` };
   }
   const rawVersion = (readSkillMetadata(raw).version ?? "").trim() || (fields.version ?? "").trim();
+  // A version is shown next to a name: line breaks, NUL, control and direction
+  // characters (bidi overrides included) are refused, not just stripped.
   const version =
-    rawVersion && rawVersion.length <= SKILL_VERSION_MAX && !/[\r\n\0]/.test(rawVersion)
+    rawVersion && rawVersion.length <= SKILL_VERSION_MAX && !/\p{Cc}|\p{Cf}/u.test(rawVersion)
       ? rawVersion
       : undefined;
   return {
@@ -216,8 +235,8 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
     description,
     ...(version ? { version } : {}),
     ...(manualFlag(fields) ? { disableModelInvocation: true as const } : {}),
-    license: fields.license || undefined,
-    compatibility: fields.compatibility || undefined,
+    license: fields.license?.trim() || undefined,
+    compatibility: fields.compatibility?.trim() || undefined,
     tags: parseSkillTags(fields.tags),
     body: frontmatter.body,
   };

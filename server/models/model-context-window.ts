@@ -12,7 +12,8 @@ export function modelContextWindow(model: string | undefined): number | undefine
   const slug = id.match(/(?:^|[/.])(claude-[a-z0-9-]+(?:\.\d+)?)$/)?.[1];
   if (slug) {
     const canonical = slug.replace(/(\d)\.(\d+)$/, "$1-$2");
-    const window = CLAUDE_MODEL_OPTIONS.find((option) => option.id === canonical)?.contextWindow;
+    const option = CLAUDE_MODEL_OPTIONS.find((row) => row.id === canonical);
+    const window = option?.publishedContextWindow ?? option?.contextWindow;
     if (window !== undefined) return window;
   }
   if (/claude/.test(id) || /^(opus|sonnet|haiku|fable)\b/.test(id)) return /\[1m\]|-1m\b|1m-context/.test(id) ? 1_000_000 : 200_000;

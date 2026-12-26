@@ -329,6 +329,34 @@ describe("member rules change (#10461)", () => {
     expect(await answered.lines()).toHaveLength(1);
   });
 
+  it("a card opened after the start is known: its conversation deleted with no restart tells its asker (#10777)", async () => {
+    const h = harness({ speaker: person(USER) });
+    h.change.seed(); // the process starts with no open card
+    h.open();
+    h.deleteThread("t-owner");
+    expect(await h.lines()).toEqual([expect.stringContaining("closed without an answer")]);
+  });
+
+  it("deleting one conversation closes its own cards only (#10777)", async () => {
+    const h = harness({ speaker: person(USER) });
+    h.open();
+    const { card } = h.cards()[0]!;
+    // a second card, held by another conversation of the owner
+    h.host.store.appendMessage("t-owner-2", { card: { ...card, requestId: "elsewhere", rulesChangeRequest: { ...card.rulesChangeRequest, threadId: "t-other" } } });
+    h.deleteThread("t-owner");
+    expect(await h.lines()).toHaveLength(1);
+    expect(await h.lines("t-other")).toEqual([]); // its card still waits
+  });
+
+  it("removing one row closes that row's card only (#10777)", async () => {
+    const h = harness({ speaker: person(USER) });
+    h.open();
+    h.open(ask, "t-other");
+    h.removeMessage("t-owner", h.cards()[0]!.id);
+    expect(await h.lines()).toHaveLength(1);
+    expect(await h.lines("t-other")).toEqual([]);
+  });
+
   it("a card opened before a restart and deleted after it still tells its asker", async () => {
     const before = harness({ speaker: person(USER) });
     before.open();

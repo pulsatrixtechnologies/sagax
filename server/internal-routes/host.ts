@@ -99,6 +99,7 @@ import { createRoutineCitedPathWarnings } from "../routines/routine-cited-paths-
 import { createRoutineTurnRule, createRoutineTurnSubmit } from "../routines/routine-turn-submit.ts";
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { misusePathRefusal, misuseRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
+import { callAsksItself } from "../request-pipeline/unproven-action.ts";
 import { safetyArm, safetyPermissionEffect, safetyToolHold } from "../safety/safety-review.ts";
 import { workspaceDiskWarning } from "../sandbox/sandbox-bot-folder.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
@@ -1941,6 +1942,7 @@ const INTERNAL_ROUTES = [
     misuseActor,
     safetyReviewer,
     safetyToolHold,
+    callAsksItself: (threadId, tool, args) => callAsksItself(getLeafHost(), threadId, tool, args),
     perspicaxMounted: (capability) => Boolean(deps.perspicaxMcp()?.hasMounted(capability.threadId, capability.generation, capability.botId)),
     perspicaxRelay: (input) => deps.perspicaxMcp()!.relay(input),
     // #5138: a file a connector returns lands in the person's own place

@@ -129,16 +129,23 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   the person's choice covers such a run too (#4226,
   `server/approvals/turn-level.ts`): the run keeps the bot's level for what
   this server decides, but for three things. Writing to a colleague
-  (`message_person`, `message_user`), attaching a file from outside the bot's
-  folder and placing a call ask the person on one card, once or always, on
-  every engine since the server asks it before the route (`reachOutAnswer` in
-  `server/request-pipeline/unproven-action.ts`, D-20261226-003). They ask even
+  (`message_person`, `message_user`, `post_to_room` where somebody else reads
+  the room), attaching a file from outside the bot's folder and placing a call
+  ask the person on one card, once or always, on every engine since the server
+  asks it itself (`reachOutAnswer` in
+  `server/request-pipeline/unproven-action.ts`, D-20261226-003). A call is
+  asked where every call is placed (`callAnswer` there, called by
+  `business/server/outbound/outbound-calls.ts`), so `place_phone_call`,
+  `phone_call_owner` and the connector's `voice_call` draw the same card, whose
+  answer holds for each; the engine's own ask of `voice_call` in such a turn
+  goes on without one (`callAsksItself`). They ask even
   where the owner's own routine runs at the Full access they confirmed, and in
   the work that run hands on (`botmailConfined.reachAsks`); only the trigger's
   full tools switch says otherwise. An "always" there is that very request, or
   the whole tool by email. Claude Code runs a confined turn in Ask, whatever the
   level (`server/drivers/claude/turn-prepare-args.ts`), so what that engine asks
-  itself is a card. Tests: `server/mail/full-access-reach.e2e.test.ts`.
+  itself is a card. Tests: `server/mail/full-access-reach.e2e.test.ts`,
+  `server/mail/outside-calls.e2e.test.ts`.
   An engine that cannot run confined refuses the run. The trigger's owner
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is

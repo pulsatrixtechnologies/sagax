@@ -1,7 +1,8 @@
 // What an email's run may do on a bot at Full access, on real servers [D-20261226-003]: the email is handled on every
-// engine that can run such a turn, and writing to a colleague, attaching a file from outside the bot's folder or placing a
-// call asks the person on a card, once or always, however its owner granted that Full access. What the person asks herself
-// goes at once, as before. The gate is `reachOutAnswer` in server/request-pipeline/unproven-action.ts. Invented people.
+// engine that can run such a turn, and writing to a colleague or attaching a file from outside the bot's folder asks the
+// person on a card, once or always, however its owner granted that Full access (a call: outside-calls.e2e.test.ts). What the
+// person asks herself goes at once, as before. The gate is `reachOutAnswer` in server/request-pipeline/unproven-action.ts.
+// Invented people.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ const BEN = { sub: "01J9S6BEN00000000000000B1", name: "Ben", preferred_username:
 afterEach(closeMailServers, 60_000);
 
 describe.skipIf(process.platform === "win32")("an email's run on a bot at Full access", () => {
-  it("asks before it writes to a colleague or places a call, once or always; her own turn does not", async () => {
+  it("asks before it writes to a colleague, once or always; her own turn does not", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-full-reach-"));
     const [dumpFile, release] = [join(dir, "dump.json"), join(dir, "release")];
     const s = await startOrgServer({
@@ -81,9 +82,6 @@ describe.skipIf(process.platform === "win32")("an email's run on a bot at Full a
       await answers(run.threadId, { behavior: "allow", rule: "allow" });
       expect((await allowed).status).toBeLessThan(300);
       expect(await reads(), "sent once").toEqual(["The invoice is filed."]);
-      const calls = run.call("phone-call", { to: "+15145550142", objective: "Say it is filed.", instructions: "Be brief." });
-      expect.soft((await answers(run.threadId, { behavior: "deny" })).card.subtitle, "a call asks the same way").toContain("+15145550142");
-      expect((await calls).status).toBe(403);
       await lets();
 
       const again = await arrives();

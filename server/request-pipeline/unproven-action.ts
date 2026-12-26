@@ -22,6 +22,8 @@ import { aimedAnswer, ANSWER_TOOL, type AimedAnswer } from "../approvals/aimed-a
 import { ownWords } from "../messages/written-by.ts";
 import { HELP_TOOL_NAMES } from "../drivers/agents-help-tools.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, UNPROVEN_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { dryRunCall } from "../perspicax/mcp-relay-protocol.ts";
+import { voiceToolCall } from "../telephony-guard.ts";
 import { isReadOnlyAgentTool } from "../tools/agent-tool-policy.ts";
 
 const IN_CONVERSATION: ReadonlySet<string> = new Set([
@@ -38,6 +40,8 @@ const APP_TOOLS: ReadonlySet<string> = new Set(["show_html", "update_html"]);
 const OWN_CARD: ReadonlySet<string> = new Set([
   "/api/internal/routine-requests", "/api/internal/profile-requests", "/api/internal/model-requests", "/api/internal/rule-requests",
   "/api/internal/act", "/api/internal/settings", "/api/internal/meetings/join",
+  // asked where every call is placed, whatever asks for it (callAnswer)
+  "/api/internal/phone-call", "/api/internal/place-call", "/api/internal/phone-call/owner",
   // asked as a permission of the turn (runtime-events/request-opened.ts)
   "/api/internal/call-connector", "/api/internal/remote-sessions/exec",
 ]);
@@ -129,7 +133,8 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   const answers = path === APPROVALS && (input.action === "answer" || input.action === "cancel");
   const name = reach ? reach.tool : answers ? ANSWER_TOOL : `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
   const id = headers[AGENT_TOOL_CALL_HEADER];
-  const key = `${capability.threadId}\0${capability.generation}\0${typeof id === "string" && id ? id.slice(0, 80) : `${name}\0${JSON.stringify(input)}`}`;
+  // what reaches out is the same request whichever tool asks it, and however many times: one card
+  const key = `${capability.threadId}\0${capability.generation}\0${!reach && typeof id === "string" && id ? id.slice(0, 80) : `${name}\0${JSON.stringify(input)}`}`;
   let waiting = asked.get(key);
   if (!waiting) {
     const aimed = answers ? aimedAnswer(host, capability, input, wordsFor(host, capability), startedBy(host, capability.threadId)) : undefined;
@@ -142,6 +147,11 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   const answer = await Promise.race([waiting.answer, new Promise<"waiting">((resolve) => { timer = setTimeout(() => resolve("waiting"), POLL_MS); timer.unref?.(); })]);
   clearTimeout(timer);
   if (answer === "waiting") return { status: APPROVAL_WAITING_STATUS, body: { error: "This waits for the person's yes in the app.", code: APPROVAL_WAITING_CODE } };
+  if (reach && answer !== "deny") {
+    // one yes is one action: whoever comes next for it asks again
+    if (answer === "allow" && asked.get(key) !== waiting) return { status: 409, body: { error: "This was already answered and done. Do not do it again.", code: "unproven_not_allowed" } };
+    asked.delete(key);
+  }
   if (answer !== "allow") return { status: 403, body: { error: answer === "deny" ? UNPROVEN_DENIED : UNPROVEN_UNANSWERED, code: "unproven_not_allowed" } };
   if (waiting.aimed) {
     // the yes was to the card it showed: that one, as it was, and no other
@@ -185,32 +195,52 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
 /** What reaches out of the conversation on the bot's own yes at Full access, and the tool each is. */
 const REACHES: ReadonlyMap<string, string> = new Map([
   ["/api/internal/message-person", "message_person"], ["/api/internal/message-user", "message_user"],
-  ["/api/internal/phone-call", "place_phone_call"], ["/api/internal/place-call", "place_phone_call"], ["/api/internal/phone-call/owner", "phone_call_owner"],
 ]);
-const FILE = "/api/internal/attach-file";
-/** Asked before its route; a file is asked by its own, which alone knows where it is (routes/internal-sessions-files.ts). */
+/** Asked by their own route, which alone knows where the file is (routes/internal-sessions-files.ts) or who reads the room
+ * (routes/internal-rooms-post.ts). */
+const BY_ROUTE: ReadonlyMap<string, string> = new Map([["/api/internal/attach-file", "attach_file"], ["/api/internal/post-to-room", "post_to_room"]]);
+/** Asked before its route. */
 export const reachesOut = (path: string): boolean => REACHES.has(path);
 /** Its tool, what its card says, and what it shows of the request (never a person's id). */
 interface Reach { tool: string; said: string; shown: Record<string, unknown> }
 interface ReachRequest { capability: Capability; headers: Record<string, string | string[] | undefined>; path: string; method: string; body: Record<string, unknown> }
 
-/** In a turn that something from outside woke, at Full access: one card in the app before it writes to a colleague, takes a
- * file of this machine or places a call, once or always, on every engine since it is asked here [D-20261226-003]. Below
- * Full access each has its own card or is refused, and a text's turn is asked above. Null: it goes on as it would. */
+/** In a turn that something from outside woke, at Full access: one card in the app before it writes to a colleague (a room
+ * others read included), takes a file of this machine or places a call (callAnswer), once or always, on every engine since
+ * it is asked here [D-20261226-003]. Below Full access each has its own card or is refused, and a text's turn is asked
+ * above. Null: it goes on as it would. */
 export async function reachOutAnswer(host: Record<string, any>, request: ReachRequest, asked: { confined: boolean; asksInApp: boolean }): ReturnType<typeof unprovenActionRefusal> {
   const { capability: { botId, threadId }, path, method, body } = request;
-  const tool = path === FILE ? "attach_file" : REACHES.get(path);
+  const tool = BY_ROUTE.get(path) ?? REACHES.get(path);
   if (!tool || method !== "POST" || asked.asksInApp || !host.botmailConfined.reachAsks?.(threadId) || host.sourceApprovalMode(botId, threadId) !== "full") return null;
   // a confined turn's waits for the yes on a card of its own, at every level (approvals/confined-writes.ts)
   if (tool === "message_user" && asked.confined) return null;
   const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
   const id = text(body.principalId ?? body.principal_id);
-  const to = tool === "message_person" ? id && (host.personDisplayName(host.principals.byId(id)) || "?") : text(body.user ?? body.to);
+  const to = tool === "message_person" ? id && (host.personDisplayName(host.principals.byId(id)) || "?") : text(body.user ?? body.room);
   const { principalId: _id, principal_id: _other, ...rest } = Object.fromEntries(Object.entries(body).filter(([key]) => !CALLER_FIELDS.has(key)));
   const said = [to, text(body.message ?? body.text ?? body.objective ?? body.path)].filter(Boolean).join(": ");
   const answer = await unprovenActionRefusal(host, request, { tool, said, shown: { ...(to ? { to } : {}), ...rest } });
   return answer === "allowed" && !host.internalCapabilityIsActive(request.capability) ? { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } } : answer;
 }
+
+/** The same for a call, asked where every call is placed, by this app's own tool or by the connector's
+ * (business/server/outbound/outbound-calls.ts), so both draw the one card. `unasked`: it would leave with no card of its
+ * own. A text's turn is asked here at every level. "allowed": it leaves with no other card. */
+export async function callAnswer(host: Record<string, any>, turn: { botId: string; threadId: string; generation: string }, call: { tool: string; to: string; objective: string; [asked: string]: unknown }, unasked: boolean): ReturnType<typeof unprovenActionRefusal> {
+  const { threadId } = turn;
+  if (!host.botmailConfined.reachAsks?.(threadId) || !(unasked || host.botmailConfined.cards?.(threadId) === true)) return null;
+  const { tool, ...shown } = call;
+  const answer = await unprovenActionRefusal(host, { capability: { kind: "agents", ...turn }, headers: {}, path: "", method: "POST", body: shown }, { tool, said: `${call.to}: ${call.objective}`, shown });
+  return answer === "allowed" && host.activeInternalGenerationByThread.get(threadId) !== turn.generation ? { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } } : answer;
+}
+
+/** Whether a connector's tool asked for in that conversation is a call, which this server places and asks about itself
+ * (callAnswer, or the call's own card): the engine's ask of it draws no second card. */
+export const callAsksItself = (host: Record<string, any>, threadId: string, tool: string | undefined, args: unknown): boolean => {
+  const call = voiceToolCall(tool ?? "", args);
+  return call?.tool === "voice_call" && !dryRunCall(call.args) && host.botmailConfined.reachAsks?.(threadId) === true;
+};
 
 /** Whether a wait asked for in that conversation is the person's own to set, though a text asked: it has passed the gate
  * (confinedInternalAction), so it only tells or they allowed it in the app. */

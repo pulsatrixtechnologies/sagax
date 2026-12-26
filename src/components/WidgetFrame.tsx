@@ -122,14 +122,18 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onFailu
 const TOOL = "flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-40 touch:size-11";
 
 /** An action can fail while the rest of the widget keeps its state. */
-function useWidgetFailure(run: string | number, restart: () => void, className?: string) {
+function useWidgetFailure(run: string | number, restart: () => void, focusTarget: RefObject<HTMLElement | null>, className?: string) {
   const [failure, setFailure] = useState<{ run: typeof run; stopped: boolean }>();
   const onFailure = (stopped: boolean) => setFailure({ run, stopped });
+  const dismiss = () => {
+    setFailure(undefined);
+    focusTarget.current?.focus();
+  };
   const notice = failure?.run === run && (
     <div role="alert" data-widget-crashed={failure.stopped ? "" : undefined} className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-[12.5px] leading-5 text-ink-secondary", className)}>
       <TriangleAlert size={14} aria-hidden="true" className="shrink-0 text-warning" />
       <span className="min-w-0">{failure.stopped ? t("rich.widget.crashed") : t("rich.widget.partial")}</span>
-      <button type="button" onClick={failure.stopped ? restart : () => setFailure(undefined)} className={cn(ASK_QUIET_BUTTON, "my-0 text-ink inset-ring inset-ring-ink/[0.16]")}>
+      <button type="button" onClick={failure.stopped ? restart : dismiss} className={cn(ASK_QUIET_BUTTON, "my-0 text-ink inset-ring inset-ring-ink/[0.16]")}>
         {failure.stopped ? t("rich.widget.restart") : t("common.close")}
       </button>
     </div>
@@ -156,7 +160,7 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
     setEscapes(0);
     setGeneration((value) => value + 1);
   };
-  const { onFailure, notice } = useWidgetFailure(run, restart);
+  const { onFailure, notice } = useWidgetFailure(run, restart, frameRef);
   const reset = () => {
     setEscapes((value) => value + 1);
     setGeneration((value) => value + 1);
@@ -164,7 +168,7 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
   const sourceLabel = showSource ? t("rich.hideSource") : t("rich.viewSource");
 
   return (
-    <div ref={frameRef} dir="ltr" role="group" aria-label={title} data-widget-frame="" className="group/widget relative my-2 min-w-0">
+    <div ref={frameRef} tabIndex={-1} dir="ltr" role="group" aria-label={title} data-widget-frame="" className="group/widget relative my-2 min-w-0">
       <div
         data-widget-tools=""
         className="pointer-events-none absolute end-1.5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-hairline/40 bg-panel/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity duration-micro group-hover/widget:pointer-events-auto group-hover/widget:opacity-100 group-focus-within/widget:pointer-events-auto group-focus-within/widget:opacity-100 touch:pointer-events-auto touch:opacity-100 touch:static touch:-mt-2 touch:mb-0.5 touch:ms-auto touch:w-fit touch:border-transparent touch:bg-transparent touch:p-0 touch:shadow-none touch:backdrop-blur-none empty:hidden has-[.ui-movable]:pointer-events-auto has-[.ui-movable]:opacity-100"
@@ -202,7 +206,7 @@ function WidgetDialog({ srcDoc, title, theme, onClose }: { srcDoc: string; title
   const labelId = useId();
   const [generation, setGeneration] = useState(0);
   const restart = () => setGeneration((value) => value + 1);
-  const { onFailure, notice } = useWidgetFailure(generation, restart, "border-t border-hairline/30 px-4");
+  const { onFailure, notice } = useWidgetFailure(generation, restart, closeRef, "border-t border-hairline/30 px-4");
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();

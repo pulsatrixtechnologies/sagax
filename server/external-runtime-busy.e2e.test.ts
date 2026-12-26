@@ -78,14 +78,22 @@ it.each(["already busy", "became busy during approval"])(
       const [card] = await sourceCards();
       expect(card.card.tool).toBe("ask_bot");
       expect(await peerRequests(peerThread)).toHaveLength(0);
-      if (scenario === "became busy during approval") await occupy();
+      // The ask can also land while occupy() is still on its way: the card
+      // is read while the peer's turn has not started. Then the peer is
+      // still free when it arrives and the ask is a real consultation (the
+      // aside lane needs a busy peer). Both orders end queued.
+      if (scenario === "became busy during approval") void occupy();
       await approve(card);
-      // Allowed, but the peer is busy: it waits queued, nothing is lost.
-      await expect.poll(() => waiting(queued.taskId), { timeout: 5_000 }).toBe(true);
+      // Allowed, but the peer is busy or being occupied: it waits queued,
+      // nothing is lost.
+      await expect.poll(() => waiting(queued.taskId), { timeout: 15_000 }).toBe(true);
       expect(await peerRequests(peerThread)).toHaveLength(0);
       expect((await sourceState()).busy).toBeFalsy();
       expect((await messages(sourceThread)).filter(message => message.role === "user")).toHaveLength(0);
       evidence.push({ scenario, queued, waitingOnBusy: true, beforeRelease: await sourceCards() });
+      if (scenario === "became busy during approval") {
+        await expect.poll(() => existsSync(prompts) && readFileSync(prompts, "utf8").includes("Keep this unrelated turn running"), { timeout: 15_000 }).toBe(true);
+      }
 
       writeFileSync(gate, "release only the isolated provider");
       await expect.poll(async () => (await receipt(queued.taskId)).assignment?.status, { timeout: 20_000 }).toBe("completed");

@@ -39,8 +39,7 @@ import { bindImessageMessage } from "../imessage/imessage-cards.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { readMessagesSettings } from "../imessage/imessage-settings.ts";
 import { idempotencyKeyOf } from "../index-leaves/delegateOnRuntime.ts";
-import { createOrgMembersRoutes } from "../index-leaves/orgMembersRoutes.ts";
-import { createOrgUsageRoutes } from "../index-leaves/orgUsageRoutes.ts";
+import { createOrgReadRoutes } from "../index-leaves/orgUsageRoutes.ts";
 import { validatePageActions } from "../index-leaves/pageActionsHost.ts";
 import { addDisabledMcpServer } from "../mcp/mcp-registry.ts";
 import { updateGroupMemory } from "../memory/group-memory.ts";
@@ -851,8 +850,7 @@ const INTERNAL_ROUTES = [
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
   // sagax_web_search and start_research: one search step, the person's own
   // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
-  ...personSearchRoutes.internal, createOrgMembersRoutes(getLeafHost, connectorsTurnPrincipal), // #9743: list_org_members
-  createOrgUsageRoutes(getLeafHost, turnPersonAt), // #9762: org_usage
+  ...personSearchRoutes.internal, ...createOrgReadRoutes(getLeafHost, connectorsTurnPrincipal, turnPersonAt), // #9743: list_org_members, #9762: org_usage
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);

@@ -4,6 +4,7 @@
 import { teamPeopleOf } from "../org/org-admin-routes.ts";
 import type { InternalRouteHandler } from "../routes/internal-route.ts";
 import { createInternalOrgUsageRoutes, type OrgUsageReader } from "../routes/internal-org-usage.ts";
+import { createOrgMembersRoutes } from "./orgMembersRoutes.ts";
 import { surfaceLedger } from "../usage/surface-usage.ts";
 import { readUsage } from "../usage/usage-ledger.ts";
 
@@ -39,4 +40,10 @@ export function createOrgUsageRoutes(getHost: () => Host, principal: (threadId: 
     monthlyLimitUsd: () => getHost().spendState(getHost().cfg, getHost().DATA_DIR)?.monthlyUsd ?? null,
     personName: (id) => getHost().adminPerson(id).name,
   });
+}
+
+/** What a bot reads of the organization for its person: its people
+ * (list_org_members) and its usage (org_usage). */
+export function createOrgReadRoutes(getHost: () => Host, connectors: (botId: string, threadId: string) => string, person: (threadId: string, botId: string) => string | undefined): InternalRouteHandler[] {
+  return [createOrgMembersRoutes(getHost, connectors), createOrgUsageRoutes(getHost, person)];
 }

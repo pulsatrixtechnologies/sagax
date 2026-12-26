@@ -203,6 +203,9 @@ const NETWORK_BLOCK_TEXT = new RegExp([
   "your (?:computer or )?network may be sending automated queries",
   "votre (?:adresse ip|r\u00e9seau) (?:a \u00e9t\u00e9|est) (?:temporairement )?(?:bloqu\u00e9e?|bannie?)",
 ].join("|"), "i");
+/** The sentence alone can be quoted by a help page: a title of a wall (or a
+ * visible challenge) says the page itself is one. */
+const BLOCKED_TITLE = wholeTitle("(?:sorry,? )?(?:you(?:'ve| have) been )?blocked|(?:your )?(?:ip(?: address)?|network) (?:is |has been )?(?:blocked|banned)");
 const SIGN_IN_PLACE = /(?:log-?in|sign-?in|signin|auth|session|checkpoint|account)/i;
 const SIGN_IN_TITLE = /\b(?:log ?in|sign ?in|connexion|se connecter|connecte-toi)\b/i;
 
@@ -218,7 +221,8 @@ export function pageBlock(state: PageState, options: { landing: boolean }): Page
   const short = state.text.length <= WALL_TEXT_MAX;
   const title = state.title.trim();
   // First: such a page often carries a CAPTCHA or a 403 title too.
-  if (short && NETWORK_BLOCK_TEXT.test(state.text)) return { kind: "network", host };
+  const wall = state.challenge || [BLOCKED_TITLE, REFUSED_TITLE, CHALLENGE_TITLE].some((pattern) => pattern.test(title));
+  if (short && wall && NETWORK_BLOCK_TEXT.test(state.text)) return { kind: "network", host };
   // A challenge shown at a visible size is one; a title or a sentence only on a short page.
   if (state.challenge || (short && (CHALLENGE_TITLE.test(title) || CHALLENGE_TEXT.test(state.text)))) return { kind: "challenge", host };
   if (short && (REFUSED_TITLE.test(title) || REFUSED_TEXT.test(state.text))) return { kind: "refused", host };

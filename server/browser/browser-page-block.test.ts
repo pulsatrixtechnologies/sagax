@@ -37,9 +37,13 @@ describe("pageBlock (#4394)", () => {
       "Votre adresse IP a été bloquée.",
     ]) {
       // A CAPTCHA on such a page changes nothing: the network is what is blocked.
-      expect(pageBlock(page({ title: "Access denied", text, challenge: true }), { landing: true })?.kind, text).toBe("network");
-      expect(pageBlock(page({ text }), { landing: false })?.kind, text).toBe("network");
+      expect(pageBlock(page({ title: "Access denied", text }), { landing: true })?.kind, text).toBe("network");
+      expect(pageBlock(page({ text, challenge: true }), { landing: false })?.kind, text).toBe("network");
     }
+    // A short page that only quotes the sentence is not itself a wall.
+    const quoted = page({ title: "Network troubleshooting", text: "Sites may say: your IP address has been blocked. Read our troubleshooting guide below.\nContinue" });
+    expect(pageBlock(quoted, { landing: true })).toBeNull();
+    expect(pageBlock(quoted, { landing: false })).toBeNull();
     // A check the visitor can pass stays a challenge, even when it names the network.
     expect(pageBlock(page({ title: "Sorry", text: "Our systems have detected unusual traffic from your computer network. This page checks to see if it's really you.", challenge: true }), { landing: true })?.kind).toBe("challenge");
     // A conditional sentence, or an article that quotes a block, is not one.

@@ -244,7 +244,7 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
     expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: true })).status).toBe(200);
     expect((await tool(turn.token, "sagax_settings", "settings", { action: "set", key: "rules.customUpdate", target: rule, value: { outside: true }, quote: outsideToo })).status).toBe(200);
     const waits = await card("a rule's setting");
-    expect(waits.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+    expect(waits.subtitle).toBe("Let this rule also answer requests by email, by text or from an authorized application: “read the parcel list”");
     expect(await says()).toBe(false);
     await answers(waits.requestId, { behavior: "deny" });
     expect(await says()).toBe(false);
@@ -354,7 +354,7 @@ it.skipIf(process.platform === "win32")("in her own turn her Primary Bot turns a
       const waiting = async () => ((await s.api("GET", `/api/threads/${threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered);
       await expect.poll(async () => [(await waiting()).length, await on()], { timeout: 30_000, message: words }).toEqual(turnsOn ? [0, true] : [1, false]);
       for (const row of await waiting()) {
-        expect(row.card.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+        expect(row.card.subtitle).toBe("Let this rule also answer requests by email, by text or from an authorized application: “read the parcel list”");
         expect((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: row.card.requestId, behavior: "deny" })).status).toBeLessThan(300);
       }
       writeFileSync(`${release}.new`, "say:Done.");

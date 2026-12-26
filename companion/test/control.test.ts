@@ -4,12 +4,15 @@
 // unreachable from outside. It is not: a browser on the victim's machine is
 // inside that boundary, and any page on the internet can aim a form at it.
 // These tests pin the rule that keeps that from mattering.
+import { rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
+import { join } from "node:path";
 import { Window } from "happy-dom";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createControlServer, hostCandidates, originIsLoopback } from "../src/control.ts";
 import { DeviceRegistry } from "../src/devices.ts";
+import { DATA_DIR } from "../src/state.ts";
 
 let control: Server;
 let port = 0;
@@ -325,6 +328,29 @@ describe("hostCandidates", () => {
       }))).toContain("Ada");
     } finally {
       await page.close();
+    }
+  });
+
+  it("reports an unreadable fleet file from a fresh registry through state and page", async () => {
+    // The shared registry reads its file once, so an unreadable shape can
+    // only be produced by a registry built after the bad file was written.
+    const broken = join(DATA_DIR, "devices-broken.json");
+    writeFileSync(broken, JSON.stringify({ devices: "invalid" }));
+    const fresh = new DeviceRegistry(broken);
+    try {
+      expect(fresh.list()).toEqual([]);
+      expect(fresh.unreadable).toBe(true);
+      const html = String((await ask("GET", "/", {}, undefined, {})).body);
+      const page = openControlPage(html);
+      try {
+        const text = page.devices({ ...pageState(), devicesUnreadable: fresh.unreadable });
+        expect(text).toContain("could not be read");
+        expect(text).not.toContain("No phones are paired yet");
+      } finally {
+        await page.close();
+      }
+    } finally {
+      rmSync(broken, { force: true });
     }
   });
 

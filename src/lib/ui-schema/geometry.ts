@@ -66,6 +66,8 @@ export const boxes = {
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
   },
+  accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

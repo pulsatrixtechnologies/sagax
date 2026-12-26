@@ -136,6 +136,8 @@ describe("Settings > General account card", () => {
     fixture.viewer = { principalId: "pr_me", operator: true };
     await mount(null);
     const text = host.textContent ?? "";
+    expect.soft(host.querySelector('input[type="email"]')?.classList.contains("touch:h-11")).toBe(true);
+    expect.soft(button("Copy email")?.classList.contains("touch:after:size-11")).toBe(true);
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')?.value).toBe("Ada Local");
     expect(text).not.toContain("Add a label");
     expect(host.querySelector("[data-account-team]")).toBeNull();

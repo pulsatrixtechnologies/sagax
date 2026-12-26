@@ -7,6 +7,7 @@ import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { chooseSkin } from "@/lib/skins";
 import { api } from "@/state/store";
 import { ApprovalRulesSections } from "./ApprovalRulesSections";
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { AppearanceThemeRows } from "./AppearanceSettings";
 import { ConfirmDialogCard } from "../ConfirmDialog";
 
@@ -200,4 +201,23 @@ it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings
       await escape();
     }
   } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
+});
+
+it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls independently hideable", (zoneId) => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const ids = layout.zones[zoneId].order;
+    expect(ids).toHaveLength(2);
+    const items = Object.fromEntries(ids.map(id => [id, id]));
+    for (const hidden of ids) {
+      const order = ids.filter(id => id !== hidden);
+      layout.zones[zoneId] = { order, hidden: [hidden] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId, items }));
+      });
+      expect(host.textContent).toBe(order[0]);
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });

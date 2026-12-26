@@ -437,8 +437,11 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain('data-usage-list="provider"');
     expect(html).toContain("Engine one");
     expect(html.indexOf("data-usage-share-bar")).toBeLessThan(html.indexOf("data-usage-chart-card"));
-    // one thin bar; the legend in equal columns (two when narrow, three otherwise), a coloured square per group
+    // one thin bar; the legend in equal columns (one to three as the card grows), a coloured square per group
     expect(html).toMatch(/data-usage-share-bar="" class="[^"]*\bh-1\.5\b/);
+    // #10776: a narrow card cannot fit two indented turn counts and shares.
+    expect.soft(html.match(/data-usage-list="provider" class="([^"]*)"/)?.[1]).toContain("grid-cols-1 @[260px]:grid-cols-2");
+    expect.soft(html.match(/data-usage-segments="provider" class="([^"]*)"/)?.[1]).toContain("touch:[&amp;_button]:after:h-11");
     expect(html).toMatch(/data-usage-list="provider" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
     expect(html).toMatch(/data-usage-swatch="" class="[^"]*rounded-\[2px\]/);
     // the period's chart is an area on the shared chart's grid, with day labels; no bars

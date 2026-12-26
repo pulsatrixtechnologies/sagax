@@ -173,6 +173,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
     ],
   },
+  accountEmail: {
+    id: "accountEmail",
+    labelKey: "settings.section.account",
+    components: [
+      { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
+      { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  usageBreakdown: {
+    id: "usageBreakdown",
+    labelKey: "settings.section.usage",
+    components: [
+      { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
+      { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
+    ],
+  },
   reviewChoices: {
     id: "reviewChoices",
     labelKey: "approvalRules.mode.title",

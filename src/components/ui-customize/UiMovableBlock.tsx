@@ -57,7 +57,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>
       <div data-ui-movable-bar="" className={zoneId === "sidebar"
         ? "order-first flex flex-wrap items-center justify-end gap-0.5 [&>*]:text-sidebar-ink! [&>button:enabled:hover]:bg-sidebar-hover!"
-        : zoneId === "appearanceChoices" || zoneId === "reviewChoices"
+        : zoneId === "appearanceChoices" || zoneId === "reviewChoices" || zoneId === "accountEmail" || zoneId === "usageBreakdown"
           ? "order-first flex flex-wrap items-center justify-end gap-0.5"
           : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
         <GripVertical size={14} strokeWidth={2} aria-hidden="true" data-ui-movable-handle="" className="ui-movable-handle shrink-0" />

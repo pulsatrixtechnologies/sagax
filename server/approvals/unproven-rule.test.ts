@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { unprovenSourceOf } from "../messages/written-by.ts";
 import { cardRuleCandidate, ownerDecision, unprovenRuleCandidate, type OwnerRule, type RuleCall } from "./owner-approval.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
-import { argumentsDigest, cardProposal, exactCandidate } from "./unproven-rule.ts";
+import { argumentsDigest, cardProposal, cardState, exactCandidate, exactCard } from "./unproven-rule.ts";
 import { workingFor } from "../messages/work-source.ts";
 import { RoutineRequestService, type RoutineRequestMessage, type RoutineToolDefinitionInput } from "../routines/routine-requests.ts";
 import { RoutineManager } from "../routines/routines.ts";
@@ -199,6 +199,30 @@ describe("the card of a routine, as the request service draws it (#10519)", () =
       expect((await drawn("2026-08-28T10:00:00Z", other)).kept, JSON.stringify(other)).not.toEqual(first.kept);
     }
   });
+});
+
+const routineCard = {
+  ownerRule: { tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" },
+  subtitle: "Next run on Monday",
+  routineRequest: { botId: BOT, threadId: "thread-1", operation: { action: "create", routine: { name: "Digest", prompt: "Read the news" } } },
+};
+
+function keptScope(card: Pick<typeof routineCard, "ownerRule" | "subtitle"> & { routineRequest?: typeof routineCard.routineRequest }) {
+  return exactCard({ card }, TEXT, () => undefined).card.ownerRule.scope;
+}
+
+it("checks the displayed routine lines again when the person answers", () => {
+  expect(cardState({ ...routineCard, subtitle: "Next run on Tuesday" })).not.toBe(cardState(routineCard));
+});
+
+it("Always keeps the lines of a non-routine card asked by text", () => {
+  const card = { ownerRule: { tool: "sagax:profile", scope: { action: "update" }, description: "Update profile" }, subtitle: "Name: Finch" };
+  expect(keptScope({ ...card, subtitle: "Name: Lark" })).not.toEqual(keptScope(card));
+});
+
+it.each(["botId", "threadId"])("Always keeps the routine request's %s", (field) => {
+  const routineRequest = { ...routineCard.routineRequest, [field]: "another" };
+  expect(keptScope({ ...routineCard, routineRequest })).not.toEqual(keptScope(routineCard));
 });
 
 it("on an application's card, it keeps that request from that same application, and says so (#9826)", () => {

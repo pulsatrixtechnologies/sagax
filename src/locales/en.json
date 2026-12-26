@@ -18192,5 +18192,10 @@
   "outbound.refusal.notDeclined": "Not declined. {reason}",
   "outbound.refusal.answered": "This request was already answered.",
   "outbound.refusal.expired": "This call card is more than a day old. Ask the bot again.",
-  "outbound.refusal.unknown": "This request no longer exists."
+  "outbound.refusal.unknown": "This request no longer exists.",
+  "ui.customize.zone.composerContext": "Under the message box",
+  "ui.customize.zone.home": "New conversation",
+  "ui.customize.item.contextBot": "Who answers",
+  "ui.customize.item.contextPlace": "Where it works",
+  "ui.customize.item.greeting": "Greeting"
 }

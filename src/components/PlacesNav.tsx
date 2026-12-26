@@ -83,10 +83,13 @@ export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: bo
   // an open conversation nothing was written in is New's own page
   const fresh = useStoreSelector((state) => state.activeView === "chat" && state.bots.some((bot) => bot.id === state.selectedId && bot.messages.length === 0 && !bot.busy && (threads || state.freshTopic[bot.id]?.threadId === bot.threadId)));
   const failed = useStoreSelector((state) => state.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
-  const context = { ...PLACE_CONTEXT, projects: useProjectsOn() };
+  const projects = useProjectsOn();
   const layout = useUiLayout();
   const customize = useUiCustomize();
-  const { list, more } = layOutPlaces("places", (customize.active ? customize.draft : layout).zones.places, context);
+  const { places: zone, sidebar } = (customize.active ? customize.draft : layout).zones;
+  // Projects hidden from the sidebar in another layout stays hidden here
+  const context = { ...PLACE_CONTEXT, projects: projects && !sidebar.hidden.includes("projects") };
+  const { list, more } = layOutPlaces("places", zone, context);
   const creation = useCreation();
   const view = { activeView, ownProfile };
   const open = (place: Place) => () => openPlace(place, handlers, context);
@@ -112,7 +115,7 @@ export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: bo
       : place.key === "search" ? <div className="group/search relative">{row}
         <span aria-hidden="true" data-places-chord="" className="pointer-events-none absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover/search:opacity-100"><ShortcutHint id="command-palette" /></span>
       </div> : row)} />
-    <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="below-start" items={items}
+    <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
       renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
         <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
         {!rail && <span className="min-w-0 flex-1 truncate">{t("chat.more")}</span>}

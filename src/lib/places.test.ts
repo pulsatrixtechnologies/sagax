@@ -10,7 +10,7 @@ import type { ZoneLayout } from "./ui-layout/types";
 
 const zone = (over: Partial<ZoneLayout> = {}): ZoneLayout => ({ order: [...LISTED_PLACE_IDS], hidden: [], ...over });
 const ids = (places: { id: PlaceId }[]) => places.map((place) => place.id);
-const withMobile = { mobileUrl: "https://example.com/get" };
+const withMobile = { mobileUrl: "https://example.com/get", projects: true };
 
 describe("each place opens its action", () => {
   it("New writes to someone, Search opens the palette, the mobile row opens its link, the others dispatch their page", () => {
@@ -20,11 +20,14 @@ describe("each place opens its action", () => {
       compose: vi.fn(() => opened.push("compose")),
       palette: vi.fn(() => opened.push("palette")),
       link: vi.fn((url: string) => opened.push(`link:${url}`)),
+      library: vi.fn(() => opened.push("library")),
     };
     for (const id of PLACE_IDS) openPlace(PLACES[id], handlers, withMobile);
     expect(opened).toEqual([
       "compose",
       "palette",
+      { type: "showProjects" },
+      "library",
       { type: "showTeamMap" },
       { type: "showPublishedPages" },
       { type: "showRoutines" },
@@ -37,7 +40,7 @@ describe("each place opens its action", () => {
   });
 
   it("each place has its own id, a Sagax name and an icon", () => {
-    expect(PLACE_IDS).toEqual(["new", "search", "team-map", "pages", "routines", "capabilities", "memory", "achievements", "my-profile", "mobile"]);
+    expect(PLACE_IDS).toEqual(["new", "search", "projects", "library", "team-map", "pages", "routines", "capabilities", "memory", "achievements", "my-profile", "mobile"]);
     for (const id of PLACE_IDS) {
       expect(PLACES[id].id).toBe(id);
       expect(PLACES[id].label).toMatch(/^[\w.]+$/);
@@ -68,15 +71,19 @@ describe("a place shows once per layout", () => {
   it("a layout with its own list holds every place once, between its list, More and the account menu", () => {
     for (const left of ["places", "rail"] as const) {
       const { list, more, account } = layOutPlaces(left, zone(), withMobile);
-      expect([...ids(list), ...ids(more), ...ids(account)].sort()).toEqual([...PLACE_IDS].sort());
+      expect([...ids(list), ...ids(more), ...ids(account)].sort(), left)
+        // Projects and the library belong to Claude's column alone (#10941)
+        .toEqual(PLACE_IDS.filter((id) => (PLACES[id].only ?? left) === left).sort());
     }
   });
 
-  it("Claude's column: New, Search, Team map, My apps, Routines, Capabilities; More holds the rest; the account menu keeps My profile and mobile", () => {
+  it("Claude's column: New, Search, Projects, Library, Scheduled, Plugins; More holds the rest; the account menu keeps My profile, mobile and My apps (#10941)", () => {
     const laid = layOutPlaces(INTERFACE_LAYOUTS.claude.left, zone(), withMobile);
-    expect(ids(laid.list)).toEqual(["new", "search", "team-map", "pages", "routines", "capabilities"]);
-    expect(ids(laid.more)).toEqual(["memory", "achievements"]);
-    expect(ids(laid.account)).toEqual(["my-profile", "mobile"]);
+    expect(ids(laid.list)).toEqual(["new", "search", "projects", "library", "routines", "capabilities"]);
+    expect(laid.list.map((place) => place.label)).toEqual(expect.arrayContaining(["sidebar.places.scheduled", "sidebar.places.plugins"]));
+    expect(ids(laid.more)).toEqual(["team-map", "memory", "achievements"]);
+    expect(ids(laid.account)).toEqual(["my-profile", "mobile", "pages"]);
+    expect(ids(layOutPlaces("places", zone(), { ...withMobile, projects: false }).list)).toEqual(["new", "search", "library", "routines", "capabilities"]);
   });
 
   it("the Dots rail and list: New, Search, My apps, Routines, Capabilities; Team map goes to More", () => {
@@ -92,21 +99,21 @@ describe("a place shows once per layout", () => {
   });
 
   it("follows the person's order, and a place hidden from the list moves to More", () => {
-    const laid = layOutPlaces("places", zone({ order: ["capabilities", "new", "search", "team-map", "pages"], hidden: ["routines"] }), withMobile);
-    expect(ids(laid.list)).toEqual(["capabilities", "new", "search", "team-map", "pages"]);
-    expect(ids(laid.more)).toEqual(["routines", "memory", "achievements"]);
-    expect(ids(laid.account)).toEqual(["my-profile", "mobile"]);
+    const laid = layOutPlaces("places", zone({ order: ["capabilities", "new", "search", "projects", "library"], hidden: ["routines"] }), withMobile);
+    expect(ids(laid.list)).toEqual(["capabilities", "new", "search", "projects", "library"]);
+    expect(ids(laid.more)).toEqual(["team-map", "routines", "memory", "achievements"]);
+    expect(ids(laid.account)).toEqual(["my-profile", "mobile", "pages"]);
   });
 
   it("an account row hidden from the list goes back to the account menu, its own place", () => {
-    const laid = layOutPlaces("places", zone({ hidden: ["pages"] }), withMobile);
+    const laid = layOutPlaces("rail", zone({ hidden: ["pages"] }), withMobile);
     expect(ids(laid.list)).not.toContain("pages");
-    expect(ids(laid.more)).toEqual(["memory", "achievements"]);
+    expect(ids(laid.more)).toEqual(["team-map", "memory", "achievements"]);
     expect(ids(laid.account)).toEqual(["my-profile", "mobile", "pages"]);
   });
 
   it("Get Sagax on mobile shows only once there is a link", () => {
-    expect(ids(layOutPlaces("places", zone(), { mobileUrl: null }).account)).toEqual(["my-profile"]);
+    expect(ids(layOutPlaces("places", zone(), { mobileUrl: null }).account)).toEqual(["my-profile", "pages"]);
     expect(PLACES.mobile.shown?.({ mobileUrl: null })).toBe(false);
   });
 });

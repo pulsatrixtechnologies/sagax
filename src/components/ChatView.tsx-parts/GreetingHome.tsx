@@ -10,7 +10,9 @@ import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { BotAvatar } from "../Avatar";
+import { UiMovable, useUiCustomize } from "../ui-customize";
 import { HomePages } from "./HomePages";
 
 /** The conversation's column on the home: the box under the greeting, at the
@@ -34,15 +36,18 @@ export function greetingLine(hour: number, fullName: string | undefined): string
 export function GreetingHome({ bot }: { bot: Bot }) {
   const name = useStoreSelector((state) => state.config?.profile?.name);
   const pages = useInterfaceLayout().homePages;
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const hidden = (customize.active ? customize.draft : layout).zones.home.hidden;
   return <>
-    <div data-greeting-home="" className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-max(9rem,46%)+18px)] z-[4] flex flex-col items-center px-6 text-center">
+    {!hidden.includes("greeting") && <div data-greeting-home="" className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-max(9rem,46%)+18px)] z-[4] flex flex-col items-center px-6 text-center">
       {/* #10229: a long name wraps inside the column instead of being cut on
           both sides by the truncate on a phone. */}
-      <div className="flex min-w-0 max-w-full items-center gap-2.5">
+      <UiMovable zoneId="home" id="greeting" label={t("ui.customize.item.greeting")} list={["greeting"]} inertContent className="pointer-events-auto"><div className="flex min-w-0 max-w-full items-center gap-2.5">
         <BotAvatar bot={bot} size={34} />
         <span data-greeting-line="" className="min-w-0 break-words [font-family:var(--font-display,var(--font-sans))] text-[32px] font-[420] leading-tight tracking-[-0.02em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
-      </div>
-    </div>
-    {pages && <div className="pointer-events-none absolute inset-x-0 top-[calc(max(9rem,46%)+13.4rem)] z-[1] flex justify-center px-4"><HomePages /></div>}
+      </div></UiMovable>
+    </div>}
+    {pages && !hidden.includes("pages") && <div className="pointer-events-none absolute inset-x-0 top-[calc(max(9rem,46%)+13.4rem)] z-[1] flex justify-center px-4"><UiMovable zoneId="home" id="pages" label={t("chat.home.pages")} list={["pages"]} inertContent className="pointer-events-auto w-full max-w-[656px]"><HomePages /></UiMovable></div>}
   </>;
 }

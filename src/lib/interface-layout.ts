@@ -75,6 +75,11 @@ export interface InterfaceLayout {
   repliesOnPage?: true;
   /** The reading column and the box, in px; absent: the shared 960 (src/lib/chat-bubble-width.ts). */
   readingPx?: 750;
+  /** The left column lists the conversations themselves, so each opens on its
+   * own there, whatever the person's Conversation threads choice, which stays
+   * stored for the other layouts (Claude, #10941, M-20261219-003;
+   * src/lib/thread-preferences.ts). */
+  ownConversations?: true;
   /** The left column's width until the person drags it; absent: the shared default. */
   leftPx?: number;
   /** The latest pages, three cards under the box of a new conversation. */
@@ -145,6 +150,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     readingPx: 750,
     leftPx: 320,
     homePages: true,
+    ownConversations: true,
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
     empty: "greeting",

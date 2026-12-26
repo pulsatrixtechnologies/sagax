@@ -55,9 +55,9 @@ afterEach(() => {
 describe("PlacesList", () => {
   it("draws the layout's places in order, each once, and the rest under More", () => {
     act(() => root.render(createElement(PlacesList, { left: "places", onCompose: () => {} })));
-    expect(rows()).toEqual(["new", "search", "team-map", "pages", "routines", "capabilities"]);
+    expect(rows()).toEqual(["new", "search", "library", "routines", "capabilities"]);
     openMore();
-    expect(moreItems()).toEqual(["memory", "achievements"]);
+    expect(moreItems()).toEqual(["team-map", "memory", "achievements"]);
   });
 
   it("each row opens its own action", () => {
@@ -67,12 +67,12 @@ describe("PlacesList", () => {
     act(() => root.render(createElement(PlacesList, { left: "places", onCompose: compose })));
     act(() => { row("new").click(); });
     act(() => { row("search").click(); });
-    act(() => { row("pages").click(); });
+    act(() => { row("routines").click(); });
     act(() => { row("capabilities").click(); });
     window.removeEventListener(OPEN_PALETTE_EVENT, palette);
     expect(compose).toHaveBeenCalledTimes(1);
     expect(palette).toHaveBeenCalledTimes(1);
-    expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "showPublishedPages" }, { type: "togglePlugins", open: true }]);
+    expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "showRoutines" }, { type: "togglePlugins", open: true }]);
     openMore();
     act(() => { document.querySelector<HTMLElement>('[role="menu"] [data-menu-key="memory"]')!.click(); });
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleMemoryManager", open: true });
@@ -90,9 +90,9 @@ describe("PlacesList", () => {
     const layout = defaultUiLayout();
     setUiLayout({ ...layout, zones: { ...layout.zones, places: { order: ["new", "search", "team-map", "pages", "capabilities"], hidden: ["routines"] } } });
     act(() => root.render(createElement(PlacesList, { left: "places", onCompose: () => {} })));
-    expect(rows()).toEqual(["new", "search", "team-map", "pages", "capabilities"]);
+    expect(rows()).toEqual(["new", "search", "library", "capabilities"]);
     openMore();
-    expect(moreItems()).toEqual(["routines", "memory", "achievements"]);
+    expect(moreItems()).toEqual(["team-map", "routines", "memory", "achievements"]);
   });
 
   it("draws nothing for a layout without its own list", () => {
@@ -115,11 +115,16 @@ describe("the account menu reads the same registry", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showPublishedPages" });
   });
 
-  it("leaves My apps to the list when the layout's list shows it", () => {
-    interfaceLayoutChoice.set("claude");
+  it("leaves My apps to the list when the layout's list shows it (Dots), and keeps it where the list has the library instead (Claude, #10941)", () => {
+    interfaceLayoutChoice.set("dots");
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
     const keys = menuKeys();
     expect(keys).toContain("my-profile");
     expect(keys).not.toContain("pages");
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => { interfaceLayoutChoice.set("claude"); });
+    act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
+    expect(menuKeys()).toContain("pages");
   });
 });

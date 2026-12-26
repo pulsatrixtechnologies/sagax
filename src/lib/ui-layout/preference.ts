@@ -29,6 +29,8 @@ export function defaultUiLayout(): LoadedLayout {
         left: 1,
         usagePlacement: "inBar",
       },
+      composerContext: { order: defaultZoneOrder("composerContext"), hidden: [] },
+      home: { order: defaultZoneOrder("home"), hidden: [] },
       sidebar: {
         order: defaultZoneOrder("sidebar"),
         hidden: [],

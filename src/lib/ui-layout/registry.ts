@@ -135,6 +135,24 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.composerBar",
     components: Object.freeze(composerComponents),
   },
+  composerContext: {
+    id: "composerContext",
+    labelKey: "ui.customize.zone.composerContext",
+    components: [
+      { id: "project", labelKey: "composer.context.project" },
+      { id: "bot", labelKey: "ui.customize.item.contextBot" },
+      { id: "place", labelKey: "ui.customize.item.contextPlace" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // Each has one place on the page: it hides, it does not move.
+  home: {
+    id: "home",
+    labelKey: "ui.customize.zone.home",
+    components: [
+      { id: "greeting", labelKey: "ui.customize.item.greeting" },
+      { id: "pages", labelKey: "chat.home.pages" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   sidebar: {
     id: "sidebar",
     labelKey: "ui.customize.zone.sidebar",

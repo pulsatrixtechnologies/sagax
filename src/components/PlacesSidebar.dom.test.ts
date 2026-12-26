@@ -116,13 +116,17 @@ afterEach(() => {
 });
 
 describe("the Claude layout's left column", () => {
-  it("keeps only collapse in the header and moves modes to Explore", async () => {
+  it("holds collapse, back, forward and the two modes in the title bar (#10941)", async () => {
     await draw();
     expect(q("[data-sidebar-window-dots]")).toBeNull();
-    expect(q("[data-places-mode]")).toBeNull();
-    await act(async () => { q("button[aria-label='Explore']")!.click(); });
-    await act(async () => { document.querySelector<HTMLElement>("[data-menu-key='code']")!.click(); });
+    expect([...q("[data-places-titlebar]")!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Collapse sidebar", "Back", "Forward", "Chat", "Code"]);
+    expect(all("[data-places-mode]").map((mode) => mode.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    await act(async () => { q("[data-places-mode='code']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showCode" });
+    await draw();
+    await act(async () => { q("[data-places-mode='chat']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "showChat" });
     // Collapsing the wide column leaves only the opening control.
     await act(async () => { q<HTMLButtonElement>("[data-places-collapse]")!.click(); });
     await draw();
@@ -145,7 +149,7 @@ describe("the Claude layout's left column", () => {
     // the pinned threads of every bot and room, newest first
     expect([...pinned.querySelectorAll<HTMLElement>("[data-sidebar-thread-row]")].map((row) => row.dataset.sidebarThreadRow)).toEqual(["t-ops-1", "t-plan"]);
     // the recents, without the pinned ones; the sagax list of bots is not drawn
-    expect(all("[data-recent-threads] [data-sidebar-thread-row]").map((row) => row.dataset.sidebarThreadRow)).toEqual(["t-atlas", "t-nova", "t-rune"]);
+    expect(all("[data-recent-threads] [data-sidebar-thread-row]").map((row) => row.dataset.sidebarThreadRow)).toEqual(["t-atlas", "t-nova", "t-rune", "t-old"]);
     expect(q("[data-sidebar-tile-labels]")).toBeNull();
     expect(q("[data-sidebar-bot-row='rune']")).toBeNull();
   });
@@ -173,7 +177,6 @@ describe("the Claude layout's left column", () => {
       ] as Group["tasks"] }),
     ] };
     await draw();
-    await act(async () => { q("[data-recent-view-all]")!.click(); });
     const recents = all("[data-recent-threads] [data-sidebar-thread-row]");
     expect(recents.map((row) => row.dataset.sidebarThreadRow)).toEqual(["t-lab", "t-sam", "t-atlas", "t-nova", "t-rune", "t-old"]);
     expect(recents.slice(0, 2).map((row) => row.title)).toEqual([expect.stringContaining("Unread"), expect.stringContaining("Unread")]);
@@ -302,15 +305,20 @@ describe("the Claude layout's left column", () => {
     expect(shellHeader()()).toBe(0);
   });
 
-  it("hides and restores the conversation owner names in Customize", async () => {
+  it("shows and hides the conversation owner names from the Recents menu, a screen reader and the tooltip always saying them (#10941)", async () => {
     await draw();
     const owner = () => q("[data-recent-threads] [data-thread-owner]")!;
-    expect(q('[data-ui-movable="threadOwner"]')).toBeNull();
-    act(() => customize.begin());
-    act(() => q('[data-ui-movable-hide="threadOwner"]')!.click());
+    const toggle = async () => {
+      await act(async () => { q("[data-recent-threads] button[aria-haspopup]")!.click(); });
+      await act(async () => { document.querySelector<HTMLElement>("[data-menu-key='owner-names']")!.click(); });
+    };
     expect(owner().className).toBe("sr-only");
-    act(() => customize.restore("sidebar", "threadOwner"));
+    expect(owner().textContent).toBe("Atlas");
+    expect(q("[data-recent-threads] [data-sidebar-thread-row='t-atlas']")!.title).toContain("Atlas");
+    await toggle();
     expect(owner().classList.contains("sr-only")).toBe(false);
+    await toggle();
+    expect(owner().className).toBe("sr-only");
   });
 
   it("opens the inbox from the folded column with nothing waiting", async () => {
@@ -323,12 +331,11 @@ describe("the Claude layout's left column", () => {
     expect(inboxTrayOpen()).not.toBeNull();
   });
 
-  it("shows the owners of matching conversation titles without hover", async () => {
+  it("names the owner of every conversation, so matching titles are told apart", async () => {
     state.bots = state.bots.map(bot => ({ ...bot, tasks: bot.tasks?.map(task => ({ ...task, title: "Weekly report" })) }));
     await draw();
     const owners = all("[data-recent-threads] [data-thread-owner]");
-    expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune"]);
-    for (const owner of owners) expect(owner.classList.contains("sr-only")).toBe(false);
+    expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune", "Atlas"]);
   });
 
   it("opens an older conversation from the full library in chat", async () => {
@@ -337,9 +344,7 @@ describe("the Claude layout's left column", () => {
     })) as Bot["tasks"] }));
     state.activeView = "projects";
     await draw();
-    await act(async () => q("[data-recent-view-all]")!.click());
-    expect(q("[data-sidebar-thread-row='report-14']")).toBeNull();
-    await act(async () => q("[data-show-library]")!.click());
+    await act(async () => q("[data-sidebar-place='library']")!.click());
     await act(async () => q("[data-sidebar-thread-row='report-14']")!.click());
     expect(state.activeView).toBe("chat");
     expect(state.selectedId).toBe("archive");
@@ -358,20 +363,20 @@ describe("the Claude layout's left column", () => {
     expect(inboxTrayOpen()).not.toBeNull();
   });
 
-  it("shows update progress and opens failed routines from the count and Explore", async () => {
+  it("shows update progress and opens failed routines from the count and Scheduled", async () => {
     fixture.progress = true;
     setShowRoutinesBadge(true);
     state.routines = [{ id: "r1", botId: "atlas", enabled: true, nextRunAt: 1 }] as AppState["routines"];
     state.routineRuns = [{ status: "failed" }] as AppState["routineRuns"];
     await draw();
     expect(q("[data-places-foot] [data-percent='42']")).not.toBeNull();
-    expect(q("[data-routine-failure]")).not.toBeNull();
+    expect(q("[data-testid='place-attention-routines']")).not.toBeNull();
     await act(async () => q("[data-active-routines='1'][data-attention]")!.click());
     expect(actions.at(-1)).toEqual({ type: "showRoutines" });
     await draw();
-    await act(async () => q("button[aria-label='Explore']")!.click());
-    const item = document.querySelector<HTMLElement>("[data-menu-key='routines']")!;
-    expect(item.getAttribute("aria-current")).toBe("true");
+    const item = q("[data-sidebar-place='routines']")!;
+    expect(item.textContent).toBe("Scheduled");
+    expect(item.getAttribute("aria-current")).toBe("page");
     await act(async () => item.click());
     expect(actions.at(-1)).toEqual({ type: "showRoutines" });
   });
@@ -392,11 +397,11 @@ describe("the Claude layout's left column", () => {
       expect(places).not.toContain("presentation");
       return;
     }
-    expect(places).toEqual(["new", "create", "project", "markdown", "presentation", "design"]);
-    expect(q("[data-places-organize]")).not.toBeNull();
+    expect(places).toEqual(["new", "search", "projects", "library", "routines", "capabilities"]);
     const { currentDraftText } = await import("@/lib/drafts");
     for (const kind of ["markdown", "presentation", "design"] as const) {
-      await act(async () => q(`[data-sidebar-place='${kind}']`)!.click());
+      await act(async () => q("[data-places-organize] button")!.click());
+      await act(async () => document.querySelector<HTMLElement>(`[data-menu-key='create-${kind}']`)!.click());
       const action = actions.at(-1)!;
       if (action.type !== "newTask") throw Error("Missing new conversation");
       const threadId = "demo-" + kind;
@@ -485,23 +490,22 @@ describe("the Claude layout's left column", () => {
   it("offers project creation and navigation only when enabled", async () => {
     projectsSwitch.set("off");
     await draw();
-    expect(q("[data-sidebar-place='project']")).toBeNull();
-    expect(q("[data-sidebar-place='design']")).not.toBeNull();
+    const menu = q("[data-places-organize] button")!;
+    await act(async () => menu.click());
+    expect(q("[data-sidebar-place='projects']")).toBeNull();
+    expect(document.querySelector("[data-menu-key='create-project']")).toBeNull();
+    expect(document.querySelector("[data-menu-key='create-design']")).not.toBeNull();
+    await act(async () => menu.click());
     await act(async () => { projectsSwitch.set("on"); });
     await act(async () => { q("[data-sidebar-place='projects']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showProjects" });
-    const create = q("[data-sidebar-place='create']")!;
-    await act(async () => create.click());
-    expect(create.getAttribute("aria-expanded")).toBe("false");
-    expect(q("[data-sidebar-place='project']")).toBeNull();
-    await act(async () => create.click());
-    const project = q("[data-sidebar-place='project']")!;
-    await act(async () => project.click());
+    await act(async () => menu.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='create-project']")!.click());
     const input = document.querySelector("[data-project-name-field]")!;
     expect(document.activeElement).toBe(input);
     await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(document.querySelector("[data-project-name-field]")).toBeNull();
-    expect(document.activeElement).toBe(project);
+    expect(document.activeElement).toBe(q("[data-places-organize] button"));
   });
 
   it("starts a new conversation from New with the bot on screen, its home greeting the person (lot D3d)", async () => {
@@ -511,35 +515,35 @@ describe("the Claude layout's left column", () => {
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
   });
 
-  it("expands once, opens the library and reaches published pages", async () => {
+  it("folds Recents, opens the library and reaches published pages", async () => {
     await draw();
-    expect(q("[data-recent-view-all]")!.textContent).toBe("More conversations");
-    await act(async () => { q("[data-recent-view-all]")!.click(); });
     expect(q("[data-sidebar-thread-row='t-old']")).not.toBeNull();
     expect(q("[data-show-library]")).toBeNull();
-    await act(async () => q("[data-recent-view-all]")!.click());
+    const fold = q("[data-recents-fold]")!;
+    expect(fold.textContent).toBe("Recents");
+    await act(async () => fold.click());
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(q("[data-sidebar-thread-row='t-old']")).toBeNull();
+    await act(async () => fold.click());
     await act(async () => q("[data-sidebar-place='library']")!.click());
     expect(q("[data-sidebar-place='files']")!.textContent).toContain("Atlas");
-    expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("Library");
+    expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("Conversations");
     await act(async () => { q("[data-sidebar-place='files']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "pickBotPanelTab", botId: "atlas", tab: "library" });
     await act(async () => { q("[data-sidebar-place='pages']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showPublishedPages" });
   });
 
-  it.each([20, 500])("reaches old conversations and restores focus for a history of %i", async (count) => {
+  it.each([40, 500])("reaches old conversations and restores focus for a history of %i", async (count) => {
     state.bots = [bot("atlas", "Atlas", { tasks: Array.from({ length: count }, (_, i) => ({
       threadId: "item-" + i, createdAt: at(17 - i), title: i === 0 ? "  " : "**Report** " + i,
     })) as Bot["tasks"] })];
     state.groups = [];
     await draw();
     const rows = () => all("[data-recent-threads] [data-sidebar-thread-row]");
-    expect(rows()).toHaveLength(3);
+    expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(30);
     expect(rows()[0]!.textContent).toContain(t("task.newShort"));
     expect(rows()[1]!.querySelector("[dir=auto]")!.textContent).toBe("Report 1");
-    await act(async () => q("[data-recent-view-all]")!.click());
-    expect(rows()).toHaveLength(12);
     await act(async () => q("[data-show-library]")!.click());
     expect(document.activeElement).toBe(q("[data-sidebar-place='back']"));
     expect(q("[data-places-pinned]")).toBeNull();
@@ -550,8 +554,7 @@ describe("the Claude layout's left column", () => {
     await act(async () => q("[data-recent-threads] button[aria-haspopup]")!.click());
     await act(async () => document.querySelector<HTMLElement>("[data-menu-key='all']")!.click());
     expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(count);
-    if (count === 20) {
-      expect(rows()).toHaveLength(20);
+    if (count === 40) {
       await act(async () => rows()[19]!.click());
       expect(actions.at(-1)).toMatchObject({ threadId: "item-19" });
     }
@@ -568,7 +571,7 @@ describe("the Claude layout's left column", () => {
     expect(document.activeElement).toBe(search);
   });
 
-  it("reaches projects, the library and Explore from the medium rail", async () => {
+  it("reaches projects, the library and More from the medium rail", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: Number(/min-width:\s*(\d+)px/.exec(query)?.[1]) <= 700,
       addEventListener() {}, removeEventListener() {},
@@ -583,7 +586,7 @@ describe("the Claude layout's left column", () => {
     expect(document.activeElement).toBe(back);
     await act(async () => { back.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(document.activeElement).toBe(library);
-    await act(async () => q("[data-places-rail] button[aria-label='Explore']")!.click());
+    await act(async () => q("[data-places-rail] button[aria-label='More']")!.click());
     await act(async () => document.querySelector<HTMLElement>("[data-menu-key='team-map']")!.click());
     expect(actions.at(-1)).toEqual({ type: "showTeamMap" });
   });
@@ -595,16 +598,17 @@ describe("the Claude layout's left column", () => {
     }));
     projectsSwitch.set("on");
     await draw();
-    // icons alone there: creating a project cannot look like opening Projects
+    // icons alone there: no two places may look alike
     const icon = (key: string) => q(`[data-places-rail] [data-sidebar-place='${key}'] svg`)!.getAttribute("class")!;
     const shape = (key: string) => icon(key).split(" ").find((name) => name.startsWith("lucide-"))!;
-    expect(shape("project")).not.toBe(shape("projects"));
+    const places = all("[data-places-rail] [data-sidebar-place]").map((row) => row.dataset.sidebarPlace!);
+    expect(new Set(places.map(shape)).size).toBe(places.length);
     await act(async () => q("[data-places-rail] [data-sidebar-place='library']")!.click());
     const dialog = document.querySelector<HTMLElement>("[role='dialog']")!;
     const named = [...dialog.querySelectorAll("h1, h2, h3")].filter((heading) => heading.textContent === t("botPanel.tab.library"));
     expect(named).toHaveLength(1);
     // the list keeps its name for a screen reader
-    expect(dialog.querySelector("[data-recent-threads]")!.getAttribute("aria-label")).toBe(t("botPanel.tab.library"));
+    expect(dialog.querySelector("[data-recent-threads]")!.getAttribute("aria-label")).toBe(t("sidebar.places.conversations"));
   });
 
   it("filters rolling periods, including empty results and all time", async () => {
@@ -617,13 +621,13 @@ describe("the Claude layout's left column", () => {
     await choose("day");
     expect(q("[data-recent-threads]")!.textContent).toContain("No conversations in this period.");
     await choose("week");
-    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(3);
+    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(4);
     vi.setSystemTime(at(30));
     await choose("all");
     expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("All time");
     expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(4);
     await choose("latest");
-    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(3);
+    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(4);
   });
 
   it("shows a loading state instead of an empty list while the bots are still loading", async () => {

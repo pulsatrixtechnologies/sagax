@@ -264,7 +264,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
-      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-list] [data-sidebar-place="search"]') ?? null;
       setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
       setOpen(true);
     };

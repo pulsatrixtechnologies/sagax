@@ -194,9 +194,146 @@
     text-decoration-color: color-mix(in srgb, var(--quiet-link) 55%, transparent);
     text-underline-offset: 3px;
   }
+  /* Replies in a row read as one text: a paragraph's own space between them.
+     What ran the reply and its hover buttons stand in that space or beside
+     the text; they no longer hold a line open. */
+  & [data-retro-role="bot"] {
+    position: relative;
+  }
+  & :is([data-retro-role="bot"], [data-live-reply]) [data-chat-bubble] {
+    padding-block: 0;
+  }
+  & [data-retro-role="bot"] > [data-turn-run]:not([title]) {
+    position: absolute;
+    top: 100%;
+    margin: 0;
+    padding-inline: 0;
+    line-height: 12px;
+  }
+  @media (hover: hover) and (width >= 640px) {
+    & [data-retro-role="bot"] [data-message-bar]:not(.basis-full) {
+      margin-top: -24px;
+    }
+  }
+  & [data-retro-role="user"] {
+    padding-block: 18px 16px;
+  }
   /* the actions under a reply: small bare glyphs on the text's own edge */
   & [data-retro-role="bot"] [data-message-bar] {
     margin-inline-start: -5px;
+  }
+
+  /* ── The bot's panel, on the right: a section, its rows, bare glyphs ── */
+  & [data-panel-bot] {
+    --bot-panel-bg: var(--color-app);
+    --bot-panel-card: transparent;
+  }
+  & [data-bot-panel-banner-block] {
+    display: none;
+  }
+  & [data-panel-bot] > .content-topbar {
+    padding-inline: 12px;
+  }
+  & [data-bot-panel-buttons] {
+    gap: 2px;
+  }
+  & [data-bot-panel-buttons] .ui-circle-button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-buttons] .ui-circle-button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  }
+  & [data-bot-panel-buttons] .ui-circle-button svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.6;
+  }
+  /* its face, small, beside its name; who sees it under the name */
+  & [data-bot-panel-head] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 9px;
+    align-items: center;
+    margin-top: 0;
+    padding: 9px 84px 0 16px;
+  }
+  & [data-bot-panel-head] [data-avatar-align] {
+    padding: 0;
+    zoom: 0.42;
+  }
+  & [data-bot-panel-head] [data-bot-name-title] {
+    align-items: flex-start;
+    margin-top: 0;
+    text-align: start;
+  }
+  & [data-bot-panel-head] [data-bot-name-title] :is(button, [data-inline-edit], [data-bot-name-separator], [data-bot-name-measure]) {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  & [data-bot-panel-head] [data-bot-name-row] {
+    justify-content: flex-start;
+  }
+  & [data-bot-panel-head] [data-bot-panel-audience] {
+    grid-column: 1 / -1;
+    margin-top: 9px;
+    font-size: 14px;
+    gap: 13px;
+    padding-inline-start: 5px;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-head] [data-bot-panel-audience] svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.6;
+    color: var(--color-ink-secondary);
+  }
+  & [data-bot-panel-tabs] {
+    justify-content: flex-start;
+    padding: 12px 11px 8px;
+  }
+  & [data-bot-panel-tabs] [data-panel-tab] {
+    border-radius: 7px;
+    padding: 3px 9px;
+  }
+  & [data-bot-panel-sections] {
+    gap: 18px;
+    padding-inline: 16px;
+  }
+  & [data-bot-panel-sections] > * > section {
+    gap: 4px;
+  }
+  & [data-bot-panel-sections] h3 {
+    padding-inline: 0;
+    font-size: 13px;
+    line-height: 24px;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-sections] [class*="--bot-panel-card"] {
+    overflow: visible;
+    border-radius: 0;
+    padding-block: 0;
+  }
+  & [data-bot-panel-sections] [class*="--bot-panel-card"] > * {
+    margin-inline: -8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+  }
+  & [data-bot-panel-sections] [data-suggestion] svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.6;
+  }
+  & [data-routines-hint] {
+    padding-inline: 0;
+    text-align: start;
+    font-size: 13px;
+    line-height: 18px;
   }
 
   /* ── The message box ──────────────────────────────────────────────── */

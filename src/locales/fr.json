@@ -18192,5 +18192,10 @@
   "outbound.refusal.notDeclined": "Le refus n'est pas passé. {reason}",
   "outbound.refusal.answered": "Cette demande a déjà reçu une réponse.",
   "outbound.refusal.expired": "Cette carte d'appel a plus d'un jour. Redemande au bot.",
-  "outbound.refusal.unknown": "Cette demande n'existe plus."
+  "outbound.refusal.unknown": "Cette demande n'existe plus.",
+  "ui.customize.zone.composerContext": "Sous la zone de message",
+  "ui.customize.zone.home": "Nouvelle conversation",
+  "ui.customize.item.contextBot": "Qui répond",
+  "ui.customize.item.contextPlace": "Où il travaille",
+  "ui.customize.item.greeting": "Salutation"
 }

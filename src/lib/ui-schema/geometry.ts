@@ -26,6 +26,8 @@ export const boxes = {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     context: [480, 9, 28, 28], usage: [516, 9, 28, 28], voice: [627, 9, 48, 28],
   },
+  composerContext: { project: [0, 0, 78, 28], bot: [0, 0, 84, 28], place: [86, 0, 68, 28] },
+  home: { greeting: [0, 0, 296, 40], pages: [0, 0, 656, 178] },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
@@ -74,5 +76,6 @@ export const boxes = {
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],
     pages: [8, 174, 263, 36], routines: [8, 212, 263, 36], capabilities: [8, 250, 263, 36],
+    projects: [8, 118, 304, 32], library: [8, 152, 304, 32],
   },
 } as const satisfies Record<string, Record<string, Box>>;

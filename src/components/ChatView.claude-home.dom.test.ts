@@ -34,6 +34,8 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 
 const { ChatView } = await import("./ChatView");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+const { defaultUiLayout, getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+const { hideInZone } = await import("@/lib/ui-layout/draft");
 const { setLocale } = await import("@/lib/i18n");
 setLocale("en");
 
@@ -113,20 +115,29 @@ describe("the Claude layout's home", () => {
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("How can I help you today?");
   });
 
-  it("greets on New in the single conversation (threads hidden), the box under it with the home's words: one rule for both", async () => {
-    // New over a topic of the one conversation (startNewTopic): the topic
-    // under it still has its messages, the view asked for a fresh one
+  it("shows the conversation itself, whatever the Conversation threads choice: a fresh topic of the one conversation never covers it here (#10941, M-20261219-003)", async () => {
+    // threads hidden in Settings, and a fresh topic asked in another layout
     const talked = {
       ...bot, threadId: "now",
       messages: [{ id: "m1", role: "bot", kind: "text", text: "Live answer", at: 3 }],
       tasks: [{ threadId: "first", title: "Invoices", createdAt: 1 }, { threadId: "now", title: "Backups", createdAt: 3, updatedAt: 4 }],
     } as Bot;
     await render("claude", 9, "Alex Gagnon", talked, { freshTopic: { nova: { threadId: "now", auto: false } } } as Partial<AppState>);
-    expect(host.textContent).not.toContain("Live answer");
-    expect(q("[data-greeting-home]")).not.toBeNull();
-    expect(q("[data-greeting-host]")).not.toBeNull();
-    expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
-    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("How can I help you today?");
+    expect(host.textContent).toContain("Live answer");
+    expect(q("[data-greeting-home]")).toBeNull();
+    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Reply\u2026");
+  });
+
+  it("hides the greeting or the latest pages in Customize, the box staying in its place (#10941)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "home", "greeting"));
+    try {
+      await render("claude");
+      expect(q("[data-greeting-home]")).toBeNull();
+      expect(q("[data-greeting-host]")).not.toBeNull();
+      expect(q("[data-home-pages]")).not.toBeNull();
+      act(() => setUiLayout(hideInZone(getUiLayout(), "home", "pages")));
+      expect(q("[data-home-pages]")).toBeNull();
+    } finally { act(() => setUiLayout(defaultUiLayout())); }
   });
 
   it("draws no greeting in a side chat, where the box stays in its place", async () => {

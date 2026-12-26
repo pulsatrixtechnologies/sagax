@@ -230,6 +230,20 @@ export function pageBlock(state: PageState, options: { landing: boolean }): Page
   return null;
 }
 
+/** Actions whose result also says what changed on the page, so the model
+ * need not spend a step reading it back. */
+export const PAGE_ACTIONS: ReadonlySet<string> = new Set([
+  "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
+  "agent_browser_check", "agent_browser_uncheck", "agent_browser_select",
+]);
+
+/** The note of a page that blocks the whole network, else null: such a page
+ * takes no further action. */
+export function networkBlockNote(state: PageState): string | null {
+  const block = pageBlock(state, { landing: false });
+  return block?.kind === "network" ? pageBlockNote(block) : null;
+}
+
 /** A result line pageBlockNote wrote. */
 export function isPageBlockNote(text: unknown): boolean {
   return typeof text === "string" && /^Sagax: \S+ (?:asks to sign in|is checking for a person|refused the bot's browser|blocks the whole network)/.test(text);

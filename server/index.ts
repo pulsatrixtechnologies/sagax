@@ -573,8 +573,7 @@ import { CustomRuleStore, registeredCustomRuleStore } from "./rules/custom-rules
 import {
   reviewCustomRules,
   ruleCoversCard,
-  serverHome,
-  type CustomRuleCall
+  serverHome
 } from "./rules/custom-rules-review.ts";
 import { createCustomRulesModelReviewer } from "./rules/custom-rules-model.ts";
 import { createCustomRuleRoutes } from "./routes/custom-rules.ts";

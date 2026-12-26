@@ -291,6 +291,15 @@ describe("createLocalComputerRoutes", () => {
       }
     });
 
+    it("names the refusal by its code, so the app says it in the person's language", async () => {
+      const refused = Object.assign(new Error("another drive"), { status: 409, code: "shared_folder_writable" });
+      for (const path of ["/api/local-computer/shared-folder", "/api/bots/b1/local-computer/shared-folder"]) {
+        const answer = await share(baseDeps({ shareFolder: async () => { throw refused; } }), path, null);
+        expect(answer.sent).toEqual({ status: 409, body: { error: "another drive", code: "shared_folder_writable" } });
+        await expect(share(baseDeps({ shareFolder: async () => { throw new Error("broken"); } }), path, null)).rejects.toThrow("broken");
+      }
+    });
+
     it("changes nothing for a wrong folder, a desktop in use, another mode or an organization server", async () => {
       const shared = "/api/local-computer/shared-folder";
       const bot = "/api/bots/b1/local-computer/shared-folder";

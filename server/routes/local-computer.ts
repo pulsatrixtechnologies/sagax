@@ -124,6 +124,16 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
   // Shared and pool desktops stay on the machine the server runs on. A
   // signed-in member reaches a bot's Local VM only while that mode isolates it.
   const ownBotVm = (who: RequestAuth) => who.kind === "loopback" || who.scopes.includes("admin") || deps.mode() === "per-bot";
+  // the refusal keeps its code: the app says it in the person's language
+  const shareOrRefuse = async (...args: Parameters<LocalComputerRouteDeps["shareFolder"]>): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
+    try {
+      return { status: await deps.shareFolder(...args) };
+    } catch (error) {
+      const { status, code } = error as { status?: unknown; code?: unknown };
+      if (!(error instanceof Error) || typeof status !== "number" || typeof code !== "string") throw error;
+      return { refused: status, body: { error: error.message, code } };
+    }
+  };
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null;
 
@@ -204,9 +214,10 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       if (deps.sharedInUse() || deps.sharedActiveThread()) {
         return json(res, 409, { error: "the Local VM is being used by a bot. Stop that turn first", code: "in_use" });
       }
-      const status = await deps.shareFolder(null, checked.folder, auth);
+      const shared = await shareOrRefuse(null, checked.folder, auth);
+      if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, {
-        ...withoutViewerUrl(status),
+        ...withoutViewerUrl(shared.status),
         idle_timeout_ms: deps.idleTimeoutMs(),
         mode: deps.mode(),
         max_instances: deps.maxInstances(),
@@ -300,9 +311,10 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       if (deps.botInUse(bot.id) || deps.botActiveThread(bot.id)) {
         return json(res, 409, { error: "this bot is using its Local VM. Stop the turn first", code: "in_use" });
       }
-      const status = await deps.shareFolder(bot.id, checked.folder, auth);
+      const shared = await shareOrRefuse(bot.id, checked.folder, auth);
+      if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, localVmMemberView({
-        ...withoutViewerUrl(status),
+        ...withoutViewerUrl(shared.status),
         idle_timeout_ms: deps.idleTimeoutMs(),
         mode: deps.mode(),
         max_instances: deps.maxInstances(),

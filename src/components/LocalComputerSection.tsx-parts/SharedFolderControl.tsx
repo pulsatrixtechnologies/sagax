@@ -31,7 +31,7 @@ export function SharedFolderControl({ folder, busy, disabled, desktop, onSave }:
         </button>
       ) : !folder && (
         <form
-          className="flex min-w-0 items-center gap-2"
+          className="flex min-w-0 flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (draft.trim()) onSave(draft.trim());
@@ -43,7 +43,7 @@ export function SharedFolderControl({ folder, busy, disabled, desktop, onSave }:
             disabled={disabled}
             aria-label={label}
             placeholder={t("vm.sharedFolder.placeholder")}
-            className={cn(PLAIN_FIELD, "w-52")}
+            className={cn(PLAIN_FIELD, "w-52 max-w-full")}
           />
           <button type="submit" disabled={disabled || !draft.trim()} className={cn(PILL, "shrink-0 gap-1.5")}>
             {busy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}

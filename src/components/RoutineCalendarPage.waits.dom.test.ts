@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/routines-calendar-availability", () => ({ ROUTINES_CALENDAR_ENABLED: true }));
 
-const fixture = vi.hoisted(() => ({ waits: [] as { id: string; botId: string; label: string; kind: "wait" | "check_back"; at: number }[] }));
+const fixture = vi.hoisted(() => ({ calls: [] as unknown[], waits: [] as { id: string; botId: string; label: string; kind: "wait" | "check_back"; at: number }[] }));
 vi.mock("./routines/CalendarSidebar", () => ({ CalendarSidebar: () => null }));
 vi.mock("@/hooks/use-modal-dialog", () => ({ useModalDialog: () => {} }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  api: vi.fn(async (path: string) => path === "/api/calendar-calls" ? { calls: [], waits: [...fixture.waits] } : {}),
+  api: vi.fn(async (path: string) => path === "/api/calendar-calls" ? { calls: fixture.calls, waits: [...fixture.waits] } : {}),
 }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -46,10 +46,7 @@ let container: HTMLDivElement;
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const cards = () => [...container.querySelectorAll("[data-event-card]")].map((card) => card.textContent ?? "");
 
-beforeEach(async () => {
-  const today = new Date();
-  today.setHours(10, 0, 0, 0);
-  fixture.waits = [{ ...WAIT, at: today.getTime() }, { ...CHECK, at: today.getTime() + 3_600_000 }];
+const draw = async () => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -57,6 +54,13 @@ beforeEach(async () => {
     root.render(createElement(ConfirmProvider, null, createElement(Host, null, createElement(RoutinesPage, { fill: true, onBack: () => {}, onOpenRoom: () => {} }))));
   });
   await flush();
+};
+beforeEach(async () => {
+  fixture.calls = [];
+  const today = new Date();
+  today.setHours(10, 0, 0, 0);
+  fixture.waits = [{ ...WAIT, at: today.getTime() }, { ...CHECK, at: today.getTime() + 3_600_000 }];
+  await draw();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -111,6 +115,41 @@ describe("reading a wait's details", () => {
     document.removeEventListener("keydown", outside);
     expect(tip()).toBeNull();
     expect(outside).not.toHaveBeenCalled();
+  });
+});
+
+describe("a week that is busy at one time", () => {
+  it("keeps both calls side by side and puts the wait in a +N at the day's edge", async () => {
+    act(() => root.unmount());
+    container.remove();
+    const noon = new Date().setHours(13, 0, 0, 0);
+    fixture.calls = ["a", "b"].map((id) => ({ id, name: `call ${id}`, description: "", botIds: ["atlas"], schedule: { type: "once", at: noon }, durationMinutes: 30, attachments: [], nextRunAt: noon, createdAt: 0, updatedAt: 0 }));
+    fixture.waits = [{ ...WAIT, at: noon - 13 * 60_000 }];
+    await draw();
+    expect(cards().join(" ")).toContain("call a");
+    expect(cards().join(" ")).toContain("call b");
+    expect(container.querySelector("[data-calendar-wait]")).toBeNull();
+    const marker = container.querySelector<HTMLElement>("div[data-slot-more]")!;
+    expect(marker.textContent).toContain("+1");
+    expect(marker.style.left).toContain("100% - 22px");
+  });
+});
+
+describe("the details when the calendar scrolls", () => {
+  const card = () => container.querySelector<HTMLElement>("[data-calendar-wait]")!;
+  const rect = (element: Element, top: number, bottom: number) => { element.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }); };
+  const scroll = () => act(async () => { container.querySelector("[data-calendar-scroll]")!.dispatchEvent(new Event("scroll")); });
+
+  it("stay while their card is in view and close once it is scrolled out", async () => {
+    rect(container.querySelector("[data-calendar-scroll]")!, 0, 500);
+    rect(container.querySelector('[data-calendar-scroll] [role="columnheader"]')!, 0, 40);
+    rect(card(), 200, 220);
+    await act(async () => { card().focus(); });
+    await scroll();
+    expect(document.querySelector("[data-calendar-wait-details]")).not.toBeNull();
+    rect(card(), 10, 30); // under the day names
+    await scroll();
+    expect(document.querySelector("[data-calendar-wait-details]")).toBeNull();
   });
 });
 

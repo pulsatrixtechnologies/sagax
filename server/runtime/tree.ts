@@ -55,6 +55,11 @@ export function outwardDetail(labels: readonly string[]): string {
 export const outwardInterrupted = (a: Assignment): boolean =>
   a.outcome === "interrupted" && (a.outcomeDetail?.startsWith(INTERRUPTED_OUTWARD) ?? false);
 
+/** Whether a restart stopped this node because the record of what its cut
+ * turn did outward could not be read (#10724): it ends unverified, not rerun. */
+export const outwardUnverified = (a: Assignment): boolean =>
+  a.outcome === "interrupted" && a.outcomeDetail === OUTWARD_UNVERIFIED;
+
 // ── the continuation loop guard (contract §2, §6) ───────────────────────
 
 /** Consecutive continuations without a successful tool call that stop a node. */
@@ -194,8 +199,9 @@ export function restartNote(n: Assignment, children: readonly Assignment[], name
   // (never started, start refused, stopped or expired mid-run) may leave
   // part of it done, and its result says how it ended. A second cut that
   // had acted outward was not resumed again: its result names what it did.
-  const cut = children.filter(child => child.restarts > 0 || outwardInterrupted(child)).map(child => `${nameOf(child)} (${
+  const cut = children.filter(child => child.restarts > 0 || outwardInterrupted(child) || outwardUnverified(child)).map(child => `${nameOf(child)} (${
     outwardInterrupted(child) ? "cut after an outward action, not resumed: see its result"
+      : outwardUnverified(child) ? "stopped after a restart with its outward actions unverified: see its result"
       : child.outcome === "interrupted" ? "cut again while resuming, so not resumed a second time: it may be partly done"
       : child.status === "completed" ? "resumed once in place and told to check what it had already done"
       : `set to resume once but ended ${child.status} before finishing, so it may be partly done: see its result`})`);

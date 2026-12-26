@@ -114,3 +114,39 @@ it("steps over the absent model when moving the context toward the field in Grok
   flushSync(() => api.nudge("composerBar", "context", -1));
   expect(api.draft.zones.composerBar.left).toBe(2);
 });
+
+const click = (selector: string) => flushSync(() => document.querySelector<HTMLButtonElement>(selector)!.click());
+
+it("keeps ten hidden items scrollable below the reset confirmation (#10745)", async () => {
+  let layout = defaultUiLayout();
+  for (const zone of ["conversationHeader", "composerBar"] as const) {
+    const ids = zone === "composerBar" ? ["plus", "voice", "context", "model"] : layout.zones[zone].order;
+    for (const id of ids) layout = hideInZone(layout, zone, id);
+  }
+  setUiLayout(layout);
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toHaveLength(10);
+  click("[data-ui-customize-reset]");
+  const layer = (selector: string) => Number(document.querySelector(selector)!.className.match(/\bz-\[?(\d+)/)?.[1]);
+  expect(layer("[data-ui-customize-chrome]")).toBeLessThan(layer("[data-modal-overlay]"));
+  const tray = document.querySelector("[data-ui-customize-hidden]")!;
+  expect(tray.className).toContain("max-h-");
+  expect(tray.className).toContain("overflow-y-auto");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toEqual([]);
+});
+
+it("restores hidden suggestions in the Dots draft after confirmation (#10748)", async () => {
+  interfaceLayoutChoice.set("dots");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  flushSync(() => api.position("followUpSuggestions", "end"));
+  const position = () => document.querySelector<HTMLSelectElement>('[data-piece-position="followUpSuggestions"]')!.value;
+  expect(position()).toBe("end");
+  click("[data-ui-customize-reset]");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(position()).toBe("hidden");
+});

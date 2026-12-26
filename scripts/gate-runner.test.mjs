@@ -76,7 +76,11 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-describe("the push gate through SAGAX_GATE_RUNNER", () => {
+// The hand-off is for the machines that push: macOS and Linux. It copies the
+// worktree with a POSIX shell and tar, and the runner is a `sh` command line, so
+// a Windows path (C:\\...) is no path to it. What it decides from is tested on
+// every platform, in "the verdict" below.
+describe.skipIf(process.platform === "win32")("the push gate through SAGAX_GATE_RUNNER", () => {
   it("runs the same command as before when the variable is unset or empty", () => {
     for (const env of [{}, { SAGAX_GATE_RUNNER: "" }]) {
       const { out } = gate(env, "--dry-run");

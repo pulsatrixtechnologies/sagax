@@ -83,8 +83,9 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   const failedCause = input.kind === "failed" ? host.latestFailedTurnCause(threadId) : null;
   void appendProblem(DATA_DIR, {
     kind: input.kind, botId: bot.id, botName: bot.name, ...attribution, threadId,
-    // a run names itself: the thread it reported into may be a conversation's
-    title: input.title ?? task?.title ?? group?.name ?? null,
+    // a run names itself: the thread it reported into may be a conversation's. A conversation's own title is words
+    // of its person and is never stored here: the reader takes it from the conversation (readProblems)
+    title: input.title ?? group?.name ?? null,
     engine: (task?.modelSelection ?? bot.modelSelection)?.instanceId ?? null,
     ...(input.routine ? { routineId: input.routine.routineId, ...(input.routine.runAs ? { runAsPrincipalId: input.routine.runAs } : {}) } : {}),
     // The reason code may read the turn's last reply (a provider error the

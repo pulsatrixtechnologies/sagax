@@ -12,6 +12,7 @@ import { Check, CircleAlert, Loader2, Minus, Undo2 } from "lucide-react";
 
 import { api, BotEditorStore, persistBotUpdate, useStore, type Bot, type BotSettingsSection } from "@/state/store";
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/send-key";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { engineLabel, personLabel } from "@/lib/human-label";
@@ -145,6 +146,8 @@ export function BulkEditBotsDialog({ botIds, onClose, onDone }: {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || busy) return;
+      // an Escape that cancels an IME composition belongs to the composition
+      if (imeComposing(event)) return;
       // a menu or picker inside a section takes Escape first
       if (document.querySelector("[role=menu], [role=listbox]")) return;
       event.preventDefault();

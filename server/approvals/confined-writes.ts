@@ -1,5 +1,6 @@
 /** What a confined turn installs or writes for later turns (a service, the bot's memory, rules and documents, the title
- * of a room thread) waits for the person's yes on a card [D-20261222-017, D-20261222-022]. Whether the turn is confined
+ * of a room thread, what a page refreshes itself with), what it writes to another person of the organization and the
+ * page it deletes wait for the person's yes on a card [D-20261222-017, D-20261222-022]. Whether the turn is confined
  * is decided in one place, server/index-leaves/botmailConfined.ts; an ordinary turn writes at once and never reaches a
  * card here. An email's turn and a text's go through the same function: what the person already said yes to, on the card
  * a text's request draws before it is served (answered-in-app.ts) or with an Always allow kept for that very request
@@ -26,7 +27,8 @@ import { wholeCallDigest } from "./owner-approval.ts";
 import { approvalAction, type ApprovalWords } from "../../shared/approval-describe.ts";
 
 export type ConfinedWriteKind =
-  | "memory" | "memory-log" | "memory-record" | "team-memory" | "group-memory" | "rules" | "docs" | "thread-title" | "service" | "mcp-server";
+  | "memory" | "memory-log" | "memory-record" | "team-memory" | "group-memory" | "rules" | "docs" | "thread-title" | "service" | "mcp-server"
+  | "person-message" | "page-source" | "page-delete";
 
 export type ConfinedWritePayload = Record<string, unknown>;
 
@@ -105,11 +107,13 @@ export interface ConfinedWritesDeps {
 const TOOL: Record<ConfinedWriteKind, string> = {
   memory: "memory_update", "memory-log": "memory_log", "memory-record": "memory_record_add", "team-memory": "save_team_memory", "group-memory": "group_memory_update",
   rules: "rules_update", docs: "docs_update", "thread-title": "rename_thread", service: "add_mcp_server", "mcp-server": "add_mcp_server",
+  "person-message": "message_user", "page-source": "update_artifact", "page-delete": "delete_page",
 };
 const SENTENCE: Record<ConfinedWriteKind, string> = {
   memory: "approval.confined.memory", "memory-log": "approval.confined.memory", "memory-record": "approval.confined.memory", "team-memory": "approval.confined.memory",
   "group-memory": "approval.confined.groupMemory", rules: "approval.confined.rules", docs: "approval.confined.docs", "thread-title": "approval.confined.threadTitle",
   service: "approval.confined.service", "mcp-server": "approval.confined.service",
+  "person-message": "approval.confined.personMessage", "page-source": "approval.confined.pageSource", "page-delete": "approval.confined.pageDelete",
 };
 const QUOTED_MAX = 600;
 const RULE_QUOTED_MAX = 240;

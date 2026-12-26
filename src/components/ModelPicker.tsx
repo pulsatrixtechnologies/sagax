@@ -48,14 +48,11 @@ import {
   modelLabel,
   modelSelectionForPick,
   pickerSelection,
-  providerRailUnready,
-  removableKeySection,
   type ComposerModelChip,
   type ComposerModelMenuControl,
-  type RailRowAction,
 } from "./ModelPicker.tsx-parts/helpers";
 import { EffortRow, ModelVariantRow, variantLabel } from "./ModelPicker.tsx-parts/EffortControls";
-import { ClaudeAccountSelect, ModelEngineRail } from "./ModelPicker.tsx-parts/ModelEngineRail";
+import { ClaudeAccountSelect } from "./ModelPicker.tsx-parts/ClaudeAccountSelect";
 import { buildModelPickerSections } from "./ModelPicker.tsx-parts/buildSections";
 import { ModelPickerTrigger } from "./ModelPicker.tsx-parts/ModelPickerTrigger";
 import { BusyModelMenu } from "./ModelPicker.tsx-parts/ModelPickerBusyMenu";
@@ -81,16 +78,13 @@ export {
   COMPOSER_MODEL_EVENT,
   composerModelLabel,
   engineStatus,
-  providerRailUnready,
   isDesktopLocalModel,
   EffortRow,
   ModelVariantRow,
   modelSelectionForPick,
-  removableKeySection,
-  ModelEngineRail,
   ClaudeAccountSelect,
 };
-export type { ComposerModelChip, ComposerModelMenuControl, RailRowAction };
+export type { ComposerModelChip, ComposerModelMenuControl };
 export { effortLabel };
 
 function variantLabelForSelection(

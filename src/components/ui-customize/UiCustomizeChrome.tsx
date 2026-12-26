@@ -103,7 +103,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       data-ui-customize-chrome=""
       data-ui-customize="1"
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-3 pb-3"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
       <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
         <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · {t("routines.title")} · </>}{t("settings.group.conversation")}</summary>
@@ -112,7 +112,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""
-          className="pointer-events-auto w-full max-w-lg rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
+          className="pointer-events-auto max-h-[35dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
         >
           <div className="mb-2 text-[12px] font-medium text-ink-secondary">{t("ui.customize.hidden")}</div>
           <ul className="flex flex-col gap-1">

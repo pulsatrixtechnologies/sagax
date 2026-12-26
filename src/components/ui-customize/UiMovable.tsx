@@ -22,7 +22,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
 /** The zones a message repeats: each tool wears its page id. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "messageActions", "messageExtras", "videoTools", "diagramTools"]);
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a

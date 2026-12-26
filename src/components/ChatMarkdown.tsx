@@ -1468,7 +1468,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           return <Callout kind={kind as CalloutKind} title={title} dir={blockDirection(node)}>{children}</Callout>;
         }
         return (
-          <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary">{children}</blockquote>
+          <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary [&>:where(:not(:first-child))]:mt-2">{children}</blockquote>
         );
       },
       del({ children }: { children?: ReactNode }) {

@@ -6,7 +6,7 @@ import type { InterfaceLayout } from "../interface-layout";
 export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
-  "tableTools", "codeTools",
+  "tableTools", "codeTools", "widgetTools",
   // the tools of a message and of what it holds (#10177)
   "messageActions", "messageExtras", "videoTools", "diagramTools",
   "composerBar",

@@ -83,17 +83,19 @@ export function WidgetGlyph({ name, size = 16, className }: { name: unknown; siz
 // ── Buttons ─────────────────────────────────────────────────────────────────
 
 const BUTTON =
-  "inline-flex h-9 max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-medium leading-5 transition-[background-color,color,filter,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:opacity-100";
+  "inline-flex min-h-9 max-w-full shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[14px] font-medium leading-5 transition-[background-color,color,filter,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:opacity-100";
 
 /** `outline` is the cancel under the card: the card's own surface and ring,
  * on the page. Inside a card that fill would vanish (the surface is the
- * same), so `secondary` is a tint of the ink, as on the approval row.
+ * same), so `secondary` is a tint of the ink, as on the approval row. Both
+ * take their edge from the ink, as a booking's times do: the composer's own
+ * ring is clear in the dark skins (issue 10171).
  * The ring is `inset-ring`, never `ring-inset`: this theme has a colour
  * named `inset`, so `ring-inset` also paints the ring in it. */
 const BUTTON_LOOK: Record<string, string> = {
   primary: "bg-accent text-accent-ink enabled:hover:brightness-110",
-  secondary: "bg-ink/[0.07] text-ink enabled:hover:bg-ink/[0.12]",
-  outline: "bg-composer text-ink inset-ring inset-ring-composer-ring enabled:hover:bg-raised-hover",
+  secondary: "bg-ink/[0.07] text-ink inset-ring inset-ring-ink/[0.16] enabled:hover:bg-ink/[0.12]",
+  outline: "bg-composer text-ink inset-ring inset-ring-ink/[0.16] enabled:hover:bg-raised-hover",
   quiet: "px-2.5 text-ink-secondary enabled:hover:bg-ink/[0.07] enabled:hover:text-ink",
   danger: "bg-danger text-danger-ink enabled:hover:brightness-110",
 };
@@ -133,18 +135,18 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
       disabled={disabled || !widgetCanPress(form, entry)}
       aria-busy={pending || undefined}
       aria-label={label ? undefined : entry?.label}
-      // the label in full, since the pill clips a long one; under it, where a link goes
+      // the label, and under it where a link goes
       title={[label, widgetActionUrl(entry)].filter(Boolean).join("\n") || undefined}
       onClick={(event) => {
         event.stopPropagation();
         form.press(actionRef);
       }}
-      className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "w-9 px-0",
-        suggestion && "h-auto min-h-8 max-w-full whitespace-normal text-start font-normal",
+      className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "h-9 w-9 px-0",
+        suggestion && "min-h-8 py-0 text-start font-normal",
         description && "flex w-full flex-col items-start gap-1.5 rounded-[18px] bg-card p-4 inset-ring inset-ring-composer-ring")}
     >
       {description ? <span className="mb-1.5 grid size-7 place-items-center rounded-lg bg-accent/[0.15] text-accent-text">{icon}</span> : icon}
-      {label && <span dir="auto" className={cn("min-w-0", suggestion ? "break-words [overflow-wrap:anywhere]" : "truncate")}>{label}</span>}
+      {label && <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{label}</span>}
       {description && <span dir="auto" className="text-[13px] leading-snug text-ink-secondary [overflow-wrap:anywhere]">{description}</span>}
       {iconEnd ? <WidgetGlyph name={iconEnd} size={14} /> : null}
     </button>

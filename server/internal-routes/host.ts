@@ -1073,7 +1073,7 @@ const INTERNAL_ROUTES = [
   }),
   // save_artifact, update_artifact, list_artifacts, delete_artifact (server/routes/artifacts.ts)
   createArtifactInternalRoutes({
-    artifacts: () => artifactStore,
+    artifacts: () => artifactStore, confinedWrites,
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
     // list_pages, delete_page (server/routes/page-list-tools.ts): this conversation's person, null on a one-person server
@@ -1950,7 +1950,7 @@ const INTERNAL_ROUTES = [
   // owner, that person and the bot, created when missing.
   createInternalMessageUserRoutes({
     store: store as unknown as Parameters<typeof createInternalMessageUserRoutes>[0]["store"],
-    shownFor: botmailConfined.shownFor,
+    shownFor: botmailConfined.shownFor, verdict: botmailConfined.verdict, confinedWrites,
     connectorThread,
     ownerOf: (bot) => { const record = store.bot(bot.id); return record ? effectiveBotOwner(record) : ""; },
     reachablePeople: (ownerId) => messageUserReachablePeople(ownerId),

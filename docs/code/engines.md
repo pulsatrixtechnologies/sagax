@@ -1496,7 +1496,7 @@ Connected with Disconnect, signing in their own subscription through
 `/api/me/engines/<id>/login`, never the server's engine login; the server's
 local models are not offered. Tests: `ModelPicker.interaction.test.ts`,
 `ModelPicker.simple.test.ts`, `ModelMenu.test.ts`, `src/lib/model-menu.test.ts`,
-`BotContextMenu.model.test.ts`, `src/lib/model-payers.test.ts`; real
+`src/components/Sidebar.tsx-parts/BotContextMenu.model.test.ts`, `src/lib/model-payers.test.ts`; real
 Electron: `scripts/verify/dev/verify-server-mode.ts` (org). iPad: `DesktopModelPicker`
 lists every model, always open, under its search (no Suggested or Show all);
 the composer menu, its model settings and the Auto mode are not ported there

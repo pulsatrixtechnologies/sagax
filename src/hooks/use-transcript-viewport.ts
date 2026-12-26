@@ -90,6 +90,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
    * changes) is not read as the reader scrolling up. */
   const previousScrollHeight = useRef(0);
   const touchY = useRef(0);
+  /** True from a search jump until the reader scrolls or follow is armed. */
+  const landingRef = useRef(false);
+  /** The end a resized pane was brought back to for a reader who does not follow. */
+  const keptEndRef = useRef<number | null>(null);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
   // full threads DOM-heavy). The boundary is per owner+thread; a render-phase
@@ -145,6 +149,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   smoothFollowRef.current = smoothBottomFollow(liveText, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
     if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
+    if (next) landingRef.current = false;
     followRef.current = next;
     setFollow(next);
   }, []);
@@ -155,7 +160,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     const el = scrollRef.current;
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
-  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef);
+  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -175,6 +180,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     appliedFocus.current = focus.nonce;
     const range = focusWindowRange(messages.length, targetIndex);
     setBottomFollow(false);
+    landingRef.current = true;
+    previousScrollHeight.current = scrollRef.current?.scrollHeight ?? 0;
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
   }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
   // A waiting card can arrive after the first page. Start the DOM retry
@@ -369,6 +376,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     previousScrollTop,
     previousScrollHeight,
     touchY,
+    landingRef,
+    keptEndRef,
     setBottomFollow,
     canScrollUp,
     atEnd,

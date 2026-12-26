@@ -247,7 +247,12 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
             tool: failedTurnTool(message)
           });
         } finally { onDispatchError?.(message); }
-      } catch { /* the failure row is lost; the report and the release still run */ }
+      } catch (writeErr) {
+        // The failure row is lost; the report and the release still run.
+        // #10724: a lost row leaves no other trace, so the server log keeps
+        // the original failure and the write error.
+        console.error(`[room-dispatch] thread=${threadId}: turn failed (${message}); its failure row could not be saved (${writeErr instanceof Error ? writeErr.message : String(writeErr)})`);
+      }
       finally {
         watchdog.settle(threadId);
         finish("dispatch_failed");

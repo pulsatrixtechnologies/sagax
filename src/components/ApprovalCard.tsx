@@ -196,7 +196,8 @@ function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"
   return (
     <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>
-      <div className="mt-0.5">« {redactSecretsInText(rule.description)} »</div>
+      {/* #10714: the saved rule's mask reads in the app's language, display only */}
+      <div className="mt-0.5">« {localizedMasked(redactSecretsInText(rule.description))} »</div>
       <button
         type="button"
         className="mt-1 text-accent-text hover:underline"
@@ -470,7 +471,8 @@ export function ApprovalCard({
               {byVoice}
             </div>
             {/* M-20261210-001: a settled line may quote what ran: its words whole, a record beside them */}
-            {view.summary && <div>{view.summary}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
+            {/* #10714: the quoted command's mask reads in the app's language, display only */}
+            {view.summary && <div>{localizedMasked(view.summary)}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
             {card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
             {card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
             {card.customRule && <CustomRuleNoticeLine notice={card.customRule} />}

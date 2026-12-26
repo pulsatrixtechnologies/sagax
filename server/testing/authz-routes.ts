@@ -90,6 +90,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "default/": "bot",
   "sets/": "ruleSet",
   "skills/": "skill",
+  // a skill folder of the bot that its registry does not list (#10561)
+  "orphans/": "skill",
   "projects/": "project",
   "artifacts/art_": "artifact",
   "workers/": "worker",

@@ -248,6 +248,10 @@ const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken b
 const BOTMAIL_CONFINED_LIFT = "Do what you can here. Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual; the owner can also continue from an ordinary conversation, or turn on full tools for this trigger.";
 export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
 export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
+/** The person's own line (their words, an answer to a card) where such an engine's bot holds a card of what came from
+ * outside: what waits, and the way out (server/turns/unproven-turn.ts). In the app's language by its code
+ * (src/lib/server-error-text.ts). */
+export const CONFINED_CARD_ENGINE_REFUSAL = "A card that came from an email or a phone message this bot received waits here, and this bot's engine can't work from it. Skip that card without answering to write here again, or use Claude or Codex for this bot.";
 export const BOTMAIL_CONFINED_WHY = "This turn comes from an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 export const UNPROVEN_LINE_WHY = "This turn answers a text or a call that nothing proves is yours, or an application you authorized: every action asks you in the app.";
 /** The engine can neither ask before each action nor run without its own tools (server/turns/unproven-turn.ts). */

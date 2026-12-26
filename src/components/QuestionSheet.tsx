@@ -11,9 +11,10 @@
 // (ask_person and the bots' flat asks, in a chat, a room or a bot-to-bot
 // thread) and the Approvals screen through QuestionCard. iOS draws the same
 // card in ios/App/Cards/QuestionSheet.swift.
-import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { CardCloseButton, keyFromElsewhere, moveChoiceFocus } from "./AskCard";
 import { CardMarkdown } from "./CardMarkdown";
 import { CardRecordText, hasCardRecord, useCardRecordTexts } from "./CardRecordText";
@@ -149,6 +150,12 @@ export function picksInAnswer(value: string, labels: readonly string[]): { picke
   return { picked: labels.filter((label) => picked.includes(label)), rest };
 }
 
+export type SheetVerdict = "right" | "wrong";
+const VERDICT: Record<SheetVerdict, { row: string; key: string }> = {
+  right: { row: "bg-success/[0.12]", key: "border-transparent bg-success" },
+  wrong: { row: "bg-danger/[0.12]", key: "border-transparent bg-danger" },
+};
+
 /** The answers, one per line. `picked` marks rows; once `settled`, the
  * rows stop answering and every row but the picked ones is dimmed. */
 export function SheetChoices({
@@ -160,6 +167,7 @@ export function SheetChoices({
   quietPicked = false,
   keys = "letters",
   after,
+  verdict,
   ariaLabel,
   draftId,
   onPick,
@@ -177,6 +185,9 @@ export function SheetChoices({
   keys?: "letters" | "numbers" | "none";
   /** #4910: what hangs right under a row (a follow-up field), by row id */
   after?: (id: string) => ReactNode;
+  /** #10171: a settled row that was graded: its own fill, key and mark, so
+   * the right answer never looks like the one that was picked */
+  verdict?: (id: string) => SheetVerdict | undefined;
   ariaLabel: string;
   /** the composer a record chip's "Ask" writes in (a row that names a record) */
   draftId?: string;
@@ -193,8 +204,10 @@ export function SheetChoices({
         const rowOff = settled || disabled || choice.disabled === true;
         const Icon = choice.icon ? CHOICE_ICONS[choice.icon] : undefined;
         const below = after?.(id);
+        const graded = settled ? verdict?.(id) : undefined;
         const rowOn = cn(
-          settled
+          graded ? VERDICT[graded].row
+            : settled
             ? on ? quietPicked ? "" : "bg-ink/[0.06]" : "opacity-45"
             : choice.disabled ? "opacity-45"
             : on && !quietPicked ? "bg-ink/[0.07]" : "hover:bg-ink/[0.05]",
@@ -218,7 +231,7 @@ export function SheetChoices({
         const linked = hasCardRecord(linkedCopyOf(choice.label, copies), choice.description && linkedCopyOf(choice.description, copies));
         const words = (
           <>
-            {multi ? <SheetBox on={on} /> : <SheetKey letter={keys === "none" ? "\u2022" : keyOf(index)} on={on} />}
+            {multi ? <SheetBox on={on} /> : <SheetKey letter={keys === "none" ? "\u2022" : keyOf(index)} on={on} verdict={graded} />}
             {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
             <span className="min-w-0 flex-1">
               {/* plaintext bidi: each label orders its own script */}
@@ -230,7 +243,9 @@ export function SheetChoices({
                 <CardMarkdown text={choice.description} draftId={draftId} inert={linked ? "records" : true} className="block text-[13px] leading-[18px] text-ink-tertiary" />
               )}
             </span>
-            {settled && on && !quietPicked && <Check size={15} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
+            {graded === "wrong" && <X size={15} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-danger" />}
+            {graded === "right" && <Check size={15} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-success" />}
+            {settled && on && !quietPicked && !graded && <Check size={15} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
           </>
         );
         return (
@@ -262,14 +277,14 @@ export function SheetChoices({
 
 /** The 24px key on a row (the reference's large key cap, #4490): 8px
  * corners, a hairline, 12/16 medium; the picked key in the accent fill. */
-export function SheetKey({ letter, on, invalid = false }: { letter: string; on: boolean; invalid?: boolean }) {
+export function SheetKey({ letter, on, invalid = false, verdict }: { letter: string; on: boolean; invalid?: boolean; verdict?: SheetVerdict }) {
   return (
     <span
       aria-hidden="true"
       data-sheet-key={on ? "on" : undefined}
       className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded-lg border-[0.5px] text-[12px] font-medium leading-4 transition-colors",
-        on ? "border-ink/20 bg-accent text-accent-ink" : invalid ? "border-danger bg-ink/[0.06] text-ink-secondary" : "border-ink/[0.14] bg-ink/[0.06] text-ink-secondary",
+        verdict ? VERDICT[verdict].key : on ? "border-ink/20 bg-accent text-accent-ink" : invalid ? "border-danger bg-ink/[0.06] text-ink-secondary" : "border-ink/[0.14] bg-ink/[0.06] text-ink-secondary",
       )}
     >
       {letter}
@@ -396,6 +411,20 @@ export function SheetSend({ label, note, disabled = false, onClick, actions }: {
           {action.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The line under a question whose last answer was not taken: the server's own sentence when it refused the answer
+ * (`failed` in words), else that the answer did not get there. Brought into view: on a small screen the card scrolls, and
+ * the way out must not stay under its edge (the margin leaves room for the card's own foot). */
+export function AnswerFailedLine({ failed }: { failed: boolean | string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (failed) line.current?.scrollIntoView?.({ block: "nearest" }); }, [failed]);
+  if (!failed) return null;
+  return (
+    <div ref={line} role="alert" className="mt-2 scroll-mb-14 text-[12.5px] leading-snug text-danger">
+      {typeof failed === "string" ? failed : t("question.answerFailed")}
     </div>
   );
 }

@@ -371,7 +371,10 @@ export class CustomRuleStore {
     if (who === ORG_RULE_OWNER) return;
     const rules = this.data.rules.filter((rule) => rule.ownerId.trim().toLowerCase() !== who);
     if (rules.length === this.data.rules.length) return;
-    this.save({ ...this.data, rules });
+    // the store's own copy too: the next save writes that copy
+    const data = { ...this.data, rules };
+    this.save(data);
+    this.data = data;
   }
 
   remove(ownerId: string, id: string): boolean {

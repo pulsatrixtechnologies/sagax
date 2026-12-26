@@ -1374,7 +1374,6 @@
   "model.auto.class.vision": "visão",
   "model.auto.hint": "O bot faz os próprios turnos com um modelo padrão forte e dá a cada trabalho que delega o modelo que combina com ele. Escolha um modelo abaixo para fixá-lo.",
   "model.auto.label": "Auto",
-  "model.auto.on": "Ativado",
   "model.auto.payer.orgKey": "a chave da organização pode pagar",
   "model.auto.payer.ownKey": "sua própria chave pode pagar",
   "model.auto.payer.server": "este computador pode executar",

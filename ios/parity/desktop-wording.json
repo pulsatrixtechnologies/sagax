@@ -229,7 +229,7 @@
   "Clear the run logs of “%@”?": "routineDetail.clearRunsConfirm",
   "Your saved runs of this routine are deleted for good. Runs in progress are kept.": "routineDetail.clearRunsBody",
   "Clear run logs": "routineDetail.clearRuns",
-  "%@ of %@ runs OK this week": "routines.weekRuns",
+  "%lld of %lld runs OK this week": "routines.weekRuns",
   "%@ of 1 run OK this week": "routines.weekRunsOne",
   "Disable": "routines.disable",
   "Format with AI": "routineEditor.formatAi",

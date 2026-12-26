@@ -60,7 +60,7 @@ const LINES: Record<string, number> = {
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,
   "server/perspicax/perspicax-mcp.ts": 2830,
-  "src/components/Sidebar.tsx": 2729,
+  "src/components/Sidebar.tsx": 1264,
   "server/config.ts": 1712,
   "src/state/store/model.ts": 2683,
   "server/agent-api.ts": 2626,

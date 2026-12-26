@@ -37,3 +37,24 @@ it("keeps a column's title over its values on a touch screen (#10177)", () => {
 it("leaves every tool of the bar in reach while customizing (#10177)", () => {
   expect(rule(".vpc-stage:has(.vpc-controls .ui-movable) .vpc-play")).toContain("display: none");
 });
+
+it("keeps the menu scrollable inside the stage and above Play (#10744)", () => {
+  expect(rule(".vpc-stage")).toContain("container-type: size");
+  expect(rule(".vpc-menu")).toMatch(/max-height: calc\(100cqh - \d+px\)/);
+  expect(rule(".vpc-menu")).toContain("overflow-y: auto");
+  const layer = (selector: string) => Number(rule(selector).match(/z-index: (\d+)/)?.[1]);
+  expect(layer(".vpc-bottom:has(.vpc-menu)")).toBeGreaterThan(layer(".vpc-play"));
+});
+
+it("anchors a narrow menu to the row even when More moves to the left (#10744)", () => {
+  const narrow = css.split("@container (max-width: 440px) {")[1]!.split("\n}")[0]!;
+  expect(narrow).toMatch(/\.vpc-controls \{\s*position: relative;/);
+  expect(narrow).toMatch(/\.vpc-menu-wrap \{\s*position: static;/);
+});
+
+it("allows two lines for a narrow player's title (#10748)", () => {
+  const narrow = css.split("@container (max-width: 440px) {")[1]!.split("\n}")[0]!;
+  const title = narrow.split(".vpc-card .vpc-title {")[1]!.split("}")[0]!;
+  expect(title).toContain("white-space: normal");
+  expect(title).toContain("-webkit-line-clamp: 2");
+});

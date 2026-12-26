@@ -11,6 +11,9 @@ export const boxes = {
   codeTools: {
     wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
   },
+  widgetTools: {
+    source: [3, 3, 24, 24], restart: [29, 3, 24, 24], fullscreen: [55, 3, 24, 24],
+  },
   messageActions: { react: [0, 0, 24, 24], reply: [26, 0, 24, 24], speak: [52, 0, 24, 24], more: [78, 0, 24, 24] },
   messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21] },
   videoTools: {

@@ -84,6 +84,28 @@ describe("secrets on an approval card", () => {
     expect(everything()).toContain("redacted");
   });
 
+  // #10714: the quoted command under the answer and the saved rule's
+  // description read their mask in the app's language too; the raw
+  // arguments block keeps the stored form
+  it("shows the settled card's mask in the app's language, the raw arguments keep the stored form", async () => {
+    await loadLocale("fr");
+    try {
+      const command = `./deploy.sh --token ${token} --target staging`;
+      show(approval(card({
+        tool: "Bash", subtitle: command, toolInput: JSON.stringify({ command }),
+        answered: "allow",
+        ruleSaved: { id: "rule-1", behavior: "allow", description: `Run a command (./deploy.sh --token «redacted 33 chars» --target staging)` },
+      })));
+      open();
+      const html = everything();
+      expect(html).not.toContain(token);
+      expect(html).toContain("caractères masqués» --target staging) »");
+      expect((html.match(/redacted 33 chars/g) ?? []).length).toBe(1);
+    } finally {
+      await loadLocale("en");
+    }
+  });
+
   it("keeps it out of a shortened line too", () => {
     const key = "sk-test-" + "a1B2".repeat(12);
     show(approval(card({ tool: "Bash", toolInput: JSON.stringify({ command: `deploy ${key}` }), answered: "allow" })));

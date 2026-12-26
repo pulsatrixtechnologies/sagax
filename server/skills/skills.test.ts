@@ -97,6 +97,16 @@ describe("personal skills replace lower-scope native discovery", () => {
   });
 });
 
+it("lists a folded description on one line in the skills prompt (#10561)", () => {
+  const content = "---\nname: block-desc\ndescription: >\n  first half\n  second half\n---\n\nDo the thing.\n";
+  expect(installSkill(bot, "local:test", [{ path: "SKILL.md", content }])).not.toHaveProperty("error");
+  expect(setSkillEnabled(bot, "block-desc", true)).not.toHaveProperty("error");
+  const prompt = skillsSystemPrompt(bot);
+  expect(prompt).toContain("- block-desc: first half second half");
+  expect(prompt).not.toContain("first half\n");
+  rmSync(join(workspaceDir(bot), "skills", "block-desc"), { recursive: true, force: true });
+});
+
 describe("skills prompt index budget", () => {
   function manifestSkills(descriptions: Record<string, string>, disabled: string[] = [], revisions: Record<string, string> = {}) {
     const entries: Record<string, ReturnType<typeof legacyManifestEntry>> = {};

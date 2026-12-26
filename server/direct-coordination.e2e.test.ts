@@ -11,6 +11,7 @@ import { request } from "../scripts/mcp-server.ts";
 import { localModelFailureWords } from "../shared/local-model-failure-words.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import type { HandoffView } from "./coordinator.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import {
   FIXTURE_ANTHROPIC_KEY_V2,
@@ -189,7 +190,25 @@ it.each([false, true])("starts independent work immediately and frees the Chief 
   }, { timeout: 15_000 }).toEqual({ busy: false, waitingForTeammates: false });
 }), 60_000);
 
-it("coordinates a lead and its specialist from ordinary chat, returns to Clive, and leaves unrelated tasks untouched", () => fixture(async f => {
+// #3114: only the incoming request and its result join the recipient's
+// conversation. The work itself stays on a separate thread.
+function expectIncomingReceipts(messages: unknown[], original: unknown[], child: HandoffView, senderId: string) {
+  const threadRef = expect.objectContaining({ botId: child.botId, threadId: child.threadId });
+  expect(messages).toEqual([
+    ...original,
+    expect.objectContaining({
+      kind: "activity", threadRef, from: expect.objectContaining({ botId: senderId }),
+      tool: expect.objectContaining({ handoffId: child.id, input: child.text }),
+    }),
+    expect.objectContaining({
+      kind: "activity", threadRef, from: expect.objectContaining({ botId: child.botId }),
+      roomRequest: { id: child.id, phase: "result" },
+      tool: expect.objectContaining({ ok: true, output: child.result }),
+    }),
+  ]);
+}
+
+it("coordinates a lead and its specialist from ordinary chat, returns to Clive, and records only receipts in the recipients' chats", () => fixture(async f => {
   const originalLead = await f.messages(f.lead.activeTaskId);
   const originalSpecialist = await f.messages(f.specialist.activeTaskId);
   // #2041: a compact Claude turn with native ToolSearch lists every Sagax
@@ -200,10 +219,13 @@ it("coordinates a lead and its specialist from ordinary chat, returns to Clive, 
   expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.lead.id, f.specialist.id, f.lead.id, f.chief.id]);
   expect(f.nodes().every((node: any) => !node.groupId && node.status === "completed")).toBe(true);
   expect((await f.api("/api/bots")).groups).toEqual([]);
-  expect(await f.messages(f.lead.activeTaskId)).toEqual(originalLead);
-  expect(await f.messages(f.specialist.activeTaskId)).toEqual(originalSpecialist);
+  const lead = f.nodes().find((node: HandoffView) => node.botId === f.lead.id);
+  const specialist = f.nodes().find((node: HandoffView) => node.botId === f.specialist.id);
+  expect(specialist.threadId).not.toBe(f.specialist.activeTaskId);
+  expectIncomingReceipts(await f.messages(f.lead.activeTaskId), originalLead, lead, f.chief.id);
+  expectIncomingReceipts(await f.messages(f.specialist.activeTaskId), originalSpecialist, specialist, f.lead.id);
   const receipt = (await f.messages(f.chief.activeTaskId)).find((message: any) => message.tool?.name === "Sent to Engineering lead");
-  expect(receipt.threadRef).toMatchObject({ botId: f.lead.id, threadId: f.nodes().find((node: any) => node.botId === f.lead.id).threadId });
+  expect(receipt.threadRef).toMatchObject({ botId: f.lead.id, threadId: lead.threadId });
   expect(receipt.threadRef.threadId).not.toBe(f.lead.activeTaskId);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.text === "The requested CSV export is implemented and verified")).toBe(true);
   const bots = (await f.api("/api/bots")).bots;
@@ -442,7 +464,7 @@ it("opens a fresh thread on a teammate with coordinate_bots thread \"new\" and g
   const lead = (await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.lead.id);
   expect(lead.tasks.find((task: any) => task.threadId === child.threadId)).toMatchObject({ title: "NEW_THREAD_BRIEF verify the CSV export yourself", openedBy: { botId: f.chief.id, name: "Clive" } });
   expect(child.threadId).not.toBe(f.lead.activeTaskId);
-  expect(await f.messages(f.lead.activeTaskId)).toEqual(originalLead);
+  expectIncomingReceipts(await f.messages(f.lead.activeTaskId), originalLead, child, f.chief.id);
   expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.lead.id, f.chief.id]);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.tool?.name === "Engineering lead replied" && message.tool.output === "NEW_THREAD_RESULT verified")).toBe(true);
 }), 45_000);
@@ -1068,8 +1090,8 @@ it("deleting the waiting source cancels its tree and never recreates the deleted
   }
 }), 45_000);
 
-it("withholds direct results when the owner's cross-team grant is revoked", () => fixture(async f => {
-  // The grant goes while the teammate's engine is in its turn (its ready
+it("withholds direct results when the sender loses peer access", () => fixture(async f => {
+  // Access is revoked while the teammate's engine is in its turn (its ready
   // file is written from inside it): a record that says "running" is
   // written at dispatch, before the turn is even set up.
   const ready = join(f.session.info.dataDir, "private-work.ready");
@@ -1077,9 +1099,9 @@ it("withholds direct results when the owner's cross-team grant is revoked", () =
   f.plan[f.lead.id] = { readyFile: ready, gateFile: gate, reply: "PRIVATE_ENGINEERING_RESULT" };
   await f.start();
   await expect.poll(() => existsSync(ready), { timeout: 15_000 }).toBe(true);
-  // A Primary Bot covers every bot its person owns on its own (2026-10-20,
-  // #897), so the grant goes with the Primary Bot role as well as the section.
-  await f.api(`/api/bots/${f.chief.id}`, { chiefOfStaff: false, managedSections: [] }, "PATCH");
+  // Sections do not restrict same-owner bots (#3264). The Primary Bot
+  // bypasses its peer list (#1098), so remove that role as well.
+  await f.api(`/api/bots/${f.chief.id}`, { chiefOfStaff: false, peers: [] }, "PATCH");
   writeFileSync(gate, "finish the private work after the grant went");
   expect((await f.wait()).status).toBe("settled");
   // The Chief lost access while the teammate worked: whatever the Chief's
@@ -1134,8 +1156,8 @@ it("retains returned direct reports for follow-up turns but rechecks access befo
   await f.api(`/api/bots/${f.chief.id}/messages/${followup.id}/edit`, { threadId: f.chief.activeTaskId, text: "Check the earlier engineering report" });
   expect((await f.wait()).status).toBe("settled");
   expect(f.evidence().filter((turn: any) => turn.botId === f.chief.id).at(-1).prompt.message.content).toContain("PRIVATE_ENGINEERING_FACT_8347");
-  // The Primary Bot role covers every bot of its person (#897): lose both it and the section.
-  await f.api(`/api/bots/${f.chief.id}`, { chiefOfStaff: false, managedSections: [] }, "PATCH");
+  // Revoke the peer link and its Primary Bot exemption (#1098, #3264).
+  await f.api(`/api/bots/${f.chief.id}`, { chiefOfStaff: false, peers: [] }, "PATCH");
   f.plan[f.chief.id] = { reply: "Access removed", expectContextIncludes: ["Teammate result withheld"] };
   f.save();
   // Editing the follow-up forces a fresh replay while retaining the earlier
@@ -1336,3 +1358,32 @@ it("tells the Chief a teammate's turn stopped because its engine's settings chan
   expect(resumed.prompt.message.content).toContain("Turn interrupted — provider settings changed.");
   expect(resumed.prompt.message.content).not.toContain("The coordinated turn was interrupted");
 }, {}, { prepareDataDir: seedClaudeApiKeyForInterrupt }), 45_000);
+
+// #10558 item 1: the resume a settled teammate's report opens must name the
+// request that started the work (the root's stored request message), not the
+// person's latest line, which by then may be an unrelated question asked
+// while the delegation was running.
+it("ties the teammate's report to the request that started the work, not the latest message", () => fixture(async f => {
+  const ready = join(f.session.info.dataDir, "specialist-done");
+  f.plan[f.specialist.id] = { reply: "CSV boundary cases verified", readyFile: ready };
+  f.plan[f.chief.id].resumeReply = "must not run";
+  await f.start();
+  await expect.poll(() => existsSync(ready), { timeout: 20_000 }).toBe(true);
+  const request = (await f.messages(f.chief.activeTaskId)).find((message: any) => message.text?.startsWith("Please have Engineering build"));
+  await f.cli("send", "--bot", f.chief.id, "--task", f.chief.activeTaskId, "--text", "Also, what day is it today?");
+  expect((await f.wait()).status).toBe("settled");
+  const resumed = f.evidence().find((turn: any) => turn.botId === f.chief.id && turn.resumed);
+  // The turn's own text, after the replayed history (the unrelated line is
+  // in the history, and must not decide the resume's work).
+  const own = (() => {
+    const content = (resumed.prompt as any)?.message?.content;
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((block: any) => typeof block === "string" ? block : block?.text ?? "").join("\n") : "";
+    const at = text.lastIndexOf("[Now reply to the user's latest message:]");
+    return at < 0 ? text : text.slice(at);
+  })();
+  expect(own).toContain(request.text);
+  expect(own).toContain("Finish that report.");
+  // the quoted line is the original request, not the unrelated one
+  expect(own).toContain(`This finishes the request that started it, not the latest message: "${request.text}"`);
+  expect(own).not.toContain(`started it, not the latest message: "Also, what day`);
+}), 45_000);

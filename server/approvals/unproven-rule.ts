@@ -8,7 +8,8 @@
 import { createHash } from "node:crypto";
 
 import { canonicalJson } from "../../shared/canonical-json.ts";
-import { parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
+import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
+import { ENGLISH_WORDS, parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
 import { coversWholeTool, MAIL_SOURCE } from "./mail-rule.ts";
 
@@ -124,5 +125,14 @@ export const offersWider = (message: Record<string, any>): boolean => message.ki
 export function exactCard<T extends Record<string, any>>(message: T, source: string | null | undefined, words: () => ApprovalWords | undefined): T {
   if (!source) return message;
   const { ownerRuleFolder: _folder, allowKey: _key, allowSession: _session, commandAllowlist: _command, customRuleCandidate: _words, ...card } = message.card;
-  return { ...message, card: { ...card, ownerRule: exactCandidate(card.ownerRule, saysAll(card.ownerRule) ? null : cardProposal(message.card), source, words()) } };
+  const language = words();
+  const operation: RoutineRequestOperation | undefined = card.routineRequest?.operation;
+  // Only the exact choice is for one routine. The ordinary creation rule covers any name.
+  let candidate = card.ownerRule;
+  if (candidate.tool === "sagax:routine" && operation?.action === "create" && operation.routine?.name) {
+    const action = (language ?? ENGLISH_WORDS).t("approval.act.routine.create", { name: operation.routine.name });
+    const target = operation.forBot ? ` (@${operation.forBot.name})` : "";
+    candidate = { ...candidate, description: action.charAt(0).toUpperCase() + action.slice(1) + target };
+  }
+  return { ...message, card: { ...card, ownerRule: exactCandidate(candidate, saysAll(candidate) ? null : cardProposal(message.card), source, language) } };
 }

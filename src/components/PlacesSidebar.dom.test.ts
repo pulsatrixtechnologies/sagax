@@ -395,7 +395,7 @@ describe("the Claude layout's left column", () => {
     expect(places).toEqual(["new", "create", "project", "markdown", "presentation", "design"]);
     expect(q("[data-places-organize]")).not.toBeNull();
     const { currentDraftText } = await import("@/lib/drafts");
-    for (const kind of ["markdown", "presentation", "design"]) {
+    for (const kind of ["markdown", "presentation", "design"] as const) {
       await act(async () => q(`[data-sidebar-place='${kind}']`)!.click());
       const action = actions.at(-1)!;
       if (action.type !== "newTask") throw Error("Missing new conversation");
@@ -405,23 +405,76 @@ describe("the Claude layout's left column", () => {
     }
   });
 
-  it("moves a conversation into a named section and restores it after reload", async () => {
-    await draw();
-    await act(async () => q("[data-places-organize] button")!.click());
-    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(row => row.textContent?.includes(t("sidebar.section.new")));
-    await act(async () => item!.click());
+  async function createSection() {
     const input = document.querySelector<HTMLInputElement>("[data-places-name]")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Weekly");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  }
+
+  it("returns from the account menu to the standard layout", async () => {
+    await draw();
+    await act(async () => q("[data-sidebar-account-pill]")!.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='previous-layout']")!.click());
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+  });
+
+  it("keeps a library document in a section when returning to recent conversations", async () => {
+    vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("/api/pages?")
+      ? { catalog: true, pages: [{ id: "report", title: "Weekly report", botId: "atlas", threadId: "t-atlas" }] }
+      : {}), { headers: { "Content-Type": "application/json" } }));
+    await draw();
+    await act(async () => q("[data-sidebar-place='library']")!.click());
+    await act(async () => q("[data-places-item='file:report'] button[aria-label='Move to section']")!.click());
+    await createSection();
+    await act(async () => q("[data-sidebar-place='back']")!.click());
+    expect(q("[data-places-section]")?.textContent).toContain("Weekly report");
+  });
+
+  it("pins only connected apps from Library and can remove the pin", async () => {
+    vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("harness-connectors")
+      ? { claude: { available: true, connectors: [{ name: "Sample", status: "connected" }, { name: "Other", status: "needs_auth" }] } }
+      : {}), { headers: { "Content-Type": "application/json" } }));
+    const toggle = async () => {
+      await act(async () => q("[data-places-organize] button")!.click());
+      expect(document.querySelector("[data-menu-key='pin:account:Other']")).toBeNull();
+      await act(async () => document.querySelector<HTMLElement>("[data-menu-key='pin:account:Sample']")!.click());
+    };
+    await draw();
+    await toggle();
+    await draw("dots");
+    await draw();
+    const pin = "[data-places-pinned] [data-sidebar-place='app:account:Sample']";
+    await act(async () => q(pin)!.click());
+    expect(actions.at(-1)).toMatchObject({ type: "togglePlugins", page: "manage", focusApps: ["account:Sample"] });
+    await toggle();
+    expect(q(pin)).toBeNull();
+  });
+
+  it("hides a creation shortcut without hiding projects or other formats", async () => {
+    projectsSwitch.set("on");
+    await draw();
+    act(() => customize.begin());
+    act(() => q('[data-ui-movable-hide="create-markdown"]')!.click());
+    expect(q("[data-sidebar-place='markdown']")).toBeNull();
+    expect(q("[data-sidebar-place='design']")).not.toBeNull();
+    expect(q("[data-sidebar-place='project']")).not.toBeNull();
+  });
+
+  it("moves a conversation into a named section and restores it after reload", async () => {
+    await draw();
+    await act(async () => q("[data-places-organize] button")!.click());
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(row => row.textContent?.includes(t("sidebar.section.new")));
+    await act(async () => item!.click());
+    await createSection();
     const heading = q("[data-places-section]")!;
     expect(heading.textContent).toContain("Weekly");
     const dataTransfer = new DataTransfer();
     await act(async () => {
-      q("[data-places-item='bot:atlas:t-atlas']")!.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
-      heading.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer }));
+      q("[data-places-item='bot:atlas:t-atlas']")!.dispatchEvent(Object.assign(new Event("dragstart", { bubbles: true }), { dataTransfer }));
+      heading.dispatchEvent(Object.assign(new Event("drop", { bubbles: true }), { dataTransfer }));
     });
     await draw("grok");
     await draw();

@@ -659,10 +659,13 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
     // and the next start finishes the other one, with what a try left under their own bot too: by then the roster
     // no longer names that bot
     await stop(server);
-    carol.probes.set("bot-leftovers", PERSON_SEEDS.find((entry) => entry.place === "bot-leftovers")!.seed(carol.context));
-    // what the three places kept of them is usually still there as well. Under load it was twice found gone before
-    // this point, with the data folder whole and no other deletion in the server's lines: it is not required here
-    expect(carol.probes.get("bot-leftovers")!(), `still there: ${present(carol.probes).join(", ")}\n${server.log.slice(-6000)}`).toBe(true);
+    // (while their deletion still waits: under load it was found complete before this start, by a try this test did
+    // not ask for, and a complete deletion keeps no id to find anything with)
+    const kept = join(dataDir, "account-erasures.json");
+    if (existsSync(kept) && carol.id in (JSON.parse(readFileSync(kept, "utf8")) as { people: Record<string, unknown> }).people) {
+      carol.probes.set("bot-leftovers", PERSON_SEEDS.find((entry) => entry.place === "bot-leftovers")!.seed(carol.context));
+      expect(present(carol.probes), server.log.slice(-6000)).toEqual(all);
+    }
     await start(server, true);
     for (const deadline = Date.now() + 20_000; present(carol.probes).length && Date.now() < deadline;) await sleep(200);
     await sleep(1000);

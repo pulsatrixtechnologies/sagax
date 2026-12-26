@@ -665,7 +665,7 @@
     },
     {
       "name": "rooms",
-      "description": "Rooms: create, list and post. Set tool to the one to run, with its own arguments beside it.\n- create_room: Create a room in your own section when the user asks for one (maximum four per turn). Primary Bots only. Choose active peers from list_bots; you are included automatically as the default responder. This creates no turns or messages. Section moves stay with the user. Follow the tool result under the effective access level; if permission is refused, ask the user to make the room change instead, without trying another route. Needs: name, member_bot_ids.\n- list_rooms: List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.\n- post_to_room: Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. This posts and returns: no room member's turn starts, nobody replies, and nothing comes back except confirmation, so never use it to ask a question or hand out work (use coordinate_bots for those). Post once, say it in full, and tell the user what you posted. Set attach_voice_note true to attach this turn's voice note. If a post is refused, do not retry it: say what you wanted to post in your reply instead. Needs: group_id, message.",
+      "description": "Rooms: create, list and post. Set tool to the one to run, with its own arguments beside it.\n- create_room: Create a room in your own section when the user asks for one (maximum four per turn). Primary Bots only. Choose active peers from list_bots; you are included automatically as the default responder. This creates no turns or messages. Section moves stay with the user. Follow the tool result under the effective access level; if permission is refused, ask the user to make the room change instead, without trying another route. Needs: name, member_bot_ids.\n- list_rooms: List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed (list_bots finds teammates). A room you cannot post into is named without an id, with the reason to tell the user.\n- post_to_room: Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. No room member's turn starts and nobody replies, so never use it to ask a question or hand out work (use coordinate_bots for those). Post once, say it in full, and tell the user what you posted. If a post is refused, do not retry it: say what you wanted to post in your reply instead. Needs: group_id, message.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1403,7 +1403,7 @@
     },
     {
       "name": "rename_thread",
-      "description": "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened in the room keeps its name with you: a thread the person opened, or one another bot opened, keeps its name, and the refusal says so. If refused, do not retry: say what you wanted the thread called.",
+      "description": "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened there can be renamed. If refused, do not retry: say what you wanted it called.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1446,7 +1446,7 @@
     },
     {
       "name": "message_person",
-      "description": "Write to another person of the organization through Sagax. Finds the group chat that is exactly you, your owner and that person, or creates it, then posts there (unified chat, main thread). Your owner approves a card the first time (Always allow remembers that person). Pass principal_id from list_bots owner.principal_id or the directory. Not for your owner (reply here instead), and not for work another bot must run. Organization servers only. If refused, do not retry: say what you wanted to send.",
+      "description": "Write to another person of the organization, in the group chat of exactly you, your owner and that person (created when missing). Your owner approves a card the first time. Not for your owner (reply here instead), nor for work another bot must run. If refused, do not retry: say what you wanted to send.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1454,7 +1454,7 @@
           "principal_id": {
             "type": "string",
             "maxLength": 200,
-            "description": "The person's principal id from the organization directory or a bot's owner.principal_id."
+            "description": "From the directory or list_bots owner.principal_id."
           },
           "message": {
             "type": "string",
@@ -1478,6 +1478,37 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "org_usage",
+      "description": "Usage and spending the user may see (organization, team or own; default the widest): totals, by bot, model and person, month pace against the limit.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "team",
+              "own"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "description": "YYYY-MM-DD; default this month"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
       },
       "annotations": {
         "readOnlyHint": true,

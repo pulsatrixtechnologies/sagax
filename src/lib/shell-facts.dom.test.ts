@@ -3,7 +3,7 @@ import { act, createElement as h, createRef, useRef, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dockPinned, shellCall, shellCover, shellPanel, shellPanelCard, shellTopbar, useMarkedRef, useShellSidebar } from "./shell-facts";
+import { dockPinned, requestOpen, shellCall, shellCover, shellPanel, shellPanelCard, shellTopbar, useMarkedRef, useShellSidebar } from "./shell-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -105,6 +105,15 @@ describe("a card pinned over the dock", () => {
     show(h("div", { "data-composer-dock": "" }, card));
     expect(facts("[data-composer-dock]")).toEqual([]);
   });
+});
+
+it("an open request is told to every conversation around it", () => {
+  const column = (child: ReactNode) => h("div", { "data-approval-column": "outer" }, h("main", { "data-approval-column": "" }, child));
+  const told = () => [...host.querySelectorAll("[data-approval-column]")].map((element) => element.hasAttribute("data-request-open"));
+  show(column(h("div", { ref: requestOpen })));
+  expect(told()).toEqual([true, true]);
+  show(column(null));
+  expect(told()).toEqual([false, false]);
 });
 
 it("a marked element keeps its own ref, object or function", () => {

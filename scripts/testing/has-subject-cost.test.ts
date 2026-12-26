@@ -114,8 +114,8 @@ export function fullSelectors(css: string): string[] {
   return found;
 }
 
-/** The containers that hold the whole app, or the message box: whatever changes in them, :has() asks them again. */
-const WHOLE_APP = /\.app-shell-row(?![\w-])|\[data-(?:app-shell|chat-column|composer-dock|chat-bottom-edge)[\]=]/;
+/** The containers that hold the whole app, a whole conversation or the message box: whatever changes in them, :has() asks them again. */
+const WHOLE_APP = /\.app-shell-row(?![\w-])|\[data-(?:app-shell|chat-column|approval-column|composer-dock|chat-bottom-edge)[\]=]/;
 
 /** Whether a selector asks one of those containers with :has(). A container named inside :not() is another element. */
 export function asksWholeApp(selector: string): boolean {
@@ -138,7 +138,7 @@ describe("the containers that hold the app", () => {
   });
 
   it("recognizes the question, nested or negated, and leaves the rest alone", () => {
-    for (const rule of [".app-shell-row:has(.a) .b", "[x] ~ .app-shell-row:not(:has(> .a)) .b", "[data-composer-dock]:has(> .a)", "[data-chat-bottom-edge]:has(.a) > .b", "[data-chat-column][data-x]:has(.a)"]) {
+    for (const rule of [".app-shell-row:has(.a) .b", "[x] ~ .app-shell-row:not(:has(> .a)) .b", "[data-composer-dock]:has(> .a)", "[data-chat-bottom-edge]:has(.a) > .b", "[data-chat-column][data-x]:has(.a)", "[data-approval-column]:has(.a) .b"]) {
       expect(asksWholeApp(rule), rule).toBe(true);
     }
     for (const rule of [".app-shell-row[data-shell-logo] .b", ".app-shell-row [data-a]:has(.b)", "[data-app-shell] > :not(.app-shell-row):has(.b)", "[data-composer-dock-row]:has(.a)"]) {
@@ -155,6 +155,7 @@ describe("the containers that hold the app", () => {
     [/\sdata-panel-card=/, /shellPanelCard/],
     [/\sdata-panel-bot=\{/, /shellPanel(?!Card)/],
     [/\sdata-pinned-waiting=/, /dockPinned/],
+    [/\sdata-request-text=/, /requestOpen/],
     [/\sdata-chat-header-center=/, /shellCall\[/],
     [/\sdata-sidebar-surface=/, /useShellSidebar\(sidebarRef, /],
   ];

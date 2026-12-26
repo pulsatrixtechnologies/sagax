@@ -1,9 +1,10 @@
-// What the app's row and the composer dock hold, written on them as attributes (#10180).
+// What the app's row, a conversation and the composer dock hold, written on them as attributes (#10180).
 //
-// `.app-shell-row` holds the whole app and `[data-composer-dock]` the message box. A rule that asks either of them
-// with :has() makes Chromium look at the whole app again at every key and every scrolled row, so the element that
-// carries the fact says so itself, on its way in and out of the page: an attribute on the container it sits in. Every
-// host is covered the same way, because the container is found from the element and never named by the host.
+// `.app-shell-row` holds the whole app, `[data-approval-column]` a whole conversation and `[data-composer-dock]` the
+// message box. A rule that asks one of them with :has() makes Chromium look at everything in it again at every key and
+// every scrolled row, so the element that carries the fact says so itself, on its way in and out of the page: an
+// attribute on the container it sits in. Every host is covered the same way, because the container is found from the
+// element and never named by the host.
 //
 // styles.css reads these attributes; scripts/testing/has-subject-cost.test.ts refuses :has() on those containers and
 // checks that each element a rule depends on wears its mark.
@@ -69,6 +70,15 @@ export const dockPinned = refOf((node) => {
   if (!dock?.hasAttribute("data-composer-dock")) return none;
   const edge = dock.parentElement;
   const undo = [hold(dock, "data-dock-pinned"), edge?.hasAttribute("data-chat-bottom-edge") ? hold(edge, "data-dock-pinned") : none];
+  return () => { for (const leave of undo) leave(); };
+});
+
+/** A request to read whole, open in a conversation: every column around it says so. */
+export const requestOpen = refOf((node) => {
+  const undo: (() => void)[] = [];
+  for (let column = node.parentElement?.closest("[data-approval-column]"); column; column = column.parentElement?.closest("[data-approval-column]")) {
+    undo.push(hold(column, "data-request-open"));
+  }
   return () => { for (const leave of undo) leave(); };
 });
 

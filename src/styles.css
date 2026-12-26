@@ -3966,7 +3966,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* While the request is open the pill would stand on its lines or on its
    answers: covered answers send the card to its floating copy, and the
    reading begins again there. */
-[data-approval-column]:has([data-request-text]) [data-jump-pill] {
+[data-approval-column][data-request-open] [data-jump-pill] {
   visibility: hidden;
 }
 

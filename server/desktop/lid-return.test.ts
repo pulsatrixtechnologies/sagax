@@ -387,10 +387,12 @@ it("a second sleep with new work keeps both bundles and returns both", async () 
   expect(bundlesOnServer(made)).toEqual([]);
 });
 
-it("on Windows a reserved device name is refused before anything is sent, and said", async () => {
+it.each([
+  { names: ["NUL.txt", "con", "Com1.log", "aux.tar.gz", "LPT9"] },
+  { names: ["COM0", "LPT0", "NUL:", "CON:"] },
+])("on Windows reserved device names are refused before anything is sent, and said: $names", async ({ names }) => {
   const made = world();
   const pc = desk(made, "Tower", "win32");
-  const names = ["NUL.txt", "con", "Com1.log", "aux.tar.gz", "LPT9"];
   pc.connect();
   for (const name of names) void pc.write(`C:\\work\\${name}`, "lost\n");
   pc.sleep(1);

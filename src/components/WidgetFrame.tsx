@@ -60,19 +60,19 @@ export function postWidgetTheme(frame: HTMLIFrameElement | null, theme: WidgetTh
   frame?.contentWindow?.postMessage({ type: WIDGET_THEME_MESSAGE, css: theme.css, scheme: theme.scheme }, "*");
 }
 
-function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onCrashed }: {
+function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onFailure }: {
   srcDoc: string;
   title: string;
   theme: WidgetTheme;
   fill?: boolean;
   onEscaped: () => void;
   /** The widget's own script threw. */
-  onCrashed: () => void;
+  onFailure: (stopped: boolean) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [edges, setEdges] = useState<WidgetEdges>({ left: false, right: false });
-  const crashed = useRef(onCrashed);
-  crashed.current = onCrashed;
+  const failure = useRef(onFailure);
+  failure.current = onFailure;
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -89,7 +89,7 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onCrash
       if (event.source !== source) return;
       const health = readWidgetHealth(event.data);
       if (health) {
-        if ("crashed" in health) crashed.current();
+        if ("crashed" in health) failure.current(health.crashed);
         else setEdges(health.edges);
         return;
       }
@@ -119,18 +119,26 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onCrash
   );
 }
 
-const TOOL = "flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-40 touch:size-9";
+const TOOL = "flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-40 touch:size-11";
 
-/** The line under a widget whose script threw: without it the box is empty, or
- * looks fine and answers nothing. */
-function CrashLine({ onRestart, className }: { onRestart: () => void; className?: string }) {
-  return (
-    <div role="alert" data-widget-crashed="" className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-[12.5px] leading-5 text-ink-secondary", className)}>
+/** An action can fail while the rest of the widget keeps its state. */
+function useWidgetFailure(run: string | number, restart: () => void, focusTarget: RefObject<HTMLElement | null>, className?: string) {
+  const [failure, setFailure] = useState<{ run: typeof run; stopped: boolean }>();
+  const onFailure = (stopped: boolean) => setFailure({ run, stopped });
+  const dismiss = () => {
+    setFailure(undefined);
+    focusTarget.current?.focus();
+  };
+  const notice = failure?.run === run && (
+    <div role="alert" data-widget-crashed={failure.stopped ? "" : undefined} className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-[12.5px] leading-5 text-ink-secondary", className)}>
       <TriangleAlert size={14} aria-hidden="true" className="shrink-0 text-warning" />
-      <span className="min-w-0">{t("rich.widget.crashed")}</span>
-      <button type="button" onClick={onRestart} className={cn(ASK_QUIET_BUTTON, "my-0 text-ink inset-ring inset-ring-ink/[0.16]")}>{t("rich.widget.restart")}</button>
+      <span className="min-w-0">{failure.stopped ? t("rich.widget.crashed") : t("rich.widget.partial")}</span>
+      <button type="button" onClick={failure.stopped ? restart : dismiss} className={cn(ASK_QUIET_BUTTON, "my-0 text-ink inset-ring inset-ring-ink/[0.16]")}>
+        {failure.stopped ? t("rich.widget.restart") : t("common.close")}
+      </button>
     </div>
   );
+  return { onFailure, notice };
 }
 
 function WidgetFrameComponent({ code, pending = false, imperfect = false }: { code: string; pending?: boolean; imperfect?: boolean }) {
@@ -148,11 +156,11 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
   const blocked = escapes >= 2;
   // a crash is that of one run of one document: a restart or new code clears it
   const run = `${generation}\n${srcDoc}`;
-  const [crashedRun, setCrashedRun] = useState<string>();
   const restart = () => {
     setEscapes(0);
     setGeneration((value) => value + 1);
   };
+  const { onFailure, notice } = useWidgetFailure(run, restart, frameRef);
   const reset = () => {
     setEscapes((value) => value + 1);
     setGeneration((value) => value + 1);
@@ -160,7 +168,7 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
   const sourceLabel = showSource ? t("rich.hideSource") : t("rich.viewSource");
 
   return (
-    <div ref={frameRef} dir="ltr" role="group" aria-label={title} data-widget-frame="" className="group/widget relative my-2 min-w-0">
+    <div ref={frameRef} tabIndex={-1} dir="ltr" role="group" aria-label={title} data-widget-frame="" className="group/widget relative my-2 min-w-0">
       <div
         data-widget-tools=""
         className="pointer-events-none absolute end-1.5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-hairline/40 bg-panel/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity duration-micro group-hover/widget:pointer-events-auto group-hover/widget:opacity-100 group-focus-within/widget:pointer-events-auto group-focus-within/widget:opacity-100 touch:pointer-events-auto touch:opacity-100 touch:static touch:-mt-2 touch:mb-0.5 touch:ms-auto touch:w-fit touch:border-transparent touch:bg-transparent touch:p-0 touch:shadow-none touch:backdrop-blur-none empty:hidden has-[.ui-movable]:pointer-events-auto has-[.ui-movable]:opacity-100"
@@ -180,9 +188,9 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
       {pending ? (
         <p role="status" className="py-3 text-[12px] text-ink-secondary">{t("rich.widget.pending")}</p>
       ) : blocked ? null : (
-        <SandboxedFrame key={generation} srcDoc={srcDoc} title={title} theme={theme} onEscaped={reset} onCrashed={() => setCrashedRun(run)} />
+        <SandboxedFrame key={generation} srcDoc={srcDoc} title={title} theme={theme} onEscaped={reset} onFailure={onFailure} />
       )}
-      {crashedRun === run && !pending && !blocked && <CrashLine onRestart={restart} />}
+      {!pending && !blocked && notice}
       {imperfect && !pending && !blocked && <p data-widget-imperfect="" className="pt-1 text-[11px] text-ink-tertiary">{t("rich.widget.imperfect")}</p>}
       {escapes > 0 && <p role="alert" className="py-1.5 text-[11.5px] text-warning">{blocked ? t("rich.widget.blocked") : t("rich.widget.escaped")}</p>}
       {(showSource || pending) && (
@@ -197,8 +205,8 @@ function WidgetDialog({ srcDoc, title, theme, onClose }: { srcDoc: string; title
   const closeRef = useRef<HTMLButtonElement>(null);
   const labelId = useId();
   const [generation, setGeneration] = useState(0);
-  const [crashedAt, setCrashedAt] = useState<number>();
   const restart = () => setGeneration((value) => value + 1);
+  const { onFailure, notice } = useWidgetFailure(generation, restart, closeRef, "border-t border-hairline/30 px-4");
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
@@ -224,9 +232,9 @@ function WidgetDialog({ srcDoc, title, theme, onClose }: { srcDoc: string; title
           </button>
         </header>
         <div className="min-h-0 flex-1 p-4">
-          <SandboxedFrame key={generation} srcDoc={srcDoc} title={title} theme={theme} fill onEscaped={restart} onCrashed={() => setCrashedAt(generation)} />
+          <SandboxedFrame key={generation} srcDoc={srcDoc} title={title} theme={theme} fill onEscaped={restart} onFailure={onFailure} />
         </div>
-        {crashedAt === generation && <CrashLine onRestart={restart} className="border-t border-hairline/30 px-4" />}
+        {notice}
       </div>
     </div>,
     document.body,

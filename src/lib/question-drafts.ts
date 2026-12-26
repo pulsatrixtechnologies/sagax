@@ -6,11 +6,13 @@
 // sign-in ends or the person signs out.
 
 /** The answers so far and the step on screen; `failed` after a send that did
- * not go through, so the card that comes back says so. */
+ * not go through, so the card that comes back says so; `refused`, the
+ * server's own sentence when it would not take the answer. */
 export interface QuestionDraft<Row> {
   drafts: Record<number, Row>;
   at: number;
   failed?: boolean;
+  refused?: string;
 }
 
 const PREFIX = "sagax.questionDraft.v1:";
@@ -21,7 +23,7 @@ export function readQuestionDraft<Row>(key: string | undefined): QuestionDraft<R
   try {
     const kept = JSON.parse(globalThis.sessionStorage?.getItem(storageKey(key)) ?? "null") as Partial<QuestionDraft<Row>> | null;
     if (!kept || typeof kept.drafts !== "object" || !kept.drafts || !Number.isInteger(kept.at) || kept.at! < 0) return undefined;
-    return { drafts: kept.drafts, at: kept.at!, ...(kept.failed === true ? { failed: true } : {}) };
+    return { drafts: kept.drafts, at: kept.at!, ...(kept.failed === true ? { failed: true } : {}), ...(kept.failed === true && typeof kept.refused === "string" && kept.refused ? { refused: kept.refused } : {}) };
   } catch {
     return undefined;
   }

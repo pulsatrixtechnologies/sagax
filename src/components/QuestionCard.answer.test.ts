@@ -173,6 +173,20 @@ describe("QuestionCard answered in one step", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("says why the server refused the answer, in the server's own sentence; a send that did not get there says so", () => {
+    mount([plan]);
+    act(() => button("Pro").click());
+    act(() => decides()[0]!.onError("Passe cette carte sans répondre pour écrire ici de nouveau.", undefined, true));
+    const line = () => host.querySelector('[role="alert"]')?.textContent;
+    expect(line()).toBe("Passe cette carte sans répondre pour écrire ici de nouveau.");
+    expect(host.querySelector('[data-ask-card="pending"]'), "the card takes an answer again").not.toBeNull();
+    // the next try does not get there at all
+    act(() => button("Free").click());
+    expect(line(), "nothing is said while it is sent").toBeUndefined();
+    act(() => decides()[1]!.onError("Failed to fetch"));
+    expect(line()).toBe("Your answer didn't go through. Check your connection and try again.");
+  });
+
   it("rolls the card back after a plain failure", () => {
     mount([plan]);
     act(() => button("Pro").click());

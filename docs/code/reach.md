@@ -141,14 +141,23 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   (`setOff({ confined: true })` in `server/mail/inbound-area.ts`), the row
   that holds the caller's words, the card, drawn by the bot or by the server
   when no turn could start, and the turn that answers that card. The
-  person's own words there open an ordinary turn again. No trigger of the
-  person's woke that turn, so no level of theirs was set for it: a confined
-  turn that is not a trigger's run (the reception's, the answer to a confined
-  turn's card, the person's own turn while such a card waits) runs in Ask on
-  Claude Code at every level (`SendTurnInput.confinedAsks`,
-  `server/turns/unproven-turn.ts`). On a bot whose engine cannot run
-  confined, no turn runs: the caller's words stay and the server draws the
-  card (`PublicReceptionTurns.deliver`). On a real server:
+  person's own words there open an ordinary turn again. Claude Code runs a
+  confined turn in Ask only: the reception's turns run in Ask on it at every
+  level (`SendTurnInput.confinedAsks`, `receptionTurn` in
+  `server/turns/unproven-turn.ts`): the turn that tells the person about a
+  message, the answer to its card, and the person's own turn while that card
+  waits and nothing else confines the conversation. A card is the
+  reception's by the key this server wrote on the row of the caller's words
+  (`message.receptionKey`). Any other confined turn keeps the level it was
+  given, so at Full access it is not started on that engine: a run a trigger
+  woke, the answer to an email's card, what a confined run set off. On a bot
+  whose engine cannot run confined, no turn runs: the caller's words stay and
+  the server draws the card (`PublicReceptionTurns.deliver`), dated after the
+  moment its conversation went on confined (`drawServerCard`). While that
+  card waits there, the person's own line is refused with what waits and the
+  way out (`confined_card_engine`, in the app's language by
+  `src/lib/server-error-text.ts`); once the card is put away, her words open
+  an ordinary turn. On a real server:
   `server/bots/public-reception.e2e.test.ts`.
 - Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
   the one place the rule is written): a conversation is confined while a
@@ -169,7 +178,9 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   read by the reply target and by the words of the suggested replies alone.
   From the answer (`message.confinedFrom`, or the line that carries it) the
   conversation stays confined until a turn opens there on a new request (a
-  press is never one), after the bot has written something since. Admission
+  press is never one), after the bot has written something since. A card put
+  away with no answer answers nothing: cancelled, expired, or skipped with
+  the app's own control (`card.skipped`). Admission
   takes the verdict once and saves it on the line that opens the turn
   (`message.confinedOpening`: true, false, `"held"` when only the run or the
   card that holds the conversation confines it, `"run"` on that run's own

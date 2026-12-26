@@ -14,6 +14,7 @@
 import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { CardCloseButton, keyFromElsewhere, moveChoiceFocus } from "./AskCard";
 import { CardMarkdown } from "./CardMarkdown";
 import { CardRecordText, hasCardRecord, useCardRecordTexts } from "./CardRecordText";
@@ -415,6 +416,10 @@ export function SheetSend({ label, note, disabled = false, onClick, actions }: {
 }
 
 /** A line under the rows: the answer given in words, or why the card closed. */
+/** The line under a question whose last answer was not taken: the server's own sentence when it refused the answer
+ * (`failed` in words), else that the answer did not get there. */
+export const answerFailedLine = (failed: boolean | string): string => (typeof failed === "string" && failed ? failed : t("question.answerFailed"));
+
 export function SheetNote({ children, closed = false }: { children: ReactNode; closed?: boolean }) {
   return (
     <div dir="auto" aria-live="polite" className="mt-2 flex items-start gap-1.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug text-ink-secondary">

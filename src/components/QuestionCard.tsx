@@ -264,8 +264,8 @@ function QuestionBody({
   // The server settles the card, but only after a round trip. Holding the
   // sent answer here closes the window where the buttons are still live.
   const [sent, setSent] = useState<string | null>(null);
-  // the last answer did not reach the bot: said on the card until the next try
-  const [failed, setFailed] = useState(() => kept?.failed === true);
+  // the last answer did not reach the bot: said on the card until the next try (in words: why the server refused it)
+  const [failed, setFailed] = useState<boolean | string>(() => kept?.refused ?? kept?.failed === true);
   /** #3471: skipped here, before the server's patch lands */
   const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
@@ -488,12 +488,15 @@ function QuestionBody({
       // being answerable rather than sitting there looking settled.
       // Settled elsewhere (409): the store already wrote the server's real
       // outcome on the card, so keep it and show no failure.
-      onError: (_message, settledElsewhere) => {
+      // Refused by the server in words of its own: the card says why, never
+      // that the answer did not get there.
+      onError: (message, settledElsewhere, refused) => {
         setSent(null);
         if (settledElsewhere) return;
-        if (sending) keepQuestionDraft(draftKey, { ...sending, failed: true });
+        const why = refused && message ? message : undefined;
+        if (sending) keepQuestionDraft(draftKey, { ...sending, failed: true, ...(why ? { refused: why } : {}) });
         dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: undefined, answeredText: undefined } });
-        setFailed(true); onAnswerFailed?.();
+        setFailed(why ?? true); onAnswerFailed?.();
       },
     });
     if (rememberId && bot?.id) {

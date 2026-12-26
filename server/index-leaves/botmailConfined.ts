@@ -86,9 +86,10 @@ const waits = (message: any): boolean =>
 /** The card is settled; a declined sign-in is an answer, since the work goes on from it. */
 const settled = (message: any): boolean =>
   message.kind === "options" ? Boolean(message.card?.answered) : Boolean(message.signIn?.done || message.signIn?.cancelled || message.signIn?.answeredInChat);
-/** It was put away (a cancel, an expiry, a Stop): settling it then answers nothing. */
+/** It was put away (a cancel, an expiry, a Stop, the app's own control that skips a waiting card with no answer:
+ * approvals/waiting-card-skip.ts): settling it then answers nothing. */
 const closed = (message: any): boolean =>
-  message.kind === "options" ? Boolean(message.card?.dismissed || message.card?.expired) : Boolean(message.signIn?.stopped);
+  message.kind === "options" ? Boolean(message.card?.dismissed || message.card?.expired || message.card?.skipped) : Boolean(message.signIn?.stopped);
 
 /** What the bot writes that the person may act on. */
 const drawn = (message: any): boolean => message.role === "bot" && (message.kind === "options" ? !settled(message) && !closed(message)
@@ -294,11 +295,11 @@ function outsideMark<T extends Record<string, any>>(message: T, before: any, out
   return outside() ? { ...message, fromOutside: true } : message;
 }
 
-/** The conversation goes on confined from now, in a turn that writes no line of its own. One with no line yet is opened
- * confined instead (TaskOpenedBy.confined). */
-function goesOnConfined({ store }: Host, threadId: string): void {
+/** The conversation goes on confined from now (`at`), in a turn that writes no line of its own. One with no line yet is
+ * opened confined instead (TaskOpenedBy.confined). */
+function goesOnConfined({ store }: Host, threadId: string, at = Date.now()): void {
   const last = store.activePath(threadId).findLast((message: any) => message.kind !== "options" && message.kind !== "signin");
-  if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
+  if (last) store.patchMessage(threadId, last.id, { confinedFrom: at });
 }
 
 /** Whether this conversation's turn is the work of a routine that runs
@@ -562,14 +563,15 @@ function leftConfined(host: Host, threadId: string): boolean {
 
 /** THE ONE PLACE that decides whether a turn no gesture of the person started is confined by what set it off. The answer
  * is carried by whatever starts it (SetOff). `into`: a conversation the turn goes on in without a line of its own, which
- * is then confined from now, until the person writes. What cannot be read answers confined. */
-botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
+ * is then confined from now, until the person writes. `at`: that moment, when the caller dates what it writes there by it.
+ * What cannot be read answers confined. */
+botmailConfined.setOff = (by: SetOffBy, into?: string, at?: number): SetOff => {
   let follows: boolean;
   try {
     follows = Boolean(by.confined) || Boolean(by.runs?.some(botmailConfined.ran)) || Boolean(by.messages?.some((message) => message?.confinedTurn))
       || (by.threadId !== undefined && leftConfined(getHost(), by.threadId));
   } catch { follows = true; }
-  if (follows && into !== undefined) goesOnConfined(getHost(), into);
+  if (follows && into !== undefined) goesOnConfined(getHost(), into, at);
   if (!follows) return by.threadId !== undefined && botmailConfined.writes(by.threadId) ? { provenance: "unproven" } : {};
   try { return { confined: handedVerdict(by) }; } catch { return { confined: true }; }
 };

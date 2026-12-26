@@ -1224,6 +1224,9 @@ export interface WireMessage extends WaitLineField {
    * words inside the untrusted markers (server/bots/bot-inbound-telephony.ts
    * callRowContext). */
   callerData?: boolean;
+  /** #4241: on the row of a message left at a phone line's public reception, the key of that message's card
+   * (server/bots/public-reception.ts receptionHolds). The server alone writes it. */
+  receptionKey?: string;
   /** user messages sent INTO a running turn (capabilities.queueing). */
   steered?: boolean;
   /** user messages a peer bot handed to this thread's RUNNING turn through

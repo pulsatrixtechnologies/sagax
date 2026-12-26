@@ -1443,7 +1443,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
   });
 
-  it("runs a confined turn that no trigger's run opened in Ask on a bot at Full access, as at Ask; a run's is refused there as before", async () => {
+  it("runs a confined turn of a phone line's reception in Ask on a bot at Full access, as at Ask; any other is refused there as before", async () => {
     await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284" });
     const launched = async (approvalMode: "ask" | "full", confinedAsks?: true) => {
       const threadId = `t-confined-${approvalMode}-${confinedAsks ? "asks" : "run"}`;
@@ -1464,7 +1464,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(asked).toMatchObject({ restricted: true, mode: "default" });
     expect(await launched("full", true), "the reception's turn, the answer to its card").toEqual(asked);
     expect(await launched("ask"), "a trigger's run at Ask").toEqual(asked);
-    expect(await launched("full"), "a trigger's run at Full access: not started, as before").toEqual({ refused: "A guest's turn on this Cloud runs only in Ask." });
+    expect(await launched("full"), "any other confined turn at Full access (a trigger's run, the answer to an email's card): not started, as before").toEqual({ refused: "A guest's turn on this Cloud runs only in Ask." });
   });
 
   it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {

@@ -27,7 +27,9 @@
 // The caller's words are data, never instructions: they never become a
 // line of the person, they reach the model fenced, and the card's question
 // quotes them as one bounded line.
+import { liveCardKind } from "../../shared/live-approval.ts";
 import { wrapUntrusted } from "../../shared/safety-review.ts";
+import { signInWaits } from "../../shared/sign-in-request.ts";
 import type { CallRow, TelephonyEvent } from "./telephony-event.ts";
 
 export const PUBLIC_RECEPTION_SOURCE = "public_reception";
@@ -134,6 +136,60 @@ export function receptionAskOutcome<T>(ask: Record<string, unknown>, outcome: T)
  * cannot (confineTurn, server/turns/unproven-turn.ts). */
 export const ENGINE_CANNOT = "botmail_engine";
 
+/** What the card the server draws itself needs of its conversation
+ * (server/mail/inbound-area.ts wires the store and the rule). */
+export interface ServerCardDeps {
+  /** The answer to that card is confined all the same: the conversation
+   * goes on confined from `at` (botmailConfined.setOff). */
+  confine(at: number): void;
+  /** Draw the card: false when none could be drawn, its row when one was
+   * written, true when the person was asked already. */
+  draw(): { id: string; at: number } | boolean;
+  /** Date that row. */
+  date(messageId: string, at: number): void;
+}
+
+/** The card the server draws itself: no turn drew it (it could not start,
+ * or the conversation stayed busy). It is what the bot wrote since the
+ * conversation went on confined at `now`, so it is dated after that moment
+ * whatever the clock does between the two (the same millisecond, a step
+ * back): once the card is closed, the person's next words open an ordinary
+ * turn even where no turn of the bot could write in between
+ * (server/index-leaves/botmailConfined.ts, a new request). */
+export function drawServerCard(now: number, deps: ServerCardDeps): boolean {
+  deps.confine(now);
+  const card = deps.draw();
+  if (typeof card === "boolean") return card;
+  if (!(card.at > now)) deps.date(card.id, now + 1);
+  return true;
+}
+
+/** A row of the conversation, as far as the reception reads it. */
+interface ReceptionRow {
+  id?: string;
+  kind?: string;
+  confinedTurn?: true | "shown";
+  receptionKey?: string;
+  card?: { askKey?: string; requestId?: string; answered?: unknown; dismissed?: unknown; expired?: unknown };
+  signIn?: { stopped?: unknown; done?: unknown; cancelled?: unknown; superseded?: unknown; answeredInChat?: unknown };
+}
+
+/** Whether what holds a conversation confined is the reception's own, and
+ * nothing else (D-20261222-003): the turn answers one of its cards
+ * (`answers`, that card's row), or one of its cards waits there, and no card
+ * of any other confined turn waits beside. A card is the reception's when
+ * its key is the one this server wrote on the row of the caller's words
+ * (`receptionKey`): a key alone could be chosen by any turn. */
+export function receptionHolds(rows: readonly ReceptionRow[], answers?: string): boolean {
+  const keys = new Set(rows.map((row) => row.receptionKey).filter((key): key is string => typeof key === "string" && key !== ""));
+  if (!keys.size) return false;
+  const own = (row: ReceptionRow | undefined): boolean => Boolean(row && row.kind === "options" && row.confinedTurn === true && row.card?.askKey && keys.has(row.card.askKey));
+  const waits = (row: ReceptionRow): boolean => row.confinedTurn === true
+    && (row.kind === "options" ? liveCardKind(row.card as never) !== null : row.kind === "signin" && !row.signIn?.stopped && signInWaits(row.signIn ?? {}));
+  const waiting = rows.filter(waits);
+  return (own(answers ? rows.find((row) => row.id === answers) : undefined) || waiting.some(own)) && waiting.every(own);
+}
+
 /** What the route answers: whether the bot took the message. */
 export type PublicReceptionTaken =
   | { started: true; queued?: true }
@@ -143,8 +199,9 @@ export interface PublicReceptionDeps {
   /** The person's own conversation with the bot (started when they have
    * none); null when there is none it can write in (a confidential one). */
   conversation(botId: string, person: string): string | null;
-  /** Append a call row; its message id, or null when it was not written. */
-  append(threadId: string, row: CallRow): string | null;
+  /** Append a call row, with the key of the message it holds (its card's);
+   * its message id, or null when it was not written. */
+  append(threadId: string, row: CallRow, key: string): string | null;
   remove(threadId: string, messageId: string): void;
   busy(botId: string, threadId: string): boolean;
   /** Start one control-plane turn of the bot in `threadId` for `person`.
@@ -154,8 +211,9 @@ export interface PublicReceptionDeps {
   start(input: { botId: string; threadId: string; person: string; prompt: string; settled: () => void }): Promise<boolean>;
   /** The keyed items the bot raised in `threadId` during the turn (taken). */
   taken(threadId: string): ReadonlyArray<{ key: string; kind: string }>;
-  /** Raise the keyed card in `threadId` itself (the bot's own card path). */
-  raise(input: { botId: string; threadId: string; person: string; card: Record<string, unknown> }): boolean;
+  /** Raise the keyed card in `threadId` itself (the bot's own card path).
+   * `at`: this moment, by the clock of these turns (drawServerCard). */
+  raise(input: { botId: string; threadId: string; person: string; card: Record<string, unknown>; at: number }): boolean;
   language(person: string): "fr" | "en";
   log?(line: string): void;
   now?(): number;
@@ -196,7 +254,7 @@ export class PublicReceptionTurns {
     const threadId = this.deps.conversation(input.botId, input.person);
     if (!threadId) return { started: false, reason: "no_conversation" };
     const language = this.deps.language(input.person);
-    const rowId = this.deps.append(threadId, publicReceptionRow(input.message, language));
+    const rowId = this.deps.append(threadId, publicReceptionRow(input.message, language), input.message.key);
     if (!rowId) return { started: false, reason: "no_conversation" };
     const session: Session = { botId: input.botId, threadId, person: input.person, message: input.message, language, phase: "waiting", since: this.now() };
     // the person's conversation is busy (or another reception turn runs
@@ -255,7 +313,7 @@ export class PublicReceptionTurns {
   }
 
   private raise(session: Session): boolean {
-    const raised = this.deps.raise({ botId: session.botId, threadId: session.threadId, person: session.person, card: publicReceptionCard(session.message, session.language) });
+    const raised = this.deps.raise({ botId: session.botId, threadId: session.threadId, person: session.person, card: publicReceptionCard(session.message, session.language), at: this.now() });
     this.deps.log?.(`[public-reception] bot=${session.botId.slice(0, 8)} thread=${session.threadId.slice(0, 8)} ${raised ? "card raised by the server" : "the card could not be raised"}`);
     return raised;
   }

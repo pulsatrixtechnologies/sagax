@@ -9,6 +9,7 @@ import {
 import { closeDeclinedQuestion, declinedCardBehavior, isQuestionDecline } from "../approvals/question-decline.ts";
 import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
+import { clientCodeOf } from "../request/request-error.ts";
 import { personKey } from "../request-speaker.ts";
 import { resolveAndSendTerminal } from "../terminal/terminal-requests.ts";
 import type { BotsMessagesRouteDeps } from "./bots-messages-deps.ts";
@@ -188,7 +189,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
           const reply = await deliverLateQuestionAnswer(auth, bot.threadId, requestId, answer, pending, bot, undefined, undefined, body.opens === true);
           return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}), ...lateAnswerExtras(reply) });
         } catch (error) {
-          return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+          return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...lateAnswerCode(error) });
         }
       }
       return json(res, 200, { ok: true, outcome });
@@ -441,7 +442,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
           const reply = await deliverLateQuestionAnswer(auth, threadId, requestId, answer, pending, owner, undefined, undefined, body.opens === true);
           return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}), ...lateAnswerExtras(reply) });
         } catch (error) {
-          return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+          return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...lateAnswerCode(error) });
         }
       }
       return json(res, 200, { ok: true, outcome });
@@ -456,6 +457,12 @@ export function createBotsMessagesBotRespondRoutes(deps: BotsMessagesRouteDeps):
 
 export function createBotsMessagesThreadRespondRoutes(deps: BotsMessagesRouteDeps): RouteHandler {
   return (ctx) => handleThreadRespond(deps, ctx);
+}
+
+/** Why a late answer was not taken, by its code, when the client may see it by name (request/request-error.ts). */
+function lateAnswerCode(error: unknown): { code?: string } {
+  const code = clientCodeOf(error);
+  return code ? { code } : {};
 }
 
 /** #4438: a server card's choice done at once (no turn), and the place the

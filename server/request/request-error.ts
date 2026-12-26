@@ -28,8 +28,17 @@ const CLIENT_CODES = new Set([
   "misuse_approval_required",
   "misuse_locked",
   "safety_blocked",
-  "no_engine"
+  "no_engine",
+  // server/turns/unproven-turn.ts: the person's own line beside a card of a
+  // confined turn, on an engine that cannot run such a turn
+  "confined_card_engine"
 ]);
+
+/** The code of a failure, when the client may see it by name. */
+export function clientCodeOf(e: unknown): string | undefined {
+  const candidate = (e as { code?: unknown } | null)?.code;
+  return typeof candidate === "string" && CLIENT_CODES.has(candidate) ? candidate : undefined;
+}
 
 export function answerRequestError(
   res: ServerResponse,
@@ -50,8 +59,7 @@ export function answerRequestError(
     return;
   }
   const status = (e as { status?: unknown })?.status;
-  const candidateCode = (e as { code?: unknown })?.code;
-  const code = typeof candidateCode === "string" && CLIENT_CODES.has(candidateCode) ? candidateCode : undefined;
+  const code = clientCodeOf(e);
   // 2026-11-02: a misuse block names its one reason (a category id)
   const candidateReason = (e as { reason?: unknown })?.reason;
   const reason =

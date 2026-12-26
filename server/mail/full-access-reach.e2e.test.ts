@@ -125,6 +125,11 @@ describe.skipIf(process.platform === "win32")("an email's run on a bot at Full a
 
     await full(s.bot);
     const run = await s.mail();
+    const refused = run.call("attach-file", { path: file, name: "books.csv" });
+    await expect.poll(async () => (await s.waiting(run.threadId)).length, { timeout: 30_000 }).toBe(1);
+    expect((await s.respond(run.threadId, (await s.waiting(run.threadId))[0].card.requestId, "deny")).status).toBe(200);
+    expect((await refused).status, "her no").toBe(403);
+    expect(await attached(s.bot), "and nothing is attached").toBe(0);
     const asked = run.call("attach-file", { path: file });
     await expect.poll(async () => (await s.waiting(run.threadId)).length, { timeout: 30_000 }).toBe(1);
     const [card] = await s.waiting(run.threadId);

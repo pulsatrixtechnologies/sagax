@@ -43,7 +43,7 @@ beforeEach(() => {
     const known = contexts.get(this) ?? {
       canvas: this,
       resetTransform() { at = []; }, setTransform(...m: number[]) { at = m; }, transform() {}, save() {}, restore() {},
-      clearRect() {}, fill() {}, stroke() { strokes.push([this.lineWidth, this.globalAlpha]); }, lineWidth: 1, globalAlpha: 1, beginPath() {}, roundRect() {},
+      clearRect() {}, fill() {}, stroke(this: CanvasRenderingContext2D) { strokes.push([this.lineWidth, this.globalAlpha]); }, lineWidth: 1, globalAlpha: 1, beginPath() {}, roundRect() {},
       set shadowBlur(value: number) { blurs.push(value); },
       drawImage: () => { drawn.push({ canvas: this, at }); },
     };

@@ -50,13 +50,14 @@ export interface InlineDiagramSize extends Size {
 }
 
 /** The inline size of a diagram: fit to the column width and under the
- * height cap, keeping its aspect ratio, never upscaled past natural size. */
-export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number): InlineDiagramSize {
+ * height cap, keeping its aspect ratio, never upscaled past natural size.
+ * The height cap never shrinks it under `readableScale` (a phone, #10173). */
+export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number, readableScale = 0): InlineDiagramSize {
   const width = Math.max(0, natural.width), height = Math.max(0, natural.height);
   if (!width || !height) return { width: 0, height: 0, scale: 1, cramped: false };
   const byWidth = containerWidth > 0 ? containerWidth / width : 1;
   const byHeight = maxHeight > 0 ? maxHeight / height : 1;
-  const scale = Math.min(1, byWidth, byHeight);
+  const scale = Math.min(1, byWidth, Math.max(byHeight, readableScale));
   return {
     width: Math.floor(width * scale),
     height: Math.floor(height * scale),

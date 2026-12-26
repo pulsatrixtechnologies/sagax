@@ -93,10 +93,11 @@ describe("mermaid diagram fits the column", () => {
       sequence: { useMaxWidth: true },
       gantt: { useMaxWidth: true },
     }));
+    // the 600 px frame less its 12 px of padding on each side: the whole drawing is in view (#10173)
     const fit = host.querySelector<HTMLElement>("[data-mermaid-fit]")!;
     expect(fit.dataset.mermaidFit).toBe("cramped");
-    expect(fit.style.width).toBe("600px");
-    expect(fit.style.height).toBe("100px");
+    expect(fit.style.width).toBe("576px");
+    expect(fit.style.height).toBe("96px");
 
     await act(async () => button("Open the diagram in full screen")!.click());
     await flush();

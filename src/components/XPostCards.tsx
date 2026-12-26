@@ -81,7 +81,7 @@ function XAvatar({ url, fallbackUrl, name, size = 40 }: { url?: string; fallback
       data-x-avatar=""
       aria-hidden="true"
       style={{ width: size, height: size }}
-      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--x-line)] text-[13px] font-semibold text-[var(--x-sub)]"
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--x-line)] text-[13px] font-semibold text-[var(--x-ink)]"
     >
       {shown ? <img src={shown} alt="" loading="lazy" onError={() => setFailed(failed + 1)} className="size-full object-cover" /> : size >= 32 ? (name ? initialsOf(name) : <XIcon name="logo" size={18} className="text-[var(--x-ink)]" />) : null}
     </span>
@@ -231,9 +231,9 @@ function XHeader({ post }: { post: XPostView }) {
   const full = post.createdAt && Number.isFinite(Date.parse(post.createdAt)) ? new Date(post.createdAt).toLocaleString(activeLocale().startsWith("fr") ? "fr-CA" : "en-US") : undefined;
   return (
     <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
-      <span className="min-w-0 truncate font-bold text-[var(--x-ink)]">{post.name || (post.handle ? post.handle : t("rich.x.you"))}</span>
+      <span title={post.name || undefined} className="min-w-0 truncate font-bold text-[var(--x-ink)]">{post.name || (post.handle ? post.handle : t("rich.x.you"))}</span>
       {post.verified && <span title={t("rich.x.verified")} className="inline-flex shrink-0"><VerifiedBadge /></span>}
-      {post.handle && <span className="min-w-0 truncate text-[var(--x-sub)]">@{post.handle}</span>}
+      {post.handle && <span title={`@${post.handle}`} className="min-w-0 truncate text-[var(--x-sub)]">@{post.handle}</span>}
       {date && (
         <>
           <span aria-hidden="true" className="shrink-0 text-[var(--x-sub)]">·</span>
@@ -288,9 +288,10 @@ function XFooter({ post, actions }: { post: XPostView; actions?: XPostActions })
     const value = metrics[key.key];
     return value === undefined ? t(key.label, { count: "0" }) : t(key.label, { count: xCount(value, language) });
   };
-  const item = "group/m flex min-w-0 flex-1 items-center gap-1 text-[13px] text-[var(--x-sub)]";
+  // a count never runs into the next icon: a narrow row sends what follows to a second line (#10174)
+  const item = "group/m flex min-w-fit flex-1 items-center gap-1 text-[13px] text-[var(--x-sub)]";
   return (
-    <div data-x-metrics="" className="-ms-2 mt-3 flex w-[calc(100%+0.5rem)] items-center">
+    <div data-x-metrics="" className="-ms-2 mt-3 flex w-[calc(100%+0.5rem)] flex-wrap items-center gap-y-1">
       {METRICS.map((metric) => {
         const inner = (
           <>

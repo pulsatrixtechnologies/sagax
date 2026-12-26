@@ -12510,7 +12510,6 @@
   "chat.cancelReplyInFlight": "This message is already being sent and cannot be cancelled.",
   "chat.savedMessages": "Showing saved messages",
   "chat.savedMessages.dismiss": "Dismiss the saved messages notice",
-  "rich.email.createdFor": "Draft created for {who}",
   "rich.email.draftsOff": "Drafts are off for this bot.",
   "botPanel.emailDrafts": "Email drafts",
   "botPanel.emailDrafts.help": "When off, this bot does not write email draft cards.",

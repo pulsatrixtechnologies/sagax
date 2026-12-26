@@ -19,6 +19,7 @@
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
+ * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
  * &page=closed (no page beside the conversation in Claude's layout)
  * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
@@ -38,6 +39,7 @@ import { openPagePanel } from "../lib/open-page";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
+import { phoneCards } from "./phone-cards-scene";
 import { chatWidgetCase } from "./chat-widget-cases";
 import "../styles.css";
 
@@ -217,9 +219,15 @@ if (params.get("card") === "routine") {
       } } as unknown as Message,
   );
 }
+const cardSet = params.get("set");
+if (cardSet) {
+  conversation.length = 0;
+  conversation.push(line("set-ask", "user", fr ? "Montre-moi." : "Show me.", 0));
+  phoneCards(cardSet, fr, at).forEach((row, index) => conversation.push(line(`set-${index}`, "bot", "", index + 1, index ? `set-${index - 1}` : "set-ask", row)));
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine" && !cardSet) {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold

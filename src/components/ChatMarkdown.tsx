@@ -96,7 +96,10 @@ import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
 import { diagramIsSaveable } from "@/lib/diagram-save";
 import { BlockActions } from "./BlockActions";
-import { useDiagramReveal } from "./diagram-reveal";
+import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
+import { ToolButton } from "./rich-ui";
+import { cn } from "@/lib/cn";
+import { diagramColors, diagramDrawing, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, pieColors, spacePieLegend, type DiagramStyle } from "@/lib/diagram-theme";
 import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
@@ -117,8 +120,6 @@ import { OutsideDrawing } from "./OutsideImage";
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
 
-// the text size is part of the key: diagrams follow the app's text scale
-const mermaidKey = (scheme: "dark" | "light", code: string, fontSize: number) => `${scheme}:${fontSize}:${hash(code)}`;
 
 // A markdown link whose target is a file on this machine: bots hand over
 // bot-created documents as absolute paths or file:// URLs. Web links stay
@@ -298,8 +299,11 @@ export interface MermaidDiagramProps {
   streaming?: boolean;
 }
 
-const MERMAID_FONT = '"Geist Variable", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
 const MERMAID_DEFAULT_FONT_PX = 14;
+/** A diagram's tools are a finger's size on touch. */
+/** A frame this wide has room for the tools' words beside their icons. */
+const TOOL_WORDS_PX = 512;
+const DIAGRAM_TOOL = "touch:min-h-11 touch:min-w-11";
 
 /** The app's text size where the diagram sits, so a diagram's labels follow
  * the app text size (and window zoom) instead of a fixed 16 px. */
@@ -313,27 +317,27 @@ function mermaidFontPx(element: HTMLElement | null): number {
   }
 }
 
-// Every diagram type scales to its container (useMaxWidth); the inline frame
-// then sets the exact size (inlineDiagramSize) so nothing overflows the column.
-const MERMAID_FIT = { useMaxWidth: true } as const;
-function mermaidConfig(scheme: "dark" | "light", fontSize: number) {
-  return {
-    startOnLoad: false,
-    securityLevel: "strict" as const,
-    suppressErrorRendering: true,
-    theme: scheme === "light" ? "default" as const : "dark" as const,
-    fontFamily: MERMAID_FONT,
-    themeVariables: { fontSize: `${fontSize}px` },
-    flowchart: MERMAID_FIT, sequence: MERMAID_FIT, gantt: MERMAID_FIT, class: MERMAID_FIT, state: MERMAID_FIT,
-    er: MERMAID_FIT, journey: MERMAID_FIT, pie: MERMAID_FIT, mindmap: MERMAID_FIT, timeline: MERMAID_FIT,
-    gitGraph: MERMAID_FIT, quadrantChart: MERMAID_FIT, requirement: MERMAID_FIT, sankey: MERMAID_FIT,
-    xyChart: MERMAID_FIT, block: MERMAID_FIT, packet: MERMAID_FIT, architecture: MERMAID_FIT, c4: MERMAID_FIT,
-  };
+/** What a diagram is drawn with where it sits: the skin's colours, the app's
+ * text size, and whether its column is a phone's. `key` names the look in the
+ * cache, so each skin and each layout keeps its own drawing. */
+interface DiagramLook extends DiagramStyle { key: string }
+
+function diagramLook(element: HTMLElement | null): DiagramLook {
+  const scheme = mermaidScheme(element);
+  const fontSize = mermaidFontPx(element);
+  const width = element?.clientWidth ?? 0;
+  const narrow = width > 0 && width < NARROW_DIAGRAM_PX;
+  const colors = diagramColors(element, scheme);
+  return { key: `${scheme}:${fontSize}:${narrow ? "narrow" : "wide"}:${hash(JSON.stringify(colors))}`, scheme, fontSize, colors, narrow, pie: pieColors(element, scheme) };
 }
 
-async function renderMermaid(code: string, scheme: "dark" | "light", fontSize: number): Promise<string> {
+const mermaidKey = (look: string, code: string) => `${look}:${hash(code)}`;
+
+async function renderMermaid(code: string, look: DiagramLook): Promise<string> {
   mermaidRenderId += 1;
-  return renderDiagram(`omb-mermaid-${mermaidRenderId}`, code, mermaidConfig(scheme, fontSize));
+  const { source, config } = diagramDrawing(code, look);
+  const svg = await renderDiagram(`omb-mermaid-${mermaidRenderId}`, source, config);
+  return look.narrow ? spacePieLegend(svg) : svg;
 }
 
 const DiagramViewer = lazy(() => import("./DiagramViewer"));
@@ -379,12 +383,12 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * @param props - Component props containing the mermaid source.
  * @returns Rendered diagram, or the source with the parse error.
  */
-let drawnFontPx: number | null = null;
+let drawnLook: string | null = null;
 
 function cachedDiagram(code: string): string | null {
-  const root = typeof document === "undefined" ? null : document.documentElement;
-  // the size the last diagram on screen was drawn at, else the page's own
-  return mermaidCache.get(mermaidKey(mermaidScheme(root), code, drawnFontPx ?? mermaidFontPx(root))) ?? null;
+  // the look the last diagram on screen was drawn with, else the page's own
+  const look = drawnLook ?? diagramLook(typeof document === "undefined" ? null : document.documentElement).key;
+  return mermaidCache.get(mermaidKey(look, code)) ?? null;
 }
 
 export function MermaidDiagram({ code, pending = false, streaming = false }: MermaidDiagramProps) {
@@ -417,7 +421,11 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
   const natural = useMemo(() => (svg ? svgSize(svg) : null), [svg]);
   const box = useDiagramBox(host);
-  const fitted = natural && box && box.width > 0 ? inlineDiagramSize(natural, box.width, inlineDiagramMaxHeight(box.viewport)) : null;
+  const measured = box !== null;
+  const narrow = box !== null && box.width > 0 && box.width < NARROW_DIAGRAM_PX;
+  const fitted = natural && box && box.width > 0
+    ? inlineDiagramSize(natural, box.width - CANVAS_PADDING_PX, inlineDiagramMaxHeight(box.viewport), narrow ? NARROW_TEXT_PX / mermaidFontPx(frame.current) : 0)
+    : null;
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [viewer, setViewer] = useState<HTMLElement | null>(null);
@@ -425,11 +433,11 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
 
   // Skins are stamped on <html>, a subtree could someday carry its own, so
   // watch the whole document for data-skin changes and re-render the diagram
-  // in the new scheme. Both schemes stay cached, like Shiki's dual palette.
+  // in the new colours. Every look stays cached, like Shiki's dual palette.
   useEffect(() => {
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(() => setSkinEpoch((epoch) => epoch + 1));
-    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin"] });
+    observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
     return () => observer.disconnect();
   }, []);
 
@@ -438,23 +446,24 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   // bubble's, so the settled reply drew the band again for a frame (#10178).
   useLayoutEffect(() => {
     if (held) return;
-    drawnFontPx = mermaidFontPx(frame.current);
-    const cached = mermaidCache.get(mermaidKey(mermaidScheme(frame.current), code, drawnFontPx));
+    drawnLook = diagramLook(frame.current).key;
+    const cached = mermaidCache.get(mermaidKey(drawnLook, code));
     if (!cached) return;
     setDrawn(cached);
     setSvgCode(code);
     setError(null);
-  }, [code, skinEpoch, held]);
+  }, [code, skinEpoch, held, narrow]);
 
   useEffect(() => {
     // while the fence is still written, only the renderer is made ready
     if (held) return warmDiagramRenderer();
-    const scheme = mermaidScheme(frame.current);
-    const fontSize = mermaidFontPx(frame.current);
-    const key = mermaidKey(scheme, code, fontSize);
+    // the column's width decides the layout: not drawn before it is known
+    if (!measured && frame.current) return;
+    const look = diagramLook(frame.current);
+    const key = mermaidKey(look.key, code);
     if (mermaidCache.get(key)) return;
     let alive = true;
-    renderMermaid(code, scheme, fontSize)
+    renderMermaid(code, look)
       .then((out) => {
         if (!alive) return;
         mermaidCache.set(key, out);
@@ -470,7 +479,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
     return () => {
       alive = false;
     };
-  }, [code, skinEpoch, held]);
+  }, [code, skinEpoch, held, measured, narrow]);
 
   // The band stands for a diagram that has neither drawn nor failed. Static
   // markup has no effects to draw it, so it keeps showing the source there.
@@ -478,6 +487,9 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const waiting = !markup && !failed && (pending || typeof window !== "undefined");
   useDiagramReveal({ canvas, code, waiting, width: box?.width, height: fitted?.height });
 
+  // read from the measured width, not a container query: a size container adds
+  // no width of its own, so a bubble as wide as its content closed on it
+  const toolWord = box !== null && box.width >= TOOL_WORDS_PX ? "inline" : "hidden";
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);
   const canSave = diagramIsSaveable(svg, svgCode, code);
   const saveDiagram = () => {
@@ -497,7 +509,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   // Diagrams read left-to-right whatever language surrounds them, so the
   // frame pins its own direction rather than inheriting the message's.
   return (
-    <div ref={setFrame} dir="ltr" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
+    <div ref={setFrame} dir="ltr" data-diagram-frame="" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
       {/* a narrow column puts the actions under the title instead of cutting it */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
         <span title={t("chatMarkdown.mermaid")} className="shrink-0 rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
@@ -506,72 +518,33 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 whitespace-nowrap">
           <BlockActions zone="diagramTools">
           {svg && !error && (
-            <button
-              key="expand"
-              type="button"
-              onClick={openViewer}
-              className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
-              title={t("diagram.fullscreen")}
-              aria-label={t("diagram.fullscreen")}
-            >
+            <ToolButton key="expand" className={DIAGRAM_TOOL} onClick={openViewer} label={t("diagram.fullscreen")}>
               <Maximize2 size={12} aria-hidden="true" />
-              <span className="hidden sm:inline">{t("diagram.expand")}</span>
-            </button>
+              <span className={toolWord}>{t("diagram.expand")}</span>
+            </ToolButton>
           )}
-          <button
-            key="source"
-            type="button"
-            onClick={() => setShowSource((visible) => !visible)}
-            className={`inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 transition-colors ${
-              showSource
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary hover:bg-raised hover:text-ink"
-            }`}
-            title={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}
-            aria-label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}
-            aria-pressed={showSource}
-          >
+          <ToolButton key="source" className={DIAGRAM_TOOL} onClick={() => setShowSource((visible) => !visible)} pressed={showSource} label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}>
             <WrapText size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
-          </button>
-          <button
-            key="save"
-            type="button"
-            data-diagram-save=""
-            disabled={!canSave}
-            onClick={saveDiagram}
-            className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
-            title={t("diagram.exportSvg")}
-            aria-label={t("diagram.exportSvg")}
-          >
+            <span className={toolWord}>{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
+          </ToolButton>
+          <ToolButton key="save" className={DIAGRAM_TOOL} data-diagram-save="" disabled={!canSave} onClick={saveDiagram} label={t("diagram.exportSvg")}>
             <Download size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{t("diagram.exportSvg")}</span>
-          </button>
-          <button
+            <span className={toolWord}>{t("diagram.exportSvg")}</span>
+          </ToolButton>
+          <ToolButton
             key="copy"
-            type="button"
-            onClick={copy}
-            className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
+            className={DIAGRAM_TOOL}
+            onClick={() => void copy()}
             title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("diagram.copySource")}
-            aria-label={copied === "copied" ? t("chatMarkdown.diagramCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyDiagramAria")}
+            label={copied === "copied" ? t("chatMarkdown.diagramCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyDiagramAria")}
           >
-            {copied === "failed" ? (
-              <>
-                <X size={12} className="text-danger" aria-hidden="true" />
-                <span className="text-danger font-medium hidden sm:inline">{t("common.copyFailed")}</span>
-              </>
-            ) : copied === "copied" ? (
-              <>
-                <Check size={12} className="text-success" aria-hidden="true" />
-                <span className="text-success font-medium hidden sm:inline">{t("chatMarkdown.copied")}</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} aria-hidden="true" />
-                <span className="hidden sm:inline">{t("chat.copy")}</span>
-              </>
-            )}
-          </button>
+            {copied === "failed" ? <X size={12} className="text-danger" aria-hidden="true" />
+              : copied === "copied" ? <Check size={12} className="text-success" aria-hidden="true" />
+                : <Copy size={12} aria-hidden="true" />}
+            <span className={cn(toolWord, copied === "failed" ? "font-medium text-danger" : copied === "copied" && "font-medium text-success")}>
+              {t(copied === "failed" ? "common.copyFailed" : copied === "copied" ? "chatMarkdown.copied" : "chat.copy")}
+            </span>
+          </ToolButton>
           </BlockActions>
         </div>
       </div>
@@ -593,8 +566,8 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted
-              ? "relative mx-auto [&_svg]:!block [&_svg]:!h-full [&_svg]:!w-full [&_svg]:!max-w-none"
-              : "relative mx-auto max-w-full [&_svg]:!h-auto [&_svg]:!max-w-full"}
+              ? "relative mx-auto [overflow-wrap:normal] [&>div_svg]:!block [&>div_svg]:!h-full [&>div_svg]:!w-full [&>div_svg]:!max-w-none"
+              : "relative mx-auto max-w-full [overflow-wrap:normal] [&>div_svg]:!h-auto [&>div_svg]:!max-w-full"}
             style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
           >
             {full ? <OutsideDrawing svg={full} className={fitted ? "size-full" : "aspect-[4/3] w-full"} /> : <div className="size-full" dangerouslySetInnerHTML={markup} />}
@@ -602,17 +575,22 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
               <button
                 type="button"
                 onClick={openViewer}
-                className="absolute inset-0 flex items-end justify-end rounded bg-transparent p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                className="absolute inset-0 rounded bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 aria-label={t("diagram.tooSmall")}
                 title={t("diagram.tooSmall")}
-              >
-                <span className="inline-flex items-center gap-1 rounded-md border border-hairline/50 bg-panel/95 px-2 py-1 text-[11px] font-medium text-ink shadow-sm">
-                  <Maximize2 size={12} aria-hidden="true" />
-                  {t("diagram.expand")}
-                </span>
-              </button>
+              />
             )}
           </div>
+        </div>
+      )}
+      {/* under the drawing, never over it: the words hid the shapes on a phone (#10173) */}
+      {markup && fitted?.cramped && (
+        <div className="flex justify-end px-3 pb-2">
+          <button type="button" onClick={openViewer} aria-label={t("diagram.tooSmall")} title={t("diagram.tooSmall")}
+            className="inline-flex min-h-6 items-center gap-1 rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[11px] font-medium text-ink shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            <Maximize2 size={12} aria-hidden="true" />
+            {t("diagram.expand")}
+          </button>
         </div>
       )}
       {outside && !full && (
@@ -632,7 +610,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             code={code}
             title={t("diagram.title")}
             background={exportBackground()}
-            renderForExport={async () => quietSvg(await renderMermaid(exportableMermaidSource(code), scheme, mermaidFontPx(frame.current))).svg}
+            renderForExport={async () => quietSvg(await renderMermaid(exportableMermaidSource(code), diagramLook(frame.current))).svg}
             onClose={() => setViewer(null)}
             returnFocus={viewer}
           />

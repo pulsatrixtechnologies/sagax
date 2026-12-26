@@ -16,7 +16,9 @@ describe("EmailCard", () => {
     expect(html).toContain("data-email-edit");
     expect(html).toContain("Open in mail app");
     expect(html).toContain("Sends only after you approve it on the approval card");
-    expect(html).toContain("Draft created for marie@example.com");
+    // the recipient is said once, whole, on its own row (#10174)
+    expect(html.match(/marie@example\.com<\/dd>/g)).toHaveLength(1);
+    expect(html).not.toContain("Draft created for");
   });
 
   it("keeps the card and hides Send when drafts are off for the bot", () => {

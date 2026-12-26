@@ -30,6 +30,7 @@ import {
   type TranscriptImageAttachment,
 } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
+import { isExtremeRatio, rowTileRatio, UNKNOWN_RATIO } from "@/lib/picture-row";
 import { t } from "@/lib/i18n";
 import { ArchiveContents, useArchiveManifest } from "./ArchiveContents";
 import { useConversationGallery } from "./conversation-gallery-context";
@@ -237,6 +238,8 @@ export function AttachmentThumbnail({
   className,
   eager = false,
   explainRefusal = false,
+  inRow = false,
+  onRatio,
 }: {
   image: PreviewImage;
   onPreview: () => void;
@@ -244,6 +247,11 @@ export function AttachmentThumbnail({
   eager?: boolean;
   /** A message image: when it fails, ask why (messageImageOutsideWorkspace). */
   explainRefusal?: boolean;
+  /** One tile of the row under a message: a very long picture is cropped
+   * around its middle, any other is whole, with no band beside it. */
+  inRow?: boolean;
+  /** The picture's own shape, width over height, once it is known. */
+  onRatio?: (ratio: number) => void;
 }) {
   // Every caller keys this component by src. Resetting in an effect races a
   // cached/blob image's onLoad: it can become ready before the effect runs,
@@ -283,8 +291,8 @@ export function AttachmentThumbnail({
   return (
     <span
       ref={frameRef}
-      style={ratio ? { aspectRatio: String(ratio) } : undefined}
-      className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className)}
+      style={ratio ? { aspectRatio: String(inRow ? rowTileRatio(ratio) : ratio) } : undefined}
+      className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className, inRow && state === "ready" && "bg-transparent")}
     >
       {state === "loading" && <ImageLoading name={image.name} className="absolute inset-0 bg-raised/65" />}
       {state === "failed" ? (
@@ -346,15 +354,21 @@ export function AttachmentThumbnail({
             fetchPriority={eager ? "high" : undefined}
             onLoad={(event) => {
               const { naturalWidth, naturalHeight } = event.currentTarget;
-              if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight);
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setRatio(naturalWidth / naturalHeight);
+                onRatio?.(naturalWidth / naturalHeight);
+              }
               setState("ready");
             }}
             onError={() => {
               setState("failed");
+              // the row is laid out without it
+              onRatio?.(UNKNOWN_RATIO);
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
             className={cn(
-              "block size-full object-contain transition duration-ui group-hover/image:scale-[1.015]",
+              inRow && ratio ? (isExtremeRatio(ratio) ? "block size-full object-cover" : "mx-auto block h-full w-auto max-w-full rounded-lg object-contain sm:rounded-2xl") : "block size-full object-contain",
+              "transition duration-ui group-hover/image:scale-[1.015]",
               state === "ready" ? "opacity-100" : "opacity-0",
             )}
           />

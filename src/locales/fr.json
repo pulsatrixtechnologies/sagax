@@ -12527,7 +12527,6 @@
   "chat.cancelReplyInFlight": "Ce message est déjà en cours d'envoi et ne peut pas être annulé.",
   "chat.savedMessages": "Affichage des messages enregistrés",
   "chat.savedMessages.dismiss": "Ignorer l'avis sur les messages enregistrés",
-  "rich.email.createdFor": "Brouillon créé pour {who}",
   "rich.email.draftsOff": "Les brouillons sont désactivés pour ce bot.",
   "botPanel.emailDrafts": "Brouillons de courriel",
   "botPanel.emailDrafts.help": "Quand c'est éteint, ce bot n'écrit pas de carte de brouillon.",

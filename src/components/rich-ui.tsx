@@ -1,6 +1,6 @@
 // Small shared pieces for the chat's rich blocks: the block frame and its
 // header, a toolbar button, copy-with-feedback, and the skin scheme lookup.
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -83,7 +83,7 @@ export function BlockHeader({ icon, title, children }: { icon?: ReactNode; title
     <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
       <span className="flex min-w-0 items-center gap-1.5">
         {icon}
-        <span title={title} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+        <span title={title} className="line-clamp-2 min-w-0 break-words rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
           {title}
         </span>
       </span>
@@ -92,24 +92,28 @@ export function BlockHeader({ icon, title, children }: { icon?: ReactNode; title
   );
 }
 
-export function ToolButton({ onClick, label, children, pressed, disabled, className }: {
-  onClick: () => void;
+export function ToolButton({ onClick, label, title = label, children, pressed, disabled, className, ...data }: {
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   label: string;
+  /** the tooltip, when it says more than the label */
+  title?: string;
   children: ReactNode;
   pressed?: boolean;
   disabled?: boolean;
   className?: string;
+  [data: `data-${string}`]: string | undefined;
 }) {
   return (
     <button
       type="button"
+      {...data}
       onClick={onClick}
       disabled={disabled}
-      title={label}
+      title={title}
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        "inline-flex min-h-6 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 motion-reduce:transition-none",
+        "inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 motion-reduce:transition-none",
         pressed ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink",
         className,
       )}

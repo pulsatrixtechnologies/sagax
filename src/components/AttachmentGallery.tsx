@@ -6,6 +6,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { Check, ChevronDown, ChevronUp, Download, FileText, Film, LoaderCircle, Music, Play, RotateCcw, X } from "lucide-react";
 import { attachmentBasename, bufferedPreviewMaxBytes as fileMaxBytes, soloAttachmentCeilings, VIDEO_MAX_BYTES, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
+import { knownRatio, pictureRowStyle, rememberRatio, UNKNOWN_RATIO } from "@/lib/picture-row";
 import { t } from "@/lib/i18n";
 import { isVoiceNoteName } from "@/lib/voice-note";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
@@ -567,6 +568,10 @@ type GalleryItem = { key: string } & (
  * so the set and its tile stay on one row; the rest opens in place. */
 export const ATTACHMENT_FIRST_SET = 4;
 
+/** One slot of the pictures' row; smaller corners on a phone, where a tall
+ * picture is narrow and round ones would draw it as a pill. */
+const ROW_SLOT = "size-full rounded-lg sm:rounded-2xl";
+
 /** How many pills a list of plain files under a reply shows before "+N more". */
 const BENEATH_FILES_LIMIT = 6;
 
@@ -603,6 +608,7 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
 }) {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<PreviewImage | null>(null);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
   const items = useMemo(() => {
     const seen = new Set<string>();
     const result: GalleryItem[] = [];
@@ -676,32 +682,46 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
     // the "+N more" is a tile closing the pictures' row when there are any,
     // else the chip at the end of the files: one control, never both. With the
     // tile, the row is one line of equal slots that narrow with the bubble.
-    const slot = moreTile ? "h-24 w-full" : "h-24 w-auto max-w-48";
+    // Each slot is as wide as its picture is, so the row is one height and every
+    // ordinary picture shows whole with no band around it (#10174, #8108). The
+    // shapes are taken all at once: the row moves one time at most.
+    const shapes = thumbs.map((item) => ratios[item.key] ?? (item.kind === "image" ? knownRatio(item.image.src) : undefined));
+    // a meme keeps its own card, with its source under it: the slots stay equal
+    const memes = thumbs.some((item) => item.kind === "image" && item.memeAttribution);
+    const row = moreTile && !memes ? pictureRowStyle(shapes.every((shape) => shape !== undefined) ? shapes : shapes.map(() => UNKNOWN_RATIO)) : undefined;
+    const slot = row ? ROW_SLOT : moreTile ? "h-24 w-full" : "h-24 w-auto min-w-11 max-w-full";
+    const equal = { gridTemplateColumns: `repeat(${thumbs.length + 1}, minmax(0, 8rem))` };
+    const pictures = thumbs.length > 0 && (
+      <div
+        className={row ? undefined : cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", align === "end" && "justify-end")}
+        style={row ? row.grid : moreTile ? equal : undefined}
+      >
+        {thumbs.map((item) => item.kind === "image" && (
+          <div key={item.key} className="min-w-0" title={item.image.name}>
+            {item.memeAttribution ? (
+              <MemeImage
+                src={item.image.src}
+                alt={item.image.name}
+                attribution={item.memeAttribution}
+                caption={item.memeCaption}
+                onClick={() => setSelected(item.image)}
+              />
+            ) : (
+              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} inRow
+                onRatio={(ratio) => {
+                  rememberRatio(item.image.src, ratio);
+                  setRatios((current) => (current[item.key] === ratio ? current : { ...current, [item.key]: ratio }));
+                }}
+                onPreview={() => setSelected(item.image)} className={cn("rounded-2xl border-0", slot)} />
+            )}
+          </div>
+        ))}
+        {moreTile && <MoreTile count={hidden} onClick={showMore} className={cn("px-1 leading-tight", slot)} />}
+      </div>
+    );
     return (
       <section aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col gap-2 text-start whitespace-normal", align === "end" ? "items-end" : "items-start", className)}>
-        {thumbs.length > 0 && (
-          <div
-            className={cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", align === "end" && "justify-end")}
-            style={moreTile ? { gridTemplateColumns: `repeat(${thumbs.length + 1}, minmax(0, 8rem))` } : undefined}
-          >
-            {thumbs.map((item) => item.kind === "image" && (
-              <div key={item.key} className="min-w-0" title={item.image.name}>
-                {item.memeAttribution ? (
-                  <MemeImage
-                    src={item.image.src}
-                    alt={item.image.name}
-                    attribution={item.memeAttribution}
-                    caption={item.memeCaption}
-                    onClick={() => setSelected(item.image)}
-                  />
-                ) : (
-                  <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} onPreview={() => setSelected(item.image)} className={cn(slot, "rounded-2xl border-0")} />
-                )}
-              </div>
-            ))}
-            {moreTile && <MoreTile count={hidden} onClick={showMore} className="h-24 w-full" />}
-          </div>
-        )}
+        {row ? <div style={row.box}>{pictures}</div> : pictures}
         {videos.length > 0 && message && (
           <div className={cn("grid w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {videos.map((item) => item.kind === "video" && (

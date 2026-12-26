@@ -15,6 +15,7 @@ import {
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import {
+  cwAgreementTone,
   cwFamilyLabelKey,
   cwStatusTone,
   formatCwAmount,
@@ -152,7 +153,7 @@ function Shell({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-tertiary">{kicker}</div>
-              <h3 className="truncate text-[15px] font-semibold leading-snug text-ink">{title}</h3>
+              <h3 title={title} className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-ink">{title}</h3>
             </div>
             <OpenLink href={href} />
           </header>
@@ -411,7 +412,7 @@ function AgreementCard({ agreement, embedded }: { agreement: CwAgreement; embedd
           <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">{t("cw.amount")}</div>
           <div className="text-[28px] font-semibold leading-none tracking-tight text-ink">{formatCwAmount(agreement.billAmount) || "—"}</div>
         </div>
-        {agreement.status && <Pill tone={cwStatusTone(agreement.status, agreement.cancelled)}>{agreement.status}</Pill>}
+        {agreement.status && <Pill tone={cwAgreementTone(agreement.status, agreement.cancelled)}>{agreement.status}</Pill>}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
         <Meta label={t("cw.company")} value={agreement.company} />
@@ -520,15 +521,24 @@ function TableShell({
               </label>
             </div>
           </header>
-          <div className="overflow-x-auto">{children}</div>
+          <div className="@container overflow-x-auto">{children}</div>
         </div>
       </div>
     </section>
   );
 }
 
+// A wide message draws a table. In a narrow one each record is a short block:
+// its name on its own line, then the rest of its fields side by side, so its
+// status and its hours are never past the edge (#10174).
+const TABLE = "w-full border-collapse @max-2xl:block";
+const HEAD = "bg-inset/50 @max-2xl:sr-only";
+const BODY = "@max-2xl:block";
+const ROW = "border-t border-hairline/30 @max-2xl:flex @max-2xl:flex-wrap @max-2xl:items-center @max-2xl:gap-x-2.5 @max-2xl:gap-y-1 @max-2xl:px-3 @max-2xl:py-2.5";
+const NAME = "max-w-[14rem] truncate font-medium @max-2xl:order-first @max-2xl:w-full @max-2xl:max-w-none @max-2xl:whitespace-normal @max-2xl:break-words";
+const ID = "tabular-nums text-ink-secondary @max-2xl:before:content-['#']";
 const TH = "px-3 py-2 text-start text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-tertiary";
-const TD = "px-3 py-2.5 align-middle text-[13px] text-ink";
+const TD = "px-3 py-2.5 align-middle text-[13px] text-ink @max-2xl:p-0 @max-2xl:text-[12.5px] @max-2xl:empty:hidden";
 
 function TicketTable({ records, total, ask }: { records: CwTicket[]; total?: number; ask: ReturnType<typeof useAsk> }) {
   const [query, setQuery] = useState("");
@@ -551,27 +561,27 @@ function TicketTable({ records, total, ask }: { records: CwTicket[]; total?: num
         </button>
       )}
     >
-      <table className="w-full border-collapse">
-        <thead className="bg-inset/50"><tr>
+      <table role="table" className={TABLE}>
+        <thead className={HEAD}><tr>
           <th className={TH}>#</th>
           <th className={TH}>{t("cw.ticket")}</th>
           <th className={TH}>{t("cw.company")}</th>
           <th className={TH}>{t("cw.status")}</th>
           <th className={TH}>{t("cw.hours")}</th>
         </tr></thead>
-        <tbody>
+        <tbody className={BODY}>
           {rows.map((ticket) => (
             <Fragment key={ticket.id}>
-              <tr className="cursor-pointer border-t border-hairline/30 hover:bg-raised/50" onClick={() => setOpenId((id) => id === ticket.id ? null : ticket.id)} aria-expanded={openId === ticket.id}>
-                <td className={cn(TD, "tabular-nums text-ink-secondary")}>{ticket.id}</td>
-                <td className={cn(TD, "max-w-[14rem] truncate font-medium")}>{ticket.summary}</td>
-                <td className={cn(TD, "max-w-[9rem] truncate text-ink-secondary")}>{ticket.company}</td>
-                <td className={cn(TD, "whitespace-nowrap")}>{ticket.status && <Pill tone={cwStatusTone(ticket.status, ticket.closed)}>{ticket.status}</Pill>}</td>
-                <td className={cn(TD, "tabular-nums")}>{formatCwHours(ticket.actualHours)}</td>
+              <tr role="row" className={cn(ROW, "cursor-pointer hover:bg-raised/50")} onClick={() => setOpenId((id) => id === ticket.id ? null : ticket.id)} aria-expanded={openId === ticket.id}>
+                <td role="cell" className={cn(TD, ID)}>{ticket.id}</td>
+                <td role="cell" title={ticket.summary} className={cn(TD, NAME)}>{ticket.summary}</td>
+                <td role="cell" title={ticket.company} className={cn(TD, "max-w-[9rem] truncate text-ink-secondary @max-2xl:max-w-full")}>{ticket.company}</td>
+                <td role="cell" className={cn(TD, "whitespace-nowrap")}>{ticket.status && <Pill tone={cwStatusTone(ticket.status, ticket.closed)}>{ticket.status}</Pill>}</td>
+                <td role="cell" className={cn(TD, "tabular-nums")}>{formatCwHours(ticket.actualHours)}</td>
               </tr>
               {openId === ticket.id && (
-                <tr className="border-t border-hairline/30">
-                  <td colSpan={5} className="bg-inset/40 p-2">
+                <tr className="border-t border-hairline/30 @max-2xl:block">
+                  <td role="cell" colSpan={5} className="bg-inset/40 p-2 @max-2xl:block">
                     <TicketCard ticket={ticket} ask={ask} embedded />
                   </td>
                 </tr>
@@ -603,21 +613,22 @@ function SimpleTable({
   const shown = rows.filter((row) => matches(query, row.haystack));
   return (
     <TableShell family={family} total={total} shown={shown.length} query={query} onQuery={setQuery}>
-      <table className="w-full min-w-[32rem] border-collapse">
-        <thead className="bg-inset/50"><tr>{headers.map((header) => <th key={header} className={TH}>{header}</th>)}</tr></thead>
-        <tbody>
+      <table role="table" className={TABLE}>
+        <thead className={HEAD}><tr>{headers.map((header) => <th key={header} className={TH}>{header}</th>)}</tr></thead>
+        <tbody className={BODY}>
           {shown.map((row) => (
             <Fragment key={row.id}>
               <tr
-                className={cn("border-t border-hairline/30", detail && "cursor-pointer hover:bg-raised/50")}
+                role="row"
+                className={cn(ROW, detail && "cursor-pointer hover:bg-raised/50")}
                 onClick={detail ? () => setOpenId((id) => id === row.id ? null : row.id) : undefined}
                 aria-expanded={detail ? openId === row.id : undefined}
               >
                 {row.cells}
               </tr>
               {detail && openId === row.id && (
-                <tr className="border-t border-hairline/30">
-                  <td colSpan={headers.length} className="bg-inset/40 p-2">{detail(row.id)}</td>
+                <tr className="border-t border-hairline/30 @max-2xl:block">
+                  <td role="cell" colSpan={headers.length} className="bg-inset/40 p-2 @max-2xl:block">{detail(row.id)}</td>
                 </tr>
               )}
             </Fragment>
@@ -652,11 +663,11 @@ function WidgetBody({ widget, ask }: { widget: CwWidget; ask: ReturnType<typeof 
             id: entry.id,
             haystack: [String(entry.id), entry.charge, entry.member, entry.company, entry.notes],
             cells: [
-              <td key="id" className={cn(TD, "tabular-nums text-ink-secondary")}>{entry.id}</td>,
-              <td key="charge" className={cn(TD, "max-w-[14rem] truncate font-medium")}>{entry.charge || entry.company}</td>,
-              <td key="member" className={cn(TD, "text-ink-secondary")}>{entry.member}</td>,
-              <td key="hours" className={cn(TD, "tabular-nums")}>{formatCwHours(entry.hours)}</td>,
-              <td key="bill" className={TD}>{entry.billable && <Pill tone={entry.billable === "Billable" ? "ok" : "warn"}>{billableLabel(entry.billable)}</Pill>}</td>,
+              <td key="id" role="cell" className={cn(TD, ID)}>{entry.id}</td>,
+              <td key="charge" role="cell" className={cn(TD, NAME)}>{entry.charge || entry.company}</td>,
+              <td key="member" role="cell" className={cn(TD, "text-ink-secondary")}>{entry.member}</td>,
+              <td key="hours" role="cell" className={cn(TD, "tabular-nums")}>{formatCwHours(entry.hours)}</td>,
+              <td key="bill" role="cell" className={TD}>{entry.billable && <Pill tone={entry.billable === "Billable" ? "ok" : "warn"}>{billableLabel(entry.billable)}</Pill>}</td>,
             ],
           }))}
           detail={(id) => {
@@ -675,11 +686,11 @@ function WidgetBody({ widget, ask }: { widget: CwWidget; ask: ReturnType<typeof 
             id: entry.id,
             haystack: [entry.name, entry.member, entry.company, entry.where, entry.status],
             cells: [
-              <td key="name" className={cn(TD, "max-w-[14rem] truncate font-medium")}>{entry.name}</td>,
-              <td key="when" className={cn(TD, "text-ink-secondary")}>{formatCwWhen(entry.start)}</td>,
-              <td key="member" className={TD}>{entry.member}</td>,
-              <td key="where" className={cn(TD, "text-ink-secondary")}>{entry.where}</td>,
-              <td key="status" className={TD}>{entry.done ? <Pill tone="ok">{t("cw.markDone")}</Pill> : entry.status && <Pill tone={cwStatusTone(entry.status)}>{entry.status}</Pill>}</td>,
+              <td key="name" role="cell" title={entry.name} className={cn(TD, NAME)}>{entry.name}</td>,
+              <td key="when" role="cell" className={cn(TD, "text-ink-secondary")}>{formatCwWhen(entry.start)}</td>,
+              <td key="member" role="cell" className={TD}>{entry.member}</td>,
+              <td key="where" role="cell" className={cn(TD, "text-ink-secondary")}>{entry.where}</td>,
+              <td key="status" role="cell" className={TD}>{entry.done ? <Pill tone="ok">{t("cw.markDone")}</Pill> : entry.status && <Pill tone={cwStatusTone(entry.status)}>{entry.status}</Pill>}</td>,
             ],
           }))}
           detail={(id) => {
@@ -698,11 +709,11 @@ function WidgetBody({ widget, ask }: { widget: CwWidget; ask: ReturnType<typeof 
             id: agreement.id,
             haystack: [agreement.name, agreement.company, agreement.status, agreement.cycle],
             cells: [
-              <td key="name" className={cn(TD, "max-w-[14rem] truncate font-medium")}>{agreement.name}</td>,
-              <td key="co" className={cn(TD, "text-ink-secondary")}>{agreement.company}</td>,
-              <td key="amt" className={cn(TD, "tabular-nums")}>{formatCwAmount(agreement.billAmount)}</td>,
-              <td key="cycle" className={TD}>{agreement.cycle}</td>,
-              <td key="status" className={TD}>{agreement.status && <Pill tone={cwStatusTone(agreement.status, agreement.cancelled)}>{agreement.status}</Pill>}</td>,
+              <td key="name" role="cell" title={agreement.name} className={cn(TD, NAME)}>{agreement.name}</td>,
+              <td key="co" role="cell" className={cn(TD, "text-ink-secondary")}>{agreement.company}</td>,
+              <td key="amt" role="cell" className={cn(TD, "tabular-nums")}>{formatCwAmount(agreement.billAmount)}</td>,
+              <td key="cycle" role="cell" className={TD}>{agreement.cycle}</td>,
+              <td key="status" role="cell" className={TD}>{agreement.status && <Pill tone={cwAgreementTone(agreement.status, agreement.cancelled)}>{agreement.status}</Pill>}</td>,
             ],
           }))}
           detail={(id) => {
@@ -721,11 +732,11 @@ function WidgetBody({ widget, ask }: { widget: CwWidget; ask: ReturnType<typeof 
             id: company.id,
             haystack: [company.name, company.identifier, company.city, company.phone],
             cells: [
-              <td key="name" className={cn(TD, "max-w-[14rem] truncate font-medium")}>{company.name}</td>,
-              <td key="id" className={cn(TD, "text-ink-secondary")}>{company.identifier}</td>,
-              <td key="phone" className={TD}>{company.phone}</td>,
-              <td key="city" className={cn(TD, "text-ink-secondary")}>{company.city}</td>,
-              <td key="status" className={TD}>{company.status && <Pill tone={cwStatusTone(company.status)}>{company.status}</Pill>}</td>,
+              <td key="name" role="cell" title={company.name} className={cn(TD, NAME)}>{company.name}</td>,
+              <td key="id" role="cell" className={cn(TD, "text-ink-secondary")}>{company.identifier}</td>,
+              <td key="phone" role="cell" className={TD}>{company.phone}</td>,
+              <td key="city" role="cell" className={cn(TD, "text-ink-secondary")}>{company.city}</td>,
+              <td key="status" role="cell" className={TD}>{company.status && <Pill tone={cwStatusTone(company.status)}>{company.status}</Pill>}</td>,
             ],
           }))}
           detail={(id) => {

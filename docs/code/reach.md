@@ -155,8 +155,11 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   confined (fail closed). The `perspicax` source, the person's own server, and
   a plain webhook, whose caller holds the token its owner made, keep the bot's
   usual tools. An "always" kept on the card of an event answers that very
-  request from that kind of event only (`channelOf`), and offers no choice for
-  the whole tool. Tests: `server/triggers/outside-triggers.e2e.test.ts`.
+  request from that kind of event only (`channelOf`: the runs at work, the run
+  that handed the work on, those since the person's last request there, or the
+  conversation it was opened from; several kinds are one of their own, and what
+  cannot be told is that conversation's alone), and offers no choice for the
+  whole tool. Tests: `server/triggers/outside-triggers.e2e.test.ts`.
 - A message left at a phone line's public reception (a caller who is on no
   list, `server/bots/public-reception.ts`) is confined the same way
   (D-20261222-003): the turn that tells the person about it

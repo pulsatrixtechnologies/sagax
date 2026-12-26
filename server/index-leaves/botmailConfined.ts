@@ -45,7 +45,8 @@ import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { eventSource, fromEvent, MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
-import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
+import { sourceConfinesRuns } from "../../shared/trigger-sources.ts";
+import { mailTagTriggerId, ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { lineSource } from "../messages/work-source.ts";
@@ -327,19 +328,42 @@ function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
   return false;
 }
 
-/** Which way what confines that conversation came, when it is no unproven line: the kind of the events that woke its runs
- * at work, else its last run of that sort (an answer to a card goes on after it). An email, a phone message and what
- * cannot be told are the email channel. */
+/** The kinds of what woke the work of that conversation: of the runs at work there, or of the one that handed it its work;
+ * else of every such run since the last ordinary turn opened (an answer to a card goes on after its run); else of what the
+ * conversation was opened from. "unknown": something did, and nothing says what. */
+function kindsBehind(host: Host, threadId: string, steps = 0): string[] {
+  const kind = (run: any): string => String(run.webhookId).startsWith(MAIL_TAG_TRIGGER) ? "botmail" : host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "unknown";
+  const woken = (runs: any[]): string[] => runs.filter((run) => run.webhookId && (host.botmailConfined.ran(run) || byTrigger(host, run))).map(kind);
+  const speaker = host.turnSpeakers?.get(threadId)?.routineOwnerAuthorization?.runId;
+  const handed = speaker ? listedRun(host.routines, speaker) : undefined;
+  const now = [...woken(host.routines.activeRunsForThread(threadId)), ...(handed ? woken([handed]) : [])];
+  if (now.length) return now;
+  const every: any[] = host.routines.listRuns(), path: any[] = host.store.activePath(threadId);
+  const since = path.findLast((message) => message.confinedOpening === false)?.at ?? -Infinity;
+  const before = woken(every.filter((run) => run.threadId === threadId && (run.finishedAt ?? Infinity) >= since));
+  if (before.length) return before;
+  // the reception of a phone line writes the caller's words in no run
+  if (path.some((message) => message.confinedTurn && message.via === "call")) return ["telephony"];
+  const owner = host.store.botByThread(threadId), task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
+  if (task?.parallelOf?.confined && steps < 8) return kindsBehind(host, task.parallelOf.threadId, steps + 1);
+  const opened = task?.openedBy;
+  const then = opened?.confined ? woken(every.filter((run) => run.botId === opened.botId && (run.startedAt ?? run.scheduledFor) <= opened.at && (run.finishedAt ?? Infinity) >= opened.at)) : [];
+  if (then.length) return then;
+  // nothing but emails and phone messages can wake a bot here: it is one of them
+  const others = [...woken(every), ...host.webhooks.list().filter((hook: any) => hook.source && sourceConfinesRuns(hook.source.type)).map((hook: any) => hook.source.type)];
+  return others.every((type) => MAIL_KINDS.has(type)) ? ["botmail"] : ["unknown"];
+}
+
+/** What the trigger of a routine's email tag is named with. */
+const MAIL_TAG_TRIGGER = mailTagTriggerId("");
+const MAIL_KINDS: ReadonlySet<string> = new Set(["botmail", "telephony"]);
+/** Which way what confines that conversation came, when it is no unproven line, as an "Always allow" given there keeps it.
+ * An email and a phone message are the email channel. Several kinds are one of their own, and what cannot be told is that
+ * conversation's alone: neither an email's always nor another kind's answers it. */
 function channelOf(getHost: () => Host, threadId: string): string {
-  try {
-    const host = getHost();
-    const own = (runs: any[]) => runs.filter((run) => run.webhookId && host.botmailConfined.ran(run));
-    const active = own(host.routines.activeRunsForThread(threadId));
-    const runs = active.length ? active : own(host.routines.listRuns().filter((run: any) => run.threadId === threadId)).slice(0, 1);
-    const types = new Set(runs.map((run) => host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "botmail"));
-    const events = [...types].filter((type) => type !== "botmail" && type !== "telephony");
-    return !events.length ? MAIL_SOURCE : eventSource([...types].sort().join("+"));
-  } catch { return MAIL_SOURCE; }
+  let kinds = ["unknown"];
+  try { kinds = [...new Set(kindsBehind(getHost(), threadId))].sort(); } catch { /* it cannot be told */ }
+  return kinds.every((kind) => MAIL_KINDS.has(kind)) ? MAIL_SOURCE : eventSource(kinds.includes("unknown") ? `unknown:${threadId}` : kinds.join("+"));
 }
 
 /** Whether what reaches out from there asks the person whatever the bot's level, Full access included: a message to a
@@ -491,7 +515,7 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
 
 botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
 /** Where that is asked from, as "Always allow" keeps it: a run its owner's grant lifts says it as any other does. */
-botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? MAIL_SOURCE;
+botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? channelOf(getHost, threadId);
 
 /** The source what that conversation's turn draws or hands on is asked by; null, an email or nothing. */
 function drawnBy(threadId: string): string | null {

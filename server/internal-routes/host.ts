@@ -4,7 +4,6 @@
 // environments, sessions, requests, rooms, integrations, messages...). The
 // factory takes the server's singletons as deps (server/host/README.md,
 // rule 1); index.ts keeps the two later pushes and the leaf host getter.
-import * as tts from "../tts/index.ts";
 import { runMacAppCall } from "../../electron/mac-apps.mjs";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured } from "../../shared/credential-request.ts";
@@ -245,7 +244,7 @@ import type { createTurnOrigin } from "../index-leaves/turnOrigin.ts";
 import type { createTurnPluginFolders } from "../index-leaves/turnPluginFolders.ts";
 import type { createUpdateChannel } from "../index-leaves/updateChannel.ts";
 import type { createUserComputerSpeaking } from "../index-leaves/userComputerSpeaking.ts";
-import type { createVoiceFor } from "../index-leaves/voiceFor.ts";
+import { botNoteVoice, createSpeakVoiceNote, type createVoiceFor } from "../index-leaves/voiceFor.ts";
 import type { InternalCapability } from "../index-types.ts";
 import type { createMailInboundArea } from "../mail/inbound-area.ts";
 import type { ManagedDesktopPolicy } from "../managed-policy.ts";
@@ -1903,21 +1902,8 @@ const INTERNAL_ROUTES = [
     orgXaiMediaGiven,
     turnMediaPrincipal,
     botOwner: (bot) => effectiveBotOwner(bot),
-    speakVoiceNote: async ({ text, voice, principalId, organizationXaiGiven }) => {
-      try {
-        const resolved = await voiceFor(cfg, principalId, organizationXaiGiven);
-        const audio = await tts.speak(resolved.cfg, text, voice, undefined, resolved.access);
-        return { bytes: Buffer.from(audio.bytes), mime: audio.mime };
-      } catch (error) {
-        if (error instanceof tts.NoVoiceConfigured) return { error: { status: 409, message: error.message } };
-        if (error instanceof tts.XaiVoiceNotGiven) return { error: { status: 403, message: error.message, cause: error.code } };
-        const status = (error as { status?: number }).status;
-        if (typeof status === "number" && status >= 400 && status < 500) {
-          return { error: { status, message: error instanceof Error ? error.message : "voice note failed" } };
-        }
-        throw error;
-      }
-    },
+    noteVoice: (bot, owner) => botNoteVoice(getLeafHost(), bot, owner),
+    speakVoiceNote: createSpeakVoiceNote(() => cfg, voiceFor),
     requireActive: (capability) => {
       const live = [...internalCapabilities.values()].find((current) =>
         current.botId === capability.botId && current.threadId === capability.threadId && current.generation === capability.generation);

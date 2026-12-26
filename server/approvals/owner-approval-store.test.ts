@@ -22,6 +22,40 @@ it("never persists part of a multi-skill approval if a later rule fails", () => 
   }
 });
 
+it("keeps the creation hint separate from exact scope and editable words", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routine-rules-"));
+  try {
+    const file = join(dir, "rules.json");
+    const store = new OwnerApprovalStore(file);
+    const rule = { ownerId: "owner", botId: "bot", tool: "sagax:routine", from: "unproven" as const,
+      behavior: "allow" as const, scope: { source: "text", call: "first" }, description: "Create the routine “Morning”" };
+    store.add(rule);
+    store.add({ ...rule, scope: { ...rule.scope, call: "second" }, description: "Créer la routine « Bilan »" });
+    store.add({ ...rule, scope: { ...rule.scope, call: "third" }, description: "Pause the routine" });
+    const saved = store.add({ ...rule, scope: { ...rule.scope, call: "fourth" }, createsRoutine: false });
+    store.update("owner", saved.id, { description: "Create routines" });
+    const reloaded = new OwnerApprovalStore(file).rulesOf("owner");
+    expect(reloaded.map(row => row.createsRoutine)).toEqual([true, true, false, false]);
+    expect(reloaded[0]?.scope).toEqual(rule.scope);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+it("does not infer routine creation from an edited legacy description", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routine-rules-"));
+  try {
+    const file = join(dir, "rules.json");
+    const rule = { id: "edited", ownerId: "owner", botId: "bot", tool: "sagax:routine", from: "unproven",
+      behavior: "allow", scope: { source: "text", call: "digest" }, description: "Create the routine “Morning”",
+      createdAt: 1, updatedAt: 2 };
+    writeFileSync(file, JSON.stringify({ version: 1, rules: [rule], modes: {}, defaults: {} }));
+    expect(new OwnerApprovalStore(file).rulesOf("owner")[0]?.createsRoutine).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 it("keeps a deleted account's rules, modes and default out of every later save", () => {
   const dir = mkdtempSync(join(tmpdir(), "owner-rules-forget-"));
   try {

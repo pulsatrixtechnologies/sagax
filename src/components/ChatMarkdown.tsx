@@ -94,13 +94,14 @@ import { parseXDraftFence, parseXPostsFence } from "../../shared/x-post";
 import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
+import { readerOpens } from "@/lib/bottom-follow";
 import { diagramIsSaveable } from "@/lib/diagram-save";
 import { BlockActions } from "./BlockActions";
 import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
 import { ToolButton } from "./rich-ui";
 import { cn } from "@/lib/cn";
-import { diagramColors, diagramDrawing, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, pieColors, spacePieLegend, type DiagramStyle } from "@/lib/diagram-theme";
-import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
+import { diagramColors, diagramDrawing, movesSideways, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, pieColors, spacePieLegend, type DiagramStyle } from "@/lib/diagram-theme";
+import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize, svgTextPx } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
@@ -423,11 +424,17 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const box = useDiagramBox(host);
   const measured = box !== null;
   const narrow = box !== null && box.width > 0 && box.width < NARROW_DIAGRAM_PX;
+  const sideways = narrow && movesSideways(code);
+  const readable = narrow ? NARROW_TEXT_PX / ((sideways && svg && svgTextPx(svg)) || mermaidFontPx(frame.current)) : 0;
   const fitted = natural && box && box.width > 0
-    ? inlineDiagramSize(natural, box.width - CANVAS_PADDING_PX, inlineDiagramMaxHeight(box.viewport), narrow ? NARROW_TEXT_PX / mermaidFontPx(frame.current) : 0)
+    ? inlineDiagramSize(natural, box.width - CANVAS_PADDING_PX, inlineDiagramMaxHeight(box.viewport), readable, sideways)
     : null;
+  const pans = Boolean(sideways && fitted && box && fitted.width > box.width - CANVAS_PADDING_PX);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
+  // a tall drawing left it out of view, or behind the message bar (#10173)
+  const source = useRef<HTMLPreElement | null>(null);
+  useEffect(() => { if (showSource) source.current?.scrollIntoView({ block: "nearest" }); }, [showSource]);
   const [viewer, setViewer] = useState<HTMLElement | null>(null);
   const { state: copied, copy } = useCopyFeedback(code);
 
@@ -523,7 +530,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
               <span className={toolWord}>{t("diagram.expand")}</span>
             </ToolButton>
           )}
-          <ToolButton key="source" className={DIAGRAM_TOOL} onClick={() => setShowSource((visible) => !visible)} pressed={showSource} label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}>
+          <ToolButton key="source" className={DIAGRAM_TOOL} onClick={() => { if (!showSource) readerOpens(frame.current); setShowSource(!showSource); }} pressed={showSource} label={showSource ? t("chatMarkdown.hideDiagramSource") : t("chatMarkdown.showDiagramSource")}>
             <WrapText size={12} aria-hidden="true" />
             <span className={toolWord}>{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
           </ToolButton>
@@ -554,6 +561,10 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
           <TechnicalDetails text={error!} />
         </div>
       )}
+      {/* over the drawing: under a tall one it opened out of view (#10173) */}
+      {(showSource || failed || (!svg && !waiting)) && (
+        <pre ref={source} className={cn("overflow-x-auto p-3 text-[12px] leading-[18px] text-ink", markup && "border-b border-hairline/30")}>{code}</pre>
+      )}
       {/* #10178: the place is kept from the fence's first line, the same
           640x280 box a chart reserves, until the diagram draws. */}
       {waiting && (
@@ -562,7 +573,9 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         </div>
       )}
       {markup && (
-        <div ref={canvas} className="min-w-0 overflow-hidden p-3">
+        // wider than a phone's column, it moves sideways in its frame, and the page stays still
+        <div ref={canvas} {...(pans ? { "data-diagram-pan": "", role: "region", tabIndex: 0, "aria-label": t("diagram.title") } : {})}
+          className={cn("min-w-0 p-3", pans ? "diagram-pan overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:-outline-offset-2!" : "overflow-hidden")}>
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted
@@ -598,9 +611,6 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
           {t("attach.externalHidden")}
           <button type="button" className="rounded-md border border-hairline/50 bg-panel px-2.5 py-1 text-ink hover:bg-raised" onClick={() => setAllowed(drawn)}>{t("attach.loadImage")}</button>
         </p>
-      )}
-      {(showSource || failed || (!svg && !waiting)) && (
-        <pre className="overflow-x-auto p-3 text-[12px] leading-[18px] text-ink">{code}</pre>
       )}
       {viewer && svg && (
         <Suspense fallback={null}>

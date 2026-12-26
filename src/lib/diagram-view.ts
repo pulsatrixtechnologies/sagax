@@ -20,6 +20,12 @@ export const DIAGRAM_ZOOM_MAX = 8;
 
 const NUMBER = /^\s*([0-9]*\.?[0-9]+)/;
 
+/** The size of a drawing's smallest words, in its own units (diagram-frame.ts). */
+export function svgTextPx(svg: string): number | null {
+  const size = Number(/^\s*<svg\b[^>]*\sdata-text-px="([\d.]+)"/i.exec(svg)?.[1]);
+  return size > 0 ? size : null;
+}
+
 /** The natural size of an SVG string: its viewBox, else its width and height
  * attributes when they are plain numbers or px. Null when neither is usable. */
 export function svgSize(svg: string): Size | null {
@@ -51,16 +57,19 @@ export interface InlineDiagramSize extends Size {
 
 /** The inline size of a diagram: fit to the column width and under the
  * height cap, keeping its aspect ratio, never upscaled past natural size.
- * The height cap never shrinks it under `readableScale` (a phone, #10173). */
-export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number, readableScale = 0): InlineDiagramSize {
+ * The height cap never shrinks it under `readableScale` (a phone, #10173),
+ * and neither does the column when the frame `pans`: its smallest words may be
+ * under that size to begin with, so it may then grow a little. */
+export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number, readableScale = 0, pans = false): InlineDiagramSize {
   const width = Math.max(0, natural.width), height = Math.max(0, natural.height);
   if (!width || !height) return { width: 0, height: 0, scale: 1, cramped: false };
   const byWidth = containerWidth > 0 ? containerWidth / width : 1;
   const byHeight = maxHeight > 0 ? maxHeight / height : 1;
-  const scale = Math.min(1, byWidth, Math.max(byHeight, readableScale));
+  const fit = Math.min(1, byWidth, Math.max(byHeight, readableScale));
+  const scale = pans ? Math.max(fit, readableScale) : fit;
   return {
-    width: Math.floor(width * scale),
-    height: Math.floor(height * scale),
+    width: scale > fit ? Math.ceil(width * scale) : Math.floor(width * scale),
+    height: scale > fit ? Math.ceil(height * scale) : Math.floor(height * scale),
     scale,
     cramped: scale < DIAGRAM_READABLE_SCALE,
   };

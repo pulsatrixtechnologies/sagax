@@ -186,6 +186,13 @@ export function narrowDiagramSource(code: string): string {
  * height: a tall diagram is read by scrolling the conversation. */
 export const NARROW_TEXT_PX = 11;
 
+/** The diagrams laid out along a line or around a middle, that no setting turns
+ * for a phone: they keep words that read, and move sideways in their frame. */
+export function movesSideways(code: string): boolean {
+  const body = code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/%%\{[\s\S]*?\}%%/g, "").replace(/^[ \t]*%%.*$/gm, "");
+  return /^\s*(?:mindmap|gitGraph|gantt|timeline|journey)\b/.test(body);
+}
+
 /** What a diagram is drawn with where it sits. */
 export interface DiagramStyle {
   scheme: "dark" | "light";

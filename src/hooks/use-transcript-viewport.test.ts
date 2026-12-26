@@ -126,16 +126,19 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
-  private scrollListeners = new Set<() => void>();
-  addEventListener(_: "scroll", listener: () => void) {
-    this.scrollListeners.add(listener);
+  private listeners = new Map<string, Set<() => void>>();
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
   }
-  removeEventListener(_: "scroll", listener: () => void) {
-    this.scrollListeners.delete(listener);
+  removeEventListener(type: string, listener: () => void) {
+    this.listeners.get(type)?.delete(listener);
+  }
+  fire(type: string) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) listener();
   }
   /** The browser's scroll event, after a move. */
   scrolled() {
-    for (const listener of this.scrollListeners) listener();
+    this.fire("scroll");
   }
   scrollTo(options: ScrollToOptions) {
     this.calls.push(options);
@@ -345,6 +348,15 @@ describe("transcript viewport", () => {
     view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));
     expect(view.current.following).toBe(false);
     const reading = scroller.scrollTop;
+    view.rerender({ messages: rows(12) });
+    expect(scroller.scrollTop).toBe(reading);
+  });
+
+  it("stays where the reader opens something in a row, as it grows (#10173)", () => {
+    const view = mount({ messages: rows(10) });
+    const reading = scroller.scrollTop;
+    view.act(() => scroller.fire("sagax:reader-opens"));
+    expect(view.current.following).toBe(false);
     view.rerender({ messages: rows(12) });
     expect(scroller.scrollTop).toBe(reading);
   });

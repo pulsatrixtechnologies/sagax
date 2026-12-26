@@ -30,7 +30,7 @@ import {
   type TranscriptImageAttachment,
 } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
-import { isExtremeRatio, rowTileRatio, UNKNOWN_RATIO } from "@/lib/picture-row";
+import { isExtremeRatio, ROW_MAX_PX, rowTileRatio, UNKNOWN_RATIO } from "@/lib/picture-row";
 import { t } from "@/lib/i18n";
 import { ArchiveContents, useArchiveManifest } from "./ArchiveContents";
 import { useConversationGallery } from "./conversation-gallery-context";
@@ -239,6 +239,7 @@ export function AttachmentThumbnail({
   eager = false,
   explainRefusal = false,
   inRow = false,
+  alone = false,
   onRatio,
 }: {
   image: PreviewImage;
@@ -250,6 +251,9 @@ export function AttachmentThumbnail({
   /** One tile of the row under a message: a very long picture is cropped
    * around its middle, any other is whole, with no band beside it. */
   inRow?: boolean;
+  /** The only picture of its message: a very long one keeps its whole shape,
+   * as wide as the row allows (#10174). */
+  alone?: boolean;
   /** The picture's own shape, width over height, once it is known. */
   onRatio?: (ratio: number) => void;
 }) {
@@ -288,11 +292,13 @@ export function AttachmentThumbnail({
     return () => clearTimeout(timer);
   }, [shown, state, attempt]);
 
+  const long = Boolean(inRow && ratio && isExtremeRatio(ratio));
+  const cropped = long && !alone;
   return (
     <span
       ref={frameRef}
-      style={ratio ? { aspectRatio: String(inRow ? rowTileRatio(ratio) : ratio) } : undefined}
-      className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className, inRow && state === "ready" && "bg-transparent")}
+      style={ratio ? { aspectRatio: String(cropped ? rowTileRatio(ratio) : ratio), ...(long && !cropped ? { width: Math.round(ratio * ROW_MAX_PX) } : {}) } : undefined}
+      className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className, inRow && state === "ready" && "bg-transparent", long && !cropped && "h-auto max-h-24 min-h-11")}
     >
       {state === "loading" && <ImageLoading name={image.name} className="absolute inset-0 bg-raised/65" />}
       {state === "failed" ? (
@@ -367,7 +373,7 @@ export function AttachmentThumbnail({
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
             className={cn(
-              inRow && ratio ? (isExtremeRatio(ratio) ? "block size-full object-cover" : "mx-auto block h-full w-auto max-w-full rounded-lg object-contain sm:rounded-2xl") : "block size-full object-contain",
+              inRow && ratio ? (cropped ? "block size-full object-cover" : "mx-auto block h-full w-auto max-w-full rounded-lg object-contain sm:rounded-2xl") : "block size-full object-contain",
               "transition duration-ui group-hover/image:scale-[1.015]",
               state === "ready" ? "opacity-100" : "opacity-0",
             )}

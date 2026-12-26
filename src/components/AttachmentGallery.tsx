@@ -707,7 +707,7 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
                 onClick={() => setSelected(item.image)}
               />
             ) : (
-              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} inRow
+              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} inRow alone={thumbs.length === 1 && !moreTile}
                 onRatio={(ratio) => {
                   rememberRatio(item.image.src, ratio);
                   setRatios((current) => (current[item.key] === ratio ? current : { ...current, [item.key]: ratio }));

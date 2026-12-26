@@ -128,6 +128,49 @@ describe("a diagram's frame (#10173)", () => {
     expect(Number.parseFloat(host.querySelector<HTMLElement>("[data-mermaid-fit]")!.style.height)).toBeGreaterThanOrEqual(Math.floor((4000 * 11) / words));
   });
 
+  it.each([
+    ["mindmap", "mindmap\n  root((Service))"], ["gitGraph", "gitGraph\n  commit"], ["timeline", "---\ntitle: Plan\n---\n%% notes\ntimeline\n  2024 : One"],
+    ["journey", "%%{init: {'theme': 'forest'}}%%\njourney\n  title Day"], ["gantt", "gantt\n  title Plan"],
+  ])("draws a wide %s at 11 px or more on a phone, and it moves sideways in its own frame", async (_kind, source) => {
+    // its smallest words are 10 px, as the drawing page measured them
+    draw.mockResolvedValue('<svg data-text-px="10" width="100%" viewBox="0 0 900 300"><g/></svg>');
+    await show(`\`\`\`mermaid\n${source}\n\`\`\``);
+    const drawing = host.querySelector<HTMLElement>("[data-mermaid-fit]")!;
+    expect((Number.parseFloat(drawing.style.width) / 900) * 10).toBeGreaterThanOrEqual(11);
+    expect(drawing.dataset.mermaidFit).toBe("fit");
+    const pan = drawing.closest<HTMLElement>("[data-diagram-pan]")!;
+    expect([...pan.classList]).toEqual(expect.arrayContaining(["overflow-x-auto", "overscroll-x-contain"]));
+    expect([pan.tabIndex, pan.getAttribute("role"), pan.getAttribute("aria-label")]).toEqual([0, "region", "Diagram"]);
+    // a wide column shows it whole, still
+    await resize(700);
+    expect(host.querySelector("[data-diagram-pan]")).toBeNull();
+    expect(Number.parseFloat(host.querySelector<HTMLElement>("[data-mermaid-fit]")!.style.width)).toBeLessThanOrEqual(676);
+  });
+
+  it("keeps a flowchart whole in a phone's column", async () => {
+    draw.mockResolvedValue('<svg data-text-px="14" width="100%" viewBox="0 0 900 300"><g/></svg>');
+    await show(flowchart("Whole"));
+    expect(host.querySelector("[data-diagram-pan]")).toBeNull();
+    expect(Number.parseFloat(host.querySelector<HTMLElement>("[data-mermaid-fit]")!.style.width)).toBeLessThanOrEqual(306);
+  });
+
+  it("opens the source over the drawing, where it was asked for, and brings it into view", async () => {
+    const seen: Element[] = [];
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) { seen.push(this); });
+    await show(flowchart("Source"));
+    expect(seen).toEqual([]);
+    const button = frame().querySelector<HTMLButtonElement>('button[aria-label="Show diagram source"]')!;
+    // the pane stops following its end first, or it would carry the source out of view
+    const opened = vi.fn();
+    host.addEventListener("sagax:reader-opens", opened);
+    await act(async () => button.click());
+    expect(opened).toHaveBeenCalledTimes(1);
+    const source = frame().querySelector("pre")!;
+    expect(source.textContent).toContain("Source-->Done");
+    expect(source.compareDocumentPosition(host.querySelector("[data-mermaid-fit]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(seen).toEqual([source]);
+  });
+
   it("spaces a phone's pie legend for its larger words, and leaves a wide one", async () => {
     const legend = [-11, 11].map((y) => `<g class="legend" transform="translate(216,${y})"><text>a</text></g>`).join("");
     draw.mockResolvedValue(`<svg width="100%" viewBox="0 0 200 120">${legend}</svg>`);
@@ -232,6 +275,18 @@ describe("the row of pictures under a message (#10174)", () => {
     const classes = await load([[6000, 600], [300, 3000], [1200, 1200], [1600, 900], [10, 10]]);
     expect(columns()).toBe("minmax(44px, 1.333fr) minmax(44px, 0.750fr) minmax(44px, 1.000fr) minmax(56px, 0.750fr)");
     expect(classes.map((name) => name.includes("object-cover"))).toEqual([true, true, false]);
+  });
+
+  it.each([[6000, 600], [300, 3000]] as const)("shows a picture alone in its whole shape: %i by %i", async (wide, tall) => {
+    const [classes] = await load([[wide, tall]]);
+    expect(classes).toContain("object-contain");
+    expect(classes).not.toContain("object-cover");
+    const tile = host.querySelector("img")!.closest<HTMLElement>(".group\\/image")!;
+    expect([Number.parseFloat(tile.style.width), tile.className]).toEqual([(96 * wide) / tall < 44 ? 10 : 960, expect.stringMatching(/\bh-auto\b.*\bmax-h-24\b/)]);
+  });
+
+  it("still crops a panorama that has a neighbour", async () => {
+    expect((await load([[6000, 600], [1600, 900]]))[0]).toContain("object-cover");
   });
 
   it("lays a row it already knows out right the first time", async () => {

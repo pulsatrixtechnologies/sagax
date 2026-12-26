@@ -6,7 +6,8 @@ import type { CSSProperties } from "react";
 export const ROW_MAX_PX = 96;
 /** No tile is smaller than a finger, either way. */
 export const TILE_MIN_PX = 44;
-/** A picture longer than this, either way, is cropped around its middle. */
+/** A picture longer than this, either way, is cropped around its middle when
+ * it shares the row. */
 export const EXTREME_RATIO = 3;
 const ROW_GAP_PX = 8;
 /** The "+N more" tile: its shape, and the room its words need. */

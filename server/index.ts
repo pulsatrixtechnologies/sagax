@@ -1518,7 +1518,7 @@ import { handleUserSandboxMcp } from "./sandbox/user-sandbox-tools.ts";
 import { BotFolderRegistry, WorkspaceTidier, attributeEntries, attributionFragments, botFolderPath, inBotFolder, rewriteMovedPaths, workspaceDiskWarning } from "./sandbox/sandbox-bot-folder.ts";
 import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
-import { DesktopBridges, resolveBotWorkplace } from "./desktop/desktop-bridge.ts";
+import { DesktopBridges, createLidReturnHost, resolveBotWorkplace } from "./desktop/desktop-bridge.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
 import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
@@ -8958,7 +8958,7 @@ function liveSessionPerson(sessionId: string): string | null {
 // (server/desktop/desktop-bridge.ts): bots in their conversations run shell, files,
 // search, fetch, browser, computer use and Local VM there, and their network
 // traffic leaves through it (server/desktop/desktop-egress.ts).
-const desktopBridges = new DesktopBridges(liveSessionPerson, Date.now, join(DATA_DIR, "desktop-computer-names.json"), join(DATA_DIR, "desktop-mac-apps.json"), join(DATA_DIR, "desktop-devices.json"), join(DATA_DIR, "computer-order.json"));
+const desktopBridges = new DesktopBridges(liveSessionPerson, Date.now, join(DATA_DIR, "desktop-computer-names.json"), join(DATA_DIR, "desktop-mac-apps.json"), join(DATA_DIR, "desktop-devices.json"), join(DATA_DIR, "computer-order.json"), createLidReturnHost(getLeafHost));
 /** The last model fallback per thread (session.model-fallback). */
 const modelFallbackByThread = new Map<string, { requested: string; actual: string }>();
 /** #1154: the last model fallback per person, engine and picked model, so a
@@ -32603,7 +32603,7 @@ const toolResults = new ToolResults({ restore: (owner, id) => coordinator.heldRe
 // the conversation ending is what frees it. Task, room and bot deletion all
 // funnel through the store's own record deletion, so this one listener covers
 // every path; no caller has to remember to clear the cache.
-store.onChange((change) => { if (change.type === "thread.deleted") toolResults.dropThread(change.threadId); });
+store.onChange((change) => { if (change.type === "thread.deleted") { toolResults.dropThread(change.threadId); desktopBridges.forgetThread(change.threadId); /* #8850: what a computer's sleep left for it */ } });
 // check_widget (server/widgets/widget-check.ts): one warm headless browser for every
 // bot, never started while memory is high, the OOM killer's first pick.
 const widgetRenderer = new WidgetRenderer({

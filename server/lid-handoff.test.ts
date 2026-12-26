@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ import {
   lidHandoffRoot,
   observeSimulatedDevice,
   readLidHandoff,
+  writeLidHandoff,
   type DeviceWork,
   type SimulatedDevice,
 } from "./lid-handoff.ts";
@@ -164,5 +165,51 @@ describe("lid close handoff", () => {
     const closed = observeSimulatedDevice(device("closed"), "open", root, now);
     expect(lstatSync(closed.markerPath!).mode & 0o777).toBe(0o600);
     expect(lstatSync(closed.bundlePath!).mode & 0o777).toBe(0o600);
+    // The folders too: their names are a computer, a turn and file names.
+    const turn = closed.directory!;
+    for (const folder of [root, join(root, "desk-7"), turn, join(turn, "workspace"), join(turn, "workspace", "notes")]) {
+      expect(lstatSync(folder).mode & 0o777, folder).toBe(0o700);
+    }
+  });
+
+  it("records the person, the bot, the sleep and where each file goes back", () => {
+    const returns = [
+      { path: "notes/weekly.txt", to: "/Users/ada/one/README.md" },
+      { path: "notes/queue.txt", to: "C:\\work\\résumé.txt", encoding: "base64" as const, sent: true as const },
+    ];
+    const written = writeLidHandoff({ computerId: "desk-7", work: sampleWork(), handoffRoot: root, now, person: "pr_ada", botId: "bot-1", sequence: 4, returns });
+    const read = readLidHandoff(written.directory)!;
+    expect(read.bundle).toMatchObject({ person: "pr_ada", botId: "bot-1", sequence: 4, returns });
+    expect(read.marker).toMatchObject({ person: "pr_ada", botId: "bot-1", sequence: 4 });
+  });
+
+  it("refuses a return list that misses a file, names one twice, or holds a path no computer takes", () => {
+    const ok = { path: "notes/weekly.txt", to: "/work/a.txt" };
+    const other = { path: "notes/queue.txt", to: "/work/b.txt" };
+    for (const returns of [
+      [ok],
+      [ok, ok],
+      [ok, other, { path: "notes/else.txt", to: "/work/c.txt" }],
+      [ok, { ...other, to: "" }],
+      [ok, { ...other, to: "/work/a\0b.txt" }],
+      [ok, { ...other, to: "x".repeat(4097) }],
+      [ok, { ...other, encoding: "hex" as never }],
+    ]) {
+      expect(() => writeLidHandoff({ computerId: "desk-7", work: sampleWork(), handoffRoot: root, now, returns })).toThrow(LidHandoffError);
+    }
+    expect(() => writeLidHandoff({ computerId: "desk-7", work: sampleWork(), handoffRoot: root, now, sequence: 0 })).toThrow(LidHandoffError);
+    expect(listPendingLidHandoffs(root)).toEqual([]);
+  });
+
+  it("does not read a bundle whose marker names another person, bot or sleep", () => {
+    const written = writeLidHandoff({ computerId: "desk-7", work: sampleWork(), handoffRoot: root, now, person: "pr_ada", botId: "bot-1", sequence: 4 });
+    const marker = JSON.parse(readFileSync(written.markerPath, "utf8")) as Record<string, unknown>;
+    for (const change of [{ person: "pr_bob" }, { botId: "bot-2" }, { sequence: 5 }]) {
+      writeFileSync(written.markerPath, JSON.stringify({ ...marker, ...change }));
+      expect(() => readLidHandoff(written.directory)).toThrow(LidHandoffError);
+      expect(listPendingLidHandoffs(root)).toEqual([]);
+    }
+    writeFileSync(written.markerPath, JSON.stringify(marker));
+    expect(listPendingLidHandoffs(root)).toEqual([written.directory]);
   });
 });

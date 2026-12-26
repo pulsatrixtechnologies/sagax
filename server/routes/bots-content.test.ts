@@ -275,6 +275,40 @@ describe("formatted skills and personal links", () => {
   });
 });
 
+describe("#9759: one bot's switch of a shared skill", () => {
+  const text = (name: string) => `---\nname: ${name}\ndescription: Check orders.\n---\nReview orders.\n`;
+  const patch = async (deps: Partial<BotsContentRouteDeps>, name: string, enabled: boolean) => {
+    const req = context(`/api/bots/b1/skills/${name}`, "PATCH", sessionOwner, { enabled });
+    await createBotsContentRoutes(baseDeps(deps))(req.ctx);
+    return req.json.mock.calls[0]!.slice(1) as [number, Record<string, unknown>];
+  };
+
+  it("does not turn on a learned skill the person declined", async () => {
+    const { listSkills, rejectStagedSkillWrite, stageSkillWrite } = await import("../skills/skills.ts");
+    const staged = stageSkillWrite("b1", { action: "create", files: [{ path: "SKILL.md", content: text("declined-steps") }], source: "conversation" });
+    if ("error" in staged) throw new Error(staged.error);
+    expect(rejectStagedSkillWrite("b1", staged.id)).toEqual({ rejected: true });
+    expect((await patch({}, "declined-steps", true))[0]).toBe(404);
+    expect(listSkills("b1").some((skill) => skill.name === "declined-steps")).toBe(false);
+  });
+
+  it("leaves an unattached library skill alone while the engine loads one of that name, and ignores the library when it is off", async () => {
+    const { deleteLibrarySkill } = await import("../skills/skill-library.ts");
+    expect(installLibrarySkill({ name: "weekly-check", instructions: text("weekly-check"), source: "local", reviewState: "approved" })).not.toHaveProperty("error");
+    try {
+      const store = storeStub();
+      const native = { ...baseDeps().listBotSkills(bot)[0]!, name: "weekly-check", origin: "native" as const };
+      expect((await patch({ store, listNativeBotSkills: () => [native] }, "weekly-check", true))[0]).toBe(200);
+      expect((await patch({ store, skillsLibraryEnabled: () => false }, "weekly-check", true))[0]).toBe(404);
+      expect(store.patchBot).not.toHaveBeenCalled();
+      expect((await patch({ store }, "weekly-check", true))[0]).toBe(200);
+      expect(store.patchBot).toHaveBeenCalledWith("b1", { assignedSkills: ["order-audit", "weekly-check"] });
+    } finally {
+      deleteLibrarySkill("weekly-check");
+    }
+  });
+});
+
 it("keeps legacy row order and ignores hidden assignments when the library is off", async () => {
   const { INDEX_MAX_SKILLS } = await import("../skills/skills.ts");
   const { deleteLibrarySkill } = await import("../skills/skill-library.ts");

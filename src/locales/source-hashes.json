@@ -6804,6 +6804,8 @@
       "feedback.server.previewSubtitle.private": "c981b821e014a276546c69f6371d5df6c6607ffa332ed7665ed5410ac79d9f0f",
       "feedback.server.previewSubtitle.unknown": "852cd4934d97f2ff77432bf114a444c874aa4bd919d174181a90cd486443321c",
       "composer.command.setupDesc": "2313e9383d4a4880e3241445aec0b11ca47ab5a7441a6882ccfae1231e462529",
+      "composer.command.swarmDesc": "b7edbefd0e0dfd40533f1ff5ef943a22627d6518767a58dfe0eae582a144c663",
+      "composer.command.swarmHint": "572124ab45d3c2f699969a4cbce1b61ec94cb0805c72f9837452d40be0f02a70",
       "composer.commands.aria": "a8f21f06f86326296b896a68494da199c189e0a9b83f181623ab15995560ac42",
       "composer.commands.group.engine": "8e75ebbdb21505d2f18439f43fe046abc67fc567515bb1d53b855a020a179092",
       "composer.commands.group.mcp": "53f13ae99ed53bd346eb8e1c8cefb7ef8260683b50401caf101360967ea052aa",

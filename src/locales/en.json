@@ -3408,6 +3408,8 @@
   "feedback.server.previewSubtitle.unknown": "Treat it as public: it goes to {repo} on GitHub. Type a detail to add it, or send it as is.",
   "composer.command.learnDesc": "Draft a reusable skill from this conversation",
   "composer.command.setupDesc": "Have this bot interview you and set itself up",
+  "composer.command.swarmDesc": "Split a request among several bots and get one report",
+  "composer.command.swarmHint": "<request>",
   "composer.commands.aria": "Composer commands",
   "composer.commands.group.engine": "Engine",
   "composer.commands.group.mcp": "MCP",

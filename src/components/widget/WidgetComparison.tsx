@@ -122,7 +122,7 @@ export function WidgetComparison({ root, messageId, answer, settled, pending, pr
           );
           return (
             <article key={column.id} data-comparison-column={column.id} data-state={column.state} data-preferred={chosen || undefined}
-              className={cn("min-w-0 space-y-2.5 rounded-2xl bg-card p-3 inset-ring inset-ring-composer-ring", chosen && "inset-ring-2 inset-ring-accent")}>
+              className={cn("min-w-0 space-y-2.5 rounded-2xl bg-card p-3 inset-ring inset-ring-ink/[0.16]", chosen && "inset-ring-2 inset-ring-accent")}>
               {folded ? (
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-start justify-between gap-2">

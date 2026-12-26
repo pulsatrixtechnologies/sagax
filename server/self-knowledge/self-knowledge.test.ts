@@ -61,6 +61,11 @@ describe("sagax_help", () => {
     }
   });
 
+  it("points the security triage guide to the console permissions page", () => {
+    const guide = index.base.sections.find((section) => section.id === "guide:security-triage");
+    expect(guide?.where).toContain("bot permissions page (/sagax/permissions)");
+  });
+
   // #10416: asked where an admin grants security.triage, sagax_help had no place to give
   it.each([
     "Où un administrateur accorde la permission security.triage ?",

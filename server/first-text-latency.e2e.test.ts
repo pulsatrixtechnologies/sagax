@@ -16,7 +16,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { timingLines, withLatencyFixture, type Fixture } from "./testing/latency-fixture.ts";
 
@@ -212,6 +211,7 @@ it("prints the queue's parts and its main-thread time on a production-sized bot 
   }, {
     SAGAX_TURN_LATENCY_BUSY_MS: "0", SAGAX_TURN_TRACE: "1", FS_SYNC_CALLS_FILE: process.env.FS_SYNC_CALLS_KEEP ?? callsFile,
     ...(process.env.FS_SYNC_CALLS_WHERE ? { FS_SYNC_CALLS_WHERE: process.env.FS_SYNC_CALLS_WHERE } : {}),
-    NODE_OPTIONS: `--import=${fileURLToPath(new URL("./testing/fs-sync-calls.mjs", import.meta.url))}`,
+    // a URL: `--import` reads a Windows path as the scheme "d:"
+    NODE_OPTIONS: `--import=${new URL("./testing/fs-sync-calls.mjs", import.meta.url).href}`,
   }).finally(() => rmSync(callsDir, { recursive: true, force: true }));
 }, 360_000);

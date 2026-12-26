@@ -2,12 +2,13 @@
 // date and the hash Settings shows. The visible behaviour: the saved file
 // appears when the bot changes, keeps its old date while nothing changes,
 // gets a new date and hash when a fact does, and never carries a secret.
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 import {
   MEMORY_HEAD_LINES,
   forgetOfflineBrief,
@@ -39,7 +40,7 @@ describe("the saved brief", () => {
     const first = storeOfflineBrief("bot-1", offlineBriefFacts(bot("bot-1"), "bot-1", []), dir);
     const file = join(dir, "bot-1.json");
     expect(readFileSync(file, "utf8")).toContain(first.hash);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(isOwnerOnlyProtected(file)).toBe(true);
     const again = storeOfflineBrief("bot-1", offlineBriefFacts(bot("bot-1"), "bot-1", []), dir);
     expect(again.savedAt).toBe(first.savedAt);
     expect(again.hash).toBe(first.hash);

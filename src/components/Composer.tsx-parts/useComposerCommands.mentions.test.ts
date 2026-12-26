@@ -7,6 +7,7 @@ import { act, createElement, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setShowThreads } from "@/lib/thread-preferences";
 import type { Action, Bot, ConfigStatus, Group } from "@/state/store";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import type { MentionChoice } from "./types";
@@ -28,10 +29,10 @@ vi.mock("@/lib/use-mention-apps", async (importOriginal) => ({
 }));
 
 const files = [
-  { id: "1", name: "Plan A.pdf", at: 10, available: true },
-  { id: "2", name: "Plan B.pdf", at: 30, available: true },
-  { id: "3", name: "Plan C.pdf", at: 20, available: true },
-  { id: "4", name: "Plan.png", at: 40, available: true },
+  { id: "1", threadId: "bot-1:main", name: "Plan A.pdf", at: 10, available: true },
+  { id: "2", threadId: "bot-1:main", name: "Plan B.pdf", at: 30, available: true },
+  { id: "3", threadId: "bot-1:main", name: "Plan C.pdf", at: 20, available: true },
+  { id: "4", threadId: "bot-1:main", name: "Plan.png", at: 40, available: true },
 ];
 const mentionFiles = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/thread-file-links", async (original) => ({
@@ -53,14 +54,14 @@ const config = { features: {}, browserEngine: { kind: "engine" }, viewer: { prin
 
 /** The names the composer's "@" list offers for `text`, in a room with the
  * given `mentionAll` setting. */
-function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [bot]): string[] {
+function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [bot], alone?: Bot): string[] {
   const names: string[] = [];
   function Shell() {
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const commands = useComposerCommands({
       text, caret: text.length, setCaret: noop, editText, setChannelMode: noop,
-      bot, group: { ...room, mentionAll } as Group, members: roomMembers, storeBots: roomMembers, config,
+      ...(alone ? { bot: alone } : { bot, group: { ...room, mentionAll } as Group, members: roomMembers }), storeBots: roomMembers, config,
       instances: [], routines: [], ownerOrAdmin: true, remoteClient: false,
       threadId: bot.threadId, draftId: `bot:${bot.id}:${bot.threadId}`, api: (() => Promise.resolve({})) as never,
       dispatch: noop as (action: Action) => void,
@@ -96,7 +97,7 @@ describe("the room composer's @ list (Refs #5722)", () => {
   it("lists matching thread documents newest first", () => {
     mentionFiles.mockReturnValue(files);
     expect([...new Set(offeredNames("@plan", true))]).toEqual(["Plan B.pdf", "Plan C.pdf", "Plan A.pdf"]);
-    expect(mentionFiles).toHaveBeenCalledWith(bot.threadId);
+    expect(mentionFiles).toHaveBeenCalledWith([bot.threadId]);
   });
 
   it("inserts a link to the selected document in this thread", () => {
@@ -104,6 +105,24 @@ describe("the room composer's @ list (Refs #5722)", () => {
     offeredNames("Read @plan", true);
     act(() => commandsForTest.pickMention(commandsForTest.candidates[0]!));
     expect(editText).toHaveBeenLastCalledWith("Read [Plan B.pdf](/api/threads/bot-1%3Amain/files/2) ");
+  });
+
+  // #10223: a document shown higher in the same conversation, in an earlier topic
+  it("offers the documents of the bot's earlier topics with one conversation, each linked in its own topic", () => {
+    mentionFiles.mockImplementation((ids: string[]) => ids.includes("bot-1:first") ? [{ id: "9", threadId: "bot-1:first", name: "Plan Z.pdf", at: 5, available: true }] : []);
+    const talked = { ...bot, tasks: [
+      { threadId: "bot-1:first", title: "First", createdAt: 1, updatedAt: 2 },
+      { threadId: "bot-1:run", title: "Run", createdAt: 2, updatedAt: 2, routineRunId: "r" },
+      { threadId: bot.threadId, title: "Now", createdAt: 3, updatedAt: 4 },
+    ] } as unknown as Bot;
+    expect(offeredNames("Read @plan", false, [], talked)).toContain("Plan Z.pdf");
+    expect(mentionFiles).toHaveBeenLastCalledWith([bot.threadId, "bot-1:first"]);
+    act(() => commandsForTest.pickMention(commandsForTest.candidates[0]!));
+    expect(editText).toHaveBeenLastCalledWith("Read [Plan Z.pdf](/api/threads/bot-1%3Afirst/files/9) ");
+    // threads shown: each thread is its own conversation
+    act(() => { setShowThreads(true); });
+    expect(offeredNames("Read @plan", false, [], talked)).toEqual([]);
+    act(() => { setShowThreads(false); });
   });
 
   it("offers the @all row in a room that lets it notify the people", () => {

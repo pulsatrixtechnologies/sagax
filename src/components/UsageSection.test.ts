@@ -439,6 +439,12 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html.indexOf("data-usage-share-bar")).toBeLessThan(html.indexOf("data-usage-chart-card"));
     // one thin bar; the legend in equal columns (one to three as the card grows), a coloured square per group
     expect(html).toMatch(/data-usage-share-bar="" class="[^"]*\bh-1\.5\b/);
+    const segments = html.match(/data-usage-segments="provider" class="([^"]*)"/)?.[1]?.split(" ");
+    expect.soft(segments).toContain("max-w-full");
+    expect.soft(segments).toContain("[&amp;&gt;div]:flex-wrap");
+    expect.soft(segments).toContain("[&amp;&gt;div]:gap-y-1");
+    expect.soft(html).toMatch(/data-settings-row="month"/);
+    expect.soft(html).toContain("[&amp;&gt;[data-ui-movable-block]]:basis-full");
     // #10776: a narrow card cannot fit two indented turn counts and shares.
     expect.soft(html.match(/data-usage-list="provider" class="([^"]*)"/)?.[1]).toContain("grid-cols-1 @[260px]:grid-cols-2");
     expect.soft(html.match(/data-usage-segments="provider" class="([^"]*)"/)?.[1]).toContain("touch:[&amp;_button]:after:h-11");
@@ -467,7 +473,8 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain("xAI Voice");
     expect(html).toContain(">Pi<");
     expect(html).toContain("OpenAI-compatible");
-    expect(html).toContain("5 turns · 10%");
+    expect.soft(html).toMatch(/class="whitespace-nowrap">5 turns · 10%<\/span>/);
+    expect.soft(html).toMatch(/class="whitespace-nowrap text-ink-secondary">\$30\.00<\/span>/);
     expect(html).toContain("$30.00");
     expect(html).not.toContain("$25.00");
     expect(html).toContain("38 turns");

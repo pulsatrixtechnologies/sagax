@@ -827,7 +827,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   (or an account deletion) during the check wins over it. The password is in
   no answer, and the credentials route is off for bots' tools. Nothing reads
   the calendar yet. Tests: `server/calendar/icloud-connection.test.ts`,
-  `server/routes/icloud-calendar.test.ts`.
+  `server/routes/icloud-calendar.test.ts`, `server/icloud-calendar.e2e.test.ts`.
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token

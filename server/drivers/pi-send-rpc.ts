@@ -82,6 +82,7 @@ export function attachPiRpc(ctx: PiPrepared): PiSendCtx {
         person: hooks.warmPerson(ctx.turn),
         threadId: ctx.threadId,
         key: ctx.standbyKey,
+        settingsProfile: ctx.settingsProfile,
         sessionFile: ctx.standbySession,
         cli: ctx.deps.config.cli,
         args: ctx.childArgs,
@@ -99,6 +100,7 @@ export function attachPiRpc(ctx: PiPrepared): PiSendCtx {
         void hooks.startPiFresh({
           person: hooks.warmPerson(ctx.turn),
           key: ctx.freshKey,
+          settingsProfile: ctx.settingsProfile,
           cli: ctx.deps.config.cli,
           args: ctx.childArgs,
           cwd: ctx.turn.cwd,

@@ -31,7 +31,7 @@ export function settingsSandbox(turn: Pick<SendTurnInput, "botId" | "cwd" | "gue
   const start = "(" + roots(places) + (tasks ? "|" + roots([tasks]) + "/[^/]+" : "") + ")";
   const base = roots([data]);
   const engines = either(ENGINES);
-  const custom = [env.CLAUDE_CONFIG_DIR, env.CODEX_HOME, env.GROK_HOME].filter((v): v is string => Boolean(v));
+  const custom = [env.CLAUDE_CONFIG_DIR, env.CODEX_HOME, env.GROK_HOME, env.PI_CODING_AGENT_DIR].filter((v): v is string => Boolean(v));
   const engine = "(" + start + "/([.]|[.]config/)" + engines
     + "|" + base + "/(principals/[^/]+/" + engines + "(-key)?|(org|engine-policies)/[^/]+)"
     + (custom.length ? "|" + roots(custom) : "") + ")";

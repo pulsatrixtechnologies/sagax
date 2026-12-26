@@ -203,7 +203,7 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
   // lost network after the failed tool is not a tool's failure.
   it("continues a turn a failed tool stopped through the real failure cause, and not one a limit or a lost network stopped", async () => {
     type Origin = "user" | "bot";
-    async function settleFailed(input: { stopReason: string; runtimeError?: string; origin: Origin }) {
+    async function settleFailed(input: { stopReason: string; runtimeError?: string; origin: Origin; local?: boolean }) {
       const threadId = "t-cause";
       const rows: any[] = [
         { id: "m-1", role: "user", kind: "text", text: "run the status" },
@@ -233,6 +233,11 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
         botByThread: () => bot,
       };
       const overrides: Record<string, unknown> = {
+        ...(input.local ? {
+          limitFailover: { dispatchOf: () => ({ local: true }), turnFailed: () => false },
+          shouldEmptyResponseRetry, emptyResponseRetry: { take: () => true },
+          resendUserMessage: () => steps.push("resent"),
+        } : {}),
         store,
         failedTurnTool,
         limitKindOf,
@@ -254,6 +259,10 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
       const schedule = createScheduleUnfinishedTurn(() => host);
       overrides.scheduleUnfinishedTurn = (...args: [string, string, string | undefined, { ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null }]) => {
         scheduled.push(args[3]);
+        if (input.local && "qualityOnly" in args[3] && args[3].qualityOnly) {
+          steps.push("backup");
+          return true;
+        }
         return schedule(...args);
       };
       const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
@@ -264,6 +273,9 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     }
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
+      const local = await settleFailed({ stopReason: "reasoning_only", origin: "user", local: true });
+      expect(local.steps).toEqual(["backup"]);
+      expect(local.scheduled).toHaveLength(1);
       // the engine exited after the failed call: the cause is its stop token
       const exited = await settleFailed({ stopReason: "exit_before_result", origin: "user" });
       expect(exited.cause).toBe("exit_before_result");

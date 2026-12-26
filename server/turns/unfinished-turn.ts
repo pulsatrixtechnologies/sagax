@@ -42,6 +42,10 @@
 //   tool's own error, or a cause none of these words name lets the rows
 //   decide. Never "announced" or "after_tools".
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
+import { providerReplyCutOf } from "../../shared/provider-reply-cut.ts";
+import { nameIsCommand } from "../../shared/tool-name.ts";
+import { isShellTool } from "../threads/thread-files.ts";
+import { isEngineEmptyFailure } from "../peers/incidents.ts";
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import {
@@ -393,6 +397,38 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
   const causes = [failureCause?.trim(), ...reported].filter((cause): cause is string => Boolean(cause));
   const toolsOwn = (cause: string) => Boolean(own) && (cause === own || (own!.length >= OWN_WORDS_MIN && cause.includes(own!)));
   return !causes.some((cause) => !toolsOwn(cause) && stoppedByOtherThanTool(cause, stopReason));
+}
+
+/** Only an unresolved failure counts. A permission decision never asks
+ * another model to try the same operation. */
+export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurnContext & { emptyAnswer?: boolean }) {
+  if (!context.localModel || context.automated || context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
+  if (rows.some(row => ASKS_THE_PERSON.has(row.kind) && !permissionCard(row))) return null;
+  const refused = cardRefusedCalls(rows);
+  const calls = callRows(rows).filter(tool => failedTurnCause(tool.name) === null && !tool.name.startsWith("notice:"));
+  const last = calls.at(-1);
+  if (last && notACallItRan(last, refused)) return null;
+  const cause = context.failureCause ?? "";
+  const stop = context.stopReason ?? "";
+  const cut = providerReplyCutOf(cause);
+  if (cut === "content_filter") return null;
+  if (cut || /^(?:length|max_tokens|max_output_tokens|truncated|stream_truncated)$/.test(stop)) return "cut";
+  if (context.emptyAnswer || isEngineEmptyFailure(cause) || isEngineEmptyFailure(stop) || /\bempty response\b/i.test(cause)) return "empty";
+  if (!last || !callFailed(last, refused) || (!context.ok && !endedOnFailedTool(rows, cause, stop))) return null;
+  const name = callNames(last).at(-1)!;
+  if (isShellTool(name) || nameIsCommand(name) || /^(?:run_command|run_tests?|test)$/.test(name)) return "command";
+  const previous = calls.at(-2);
+  return previous && callFailed(previous, refused) && callNames(previous).at(-1) === name ? "rejected" : null;
+}
+
+export function localAnswerPrompt(reason: NonNullable<ReturnType<typeof localAnswerFailure>>) {
+  const detail = {
+    command: "The last command or test failed.",
+    rejected: "The same tool call failed twice.",
+    empty: "The last attempt returned no answer.",
+    cut: "The last answer was cut short.",
+  }[reason];
+  return `[Sagax note, not from the person] ${detail} Resume the original request. Check the latest results and verify any changes before retrying. Do not repeat completed actions. Finish the remaining work and give the verified answer.`;
 }
 
 /** The internal note the continued turn gets. Never shown as the person's

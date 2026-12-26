@@ -253,8 +253,20 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const emptyDetail = failureCause ?? event.stopReason ?? (emptyAfterWork ? "empty_turn" : undefined);
       const request = bot ? host.directRequestOwners.get(event.threadId) : undefined;
       const messageId = request?.messageId;
+      // Reserve a single continuation before the empty-response resend can
+      // replay the request. The ordinary silent-turn check below also knows
+      // about reaction-only replies and attachments.
+      const localModel = dispatch?.local === true || dispatch?.localAnswer === true;
+      const tryBackup = (emptyAnswer: boolean) => localModel && bot && messageId && !request.stopped &&
+        request.origin?.kind === "user" && !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
+        !limitTaken && !accountRetry && !signedOut && !lazyClaimAlreadyReported && !computerParked && !emptyShape.silent &&
+        !cutCallTurn && !event.denials?.length && !event.refusedAfterReply &&
+        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, {
+          qualityOnly: true, localModel, emptyAnswer, personTurn: true, ok: event.ok, stopped, failureCause, stopReason: event.stopReason,
+        }) === true;
+      let qualityRetry = tryBackup(emptyAfterWork);
       // Only reserve a retry and suppress the outcome if the turn has a message to resend.
-      const emptyRetried = bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
+      const emptyRetried = !qualityRetry && bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
         ok: emptyAfterWork ? false : event.ok,
         stopped,
         limitTaken: limitTaken || Boolean(accountRetry),
@@ -270,7 +282,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         host.emptyResponseRetry.clear(event.threadId);
         host.signInRefusalResent.delete(event.threadId);
       }
-      if (((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
+      if (!qualityRetry && ((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
         const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
         host.store.appendMessage(event.threadId, {
           role: "bot", kind: "text",
@@ -292,7 +304,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // #3315: one incident per bot for this stretch of refused access.
       const signedOutAgain = Boolean(refused && !limitTaken && !firstSignedOut(refused.instanceId, account, `incident:${bot.id}`));
       if (!limitTaken) onReconnect?.();
-      const handedOff = limitTaken && !peerResend;
+      const handedOff = qualityRetry || (limitTaken && !peerResend);
       const broken = !event.ok && !stopped && !handedOff && !emptyRetried && !signInHeld && !signedOutAgain &&
         !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)
         ? bot ?? (speaker ? host.store.bot(speaker.botId) : undefined)
@@ -325,6 +337,10 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           placedReaction: host.placedBotReactions?.get(`${event.threadId}:${bot.id}`),
         });
       }
+      if (silentCause && event.ok && !reply.trim() && tryBackup(true)) {
+        qualityRetry = true;
+        silentCause = null;
+      }
       const reportFailure = () => {
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
         if (!silentCause) return;
@@ -347,7 +363,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
       settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
-        localModel: dispatch?.local || dispatch?.localAnswer, reconnecting, signInHandled: signInHandled || signInHeld });
+        localModel, qualityRetry, reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -432,7 +448,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         // The turn's failure cause (turnFailureCause, read above) and stop
         // token: a not ok turn is continued as a tool failure only when its
         // last tool failed and nothing else stopped it (server/turns/unfinished-turn.ts).
-        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, localModel: turn.localModel, actionNudged: event.actionNudged, failureCause: turn.failureCause, stopReason: event.stopReason });
+        if (!turn.qualityRetry) host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, localModel: turn.localModel, actionNudged: event.actionNudged, failureCause: turn.failureCause, stopReason: event.stopReason });
       }
       // An engine that answered clears the bot's older "needs setup" marks on it, before the settle drops this turn's start.
       if (event.ok) setupRecoveryOf(host.store).succeeded(bot.id, event.threadId, { replayed, stopped, isEngine: (id) => Boolean(host.registry?.get?.(id)) });

@@ -113,6 +113,8 @@ export type StartTurnOptions = {
   autoWorker?: boolean;
   /** Auto: models a refusal took out of this turn's pick. */
   autoSkip?: AutoChainEntry[];
+  /** One continuation on a checked backup, leaving Auto on the thread. */
+  qualityBackup?: AutoChainEntry;
   /** Auto: this turn already climbed the fallback chain once. */
   autoRetried?: boolean;
   /** #2632: restarted once after a reload revoked its tools mid-setup. */

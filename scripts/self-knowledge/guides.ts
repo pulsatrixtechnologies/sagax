@@ -192,8 +192,8 @@ export const GUIDES: Guide[] = [
     title: "See token usage and cost",
     where: "account menu > Usage > View usage (Utilisation > Voir l'utilisation), which opens Settings > Usage",
     keywords: "consommation usage jetons tokens cout cost facture billing forfait plan depense spend",
-    text: "Account menu (avatar) > Usage > View usage opens Settings > Usage: this month and the last 30 days, by bot and by model; everyone sees their own usage. One bot: Edit bot > Activity > Usage. Organization totals: Perspicax console > Organization > Usage and cost (/usage), for managers and admins.",
-    refs: ["menu:sidebar.account.viewUsage", "setting:usage", "bot-setting:usage", "px:console:/usage"],
+    text: "Account menu (avatar) > Usage > View usage opens Settings > Usage: this month and the last 30 days, by bot and by model; everyone sees their own usage. One bot: Edit bot > Activity > Usage. Organization totals: Perspicax console > Organization > Usage and cost (/usage), for managers and admins; or ask a bot (org_usage), which answers with what the person's role shows: the organization, their team or their own turns.",
+    refs: ["tool:org_usage", "menu:sidebar.account.viewUsage", "setting:usage", "bot-setting:usage", "px:console:/usage"],
   },
   {
     id: "stop-bot-turn",

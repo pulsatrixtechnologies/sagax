@@ -103,12 +103,18 @@ describe("a diagram on a phone (#10173)", () => {
     expect(narrowDiagramSource("sequenceDiagram\n  A->>B: LR")).toBe("sequenceDiagram\n  A->>B: LR");
   });
 
-  it("closes up a sequence, with room for a short message and a padding that keeps wrapped lines apart", () => {
-    const { sequence } = mermaidConfig("light", 14, {}, true) as unknown as { sequence: { width: number; actorMargin: number; wrap: boolean; wrapPadding: number } };
-    expect(sequence.wrap).toBe(true);
+  it("closes up a sequence, with room for a short message and a padding that keeps its lines apart", () => {
+    const { sequence } = mermaidConfig("light", 14, {}, true) as unknown as { sequence: { width: number; actorMargin: number; wrapPadding: number } };
     expect(sequence.width + sequence.actorMargin).toBeGreaterThanOrEqual(110);
     expect(3 * sequence.width + 2 * sequence.actorMargin).toBeLessThanOrEqual(300);
     expect(sequence.wrapPadding).toBeGreaterThan(0);
+  });
+
+  it("writes on a shape the source fills in the ink that reads on it", () => {
+    const { source } = diagramDrawing("flowchart LR\n  A --> B\n  style A fill:#ffdddd\n  style B fill:#003366\n  classDef own fill:#222,color:#eee", { scheme: "dark", fontSize: 14, colors: { background: "#161616" }, narrow: false });
+    expect(source).toContain("style A fill:#ffdddd,color:#000");
+    expect(source).toContain("style B fill:#003366,color:#fff");
+    expect(source).toContain("classDef own fill:#222,color:#eee");
   });
 
   it("gives a pie's larger legend words their own lines, around the same middle", () => {
@@ -140,8 +146,10 @@ describe("cards on a phone (#10174)", () => {
 
   const purchase = (items: { name: string; quantity?: number; price?: string }[], amount: string) => ({ id: "m", role: "bot", kind: "text", text: "", outbound: {
     kind: "purchase", id: "pay_1", status: "pending", botName: "Atlas", merchant: "Shop", amount, currency: "CAD", items } }) as unknown as Message;
-  const line = (item: { quantity?: number; price?: string }, amount: string) => {
-    const card = html(createElement(OutboundCard, { message: purchase([{ name: "Cable", ...item }], amount) }));
+  const line = (item: { quantity?: number; price?: string }, amount: string, currency = "CAD") => {
+    const message = purchase([{ name: "Cable", ...item }], amount);
+    (message as unknown as { outbound: { currency: string } }).outbound.currency = currency;
+    const card = html(createElement(OutboundCard, { message }));
     return [/data-outbound-quantity="true"[^>]*>([^<]*)</.exec(card)?.[1], /data-outbound-line-total="true"[^>]*>([^<]*)</.exec(card)?.[1]];
   };
 
@@ -159,6 +167,25 @@ describe("cards on a phone (#10174)", () => {
     expect(line({ quantity: 3, price: "0.02" }, "60.00")).toEqual(["× 3", "CA$0.02"]);
     expect(line({ quantity: 3, price: "59.97" }, "60.00")).toEqual(["3 × CA$19.99", "CA$59.97"]);
     expect(line({ quantity: 2 }, "60.00")).toEqual(["× 2", undefined]);
+  });
+
+  it("says a unit price only in amounts the currency has", () => {
+    const quantity = (currency: string, count: number, price: string) => line({ quantity: count, price }, "9999.00", currency)[0]!.replace(/\u00a0/g, " ");
+    // no cents: 100 yen for eight is no price for one
+    expect(quantity("JPY", 8, "100.00")).toBe("× 8");
+    expect(quantity("JPY", 2, "25.00")).toBe("× 2");
+    expect(quantity("JPY", 4, "100.00")).toBe("4 × ¥25");
+    expect(quantity("KRW", 16, "1000.00")).toBe("× 16");
+    expect(quantity("KRW", 2, "1000.00")).toBe("2 × ₩500");
+    expect(quantity("CLP", 4, "1990.00")).toBe("× 4");
+    expect(quantity("CLP", 2, "1990.00")).toBe("2 × CLP 995");
+    // a line that is itself no whole yen says nothing for one
+    expect(quantity("JPY", 5, "2.50")).toBe("× 5");
+    expect(quantity("USD", 8, "100.00")).toBe("8 × $12.50");
+    expect(quantity("EUR", 3, "100.00")).toBe("× 3");
+    // three decimals
+    expect(quantity("KWD", 8, "1.000")).toBe("8 × KWD 0.125");
+    expect(quantity("KWD", 3, "1.000")).toBe("× 3");
   });
 
   it("wears the other cards' surface and buttons, and cuts no delivery step", () => {

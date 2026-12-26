@@ -1,9 +1,8 @@
 // How Mermaid draws a diagram of the conversation (ChatMarkdown.tsx
 // MermaidDiagram): in the skin's own colours, and laid out for the column it
 // lands in, so a phone shows the whole drawing at a size that reads (#10173).
-import { contrastRatio, mixColors, parseColor, skinChartColors, skinReader, toHex, type Rgb } from "./skin-colors";
-
-export const MERMAID_FONT = '"Geist Variable", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
+import { fitSequence, MERMAID_FONT, NARROW_SEQUENCE, roomForWords } from "./diagram-words";
+import { contrastRatio, mixColors, parseColor, skinChartColors, skinPieColors, skinReader, toHex, type Rgb } from "./skin-colors";
 
 /** A column under this width is a phone's: the drawing is laid out narrow. */
 export const NARROW_DIAGRAM_PX = 440;
@@ -11,6 +10,9 @@ export const NARROW_DIAGRAM_PX = 440;
 /** What a diagram's words keep over the shape they sit on. Mermaid's own light
  * theme writes the darkest of its coloured shapes at 9.5 to 1. */
 export const DIAGRAM_TEXT_CONTRAST = 9.5;
+
+/** Mermaid's variables; a packet diagram has its own set inside. */
+export type DiagramColors = Record<string, string | boolean | Record<string, string>>;
 
 /** A colour laid over the ground as strongly as `share`, or as strongly as
  * lets the ink read on it. */
@@ -23,7 +25,7 @@ function shade(color: Rgb, ground: Rgb, ink: Rgb, share: number): Rgb {
 
 /** The colours of the skin around an element, as Mermaid's own variables.
  * Empty when the skin cannot be read: Mermaid's theme then keeps its own. */
-export function diagramColors(element: Element | null, scheme: "light" | "dark"): Record<string, string | boolean> {
+export function diagramColors(element: Element | null, scheme: "light" | "dark"): DiagramColors {
   if (!element || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return {};
   let colors: Record<string, Rgb>;
   let series: string[];
@@ -70,7 +72,7 @@ export function diagramColors(element: Element | null, scheme: "light" | "dark")
     todayLineColor: c.alertEdge!, vertLineColor: c.edge!, taskTextClickableColor: c.ink!,
     rowOdd: c.ground!, rowEven: c.group!, quadrant1Fill: c.box!, quadrant2Fill: c.group!, quadrant3Fill: c.ground!, quadrant4Fill: c.group!,
     pieStrokeColor: c.ground!, pieOuterStrokeColor: c.groupEdge!, pieOuterStrokeWidth: "1px", pieOpacity: "1", pieSectionTextColor: c.ink!,
-    // a slice carries its share in the ink, so it takes a soft step; past the eighth, a softer one
+    // a pie's own slices are coloured by pieLook, once its source says how many
     ...each("pie", 12, (at) => tint(at, at < series.length ? 0.45 : 0.18), 1),
     ...each("cScale", 12, (at) => soft[at % soft.length]!),
     ...each("cScalePeer", 12, (at) => series[at % series.length]!),
@@ -79,6 +81,9 @@ export function diagramColors(element: Element | null, scheme: "light" | "dark")
     ...each("fillType", 8, (at) => soft[at % soft.length]!),
     ...each("git", 8, (at) => series[at % series.length]!),
     ...each("gitBranchLabel", 8, () => c.ink!),
+    commitLabelColor: c.ink!, commitLabelBackground: c.ground!, tagLabelColor: c.ink!, tagLabelBackground: c.box!, tagLabelBorder: c.edge!,
+    // black in Mermaid whatever the theme
+    packet: { startByteColor: c.ink!, endByteColor: c.ink!, labelColor: c.ink!, titleColor: c.ink!, blockStrokeColor: c.edge!, blockFillColor: c.box! },
   };
 }
 
@@ -107,13 +112,14 @@ export function spacePieLegend(svg: string): string {
   });
 }
 
-/** The two shapes Mermaid fills with a full series colour and writes on: the
- * middle of a mindmap and the name of a git branch. They take the soft step,
- * with the colour around it, so their words read like the others. */
-function labelShapes(colors: Record<string, string | boolean>): string {
+/** What Mermaid writes on that no variable sets. The middle of a mindmap and
+ * the name of a git branch are filled with a full series colour: they take the
+ * soft step, with the colour around it. A commit's name lets the branch through
+ * a half clear ground, and a timeline's events are lit up with their words. */
+function labelShapes(colors: DiagramColors): string {
   const worn = (at: number) => `fill: ${colors[`cScale${at}`]}; stroke: ${colors[`git${at}`]};`;
   const root = ["rect", "path", "circle", "polygon"].map((shape) => `.section-root ${shape}`).join(", ");
-  return [`${root} { ${worn(0)} stroke-width: 2px; }`, ...Array.from({ length: 8 }, (_, at) => `.branchLabelBkg.label${at} { ${worn(at)} }`)].join(" ");
+  return [".commit-label-bkg { opacity: 1; }", ".eventWrapper { filter: none; }", `${root} { ${worn(0)} stroke-width: 2px; }`, ...Array.from({ length: 8 }, (_, at) => `.branchLabelBkg.label${at} { ${worn(at)} }`)].join(" ");
 }
 
 /** Whether the source chooses its own colours, in a directive or its front
@@ -142,13 +148,13 @@ export function readableFills(code: string): string {
 /** Every diagram type scales to its container (useMaxWidth); the inline frame
  * then sets the exact size (inlineDiagramSize) so nothing overflows the column.
  * `narrow` closes up what a phone has no room for. */
-export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors: Record<string, string | boolean> = {}, narrow = false) {
+export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors: DiagramColors = {}, narrow = false) {
   const fit: Partial<Record<(typeof TYPES)[number], Record<string, unknown>>> = {};
   for (const type of TYPES) fit[type] = { useMaxWidth: true };
   if (narrow) {
-    // a short message fits between two lifelines, a longer one wraps before it
-    // meets them; without a padding Mermaid draws its lines on one another
-    fit.sequence = { ...fit.sequence, width: 74, actorMargin: 36, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 1 };
+    // its texts are broken between words by fitSequence; without a padding
+    // Mermaid draws their lines on one another
+    fit.sequence = { ...fit.sequence, ...NARROW_SEQUENCE, diagramMarginX: 4, boxMargin: 6, messageMargin: 30 };
     fit.flowchart = { ...fit.flowchart, nodeSpacing: 24, rankSpacing: 34, diagramPadding: 4 };
   }
   const themed = Object.keys(colors).length > 0;
@@ -180,13 +186,52 @@ export const NARROW_TEXT_PX = 11;
 export interface DiagramStyle {
   scheme: "dark" | "light";
   fontSize: number;
-  colors: Record<string, string | boolean>;
+  colors: DiagramColors;
   narrow: boolean;
+  /** The skin's colours for a pie's drawn slices (skinPieColors). */
+  pie?: (drawn: readonly number[]) => string[] | null;
+}
+
+/** The skin's pie colours where an element sits. */
+export function pieColors(element: Element | null, scheme: "light" | "dark"): DiagramStyle["pie"] {
+  return (drawn) => {
+    if (!element || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return null;
+    try {
+      return skinPieColors(skinReader(element), scheme, drawn);
+    } catch {
+      return null;
+    }
+  };
+}
+
+/** What a pie wears: a full colour for each slice, held apart from the two it
+ * touches, and its share in black or white, whichever reads on it. */
+function pieLook(code: string, pie: DiagramStyle["pie"]): { variables: DiagramColors; css: string } | null {
+  if (!pie || !/^[ \t]*pie\b/m.test(code)) return null;
+  const values = [...code.matchAll(/^[ \t]*"[^"\n]*"[ \t]*:[ \t]*([\d.]+)/gm)].map(([, value]) => Number(value));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  // Mermaid draws no slice under 1 %, and starts its twelve colours over
+  const drawn = values.flatMap((value, at) => (total > 0 && value / total >= 0.01 ? [at] : []));
+  const colors = pie(drawn);
+  if (!colors?.length) return null;
+  const variables = Object.fromEntries(drawn.map((slice, at) => [`pie${(slice % 12) + 1}`, colors[at % colors.length]!] as const).reverse());
+  const ink = (hex: string) => (contrastRatio([0, 0, 0], hexRgb(hex)) >= contrastRatio([255, 255, 255], hexRgb(hex)) ? "#000" : "#fff");
+  return {
+    variables,
+    css: drawn.map((slice, at) => `text.slice:nth-of-type(${at + 1}) { fill: ${ink(variables[`pie${(slice % 12) + 1}`]!)}; }`).join(" "),
+  };
 }
 
 /** The source and the settings Mermaid draws, for this look. */
-export function diagramDrawing(code: string, { scheme, fontSize, colors, narrow }: DiagramStyle): { source: string; config: ReturnType<typeof mermaidConfig> } {
+export function diagramDrawing(code: string, { scheme, fontSize, colors, narrow, pie }: DiagramStyle): { source: string; config: ReturnType<typeof mermaidConfig> } {
   const own = namesOwnTheme(code);
   const laidOut = narrow ? narrowDiagramSource(code) : code;
-  return { source: own ? laidOut : readableFills(laidOut), config: mermaidConfig(scheme, fontSize, own ? {} : colors, narrow) };
+  const config = mermaidConfig(scheme, fontSize, own ? {} : colors, narrow);
+  const sequence = fitSequence(laidOut, narrow);
+  if (sequence) return { source: sequence.source, config: { ...config, sequence: { ...config.sequence, ...sequence.sequence } } };
+  const slices = own || !Object.keys(colors).length ? null : pieLook(laidOut, pie);
+  if (slices) {
+    return { source: laidOut, config: { ...config, themeCSS: `${config.themeCSS ?? ""} ${slices.css}`, themeVariables: { ...config.themeVariables, ...slices.variables } } };
+  }
+  return { source: own ? laidOut : readableFills(laidOut), config: { ...config, ...roomForWords(laidOut) } };
 }

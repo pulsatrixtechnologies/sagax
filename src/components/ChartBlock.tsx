@@ -293,14 +293,19 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
   );
 }
 
+/** The slices up to the last one drawn, which closes the ring on the first. */
+export function ringSlices(spec: ChartSpec): number {
+  return (spec.series[0]?.values.findLastIndex((value) => (value ?? 0) > 0) ?? -1) + 1;
+}
+
 /** The series' colours, from the skin the chart sits in and following it. The
  * shared hues stand in until it is read (static markup, no canvas). */
-function useChartColors(ref: { current: Element | null }, scheme: "light" | "dark", count: number): readonly string[] {
+function useChartColors(ref: { current: Element | null }, scheme: "light" | "dark", count: number, ring: boolean): readonly string[] {
   const [colors, setColors] = useState<readonly string[]>(CHART_PALETTE[scheme]);
   useLayoutEffect(() => {
     const read = () => {
       if (!ref.current || !count) return;
-      const next = skinChartColors(skinReader(ref.current), skinScheme(ref.current), count);
+      const next = skinChartColors(skinReader(ref.current), skinScheme(ref.current), count, ring);
       setColors((current) => (current.join() === next.join() ? current : next));
     };
     read();
@@ -308,7 +313,7 @@ function useChartColors(ref: { current: Element | null }, scheme: "light" | "dar
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
     return () => observer.disconnect();
-  }, [ref, scheme, count]);
+  }, [ref, scheme, count, ring]);
   return colors;
 }
 
@@ -318,7 +323,7 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
   const parsed = useMemo(() => (pending ? null : parseChartSpec(code)), [code, pending]);
   const [view, setView] = useState<"chart" | "table" | "source">("chart");
   const spec = parsed && !("error" in parsed) ? parsed : null;
-  const colors = useChartColors(frameRef, scheme, spec ? (spec.type === "pie" ? spec.labels : spec.series).length : 0);
+  const colors = useChartColors(frameRef, scheme, spec ? (spec.type === "pie" ? ringSlices(spec) : spec.series.length) : 0, spec?.type === "pie");
   const title = spec?.title ?? t("rich.chart.title");
 
   return (

@@ -369,11 +369,24 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
   );
 }
 
+/** How many decimals a currency is written with: 2, none (JPY), 3 (KWD). */
+function currencyDecimals(currency: string | undefined): number {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
 /** What one unit of a line costs, when the line's price says it: `price` is
- * the line's (shared/wire-outbound.ts), so only an exact division does. */
-function unitPrice(price: string, quantity: number): string | null {
-  const cents = Math.round(Number(price) * 100);
-  return quantity > 1 && cents > 0 && cents % quantity === 0 ? (cents / quantity / 100).toFixed(2) : null;
+ * the line's (shared/wire-outbound.ts), so only a division that is exact in the
+ * currency's own smallest amount does. */
+function unitPrice(price: string, quantity: number, currency: string | undefined): string | null {
+  const decimals = currencyDecimals(currency);
+  const scaled = Number(price) * 10 ** decimals;
+  const smallest = Math.round(scaled);
+  if (quantity <= 1 || smallest <= 0 || Math.abs(scaled - smallest) > 1e-6 || smallest % quantity) return null;
+  return (smallest / quantity / 10 ** decimals).toFixed(decimals);
 }
 
 /** One line of a purchase: its name on up to two lines and the line's price as
@@ -381,7 +394,7 @@ function unitPrice(price: string, quantity: number): string | null {
  * many under the name, with the unit price when it divides exactly (#10174). */
 function PurchaseItem({ item, currency }: { item: NonNullable<OutboundCardData["items"]>[number]; currency: string | undefined }) {
   const quantity = item.quantity ?? 1;
-  const unit = item.price ? unitPrice(item.price, quantity) : null;
+  const unit = item.price ? unitPrice(item.price, quantity, currency) : null;
   return (
     <li className="flex gap-2">
       <span className="min-w-0 flex-1">

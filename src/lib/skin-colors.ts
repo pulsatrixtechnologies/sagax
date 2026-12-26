@@ -133,13 +133,27 @@ const parsed = (hex: string) => parseColor(hex)!.slice(0, 3) as unknown as Rgb;
 
 /** What the shared palette, checked for colour blindness, keeps between its
  * colours in each vision: `pair[i]` between series i and i + 1, `any[i]`
- * between any two of the first i + 1. No skin's palette may keep less. */
-function sharedDistances(scheme: "light" | "dark"): { pair: number[][]; any: number[][] } {
-  const looks = CHART_PALETTE[scheme].map((hex) => seen(parsed(hex)));
+ * between any two of the first i + 1, `closing[i]` between series i and the
+ * first, which touch in a ring. No skin's palette may keep less. */
+interface Distances { pair: number[][]; any: number[][]; closing: number[][] }
+function sharedDistances(scheme: "light" | "dark"): Distances {
+  return distances(CHART_PALETTE[scheme].map(parsed));
+}
+
+function distances(colors: readonly Rgb[]): Distances {
+  const looks = colors.map(seen);
   const pair = looks.slice(1).map((look, at) => look.map((point, vision) => apart(point, looks[at]![vision]!)));
   const any = looks.map((_look, last) => VISION_NAMES.map((_name, vision) =>
     Math.min(...looks.slice(0, last + 1).flatMap((look, at) => looks.slice(0, at).map((other) => apart(look[vision]!, other[vision]!))))));
-  return { pair, any };
+  const closing = looks.map((look) => look.map((point, vision) => apart(point, looks[0]![vision]!)));
+  return { pair, any, closing };
+}
+
+/** The series that touch the first one in a ring of so many slices: the last,
+ * and the last of each turn of the palette when it is used again. */
+function ringEnds(slices: number, size: number): ReadonlySet<number> {
+  if (slices < 3) return new Set();
+  return new Set([(slices - 1) % size, ...(slices > size ? [size - 1] : [])].filter((at) => at > 0));
 }
 
 interface Candidate { color: Rgb; look: readonly Triple[]; base: number; cost: number }
@@ -151,12 +165,13 @@ const PALE_EDGE = 0.8;
 
 /** A colour and its lighter, darker, stronger and paler steps that stand out
  * on the ground. A step costs what it loses of the colour. */
-function steps(color: Rgb, base: number, ground: Rgb): Candidate[] {
+function steps(color: Rgb, base: number, ground: Rgb, wide = false): Candidate[] {
   const [light, a, b] = oklab(linear(color));
   const found: Candidate[] = [];
   // a light ground leaves only the darker half of a hue: finer steps through it
   const stride = oklab(linear(ground))[0] > 0.6 ? 0.03 : 0.05;
-  for (let shift = -Math.round(0.3 / stride); shift * stride <= 0.3; shift += 1) for (const strength of [1, 1.25, 1.5, 0.75]) {
+  const reach = wide ? 0.5 : 0.3;
+  for (let shift = -Math.round(reach / stride); shift * stride <= reach; shift += 1) for (const strength of wide ? [1, 1.25, 1.5, 0.75, 2, 0.4] : [1, 1.25, 1.5, 0.75]) {
     const at = light + shift * stride;
     const step = shift || strength !== 1 ? fromOklab([at, a * strength, b * strength]) : color;
     if (!step || found.some(({ color: [r, g, bl] }) => Math.abs(r - step[0]) + Math.abs(g - step[1]) + Math.abs(bl - step[2]) < 12) || (shift && at < 0.17) || contrastRatio(step, ground) < SERIES_MIN_CONTRAST) continue;
@@ -168,12 +183,16 @@ function steps(color: Rgb, base: number, ground: Rgb): Candidate[] {
 
 /** How many ways to each candidate are kept open at each series. */
 const WAYS = 8;
+/** The same in a ring, from each first colour. */
+const RING_WAYS = 2;
+/** From how many first colours a ring is looked for: near the skin's own at first. */
+const RING_STARTS = [4, 16, 80];
 /** Most charts have a few series: the first ones keep the skin's look first. */
 const SLOT_WEIGHT = [8, 4, 3, 2, 1, 1, 1, 1];
 
 /** The series' colours that keep every distance and lose the least of the
  * skin's look: the best ways through the candidates, one series at a time. */
-function pick(candidates: readonly Candidate[], count: number, floors: ReturnType<typeof sharedDistances>): Candidate[] | null {
+function pick(candidates: readonly Candidate[], count: number, floors: Distances, ends: ReadonlySet<number>, starts: number): Candidate[] | null {
   const size = candidates.length;
   const far = VISION_NAMES.map((_name, vision) => {
     const table = new Float64Array(size * size);
@@ -182,35 +201,45 @@ function pick(candidates: readonly Candidate[], count: number, floors: ReturnTyp
     }
     return table;
   });
-  const near = (i: number, j: number, floor: readonly number[]) => {
-    for (let vision = 0; vision < far.length; vision += 1) if (far[vision]![i * size + j]! < floor[vision]!) return true;
-    return false;
+  /** For every two candidates, whether they are closer than that floor. */
+  const close = (floor: readonly number[]) => {
+    const table = new Uint8Array(size * size);
+    for (let at = 0; at < table.length; at += 1) if (far.some((seenApart, vision) => seenApart[at]! < floor[vision]!)) table[at] = 1;
+    return table;
   };
-  interface Way { at: number; before: Way | null; cost: number }
+  interface Way { at: number; first: number; before: Way | null; cost: number }
   let ways: Way[] = [];
   for (let slot = 0; slot < count; slot += 1) {
     const next: Way[] = [];
+    const beside = slot ? close(floors.pair[slot - 1]!) : null;
+    const among = close(floors.any[slot]!);
+    const closing = ends.has(slot) ? close(floors.closing[slot]!) : null;
     for (let at = 0; at < size; at += 1) {
       const { base, cost: own } = candidates[at]!;
       // the first series is the skin's own colour, the next follow its order
       const place = own + (slot ? base * 0.012 : base ? 100 : 0);
-      if (!slot) { next.push({ at, before: null, cost: place * SLOT_WEIGHT[0]! }); continue; }
+      if (!slot) { next.push({ at, first: at, before: null, cost: place * SLOT_WEIGHT[0]! }); continue; }
+      const row = at * size;
       let open = 0;
-      // what comes next hangs on the last colour: the best ways to each stay open
+      const opened = new Uint8Array(ends.size ? size : 0);
+      // what comes next hangs on the last colour: the best ways to each stay
+      // open, and in a ring, which ends on its first colour, to each from each
       for (const way of ways) {
-        if (near(at, way.at, floors.pair[slot - 1]!)) continue;
+        if (beside![row + way.at] || closing?.[row + way.first] || (ends.size && opened[way.first]! >= RING_WAYS)) continue;
         let again = 0;
         let clear = true;
         for (let step: Way | null = way; step && clear; step = step.before) {
           if (candidates[step.at]!.base === base) again = 0.12;
-          clear = !near(at, step.at, floors.any[slot]!);
+          clear = !among[row + step.at];
         }
         if (!clear) continue;
-        next.push({ at, before: way, cost: way.cost + (place + again) * SLOT_WEIGHT[slot]! });
-        if ((open += 1) === WAYS) break;
+        next.push({ at, first: way.first, before: way, cost: way.cost + (place + again) * (SLOT_WEIGHT[slot] ?? 1) });
+        if (ends.size) opened[way.first]! += 1;
+        else if ((open += 1) === WAYS) break;
       }
     }
     ways = next.sort((first, second) => first.cost - second.cost);
+    if (!slot && ends.size) ways = ways.slice(0, starts);
     if (!ways.length) return null;
   }
   const kept: Candidate[] = [];
@@ -219,36 +248,90 @@ function pick(candidates: readonly Candidate[], count: number, floors: ReturnTyp
 }
 
 const palettes = new Map<string, string[]>();
+function keepPalette(key: string, colors: string[]) {
+  if (palettes.size > 40) palettes.clear();
+  palettes.set(key, colors);
+}
 
-/** The colours of a chart's series in this skin: the skin's own first, then the
- * shared hues, each a step lighter or darker where it has to be. Every one
- * stands out on the chart's ground, and two series are never harder to tell
- * apart than in the shared palette, colour blind or not (#10173). A chart of a
- * few series (two, or four) keeps closer to the skin than one of eight. */
-export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "light" | "dark", count: number = CHART_PALETTE.light.length): string[] {
+/** What a palette starts from: the skin's chart colours, then the shared hues,
+ * and the ground they are drawn on. Null when the skin cannot be read. */
+function skinInks(read: ReturnType<typeof skinReader>, scheme: "light" | "dark"): { own: Rgb[]; shared: Rgb[]; ground: Rgb } | null {
   const shared = CHART_PALETTE[scheme].map(parsed);
   const own = CHART_SLOTS.flatMap(({ token, hue }) => {
     const color = read(token);
     return color ? [hue < 0 ? color : mixColors(color, shared[hue]!, 0.5)] : [];
   });
-  if (!own.length) return [...CHART_PALETTE[scheme]];
-  const ground = read("--color-inset") ?? (scheme === "dark" ? [0, 0, 0] : [255, 255, 255]) as Rgb;
+  if (!own.length) return null;
+  return { own, shared, ground: read("--color-inset") ?? (scheme === "dark" ? [0, 0, 0] : [255, 255, 255]) };
+}
+
+/** The colours of a chart's series in this skin: the skin's own first, then the
+ * shared hues, each a step lighter or darker where it has to be. Every one
+ * stands out on the chart's ground, and two series are never harder to tell
+ * apart than in the shared palette, colour blind or not (#10173). A chart of a
+ * few series (two, or four) keeps closer to the skin than one of eight. In a
+ * ring the last slice touches the first, so that pair is held apart too. */
+export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "light" | "dark", count: number = CHART_PALETTE.light.length, ring = false): string[] {
+  const inks = skinInks(read, scheme);
+  if (!inks) return [...CHART_PALETTE[scheme]];
+  const { own, shared, ground } = inks;
   const size = count <= 2 ? 2 : count <= 4 ? 4 : shared.length;
-  const key = [scheme, size, ground, ...own].join("|");
+  const ends = ring ? ringEnds(count, size) : new Set<number>();
+  const key = [scheme, size, [...ends].join("+"), ground, ...own].join("|");
   let colors = palettes.get(key);
   if (!colors) {
-    const candidates = [...own, ...shared].flatMap((color, base) => steps(color, base, ground));
+    const steppedBy = (wide: boolean) => [...own, ...shared].flatMap((color, base) => steps(color, base, ground, wide));
+    const candidates = steppedBy(false);
     const floors = sharedDistances(scheme);
     let found: Candidate[] | null = null;
     // a skin made by hand may sit too close to its ground for all of it: a
     // little less distance then, never less contrast
     for (const share of [1, 0.8, 0.6, 0.4, 0]) {
       const less = (rows: number[][]) => rows.map((row) => row.map((floor) => floor * share));
-      found ??= candidates.length ? pick(candidates, size, { pair: less(floors.pair), any: less(floors.any) }) : null;
+      const held = { pair: less(floors.pair), any: less(floors.any), closing: less(floors.closing) };
+      if (!candidates.length) break;
+      for (const starts of ends.size ? RING_STARTS : [0]) found ??= pick(candidates, size, held, ends, starts);
+      if (ends.size && share === 1) found ??= pick(steppedBy(true), size, held, ends, 40);
     }
     colors = found?.map(({ color }) => toHex(color)) ?? [...CHART_PALETTE[scheme]];
-    if (palettes.size > 40) palettes.clear();
-    palettes.set(key, colors);
+    keepPalette(key, colors);
+  }
+  return colors;
+}
+
+/** The twelve slices of Mermaid's own pies, light and dark: what a pie in the
+ * skin's colours is held against. */
+const MERMAID_PIE = {
+  light: ["#ececff", "#ffffde", "#b5ff20", "#b9b9ff", "#ffff45", "#d7ff86", "#ff86ff", "#20ffff", "#ff2020", "#ff20ff", "#20ff90", "#ff5353"],
+  dark: ["#0b0000", "#4d1037", "#3f5258", "#4f2f1b", "#6e0a0a", "#3b0048", "#995a01", "#154706", "#161722", "#00296f", "#01629c", "#cccccc"],
+} as const;
+
+/** Mermaid lays them over the ground at 70 %. */
+const MERMAID_PIE_SHARE = 0.7;
+
+/** The colours of a Mermaid pie in this skin, for its drawn slices in their
+ * order; `drawn` says which of the source's slices those are, since Mermaid
+ * hides one under 1 %. No two that touch are closer than in Mermaid's own pie,
+ * the last and the first included; a skin with no room for that wears
+ * Mermaid's. Past twelve they start over, as Mermaid's do. */
+export function skinPieColors(read: ReturnType<typeof skinReader>, scheme: "light" | "dark", drawn: readonly number[]): string[] | null {
+  const inks = skinInks(read, scheme);
+  if (!inks || !drawn.length) return null;
+  const { own, shared, ground } = inks;
+  const key = ["pie", scheme, drawn, ground, ...own].join("|");
+  let colors = palettes.get(key);
+  if (!colors) {
+    const mermaid = MERMAID_PIE[scheme];
+    const worn = drawn.slice(0, mermaid.length).map((at) => mixColors(parsed(mermaid[at % mermaid.length]!), ground, MERMAID_PIE_SHARE));
+    const { pair, any, closing } = distances(worn);
+    const floors = { pair, closing, any: any.map((row) => row.map((floor) => Math.min(floor, 0.05))) };
+    const ends = ringEnds(drawn.length, worn.length);
+    const candidates = (wide: boolean) => [...own, ...shared].flatMap((color, base) => steps(color, base, ground, wide));
+    const found = pick(candidates(false), worn.length, floors, ends, 8)
+      // more steps to choose from, where the search stays short
+      ?? (worn.length <= 10 ? pick(candidates(true), worn.length, floors, ends, 8) : null);
+    colors = (found?.map(({ color }) => color) ?? worn).map(toHex);
+    keepPalette(key, colors);
   }
   return colors;
 }

@@ -14,6 +14,7 @@ import { setLocale } from "@/lib/i18n";
 import { resetLivePace } from "@/lib/stream-pacer";
 import { StreamingPreview } from "@/state/store";
 import { AttachmentGallery } from "./AttachmentGallery";
+import { plotSize } from "./ChartBlock";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { LiveReply } from "./LiveReply";
 
@@ -77,6 +78,69 @@ describe("a chart follows the skin (#10173)", () => {
   });
 });
 
+describe("a chart being written (#10178)", () => {
+  it("keeps the height a phone's chart will have", async () => {
+    await act(async () => root.render(createElement(ChatMarkdown, { text: "```chart\n{\"type\":\"bar\",", streaming: true })));
+    await flush();
+    const place = host.querySelector('[role="status"] > [aria-hidden="true"]')!;
+    expect(place.classList.contains("aspect-[640/280]")).toBe(true);
+    expect(place.classList.contains(`min-h-[${plotSize(300).height}px]`)).toBe(true);
+    expect(plotSize(300).height).toBe(200);
+  });
+});
+
+describe("a diagram's frame (#10173)", () => {
+  const frame = () => host.querySelector("[data-diagram-frame]")!;
+
+  it("takes the width of what it holds: a size container is 0 px wide in a bubble as wide as its content", async () => {
+    await show(flowchart("Frame"));
+    expect(frame()).not.toBeNull();
+    for (let at: Element | null = frame(); at && at !== host; at = at.parentElement) expect(at.className).not.toMatch(/@container|container-type/);
+  });
+
+  it("fills the bubble in the skin whose bubble is as wide as its content", () => {
+    const css = readFileSync(join(__dirname, "..", "styles", "retro98.css"), "utf8");
+    const rule = /> div\[title\]:has\(([^)]*)\) \{\s*flex: 1 1 auto;/.exec(css)![1]!;
+    expect(rule.split(",").map((part) => part.trim())).toContain("[data-diagram-frame]");
+  });
+
+  it("shows the tools' words where there is room, and a finger's 44 px on touch", async () => {
+    await show(flowchart("Tools"));
+    const tools = () => [...frame().firstElementChild!.querySelectorAll("button")];
+    expect(tools()).toHaveLength(4);
+    for (const tool of tools()) {
+      expect([...tool.classList]).toEqual(expect.arrayContaining(["touch:min-h-11", "touch:min-w-11", "min-h-6", "min-w-6"]));
+      expect(tool.querySelector("span")!.classList.contains("hidden")).toBe(true);
+    }
+    await resize(700);
+    for (const tool of tools()) expect(tool.querySelector("span")!.classList.contains("hidden")).toBe(false);
+  });
+
+  it("does not let the bubble break a word its labels were measured for", async () => {
+    await show(flowchart("Words"));
+    expect(host.querySelector("[data-mermaid-fit]")!.classList.contains("[overflow-wrap:normal]")).toBe(true);
+  });
+
+  it("never draws a tall diagram's words under 11 px on a phone", async () => {
+    draw.mockResolvedValue('<svg width="100%" viewBox="0 0 280 4000"><g/></svg>');
+    await show(flowchart("Tall"));
+    const words = Number.parseFloat(draw.mock.calls.at(-1)![1].themeVariables.fontSize);
+    expect(Number.parseFloat(host.querySelector<HTMLElement>("[data-mermaid-fit]")!.style.height)).toBeGreaterThanOrEqual(Math.floor((4000 * 11) / words));
+  });
+
+  it("spaces a phone's pie legend for its larger words, and leaves a wide one", async () => {
+    const legend = [-11, 11].map((y) => `<g class="legend" transform="translate(216,${y})"><text>a</text></g>`).join("");
+    draw.mockResolvedValue(`<svg width="100%" viewBox="0 0 200 120">${legend}</svg>`);
+    const steps = () => [...host.querySelectorAll(".legend")].map((line) => line.getAttribute("transform"));
+    await show('```mermaid\npie\n  "a" : 1\n  "b" : 2\n```');
+    // words of 32 px, a line of 40
+    expect(draw.mock.calls.at(-1)![1].themeVariables.pieLegendTextSize).toBe("32px");
+    expect(steps()).toEqual(["translate(216,-40)", "translate(216,0)"]);
+    await resize(700);
+    expect(steps()).toEqual(["translate(216,-11)", "translate(216,11)"]);
+  });
+});
+
 describe("a diagram follows the skin and its column (#10173)", () => {
   it("keeps one drawing by skin: the colours are part of its key", async () => {
     wear(CLAY);
@@ -126,7 +190,10 @@ describe("a reply keeps its size when it is done (#10178)", () => {
     for (const name of CHAT_BUBBLE_TEXT_CLASS.split(" ")) expect(bubble.classList.contains(name), name).toBe(true);
     expect(bubble.className).not.toMatch(/text-\[13px\]|leading-5/);
     // the blocks' margins fold into one another, as in the settled reply: a flex column added its gap to them
-    expect(bubble.querySelector(".chat-md")!.parentElement!.className).not.toMatch(/\bflex\b|\bgap-/);
+    const blocks = bubble.lastElementChild!;
+    expect(blocks.contains(bubble.querySelector(".chat-md"))).toBe(true);
+    expect(blocks.className).toMatch(/not\(:first-child\)\]:mt-2/);
+    for (let at: Element = bubble.querySelector(".chat-md")!; at !== bubble; at = at.parentElement!) expect(at.className).not.toMatch(/\bflex\b|\bflex-col\b|\bgap-/);
   });
 });
 

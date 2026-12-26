@@ -518,7 +518,7 @@
   background: transparent !important;
   color: #000 !important;
 }
-[data-skin="retro98"] [data-retro-author] > div > div[title]:has(table, pre, .shiki) {
+[data-skin="retro98"] [data-retro-author] > div > div[title]:has(table, pre, .shiki, [data-diagram-frame]) {
   flex: 1 1 auto;
 }
 [data-skin="retro98"] [data-retro-author] :where(.chat-text, .chat-md, .chat-md *:not(pre, pre *, code, svg, svg *, .katex, .katex *)) {

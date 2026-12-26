@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { agentCallerLabel } from "../../shared/agent-conversation.ts";
 import { BOT_ACT_HANDED, BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import { wrapUntrusted } from "../../shared/safety-review.ts";
-import type { ConfinedBy } from "../../shared/confined-by.ts";
+import { HEARD_SOURCE, heardSource, type ConfinedBy } from "../../shared/confined-by.ts";
 import type { WorkSource } from "../../shared/line-provenance.ts";
 import type { Message } from "../store.ts";
 
@@ -90,10 +90,6 @@ const APPLICATION_SOURCE = "a9910118";
 /** Whether that source is an application the person authorized (#9826), never a number's or an email's: said by the source
  * itself, so whatever holds only the source (a rule lookup, work handed on, a queue, after a restart) still knows it. */
 export const applicationSource = (source: string | null | undefined): boolean => typeof source === "string" && source.startsWith(APPLICATION_SOURCE);
-
-/** The same for what a meeting or a conversation listened to left to sum up [D-20261226-008]: it has no number. */
-const HEARD_SOURCE = "a9910119";
-export const heardSource = (source: string | null | undefined): boolean => typeof source === "string" && source.startsWith(HEARD_SOURCE);
 
 /** That digest as the source of an application's line or of what was heard, or as one that never reads as such. */
 const sourceDigest = (digest: string, mark?: string): string => mark ? `${mark}${digest.slice(mark.length)}`

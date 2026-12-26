@@ -90,14 +90,12 @@ export function sharedFolderMountArgs(runtime: Runtime, folder: string | null | 
     if (runtime === "container") throw refusal("shared_folder_missing", "Apple container cannot share a folder with a comma or a quote in its path");
     source = `"${source.replaceAll('"', '""')}"`;
   }
-  // Podman leaves another drive mounted inside the folder writable, so it is
-  // left out there; sharedFolderIsSealed checks Docker.
-  return ["--mount", `type=bind,${source},target=${SHARED_FOLDER_GUEST},readonly${runtime === "podman" ? ",bind-nonrecursive" : ""}`];
+  return ["--mount", `type=bind,${source},target=${SHARED_FOLDER_GUEST},readonly`];
 }
 
 /** Whether every mount at or under the folder is read-only, as the desktop
- * itself sees them (/proc/self/mountinfo): Docker before 25, or an older
- * kernel, leaves another drive mounted inside the folder writable. */
+ * itself sees them (/proc/self/mountinfo): Podman, Docker before 25 or an
+ * older kernel leaves another drive mounted inside the folder writable. */
 export function sharedFolderIsSealed(mountinfo: string): boolean {
   const mounts = mountinfo.split("\n").map((line) => line.split(" "))
     .filter(([, , , , point]) => point === SHARED_FOLDER_GUEST || point?.startsWith(`${SHARED_FOLDER_GUEST}/`));

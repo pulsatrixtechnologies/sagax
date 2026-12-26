@@ -49,6 +49,7 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
   assertSharedFolderAvailable,
   desktopSharedFolder,
@@ -107,7 +108,7 @@ export const BASE_IMAGE_LABEL = "com.openmausbot.cua-base";
 export const WORKSPACE_LABEL = "com.openmausbot.workspace";
 export const TARGET_LABEL = "com.openmausbot.local-vm-target";
 export const VM_WORKSPACE_DIR = join(DATA_DIR, "vm-home");
-export const VM_WORKSPACE_GUEST = "/home/cua/workspace";
+export { VM_WORKSPACE_GUEST };
 export const DISPLAY = ":1";
 export const CUA_SOCKET = "/run/user/1000/openmausbot-cua.sock";
 export const CUA_EXECUTABLE = "/usr/local/libexec/openmausbot/cua-driver";
@@ -813,71 +814,6 @@ export async function containerComputerStatus(
   return status;
 }
 
-function sameWorkspaceSource(
-  source: string | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-): boolean {
-  if (!source) return false;
-  const actual = resolve(source);
-  const expected = resolve(expectedWorkspace);
-  return platform === "win32" ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
-}
-
-/** Podman Machine exposes a Windows bind source through its WSL mount path.
- * Accept only the exact drive/path translation; no parent or prefix match. */
-function samePodmanWindowsWorkspaceSource(source: string | undefined, expectedWorkspace: string): boolean {
-  if (!source) return false;
-  const match = expectedWorkspace.match(/^([A-Za-z]):[\\/](.+)$/);
-  if (!match) return false;
-  const expected = `/mnt/${match[1].toLowerCase()}/${match[2].replaceAll("\\", "/")}`;
-  const actual = source.replaceAll("\\", "/");
-  return actual.toLowerCase() === expected.toLowerCase();
-}
-
-/** Exactly the durable folder, writable, and the person's shared folder when
- * there is one, read-only: any other mount disqualifies the desktop. The
- * runtime lists mounts in no fixed order. */
-function dockerMountsAreSafe(
-  mounts:
-    | Array<{ Type?: string; Source?: string; Destination?: string; RW?: boolean }>
-    | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-  sharedFolder: string | null,
-  runtime: Runtime = "docker",
-): boolean {
-  const bound = (destination: string, source: string) => mounts?.find((mount) =>
-    mount.Type === "bind" && mount.Destination === destination &&
-    (sameWorkspaceSource(mount.Source, platform, source) ||
-      (runtime === "podman" && platform === "win32" && samePodmanWindowsWorkspaceSource(mount.Source, source))));
-  const workspace = bound(VM_WORKSPACE_GUEST, expectedWorkspace);
-  return Boolean(
-    mounts?.length === (sharedFolder ? 2 : 1) &&
-      workspace && workspace.RW !== false &&
-      (!sharedFolder || bound(SHARED_FOLDER_GUEST, sharedFolder)?.RW === false),
-  );
-}
-
-function appleMountsAreSafe(
-  mounts: Array<{ source?: string; destination?: string; options?: string[] }> | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-  sharedFolder: string | null,
-): boolean {
-  const bound = (destination: string, source: string) => mounts?.find((mount) =>
-    mount.destination === destination && sameWorkspaceSource(mount.source, platform, source));
-  const readOnly = (mount: { options?: string[] }) =>
-    (mount.options ?? []).some((option) => option === "ro" || option === "readonly");
-  const workspace = bound(VM_WORKSPACE_GUEST, expectedWorkspace);
-  const shared = sharedFolder ? bound(SHARED_FOLDER_GUEST, sharedFolder) : undefined;
-  return Boolean(
-    mounts?.length === (sharedFolder ? 2 : 1) &&
-      workspace && !readOnly(workspace) &&
-      (!sharedFolder || (shared && readOnly(shared))),
-  );
-}
-
 export interface DesktopRunOptions {
   platform: NodeJS.Platform;
   resources: DesktopResources;
@@ -1054,7 +990,7 @@ export async function containerComputerAction(
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
     await runner(runtime, args, 2 * 60_000);
-    if (before.shared_folder && runtime === "docker" && (action === "run" || action === "start")) {
+    if (before.shared_folder && runtime !== "container" && (action === "run" || action === "start")) {
       const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
       if (!seen || !sharedFolderIsSealed(seen.stdout)) {
         await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);

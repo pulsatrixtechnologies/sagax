@@ -78,7 +78,7 @@ describe("the folder shared with one desktop", () => {
     expect(args).toContain(`type=bind,"source=${folder}",target=${SHARED_FOLDER_GUEST},readonly`);
     const podman = containerRunArgs("podman", "pw", chosen, { platform: "linux", resources: { memoryGb: 4, cpus: 2 }, hostUser: null, sharedFolder: join(root, "plain") });
     // never relabels or changes the owner of the person's own folder
-    expect(podman).toContain(`type=bind,source=${join(root, "plain")},target=${SHARED_FOLDER_GUEST},readonly,bind-nonrecursive`);
+    expect(podman).toContain(`type=bind,source=${join(root, "plain")},target=${SHARED_FOLDER_GUEST},readonly`);
     expect(containerRunArgs("docker", "pw", other).join(" ")).not.toContain(SHARED_FOLDER_GUEST);
     expect(JSON.stringify(localVmDesktopSpec())).not.toContain(SHARED_FOLDER_GUEST);
   });

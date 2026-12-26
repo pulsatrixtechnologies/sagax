@@ -56,7 +56,7 @@ export function chordCaps(chord: string, isMac: boolean): string[] {
 const MOD_OF_CAP: Record<string, string> = { "⌘": "meta", "⌃": "ctrl", "⌥": "alt", "⇧": "shift", Ctrl: "ctrl", Alt: "alt", Shift: "shift" };
 const KEYS_OF_CAP: Record<string, string[]> = {
   "↑": ["arrowup"], "↓": ["arrowdown"], Return: ["enter"], Enter: ["enter"], Esc: ["escape"], "+": ["="], "−": ["-"],
-  "1–9": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+  "1\u20139": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
 };
 
 /** Every chord a row's caps stand for: "K / ⌘ ⇧ P" is two, "[ / ]" too. */

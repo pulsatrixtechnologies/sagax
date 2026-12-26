@@ -258,7 +258,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           shrinks to its content took the code's width and cut the label and
           the tools of a short block. The intrinsic width gives them room. */}
       <div data-block-tools="" className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs [contain-intrinsic-inline-size:22rem]">
-        <div data-block-part="" className="flex min-w-0 flex-1 items-center gap-2">
+        <div data-block-part="" data-block-label="" className="flex min-w-0 flex-1 items-center gap-2">
           {title ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink">
               <FileCode2 size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
@@ -278,7 +278,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+        <div data-code-actions="" className="flex shrink-0 items-center gap-1 whitespace-nowrap">
           <BlockActions zone={title ? undefined : "codeTools"}>
             <button key="wrap"
               type="button"
@@ -322,7 +322,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
         </div>
       </div>
       {/* Padding sits outside the fold, so 18rem is sixteen 18px rows. */}
-      <div className="py-2">
+      <div data-code-body="" className="py-2">
         <div
           ref={foldBody}
           className={cn(

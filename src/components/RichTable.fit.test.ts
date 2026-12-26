@@ -134,15 +134,39 @@ describe("a table in a reply", () => {
     expect(table).not.toMatch(/width:/);
   });
 
-  it("keeps the code and table headers in flow without an empty row (#10175)", () => {
+  const reveal = () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    const blocks = css.split("[data-reveal-tools] {")[1].split('[data-reveal-tools="table"]')[0];
-    expect(blocks).not.toContain("margin-top:");
-    expect(blocks).not.toContain("position: absolute");
-    expect(blocks).toContain("z-index: 3");
-    expect(blocks).not.toContain("& > [data-block-part]");
-    expect(blocks).toContain("& [data-ui-movable] > [data-block-part]");
+    return css.split("[data-reveal-tools] {")[1]!.split("/* ── Skin families with a sheet")[0]!;
+  };
+  const mouse = () => reveal().split("@media (hover: hover) and (pointer: fine) {")[1]!;
+
+  it("floats the tools over the content for a mouse, with no band kept above it (#10175)", () => {
+    const blocks = reveal().split('[data-reveal-tools="table"]')[0]!;
+    expect(blocks).not.toContain("margin-top: var(--block-tools-height)");
+    // the toolbar adds no height, yet still gives a short block its width
+    expect(mouse()).toContain("height: var(--block-tools-reach)");
+    expect(mouse()).toContain("margin-bottom: calc(-1 * var(--block-tools-reach))");
     expect(blocks).toContain("flex-wrap: nowrap");
+    expect(blocks).toContain("z-index: 3");
+  });
+
+  it("keeps a filtered table's rows clear of the tools that stay shown (#10175)", () => {
+    expect(mouse()).toMatch(/\[data-filtered\][^{]*thead::after \{[^}]*display: table-row/);
+  });
+
+  it("shrinks the filter, not the row count, in a narrow table (#10175)", () => {
+    expect(mouse()).toMatch(/& > \[data-ui-movable\] > \[data-block-filter\] \{\s*flex-shrink: 1;/);
+    expect(mouse()).toMatch(/& > \[data-block-label\]\[data-testid\] \{ flex-shrink: 0; \}/);
+  });
+
+  it("draws the focus ring inside a card that clips it (#10175)", () => {
+    expect(reveal()).toMatch(/& button:focus-visible \{[^}]*outline-offset: -2px;[^}]*--tw-ring-inset: inset;/);
+    // the last button of the card takes the card's corners, or its ring loses them
+    expect(reveal()).toMatch(/& > button:last-child \{[^}]*border-end-start-radius: inherit;[^}]*border-end-end-radius: inherit;/);
+  });
+
+  it("makes a one line code block tall enough for the touch Copy button (#10175)", () => {
+    expect(reveal()).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*& > \[data-code-body\] \{ min-height: 44px; \}/);
   });
 
   it("reveals tools for keyboard focus and open menus without pinning them after Copy", () => {

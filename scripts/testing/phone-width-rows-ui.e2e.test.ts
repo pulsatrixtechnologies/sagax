@@ -111,12 +111,12 @@ suite("phone width rows on the real renderer (#10221)", () => {
     try {
       const result = await page.locator("[data-bot-profile-tabs]").evaluate(row => {
         const wheel = () => row.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40 }));
-        const bubblesToPage = wheel();
+        const allowsPageScroll = wheel();
         const moved = row.scrollLeft > 0;
         row.scrollLeft = row.scrollWidth;
-        return { bubblesToPage, moved, atEnd: wheel() };
+        return { allowsPageScroll, moved, atEnd: wheel() };
       });
-      expect(result).toEqual({ bubblesToPage: false, moved: true, atEnd: true });
+      expect(result).toEqual({ allowsPageScroll: false, moved: true, atEnd: true });
     } finally {
       await page.close();
     }
@@ -137,7 +137,11 @@ suite("phone width rows on the real renderer (#10221)", () => {
   it.each(["en", "fr"])("keeps the voice name width at 390px (%s)", async lang => {
     const page = await open(390, `settings-pages.html?section=bot&providers=1&long=1&lang=${lang}`, "[data-voice-provider-test]");
     try {
-      const name = page.locator("[data-voice-provider-voice] button span.truncate");
+      const picker = page.locator("[data-voice-provider-voice] button");
+      await picker.click();
+      await page.getByRole("option").filter({ hasText: "Example voice for the front desk" }).click({ timeout: 10_000 });
+      const name = picker.locator("span.truncate");
+      expect(await name.textContent()).toContain("Example voice");
       expect(await name.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(157);
     } finally {
       await page.close();

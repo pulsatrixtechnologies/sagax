@@ -62,8 +62,10 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   it when it was deleted or archived. Duet never picks a bot by itself.
 - Leaving Duet wears the look the person had before it
   (`ThemeStore.leaveDuet`, `companion.prefs.theme.beforeDuet`).
-- The conversation passes under the header's buttons, whole; only the band of
-  the clock is kept clear (`DuetStatusFade`).
+- The conversation is gone behind the clock and the header [D-20261222-032]:
+  the ground is whole down to the header's lower edge, under the bot's round
+  and the capsule, and the thread comes back within the 22 points under it
+  (`DuetStatusFade`; measures and test in `DuetHeaderGround`).
 - In the conversation, a long reply is a full-width card and a short one hugs
   its words (`DuetBubble`); the rows stay the app's own (`TextBubble`,
   `StreamingBubble`, `ChatLiveTail`).

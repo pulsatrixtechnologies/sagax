@@ -1,6 +1,6 @@
 import { killCliTree, spawnCli } from "../procs.ts";
 import { scrubHeldSecrets } from "../../shared/redact.ts";
-import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, OBSERVE_PAGE_SCRIPT, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, networkBlockNote, OBSERVE_PAGE_SCRIPT, PAGE_ACTIONS, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
 import { randomBytes } from "node:crypto";
 import { aimOf, FILL_CREDENTIAL_TOOL, FILL_CREDENTIAL_TOOL_SPEC, formPostsOnly, formStaysOnOrigin, LOGIN_MODE, parseEvalArray, parseEvalObject, parseFillArguments, parseProbe, parseWrite, probeScript, problemText, SecretRedactor, writeScript, type FillRequest, type LoginRequest } from "../vault/credential-fill.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
@@ -39,12 +39,6 @@ const BROWSER_INTERRUPTED = `The browser engine is stuck. Press Restart in the B
  * browser saves nothing, so its sign-ins went with it. */
 const idleClosedNote = (saves: boolean) => `Your browser sat unused and was closed to free memory; this call opened it again. Pages you had open are gone (${saves ? "saved sign-ins are kept" : "it is a temporary browser, so its sign-ins are gone too"}), so open the page you need again before using earlier @eN refs.`;
 const RESTART_COST = "a restart closes every tab and loses page state such as form input";
-/** Actions whose result also says what changed on the page, so the model
- * need not spend a step reading it back. */
-const PAGE_ACTIONS: ReadonlySet<string> = new Set([
-  "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
-  "agent_browser_check", "agent_browser_uncheck", "agent_browser_select",
-]);
 const OBSERVE_PAGE_SCRIPT_WITH_SENSITIVE = withSensitiveValues(OBSERVE_PAGE_SCRIPT);
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_RESPONSE_BYTES = 16_777_216;
@@ -968,6 +962,9 @@ export class BrowserRuntime {
           before = await observePage();
           beforeDispatch?.();
           if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
+          // On a network-wide block the action (a CAPTCHA click, a retry) is not sent.
+          const blocked = before && networkBlockNote(before);
+          if (blocked) { releaseKeys?.(); return toolText(blocked, true); }
         }
         const engineStarted = performance.now();
         if (method === "tools/call") { dispatched = true; gate.dispatched++; }

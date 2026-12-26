@@ -1289,6 +1289,10 @@ export interface WireMessage extends WaitLineField {
    * for this view (shared/requested-views.ts). A client draws a screen or a
    * video row only with it; rows from before 2026-10-20 have none. */
   requested?: boolean;
+  /** screen messages: the last frame of a finished computer or browser
+   * session nobody asked to see (#9883). Drawn as one compact row whose
+   * thumbnail opens the image; never set with `requested`. */
+  finalCapture?: boolean;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;
   mime?: string;

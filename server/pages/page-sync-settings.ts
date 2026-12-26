@@ -1,6 +1,6 @@
 // Page sync settings (#8597, lot 2 of #6453): the person's repository and
-// the per-page choices (synced yes/no, records included yes/no). No sync
-// engine yet (lot 3) and no UI yet (lot 4).
+// the per-page choices (synced yes/no, records included yes/no). No
+// UI yet (lot 4).
 //
 // Whose settings: one set of settings per person (their principal id;
 // `local` on a one-person server), kept in one file each
@@ -20,7 +20,7 @@ import { writeFileAtomic } from "../atomic.ts";
 /** A GitHub repository of the form `owner/name`, as the person's sync
  * target. The GitHub connection is the person's own (server/github/
  * github-connect.ts); only the repository name is kept here. */
-const REPOSITORY = /^[\w][\w.-]{0,38}\/[\w.-]{1,100}$/;
+const REPOSITORY = /^[\w][\w.-]{0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/;
 
 const PERSON_ID = /^[\w][\w.@-]{0,79}$/;
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;

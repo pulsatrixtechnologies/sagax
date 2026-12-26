@@ -819,6 +819,27 @@ describe("transcript viewport", () => {
     expect(view.current.laterCount).toBe(181);
   });
 
+  it("stays on a search result when its message shrinks for a frame while it opens (#10764)", () => {
+    const view = mount({ messages: rows(30) });
+    store.state.focusMessage = { threadId: "thread", messageId: "m25", nonce: 1, consumed: false };
+    view.rerender({});
+    // the browser clamps the jump onto the shorter content, then the row is back
+    scroller.extra = -400;
+    scroller.scrollTop = scroller.bottom;
+    const landed = scroller.scrollTop;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.following).toBe(false);
+    scroller.extra = 0;
+    for (const watch of resizeWatch) watch.callback();
+    expect(scroller.scrollTop).toBe(landed);
+    // the reader's own scroll to the end still follows
+    view.act(() => {
+      scroller.scrollTop = scroller.bottom;
+      view.current.scrollHandlers.onScroll();
+    });
+    expect(view.current.following).toBe(true);
+  });
+
   it("stays on a cited passage when that ask is sent, and still follows a later message", () => {
     const view = mount({ messages: rows(30) });
     view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));

@@ -40,7 +40,7 @@ it("hands the menu bar item each own bot as Name · Role, with its unread state,
       { id: "lark", name: "Lark", label: "Lark", unread: false, busy: false, waiting: false, icon: undefined },
     ]);
     expect(menu?.labels).toEqual({ unavailable: "Option Space unavailable", bar: "Quick bar",
-      app: "Open Sagax", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
+      app: "Open Sagax", point: "Point at the screen", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
   } finally {
     flushSync(() => root.unmount());
     delete window.ogb;

@@ -141,7 +141,7 @@ export function useQuickMenu(): QuickMenu | undefined {
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
   return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
-    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
+    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), point: t("quickBar.point"), app: t("quickBar.open", { app: brand().name }),
     usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
 }

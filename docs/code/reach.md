@@ -137,7 +137,8 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   asked where every call is placed (`callAnswer` there, called by
   `business/server/outbound/outbound-calls.ts`), so `place_phone_call`,
   `phone_call_owner` and the connector's `voice_call` draw the same card, whose
-  answer holds for each; the engine's own ask of `voice_call` in such a turn
+  answer holds for each, and a number the person always lets the bot call in
+  their own turns answers none of them; the engine's own ask of `voice_call` in such a turn
   goes on without one (`callAsksItself`). They ask even
   where the owner's own routine runs at the Full access they confirmed, and in
   the work that run hands on (`botmailConfined.reachAsks`); only the trigger's

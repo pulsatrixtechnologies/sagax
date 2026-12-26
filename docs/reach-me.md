@@ -5,7 +5,8 @@ outside the app. You choose how, and when, for each bot: Bot panel >
 Overview > Reach me. Nobody else chooses for you and no administrator has to
 turn it on. Your Primary Bot can change it for you from any conversation
 (`sagax_settings`, keys `notifications.reachMe`,
-`notifications.reachMeTelegram` and `notifications.reachMeWhatsApp`).
+`notifications.reachMeTeamsChannel`, `notifications.reachMeTelegram` and
+`notifications.reachMeWhatsApp`).
 
 ## Channels
 
@@ -14,10 +15,11 @@ turn it on. Your Primary Bot can change it for you from any conversation
 | Phone notifications | The Sagax app paired on your iPhone or Android phone | In the app, or Allow/Deny on the banner (iPhone) |
 | Text message | Your Perspicax Voice line, and your own number verified on it | Text back the code, then `oui`/`non` (or your answer) |
 | Microsoft Teams | A bot of yours whose engine has a Teams connector (Microsoft 365 on claude.ai, Microsoft Teams on grok.com) | Write the code and your answer in your own Teams chat with yourself, within 40 minutes |
+| Teams channel | A Workflows webhook of a channel you choose | One way: you answer in Sagax |
 | Telegram | Your own Telegram bot, made with BotFather | Reply to it with the code and your answer |
 | WhatsApp | Your own WhatsApp Business number (WhatsApp Cloud API, your Meta app) | Reply with the code and your answer |
 
-Every message carries a short code for that card only, for example
+Every message that can be answered carries a short code for that card only, for example
 `KM3X`. Answer `KM3X oui` to allow, `KM3X non` to deny, or `KM3X` followed
 by your answer to a question. A reply without the right code, from another
 number or another chat, answers nothing. A card that needs your security key
@@ -29,6 +31,25 @@ confidential conversation never shows its content outside the app.
 "Any time", or one or more ranges of days and times in your time zone
 (22:00 to 07:00 runs past midnight). Outside them nothing leaves the app for
 that bot; a card still open when your next range starts is sent then.
+
+## Teams channel
+
+The bot posts in a channel you chose. It is one way: a webhook hears no reply,
+so you answer in Sagax. Anyone who can read the channel reads what is posted
+there (a command waiting for approval included); a card of a confidential
+conversation never shows its content.
+
+1. In Teams, add a Workflows webhook to the channel ("Post to a channel when a
+   webhook request is received") and copy its address.
+2. On the bot page, turn Teams channel on, paste the address, Connect. Sagax
+   posts a confirmation in the channel.
+
+The accepted list is `https` addresses on `logic.azure.com` or
+`environment.api.powerplatform.com`, under `/workflows/`, with their `sig`.
+Anything else is refused on the spot with the reason, the old Office 365
+connector addresses (`webhook.office.com`) included, since they no longer take
+messages. The address is sealed on the server and never shown again.
+Disconnect forgets it.
 
 ## Telegram
 

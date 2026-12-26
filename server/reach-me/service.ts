@@ -140,7 +140,7 @@ export interface ReachReplyResult {
 export const REACH_FAILURES_MAX = 10;
 export const REACH_FAILURES_WINDOW_MS = 10 * 60_000;
 
-const CHANNEL_LABEL: Record<ReachChannelId, string> = { push: "a phone notification", sms: "a text message", teams: "Microsoft Teams", telegram: "Telegram", whatsapp: "WhatsApp" };
+const CHANNEL_LABEL: Record<ReachChannelId, string> = { push: "a phone notification", sms: "a text message", teams: "Microsoft Teams", teamschannel: "a Teams channel", telegram: "Telegram", whatsapp: "WhatsApp" };
 
 /** The answer as the bot reads it: the person's words, fenced as data. */
 export function fenceReachReply(channel: ReachChannelId, text: string): string {

@@ -170,6 +170,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // person chooses for themself, no admin); Telegram's token is write only
   { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/reach-me$/ },
   { methods: ["POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/telegram$/ },
+  { methods: ["POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/teams-channel$/ },
   { methods: ["POST", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp\/link$/ },
   // Watch and take over the bot's saved browser. The handler checks the

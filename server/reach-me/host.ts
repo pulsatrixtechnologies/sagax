@@ -17,6 +17,7 @@ import { ReachMeSecrets } from "./secrets.ts";
 import { createSmsChannel } from "./sms.ts";
 import { ReachTelegram, telegramTeamRooms } from "./telegram.ts";
 import { ReachWhatsApp } from "./whatsapp.ts";
+import { ReachTeamsChannel } from "./teams-channel.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./teams.ts";
 import { setReachMeSmsHandler } from "./inbound.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -83,6 +84,8 @@ export interface ReachMeHost {
   reachMeSecrets: ReachMeSecrets;
   reachMeTelegram: ReachTelegram;
   reachMeTeamsChannel: ReachTeams;
+  /** A Teams channel's webhook (one way). */
+  reachMeChannelPost: ReachTeamsChannel;
   /** "Me joindre" by WhatsApp: its webhook rides the webhook receiver, which starts first. */
   reachMeWhatsApp: ReachWhatsApp | null;
   reachMeService: ReachMe | null;
@@ -236,6 +239,7 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
     // Meta reaches the webhook receiver only at its public URL (SAGAX_WEBHOOK_PUBLIC_URL)
     webhookBase: () => deps.webhookIngress() ? { url: deps.webhookIngress()!.baseUrl, public: Boolean(deps.webhookPublicUrl) } : null
   });
+  const reachMeChannelPost = new ReachTeamsChannel({ secrets: reachMeSecrets, language: deps.reachMeLanguage });
   reachMeService = new ReachMe({
     settings: reachMeSettings,
     codes: reachMeCodes,
@@ -246,6 +250,7 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
         voice: deps.reachMeVoice
       }),
       teams: reachMeTeamsChannel.channel(),
+      teamschannel: reachMeChannelPost.channel(),
       telegram: reachMeTelegram.channel(),
       whatsapp: reachMeWhatsApp.channel()
     },
@@ -269,5 +274,5 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
   }, 60_000).unref();
   // Telegram links still waiting after a restart: look again
   if (reachMeSettings.telegramLinks().length) reachMeTelegram.ensurePolling();
-  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeSecrets, grokBridgeService };
+  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeChannelPost, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeSecrets, grokBridgeService };
 }

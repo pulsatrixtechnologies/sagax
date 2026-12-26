@@ -411,7 +411,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
-| Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push/sms/teams/telegram/whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } }) | Bot panel > Overview > Reach me | `sagax_settings` get, set `notifications.reachMe` | simple |
+| Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push/sms/teams/teamschannel/telegram/whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } }) | Bot panel > Overview > Reach me | `sagax_settings` get, set `notifications.reachMe` | simple |
+| Reach me in a Teams channel: connect its Workflows webhook ({ address }, checked and sent a confirmation), or { disconnect: true } | Bot panel > Overview > Reach me > Teams channel | `sagax_settings` get, set `notifications.reachMeTeamsChannel` | simple |
 | Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), link a Telegram group to one team with { team: room id } (the answer gives the t.me link that adds your bot to the group) or { team, unlink: true }, or { disconnect: true } | Bot panel > Overview > Reach me > Telegram | `sagax_settings` set `notifications.reachMeTelegram` | simple |
 | Reach me by WhatsApp: connect your own WhatsApp Business number ({ accessToken, phoneNumberId, appSecret?, templateName?, templateLanguage?, businessAccountId? } from your Meta app; the template is checked with Meta), change { templateName?, templateLanguage?, appSecret?, businessAccountId? } or check the template again with { update: true }, prove your number with { link: {} } (a wa.me code), { link: { number } } (the code by your template) then { link: { code } }, or { disconnect: true } | Bot panel > Overview > Reach me > WhatsApp | `sagax_settings` set `notifications.reachMeWhatsApp` | simple |
 | Notification sounds | Settings > General > Notifications | `sagax_settings` get, set `notifications.sounds` | simple |
@@ -424,7 +425,6 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Nudge shake | Settings > General > Notifications > Nudges | `sagax_settings` get, set `notifications.nudgeShake` | simple |
 | Read receipts | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.readReceipts` | simple |
 | Show when online | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.presence` | simple |
-| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Analytics opt-out | Settings > Permissions > Privacy | `sagax_settings` get, set `notifications.analyticsOptOut` | simple |
 | People you blocked ({block: {id, name}} or {unblock: id}; get lists them) | Settings > General > Notifications > Privacy > Blocked people | `sagax_settings` get, set `notifications.blocks` | simple |
 | What the server watches for you, by domain ({domain, state, botId?} with state on, off or never turns a domain on for one of your bots, off, or never; {domain, watch, on} switches one watch; get answers your choices, when you were first asked and the last asks first, then the domains you can choose (available: domain slug, label, eligible, each watch with its summary, cadence and what it lacks), a page at a time: get with value {offset: nextOffset} reads on; use a slug from available; absent = off) | No screen yet: ask any of your bots | `sagax_settings` get, set `notifications.proactiveChoices` | simple |
@@ -541,6 +541,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
+| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Where bots work for you ({place: computer/server, network: all/lan/off}; organization server) | Settings > Computer > Bot workplace | `sagax_settings` get, set `computer.botWorkplace` | élargit les droits |
 | Rename one of your other computers ({computer: its name, name: the new name}) | Settings > Computer > Other computers | `sagax_settings` set `computer.rename` | simple |
 | Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |

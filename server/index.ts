@@ -26976,7 +26976,7 @@ function reachMePerson(person: string): string {
 }
 const {
   reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
-  reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
+  reachMeTelegram, reachMeTeamsChannel, reachMeChannelPost, reachMeWhatsApp, reachMeService, reachMeTeams,
   grokBridgeStore, grokBridgeSecrets, grokBridgeService,
 } = createReachMeHost({
   identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
@@ -26998,9 +26998,11 @@ ROUTES.push(createReachMeRoutes({
     push: { ready: pushHub.enabled && (pushDevices.list(person).length + androidPushDevices.list(person).length) > 0, devices: pushDevices.list(person).length + androidPushDevices.list(person).length, ...(pushHub.enabled ? {} : { reason: "Phone notifications are not set up on this server." }) },
     sms: reachMeService!.channelStatus("sms", person, botId),
     teams: reachMeService!.channelStatus("teams", person, botId),
+    teamschannel: { ...reachMeService!.channelStatus("teamschannel", person, botId), ...reachMeChannelPost.view(person, botId) },
     telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
     whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
   }),
+  teamsChannel: reachMeChannelPost,
   telegram: reachMeTelegram,
   whatsapp: reachMeWhatsApp
 }));

@@ -762,10 +762,22 @@ add({
 // the policy's secret class asks on a card.
 add({
   key: "notifications.reachMe", family: "notifications", target: "bot", value: "object",
-  label: "Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push|sms|teams|telegram|whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } })",
+  label: "Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push|sms|teams|teamschannel|telegram|whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } })",
   where: "Bot panel > Overview > Reach me",
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/reach-me`, field: "settings" }),
   write: (ids, v) => ({ method: "PUT", path: `/api/bots/${enc(ids.target!)}/reach-me`, body: v }),
+});
+add({
+  key: "notifications.reachMeTeamsChannel", family: "notifications", target: "bot", value: "object",
+  label: "Reach me in a Teams channel: connect its Workflows webhook ({ address }, checked and sent a confirmation), or { disconnect: true }",
+  where: "Bot panel > Overview > Reach me > Teams channel",
+  // whether one is connected, never the address
+  read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/reach-me`, field: "channels.teamschannel" }),
+  write: (ids, v) => (v && typeof v === "object" && (v as { disconnect?: unknown }).disconnect === true)
+    ? { method: "DELETE", path: `/api/bots/${enc(ids.target!)}/reach-me/teams-channel` }
+    : { method: "POST", path: `/api/bots/${enc(ids.target!)}/reach-me/teams-channel`, body: v },
+  // the address carries its own signature: a secret
+  classes: (value, ctx) => (value && typeof value === "object" && "address" in value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
 });
 add({
   key: "notifications.reachMeTelegram", family: "notifications", target: "bot", value: "object",

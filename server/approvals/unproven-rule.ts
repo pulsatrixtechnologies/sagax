@@ -62,8 +62,18 @@ export const beforeNarrowed = <T extends { tool: string; scope: Record<string, s
 /** A skill's candidate already says its whole content: nothing else of its card tells two of them apart. */
 export const saysAll = (candidate: { tool: string; scope: Record<string, string> }): boolean => candidate.tool === "sagax:skill" && Boolean(candidate.scope.content || candidate.scope.batch);
 
-/** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. */
+/** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. A routine's
+ * card says its request whole in `operation`; beside it, its lines tell the runs to come as the clock has them, and its
+ * print (`shown`, routines/routine-origin.ts routineCardPrint) holds the card's own id: neither is the request (#10519). */
 export function cardProposal(card: Record<string, unknown>): unknown {
+  const said = wholeCard(card) as Record<string, unknown>;
+  if (!card.routineRequest || typeof said.routineRequest !== "object") return said;
+  const { subtitle: _lines, wholeText: _length, routineRequest, ...rest } = said;
+  const { shown: _print, ...request } = routineRequest as Record<string, unknown>;
+  return { ...rest, routineRequest: request };
+}
+/** All that a card says, but its own ids, its state and how it is offered. */
+function wholeCard(card: Record<string, unknown>): unknown {
   const kept = Object.fromEntries(Object.entries(card).filter(([key]) => !DRAWN_ANEW.has(key)));
   return withoutIds(kept);
 }
@@ -97,7 +107,7 @@ export function cardAsks(threadId: string, card: Record<string, any>): string | 
   return whole ? digest({ card: cardProposal(card), scope: card.ownerRule?.scope ?? null }) : null;
 }
 /** What a card says now: another value, and it is no more the one that was read. */
-export const cardState = (card: Record<string, unknown>): string => digest(cardProposal(card));
+export const cardState = (card: Record<string, unknown>): string => digest(wholeCard(card));
 
 /** How such a rule reads, on the card and where rules are listed. */
 export function exactWords(action: string, words?: ApprovalWords, source?: string): string {

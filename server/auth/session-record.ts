@@ -1,6 +1,7 @@
 // One session as server/auth/sessions.ts keeps it on disk.
 import { z } from "zod";
 import { applicationGrantSchema } from "./application-access.ts";
+import { remoteSessionGrantSchema } from "./remote-session-access.ts";
 
 const scopeSchema = z.enum(["admin", "client"]);
 
@@ -59,6 +60,17 @@ export const sessionSchema = z.object({
    * actions (server/auth/application-access.ts). It never stands for the
    * person: only the request gate accepts it. */
   application: applicationGrantSchema.optional(),
+  /** #9646: opened by a one-time link, narrowed to this remote session
+   * (server/auth/remote-session-access.ts). Like an application, only the
+   * request gate accepts it. */
+  remoteSession: remoteSessionGrantSchema.optional(),
 });
 
 export type SessionRecord = z.infer<typeof sessionSchema>;
+
+/** A credential given less than its person has: an application or a remote
+ * session link. Only the request gate accepts it, and no one else takes it
+ * for the person's own session. */
+export function isNarrowed(session: Pick<SessionRecord, "application" | "remoteSession">): boolean {
+  return session.application !== undefined || session.remoteSession !== undefined;
+}

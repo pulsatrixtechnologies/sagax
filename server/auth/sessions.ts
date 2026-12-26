@@ -15,7 +15,8 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import type { ApplicationGrant } from "./application-access.ts";
-import { sessionSchema, type SessionRecord } from "./session-record.ts";
+import type { RemoteSessionGrant } from "./remote-session-access.ts";
+import { isNarrowed, sessionSchema, type SessionRecord } from "./session-record.ts";
 
 export type Scope = "admin" | "client";
 export const SCOPES: readonly Scope[] = ["admin", "client"];
@@ -111,6 +112,7 @@ const fileSchema = z.object({
   // #9826: kept apart, so a version that does not know what narrows them
   // never reads one as a full session. A damaged list is dropped.
   applications: z.array(sessionSchema.required({ application: true })).optional().catch(undefined),
+  remoteSessions: z.array(sessionSchema.required({ remoteSession: true })).optional().catch(undefined),
   // Older files have none; a damaged list is dropped, never the sessions.
   ended: z.array(endedSchema).max(ENDED_SESSION_MEMORY_MAX * 2).optional().catch(undefined),
 });
@@ -133,6 +135,8 @@ export interface PublicSession {
   owner?: string;
   /** An application's credential: the space and the actions it was given. */
   application?: ApplicationGrant;
+  /** A one-time link's credential: the remote session it opens. */
+  remoteSession?: RemoteSessionGrant;
 }
 
 export interface PairingCode {
@@ -157,6 +161,8 @@ export interface PairingCode {
   /** A browser sign-in's owner, the OMB Cloud account's email, which the
    * sign-in page shows before anything is redeemed. */
   owner?: string;
+  /** A one-time link to a remote session (#9646): like a browser sign-in, only its own exchange redeems it, by its credential. */
+  remoteSession?: RemoteSessionGrant;
   /** The interactive sign-in this window hands over (a "Sign in with
    * Pulsatrix" for the desktop or a phone): the session it creates carries
    * it as `authAt`. Never set from a pairing request (server/index.ts
@@ -192,6 +198,9 @@ const WRONG_INPUT: Record<"email_code" | "six_digits" | "script_key", { code: Ex
   six_digits: { code: "pairing_input_six_digits", error: "six digits is a computer's phone pairing code; a server's pairing code has 12 letters and digits" },
   script_key: { code: "pairing_input_script_key", error: "this is a key for scripts, not a pairing code; keep it secret and type the 12-character code shown on the server" },
 };
+
+type ExchangeKind = "device" | "browser" | "remote"; // a window of one kind never opens as another
+const exchangeKind = (of: { browser?: boolean; remoteSession?: unknown }): ExchangeKind => of.browser ? "browser" : of.remoteSession ? "remote" : "device";
 
 /** A lock's end as a clock time anyone can read, whatever their zone. */
 export function lockEndsAt(retryAt: number): string {
@@ -243,6 +252,7 @@ function publicSession(record: SessionRecord): PublicSession {
   if (record.principalId) view.principalId = record.principalId;
   if (record.owner) view.owner = record.owner;
   if (record.application) view.application = structuredClone(record.application);
+  if (record.remoteSession) view.remoteSession = { ...record.remoteSession };
   return view;
 }
 
@@ -264,7 +274,7 @@ export class SessionRegistry {
   private pairings: PairingCode[] = [];
   private tickets = new Map<string, { sessionId: string; expiresAt: number }>();
   private failures = new Map<string, { count: number; windowStart: number; lockedUntil: number }>();
-  private replays: Array<{ codeHash: string; attemptId: string; browser: boolean; result: ExchangeResult; expiresAt: number }> = [];
+  private replays: Array<{ codeHash: string; attemptId: string; kind: ExchangeKind; result: ExchangeResult; expiresAt: number }> = [];
   private readonly onRevoked = new Set<(sessionId: string) => void>();
   private exchanged: ((session: Readonly<SessionRecord>, pairing: Readonly<PairingCode>) => void) | undefined;
   private lastSeenWrites = new Map<string, number>();
@@ -338,7 +348,7 @@ export class SessionRegistry {
     // Dropped here (account sessions after an unclean stop) are not
     // remembered as ended: they read as unknown, which clients retry.
     const dropped: SessionRecord[] = [];
-    this.sessions = [...parsed.data.sessions, ...(parsed.data.applications ?? [])].filter((session) => {
+    this.sessions = [...parsed.data.sessions, ...(parsed.data.applications ?? []), ...(parsed.data.remoteSessions ?? [])].filter((session) => {
       if (session.ephemeral) return false;
       if (restoreAccounts || (session.email === undefined && session.userId === undefined && session.idp === undefined)) return true;
       if (!restoreProviderSessions || !providerOnly(session)) {
@@ -423,12 +433,13 @@ export class SessionRegistry {
     if (this.closed) throw new Error("Session registry is closed.");
     const dir = dirname(this.options.file);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const sessions = this.sessions.filter((session) => !session.ephemeral && !session.application);
+    const sessions = this.sessions.filter((session) => !session.ephemeral && !isNarrowed(session));
     const applications = this.sessions.filter((session) => session.application);
+    const remoteSessions = this.sessions.filter((session) => session.remoteSession);
     const now = this.now();
     const ended = [...this.ended.values()].filter((entry) => now - entry.at < ENDED_SESSION_MEMORY_MS);
     try {
-      writeFileAtomic(this.options.file, JSON.stringify({ version: 1, sessions, ...(applications.length ? { applications } : {}), ...(ended.length ? { ended } : {}) }, null, 2) + "\n", { mode: 0o600 });
+      writeFileAtomic(this.options.file, JSON.stringify({ version: 1, sessions, ...(applications.length ? { applications } : {}), ...(remoteSessions.length ? { remoteSessions } : {}), ...(ended.length ? { ended } : {}) }, null, 2) + "\n", { mode: 0o600 });
       this.syncDirectory();
     } catch (error) {
       this.markUnsynced();
@@ -509,7 +520,7 @@ export class SessionRegistry {
 
   // ── pairing ────────────────────────────────────────────────────────────
 
-  openPairing(input: { scopes?: Scope[]; label?: string; ttlMs?: number; principalId?: string; idp?: SessionRecord["idp"]; browser?: boolean; owner?: string; authAt?: number } = {}): { id: string; code: string; credential: string; expiresAt: number } {
+  openPairing(input: { scopes?: Scope[]; label?: string; ttlMs?: number; principalId?: string; idp?: SessionRecord["idp"]; browser?: boolean; owner?: string; authAt?: number; remoteSession?: RemoteSessionGrant } = {}): { id: string; code: string; credential: string; expiresAt: number } {
     this.prune();
     const now = this.now();
     const code = generatePairingCode();
@@ -528,6 +539,7 @@ export class SessionRegistry {
       ...(input.idp ? { idp: { ...input.idp } } : {}),
       ...(input.browser ? { browser: true as const, ...(input.owner ? { owner: input.owner } : {}) } : {}),
       ...(validAuthAt(input.authAt, now) ? { authAt: input.authAt } : {}),
+      ...(input.remoteSession ? { remoteSession: { ...input.remoteSession } } : {}),
     };
     this.pairings.push(pairing);
     return { id: pairing.id, code, credential, expiresAt: pairing.expiresAt };
@@ -555,7 +567,7 @@ export class SessionRegistry {
     this.prune();
     if (!isPairingCredential(credential)) return null;
     const presented = sha256(credential);
-    const pairing = this.pairings.find((p) => p.principalId && sameDigest(p.credentialHash, presented));
+    const pairing = this.pairings.find((p) => p.principalId && !p.remoteSession && sameDigest(p.credentialHash, presented));
     return pairing?.principalId ? { principalId: pairing.principalId, expiresAt: pairing.expiresAt } : null;
   }
 
@@ -608,8 +620,8 @@ export class SessionRegistry {
   /** `label` is what the client asked to be called; the code's own label
    * (set by whoever minted it) comes next; `fallbackLabel` (derived from the
    * user agent) last. `browser`: this is a browser sign-in (PairingCode
-   * `browser`), which redeems only a window opened for one. */
-  exchange(input: { code: string; label: string; source: string; fallbackLabel?: string; attemptId?: string; browser?: boolean }): ExchangeResult {
+   * `browser`), which redeems only a window opened for one; `remoteSession`: the same for a remote session link. */
+  exchange(input: { code: string; label: string; source: string; fallbackLabel?: string; attemptId?: string; browser?: boolean; remoteSession?: boolean }): ExchangeResult {
     this.prune();
     const now = this.now();
     // A credential is hashed as presented. Normalizing it would be actively
@@ -618,9 +630,9 @@ export class SessionRegistry {
     const presented = isPairingCredential(input.code)
       ? sha256(input.code)
       : sha256(normalizePairingCode(input.code));
-    const browser = input.browser === true;
+    const kind = exchangeKind(input);
     const attemptId = typeof input.attemptId === "string" && /^[\w-]{8,64}$/.test(input.attemptId) ? input.attemptId : null;
-    const replay = attemptId ? this.replays.find((r) => r.attemptId === attemptId && r.browser === browser && sameDigest(r.codeHash, presented)) : undefined;
+    const replay = attemptId ? this.replays.find((r) => r.attemptId === attemptId && r.kind === kind && sameDigest(r.codeHash, presented)) : undefined;
     if (replay) return replay.result;
     const lock = this.lockState(input.source);
     if (lock.locked) {
@@ -630,8 +642,8 @@ export class SessionRegistry {
       const retryAt = now + lock.retryAfterMs;
       return { ok: false, status: 429, code: "pairing_locked", retryAt, error: `too many failed pairing attempts from your address; try again in ${seconds}s (at ${lockEndsAt(retryAt)})` };
     }
-    const index = this.pairings.findIndex((p) => (p.browser === true) === browser &&
-      (sameDigest(p.credentialHash, presented) || (!p.browser && sameDigest(p.codeHash, presented))));
+    const index = this.pairings.findIndex((p) => exchangeKind(p) === kind &&
+      (sameDigest(p.credentialHash, presented) || (kind === "device" && sameDigest(p.codeHash, presented))));
     if (index < 0) {
       this.recordFailure(input.source);
       // Something else pasted in the box: say what it is rather than "wrong".
@@ -657,20 +669,21 @@ export class SessionRegistry {
       lastSeenAt: now,
       // The absolute cap applies from the first term, so a TTL configured
       // longer than the cap does not hand out a session the cap forbids.
-      expiresAt: now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS),
+      expiresAt: Math.min(now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS), pairing.remoteSession?.endAt ?? Infinity),
       ...(pairing.principalId ? { principalId: pairing.principalId } : {}),
       ...(pairing.idp ? { idp: { ...pairing.idp } } : {}),
       ...(pairing.browser ? { cookieOnly: true as const, ...(pairing.owner ? { owner: pairing.owner } : {}) } : {}),
       // Only a window that carries an interactive sign-in passes it on; an
       // ordinary pairing code proves nothing about who is at the keyboard.
       ...(pairing.authAt !== undefined ? { authAt: pairing.authAt } : {}),
+      ...(pairing.remoteSession ? { remoteSession: pairing.remoteSession } : {}),
     };
     this.sessions.push(record);
     this.lastSeenWrites.set(record.id, now); // the exchange itself was the first sighting
     this.exchanged?.(record, pairing);
     this.persist();
     const result: ExchangeResult = { ok: true, token, session: publicSession(record) };
-    if (attemptId) this.replays.push({ codeHash: presented, attemptId, browser, result, expiresAt: now + EXCHANGE_REPLAY_MS });
+    if (attemptId) this.replays.push({ codeHash: presented, attemptId, kind, result, expiresAt: now + EXCHANGE_REPLAY_MS });
     return result;
   }
 
@@ -812,16 +825,16 @@ export class SessionRegistry {
     }
   }
 
-  /** `application`: the caller holds an application's credential to what it
+  /** `narrowed`: the caller holds a narrowed credential (isNarrowed) to what it
    * was given (request-auth.ts). Everyone else is told there is no session. */
-  authenticate(token: string | undefined, accept: { application?: boolean } = {}): SessionRecord | null {
+  authenticate(token: string | undefined, accept: { narrowed?: boolean } = {}): SessionRecord | null {
     if (!token) return null;
     this.recheckMembership();
     const hash = sha256(token);
     const now = this.now();
     const record = this.sessions.find((s) => sameDigest(s.tokenHash, hash));
     if (!record || record.expiresAt <= now || this.personal(record.scopes)) return null;
-    if (record.application && !accept.application) return null;
+    if (isNarrowed(record) && !accept.narrowed) return null;
     if (record.ephemeral) return record;
     const lastWrite = this.lastSeenWrites.get(record.id) ?? 0;
     if (now - lastWrite >= LAST_SEEN_WRITE_INTERVAL_MS) {
@@ -842,7 +855,7 @@ export class SessionRegistry {
     this.recheckMembership();
     const record = this.sessions.find((s) => s.id === sessionId);
     const now = this.now();
-    if (!record || record.expiresAt <= now || record.ephemeral) return false;
+    if (!record || record.expiresAt <= now || record.ephemeral || record.remoteSession) return false;
     if (record.expiresAt - now > SESSION_RENEW_WHEN_LEFT_MS) return false;
     const next = Math.min(now + SESSION_TTL_MS, record.createdAt + SESSION_MAX_AGE_MS);
     if (next <= record.expiresAt) return false; // already at the absolute cap
@@ -898,17 +911,17 @@ export class SessionRegistry {
     return found ? structuredClone(found) : null;
   }
 
-  /** Every live session acting as this person (copies). Bot-act copies and applications are not devices. */
+  /** Every live session acting as this person (copies). Bot-act copies and narrowed credentials are not devices. */
   forPrincipal(principalId: string): SessionRecord[] {
     const now = this.now();
-    return this.sessions.filter((s) => !s.ephemeral && !s.application && s.principalId === principalId && s.expiresAt > now).map((s) => structuredClone(s));
+    return this.sessions.filter((s) => !s.ephemeral && !isNarrowed(s) && s.principalId === principalId && s.expiresAt > now).map((s) => structuredClone(s));
   }
 
-  /** Live durable sessions the predicate picks (copies). Bot-act copies and applications are excluded. */
+  /** Live durable sessions the predicate picks (copies). Bot-act copies and narrowed credentials are excluded. */
   liveWhere(pick: (session: SessionRecord) => boolean): SessionRecord[] {
     const now = this.now();
     // A session still waiting for its provider recheck acts for no one.
-    return this.sessions.filter((s) => !s.ephemeral && !s.application && s.expiresAt > now && !this.recheck.has(s.id) && !this.personal(s.scopes) && pick(s)).map((s) => structuredClone(s));
+    return this.sessions.filter((s) => !s.ephemeral && !isNarrowed(s) && s.expiresAt > now && !this.recheck.has(s.id) && !this.personal(s.scopes) && pick(s)).map((s) => structuredClone(s));
   }
 
   /** A 60-second copy of one live session, for one bot action. Same scopes,
@@ -917,7 +930,7 @@ export class SessionRegistry {
    * an expired session, or a session this registry refuses as personal. */
   delegate(sessionId: string): { token: string; session: PublicSession } | null {
     const source = this.sessions.find((s) => s.id === sessionId && s.expiresAt > this.now());
-    if (!source || source.ephemeral || source.application || this.recheck.has(source.id) || this.personal(source.scopes)) return null;
+    if (!source || source.ephemeral || isNarrowed(source) || this.recheck.has(source.id) || this.personal(source.scopes)) return null;
     const now = this.now();
     const token = `sgx_sess_${randomBytes(32).toString("base64url")}`;
     const record: SessionRecord = {

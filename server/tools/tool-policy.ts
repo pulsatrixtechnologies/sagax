@@ -29,6 +29,8 @@ const plain = (route: string) => route.replace(/\\\//g, "/").replace(/\\(.)/g, "
 const ADMIN_AREA = /^\^?\/api\/(org|admin|business|billing|usage|license|fleet|operator|engines|providers|keys|sso|scim|audit)(\b|[-/])/;
 const ADMIN_PART = /\/(admin|billing|rights|roles|members|invites?|secrets?|keys?|tokens?|credentials?|wipe|reset|purge|export|import|transfer|owner)(\b|\/|\$|\)|$)/;
 const DEVICE_SESSIONS = /^\^?\/api\/me\/(?:sessions|applications)(?:\/|$)/;
+/** A one-time link that acts as the person in their remote session (#9646). */
+const REMOTE_SESSION_LINK = /\/remote-sessions\/.+\/link\$?$/;
 const DESTRUCTIVE = /\/(delete|remove|wipe|purge|reset|revoke|archive)(\b|\/|\$|\)|$)/;
 const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|checkout|credits)(\b|\/|\$|\)|$)/;
 
@@ -114,7 +116,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
     readOnly: method === "GET" && reads && !destructive,
     scope: `${area}:${tier}`,
     // The Devices page manages live credentials for the person at the keyboard.
-    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !pageSession && !(reads && PAGE.test(resource)),
+    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !REMOTE_SESSION_LINK.test(text) && !pageSession && !(reads && PAGE.test(resource)),
     ...(destructive ? { destructive: true as const } : {}),
     ...(billing ? { billing: true as const } : {}),
     ...(ownerScoped ? { ownerScoped: true as const } : {}),

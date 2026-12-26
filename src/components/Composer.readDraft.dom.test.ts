@@ -129,9 +129,38 @@ describe("listening to a draft (#9709)", () => {
     render();
     openPlus();
     click(row());
-    await vi.waitFor(() => expect(container.textContent).toContain("Could not read this message aloud"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Could not read your draft aloud"));
     expect(player()).toBeNull();
     expect(currentDraftText(DRAFT)).toBe(WORDS);
+  });
+
+  it("drops the notice once the draft is edited or emptied, as sending does", async () => {
+    prepareFails = true;
+    render();
+    for (const next of [`${WORDS} Bring the plan.`, ""]) {
+      commitDraftText(DRAFT, WORDS);
+      openPlus();
+      click(row());
+      await vi.waitFor(() => expect(container.textContent).toContain("Could not read your draft aloud"));
+      flushSync(() => commitDraftText(DRAFT, next));
+      await vi.waitFor(() => expect(container.textContent).not.toContain("Could not read your draft aloud"));
+    }
+  });
+
+  it("does not report a failure for words that are no longer in the box", async () => {
+    let fail = () => {};
+    const held = new Promise<Response>((resolve) => { fail = () => resolve(Response.json({ error: "voice down" }, { status: 502 })); });
+    const rest = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/tts/prepare") ? held : rest(input, init)));
+    render();
+    openPlus();
+    click(row());
+    commitDraftText(DRAFT, "");
+    fail();
+    await vi.waitFor(() => expect(speaker.state.status).toBe("idle"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(container.textContent).not.toContain("Could not read your draft aloud");
   });
 
   it("stops when the composer is left: no voice without a control", async () => {

@@ -235,7 +235,7 @@ export function ComposerShell({
       <ComposerNotices
         dictationError={dictation.error}
         voiceNoteError={voiceNote.error}
-        readAloudError={draftReadError ? t("chat.speak.couldNotPlay") : null}
+        readAloudError={draftReadError ? t("composer.readDraft.failed") : null}
         failedSends={failedSends}
         draftId={draftIdValue}
         onRetryFailed={retryFailedSend}

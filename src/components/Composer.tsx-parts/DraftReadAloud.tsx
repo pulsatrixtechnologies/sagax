@@ -3,7 +3,7 @@
 // draft. Reading never writes the draft and never sends.
 import { useEffect, useSyncExternalStore } from "react";
 import { Square, Volume2 } from "lucide-react";
-import { currentDraftText } from "@/lib/drafts";
+import { currentDraftText, subscribeDraftText } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { useLocalSystemVoice } from "@/lib/render-reads";
 import { speaker } from "@/lib/tts";
@@ -13,6 +13,9 @@ import type { PlusMenuItem } from "../ComposerControls";
 import { SpeakPlayer, useSpeakAction } from "../SpeakButton";
 
 const speechId = (draftId: string) => `draft:${draftId}`;
+
+/** The words last asked for. One reader speaks at a time, so one is enough. */
+let heard = "";
 
 /** The + menu's row, only for a draft with words and a voice that can read
  * them. While it reads, the same row stops it. */
@@ -28,7 +31,7 @@ export function useDraftReadAloudItems(draftId: string, open: boolean, voice: Bo
     group: "add",
     label: t(mine ? "chat.speak.stop" : "composer.plus.readDraft"),
     icon: mine ? <Square size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />,
-    onSelect: toggle,
+    onSelect: () => { heard = text; toggle(); },
   }];
 }
 
@@ -46,9 +49,22 @@ export function useDraftReadError(draftId: string): boolean {
 export function ComposerDraftPlayer({ draftId }: { draftId: string }) {
   const speech = useSpeech();
   const id = speechId(draftId);
-  useEffect(() => () => {
-    if (speaker.state.messageId === id) speaker.stop();
-  }, [id]);
+  useEffect(() => {
+    // A failure is about the words that were asked for: once they are edited
+    // or sent, its notice goes. A reading under way is left to play.
+    const dropStaleFailure = () => {
+      const { messageId, error } = speaker.state;
+      if (messageId === id && error && currentDraftText(draftId).trim() !== heard) speaker.stop();
+    };
+    const offDraft = subscribeDraftText(draftId, dropStaleFailure);
+    // queued: stopping inside the speaker's own notification would reorder it
+    const offSpeech = speaker.subscribe(() => queueMicrotask(dropStaleFailure));
+    return () => {
+      offDraft();
+      offSpeech();
+      if (speaker.state.messageId === id) speaker.stop();
+    };
+  }, [draftId, id]);
   if (speech.messageId !== id || !speech.reader) return null;
   return (
     <div data-composer-read-aloud="" className="relative z-[1] flex px-3 pb-2 [&>[data-read-aloud-player]]:mt-0">

@@ -457,6 +457,37 @@ describe("transcript viewport", () => {
       expect(scroller.scrollTop).toBe(reading);
     });
 
+    it("does not take the end it kept for the reader's own scroll: a growing reply still leaves them there", () => {
+      const view = releasedAtEnd();
+      narrow();
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(view.current.following).toBe(false);
+      for (let count = 0; count < 10; count++) frame();
+      const reading = scroller.scrollTop;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
+      // their own scroll to the end follows again
+      scroller.scrollTop = scroller.bottom;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(view.current.following).toBe(true);
+    });
+
+    it("follows again when they scroll back to the end the pane kept for them", () => {
+      const view = releasedAtEnd();
+      narrow();
+      view.act(() => view.current.scrollHandlers.onScroll());
+      view.act(() => {
+        scroller.scrollTop -= 200;
+        view.current.scrollHandlers.onScroll();
+      });
+      view.act(() => {
+        scroller.scrollTop = scroller.bottom;
+        view.current.scrollHandlers.onScroll();
+      });
+      expect(view.current.following).toBe(true);
+    });
+
     it("keeps their place when the pane narrows after they scrolled up", () => {
       releasedAtEnd();
       scroller.scrollTop = 500;

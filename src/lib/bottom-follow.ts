@@ -171,6 +171,8 @@ export function useBottomFollowResize(
   smoothRef?: RefObject<boolean>,
   /** True while a search jump lands: an end it reaches is not a place the reader chose. */
   landingRef?: RefObject<boolean>,
+  /** Where this hook moved a reader who does not follow, until the scroll event it causes. */
+  keptEndRef?: RefObject<number | null>,
 ): void {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -211,8 +213,11 @@ export function useBottomFollowResize(
       paneTop = top;
       if (!followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) {
         leftEnd();
-        if (settled.atEnd && resizing()) scroller.scrollTo({ top: scroller.scrollHeight });
-        else if (shift) scroller.scrollTop += shift;
+        if (settled.atEnd && resizing()) {
+          const before = scroller.scrollTop;
+          scroller.scrollTo({ top: scroller.scrollHeight });
+          if (keptEndRef && scroller.scrollTop !== before) keptEndRef.current = scroller.scrollTop;
+        } else if (shift) scroller.scrollTop += shift;
       }
       if (paneChanged()) {
         framesLeft = RESIZE_FRAMES;
@@ -231,5 +236,5 @@ export function useBottomFollowResize(
       observer.disconnect();
       haltBottomChase(scroller);
     };
-  }, [followingRef, landingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
+  }, [followingRef, keptEndRef, landingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
 }

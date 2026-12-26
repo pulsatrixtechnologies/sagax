@@ -178,3 +178,9 @@ test("without the Mac permission the entry shows the bar's guide, not a selector
   assert.equal(overlays().length, 0);
   assert.equal(panels()[0].webContents.sent.at(-1)[1].permission.state, "before");
 });
+
+test("a page that sends no words for the entry adds none", t => {
+  const { bar } = setup(t);
+  bar.sync({ ...roster, labels: { bar: "Quick bar" } }, true);
+  assert.equal(bar.pointItem(), undefined);
+});

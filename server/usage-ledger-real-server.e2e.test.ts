@@ -25,7 +25,7 @@ function ledger(threadId: string): any[] {
   const out: any[] = [];
   const walk = (dir: string) => { for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) { if (/usage/i.test(e.name)) walk(p); } else if (/\.jsonl$/.test(e.name) && /usage/i.test(p)) for (const l of readFileSync(p, "utf8").split("\n")) if (l.trim()) { try { const r = JSON.parse(l); if (r.threadId === threadId) out.push(r); } catch {} }
+    if (e.isDirectory()) { if (/usage/i.test(e.name)) walk(p); } else if (e.name.endsWith(".jsonl") && /usage/i.test(p)) for (const l of readFileSync(p, "utf8").split("\n")) if (l.trim()) { try { const r = JSON.parse(l); if (r.threadId === threadId) out.push(r); } catch {} }
   } };
   walk(f.info.dataDir);
   return out;

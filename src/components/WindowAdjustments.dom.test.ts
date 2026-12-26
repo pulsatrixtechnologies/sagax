@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #9901: the grok layout's small window adjustments, and the other
+// #9901: one layout's small window adjustments (its slots), and the other
 // layouts left as they were: a conversation row is its name and date, calls
 // repeated back to back read once with a count, a room's bot mascot stands
 // beside its bubble, and the sidebar footer has no trophy.
@@ -14,6 +14,7 @@ import { StoreProvider, type AppState, type Bot, type Group, type Message } from
 import type { AchievementSnapshot } from "../../shared/achievements";
 
 const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState> }));
+vi.mock("@/lib/person-labels", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/person-labels")>(), usePersonLabel: (id?: string | null) => (id === "pr_milo" ? "Supplier" : "") }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({
   useShowThreads: () => true,
@@ -27,7 +28,8 @@ vi.mock("@/state/store", async (importOriginal) => {
 
 import { ActivityRun } from "./ActivityRun";
 import { RoomMessageItem } from "./GroupView.tsx-parts/RoomMessageItem";
-import { BotListItem } from "./Sidebar";
+import { Transcript } from "./GroupView.tsx-parts/Transcript";
+import { BotListItem, GroupListItem } from "./Sidebar";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,6 +53,11 @@ const bot = (overrides: Partial<Bot> = {}): Bot => ({
 });
 
 const wear = (layout: InterfaceLayoutId) => interfaceLayoutChoice.set(layout);
+// Without a provider the rows read the mocked store, so a case can seed it.
+const bare = (node: ReactNode) => {
+  act(() => root.render(node));
+  return host.innerHTML;
+};
 // Drawn in the DOM: a static render reads the server's snapshot, never the layout.
 const markup = (node: ReactNode) => {
   act(() => root.render(createElement(StoreProvider, null, node)));
@@ -98,6 +105,81 @@ describe("a conversation row", () => {
     const html = row();
     expect(html).toContain("The notes are ready");
     expect(html).not.toContain("data-sidebar-row-date");
+  });
+});
+
+describe("a pinned bot's marks", () => {
+  const row = () => {
+    fixture.state = { instances: [{ instanceId: "claude", driver: "claude", name: "Claude", models: [] }] as unknown as AppState["instances"] };
+    return bare(createElement(BotListItem, { bot: bot({ pinned: true }), density: "comfortable", onMenu: vi.fn() }));
+  };
+  const marks = () => [host.querySelector(".lucide-pin"), host.querySelector('[role="img"][aria-label="test"]')];
+
+  it("are left out of the row in the grok layout", () => {
+    wear("grok");
+    row();
+    expect(marks()).toEqual([null, null]);
+  });
+
+  it.each(OTHERS)("stay in %s", (layout) => {
+    wear(layout);
+    row();
+    expect(marks().every(Boolean)).toBe(true);
+  });
+});
+
+describe("a room's row and a direct message's row", () => {
+  const group = (overrides: Partial<Group>): Group => ({
+    id: "room", threadId: "t-room", name: "Release", memberIds: [], defaultResponder: { kind: "everyone" },
+    bulletin: "", unread: false, createdAt: 1, messages: [{ ...reply, role: "user" }], ...overrides,
+  }) as Group;
+  const dm = () => group({ id: "milo", name: "Milo", peopleDm: true, humanIds: ["pr_me", "pr_milo"] });
+  const row = (candidate: Group) => {
+    fixture.state = { config: { viewer: { principalId: "pr_me" } } as unknown as AppState["config"] };
+    return bare(createElement(GroupListItem, { group: candidate, density: "comfortable", onMenu: vi.fn() }));
+  };
+
+  it.each([["room", () => group({})], ["direct message", dm]] as const)("a %s is its name and date in the grok layout", (_, make) => {
+    wear("grok");
+    const html = row(make());
+    expect(html).toContain("data-sidebar-row-date");
+    expect(html).not.toContain("The notes are ready");
+    expect(html).not.toContain("Supplier");
+  });
+
+  it.each(OTHERS)("keep their preview, and the person's label, in %s", (layout) => {
+    wear(layout);
+    for (const candidate of [group({}), dm()]) {
+      const html = row(candidate);
+      expect(html).toContain("The notes are ready");
+      expect(html).not.toContain("data-sidebar-row-date");
+    }
+    expect(host.innerHTML).toContain("Supplier");
+  });
+});
+
+// two steps fold into a run, which the transcript draws itself
+describe("a room's run that starts with tool steps", () => {
+  const step = { id: "s1", at: NOON, role: "bot", kind: "activity", turnId: "turn", tool: { name: "Read", ok: true }, from: { botId: "nova", name: "Nova", color: "blue" } } as unknown as Message;
+  const next = { ...step, id: "s2" } as Message;
+  const nova = { id: "nova", name: "Nova", color: "blue", threadId: "t-nova", messages: [] } as unknown as Bot;
+  const render = () => {
+    const group = { id: "room", threadId: "t-room", name: "Release", memberIds: ["nova"], messages: [step, next] } as unknown as Group;
+    fixture.state = { bots: [nova], groups: [group], config: { features: { showToolCalls: true } } as unknown as AppState["config"] };
+    return bare(createElement(Transcript, { group, members: [nova], locale: "en", messages: [step, next], transcript: [step, next], onReply: () => {} }));
+  };
+
+  it("stands in the speaker's gutter with its mascot in the grok layout", () => {
+    wear("grok");
+    render();
+    expect(host.querySelector('[data-room-speaker="beside"] [data-speaker-mascot]')).not.toBeNull();
+  });
+
+  it.each(OTHERS)("has no gutter in %s", (layout) => {
+    wear(layout);
+    render();
+    expect(host.textContent).toContain("Nova");
+    expect(host.querySelector('[data-room-speaker="beside"]')).toBeNull();
   });
 });
 

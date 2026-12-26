@@ -1,5 +1,5 @@
 // A room's bot line, under its author (ClusterLabel). In a layout that puts
-// the speaker beside the bubble (`roomSpeaker`, Grok Bot, #9901), the run is
+// the speaker beside the bubble (`roomSpeaker: "beside"`, #9901), the run is
 // set in from a gutter that holds the mascot next to the first bubble, the
 // name above it; elsewhere the label draws as before.
 import type { ReactNode } from "react";

@@ -104,7 +104,7 @@ import { RoutinesPageView } from "./RoutineCalendarPage.tsx-parts/RoutinesPageVi
 import type { CalendarGridProps } from "./routines/RoutinesProfileCalendar";
 import { RoutinesProfileView } from "./routines/RoutinesProfileView";
 import { RoutineWakeBar } from "./routines/RoutineWake";
-import { CalendarWaitCard, calendarWaitKindLabel } from "./routines/CalendarWaitCard";
+import { CalendarWaitCard, CalendarWaitMenuRow } from "./routines/CalendarWaitCard";
 import { useProfileLook } from "./content-page";
 
 export { formatWithAiRequest, routineEditorAt };
@@ -715,10 +715,12 @@ const CalendarGrid = memo(function CalendarGrid({
                     <button ref={moreOpen === group.id ? moreButtonRef : undefined} type="button" aria-haspopup={profile ? "menu" : undefined} aria-expanded={moreOpen === group.id} aria-label={t("routineCalendar.moreAt", { count: group.items.length, time: niceTime(group.at) })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setMoreOpen((current) => current === group.id ? null : group.id); }} className="h-full w-full rounded-md border border-hairline/60 bg-raised px-0.5 text-center text-[11px] font-semibold text-ink-secondary hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent">+{group.items.length}</button>
                     {moreOpen === group.id && (
                       <AnchoredPopover anchorRef={moreButtonRef} role="menu" data-slot-more="" maxHeight={256} onPointerDown={(event) => event.stopPropagation()} className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-64 overflow-y-auto")}>
-                        {group.items.map((entry) => (
-                          <button key={entry.id} type="button" role="menuitem" aria-disabled={entry.kind === "wait" || undefined} onClick={(event) => { event.stopPropagation(); setMoreOpen(null); onOpen(entry); }} className={MENU_ROW}>
+                        {group.items.map((entry) => entry.kind === "wait"
+                          ? <CalendarWaitMenuRow key={entry.id} wait={entry.wait} at={entry.at} botName={bots.find((bot) => bot.id === entry.wait.botId)?.name} />
+                          : (
+                          <button key={entry.id} type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setMoreOpen(null); onOpen(entry); }} className={MENU_ROW}>
                             <span className="shrink-0 text-ink-secondary">{niceTime(entry.at)}</span>
-                            <span className="min-w-0 flex-1 truncate">{entry.kind === "call" ? entry.call.name : entry.kind === "wait" ? `${entry.wait.label} · ${calendarWaitKindLabel(entry.wait)}` : entry.routine?.name ?? t("botPanel.coding.kind.routine")}</span>
+                            <span className="min-w-0 flex-1 truncate">{entry.kind === "call" ? entry.call.name : entry.routine?.name ?? t("botPanel.coding.kind.routine")}</span>
                           </button>
                         ))}
                       </AnchoredPopover>

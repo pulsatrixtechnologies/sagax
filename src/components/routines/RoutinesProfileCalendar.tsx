@@ -92,7 +92,8 @@ function Agenda({ items, markers, bots, onOpen }: {
               return <CardRow key={marker.engine} rowId={marker.engine} icon={<Hourglass size={15} />} label={t("limits.marker", { engine: marker.name, time: resetTime(marker.at, marker.at) })} />;
             }
             const { item } = entry;
-            if (item.kind === "wait") return <CardRow key={item.id} rowId={item.id} icon={createElement(calendarWaitIcon(item.wait), { size: 15 })} label={item.wait.label}
+            if (item.kind === "wait") return <CardRow key={item.id} rowId={item.id} icon={createElement(calendarWaitIcon(item.wait), { size: 15 })}
+              label={<span className="break-words text-[14px] font-medium leading-5 text-ink">{item.wait.label}</span>}
               state={[time, calendarWaitKindLabel(item.wait), names.get(item.wait.botId)].filter(Boolean).join(" · ")} />;
             if (item.kind === "call") return <CardRow key={item.id} rowId={item.id} icon={<Video size={15} />} label={item.call.name} state={[time, ...item.call.botIds.map((id) => names.get(id))].filter(Boolean).join(" · ")} onOpen={() => onOpen(item)} />;
             const botName = names.get(item.run?.botId ?? item.routine?.botId ?? "") ?? item.routine?.bot?.name;

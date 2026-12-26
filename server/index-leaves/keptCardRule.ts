@@ -11,11 +11,11 @@ interface Candidate { tool: string; scope: Record<string, string>; from?: OwnerR
 
 /** The rule among those that answers what a card asks. `outside`: the source that asked it, a text, an email or an
  * application; null in the person's own turn. `exact`: the candidate narrowed to that request, when it is known; else only
- * a rule kept in the person's own turns that says it answers that source may. */
+ * a rule kept in the person's own turns that says it answers from outside may. */
 export function keptRuleFor(rules: readonly OwnerRule[], candidate: Candidate, outside: string | null, exact: Candidate | undefined = candidate.from === "unproven" ? candidate : undefined): OwnerRule | undefined {
   const own = beforeNarrowed(candidate);
   return (outside !== null && exact ? rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, exact.tool, exact.scope)) : undefined)
-    ?? rules.find((rule) => rule.from !== "unproven" && (outside === null || answersOutside(rule, outside)) && ruleCoversExactScope(rule, own.tool, own.scope));
+    ?? rules.find((rule) => rule.from !== "unproven" && (outside === null || answersOutside(rule)) && ruleCoversExactScope(rule, own.tool, own.scope));
 }
 
 export function createKeptCardRule(getHost: () => Host) {
@@ -25,8 +25,8 @@ export function createKeptCardRule(getHost: () => Host) {
    * the rule like any other.
    * D-20261222-102, M-20261224-016: what a text or an email asked for is answered by a rule kept for that very card from
    * that source (or for its whole tool, by email), and such a rule answers nothing else. A card already drawn there carries
-   * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside), and never
-   * what an application asked (#9826). */
+   * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside): then what an
+   * application the person authorized asked (#9826) as much as an email or a text [D-20261225-002]. */
   function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
     const host = getHost();
     const answerer = host.approvalOwnerId(bot, threadId);

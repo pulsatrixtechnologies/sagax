@@ -68,8 +68,8 @@ export function useComposerSend({
   channelMode,
   setChannelMode,
   attachmentPending,
-  engineSupportsImages,
   imageTargetsSupport,
+  imageTargetsTextOnly,
   locked,
   busy,
   canSteer,
@@ -110,8 +110,8 @@ export function useComposerSend({
   channelMode: "chat" | "goal";
   setChannelMode: (mode: "chat" | "goal") => void;
   attachmentPending: boolean;
-  engineSupportsImages: boolean;
   imageTargetsSupport: (message: string, mode: "chat" | "goal") => boolean;
+  imageTargetsTextOnly: (message: string, mode: "chat" | "goal") => boolean;
   locked: boolean;
   busy: boolean;
   canSteer: boolean;
@@ -165,13 +165,26 @@ export function useComposerSend({
   }, [draftId]);
   const uploadFile = useCallback(async (file: File, anyType?: boolean): Promise<"handled" | null> =>
     await startAttachmentUpload(draftId, file, false, anyType) ? "handled" : null, [draftId]);
+  const liveDraft = () => {
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const effectiveText = typedGoalText ?? text;
+    const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
+    return { text, effectiveText, effectiveChannelMode };
+  };
+  // A text-only model keeps the picture too: the composer says it cannot be
+  // read, and Send holds the message, so it is never turned into a file.
+  const keepsPicture = () => {
+    const { effectiveText, effectiveChannelMode } = liveDraft();
+    return imageTargetsSupport(effectiveText, effectiveChannelMode) || imageTargetsTextOnly(effectiveText, effectiveChannelMode);
+  };
   const pickFiles = async (picked: FileList | readonly File[] | null) => {
     if (!picked?.length) return;
     changeDraftAttachmentPending(draftId, true);
     try {
       const { attachments: added, notice } = await intakeFiles(Array.from(picked), {
         words: intakeWords(),
-        allowImages: engineSupportsImages,
+        allowImages: keepsPicture(),
         getPath: pathForFile,
         uploadImage,
         uploadFile,
@@ -250,13 +263,6 @@ export function useComposerSend({
   const sendFeedback = useSendFeedback();
   // The shell skips rendering on a plain key, so send and paste read the
   // store instead of the text captured on the last render.
-  const liveDraft = () => {
-    const text = currentDraftText(draftId);
-    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
-    const effectiveText = typedGoalText ?? text;
-    const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
-    return { text, effectiveText, effectiveChannelMode };
-  };
   const send = () => {
     const { text, effectiveText, effectiveChannelMode } = liveDraft();
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
@@ -347,7 +353,7 @@ export function useComposerSend({
       attachments.some((attachment) => attachment.kind === "image") &&
       !imageTargetsSupport(effectiveText, effectiveChannelMode)
     ) {
-      dispatch({ type: "error", message: t("composer.error.noImages") });
+      dispatch({ type: "error", message: t(imageTargetsTextOnly(effectiveText, effectiveChannelMode) ? "composer.error.modelTextOnly" : "composer.error.noImages") });
       return;
     }
     // named `body`, not `t` — that name belongs to the catalog lookup now
@@ -478,14 +484,13 @@ export function useComposerSend({
    * @param e - Clipboard event from the composer textarea.
    */
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const { text, effectiveText, effectiveChannelMode } = liveDraft();
-    const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
+    const { text } = liveDraft();
     // an image from the clipboard becomes an uploaded attachment —
     // but only for engines that can open one; a grok bot politely
     // refuses instead of receiving a path it cannot read
     if (clipboardHasImages(e.clipboardData)) {
       e.preventDefault();
-      if (!engineSupportsImages) {
+      if (!keepsPicture()) {
         dispatch({
           type: "error",
           message: t("composer.error.noImages"),

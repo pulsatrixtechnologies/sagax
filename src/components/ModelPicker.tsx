@@ -127,6 +127,8 @@ export interface ModelChoose {
   model?: (option: { images?: boolean }) => boolean;
   /** A model typed in the search, outside the catalog, can be picked too. */
   custom?: { label: (text: string) => string };
+  /** `value` is a saved setting: only a pick changes it, never opening the menu. */
+  pickedOnly?: boolean;
 }
 
 /** The bot the menu leans on when it only chooses (no bot is touched). */
@@ -353,7 +355,7 @@ export function ModelPicker({
     acceptModel: choose?.model,
   });
   const movedLine = useTurnedOffModelRepair({
-    menu, locked, excluded, selectedOff, follows, botModelOff, replacement, selectable,
+    menu, locked, excluded: excluded && !choose?.pickedOnly, selectedOff, follows, botModelOff, replacement, selectable,
     onChoose: choose?.onPick, viewerLocal, dispatch, bot, threadId, savedSelection, active, profile,
   });
   const onRow = (row: ModelMenuRow) => {

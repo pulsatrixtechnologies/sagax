@@ -59,7 +59,8 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
                 options={[
                   { value: "", label: t("botPanel.voice.macDefault") },
                   ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
-                  ...voices.map((voice) => ({ value: voice.id, label: macVoiceLabel(voice) })),
+                  // the language on its own line: a long name is cut, never the language
+                  ...voices.map((voice) => ({ value: voice.id, label: voice.label, ...(voice.locale ? { hint: voice.locale, triggerLabel: macVoiceLabel(voice) } : {}) })),
                 ]} />
             </span>
             <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}

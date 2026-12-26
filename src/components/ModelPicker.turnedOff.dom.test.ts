@@ -71,7 +71,7 @@ function threadBot(bot: Bot): Bot {
   return { ...bot, modelSelection: bot.tasks![0]!.modelSelection ?? bot.modelSelection };
 }
 
-type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean; inComposer?: boolean };
+type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean; inComposer?: boolean; pickedOnly?: boolean };
 function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-atlas" }) {
   const picks: unknown[] = [];
   function Harness() {
@@ -88,7 +88,11 @@ function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-a
       }));
     };
     if (options.choose) {
-      return createElement(ModelPicker, { choose: { value, label: value.model, onPick: (pick) => { picks.push(pick); setValue(pick); } } });
+      const choose = { value, label: value.model, onPick: (pick: { instanceId?: string; model: string }) => { picks.push(pick); setValue(pick); } };
+      // a saved setting (the photo model) whose own filter leaves the saved row out
+      return createElement(ModelPicker, { choose: options.pickedOnly
+        ? { ...choose, pickedOnly: true, model: (option: object) => (option as { id?: string }).id !== "claude-sonnet-5" }
+        : choose });
     }
     return createElement(ModelPicker, { bot: threadBot(own), threadId: options.threadId, inComposer: options.inComposer ?? true, viewerLocal: options.viewerLocal });
   }
@@ -175,6 +179,17 @@ describe("a picker over a turned-off model", () => {
     expect(picks).toEqual([{ instanceId: "claude", model: "claude-fable-5-2" }]);
     expect(notice()).toBe("Claude Sonnet 5 is turned off. Now on Claude Fable 5.2.");
   });
+
+  it.each([["turned off", ["claude/claude-sonnet-5"]], ["left out by the picker", []]])(
+    "never changes a saved choice by opening, when its model is %s",
+    (_why, off) => {
+      const { picks } = mount(makeBot(sonnet), off, { choose: true, pickedOnly: true });
+      open();
+      expect(picks).toEqual([]);
+      expect(setModels()).toEqual([]);
+      expect(notice()).toBeUndefined();
+    },
+  );
 
   it("opens under a chip near the top of the window, so the line does not push Custom out", () => {
     mount(makeBot(sonnet), ["claude/claude-sonnet-5"], { threadId: "thread-atlas", inComposer: false });

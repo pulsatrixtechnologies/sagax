@@ -1,4 +1,4 @@
-import { directChatAcceptsPicture, mainModelReadsPictures } from "../../shared/picture-read";
+import { directChatAcceptsPicture, engineTakesPictures, mainModelReadsPictures } from "../../shared/picture-read";
 import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
 import { forgetAttachmentUploads } from "./attachment-uploads";
 import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
@@ -55,7 +55,19 @@ export function composerImageTargetsSupport(
     }
     return roomTakesImages(group, roomRespondersForComposer(message, members, group, viewerId), botSupportsImages);
   };
-  return { botSupportsImages, imageTargetsSupport };
+  // The engine takes pictures but the model in use reads text only: the
+  // composer keeps the picture and says so, instead of turning it into a file.
+  const botReadsTextOnly = (candidate?: Bot) => {
+    const own = candidate && instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
+    return Boolean(own) && candidate!.modelSelection.auto !== true && engineTakesPictures(own) && !mainModelReadsPictures(own, candidate!.modelSelection);
+  };
+  const imageTargetsTextOnly = (message: string, mode: SendMode) => {
+    if (imageTargetsSupport(message, mode)) return false;
+    if (!group) return botReadsTextOnly(bot);
+    if (mode === "goal") return botReadsTextOnly(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
+    return roomRespondersForComposer(message, members, group, viewerId).some(botReadsTextOnly);
+  };
+  return { botSupportsImages, imageTargetsSupport, imageTargetsTextOnly };
 }
 
 export function sendRefusalReason(reason: string, failure: unknown): string {

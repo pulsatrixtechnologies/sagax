@@ -55,6 +55,7 @@ export function ComposerAttachments({
   onChangeCitation,
   onDisplayInChatBox,
   allowImages = true,
+  picturesUnread = false,
   notice,
   onNotice,
   onPendingChange,
@@ -68,6 +69,8 @@ export function ComposerAttachments({
   onChangeCitation: (citation: CitationAttachment) => void;
   onDisplayInChatBox: (attachment: PasteAttachment) => void;
   allowImages?: boolean;
+  /** The model in use reads text only: said under an attached picture. */
+  picturesUnread?: boolean;
   notice: string | null;
   onNotice: (notice: string | null) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -182,6 +185,12 @@ export function ComposerAttachments({
           >
             <X size={12} />
           </button>
+        </div>
+      )}
+
+      {picturesUnread && items.some((item) => item.kind === "image") && (
+        <div data-composer-picture-unread="" role="status" className="mb-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+          {t("composer.error.modelTextOnly")}
         </div>
       )}
 

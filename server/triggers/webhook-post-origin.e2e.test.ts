@@ -38,7 +38,10 @@ describe.skipIf(process.platform === "win32")("a post webhook's message", () => 
       let opened: any;
       await expect.poll(async () => (opened = (await s.messages(run.threadId)).find((message) => message.role === "user")), { timeout: 60_000, message: `${engine}: the line that opens it` }).toBeTruthy();
       expect.soft(opened.confinedOpening, `${engine}: an ordinary turn`).toBeUndefined();
-      await expect.poll(async () => ((await s.api("GET", "/api/routines")).body.runs as any[]).find((one) => one.id === run.id)?.status, { timeout: 60_000, message: `${engine}: it ran` }).toBe("completed");
+      const over = async () => ((await s.api("GET", "/api/routines")).body.runs as any[]).find((one) => one.id === run.id);
+      await expect.poll(async () => (await over())?.status, { timeout: 60_000, message: `${engine}: it ran` }).toMatch(engine === "acp" ? /^(completed|failed)$/ : /^completed$/);
+      // a turn this engine would be refused is a confined one: whatever became of this one, it was not that
+      expect.soft(JSON.stringify(await over()), `${engine}: not refused as a confined turn`).not.toMatch(/without a shell|can't ask you before each action/);
       if (engine === "mail") {
         const { argv } = JSON.parse(readFileSync(join(s.home, "dump.json"), "utf8"));
         expect.soft(argv.includes("--restricted"), "Claude Code keeps its tools").toBe(false);

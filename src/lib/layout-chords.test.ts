@@ -244,11 +244,11 @@ describe("grokChordFor", () => {
 describe("the shortcuts catalog of the dots layout (#8717)", () => {
   const dots = shortcutGroupsForChords("enter", "dots");
 
-  it("has no chord for searching past chats, and keeps the command menu's two", () => {
+  it("has no default chord for searching past chats, and keeps the command menu's two", () => {
     expect(row(dots, "search-everything")).toBeUndefined();
     expect(row(dots, "command-palette")?.description).toBe("Command palette");
     expect(row(dots, "new-bot")?.description).toBe("New chat");
-    expect(ids(dots, "essentials")).toEqual(["command-palette", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
+    expect(ids(dots, "essentials")).toEqual(["command-palette", "search-past-chats", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
   });
 
   it("opens Settings with Cmd/Ctrl+Comma on every platform", () => {
@@ -301,6 +301,12 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
       expect(row(groups, "next-layout"), chords).toBeUndefined();
       expect(row(groups, "toggle-screen-panel"), chords).toBeDefined();
     }
+  });
+
+  it("lists Search past chats with no chord, for the person to assign, in Essentials", () => {
+    expect(row(dots, "search-past-chats")).toMatchObject({ description: "Search past chats", macKeys: [], winKeys: [], assignable: true, wrapHint: true });
+    expect(ids(dots, "essentials")).toContain("search-past-chats");
+    for (const chords of ["sagax", "grok"] as const) expect(row(shortcutGroupsForChords("enter", chords), "search-past-chats"), chords).toBeUndefined();
   });
 
   it("leaves every other row as Sagax has it, with any send key", () => {

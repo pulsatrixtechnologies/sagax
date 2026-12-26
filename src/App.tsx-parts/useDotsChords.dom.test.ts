@@ -15,6 +15,7 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { endCall, startCall } from "@/lib/call";
+import { pastChatsChord } from "@/lib/past-chats-chord";
 import { DotsThreadHead } from "@/components/DotsThread";
 import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { useLayoutChords } from "./useLayoutChords";
@@ -104,6 +105,7 @@ afterEach(async () => {
   delete (window as unknown as { ogb?: unknown }).ogb;
   endCall();
   interfaceLayoutChoice.set("sagax");
+  pastChatsChord.set(null);
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
   vi.clearAllMocks();
 });
@@ -267,6 +269,40 @@ describe("the dots layout's chords", () => {
     document.body.append(dialog);
     expect(await press("B", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
     expect(interfaceLayoutChoice.get()).toBe("dots");
+  });
+
+  it.each([["darwin", "meta+shift+f", { metaKey: true }], ["win32", "ctrl+shift+f", { ctrlKey: true }]] as const)("searches past chats with the chord the person assigned, once per press (%s)", async (platform, chord, mod) => {
+    pastChatsChord.set(chord);
+    await mount("dots", platform);
+    const scopes: (PaletteScope | undefined)[] = [];
+    const onOpen = (event: Event) => { scopes.push((event as CustomEvent<PaletteScope>).detail); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(await press("F", { ...mod, shiftKey: true })).toEqual(TAKEN);
+    expect(await press("F", { ...mod, shiftKey: true, repeat: true })).toEqual({ taken: true, prevented: false });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("F", { ...mod, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toEqual(["chats"]);
+    expect(actions).toEqual([]);
+  });
+
+  it("never lets an assigned chord take another row's, and answers it in the Dots layout only", async () => {
+    pastChatsChord.set("meta+l");
+    await mount("dots");
+    const scopes: unknown[] = [];
+    const onOpen = () => { scopes.push(1); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    await press("l", { metaKey: true });
+    expect(document.querySelector("[data-chat-find]")).not.toBeNull();
+    pastChatsChord.set("meta+shift+f");
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    await mount("claude");
+    expect(await press("F", { metaKey: true, shiftKey: true })).toEqual({ taken: false, prevented: false });
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toEqual([]);
   });
 
   it("does not answer Sagax's own Cmd+Shift+F, which the list does not have", async () => {

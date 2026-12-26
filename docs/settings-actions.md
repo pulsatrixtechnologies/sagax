@@ -367,6 +367,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Menu bar or notification area icon (primary bot by default or usage) | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.menuBarIcon` | simple |
 | Show the item in the menu bar (macOS) or the notification area (Windows), desktop app | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.usageMenuBar` | simple |
 | Send key | Settings > General > Appearance | `sagax_settings` get, set `appearance.sendKey` | simple |
+| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 | This run card | Settings > General > Appearance | `sagax_settings` get, set `appearance.runCard` | simple |
 | Sidebar logo | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarLogo` | simple |
 | Keep people apart from bots in Unassigned (on, the default; off mixes them again) | Settings > Permissions > Privacy | `sagax_settings` get, set `appearance.sidebarPeopleApart` | simple |
@@ -424,7 +425,6 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Nudge shake | Settings > General > Notifications > Nudges | `sagax_settings` get, set `notifications.nudgeShake` | simple |
 | Read receipts | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.readReceipts` | simple |
 | Show when online | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.presence` | simple |
-| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Analytics opt-out | Settings > Permissions > Privacy | `sagax_settings` get, set `notifications.analyticsOptOut` | simple |
 | People you blocked ({block: {id, name}} or {unblock: id}; get lists them) | Settings > General > Notifications > Privacy > Blocked people | `sagax_settings` get, set `notifications.blocks` | simple |
 | What the server watches for you, by domain ({domain, state, botId?} with state on, off or never turns a domain on for one of your bots, off, or never; {domain, watch, on} switches one watch; get answers your choices, when you were first asked and the last asks first, then the domains you can choose (available: domain slug, label, eligible, each watch with its summary, cadence and what it lacks), a page at a time: get with value {offset: nextOffset} reads on; use a slug from available; absent = off) | No screen yet: ask any of your bots | `sagax_settings` get, set `notifications.proactiveChoices` | simple |
@@ -541,6 +541,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
+| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Where bots work for you ({place: computer/server, network: all/lan/off}; organization server) | Settings > Computer > Bot workplace | `sagax_settings` get, set `computer.botWorkplace` | élargit les droits |
 | Rename one of your other computers ({computer: its name, name: the new name}) | Settings > Computer > Other computers | `sagax_settings` set `computer.rename` | simple |
 | Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |

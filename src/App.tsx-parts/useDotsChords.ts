@@ -1,6 +1,9 @@
 import { useCallback, useRef } from "react";
 import { currentCall } from "@/lib/call";
-import { DOTS_RENAME_CHAT, dotsChordFor } from "@/lib/layout-chords";
+import { openPastChatSearch } from "@/lib/command-palette-open";
+import { isMacPlatform } from "@/lib/is-mac-platform";
+import { DOTS_RENAME_CHAT, dotsChordFor, shortcutGroupsForChords } from "@/lib/layout-chords";
+import { chordOfEvent, chordUsedBy, pastChatsChord } from "@/lib/past-chats-chord";
 import { MODAL } from "./layout-chord-modal";
 import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -29,6 +32,15 @@ export function useDotsChords(): (event: KeyboardEvent, worn: boolean) => boolea
     }
     if (step) layoutStepHeld.current = false;
     if (!worn) return false;
+    // the chord the person assigned to searching past chats, never one another row uses
+    const assigned = pastChatsChord.get();
+    if (assigned && !event.defaultPrevented && !event.isComposing && chordOfEvent(event, isMacPlatform()) === assigned
+      && !chordUsedBy(assigned, shortcutGroupsForChords("enter", "dots"), isMacPlatform())) {
+      if (event.repeat || document.querySelector(MODAL)) return true;
+      event.preventDefault();
+      openPastChatSearch();
+      return true;
+    }
     if (!chord) return false;
     if (chord === "none") return true;
     // a held key answers once

@@ -29,6 +29,14 @@ the Dots layout's detail that `AGENTS.md` points to; the rule lines stay there.
 - The press that switched answers once: its repeats, still held, are swallowed
   (`src/App.tsx-parts/useDotsChords.ts`).
 
+## Search past chats: an assigned chord (2026-12-26, #8717)
+
+- It has no default chord. The keyboard shortcuts sheet of the Dots layout
+  has a row where the person assigns one with Cmd or Ctrl; a chord another
+  row uses is refused. Kept on this computer (`src/lib/past-chats-chord.ts`,
+  `sagax_settings` `appearance.pastChatsChord`).
+- The chord opens the palette on past messages alone (scope `chats`).
+
 ## Empty conversation (2026-12-20, #8714)
 
 The `meet` slot shows a dated greeting using the conversation's reply style.

@@ -38,9 +38,9 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
       return [added(item.id, "palette.aria", chord(item.macKeys, item.winKeys))];
     case "new-bot":
       return [added(item.id, "sidebar.newChat.title", chord(item.macKeys, item.winKeys))];
-    // searching past chats has no default chord there
+    // searching past chats has no default chord there: the person assigns it in the sheet
     case "search-everything":
-      return [];
+      return [{ ...added("search-past-chats", "shortcuts.item.searchPastChats", chord([], [])), assignable: true, wrapHint: true }];
     // Cmd/Ctrl+Comma on every platform
     case "settings":
       return [{ ...item, winKeys: ["Ctrl", ","] }];

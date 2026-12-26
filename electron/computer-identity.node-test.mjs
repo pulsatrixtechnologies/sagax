@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 
-import { computerIdentity } from "./computer-identity.mjs";
+import { capabilityOffers, computerIdentity, registerComputer } from "./computer-identity.mjs";
 import { createDesktopBridge } from "./desktop-bridge.mjs";
 
 function sandboxHome() {
@@ -75,4 +75,24 @@ test("2026-12-06: the connect carries the other names, and an older server that 
   assert.equal(bodies[1].aliases, undefined);
   assert.deepEqual(bodies[1].capabilities, bodies[0].capabilities);
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("the newest offer says a file can be created without replacing one, and an older server still gets the computer (#8850)", async () => {
+  const base = { shell: true, files: true, fetch: true, browser: false, computer: false, localVm: true };
+  const offers = capabilityOffers({ capabilities: base }, false, null);
+  assert.equal(offers[0].exclusiveWrite, true);
+  assert.deepEqual(offers[1], Object.fromEntries(Object.entries(offers[0]).filter(([key]) => key !== "exclusiveWrite")));
+  assert.deepEqual(offers.at(-1), base);
+  // With agent sessions: the same step back, one capability at a time.
+  const withSessions = capabilityOffers({ capabilities: base }, true, () => {});
+  assert.deepEqual(withSessions.slice(0, 4).map(offer => [offer.agentSessions === true, offer.exclusiveWrite === true]), [[true, true], [false, true], [true, false], [false, false]]);
+  // A server that predates the capability refuses it (400): the next offer goes.
+  const sent = [];
+  const reply = await registerComputer({
+    hostname: "Tower", registration: { id: "id-1", platform: "win32", attachmentsDir: "C:\\tmp", capabilities: base }, offers,
+    send: async (body) => { sent.push(body); if (body.capabilities.exclusiveWrite) throw Object.assign(new Error("Invalid desktop registration"), { status: 400 }); return { ok: true }; },
+  });
+  assert.deepEqual(reply, { ok: true });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].capabilities.exclusiveWrite, undefined);
 });

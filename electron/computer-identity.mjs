@@ -61,6 +61,9 @@ export async function registerComputer({ hostname, identity, registration, offer
 export function capabilityOffers(registration, mac, agentSessions) {
   const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
   return [
+    // #8850: write_file can create a file without ever replacing one.
+    ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true, exclusiveWrite: true }] : []),
+    { ...known, localMedia: true, localChatStream: true, exclusiveWrite: true },
     ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true }] : []),
     // The large local chat streamed back (#5922), then the media of the person's local servers
     { ...known, localMedia: true, localChatStream: true },

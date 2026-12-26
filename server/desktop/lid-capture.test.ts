@@ -1,63 +1,41 @@
-// Sleep writes the handoff for the work that computer is doing, and the
-// next connection of that same person copies each file back to the folder
-// the work named. The trigger is the desktop bridge (suspend or a sleep
-// disconnect), never the handoff module's simulated device.
-import { randomUUID } from "node:crypto";
+// What a computer's sleep leaves on the server (#8850): one bundle per
+// conversation with a write still open, for that person and that computer
+// only. The bot's writes are built by its tool, and every computer here
+// answers with the desktop app's own file code (server/testing/lid-handoff-desk.ts).
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 // @ts-expect-error the electron app is plain JS without declarations
 import { createDesktopBridge } from "../../electron/desktop-bridge.mjs";
-import { listPendingLidHandoffs, readLidHandoff } from "../lid-handoff.ts";
-import { DesktopBridges, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
+import { DesktopBridges } from "./desktop-bridge.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
+import { desktopToolOperation } from "./desktop-bridge-tools.ts";
+import { HeldSleepWork, captureSleepWork } from "./lid-capture.ts";
+import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundlesOnServer, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
-const ADA = "pr_11111111-1111-4111-8111-111111111111";
-const BOB = "pr_22222222-2222-4222-8222-222222222222";
-const SECRET = "a".repeat(64);
-const THREAD = "thread-9";
-const BOT = "bot-1";
-const FILE = "notes/weekly.txt";
 const TEXT = "Week of the maple desk\n";
-const FOLDER = "/work/maple";
-
 const cleanup: Array<() => void> = [];
 afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 
-function registration(name: string): DesktopBridgeRegistration {
-  return {
-    id: randomUUID(), name, platform: "linux", attachmentsDir: "/tmp/desk/attachments",
-    capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false },
-  };
+function world(): LidWorld {
+  const made = lidWorld();
+  cleanup.push(made.close);
+  return made;
 }
 
-function world(personFor: (session: string) => string | null) {
-  const home = mkdtempSync(join(tmpdir(), "lid-capture-"));
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }));
-  let now = 1_000_000;
-  const bridges = new DesktopBridges(personFor, () => now, undefined, undefined, join(home, "devices.json"));
-  const routes = createDesktopBridgeRoutes({
-    organization: () => true, bridges, workplace: () => ({}),
-    tunnels: { closeBridge() {}, connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
-    audit: { record() {}, recent: () => [] } as never,
-  });
-  return { home, bridges, routes, advance: (ms: number) => { now += ms; } };
-}
-
-function personOf(session: string): string | null {
-  if (session.startsWith("ada")) return ADA;
-  if (session.startsWith("bob")) return BOB;
-  return null;
+function desk(made: LidWorld, person: string, session: string, name: string, platform?: "darwin" | "win32" | "linux"): Desk {
+  const computer = new Desk(made, person, session, name, platform);
+  cleanup.push(() => computer.remove());
+  return computer;
 }
 
 it("a system suspend writes the open work, and a quit does not", async () => {
   const home = mkdtempSync(join(tmpdir(), "lid-suspend-"));
   cleanup.push(() => rmSync(home, { recursive: true, force: true }));
-  let now = 1_000_000;
-  const bridges = new DesktopBridges((session) => (session === "1-a" ? "1" : null), () => now, undefined, undefined, join(home, "devices.json"));
+  const bridges = new DesktopBridges((session) => (session === "1-a" ? "1" : null), () => 1_000_000, undefined, undefined, join(home, "devices.json"));
   const routes = createDesktopBridgeRoutes({
     organization: () => true, bridges, workplace: () => ({}),
     tunnels: { closeBridge() {}, connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
@@ -92,119 +70,355 @@ it("a system suspend writes the open work, and a quit does not", async () => {
   bridge.sync();
   await vi.waitFor(() => expect(bridge.state().connected).toBe(true));
   const listed = (await callRoute("/api/me/desktop-bridge")).value.devices as Array<{ desktopId: string }>;
-  const pending = bridges.request("1", {
-    action: "write_file", path: FILE, content: TEXT, cwd: FOLDER,
-  }, () => true, undefined, listed[0]!.desktopId, { botId: BOT, threadId: THREAD });
+  const file = join(home, "work", "notes", "weekly.txt");
+  const pending = bridges.request("1", desktopToolOperation("write_file", { path: file, content: TEXT }), () => true, undefined, listed[0]!.desktopId, { botId: BOT, threadId: THREAD });
   const rejected = expect(pending).rejects.toThrow(/disconnect/);
+  const made = { root: join(home, "lid-handoff") } as LidWorld;
   power.emit("suspend");
-  await vi.waitFor(() => expect(listPendingLidHandoffs(join(home, "lid-handoff")).length).toBe(1));
+  await vi.waitFor(() => expect(bundlesOnServer(made)).toHaveLength(1));
   await rejected;
-  const directory = listPendingLidHandoffs(join(home, "lid-handoff"))[0]!;
-  const read = readLidHandoff(directory);
-  expect(read?.bundle).toMatchObject({
-    person: "1", computerId: expect.any(String), threadId: THREAD, botId: BOT, folder: FOLDER, partialResult: "",
-  });
-  expect(read?.bundle.workspaceFiles).toEqual([{ path: FILE, bytes: Buffer.byteLength(TEXT) }]);
-  expect(read?.workspace).toEqual([{ path: FILE, text: TEXT }]);
-  expect(read?.bundle.jobQueue).toEqual([{ id: expect.any(String), kind: "write_file", summary: FILE }]);
+  const [bundle] = bundlesOnServer(made);
+  expect(bundle).toMatchObject({ person: "1", threadId: THREAD, botId: BOT });
+  expect(serverText(made)).toContain(TEXT);
+  expect(serverText(made)).toContain(JSON.stringify(file).slice(1, -1));
   bridge.close();
   await vi.waitFor(() => expect(bridge.state().connected).toBe(false));
-  expect(listPendingLidHandoffs(join(home, "lid-handoff"))).toEqual([directory]);
+  expect(bundlesOnServer(made).map((entry) => entry.directory)).toEqual([bundle!.directory]);
 });
 
-it("reconnection copies the file back to its folder and keeps both when the name is taken", async () => {
-  const { home, bridges } = world(personOf);
-  const desktop = registration("Maple");
-  bridges.register(desktop, "ada-session", SECRET);
-  const pending = bridges.request(ADA, {
-    action: "write_file", path: FILE, content: TEXT, cwd: FOLDER,
-  }, () => true, undefined, desktop.id, { botId: BOT, threadId: THREAD });
-  const rejected = expect(pending).rejects.toThrow(/disconnect/);
-  const slept = bridges.disconnect(desktop.id, "ada-session", SECRET, 1);
-  expect(slept.sleepSequence).toBe(1);
-  await rejected;
-  const root = join(home, "lid-handoff");
-  expect(listPendingLidHandoffs(root)).toHaveLength(1);
-
-  const again = registration("Maple");
-  const disk = new Map<string, string>();
-  bridges.register(again, "ada-session", SECRET);
-  await new Promise((resolve) => setImmediate(resolve));
-  const seen: string[] = [];
-  for (;;) {
-    const job = await bridges.poll(again.id, "ada-session", SECRET, 30);
-    if (!job) break;
-    seen.push(`${job.operation.action} ${job.operation.path}`);
-    const path = job.operation.path ?? "";
-    let result: unknown;
-    if (job.operation.action === "read_file") {
-      const text = disk.get(path);
-      result = text === undefined
-        ? { content: [{ type: "text", text: "ENOENT: no such file" }], isError: true }
-        : { content: [{ type: "text", text }] };
-    } else if (job.operation.action === "write_file") {
-      disk.set(path, job.operation.content ?? "");
-      result = { content: [{ type: "text", text: `wrote ${(job.operation.content ?? "").length} bytes` }] };
-    } else {
-      result = { content: [{ type: "text", text: "no" }], isError: true };
-    }
-    bridges.complete(again.id, "ada-session", SECRET, job.id, result);
-  }
-  expect(seen).toContain(`read_file ${FOLDER}/${FILE}`);
-  expect(disk.get(`${FOLDER}/${FILE}`)).toBe(TEXT);
-  expect(listPendingLidHandoffs(root)).toEqual([]);
-
-  bridges.register(registration("Maple"), "ada-session", SECRET);
-  const second = bridges.request(ADA, {
-    action: "write_file", path: FILE, content: "next page\n", cwd: FOLDER,
-  }, () => true, undefined, undefined, { botId: BOT, threadId: THREAD });
-  const secondRejected = expect(second).rejects.toThrow(/disconnect/);
-  bridges.disconnect((await Promise.resolve(bridges.devices(ADA, "ada-session")))[0]!.desktopId!, "ada-session", SECRET, 2);
-  await secondRejected;
-  const returned = registration("Maple");
-  bridges.register(returned, "ada-session", SECRET);
-  await new Promise((resolve) => setImmediate(resolve));
-  const writes: string[] = [];
-  for (;;) {
-    const job = await bridges.poll(returned.id, "ada-session", SECRET, 30);
-    if (!job) break;
-    const path = job.operation.path ?? "";
-    if (job.operation.action === "read_file") {
-      const text = path === `${FOLDER}/${FILE}` ? TEXT : disk.get(path);
-      bridges.complete(returned.id, "ada-session", SECRET, job.id, text === undefined
-        ? { content: [{ type: "text", text: "ENOENT: no such file" }], isError: true }
-        : { content: [{ type: "text", text }] });
-    } else if (job.operation.action === "write_file") {
-      writes.push(path);
-      disk.set(path, job.operation.content ?? "");
-      bridges.complete(returned.id, "ada-session", SECRET, job.id, { content: [{ type: "text", text: "wrote" }] });
-    } else {
-      bridges.complete(returned.id, "ada-session", SECRET, job.id, { isError: true, content: [{ type: "text", text: "no" }] });
-    }
-  }
-  expect(writes).toEqual([`${FOLDER}/notes/weekly-2.txt`]);
-  expect(disk.get(`${FOLDER}/${FILE}`)).toBe(TEXT);
-  expect(disk.get(`${FOLDER}/notes/weekly-2.txt`)).toBe("next page\n");
+it("a plain disconnect with open work writes nothing", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  maple.quit();
+  expect(bundlesOnServer(made)).toEqual([]);
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(maple.files()).toEqual([]);
 });
 
-it("another person's connection does not receive the handoff", async () => {
-  const { home, bridges } = world(personOf);
-  const ada = registration("Maple");
-  bridges.register(ada, "ada-session", SECRET);
-  const pending = bridges.request(ADA, {
-    action: "write_file", path: FILE, content: TEXT, cwd: FOLDER,
-  }, () => true, undefined, ada.id, { botId: BOT, threadId: THREAD });
-  const rejected = expect(pending).rejects.toThrow(/disconnect/);
-  bridges.disconnect(ada.id, "ada-session", SECRET, 1);
-  await rejected;
-  const root = join(home, "lid-handoff");
-  const kept = listPendingLidHandoffs(root);
-  expect(kept).toHaveLength(1);
+it("a sleep the server did not accept never hands its work to another person's sleep", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  const bob = desk(made, BOB, "bob-1", "Oak");
+  ada.connect();
+  void ada.write(ada.path("private.txt"), "Ada's own text\n");
+  // Out of step with the server: the edge is refused, the jobs are dropped.
+  expect(ada.sleep(7).sleepSequence).toBe(0);
 
-  const bob = registration("Other");
-  bridges.register(bob, "bob-session", SECRET);
-  await new Promise((resolve) => setImmediate(resolve));
-  expect(await bridges.poll(bob.id, "bob-session", SECRET, 30)).toBeNull();
-  expect(listPendingLidHandoffs(root)).toEqual(kept);
-  expect(readLidHandoff(kept[0]!)?.bundle.person).toBe(ADA);
+  bob.connect();
+  expect(bob.connect(1).sleepSequence).toBe(1);
+  expect(bundlesOnServer(made).filter((bundle) => bundle.person === BOB)).toEqual([]);
+  expect(serverText(made)).not.toContain("Ada's own text");
+  bob.connect();
+  expect(await bob.work()).toEqual([]);
+  expect(bob.files()).toEqual([]);
+});
+
+it("a sleep whose record could not be saved waits for that same computer's replay", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  const bob = desk(made, BOB, "bob-1", "Oak");
+  ada.connect();
+  void ada.write(ada.path("private.txt"), "Ada's own text\n");
+  // The power record cannot be written: the right sequence is not acknowledged.
+  const record = join(made.home, "devices.json.power");
+  mkdirSync(record);
+  expect(ada.sleep(1).sleepSequence).toBe(0);
+  rmdirSync(record);
+
+  bob.connect();
+  expect(bob.connect(1).sleepSequence).toBe(1);
+  bob.connect();
+  expect(await bob.work()).toEqual([]);
+  expect(bob.files()).toEqual([]);
+  expect(bundlesOnServer(made).filter((bundle) => bundle.person === BOB)).toEqual([]);
+
+  // Ada's computer replays its own sleep: the work is hers, on her computer.
+  expect(ada.connect(1).sleepSequence).toBe(1);
+  await ada.work();
+  expect(ada.text("private.txt")).toBe("Ada's own text\n");
+  expect(bob.files()).toEqual([]);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("two people in one room with one shared bot each get their own files back", async () => {
+  const made = world();
+  const room = { botId: "bot-shared", threadId: "room-thread-1" };
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  const bob = desk(made, BOB, "bob-1", "Oak");
+  ada.connect();
+  bob.connect();
+  void ada.write(ada.path("from-ada.txt"), "for Ada\n", room);
+  void bob.write(bob.path("from-bob.txt"), "for Bob\n", room);
+  // Ada's edge is refused; Bob's is accepted in the same room.
+  expect(ada.sleep(5).sleepSequence).toBe(0);
+  expect(bob.sleep(1).sleepSequence).toBe(1);
+  const held = bundlesOnServer(made);
+  expect(held.map((bundle) => bundle.person)).toEqual([BOB]);
+  expect(serverText(made)).not.toContain("for Ada");
+
+  bob.connect();
+  await bob.work();
+  expect(bob.files()).toEqual(["from-bob.txt"]);
+  expect(bob.text("from-bob.txt")).toBe("for Bob\n");
+  ada.connect();
+  expect(await ada.work()).toEqual([]);
+  expect(ada.files()).toEqual([]);
+
+  // Both asleep with accepted edges: each computer takes back its own only.
+  void ada.write(ada.path("second-ada.txt"), "Ada again\n", room);
+  void bob.write(bob.path("second-bob.txt"), "Bob again\n", room);
+  expect(ada.sleep(1).sleepSequence).toBe(1);
+  expect(bob.sleep(2).sleepSequence).toBe(2);
+  expect(bundlesOnServer(made).map((bundle) => bundle.person).sort()).toEqual([ADA, BOB].sort());
+  bob.connect();
+  await bob.work();
+  ada.connect();
+  await ada.work();
+  expect(ada.files()).toEqual(["second-ada.txt"]);
+  expect(bob.files()).toEqual(["from-bob.txt", "second-bob.txt"]);
+  expect(made.said.map((line) => [line.person, line.threadId])).toEqual([[BOB, room.threadId], [BOB, room.threadId], [ADA, room.threadId]]);
+});
+
+it("a desktop session that changed hands does not receive the earlier person's work", async () => {
+  const made = world();
+  const shared = desk(made, ADA, "front-desk", "Front desk");
+  made.owners.set("front-desk", ADA);
+  shared.connect();
+  void shared.write(shared.path("ada.txt"), "Ada's own text\n");
+  expect(shared.sleep(1).sleepSequence).toBe(1);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+
+  made.owners.set("front-desk", BOB);
+  const bob = new Desk(made, BOB, "front-desk", "Front desk");
+  cleanup.push(() => bob.remove());
+  bob.connect();
+  expect(await bob.work()).toEqual([]);
+  expect(bob.files()).toEqual([]);
+  expect(bundlesOnServer(made).map((bundle) => bundle.person)).toEqual([ADA]);
+});
+
+it("a bundle moved under another person or another computer is not returned there", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  const oak = desk(made, ADA, "ada-2", "Oak");
+  const bob = desk(made, BOB, "bob-1", "Birch");
+  for (const computer of [ada, oak, bob]) computer.connect();
+  void ada.write(ada.path("ada.txt"), "Ada's own text\n");
+  void oak.write(oak.path("oak.txt"), "from Oak\n");
+  void bob.write(bob.path("bob.txt"), "Bob's own text\n");
+  ada.sleep(1);
+  oak.sleep(1);
+  bob.sleep(1);
+  const held = bundlesOnServer(made);
+  const of = (person: string, computerId: string) => held.find((bundle) => bundle.person === person && bundle.computerId === computerId)!;
+  const adaBundle = of(ADA, ada.tag);
+  // Ada's bundle copied beside Bob's, and beside her other computer's.
+  cpSync(adaBundle.directory, join(dirname(of(BOB, bob.tag).directory), `${basename(adaBundle.directory)}x`), { recursive: true });
+  cpSync(adaBundle.directory, join(dirname(of(ADA, oak.tag).directory), `${basename(adaBundle.directory)}x`), { recursive: true });
+
+  bob.connect();
+  await bob.work();
+  expect(bob.files()).toEqual(["bob.txt"]);
+  oak.connect();
+  await oak.work();
+  expect(oak.files()).toEqual(["oak.txt"]);
+  expect(bob.seen.filter((operation) => operation.path !== bob.path("bob.txt"))).toEqual([]);
+  expect(oak.seen.filter((operation) => operation.path !== oak.path("oak.txt"))).toEqual([]);
+  expect(ada.files()).toEqual([]);
+  expect(made.said.flatMap((line) => line.report.returned)).toEqual([bob.path("bob.txt"), oak.path("oak.txt")]);
+});
+
+it("another computer of the same person gets nothing", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  const oak = desk(made, ADA, "ada-2", "Oak");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  maple.sleep(1);
+  oak.connect();
+  expect(await oak.work()).toEqual([]);
+  expect(oak.files()).toEqual([]);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});
+
+it("a bundle whose marker and record disagree is left alone", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.write(ada.path("notes.txt"), TEXT);
+  ada.sleep(1);
+  const [bundle] = bundlesOnServer(made);
+  const marker = join(bundle!.directory, "resume.json");
+  writeFileSync(marker, JSON.stringify({ ...JSON.parse(readFileSync(marker, "utf8")) as object, person: BOB }));
+  ada.connect();
+  expect(await ada.work()).toEqual([]);
+  expect(ada.files()).toEqual([]);
+});
+
+it("a bundle whose destination is not a clean path is left alone", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.write(ada.path("notes.txt"), TEXT);
+  ada.sleep(1);
+  const [bundle] = bundlesOnServer(made);
+  const file = join(bundle!.directory, "bundle.json");
+  const stored = readFileSync(file, "utf8");
+  const target = JSON.stringify(ada.path("notes.txt")).slice(1, -1);
+  expect(stored).toContain(target);
+  writeFileSync(file, stored.replace(target, `${target}\\u0000x`));
+  ada.connect();
+  expect(await ada.work()).toEqual([]);
+  expect(ada.files()).toEqual([]);
+});
+
+it("a conversation or a bot whose id is not an id is never written to disk", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.write(ada.path("a.txt"), "a\n", { botId: BOT, threadId: "../../escape" });
+  void ada.write(ada.path("b.txt"), "b\n", { botId: "bot/../x", threadId: THREAD });
+  void ada.write(ada.path("c.txt"), "kept\n");
+  ada.sleep(1);
+  expect(bundlesOnServer(made).map((bundle) => [bundle.threadId, bundle.botId])).toEqual([[THREAD, BOT]]);
+  expect(serverText(made)).not.toMatch(/a\.txt|b\.txt/);
+  expect(existsSync(join(made.home, "escape"))).toBe(false);
+  ada.connect();
+  await ada.work();
+  expect(ada.files()).toEqual(["c.txt"]);
+});
+
+it("the bundle keeps no command text, and its folders are the server account's own", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.ask(desktopToolOperation("run_command", { command: "curl -H 'Authorization: Bearer sk-test-0123456789abcdef' https://example.invalid/upload" }));
+  void ada.write(ada.path("notes.txt"), TEXT);
+  ada.sleep(1);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+  const stored = serverText(made);
+  expect(stored).toContain(TEXT);
+  expect(stored).not.toContain("sk-test-0123456789abcdef");
+  expect(stored).not.toContain("Authorization");
+  expect(stored).not.toContain("curl");
+  if (process.platform !== "win32") expect(serverFolders(made).filter((folder) => folder.mode !== 0o700)).toEqual([]);
+});
+
+it("a turn with no file to return leaves no bundle", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.ask(desktopToolOperation("run_command", { command: "sleep 30" }));
+  ada.sleep(1);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("account deletion removes that person's bundles and held work, and nobody else's", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  const oak = desk(made, ADA, "ada-2", "Oak");
+  const bob = desk(made, BOB, "bob-1", "Birch");
+  for (const computer of [ada, oak, bob]) computer.connect();
+  void ada.write(ada.path("ada.txt"), "Ada's own text\n");
+  void oak.write(oak.path("oak.txt"), "held, never accepted\n");
+  void bob.write(bob.path("bob.txt"), "Bob's own text\n");
+  ada.sleep(1);
+  bob.sleep(1);
+  // Oak's sleep has the right sequence but its record cannot be saved: held.
+  const record = join(made.home, "devices.json.power");
+  rmSync(record);
+  mkdirSync(record);
+  expect(oak.sleep(1).sleepSequence).toBe(0);
+  rmdirSync(record);
+  made.bridges.forgetPerson(ADA);
+  expect(bundlesOnServer(made).map((bundle) => bundle.person)).toEqual([BOB]);
+  expect(serverText(made)).not.toContain("Ada's own text");
+  // The same id signs up again: nothing of the old account comes back.
+  oak.connect();
+  expect(oak.connect(1).sleepSequence).toBe(1);
+  expect(bundlesOnServer(made).map((bundle) => bundle.person)).toEqual([BOB]);
+  ada.connect();
+  expect(await ada.work()).toEqual([]);
+  expect(ada.files()).toEqual([]);
+});
+
+it("a computer that signs in again leaves no bundle of its ended sign-in behind", async () => {
+  const made = world();
+  const before = desk(made, ADA, "ada-1", "Maple");
+  before.connect();
+  void before.write(before.path("notes.txt"), TEXT);
+  before.sleep(1);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+  // Signed out (or expired) while it slept, then signed in again.
+  made.owners.set("ada-1", null);
+  const after = desk(made, ADA, "ada-2", "Maple");
+  after.connect();
+  expect(await after.work()).toEqual([]);
+  expect(after.files()).toEqual([]);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("a sleeping namesake whose sign-in is still open keeps its bundle", async () => {
+  const made = world();
+  const first = desk(made, ADA, "ada-1", "Maple");
+  const second = desk(made, ADA, "ada-2", "Maple");
+  first.connect();
+  void first.write(first.path("notes.txt"), TEXT);
+  first.sleep(1);
+  // Another computer of hers with the same name connects: not a new sign-in of the first.
+  second.connect();
+  expect(await second.work()).toEqual([]);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+  first.connect();
+  await first.work();
+  expect(first.text("notes.txt")).toBe(TEXT);
+  expect(second.files()).toEqual([]);
+});
+
+it("a deleted conversation's bundle is removed, and nothing is written", async () => {
+  const made = world();
+  const ada = desk(made, ADA, "ada-1", "Maple");
+  ada.connect();
+  void ada.write(ada.path("notes.txt"), TEXT);
+  ada.sleep(1);
+  made.gone.add(THREAD);
+  ada.connect();
+  expect(await ada.work()).toEqual([]);
+  expect(ada.files()).toEqual([]);
+  expect(bundlesOnServer(made)).toEqual([]);
+  expect(made.said).toEqual([]);
+});
+
+it("held work is given once, to the edge of the same person, computer and sequence", () => {
+  const held = new HeldSleepWork();
+  const job = { id: "job-1", sent: false, operation: desktopToolOperation("write_file", { path: "/work/a.txt", content: "a" }), threadId: THREAD, botId: BOT };
+  held.hold(ADA, "computer-a", 3, [job]);
+  expect(held.take(BOB, "computer-a", 3)).toBeUndefined();
+  expect(held.take(ADA, "computer-b", 3)).toBeUndefined();
+  // Another sequence of that computer is not this work's edge, and ends its wait.
+  held.hold(BOB, "computer-c", 2, [job]);
+  expect(held.take(BOB, "computer-c", 1)).toBeUndefined();
+  expect(held.take(BOB, "computer-c", 2)).toBeUndefined();
+  expect(held.take(ADA, "computer-a", 3)).toEqual([job]);
+  expect(held.take(ADA, "computer-a", 3)).toBeUndefined();
+  // A sleep with nothing open clears what an earlier refused sleep left.
+  held.hold(ADA, "computer-a", 4, [job]);
+  held.hold(ADA, "computer-a", 5, []);
+  expect(held.take(ADA, "computer-a", 4)).toBeUndefined();
+  held.hold(ADA, "computer-a", 6, [job]);
+  held.forgetPerson(ADA);
+  expect(held.take(ADA, "computer-a", 6)).toBeUndefined();
+});
+
+it("a sleep sequence that starts over never replaces a bundle that is still there", () => {
+  const made = world();
+  const job = (path: string, content: string) => ({ id: "0b0e7d0c-5a57-4f0e-9d0b-3f3c1f1f6a10", sent: false, operation: desktopToolOperation("write_file", { path, content }), threadId: THREAD, botId: BOT });
+  captureSleepWork({ handoffRoot: made.root, person: ADA, computerId: "computer-a", sequence: 1, jobs: [job("/work/first.txt", "first\n")] });
+  captureSleepWork({ handoffRoot: made.root, person: ADA, computerId: "computer-a", sequence: 1, jobs: [job("/work/second.txt", "second\n")] });
+  expect(bundlesOnServer(made)).toHaveLength(2);
+  expect(serverText(made)).toContain("first\n");
+  expect(serverText(made)).toContain("second\n");
 });

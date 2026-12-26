@@ -2,7 +2,7 @@
 // always-on place can read it: workspace files, the partial result, a
 // snapshot of the job queue, and a resume marker.
 //
-// Layout, under lidHandoffRoot(dataDir):
+// Layout, under a handoff root:
 //   <computerId>/<turnId>/bundle.json
 //   <computerId>/<turnId>/resume.json
 //   <computerId>/<turnId>/workspace/<relative path>
@@ -11,8 +11,11 @@
 // after every file is written, so a reader never sees a bundle without
 // its marker. A later poll while the lid stays closed does not write
 // again. Opening the lid leaves the directory where it is: taking the
-// work back is a separate step. Sleep is not a lid close. The sensor
-// reports the lid; this module does not ask the operating system.
+// work back is a separate step (server/desktop/lid-return.ts). The sensor
+// reports the lid; this module does not ask the operating system. The
+// product's trigger is the computer's sleep (server/desktop/lid-capture.ts),
+// which gives each person a root of their own and records where each file
+// goes back. Folders are the server account's own (0700), files 0600.
 
 import {
   lstatSync,
@@ -84,10 +87,16 @@ export interface SimulatedDevice {
   work: DeviceWork | null;
 }
 
-/** One file whose folder is not the bundle's folder. */
-export interface LidFilePlace {
+/** Where one file of a sleep's bundle goes back on the computer. */
+export interface LidFileReturn {
+  /** The file's name under workspace/. */
   path: string;
-  root: string;
+  /** Its full path on the computer, as the bot's write named it. */
+  to: string;
+  /** The stored text is the file's bytes in base64. */
+  encoding?: "base64";
+  /** The computer had taken the write before it slept: it may be on its disk. */
+  sent?: true;
 }
 
 export interface LidHandoffBundle {
@@ -105,10 +114,10 @@ export interface LidHandoffBundle {
   person?: string;
   /** The bot whose turn was in progress. */
   botId?: string;
-  /** The folder the bot was working in. Relative workspace paths sit under it. */
-  folder?: string;
-  /** A file whose own folder differs from `folder`. */
-  places?: LidFilePlace[];
+  /** The computer's sleep sequence this bundle was written on. */
+  sequence?: number;
+  /** One entry per workspace file: its own place on the computer. */
+  returns?: LidFileReturn[];
 }
 
 export interface LidResumeMarker {
@@ -121,7 +130,7 @@ export interface LidResumeMarker {
   writtenAt: string;
   person?: string;
   botId?: string;
-  folder?: string;
+  sequence?: number;
 }
 
 export interface LidCloseResult {
@@ -177,8 +186,8 @@ export function handoffOnLidChange(input: {
   now?: () => Date;
   person?: string;
   botId?: string;
-  folder?: string;
-  places?: readonly LidFilePlace[];
+  sequence?: number;
+  returns?: readonly LidFileReturn[];
 }): LidCloseResult {
   const lid = input.sensor.read();
   const closedNow = input.previous !== "closed" && lid === "closed";
@@ -192,8 +201,8 @@ export function handoffOnLidChange(input: {
     now: input.now ?? (() => new Date()),
     person: input.person,
     botId: input.botId,
-    folder: input.folder,
-    places: input.places,
+    sequence: input.sequence,
+    returns: input.returns,
   });
   return { lid, wrote: true, ...written };
 }
@@ -205,8 +214,8 @@ export function writeLidHandoff(input: {
   now: () => Date;
   person?: string;
   botId?: string;
-  folder?: string;
-  places?: readonly LidFilePlace[];
+  sequence?: number;
+  returns?: readonly LidFileReturn[];
 }): { directory: string; bundlePath: string; markerPath: string } {
   const computerId = assertId(input.computerId);
   const turnId = assertId(input.work.turnId);
@@ -221,8 +230,8 @@ export function writeLidHandoff(input: {
   const jobQueue = snapshotJobs(input.work.jobQueue);
   const person = optionalId(input.person);
   const botId = optionalId(input.botId);
-  const folder = optionalFolder(input.folder);
-  const places = optionalPlaces(input.places, files.map((file) => file.path));
+  const sequence = optionalSequence(input.sequence);
+  const returns = optionalReturns(input.returns, files.map((file) => file.path));
   const writtenAt = input.now().toISOString();
   const bundle: LidHandoffBundle = {
     version: LID_HANDOFF_VERSION,
@@ -239,8 +248,8 @@ export function writeLidHandoff(input: {
     })),
     ...(person ? { person } : {}),
     ...(botId ? { botId } : {}),
-    ...(folder ? { folder } : {}),
-    ...(places ? { places } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
+    ...(returns ? { returns } : {}),
   };
   const marker: LidResumeMarker = {
     version: LID_HANDOFF_VERSION,
@@ -252,13 +261,13 @@ export function writeLidHandoff(input: {
     writtenAt,
     ...(person ? { person } : {}),
     ...(botId ? { botId } : {}),
-    ...(folder ? { folder } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
   };
   const directory = join(input.handoffRoot, computerId, turnId);
   publish(directory, (dir) => {
     for (const file of files) {
       const target = workspaceTarget(dir, file.path);
-      mkdirSync(dirname(target), { recursive: true });
+      mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
       writeFileAtomic(target, file.text, { mode: 0o600 });
     }
     writeFileAtomic(join(dir, LID_BUNDLE_FILE), json(bundle), { mode: 0o600 });
@@ -307,7 +316,7 @@ function sameHandoff(marker: LidResumeMarker, bundle: LidHandoffBundle): boolean
     && marker.computerId === bundle.computerId
     && marker.person === bundle.person
     && marker.botId === bundle.botId
-    && marker.folder === bundle.folder;
+    && marker.sequence === bundle.sequence;
 }
 
 function readWorkspaceFile(directory: string, file: { path: string; bytes: number }): WorkspaceFile {
@@ -377,10 +386,10 @@ function workspaceTarget(turnDir: string, rel: string): string {
 
 function publish(finalDir: string, write: (dir: string) => void): void {
   const parent = dirname(finalDir);
-  mkdirSync(parent, { recursive: true });
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
   const staging = join(parent, `.${basename(finalDir)}.incoming`);
   rmSync(staging, { recursive: true, force: true });
-  mkdirSync(join(staging, "workspace"), { recursive: true });
+  mkdirSync(join(staging, "workspace"), { recursive: true, mode: 0o700 });
   try {
     write(staging);
     swapPublished(finalDir, staging);
@@ -466,8 +475,8 @@ function parseMarker(value: unknown): LidResumeMarker | null {
   }
   const person = optionalParsedId(record.person);
   const botId = optionalParsedId(record.botId);
-  const folder = optionalParsedFolder(record.folder);
-  if (person === false || botId === false || folder === false) return null;
+  const sequence = optionalParsedSequence(record.sequence);
+  if (person === false || botId === false || sequence === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     status: "pending",
@@ -478,7 +487,7 @@ function parseMarker(value: unknown): LidResumeMarker | null {
     writtenAt: record.writtenAt,
     ...(person ? { person } : {}),
     ...(botId ? { botId } : {}),
-    ...(folder ? { folder } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
   };
 }
 
@@ -516,9 +525,9 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
   }
   const person = optionalParsedId(record.person);
   const botId = optionalParsedId(record.botId);
-  const folder = optionalParsedFolder(record.folder);
-  const places = parsedPlaces(record.places, workspaceFiles.map((file) => file.path));
-  if (person === false || botId === false || folder === false || places === false) return null;
+  const sequence = optionalParsedSequence(record.sequence);
+  const returns = parsedReturns(record.returns, workspaceFiles.map((file) => file.path));
+  if (person === false || botId === false || sequence === false || returns === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     reason: "lid-close",
@@ -531,8 +540,8 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     workspaceFiles,
     ...(person ? { person } : {}),
     ...(botId ? { botId } : {}),
-    ...(folder ? { folder } : {}),
-    ...(places ? { places } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
+    ...(returns ? { returns } : {}),
   };
 }
 
@@ -551,45 +560,47 @@ function optionalParsedId(value: unknown): string | undefined | false {
   return idField(value) ?? false;
 }
 
-function optionalFolder(value: string | undefined): string | undefined {
+function optionalSequence(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
-  if (!cleanFolder(value)) throw new LidHandoffError("unsafe-path");
+  if (!Number.isSafeInteger(value) || value < 1) throw new LidHandoffError("unsafe-id");
   return value;
 }
 
-function optionalParsedFolder(value: unknown): string | undefined | false {
+function optionalParsedSequence(value: unknown): number | undefined | false {
   if (value === undefined) return undefined;
-  return typeof value === "string" && cleanFolder(value) ? value : false;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : false;
 }
 
-function cleanFolder(value: string): boolean {
-  // oxlint-disable-next-line no-control-regex
-  return value.length > 0 && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
+/** A path on the person's computer as a bot's write names it: any name the
+ * computer takes, so only what no path can hold is refused here. */
+function cleanDestination(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
 }
 
-function optionalPlaces(places: readonly LidFilePlace[] | undefined, paths: readonly string[]): LidFilePlace[] | undefined {
-  if (!places?.length) return undefined;
-  const known = new Set(paths);
-  const out: LidFilePlace[] = [];
-  for (const place of places) {
-    if (!known.has(place.path) || !cleanFolder(place.root)) throw new LidHandoffError("unsafe-path");
-    out.push({ path: place.path, root: place.root });
-  }
-  return out;
-}
-
-function parsedPlaces(value: unknown, paths: readonly string[]): LidFilePlace[] | undefined | false {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) return false;
-  const known = new Set(paths);
-  const out: LidFilePlace[] = [];
+/** One entry per workspace file, each naming a file that is there, once. */
+function cleanReturns(value: readonly unknown[], paths: readonly string[]): LidFileReturn[] | null {
+  const left = new Set(paths);
+  const out: LidFileReturn[] = [];
   for (const item of value) {
-    const place = asRecord(item);
-    if (!place || typeof place.path !== "string" || typeof place.root !== "string") return false;
-    if (!known.has(place.path) || !cleanFolder(place.root)) return false;
-    out.push({ path: place.path, root: place.root });
+    const entry = asRecord(item);
+    if (!entry || typeof entry.path !== "string" || !left.delete(entry.path) || !cleanDestination(entry.to)) return null;
+    if (entry.encoding !== undefined && entry.encoding !== "base64") return null;
+    if (entry.sent !== undefined && entry.sent !== true) return null;
+    out.push({ path: entry.path, to: entry.to, ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
   }
-  return out;
+  return left.size === 0 ? out : null;
+}
+
+function optionalReturns(returns: readonly LidFileReturn[] | undefined, paths: readonly string[]): LidFileReturn[] | undefined {
+  if (returns === undefined) return undefined;
+  const clean = cleanReturns(returns, paths);
+  if (!clean) throw new LidHandoffError("unsafe-path");
+  return clean;
+}
+
+function parsedReturns(value: unknown, paths: readonly string[]): LidFileReturn[] | undefined | false {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? cleanReturns(value, paths) ?? false : false;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

@@ -28,7 +28,8 @@ import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineU
 import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { DESKTOP_RESULT_BYTES, LOCAL_MODEL_RESULT_BYTES, desktopBridgeCapability, isLargeLocalChat, isLocalMediaOperation, NO_CONTROL, type DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { BridgePower } from "./desktop-bridge-power.ts";
-import { captureSleepWork, returnSleepWork, type SleepJob } from "./lid-capture.ts";
+import { LidHandoffs } from "./lid-handoffs.ts";
+import type { LidReturnHost } from "./lid-return.ts";
 import { LID_HANDOFF_DIR_NAME } from "../lid-handoff.ts";
 import type { DevicePowerState } from "../../shared/device-power.ts";
 import type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
@@ -175,23 +176,21 @@ export class DesktopBridges {
   private known = new Map<string, KnownDevice>();
   readonly power: BridgePower;
   private devicesFile: string | undefined;
-  /** Where a computer's sleep writes its handoff bundles (#8850), beside the
-   * devices file. Undefined without a devices file: nothing is captured. */
-  private handoffRoot: string | undefined;
-  /** The disconnecting computer's open jobs, held for the sleep edge that
-   * `power.update` confirms (the drop rejects them before then). */
-  private pendingSleep: SleepJob[] | undefined;
+  /** A computer's sleep and the return of its open work (#8850): bundles
+   * beside the devices file, by person and computer. Without a devices
+   * file nothing is captured. */
+  private handoffs: LidHandoffs;
   private orders: ComputerOrderStore;
   private askHook: DeviceAskHook | undefined;
-  constructor(sessionPerson: (sessionId: string) => string | null, now: () => number = Date.now, labelsFile?: string, macAppsFile?: string, devicesFile?: string, orderFile?: string) {
+  constructor(sessionPerson: (sessionId: string) => string | null, now: () => number = Date.now, labelsFile?: string, macAppsFile?: string, devicesFile?: string, orderFile?: string, handoffHost?: LidReturnHost) {
     this.sessionPerson = sessionPerson;
     this.now = now;
     this.labelsFile = labelsFile;
     this.macAppsFile = macAppsFile;
     this.devicesFile = devicesFile;
     this.power = new BridgePower(devicesFile);
-    this.handoffRoot = devicesFile ? join(dirname(devicesFile), LID_HANDOFF_DIR_NAME) : undefined;
-    this.power.onSleep = ({ person, computerId }) => this.writeSleepBundle(person, computerId);
+    this.handoffs = new LidHandoffs(devicesFile ? join(dirname(devicesFile), LID_HANDOFF_DIR_NAME) : undefined, handoffHost);
+    this.power.onSleep = ({ person, computerId, sequence }) => this.handoffs.capture(person, computerId, sequence);
     this.orders = new ComputerOrderStore(orderFile);
     if (devicesFile) {
       try {
@@ -358,7 +357,9 @@ export class DesktopBridges {
     if (old) {
       this.authorize(registration.id, session, secret);
       old.registration = registration; old.seen = this.now();
-      return wake();
+      const power = wake();
+      this.returnSleepWork(old, tag);
+      return power;
     }
     this.reap();
     // The other names of this computer (2026-12-06): the ones its app says it
@@ -390,20 +391,26 @@ export class DesktopBridges {
     const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map(), polls: 0 };
     this.bridges.set(key, bridge);
     this.remember(bridge);
-    this.deliverSleepWork(bridge, person, tag);
-    return wake();
+    // The edge a replay brings is accepted first: its bundle returns at once.
+    const power = wake();
+    this.returnSleepWork(bridge, tag);
+    return power;
   }
 
-  /** #8850: this computer reconnected, so its bundles come back to the
-   * folders they name. Only this person's own bundles are read, and the jobs
-   * run on the new registration like any other. */
-  private deliverSleepWork(bridge: Bridge, person: string, computerId: string): void {
-    if (!this.handoffRoot) return;
-    const root = this.handoffRoot;
-    void returnSleepWork({
-      handoffRoot: root, person, computerId,
-      send: (operation, context) => this.enqueue(bridge, operation, () => true, undefined, context),
-    }).catch(() => { /* the next connection tries again */ });
+  /** #8850: this computer is connected, so the bundles its sleep left come
+   * back, each file to its own path. They are this person's and this
+   * computer's only, and every write goes through `request` like any other:
+   * the person's setting for this computer applies. A desktop app that
+   * cannot create a file without replacing one is sent nothing. */
+  private returnSleepWork(bridge: Bridge, computerId: string): void {
+    const person = bridge.person;
+    this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
+    if (bridge.registration.capabilities.exclusiveWrite !== true) return;
+    this.handoffs.deliver({
+      person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
+      access: () => this.accessOf(person, bridge.registration.name),
+      send: (operation, context) => this.request(person, operation, () => true, undefined, bridge.registration.id, context),
+    });
   }
 
   /** One computer, one row (2026-12-06): the row a computer had under another
@@ -652,6 +659,7 @@ export class DesktopBridges {
     this.saveMacApps();
     this.power.forgetPerson(who);
     this.orders.forgetPerson(who);
+    this.handoffs.forgetPerson(who);
   }
 
   /** Take a computer off the person's list. Refused while it is online (it
@@ -815,22 +823,14 @@ export class DesktopBridges {
     const entry = this.authorize(id, session, secret);
     entry.seen = this.now();
     // #8850: the drop rejects the open jobs before power.update confirms the
-    // sleep edge, so their work is held here for the bundle the edge writes.
-    this.pendingSleep = sleepSequence !== undefined
-      ? [...entry.jobs.values()].map(job => ({ id: job.id, operation: job.operation, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) }))
-      : undefined;
+    // sleep edge, so they are held for that edge of this person and computer.
+    // A return's own requests are not new work.
+    if (sleepSequence !== undefined) {
+      this.handoffs.hold(entry.person, appTag(session), sleepSequence, [...entry.jobs.values()].filter(job => !this.handoffs.isReturn(job.context))
+        .map(job => ({ id: job.id, operation: job.operation, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
+    }
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
     return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);
-  }
-
-  /** The sleep edge `power.update` confirmed writes this computer's handoff
-   * bundle (one per named turn with open work). A replay on connect carries
-   * no jobs of its own and writes nothing. */
-  private writeSleepBundle(person: string, computerId: string): void {
-    const jobs = this.pendingSleep;
-    this.pendingSleep = undefined;
-    if (!this.handoffRoot || !jobs?.length) return;
-    captureSleepWork({ handoffRoot: this.handoffRoot, person, computerId, jobs });
   }
 
   /** The person signed out or their session ended: close their bridges. */
@@ -912,3 +912,4 @@ export class DesktopBridges {
 }
 
 export { resolveBotWorkplace, type WorkplaceDecision, type WorkplaceReason, type WorkplaceTarget } from "./workplace-decision.ts";
+export { createLidReturnHost } from "./lid-return-host.ts";

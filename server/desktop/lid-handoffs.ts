@@ -1,0 +1,87 @@
+// The bridge's side of the lid-close handoff (#8850): what a sleeping
+// computer's open jobs become (lid-capture.ts), and their return when that
+// computer reconnects (lid-return.ts). Kept out of desktop-bridge.ts, which
+// only says when: a sleep disconnect, the accepted edge, a connection, an
+// account deletion.
+import { captureSleepWork, HeldSleepWork, type SleepJob } from "./lid-capture.ts";
+import { computersWithBundles, removeBundles, returnSleepWork, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
+
+/** Sign-in sessions remembered at once, to tell an ended one. */
+const SESSIONS_MAX = 2000;
+
+export type LidDelivery = Omit<LidReturnInput, "handoffRoot" | "host">;
+
+export class LidHandoffs {
+  private readonly root: string | undefined;
+  private readonly host: LidReturnHost | undefined;
+  private readonly held = new HeldSleepWork();
+  /** The returns in flight, by person and computer, and the connection that
+   * arrived meanwhile: it takes over when the one in flight ends. */
+  private readonly running = new Set<string>();
+  private readonly waiting = new Map<string, LidDelivery>();
+  /** The contexts of a return's own requests: never captured as new work. */
+  private readonly returning = new WeakSet<object>();
+  /** The sign-in session behind each computer id seen since this start. */
+  private readonly sessions = new Map<string, string>();
+
+  /** `root`: where bundles are kept. Without one nothing is captured. */
+  constructor(root: string | undefined, host?: LidReturnHost) {
+    this.root = root;
+    this.host = host;
+  }
+
+  /** A computer disconnected to sleep: its open jobs wait for that edge. */
+  hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
+    if (this.root) this.held.hold(person, computerId, sequence, jobs);
+  }
+
+  /** The server accepted that sleep: its jobs, and only its own, are written. */
+  capture(person: string, computerId: string, sequence: number): void {
+    const jobs = this.held.take(person, computerId, sequence);
+    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs });
+  }
+
+  /** Whether a job's context is a return's own request. */
+  isReturn(context: object | undefined): boolean {
+    return context !== undefined && this.returning.has(context);
+  }
+
+  /** A computer connected under this sign-in session. The bundles of the
+   * person's computers whose session is known to have ended go: no computer
+   * can ever connect as them again. */
+  connected(person: string, computerId: string, session: string, ended: (session: string) => boolean): void {
+    this.sessions.delete(computerId);
+    this.sessions.set(computerId, session);
+    while (this.sessions.size > SESSIONS_MAX) this.sessions.delete(this.sessions.keys().next().value!);
+    if (!this.root) return;
+    for (const other of computersWithBundles(this.root, person)) {
+      const known = other === computerId ? undefined : this.sessions.get(other);
+      if (known !== undefined && ended(known)) removeBundles(this.root, person, other);
+    }
+  }
+
+  /** Return this computer's bundles on its live registration. One return at
+   * a time per computer; a newer connection takes over when it ends. */
+  deliver(input: LidDelivery): void {
+    if (!this.root) return;
+    const root = this.root;
+    const key = JSON.stringify([input.person, input.computerId]);
+    if (this.running.has(key)) { this.waiting.set(key, input); return; }
+    this.running.add(key);
+    const send: LidDelivery["send"] = (operation, context) => { this.returning.add(context); return input.send(operation, context); };
+    void returnSleepWork({ ...input, send, handoffRoot: root, host: this.host })
+      .catch(() => { /* the next connection tries again */ })
+      .finally(() => {
+        this.running.delete(key);
+        const next = this.waiting.get(key);
+        this.waiting.delete(key);
+        if (next) this.deliver(next);
+      });
+  }
+
+  /** Account deletion: this person's bundles and held work. */
+  forgetPerson(person: string): void {
+    this.held.forgetPerson(person);
+    if (this.root) removeBundles(this.root, person);
+  }
+}

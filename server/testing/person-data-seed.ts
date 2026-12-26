@@ -21,6 +21,8 @@ import { signalLedgerFileName } from "../proactive/signal-ledger.ts";
 import { GithubCredentials } from "../github/github-credentials.ts";
 import { GrokBridgeSecrets } from "../grok-bridge/secrets.ts";
 import { LocalModelEndpointKeys } from "../desktop/local-model-endpoint-keys.ts";
+import { personHandoffRoot } from "../desktop/lid-capture.ts";
+import { LID_HANDOFF_DIR_NAME, writeLidHandoff } from "../lid-handoff.ts";
 import { ReachMeSecrets } from "../reach-me/secrets.ts";
 
 export interface SeedContext {
@@ -191,7 +193,14 @@ export const PERSON_SEEDS: readonly PersonSeed[] = [
       const names = merge<Record<string, string>>(c, "desktop-computer-names.json", {}, (f) => { f[`${c.person}\nhost:laptop`] = "My laptop"; });
       const devices = merge<Record<string, unknown>>(c, "desktop-devices.json", {}, (f) => { f[`${c.person}\nlaptop`] = { name: "laptop", platform: "darwin", lastSeenAt: NOW() }; });
       const order = merge<{ people: Record<string, string[]> }>(c, "computer-order.json", { people: {} }, (f) => { f.people[c.person] = [computerToken("laptop")]; });
-      return () => names() || devices() || order();
+      // A file a bot was writing when that laptop went to sleep (#8850).
+      const person = c.person.trim().toLowerCase();
+      const asleep = writeLidHandoff({
+        handoffRoot: personHandoffRoot(join(c.dataDir, LID_HANDOFF_DIR_NAME), person), computerId: sha256(c.person).slice(0, 16), now: () => new Date(),
+        work: { turnId: "seed-1", threadId: c.ownedThreadId, partialResult: "", workspaceFiles: [{ path: "f1", text: "kept while the lid was closed\n" }], jobQueue: [] },
+        person, botId: c.ownedBotId, sequence: 1, returns: [{ path: "f1", to: "/Users/person/notes.txt" }],
+      });
+      return () => names() || devices() || order() || existsSync(asleep.directory);
     },
   },
   { place: "computer-care", seed: (c) => merge<{ version: 1; computers: Record<string, unknown> }>(c, "computer-maintenance.json", { version: 1, computers: {} }, (f) => { f.computers[`person:${c.person}`] = { schedule: { enabled: false, days: [0], hour: 3, windowHours: 2, timeZone: "UTC" } }; }) },

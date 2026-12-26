@@ -1,256 +1,148 @@
-// The product's sleep edge writes the handoff the return reads. Work is the
-// desktop jobs still open for a turn: the bridge already holds them, so a
-// sleeping disk is not read. On the next connection of that same person,
-// each file is copied back to the folder the job was using. A name that is
-// already there keeps both: the existing file stays, and the returned one
-// lands beside it under the next free sibling name. Nothing is posted in
-// the thread from here.
+// What a computer's sleep leaves on the server (#8850). The bridge holds the
+// desktop jobs still open for each conversation, so a sleeping disk is not
+// read: every open write_file becomes one file of a bundle, with the full
+// path its bot named. The bundle belongs to the person and the computer the
+// work came from: it sits in that person's own folder, under that computer,
+// and names both. Returning it is lid-return.ts.
+//
+// Only a write's own bytes and path are kept. No command, no other argument
+// of a job: the queue snapshot names each job's kind, nothing else.
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-import { writeFileAtomic } from "../atomic.ts";
-import {
-  handoffOnLidChange,
-  listPendingLidHandoffs,
-  readLidHandoff,
-  type DeviceWork,
-  type LidFilePlace,
-  type LidJob,
-} from "../lid-handoff.ts";
+import { writeLidHandoff, type LidFileReturn, type WorkspaceFile } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,120}$/;
-const MORE = /\n\[\d+ more bytes; read again with offset (\d+)\]$/;
-const RETURN_FILE = "return.json";
+/** Sleeps held at once, across everyone: the oldest goes first. */
+const HELD_MAX = 500;
 
+/** One job a computer had open when it disconnected to sleep. */
 export type SleepJob = {
   id: string;
   operation: DesktopBridgeOperation;
+  /** The computer had taken it: it may have run. */
+  sent: boolean;
   threadId?: string;
   botId?: string;
 };
 
-type HeldFile = { path: string; text: string; root?: string };
-type HeldTurn = { threadId: string; botId: string; folder?: string; files: Map<string, HeldFile>; jobs: LidJob[] };
+const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** Publish one bundle per turn that has open work. A turn that cannot be
- * named is skipped; the others still publish. */
+/** One person's bundles: a one-way name, so any person id is a safe folder
+ * and no folder name says whose it is. */
+export function personHandoffRoot(handoffRoot: string, person: string): string {
+  return join(handoffRoot, `p-${digest(`sagax-lid-handoff\n${person}`).slice(0, 32)}`);
+}
+
+/** The open jobs of a computer that said it sleeps, until the server accepts
+ * that very sleep: by person, computer and sequence, never anyone else's. The
+ * drop rejects the jobs before the edge is confirmed, and an edge the server
+ * could not record is replayed by the same computer later. */
+export class HeldSleepWork {
+  private held = new Map<string, { person: string; sequence: number; jobs: SleepJob[] }>();
+
+  private static key(person: string, computerId: string) { return JSON.stringify([person, computerId]); }
+
+  /** This computer's latest sleep replaces what it held; no open job holds nothing. */
+  hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
+    const key = HeldSleepWork.key(person, computerId);
+    this.held.delete(key);
+    if (jobs.length === 0) return;
+    this.held.set(key, { person, sequence, jobs });
+    while (this.held.size > HELD_MAX) this.held.delete(this.held.keys().next().value!);
+  }
+
+  /** The jobs of exactly this accepted sleep, once. An accepted sleep of
+   * another sequence ends the wait: that work's own edge will not come. */
+  take(person: string, computerId: string, sequence: number): SleepJob[] | undefined {
+    const key = HeldSleepWork.key(person, computerId);
+    const entry = this.held.get(key);
+    this.held.delete(key);
+    return entry && entry.sequence === sequence ? entry.jobs : undefined;
+  }
+
+  forgetPerson(person: string): void {
+    for (const [key, entry] of this.held) if (entry.person === person) this.held.delete(key);
+  }
+}
+
+type HeldTurn = { threadId: string; botId: string; jobs: SleepJob[] };
+
+/** Publish one bundle per conversation with a write still open. A turn whose
+ * ids are not ids is refused by the writer and skipped; the others still
+ * publish. A bundle already there is never replaced. */
 export function captureSleepWork(input: {
   handoffRoot: string;
   person: string;
   computerId: string;
+  sequence: number;
   jobs: readonly SleepJob[];
   now?: () => Date;
 }): void {
-  if (!ID.test(input.person) || !ID.test(input.computerId)) return;
+  if (!input.person) return;
   const turns = new Map<string, HeldTurn>();
   for (const job of input.jobs) {
-    const threadId = job.threadId;
-    const botId = job.botId;
-    if (!threadId || !botId || !ID.test(threadId) || !ID.test(botId)) continue;
-    const turn: HeldTurn = turns.get(threadId) ?? { threadId, botId, files: new Map(), jobs: [] };
-    if (turn.botId !== botId) continue;
-    const noted = noteJob(job);
-    if (noted.job) turn.jobs.push(noted.job);
-    if (noted.file && !turn.files.has(noted.file.path)) turn.files.set(noted.file.path, noted.file);
-    if (!turn.folder && noted.folder) turn.folder = noted.folder;
-    turns.set(threadId, turn);
+    const { threadId, botId } = job;
+    if (!threadId || !botId) continue;
+    const key = `${threadId}\n${botId}`;
+    const turn = turns.get(key) ?? { threadId, botId, jobs: [] };
+    turn.jobs.push(job);
+    turns.set(key, turn);
   }
+  const root = personHandoffRoot(input.handoffRoot, input.person);
   const now = input.now ?? (() => new Date());
-  for (const turn of turns.values()) {
-    if (turn.jobs.length === 0 && turn.files.size === 0) continue;
-    const files = [...turn.files.values()];
-    const places: LidFilePlace[] = [];
-    for (const file of files) {
-      if (file.root && file.root !== turn.folder) places.push({ path: file.path, root: file.root });
-    }
-    const work: DeviceWork = {
-      turnId: turn.threadId,
-      threadId: turn.threadId,
-      partialResult: "",
-      workspaceFiles: files.map((file) => ({ path: file.path, text: file.text })),
-      jobQueue: turn.jobs,
-    };
-    handoffOnLidChange({
-      previous: "open",
-      sensor: { read: () => "closed" },
-      computerId: input.computerId,
-      work,
-      handoffRoot: input.handoffRoot,
-      now,
-      person: input.person,
-      botId: turn.botId,
-      folder: turn.folder,
-      places,
-    });
-  }
-}
-
-type Answer = { content?: Array<{ text?: unknown }>; isError?: unknown };
-type Send = (operation: DesktopBridgeOperation, context: { botId: string; threadId: string }) => Promise<unknown>;
-
-/** Copy this person's bundles for this computer back to the folders they
- * name. Another person's bundle is left where it is. A file with no folder
- * stays on the server. The bundle directory is removed only when every file
- * has been read back unchanged. */
-export async function returnSleepWork(input: {
-  handoffRoot: string;
-  person: string;
-  computerId: string;
-  send: Send;
-}): Promise<void> {
-  for (const directory of listPendingLidHandoffs(input.handoffRoot)) {
-    if (basename(dirname(directory)) !== input.computerId) continue;
+  for (const [key, turn] of turns) {
+    const { files, returns } = heldWrites(turn.jobs);
+    if (files.length === 0) continue;
+    // One folder per conversation and sleep, and never one that is there: a
+    // later sleep, or a sequence that starts over, lands beside it.
+    const base = `${digest(key).slice(0, 24)}-${input.sequence}`;
+    let turnId = base;
+    for (let copy = 2; existsSync(join(root, input.computerId, turnId)); copy += 1) turnId = `${base}.${copy}`;
     try {
-      await returnOne(directory, input.person, input.send);
+      writeLidHandoff({
+        handoffRoot: root,
+        computerId: input.computerId,
+        work: {
+          turnId,
+          threadId: turn.threadId,
+          partialResult: "",
+          workspaceFiles: files,
+          jobQueue: turn.jobs.map((job) => ({ id: job.id, kind: job.operation.action, summary: job.operation.action })),
+        },
+        now,
+        person: input.person,
+        botId: turn.botId,
+        sequence: input.sequence,
+        returns,
+      });
     } catch {
-      // One bundle never stops the next computer's other turns.
+      // One conversation that cannot be written never stops the others.
     }
   }
 }
 
-async function returnOne(directory: string, person: string, send: Send): Promise<void> {
-  const read = readLidHandoff(directory);
-  if (!read?.bundle.person || read.bundle.person !== person || !read.bundle.botId) return;
-  const folder = read.bundle.folder;
-  const places = new Map((read.bundle.places ?? []).map((place) => [place.path, place.root]));
-  const progress = loadProgress(directory);
-  const done = new Set(progress.returned);
-  const context = { botId: read.bundle.botId, threadId: read.bundle.threadId };
-  let pending = false;
-  for (const file of read.workspace) {
-    if (done.has(file.path)) continue;
-    const root = places.get(file.path) ?? folder;
-    if (!root) { pending = true; continue; }
-    const dest = await freePath(send, context, root, file.path);
-    await send({ action: "write_file", path: dest, content: file.text }, context);
-    const back = await readText(send, context, dest);
-    if (back !== file.text || sha256(back) !== sha256(file.text)) throw new Error("the file read back does not match");
-    progress.returned.push(file.path);
-    saveProgress(directory, progress);
-    done.add(file.path);
+/** The open writes of one turn, each under a name of the server's own. The
+ * last write to a path is the one kept, as on the computer. */
+function heldWrites(jobs: readonly SleepJob[]): { files: WorkspaceFile[]; returns: LidFileReturn[] } {
+  const byPath = new Map<string, { text: string; encoding?: "base64"; sent: boolean }>();
+  for (const job of jobs) {
+    const { action, path, content, encoding } = job.operation;
+    if (action !== "write_file" || typeof content !== "string" || !path || path.length > 4096 || path.includes("\0")) continue;
+    const sent = job.sent || byPath.get(path)?.sent === true;
+    byPath.delete(path);
+    // Text is kept as text. Bytes, and text that holds a null byte, as base64.
+    if (encoding === "base64") byPath.set(path, { text: content, encoding: "base64", sent });
+    else if (content.includes("\0")) byPath.set(path, { text: Buffer.from(content, "utf8").toString("base64"), encoding: "base64", sent });
+    else byPath.set(path, { text: content, sent });
   }
-  if (!pending && read.workspace.every((file) => done.has(file.path))) rmSync(directory, { recursive: true, force: true });
-}
-
-async function freePath(send: Send, context: { botId: string; threadId: string }, folder: string, rel: string): Promise<string> {
-  let candidate = rel;
-  for (let n = 2; ; n++) {
-    const dest = joinPlace(folder, candidate);
-    if (dest.length > 4096) throw new Error("no free name");
-    const kind = await look(send, context, dest);
-    if (kind === "absent") return dest;
-    candidate = sibling(rel, n);
+  const files: WorkspaceFile[] = [];
+  const returns: LidFileReturn[] = [];
+  for (const [to, held] of byPath) {
+    const path = `f${files.length + 1}`;
+    files.push({ path, text: held.text });
+    returns.push({ path, to, ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });
   }
-}
-
-async function look(send: Send, context: { botId: string; threadId: string }, path: string): Promise<"absent" | "present"> {
-  const result = await send({ action: "read_file", path, max_bytes: 1_000_000 }, context);
-  if (isError(result)) {
-    if (/ENOENT|no such file/i.test(textOf(result))) return "absent";
-    throw new Error(textOf(result) || "the file could not be read");
-  }
-  return "present";
-}
-
-async function readText(send: Send, context: { botId: string; threadId: string }, path: string): Promise<string> {
-  let offset = 0;
-  let out = "";
-  for (;;) {
-    const result = await send({ action: "read_file", path, max_bytes: 1_000_000, offset }, context);
-    if (isError(result)) throw new Error(textOf(result) || "the file could not be read");
-    const body = textOf(result);
-    const more = MORE.exec(body);
-    out += more ? body.slice(0, more.index) : body;
-    if (!more) return out;
-    const next = Number(more[1]);
-    if (!Number.isFinite(next) || next <= offset) return out;
-    offset = next;
-  }
-}
-
-function noteJob(job: SleepJob): { job: LidJob | null; file: HeldFile | null; folder?: string } {
-  const folder = cleanFolder(job.operation.cwd) ? job.operation.cwd : undefined;
-  const noted = job.operation.action === "write_file" ? relativeFile(job.operation) : null;
-  const summary = (job.operation.command || noted?.path || job.operation.path || job.operation.action)
-    // oxlint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200);
-  const row = ID.test(job.id) && ID.test(job.operation.action) && summary
-    ? { id: job.id, kind: job.operation.action, summary }
-    : null;
-  return { job: row, file: noted, folder: noted?.root ?? folder };
-}
-
-function relativeFile(operation: DesktopBridgeOperation): HeldFile | null {
-  if (typeof operation.content !== "string" || operation.encoding === "base64" || operation.content.includes("\0")) return null;
-  const raw = operation.path;
-  if (!raw) return null;
-  const root = cleanFolder(operation.cwd) ? operation.cwd : undefined;
-  const direct = safeRel(raw);
-  if (direct) return { path: direct, text: operation.content, ...(root ? { root } : {}) };
-  if (root && (raw.startsWith(`${root}/`) || raw.startsWith(`${root}\\`))) {
-    const rel = safeRel(raw.slice(root.length).replace(/^[/\\]/, ""));
-    if (rel) return { path: rel, text: operation.content, root };
-  }
-  const slash = Math.max(raw.lastIndexOf("/"), raw.lastIndexOf("\\"));
-  if (slash <= 0) return null;
-  const name = safeRel(raw.slice(slash + 1));
-  const dir = raw.slice(0, slash);
-  if (!name || !cleanFolder(dir)) return null;
-  return { path: name, text: operation.content, root: dir };
-}
-
-function safeRel(path: string): string | null {
-  if (!path || path.includes("\0") || path.startsWith("/") || path.startsWith("\\") || /^[A-Za-z]:/.test(path)) return null;
-  const parts = path.split(/[/\\]/).filter((part) => part.length > 0);
-  if (parts.length === 0 || parts.some((part) => part === "." || part === ".." || !SEGMENT.test(part))) return null;
-  return parts.join("/");
-}
-
-function cleanFolder(value: string | undefined): value is string {
-  // oxlint-disable-next-line no-control-regex
-  return typeof value === "string" && value.length > 0 && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-function joinPlace(folder: string, rel: string): string {
-  const slash = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
-  const rest = rel.split("/").join(slash);
-  return folder.endsWith("/") || folder.endsWith("\\") ? folder + rest : folder + slash + rest;
-}
-
-function sibling(rel: string, n: number): string {
-  const slash = rel.lastIndexOf("/");
-  const dir = slash >= 0 ? rel.slice(0, slash + 1) : "";
-  const base = slash >= 0 ? rel.slice(slash + 1) : rel;
-  const dot = base.lastIndexOf(".");
-  const named = dot > 0 ? `${base.slice(0, dot)}-${n}${base.slice(dot)}` : `${base}-${n}`;
-  return dir + named;
-}
-
-function textOf(result: unknown): string {
-  return String((result as Answer | null)?.content?.[0]?.text ?? "");
-}
-
-function isError(result: unknown): boolean {
-  return (result as Answer | null)?.isError === true;
-}
-
-function sha256(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-function loadProgress(directory: string): { returned: string[] } {
-  try {
-    const raw = JSON.parse(readFileSync(join(directory, RETURN_FILE), "utf8")) as { returned?: unknown };
-    const returned = Array.isArray(raw.returned) ? raw.returned.filter((path): path is string => typeof path === "string") : [];
-    return { returned };
-  } catch {
-    return { returned: [] };
-  }
-}
-
-function saveProgress(directory: string, progress: { returned: string[] }): void {
-  writeFileAtomic(join(directory, RETURN_FILE), `${JSON.stringify(progress)}\n`, { mode: 0o600 });
+  return { files, returns };
 }

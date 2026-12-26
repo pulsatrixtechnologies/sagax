@@ -9,7 +9,7 @@ import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { pieceIds, type Piece, type Position } from "@/lib/compact-positions";
+import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -33,6 +33,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   routineStatistics: "settings.routineStatistics",
   approvalLine: "settings.approvalLine",
   jumpLatest: "settings.jumpLatest",
+  followUpSuggestions: "widget.aria.suggestions",
 };
 
 function PiecePosition({ id }: { id: Piece }) {
@@ -59,7 +60,6 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
       if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
-      if ((zoneId === "tableTools" || zoneId === "codeTools") && layout.richBlockTools !== "reveal") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
         if (zoneId === "composerBar" && !composerBarIds(composer).includes(id)) continue;
@@ -72,7 +72,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
+  }, [api.draft, composer, layout.settingsChoices]);
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.
@@ -94,6 +94,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   }, [api.active]);
 
   if (!api.active) return null;
+  const split = layout.search === "split";
   if (typeof document === "undefined" || !document.body) return null;
 
   return createPortal(
@@ -104,10 +105,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-3 pb-3"
     >
-      {layout.search === "split" && <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{t("settings.search")} · {t("routines.title")} · {t("settings.group.conversation")}</summary>
-        {pieceIds.map(id => <PiecePosition key={id} id={id} />)}
-      </details>}
+      <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
+        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · {t("routines.title")} · </>}{t("settings.group.conversation")}</summary>
+        {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
+      </details>
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""

@@ -54,6 +54,11 @@ export function defaultUiLayout(): LoadedLayout {
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
+      widgetTools: { order: defaultZoneOrder("widgetTools"), hidden: [] },
+      messageActions: { order: defaultZoneOrder("messageActions"), hidden: [] },
+      messageExtras: { order: defaultZoneOrder("messageExtras"), hidden: [] },
+      videoTools: { order: defaultZoneOrder("videoTools"), hidden: [] },
+      diagramTools: { order: defaultZoneOrder("diagramTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
         hidden: [],

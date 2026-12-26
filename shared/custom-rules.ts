@@ -91,7 +91,7 @@ export interface CustomRule {
   riskScope: RiskClass[];
   /** Who started the turn this rule applies to. Absent: every start. An organization rule never carries it. */
   startedBy?: TurnStart;
-  /** An allow the person said also answers what is asked by email or by text (M-20261224-016). */
+  /** An allow the person said also answers what is asked by email, by text or by an application they authorized (M-20261224-016, D-20261225-002). */
   outside?: true;
   enabled: boolean;
   /** An exact command allow rule is bound to the card it was made from:

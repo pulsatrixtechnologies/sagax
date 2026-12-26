@@ -530,7 +530,7 @@ public struct SkinPalette: Equatable, Sendable {
         p.bubbleAssistant = p.card
         p.bubbleAssistantText = p.textPrimary
         p.bubbleUser = SkinColor(0x1C1C1C)
-        p.bubbleUserText = SkinColor(0xFCFCFC)
+        p.bubbleUserText = SkinColor(0xFFFFFF)
         p.chatTimestamp = SkinColor(0x66666B)
         p.bulletDot = SkinColor(0x808085)
         p.composerPlaceholder = SkinColor(0x66666B)

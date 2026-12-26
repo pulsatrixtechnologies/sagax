@@ -14,14 +14,14 @@ import { jsonRecord } from "./shared.ts";
 export const DEF_LIST_ROOMS = {
     name: "list_rooms",
     description:
-      "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.",
+      "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed (list_bots finds teammates). A room you cannot post into is named without an id, with the reason to tell the user.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   };
 
 export const DEF_POST_TO_ROOM = {
     name: "post_to_room",
     description:
-      "Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. This posts and returns: no room member's turn starts, nobody replies, and nothing comes back except confirmation, so never use it to ask a question or hand out work (use ask_bot or delegate_bot for those). Post once, say it in full, and tell the user what you posted. Set attach_voice_note true to attach this turn's voice note. If a post is refused, do not retry it: say what you wanted to post in your reply instead.",
+      "Put one message into a shared room you belong to, for example when the user asks you to tell the team something. Get group_id from list_rooms. No room member's turn starts and nobody replies, so never use it to ask a question or hand out work (use ask_bot or delegate_bot for those). Post once, say it in full, and tell the user what you posted. If a post is refused, do not retry it: say what you wanted to post in your reply instead.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -54,12 +54,12 @@ export const DEF_MESSAGE_USER = {
 export const DEF_MESSAGE_PERSON = {
     name: "message_person",
     description:
-      "Write to another person of the organization through Sagax. Finds the group chat that is exactly you, your owner and that person, or creates it, then posts there (unified chat, main thread). Your owner approves a card the first time (Always allow remembers that person). Pass principal_id from list_bots owner.principal_id or the directory. Not for your owner (reply here instead), and not for work another bot must run. Organization servers only. If refused, do not retry: say what you wanted to send.",
+      "Write to another person of the organization, in the group chat of exactly you, your owner and that person (created when missing). Your owner approves a card the first time. Not for your owner (reply here instead), nor for work another bot must run. If refused, do not retry: say what you wanted to send.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
-        principal_id: { type: "string", maxLength: 200, description: "The person's principal id from the organization directory or a bot's owner.principal_id." },
+        principal_id: { type: "string", maxLength: 200, description: "From the directory or list_bots owner.principal_id." },
         message: { type: "string", description: "The complete message for that person to read as it stands." },
         notify: NOTIFY_PARAM,
       },
@@ -74,12 +74,27 @@ export const DEF_LIST_ORG_MEMBERS = {
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   };
 
-export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person', 'list_org_members'] as const);
+export const DEF_ORG_USAGE = {
+    name: "org_usage",
+    description:
+      "Usage and spending the user may see (organization, team or own; default the widest): totals, by bot, model and person, month pace against the limit.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        scope: { type: "string", enum: ["organization", "team", "own"] },
+        from: { type: "string", description: "YYYY-MM-DD; default this month" },
+        to: { type: "string" },
+      },
+    },
+  };
+
+export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person', 'list_org_members', 'org_usage'] as const);
 
 export const DEF_RENAME_THREAD = {
     name: "rename_thread",
     description:
-      "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened in the room keeps its name with you: a thread the person opened, or one another bot opened, keeps its name, and the refusal says so. If refused, do not retry: say what you wanted the thread called.",
+      "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened there can be renamed. If refused, do not retry: say what you wanted it called.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -102,6 +117,36 @@ function orgMemberLine(person: Json): string {
     person.disabled === true ? "account disabled" : "",
   ].filter(Boolean).join(", ");
   return `- ${word(person.name)} (${[person.login, person.email].map(word).filter(Boolean).join(", ")}): ${facts}${teams.length ? `; teams: ${teams.join(", ")}` : ""}`;
+}
+
+const USAGE_SCOPE_WORDS: Record<string, string> = {
+  organization: "the whole organization",
+  team: "the user's team",
+  own: "the user's own turns only",
+};
+const dollars = (value: unknown): string => (typeof value === "number" ? `$${value.toFixed(2)}` : "no known cost");
+
+/** The answer of org_usage, one fact a line whatever a name holds. */
+function orgUsageText(r: Json): string {
+  const total = jsonRecord(r.total) ? r.total : {};
+  const month = jsonRecord(r.month) ? r.month : {};
+  const lines = [`Usage from ${String(r.from)} to ${String(r.to)} (UTC), for ${USAGE_SCOPE_WORDS[String(r.scope)] ?? "the user"}.`];
+  if (r.asked) lines.push(`The user's role does not give them ${USAGE_SCOPE_WORDS[String(r.asked)] ?? "more"}: say what these figures cover, and never present them as more.`);
+  lines.push(`Total: ${dollars(total.costUsd)}, ${Number(total.turns ?? 0)} turns, ${Number(total.inputTokens ?? 0)} input and ${Number(total.outputTokens ?? 0)} output tokens.`);
+  if (typeof total.estimatedUsd === "number") lines.push(`${dollars(total.estimatedUsd)} of it is estimated from list prices.`);
+  if (Number(total.unpriced ?? 0) > 0) lines.push(`${Number(total.unpriced)} turns have no known price and are not in the cost.`);
+  lines.push("On a subscription, cost is the equivalent at usage prices, not a bill.");
+  lines.push(`This month (${String(month.month)}) so far: ${dollars(month.spentUsd)}. ${typeof month.projectedUsd === "number" ? `At this pace, about ${dollars(month.projectedUsd)} by its end.` : "Too early in the month to project."}`);
+  if (typeof month.limitUsd === "number") {
+    lines.push(`Monthly limit: ${dollars(month.limitUsd)}. ${month.exceeded === true ? "It is reached: new turns are refused."
+      : month.limitReachedOn ? `At this pace it is reached around ${String(month.limitReachedOn)}.`
+        : typeof month.projectedUsd === "number" ? "At this pace the month stays under it." : ""}`.trim());
+  } else if (r.scope === "organization") lines.push("No monthly spending limit is set.");
+  for (const [title, key] of [["By person", "people"], ["By bot", "bots"], ["By model", "models"]] as const) {
+    const rows = Array.isArray(r[key]) ? r[key].filter(jsonRecord) : [];
+    if (rows.length) lines.push(`${title}, largest first:`, ...rows.map((row) => `- ${String(row.name ?? "").replace(/\s+/g, " ").trim()}: ${dollars(row.costUsd)}, ${Number(row.turns ?? 0)} turns`));
+  }
+  return lines.join("\n");
 }
 
 /** Handle a tool of this family, or return null when the name is not ours. */
@@ -140,6 +185,13 @@ export async function callRoomsTool(name: string, args: Json, context: ToolCallC
     const people = Array.isArray(r.people) ? r.people.filter(jsonRecord) : [];
     if (!people.length) return { text: "The organization's directory lists nobody right now." };
     return { text: `People of the organization (${people.length}):\n${people.map(orgMemberLine).join("\n")}` };
+  }
+  if (name === "org_usage") {
+    const query = new URLSearchParams({ fromBotId: BOT_ID, fromThreadId: THREAD_ID });
+    for (const key of ["scope", "from", "to"]) if (typeof args[key] === "string" && args[key].trim()) query.set(key, args[key].trim());
+    const r = await api(`/api/internal/org-usage?${query.toString()}`);
+    if (r.error) return { text: String(r.error), isError: true };
+    return { text: orgUsageText(r) };
   }
   if (name === "post_to_room") {
     const groupId = String(args.group_id ?? "").trim();

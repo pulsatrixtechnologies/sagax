@@ -245,11 +245,12 @@ same setting (`SAGAX_CONTENT_ENCRYPTION`).
 | group memory | `group-memory/<group>/MEMORY.md` | the workspace | the room's prompt and editor |
 | attachments | everything under `attachments/`: uploads, generated files, scaled pictures (`.model/`), an Office document's pictures (`.office/`), archive manifests (`.archives/`) and unpacked archives (solo) | the uploader on an organization server (known at upload), else the workspace | downloads and previews (streamed), copies to a person's computer or server environment, the Office, picture and archive readers, the drivers; the engine by path |
 | event logs | `events/<thread>.ndjson`, `native/<thread>.ndjson` | the thread's key, as its messages | inspector, Activity, session ids |
-| decision log | `decisions/YYYY-MM.ndjson` | the row's thread, else the workspace | Activity, Journal, History |
+| decision log | `decisions/YYYY-MM.ndjson` (its chain of hashes, `decisions/chain.ndjson`, holds no content and stays plain) | the row's thread, else the workspace | Activity, Journal, History |
 | admin activity | `admin-activity/YYYY-MM.ndjson` | the workspace | Activity, the organization audit |
 | product rows (off by default) | `insights/YYYY-MM.jsonl` | the workspace | the 7-day purge, by their clear name and time |
 | video jobs | `video-jobs/<jobId>.json` | the job's thread | video generation resume and status |
 | held steers | `held-steers/<threadId>.json` | the thread's key | restart recovery of messages accepted into a running turn |
+| lid-close bundles | `lid-handoff/<person tag>/<threadId>/<computer>/<turn>/`: the files a bot was writing when a computer went to sleep, where each one goes back, and the return's notes | the thread's key | the return of those files when that computer reconnects |
 | listening sessions | `listening/<threadId>/<sessionId>.json` (the final lines a person's device heard, never audio) | the thread's key | the listening routes, the session's chat row |
 | tool use | `tool-uses/<threadId>.json` (the MCP tools a conversation called in its log's newest events) | the thread's key, sealed as it is written | the compact prompt's pinned tools |
 
@@ -344,14 +345,18 @@ sealed one), checks the original did not change and is not held by a turn,
 then renames it over the original (atomic), keeping its time, so nothing that
 judges a file by its time (the memory index, a scaled picture) redoes its
 work. A log is rewritten the same way, line for line, with the lines
-appended during the copy carried over in a last short step. An upload keeps
+appended during the copy carried over in a last short step; a line appended
+after that step leaves the copy aside, and the log is rewritten at a later
+pass. An upload keeps
 the key it was sealed with. A key that is not available (Key Vault not
 answering, a key not created yet) leaves the file exactly as it was, plain
 (`on`) or sealed (`off`), and the pass is tried again; a log's sealed block
 whose new key is not available keeps the key it has until then, and lines
 appended meanwhile (events, native messages, decision rows, memory journal
 rows) wait under the workspace's key, as do the rows of a decision block that
-is scrubbed. The pass gives them their own key once it opens. With the
+is scrubbed. The pass gives them their own key once it opens: in a log of
+many conversations each row takes its key as soon as it is there, whatever
+the other rows of its block still wait for. With the
 workspace's key missing too, they are written plain until a key is back. The
 memory index rows
 migrate with the transcripts (`runContentMigration`), verified the same way.
@@ -366,11 +371,13 @@ confidential: `contentOwnerChanged`) is re-sealed whole under its new key in
 the change itself, synchronously, before anything can be erased: its rows,
 queued follow-ups, event and native logs, decision rows, the attachments its
 messages show (under the new owner's key, never a confidential thread's own:
-another thread may show them) and, for a bot that changed owner, its memory.
+another thread may show them) and, for a bot that changed owner, its memory
+and its memory journal.
 A confidential thread's old key is destroyed once nothing is under it. A key
 not available at that moment (Key Vault creating the new owner's) leaves
 that content in the clear, never under the old owner's key; its event and
-native logs and its decision rows wait under the workspace's key instead.
+native logs, its decision rows and a bot's memory journal wait under the
+workspace's key instead.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

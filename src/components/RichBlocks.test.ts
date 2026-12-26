@@ -234,3 +234,14 @@ describe("markdown extras", () => {
     expect(html).not.toMatch(/<img[^>]*onerror/);
   });
 });
+
+describe("quotes", () => {
+  it("spaces the paragraphs inside a quote like the rest of the chat", () => {
+    const html = render("> first paragraph\n>\n> second paragraph");
+    expect((html.match(/<p[\s>]/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    // the chat spaces a block's children with mt-2 after the first (chat-md);
+    // the markup escapes the selector's & and >
+    const quote = html.match(/<blockquote[^>]*>/)?.[0] ?? "";
+    expect(quote).toContain("[&amp;&gt;:where(:not(:first-child))]:mt-2");
+  });
+});

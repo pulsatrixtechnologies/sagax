@@ -1,3 +1,5 @@
+import { CLAUDE_MODEL_OPTIONS } from "../drivers/claude/config.ts";
+
 // The model's window, when the driver did not say. A conservative pattern
 // table over the model id: a wrong window would put a wrong percentage next
 // to the context figure, so unknown models get no window and the chip shows
@@ -5,10 +7,15 @@
 export function modelContextWindow(model: string | undefined): number | undefined {
   if (!model) return undefined;
   const id = model.toLowerCase();
-  // Opus 5.5, Sonnet 5.5 and Fable 5.2 are 1M without a `[1m]` suffix. Only the
-  // exact slug, or that slug after a slash or a provider dot. A longer suffix such
-  // as `claude-sonnet-5-5-local` stays on the generic Claude rule, as does `host::`.
-  if (/(?:^|[/.])claude-(?:(?:opus|sonnet)-5(?:-5|\.5)|fable-5(?:-2|\.2))$/.test(id)) return 1_000_000;
+  // Match a whole Claude id, optionally qualified by a provider. Local
+  // suffixes and host:: ids stay on the generic rule below.
+  const slug = id.match(/(?:^|[/.])(claude-[a-z0-9-]+(?:\.\d+)?)$/)?.[1];
+  if (slug) {
+    const canonical = slug.replace(/(\d)\.(\d+)$/, "$1-$2");
+    const option = CLAUDE_MODEL_OPTIONS.find((row) => row.id === canonical);
+    const window = option?.publishedContextWindow ?? option?.contextWindow;
+    if (window !== undefined) return window;
+  }
   if (/claude/.test(id) || /^(opus|sonnet|haiku|fable)\b/.test(id)) return /\[1m\]|-1m\b|1m-context/.test(id) ? 1_000_000 : 200_000;
   if (/^(gpt-5|o[34]\b|codex)/.test(id)) return 272_000;
   if (id.startsWith("gpt-4.1")) return 1_000_000;

@@ -5,7 +5,7 @@ import type { WidgetPayload } from "../../shared/widget.ts";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { armBooking, bookingWatchFiles, classifyTool, createBookingOutcome, failureDetail, isCalendarCreate, RESTART_GRACE_MS, toolLabel } from "./booking-outcome.ts";
+import { armBooking, bookingWatchFiles, classifyTool, createBookingOutcome, failureDetail, isCalendarCreate, QUIET_GRACE_MS, RESTART_GRACE_MS, toolLabel } from "./booking-outcome.ts";
 
 const THREAD = "t1";
 const base = { eventId: "e", provider: "claude", threadId: THREAD, createdAt: "2026-11-09T19:50:00Z" } as const;
@@ -263,5 +263,79 @@ describe("a restart", () => {
     const tracker = createBookingOutcome({ messagesFor: () => rows, patchMessage: (_t: string, id: string, patch: { widget: WidgetPayload }) => { rows.find((row) => row.id === id)!.widget = patch.widget; } }, () => 7);
     tracker.observe({ ...base, threadId: thread, turnId: "x", type: "turn.completed", ok: true } as unknown as RuntimeEvent);
     expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "unconfirmed" });
+  });
+});
+
+// #10171: the card kept spinning after the turn ended, and a reload read the same pending row back.
+describe("a press whose turn's end was never tied to it", () => {
+  function press(thread: string, settledMore: Record<string, unknown> = {}) {
+    const rows: Array<{ id: string; kind: string; widget: WidgetPayload; queueId?: string; steered?: boolean }> = [{
+      id: "w1", kind: "widget",
+      widget: { v: 1, root: { type: "Card", id: "n1", children: [] }, settled: { ref: "n3", label: "Book", tone: "submit", at: 1, ...settledMore }, booking: { state: "pending", at: 1 } },
+    }];
+    armBooking(thread);
+    const at = { clock: 0, busy: false };
+    const outcome = createBookingOutcome({
+      messagesFor: (id) => (id === thread ? rows : []),
+      patchMessage: (_t, id, patch) => { rows.find((row) => row.id === id)!.widget = patch.widget; },
+    }, () => at.clock, undefined, () => at.busy);
+    const seen = (more: Record<string, unknown>) => outcome.observe({ ...base, threadId: thread, ...more } as unknown as RuntimeEvent);
+    const quiet = () => { outcome.sweep(); at.clock += QUIET_GRACE_MS; outcome.sweep(); };
+    return { rows, at, outcome, seen, quiet };
+  }
+
+  it("ends with the running turn that took a queued press in", () => {
+    const { rows, seen } = press("t-steered", { queueId: "q1" });
+    seen({ type: "item.started", itemType: "tool", itemId: "x", title: "Read", turnId: "live" });
+    rows.push({ id: "m1", kind: "text", widget: undefined as never, queueId: "q1", steered: true });
+    seen({ type: "item.started", itemType: "tool", itemId: "y", title: "Read", turnId: "live" });
+    expect(rows[0]!.widget.booking!.state).toBe("pending");
+    seen({ type: "turn.completed", ok: true, turnId: "live" });
+    expect(rows[0]!.widget.settled).toBeUndefined();
+    expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "not_booked" });
+  });
+
+  it("is given back once the thread is quiet when the turn was over before the card was marked", () => {
+    const { rows, outcome, quiet } = press("t-fast");
+    outcome.sweep();
+    expect(rows[0]!.widget.booking!.state).toBe("pending");
+    quiet();
+    expect(rows[0]!.widget.settled).toBeUndefined();
+    expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "unconfirmed" });
+  });
+
+  it("names the calendar call that never reported when the session went away", () => {
+    const { rows, seen, quiet } = press("t-gone");
+    seen({ type: "turn.started", turnId: "a" });
+    seen({ type: "item.started", itemType: "tool", itemId: "c", title: "outlook_calendar_event_create", turnId: "a" });
+    quiet();
+    expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "check_calendar", detail: "outlook_calendar_event_create" });
+  });
+
+  it("requires a full quiet interval after activity resumes", () => {
+    const { rows, at, outcome } = press("t-resumed");
+    outcome.sweep();
+    at.clock += QUIET_GRACE_MS - 1;
+    at.busy = true;
+    outcome.sweep();
+    at.busy = false;
+    at.clock += 1;
+    outcome.sweep();
+    at.clock += QUIET_GRACE_MS - 1;
+    outcome.sweep();
+    expect(rows[0]!.widget.booking!.state).toBe("pending");
+    at.clock += 1;
+    outcome.sweep();
+    expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "unconfirmed" });
+  });
+
+  it("stays pending while a turn runs or while the press waits in the queue", () => {
+    const working = press("t-busy");
+    working.at.busy = true;
+    working.quiet();
+    expect(working.rows[0]!.widget.booking!.state).toBe("pending");
+    const queued = press("t-queued", { queueId: "q2" });
+    queued.quiet();
+    expect(queued.rows[0]!.widget.booking!.state).toBe("pending");
   });
 });

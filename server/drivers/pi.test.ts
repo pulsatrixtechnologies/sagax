@@ -1053,7 +1053,9 @@ describe("PiDriver turns (fake CLI)", () => {
     const first = await send("first");
     // The driver learned the session pi wrote for this folder even though
     // pi never named it.
-    expect(first.cursor).toMatch(/sessions\/.*\.jsonl$/);
+    expect(dirname(first.cursor)).toBe(join(dir, ".pi", "agent", "sessions", piSessionDirName(cwd)));
+    expect(first.cursor).toMatch(/_old-session-\d+-\d+\.jsonl$/);
+    expect(existsSync(first.cursor)).toBe(true);
     // The session is resumable: the next turn adds to the conversation,
     // it does not replay the whole opening prompt.
     const second = await send("second", first.cursor);

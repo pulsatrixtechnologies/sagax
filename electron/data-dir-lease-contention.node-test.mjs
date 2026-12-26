@@ -6,11 +6,17 @@ import path from "node:path";
 import test from "node:test";
 
 import { MODULE_URL, exitedPid, killHard, liveSleeper, runNode, spawnHolder } from "../scripts/testing/data-dir-lease-processes.mjs";
-import { acquireDataDirLease, dataDirLeaseIsActive } from "./data-dir-lease.mjs";
+import { acquireDataDirLease, closeHeldDirectoryLocks, dataDirLeaseIsActive } from "./data-dir-lease.mjs";
 
 function temporaryDirectory(t) {
   const dataDir = mkdtempSync(path.join(tmpdir(), "lease-contention-"));
-  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  // Windows will not remove a folder that still holds an open file, and a
+  // refused release keeps its directory-lock connection open. Close that
+  // connection first so this file always ends, on every platform.
+  t.after(() => {
+    closeHeldDirectoryLocks();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
   return { dataDir };
 }
 

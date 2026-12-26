@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { BROWSER_VIEWPORT_ARGS, attachesToChrome, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
 import os from "node:os";
-import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
@@ -40,7 +39,18 @@ async function statusTimeout(signal: AbortSignal) {
   if (process.platform !== "win32") return STATUS_PROBE_MS;
   // Windows has no load average. Sample recent activity, not uptime.
   const before = cpuTicks();
-  await delay(100, undefined, { signal });
+  signal.throwIfAborted();
+  await new Promise<void>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, 100);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
   const after = cpuTicks();
   const elapsed = after.total - before.total;
   if (elapsed <= 0) return STATUS_PROBE_MS;
@@ -340,7 +350,9 @@ export class BrowserLive {
   private send(viewer: Viewer, message: ObjectValue): void {
     if (!this.current(viewer)) { this.close(viewer); return; }
     if (!viewer.res.headersSent) return; // A peer can change control while this viewer is still starting.
-    if (viewer.waiting && message.type !== "waiting" && message.type !== "error") return;
+    // A heartbeat is the one message that has to cross a busy wait: it is what
+    // keeps a proxy from cutting a stream that carries nothing else yet.
+    if (viewer.waiting && message.type !== "waiting" && message.type !== "heartbeat" && message.type !== "error") return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.close(viewer); return; }
     if (viewer.blocked) {
       if (message.type === "dialog") (viewer.pendingDialogs ??= []).push(message);
@@ -557,6 +569,13 @@ export class BrowserLive {
       }
       viewer.waiting = true;
       this.startEvents(viewer);
+      // The wait can run for minutes with no browser answering. Beat on it so
+      // an idle proxy does not cut a stream that is still alive.
+      if (!viewer.stopHeartbeat) {
+        const beat = () => this.send(viewer, { type: "heartbeat" });
+        viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, beat);
+        beat();
+      }
       this.send(viewer, { type: "waiting", reason: "busy" });
       await new Promise<void>((resolve) => {
         const done = () => { clearTimeout(timer); viewer.abort.signal.removeEventListener("abort", done); resolve(); };
@@ -751,6 +770,9 @@ export class BrowserLive {
       });
       if (!this.current(viewer)) { this.close(viewer); return; }
       void this.watchDialogs(viewer);
+      // Replaces the busy-wait heartbeat, whose check was about a stream that
+      // had not started yet.
+      viewer.stopHeartbeat?.();
       viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, () => {
         if (!this.current(viewer) || (viewer.frameAt && Date.now() - viewer.frameAt > 2 * HEARTBEAT_MS)) { this.close(viewer); return; }
         this.control(viewer.session);

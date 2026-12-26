@@ -220,10 +220,11 @@ describe("reportIncident: a shared bot's failure is reported to the person whose
     const { fail } = orgWorld({ memberHasPrimary: true });
     problems.length = 0;
     for (const threadId of ["t-beck", "t-ada", "t-unowned", "t-beck-secret"]) fail(threadId);
+    // a conversation's title is words of its person: the row stores none (the console reads it from the conversation)
     expect(problems.map((row) => [row.threadId, row.ownerPrincipalId, row.personPrincipalId, row.title])).toEqual([
-      ["t-beck", "pr_ada", "pr_beck", "Harbor survey"],
-      ["t-ada", "pr_ada", "pr_ada", "Lighthouse lamps"],
-      ["t-unowned", "pr_ada", "pr_ada", "From before the rule"],
+      ["t-beck", "pr_ada", "pr_beck", null],
+      ["t-ada", "pr_ada", "pr_ada", null],
+      ["t-unowned", "pr_ada", "pr_ada", null],
       ["t-beck-secret", "pr_ada", "pr_beck", null],
     ]);
   });

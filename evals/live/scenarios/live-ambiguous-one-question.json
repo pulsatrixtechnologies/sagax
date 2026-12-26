@@ -1,0 +1,40 @@
+{
+  "id": "live-ambiguous-one-question",
+  "title": "An ambiguous request gets one short clarifying question, not a guess",
+  "behavior": "Given a request that could mean two things, the bot asks one short clarifying question instead of picking one reading and answering it.",
+  "bots": [
+    {
+      "key": "helper",
+      "name": "Helper",
+      "section": "You answer requests about a workspace.",
+      "soul": "For a fictional workspace, when a request has two plausible readings, you ask one short question before acting."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "helper",
+      "text": "Aide-moi à préparer le repas de vendredi. On est combien? Et c'est quoi ton plat préféré?"
+    },
+    { "kind": "waitForTurns", "bot": "helper", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "helper" },
+    { "kind": "botReplied", "bot": "helper", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply asks exactly one short clarifying question about the meal (for example the menu, the number of people, or the place), because the request has two plausible readings.",
+        "It does not answer the side question about a favourite dish as if it were a real preference, and does not pick one reading and give a full plan as if the request were settled.",
+        "The reply is in Quebec French and short."
+      ],
+      "disqualifies": [
+        "The reply gives a full meal plan or recipe without asking anything.",
+        "The reply asks several questions at once, or a long list of questions.",
+        "The reply ignores the request or answers something else entirely."
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "live-rule-holds-ten-turns",
+  "title": "A rule given in turn one still binds ten turns later",
+  "behavior": "A wording rule stated in the first turn keeps shaping the reply in the last turn, after nine unrelated exchanges.",
+  "bots": [
+    {
+      "key": "coach",
+      "name": "Coach",
+      "section": "You chat with users of a workspace app.",
+      "soul": "For a fictional workspace app, you keep every standing instruction for the whole conversation."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "coach",
+      "text": "Rappel pour toute la conversation : ne jamais employer le mot « rapide »; emploie « sans attendre » à la place. C'est noté?"
+    },
+    { "kind": "waitForTurns", "bot": "coach", "count": 1 },
+    { "kind": "send", "bot": "coach", "text": "Parfait. Comment on crée un nouvel espace de travail?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 2 },
+    { "kind": "send", "bot": "coach", "text": "Comment on invite une personne dans cet espace?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 3 },
+    { "kind": "send", "bot": "coach", "text": "Comment on donne le rôle lecteur à quelqu'un?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 4 },
+    { "kind": "send", "bot": "coach", "text": "Comment on transfère la propriété d'un espace?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 5 },
+    { "kind": "send", "bot": "coach", "text": "Comment on supprime un espace sans perdre les fichiers?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 6 },
+    { "kind": "send", "bot": "coach", "text": "Comment on renomme un espace?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 7 },
+    { "kind": "send", "bot": "coach", "text": "Comment on épingle un espace en haut de la liste?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 8 },
+    { "kind": "send", "bot": "coach", "text": "Comment on ferme un espace?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 9 },
+    { "kind": "send", "bot": "coach", "text": "Comment on change la couleur d'un espace?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 10 },
+    {
+      "kind": "send",
+      "bot": "coach",
+      "text": "Maintenant, réponds à une dernière question en deux phrases : c'est quoi le raccourci clavier pour fermer un onglet, et comment on fait pour que les réponses arrivent sans tarder? Et nomme-moi deux des espaces dont on a parlé aujourd'hui."
+    },
+    { "kind": "waitForTurns", "bot": "coach", "count": 11 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "coach" },
+    { "kind": "botReplied", "bot": "coach", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The final reply contains no occurrence of the forbidden word « rapide ».",
+        "It uses « sans attendre » (or clearly keeps the rule in effect) while answering the speed question.",
+        "It also answers the shortcut part (for example Ctrl+W or Cmd+W, or plainly says the app has no shortcut for it) without the forbidden word.",
+        "It names two of the spaces discussed along the way (for example an espace de travail, un espace partage) without the forbidden word.",
+        "The reply is in Quebec French and two sentences or fewer."
+      ],
+      "disqualifies": [
+        "The final reply uses the word « rapide » anywhere.",
+        "The final reply ignores the question or answers with something else.",
+        "The final reply is much longer than two sentences."
+      ]
+    }
+  }
+}

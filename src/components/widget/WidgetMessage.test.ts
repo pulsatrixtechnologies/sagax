@@ -107,6 +107,16 @@ afterEach(() => {
 });
 
 describe("drawing a widget", () => {
+  it("keeps the product picture frame outside the clipped image", () => {
+    mount(row(sample("shopping")));
+    const pictures = all("[data-product-picture]");
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) {
+      expect(picture.classList.contains("ring-1")).toBe(true);
+      expect(picture.classList.contains("ring-ink/[0.16]")).toBe(true);
+    }
+  });
+
   it.each(Object.keys(WIDGET_SAMPLES))("draws the %s sample, to markup and into the page, without a React warning", (name) => {
     const warned = vi.spyOn(console, "error").mockImplementation(() => {});
     const message = row(sample(name));
@@ -137,7 +147,7 @@ describe("drawing a widget", () => {
     expect(rows[2]!.querySelector(".size-\\[7px\\].bg-danger")).not.toBeNull();
     expect(rows[0]!.firstElementChild!.className).toContain("size-10");
     expect(button("Merge the two ready")!.className).toContain("bg-accent");
-    expect(button("Fix #719 first")!.className).toContain("ring-composer-ring");
+    expect(button("Fix #719 first")!.className).toContain("inset-ring-ink/[0.16]");
   });
 
   it("sizes the card by its root: sm 360, md 440, otherwise 600", () => {

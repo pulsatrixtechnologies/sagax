@@ -86,6 +86,67 @@ suite("phone width rows on the real renderer (#10221)", () => {
     return page;
   };
 
+  const profile = "bot-profile.html?section=overview&lang=fr";
+  const usage = "settings-pages.html?section=usage&usage=three";
+
+  it.each([profile, usage + "&lang=fr"])("accepts lower tab clicks with overlay scrollbars installed: %s", async (url) => {
+    const page = await open(390, url, ".tab-row button");
+    try {
+      await page.evaluate(async () => {
+        const modulePath = "/src/lib/overlay-scrollbars.ts";
+        (await import(modulePath)).installOverlayScrollbars();
+      });
+      const tab = page.locator(".tab-row button").nth(1);
+      await tab.scrollIntoViewIfNeeded();
+      const box = (await tab.boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height * 0.7;
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(200);
+      await page.mouse.click(x, y);
+      await expect.poll(() => tab.getAttribute(url === profile ? "aria-selected" : "aria-pressed")).toBe("true");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("consumes vertical wheel input only while the profile row can move", async () => {
+    const page = await open(320, profile, "[data-bot-profile-tabs]");
+    try {
+      const result = await page.locator("[data-bot-profile-tabs]").evaluate(row => {
+        const wheel = () => row.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40 }));
+        const bubblesToPage = wheel();
+        const moved = row.scrollLeft > 0;
+        row.scrollLeft = row.scrollWidth;
+        return { bubblesToPage, moved, atEnd: wheel() };
+      });
+      expect(result).toEqual({ bubblesToPage: false, moved: true, atEnd: true });
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("shows By project in full at 390px", async () => {
+    const page = await open(390, usage + "&lang=en", "[data-usage-segments] button");
+    try {
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator("[data-usage-segments] .tab-row");
+      expect(await row.getByText("By project", { exact: true }).isVisible()).toBe(true);
+      expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each(["en", "fr"])("keeps the voice name width at 390px (%s)", async lang => {
+    const page = await open(390, `settings-pages.html?section=bot&providers=1&long=1&lang=${lang}`, "[data-voice-provider-test]");
+    try {
+      const name = page.locator("[data-voice-provider-voice] button span.truncate");
+      expect(await name.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(157);
+    } finally {
+      await page.close();
+    }
+  });
+
   it.each(["system", "app"])("keeps the overflow cue with reduced motion from the %s", async (source) => {
     for (const [url, selector] of [
       ["bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs]"],

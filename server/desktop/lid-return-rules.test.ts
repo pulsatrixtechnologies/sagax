@@ -37,7 +37,6 @@ function world(botOwner = ADA) {
   const leaf = {
     store: {
       bot: (id: string) => (id === BOT ? { id: BOT, name: "Scribe", modelSelection: { instanceId: "claude" } } : undefined),
-      messagesFor: () => [],
       taskByThread: () => ({}),
       groupByThread: () => undefined,
       appendMessage: (_threadId: string, message: { tool: { name: string; ok: boolean } }) => { rows.push({ text: message.tool.name, ok: message.tool.ok }); },
@@ -168,7 +167,7 @@ it("an Ask first rule raises the card in the conversation, and nothing is sent b
   maple.connect();
   expect(await maple.work()).toEqual([]);
   expect(cards).toEqual([{
-    threadId: THREAD, botId: BOT, tool: WRITE, once: true, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
+    threadId: THREAD, botId: BOT, tool: WRITE, once: true, lidReturn: true, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
     summary: `Write ${maple.path("guarded/plan.txt")} on Maple, a file that returns after its sleep. Your organization's rule "${rule.when}" asks first.`,
   }]);
   expect(maple.files()).toEqual([]);

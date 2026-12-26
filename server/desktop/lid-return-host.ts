@@ -28,12 +28,8 @@ import { lidReturnAskSummary, lidReturnLines } from "./lid-return-text.ts";
 const DESKTOP_WRITE = "mcp__sagax-desktop__write_file";
 
 type Bot = { id: string; name?: string; modelSelection?: { instanceId?: string } };
-type HeldCard = { requestId?: string; answered?: string; dismissed?: boolean; heldCode?: string; tool?: string; ownerRule?: unknown };
 type Host = {
-  safetyHoldOpen(requestId: string): boolean;
   store: {
-    messagesFor(threadId: string): Array<{ id: string; card?: HeldCard }>;
-    patchMessage(threadId: string, id: string, patch: { card: HeldCard & { expired: true; options: string[] } }): void;
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
     groupByThread(threadId: string): unknown;
@@ -46,7 +42,7 @@ type Host = {
   ownerApprovals: { rulesOf(ownerId: string, botId?: string): OwnerRule[] };
   ruleProductsOf(botId: string): Record<string, unknown>;
   effectiveBotOwner(bot: Bot): string;
-  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true }): Promise<"allow" | "deny" | "timeout">;
+  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true; lidReturn: true }): Promise<"allow" | "deny" | "timeout">;
   appendDecision(dataDir: string, row: Record<string, unknown>): void;
   DATA_DIR: string;
   readAtRestSync(path: string): Buffer;
@@ -97,16 +93,8 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     },
     async ask(input) {
       if (!threadOpen(input)) return "timeout";
-      // Once-only holds have no owner rule. A restart leaves their message
-      // behind, but only live holds in this process can accept an answer.
-      const { store, safetyHoldOpen } = host();
-      for (const { id, card } of store.messagesFor(input.threadId)) {
-        if (card?.tool !== DESKTOP_WRITE || card.heldCode !== "approval.held.native" || card.ownerRule || card.answered || card.dismissed) continue;
-        if (!card.requestId || safetyHoldOpen(card.requestId)) continue;
-        store.patchMessage(input.threadId, id, { card: { ...card, answered: "unavailable", dismissed: true, expired: true, options: [] } });
-      }
       const summary = lidReturnAskSummary({ count: input.paths.length, path: input.path, computer: input.computer, rule: input.rule.words, org: input.rule.org === true }, host().languageOfPerson(input.person));
-      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true });
+      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true });
     },
     announce(input) {
       if (!threadOpen(input)) return;

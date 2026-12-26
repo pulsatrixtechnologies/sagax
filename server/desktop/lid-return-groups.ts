@@ -1,4 +1,4 @@
-import type { LidReturnInput, LidRule, LidWrite } from "./lid-return.ts";
+import type { LidReturnInput, LidRule, LidWrite } from "./lid-return-types.ts";
 
 type Held = LidRule & { path: string };
 type Candidate = { write: LidWrite; before?: Held };

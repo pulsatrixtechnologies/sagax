@@ -136,7 +136,7 @@ extension HarnessCommand {
 
 public enum ComposerCommandNames {
     /// `SAGAX_COMMAND_NAMES`: Sagax's own commands win a collision.
-    public static let sagax = ["goal", "learn", "loop", "setup"]
+    public static let sagax = ["goal", "learn", "loop", "setup", "swarm", "burst"]
     /// `ENGINE_COMMAND_PREFIX`: reaches an engine command a Sagax one shadows.
     public static let enginePrefix = "engine:"
 

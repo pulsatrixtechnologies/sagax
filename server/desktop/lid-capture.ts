@@ -6,7 +6,7 @@
 // and names both. Returning it is lid-return.ts.
 //
 // Only a write's own bytes and path are kept. No command, no other argument
-// of a job: the queue snapshot names each job's kind, nothing else.
+// of a job: the queue snapshot names each write's id and kind, nothing else.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";

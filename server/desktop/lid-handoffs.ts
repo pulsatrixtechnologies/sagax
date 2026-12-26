@@ -30,9 +30,12 @@ export class LidHandoffs {
     this.host = host;
   }
 
-  /** A computer disconnected to sleep: its open jobs wait for that edge. */
+  /** A computer disconnected to sleep: its open writes wait for that edge.
+   * Only a bot's write_file is kept, the one kind of job a bundle is made
+   * of: a command, its variables or a model request are never held. */
   hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
-    if (this.root) this.held.hold(person, computerId, sequence, jobs);
+    if (!this.root) return;
+    this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined));
   }
 
   /** The server accepted that sleep: its jobs, and only its own, are written. */

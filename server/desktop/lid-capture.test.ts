@@ -321,6 +321,7 @@ it("the bundle keeps no command text, and its folders are the server account's o
   expect(stored).not.toContain("sk-test-0123456789abcdef");
   expect(stored).not.toContain("Authorization");
   expect(stored).not.toContain("curl");
+  expect(stored).not.toContain("run_command");
   if (process.platform !== "win32") expect(serverFolders(made).filter((folder) => folder.mode !== 0o700)).toEqual([]);
 });
 

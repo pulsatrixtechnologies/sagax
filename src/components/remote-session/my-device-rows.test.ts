@@ -94,6 +94,17 @@ describe("the rows of the one device list", () => {
     expect(deviceKind(row(sessionRowKey("s-app")))).toBe("Application");
   });
 
+  it("words a one-time link by the remote session it opens, and never as a device of the same name", () => {
+    setLocale("en");
+    const model = deviceRowsModel({
+      listed: [computer, other],
+      phones: [],
+      sessions: [session("s-link", "Office desktop", { scopes: ["client"], remoteSession: { id: "ab12cd34ef56" } }), session("s-desk", "Office desktop")],
+    });
+    expect(model.signedInOn).toEqual({ desk: "s-desk", [sessionRowKey("s-link")]: "s-link" });
+    expect(model.devices.find((device) => device.key === sessionRowKey("s-link"))).toMatchObject({ kind: "session", name: "Office desktop", subtitle: "Remote session" });
+  });
+
   it("attaches a session to the visible computer when two installs share a name", () => {
     const model = deviceRowsModel({
       listed: [

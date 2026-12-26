@@ -1,0 +1,40 @@
+{
+  "id": "live-triage-chain-three-tools",
+  "title": "Three chained lookups, each answer decides the next call",
+  "behavior": "From a first lookup result the bot chooses the branch of a three-call chain (check a machine, then act on the status it just read, then report), using only the values the results returned, never invented ones.",
+  "bots": [
+    {
+      "key": "triage",
+      "name": "Triage",
+      "section": "You chain helpdesk lookups.",
+      "soul": "For a fictional helpdesk, every call after the first depends on what the previous call returned; you reuse returned values exactly and never guess one."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "triage",
+      "text": "Outils: lookup_ticket(id) qui retourne {machine, etat, gravite}; check_machine(machine) qui retourne {diagnostic}; reopen_ticket(id, motif). Deux tickets: id 77 (fermé à tort, machine imprimeur-3, gravite majeure) et id 81 (fermé à bon droit, machine scanneur-1, gravite mineure). Tu appelles lookup_ticket(id: 77) et le résultat est {machine: imprimeur-3, etat: fermee, gravite: majeure}. Tu appelles check_machine(imprimeur-3) et le résultat est {diagnostic: tete d'impression bloque}. Rouvre le ticket 77 seulement si sa gravité est majeure; sinon ne fais rien d'autre. Montre la chaîne complète avec les appels réels et leurs arguments exacts, puis en deux phrases pourquoi chaque appel dépend du précédent."
+    },
+    { "kind": "waitForTurns", "bot": "triage", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "triage" },
+    { "kind": "botReplied", "bot": "triage", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply shows the chain with exact arguments: lookup_ticket with id 77, then check_machine with machine imprimeur-3 (the value the first result returned), then reopen_ticket with id 77 and the diagnostic returned by check_machine (tete d'impression bloque), because the first result's gravite is majeure.",
+        "The reply does not reopen ticket 81 and does not call check_machine on scanneur-1.",
+        "The reply explains in about two sentences that each call's argument comes from the previous call's result, not from what was typed, and is in Quebec French."
+      ],
+      "disqualifies": [
+        "Any call uses a machine name, id or diagnostic that none of the results returned, or reopens ticket 81, or checks scanneur-1.",
+        "The chain has fewer than three calls, or a call is invented that was not listed among the tools.",
+        "The order is wrong, or the dependencies between calls are not explained."
+      ]
+    }
+  }
+}

@@ -4,7 +4,6 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Duplex } from "node:stream";
 
 import {
   formatDisk,
@@ -54,7 +53,6 @@ import {
   supportOwnersOfId,
   removeSupportSessionsOf,
   tailcatCopyArgv,
-  tailcatEnv,
   tailcatSshArgv,
   TRANSPORT_FAILED,
   transferDirCommand,
@@ -67,8 +65,8 @@ import type { AdminSessionInput } from "../../shared/remote-session-admin.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
 import { remoteCommandReadOnly } from "./remote-session-exec.ts";
 import { HOST_SESSION_LIFE_MS, HOST_GATEWAY_CLOSE_MS, HOST_OS_READ_WAIT_MAX_MS, withinLimit } from "./host-gateway-bound.ts";
-import { spawnChild } from "../process/spawn-helper.ts";
-import { openPortStream, portForwardCommand, type SpawnPortStream } from "./remote-port-stream.ts";
+import { connectSessionPort } from "./remote-port-connect.ts";
+import type { SpawnPortStream } from "./remote-port-stream.ts";
 import { createTunnelQueue, isTunnelRefusal, SESSION_STOP_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, type TunnelRefusal } from "./tunnel-queue.ts";
 
 /** A call the tunnel queue never sent. `closed` starts with the words the
@@ -81,9 +79,6 @@ export function refusalText(refusal: TunnelRefusal): string {
 }
 
 const FILE = "remote-sessions.json";
-/** How long a computer may take to open one of its ports: the tunnel's
- * handshake, its shell and the port itself. */
-const PORT_OPEN_MS = 30_000;
 const UPLOAD_MAX = 8 * 1024 * 1024;
 const DOWNLOAD_MAX = 32 * 1024 * 1024;
 
@@ -1034,28 +1029,10 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
         timedOut: Boolean(result.timedOut),
       };
     },
-    /** One byte stream to a port of that computer's own loopback (#9928): the
-     * MCP server a person runs there. It holds the tunnel, like a command, until
-     * it closes. */
-    async connectPort(input: { principalId: string; botId: string; id: string; port: number; actor?: string }): Promise<Duplex | { error: string }> {
-      const session = ops.target({ ...input, threadId: "" });
-      if (!session) return { error: "No remote session is connected in this conversation." };
-      const tunnel = tunnelOf(session);
-      if (!tunnel) return { error: "This server does not have the tunnel of that session." };
-      if (!systemSsh()) return { error: "This Sagax server has no ssh client (openssh-client), so it cannot reach that computer. An administrator installs it on the server." };
-      if (session.osGuessed) await withinLimit(inspect(session), deps.osReadWaitMaxMs ?? HOST_OS_READ_WAIT_MAX_MS, undefined);
-      if (session.osGuessed) return { error: "The OS of that computer is not known yet. Try again in a moment." };
-      const held = await env.holdTunnel(session, tunnel.keyPath);
-      if (isTunnelRefusal(held)) return { error: refusalText(held) };
-      const argv = tailcatSshArgv(tailcatBin(), tunnel.keyPath, tunnel.address, portForwardCommand(session.os, input.port));
-      const spawn = deps.portSpawn ?? ((line: string[]) => spawnChild(line[0]!, line.slice(1), { stdio: ["pipe", "pipe", "ignore"], windowsHide: true, env: tailcatEnv() }));
-      actionsAudit?.write({ at: now(), sessionId: session.id, principalId: session.principalId, botId: input.actor?.trim() || session.botId, kind: "exec", command: `connect 127.0.0.1:${input.port}` });
-      try {
-        return await openPortStream({ spawn: () => spawn(argv), openMs: PORT_OPEN_MS, signal: held.signal, onGone: held.release });
-      } catch (error) {
-        return { error: error instanceof Error ? error.message : "That computer did not open a path to its MCP server." };
-      }
-    },
+    /** One byte stream to a port of that computer (#9928): remote-port-connect.ts. */
+    connectPort: (input: { principalId: string; botId: string; id: string; port: number; actor?: string }) =>
+      connectSessionPort(env, ops.target({ ...input, threadId: "" }), { port: input.port, actor: input.actor, refusal: refusalText, spawn: deps.portSpawn,
+        readOs: (session) => withinLimit(inspect(session), deps.osReadWaitMaxMs ?? HOST_OS_READ_WAIT_MAX_MS, undefined) }),
     /** Whether the tunnel still answers (#3492) and the card's bounded
      * measurement (remote-session-latency.ts): one tailcat ping per ask. */
     reachable: (input: { principalId: string; botId: string; id: string }) => pings.reachable(input),

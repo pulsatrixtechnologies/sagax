@@ -1215,6 +1215,7 @@ import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/cap
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir } from "./people/person-connections.ts";
+import { editedPersonalMcpBody } from "./people/personal-mcp-edit.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -13256,13 +13257,7 @@ ROUTES.push(createGithubCredentialRoutes({
 async function updatePersonalMcpServer(principalId: string, name: string, body: unknown): Promise<void> {
   const previous = personConnections.servers(principalId)[name];
   if (!previous) throw new PersonConnectionsError("No server with that name.", "not_found", 404);
-  const next = { ...(body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}) };
-  if (typeof next.name !== "string" || !next.name) next.name = name;
-  // a client that does not know the chosen path keeps it with the address (#9928)
-  if (previous.kind === "remote" && previous.via && next.via === undefined && next.url === previous.url) next.via = previous.via;
-  if (previous.kind === "remote" && next.auth === "token" && !next.token && previous.token) next.token = previous.token;
-  if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
-  if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;
+  const next = editedPersonalMcpBody(previous, name, body);
   const keepSignIn = previous.kind === "remote" && previous.auth === "oauth" && next.auth === "oauth" && next.url === previous.url && next.name === name;
   personConnections.remove(principalId, name, { keepKeys: true });
   try {

@@ -1450,7 +1450,7 @@ import { parseHideList, planHiddenAgentThreads, planHiddenBotThreads } from "./t
 import { backgroundIdleMs, planBackgroundSweep, RESERVED_RUN_PREFIX } from "./threads/background-sweep.ts";
 import { MemberLiveText } from "./people/member-live-text.ts";
 import { computersRoutes, type ComputersDeps } from "./org/org-admin-computers.ts";
-import { createOrgAdminRoutes, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
+import { createOrgAdminRoutes, teamPeopleOf, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
 import { RevocationQueue } from "./auth/idp-revocations.ts";
 import { IDP_SWEEP_INTERVAL_MS, IdpGrantVault, IdpSessionManager, refreshAfterMs, resolveIdpVaultKey, settledWithin } from "./auth/idp-session.ts";
 import { acceptOpenInvitesForEmail, createPublicInviteRoutes, createSoloOrgRoutes, inviteMailMessage, type OrgState } from "./org/org-routes.ts";
@@ -30341,10 +30341,7 @@ const orgAdmin = createOrgAdminRoutes({
     return person ? { id: person.id, name: adminPerson(person.id).name, disabled: person.disabledAt !== undefined || Boolean(person.consoleDisabled) } : null;
   },
   person: adminPerson,
-  teamPeople: (teamIds) => {
-    const wanted = new Set(teamIds);
-    return principals.list().filter((person) => (person.teams ?? []).some((team) => wanted.has(team.id))).map((person) => person.id);
-  },
+  teamPeople: (teamIds) => teamPeopleOf(principals.list(), teamIds),
   bots: orgAdminBots,
   usageRows: (range) => surfaceLedger(readUsage(DATA_DIR, range), range, null, (months) => readUsage(DATA_DIR, months)),
   approvalsFor: (viewer) => pendingApprovalsFor(viewer),

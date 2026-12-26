@@ -10,6 +10,7 @@
 import "./bunbu-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { useEffect, useId, useRef, useState } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { mascotHex } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { BUNBU_SKIN_TIER, BUNBU_SKINS, type BunbuSkin, type SkinTier } from "../../shared/mascot-look";
@@ -180,6 +181,7 @@ export function BunbuMascot({ skin = "plain", color, size = 44, mood = "idle", a
     </g>
   );
 
+  useStillShadow(root, ".bunbu-body", animated && !reduced && mood === "idle" && !shown && !burst && !equip, size, `${known}|${hex}`);
   return (
     <span
       ref={root}

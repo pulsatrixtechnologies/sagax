@@ -14,6 +14,7 @@
 import "./frog-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { FROG_SKIN_TIER, type FrogSkin } from "../../shared/mascot-look";
@@ -447,6 +448,7 @@ export function FrogMascot({ skin = "plain", color, size = 44, mood = "idle", ex
   const rigOn = running && live;
   // reduced motion: a held pond or pad shows as a still frame
   const stillPose = !rigOn && reducedShown && (reducedShown.water < 100 || reducedShown.pad > 0) ? { ...frogRestPose(), water: reducedShown.water, pad: reducedShown.pad } : null;
+  useStillShadow(root, ".frog-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}`);
   return (
     <span
       ref={root}

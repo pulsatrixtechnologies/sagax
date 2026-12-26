@@ -70,3 +70,15 @@ it("keeps the fluffy engine mounted across pointer motion", async () => {
   await act(() => { window.dispatchEvent(new Event("pointermove")); });
   expect(host.querySelector("#fluffy")).toBe(canvas);
 });
+
+// #10188: a filter around a bitmap that moves is blurred again on every frame
+it("draws its own shadow while its bitmap moves, and takes the skin's filter otherwise", async () => {
+  await draw();
+  expect(host.querySelector(".shape-mascot[data-own-shadow] canvas[data-shape-live]")).toBeTruthy();
+  // past the mascot's box, and never a reason for a list to scroll
+  expect(host.querySelector("canvas[data-shape-live]")!.parentElement!.className).toContain("contain-layout");
+  await draw({ agentState: "working" });
+  expect(host.querySelector("[data-own-shadow]")).toBeNull();
+  await draw({ alive: false });
+  expect(host.querySelector("[data-own-shadow]")).toBeNull();
+});

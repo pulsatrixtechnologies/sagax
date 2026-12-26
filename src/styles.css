@@ -6007,9 +6007,18 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    character reads on a light surface without any disc or tile behind it.
    The owl is not in this list (#10188): its svg breathes, and a blurred filter
    around a moving child is blurred again on every frame. Its shadow is a still
-   element under it (src/components/OwlShadow.tsx). */
+   element under it (src/components/OwlShadow.tsx). A shape that lives in the
+   sidebar, and a small character that breathes, draw their own
+   (`data-own-shadow`, src/components/mascot-shadow.ts): this same shadow,
+   blurred once and moved with the body. */
 :is(.shape-mascot, .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
   filter: var(--mascot-filter, none);
+}
+.shape-mascot[data-own-shadow],
+:is(.bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot)[data-own-shadow] {
+  filter: none;
+  /* a filter makes one layer of what it holds: keep that without it */
+  isolation: isolate;
 }
 
 /* Window drag regions. The whole top strip of the window moves the window:

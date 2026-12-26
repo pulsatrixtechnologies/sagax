@@ -618,7 +618,8 @@ decision):
   Fluffy, 27.7% Glass, the second run), eight already fall to 34 and 29, twenty to 23 and
   27, thirty to 18 and 26. Every live canvas makes the compositor draw
   again the drop shadow of the canvases near it (`--mascot-filter`,
-  `styles.css`; flat stills are images, not concerned). Open as #5414,
+  `styles.css`; flat shapes and small characters draw their own shadow,
+  blurred once, `mascot-shadow.ts`, #10188). Open as #5414,
   whose ways out change a look or how a still is drawn: the owner's call.
   In a window of the usual height the light skins hold 60 (the first
   table).

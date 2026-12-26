@@ -15,6 +15,7 @@
 import "./ogre-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { mascotHex } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { OGRE_SKIN_TIER, type OgreSkin } from "../../shared/mascot-look";
@@ -351,6 +352,7 @@ export function OgreMascot({ skin = "plain", color, size = 44, mood = "idle", ex
   }, [face, reducedMove]);
   const frame = rigFrame ?? still;
   const fxPal = fxPalette(paint.fx, hex);
+  useStillShadow(root, ".ogre-whole", animated && !reduced && mood === "idle" && !rigFrame && !burst && !equip, size, `${known}|${hex}|${frame.expression}`);
   return (
     <span
       ref={root}

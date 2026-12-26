@@ -30,7 +30,9 @@
 //   drawing (the engine's reduced motion: no idle life, but it turns and its
 //   eyes follow), where off a stage it is the still image.
 import "./shape-mascot.css";
-import { paintBitmap } from "./shape-bitmap";
+import { paintBitmap, type BitmapBox } from "./shape-bitmap";
+import { SHADOW_REACH } from "./mascot-shadow";
+import { paintShadow } from "./shape-shadow";
 import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { avatarFrame, createAnimator, pointerGaze, type AvatarDefinition, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import { requestFrame, subscribeFrames, trackPointer } from "open-bot-avatar/dom";
@@ -361,6 +363,8 @@ const smallCadence = createSmallCadence(SMALL_FRAME_S, 0.002, {
 interface LiveInput {
   definition: AvatarDefinition;
   still: BakedStill | undefined;
+  /** Draws a frame on the bitmap, its shadow under it. */
+  paint: (canvas: HTMLCanvasElement, frame: StillFrame) => void;
   color: string;
   ink: string;
   pose: EnginePose;
@@ -468,7 +472,7 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           seenRender = rendered.current;
           drawnPaths = "";
         }
-        if (refs.bitmap.current) paintBitmap(refs.bitmap.current, frame, input.color, input.ink);
+        if (refs.bitmap.current) input.paint(refs.bitmap.current, frame);
         else {
           const pathKey = frame.paths.map((path) => path[0]).join(",");
           if (pathKey !== drawnPaths && refs.paths.current) {
@@ -640,16 +644,22 @@ export function ShapeMascot({
   };
   // Paint the initial still before the first clock tick and after resizing.
   const bitmap = refs.bitmap;
-  const initial = useRef({ frame, body, ink });
-  initial.current = { frame, body, ink };
+  const stillName = `${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}`;
+  const ratio = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  const box: BitmapBox = { size: Math.ceil((drawSize ?? size) * 1.26 * ratio), edge: Math.ceil(SHADOW_REACH * ratio) };
+  const paintFrame = (canvas: HTMLCanvasElement, now: StillFrame) =>
+    paintBitmap(canvas, now, body, ink, box, (ctx) => paintShadow(ctx, stillName, now, box, ratio));
+  const initial = useRef({ frame, paintFrame });
+  initial.current = { frame, paintFrame };
   const mountBitmap = useMemo(() => (node: HTMLCanvasElement | null) => {
     bitmap.current = node;
     const first = initial.current;
-    if (node && first.frame) paintBitmap(node, first.frame, first.body, first.ink);
+    if (node && first.frame) first.paintFrame(node, first.frame);
   }, [bitmap]);
   useLiveShape(root, refs, uid, looping && frame !== null && !material, {
     definition,
     still,
+    paint: paintFrame,
     color: body,
     ink,
     pose,
@@ -665,6 +675,8 @@ export function ShapeMascot({
   });
 
   const palette = fxPalette(paint.fx, hex);
+  // the bitmap of a shape that lives draws its own shadow (#10188), in place of the skin's filter around the mascot
+  let ownShadow = false;
   let drawing: ReactNode = null;
   if (material) {
     // at rest: a painted still image; canvas only while live or moving (#5414)
@@ -675,12 +687,19 @@ export function ShapeMascot({
   } else if (frame && seated && flatSkin && !onStage && !playing && detail !== "full"
     && (pose.state === "idle" || pose.state === "waiting") && typeof Path2D !== "undefined") {
     // Keep the engine clock, gaze and depth order. Only the paint target changes.
-    const pixels = Math.ceil((drawSize ?? size) * 1.26 * (window.devicePixelRatio || 1));
-    drawing = <canvas key={pixels} ref={mountBitmap} width={pixels} height={pixels} data-shape-live="" className="pointer-events-none absolute h-[126%] w-[126%] max-w-none" />;
+    const side = box.size + 2 * box.edge;
+    // the bitmap reaches past the mascot for its shadow, and that never gives a list room to scroll (contain-layout)
+    const around = `calc(126% + ${(2 * box.edge) / ratio}px)`;
+    ownShadow = true;
+    drawing = (
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center contain-layout">
+        <canvas key={side} ref={mountBitmap} width={side} height={side} data-shape-live="" className="absolute max-w-none" style={{ width: around, height: around }} />
+      </span>
+    );
   } else if (frame) {
     drawing = looping || !flatSkin
       ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
-      : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
+      : <img src={stillUrl(`${stillName}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
   return (
     <span
@@ -701,6 +720,7 @@ export function ShapeMascot({
       data-shape-material={settings.material}
       data-fx={full ? "full" : "static"}
       data-shape-drawn={frame ? "" : undefined}
+      data-own-shadow={ownShadow ? "" : undefined}
       data-shape-view={view ? `${Math.round(view.yaw * 1000) / 1000} ${Math.round(view.pitch * 1000) / 1000}` : undefined}
       {...(playing ? { "data-shape-move": playing.clip } : {})}
       role={label ? "img" : undefined}

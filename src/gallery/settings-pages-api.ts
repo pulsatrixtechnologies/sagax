@@ -33,9 +33,11 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
   }));
 
   const grant = (botId: string) => ({ botId, mode: "always", grantedAt: NOW - 3 * DAY });
+  // &long=1 (#10221): values too long for a phone
+  const email = params.get("long") ? "alexandrine.example-beaulieu@customer-success.example.com" : "alex@example.com";
   const API: Record<string, unknown> = {
     "/api/config": {
-      profile: { name: "Alex Example", email: "alex@example.com" },
+      profile: { name: "Alex Example", email },
       box: { configured: false },
       vps: { configured: false, sshAlias: "" },
       rooms: { turnTimeoutMinutes: 5 },
@@ -62,7 +64,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         ...(["announced", "local"].includes(params.get("decider")!) ? { sources: [{ id: "server:office", model: "clef-flash", server: params.get("lang") === "fr" ? "Serveur du bureau" : "Office server" }] } : {}),
         ...(params.get("decider") === "local" ? { source: { id: "server:office", model: "clef-flash" } } : {}),
       } } : {}),
-      ...(params.get("org") ? { personalSettings: true, viewer: { role: "admin", operator: false, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true }, allowedEngines: ["claude", "codex", "grok", "compat-azure", ...(params.get("expired") ? ["grok-team"] : [])], disabledModels: ["compat-azure/gpt-4o"] } : {}),
+      ...(params.get("org") ? { personalSettings: true, viewer: { role: "admin", operator: false, principalId: "p-1", email, name: "Alex Example", canCreateBots: true }, allowedEngines: ["claude", "codex", "grok", "compat-azure", ...(params.get("expired") ? ["grok-team"] : [])], disabledModels: ["compat-azure/gpt-4o"] } : {}),
       ...(params.get("people") && !params.get("org") ? { viewer: { role: "owner", operator: true, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true } } : {}),
       ...(params.get("providers") ? { myDisabledModels: ["compat-azure/o4-mini"] } : {}),
       ...(params.get("providers") ? {
@@ -226,7 +228,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       ],
     },
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
-    "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
+    "/api/voice/voices": { voices: [{ id: "demo-voice", label: params.get("long") ? "Example voice for the front desk and the evening calls" : "Example voice", own: true }] },
     // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
     // &ollama=ok|off (D-20261215-026, mockup A): an endpoint on Ollama's usual
     // port with three models; ok answers, off is known and does not

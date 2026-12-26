@@ -21,6 +21,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { ArrowLeft, Check, ChevronRight, Menu, MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
+import { scrollTabsWithWheel, showFocusedTab, TAB_ROW, useChosenTabInView } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -274,6 +275,8 @@ export function PageSegment<T extends string | number>({ label, value, options, 
   disabled?: boolean;
 } & DataAttributes) {
   const framed = useProfileLook() && !compact;
+  const row = useRef<HTMLDivElement>(null);
+  useChosenTabInView(row, value);
   if (framed) {
     // My profile (the mock-up's segment): a soft track (the segments' 6% of the ink) 3px around, 14/20 words 14px
     // inside, the chosen one on the page's ground with a hairline ring; the count in the words, the badge after them.
@@ -295,9 +298,9 @@ export function PageSegment<T extends string | number>({ label, value, options, 
     );
   }
   return (
-    <div {...rest} role="group"
+    <div {...rest} ref={row} role="group" onWheel={compact ? scrollTabsWithWheel : undefined} onFocus={compact ? showFocusedTab : undefined}
       className={compact
-        ? cn("flex h-6 shrink-0 items-center rounded-full", SEGMENT_TRACK)
+        ? cn("flex h-6 items-center rounded-full *:shrink-0", TAB_ROW, SEGMENT_TRACK)
         : "flex shrink-0 items-center rounded-lg border border-hairline/50 bg-panel p-0.5"}
       aria-label={label}>
       {options.map((option) => {

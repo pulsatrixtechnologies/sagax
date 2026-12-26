@@ -1,0 +1,199 @@
+// #10221, what only a real browser can tell about the one-line tab rows and the
+// voice row: a keyboard focus ring is cut by no ancestor, the usage tabs stay
+// in their card, and the chosen voice keeps the room it had before.
+// Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
+// (a Chrome binary, run headless). Without one it is skipped with a notice;
+// SAGAX_UI_E2E=1 makes the missing browser a failure.
+import { existsSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { REPO_ROOT } from "./preview-fixture.ts";
+
+const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
+  try { return chromium.executablePath(); } catch { return ""; }
+})();
+const available = Boolean(executablePath) && existsSync(executablePath);
+const required = process.env.SAGAX_UI_E2E === "1";
+if (!available && !required) console.log("skipping phone width rows ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
+const suite = available || required ? describe : describe.skip;
+
+const WIDTHS = [320, 390, 1440] as const;
+/** The width of the chosen voice's name at 320 px before #10221 touched the row, per language. */
+const VOICE_NAME_BEFORE = { fr: 83, en: 75 } as const;
+
+/** The ancestors that cut the focus ring (outline or outer shadow) of the focused element. */
+const cutting = (page: Page) => page.evaluate(() => {
+  const node = document.activeElement as HTMLElement;
+  const style = getComputedStyle(node);
+  let reach = style.outlineStyle === "none" ? 0 : Math.max(0, parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth));
+  for (const shadow of style.boxShadow.split(/,(?![^(]*\))/)) {
+    const lengths = shadow.match(/-?[\d.]+px/g);
+    if (shadow.includes("inset") || !lengths || /(rgba\([^)]*,\s*0\)|\/\s*0\))/.test(shadow)) continue;
+    reach = Math.max(reach, parseFloat(lengths[3] ?? "0"));
+  }
+  const box = node.getBoundingClientRect();
+  const cut: string[] = [];
+  for (let parent = node.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const look = getComputedStyle(parent);
+    const clips = look.overflowX !== "visible" || look.overflowY !== "visible";
+    if (!clips && look.maskImage === "none") continue;
+    const frame = parent.getBoundingClientRect();
+    const over = [frame.left - (box.left - reach), frame.top - (box.top - reach), box.right + reach - frame.right, box.bottom + reach - frame.bottom];
+    if (over.some((px) => px > 0.5)) cut.push(`${node.textContent}: ${over.map((px) => Math.round(px)).join("/")} past ${parent.getAttribute("role") ?? parent.className}`);
+  }
+  return { keyboard: node.matches(":focus-visible"), ringed: style.outlineStyle !== "none", cut };
+});
+
+suite("phone width rows on the real renderer (#10221)", () => {
+  let vite: ViteDevServer | undefined;
+  let browser: Browser | undefined;
+  let base = "";
+
+  beforeAll(async () => {
+    vite = await createServer({
+      root: REPO_ROOT,
+      configFile: join(REPO_ROOT, "vite.gallery.config.ts"),
+      logLevel: "error",
+      ...(process.env.SAGAX_UI_CACHE_DIR ? { cacheDir: process.env.SAGAX_UI_CACHE_DIR } : {}),
+      server: { host: "127.0.0.1", port: 0 },
+    });
+    await vite.listen(0);
+    base = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}/src/gallery`;
+    browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
+  }, 180_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await vite?.close();
+  });
+
+  const open = async (width: number, url: string, ready: string, reducedMotion: "reduce" | "no-preference" = "reduce") => {
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, reducedMotion });
+    // a cold Vite server can drop the first documents while it optimizes dependencies
+    for (let attempt = 1; ; attempt += 1) {
+      await page.goto(`${base}/${url}`);
+      try {
+        await page.locator(ready).first().waitFor({ timeout: 60_000 });
+        break;
+      } catch (error) {
+        if (attempt === 3) throw error;
+      }
+    }
+    return page;
+  };
+
+  it.each(["system", "app"])("keeps the overflow cue with reduced motion from the %s", async (source) => {
+    for (const [url, selector] of [
+      ["bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs]"],
+      ["settings-pages.html?section=usage&usage=three&lang=fr", "[data-usage-segments] .tab-row"],
+    ] as const) {
+      const page = await open(320, url, selector, source === "app" ? "no-preference" : "reduce");
+      try {
+        if (source === "app") {
+          await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
+        }
+        const row = page.locator(selector);
+        await page.evaluate(() => document.fonts.ready);
+        expect(await row.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        const edges = () => row.evaluate(el => {
+          const css = getComputedStyle(el);
+          return ["left", "right"].map(side => css.getPropertyValue("--tab-row-" + side).trim());
+        });
+        await expect.poll(edges).toEqual(["0px", "24px"]);
+        await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        await expect.poll(edges).toEqual(["24px", "0px"]);
+      } finally {
+        await page.close();
+      }
+    }
+  }, 240_000);
+
+  it("starts the profile pill at its previous screen position when selection scrolls the row", async () => {
+    const page = await open(320, "bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs] [data-tab-indicator]", "no-preference");
+    try {
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator("[data-bot-profile-tabs]");
+      for (const index of [2, 3, 0]) {
+        const step = await row.evaluate(async (el, at) => {
+          const pill = () => el.querySelector("[data-tab-indicator]")!;
+          const before = pill().getBoundingClientRect().left;
+          const scroll = el.scrollLeft;
+          // A DOM click avoids Playwright scrolling the target first.
+          el.querySelectorAll<HTMLElement>('[role="tab"]')[at]!.click();
+          await new Promise(requestAnimationFrame);
+          const animation = pill().getAnimations()[0]!;
+          animation.pause();
+          animation.currentTime = 0;
+          const start = pill().getBoundingClientRect().left;
+          animation.finish();
+          return { before, start, scrolled: el.scrollLeft !== scroll };
+        }, index);
+        expect(step.scrolled).toBe(true);
+        expect(Math.abs(step.start - step.before)).toBeLessThan(1);
+      }
+    } finally {
+      await page.close();
+    }
+  }, 240_000);
+
+  it.each(WIDTHS)("draws the whole focus ring on the bot profile's tabs at %ipx", async (width) => {
+    const page = await open(width, "bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs] [role=tab]");
+    try {
+      const tabs = page.locator("[data-bot-profile-tabs] [role=tab]");
+      const count = await tabs.count();
+      await page.keyboard.press("Shift");
+      await tabs.first().focus();
+      for (let index = 0; index < count; index += 1) {
+        if (index) await page.keyboard.press("ArrowRight");
+        await page.waitForFunction((at) => document.activeElement === document.querySelectorAll("[data-bot-profile-tabs] [role=tab]")[at], index);
+        await page.waitForTimeout(200);
+        expect(await cutting(page), `tab ${index}`).toEqual({ keyboard: true, ringed: true, cut: [] });
+      }
+    } finally {
+      await page.close();
+    }
+  }, 240_000);
+
+  it.each(WIDTHS)("draws the whole focus ring on the usage tabs at %ipx, inside their card", async (width) => {
+    const page = await open(width, "settings-pages.html?section=usage&usage=three&lang=fr", "[data-usage-segments] button");
+    try {
+      const tabs = page.locator("[data-usage-segments] button");
+      const count = await tabs.count();
+      await page.keyboard.press("Shift");
+      await tabs.first().focus();
+      for (let index = 0; index < count; index += 1) {
+        if (index) await page.keyboard.press("Tab");
+        await page.waitForTimeout(200);
+        expect(await cutting(page), `tab ${index}`).toEqual({ keyboard: true, ringed: true, cut: [] });
+      }
+      const past = await page.locator("[data-usage-segments]").evaluate((node) =>
+        node.getBoundingClientRect().right - node.closest("[data-usage-breakdown]")!.getBoundingClientRect().right);
+      expect(past, "the tabs stay in their card").toBeLessThanOrEqual(0.5);
+    } finally {
+      await page.close();
+    }
+  }, 240_000);
+
+  it.each(["fr", "en"] as const)("keeps the chosen voice readable beside a 44 px test button at 320px (%s)", async (lang) => {
+    const page = await open(320, `settings-pages.html?section=bot&providers=1&long=1&lang=${lang}`, "[data-voice-provider-test]");
+    try {
+      const row = await page.locator("[data-settings-row='voiceProviders.voice']").evaluate((node) => {
+        const button = node.querySelector("[data-voice-provider-test]")!.getBoundingClientRect();
+        return {
+          name: node.querySelector("[data-voice-provider-voice] button span.truncate")!.clientWidth,
+          height: button.height,
+          past: button.right - node.getBoundingClientRect().right,
+        };
+      });
+      expect(row.name).toBeGreaterThanOrEqual(VOICE_NAME_BEFORE[lang]);
+      expect(row.height).toBeGreaterThanOrEqual(44);
+      expect(row.past).toBeLessThanOrEqual(0);
+    } finally {
+      await page.close();
+    }
+  }, 240_000);
+});

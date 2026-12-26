@@ -114,6 +114,14 @@ export function useVoicePicker(botId?: string) {
   return { settings, view, status, currentResolution, failed, voices, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions, staleLocalVoice };
 }
 
+/** The chosen voice keeps at least this much of its row (#10221). */
+export const VOICE_NAME = "inline-flex min-w-[7.5rem] flex-[1_1_7.5rem] justify-end";
+
+/** The voice and its test button, which goes under it when the two no longer fit. */
+export function VoiceAndTest({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</div>;
+}
+
 /** `title` and `after` (#4457): Providers' Voice card names itself "Voice"
  * and ends on its Live calls row. */
 export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: string; name: string }; title?: string; after?: ReactNode }) {
@@ -191,26 +199,28 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             />
           </DescribedRow>
           <CompactRow label={t("voiceProviders.voice")} rowId="voiceProviders.voice">
-            <span data-voice-provider-voice={speaking ?? ""} className="inline-flex min-w-0">
-              <PillSelect
-                value={selectedVoice}
-                placeholder={voiceOptions[0]?.label}
-                ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? providerLabel(speaking, status.providers) : "" })}
-                disabled={!speaking}
-                options={voiceOptions}
-                onChange={(voice) => { setNote(null); writeVoiceForBot(botId, voice, undefined, speaking); }}
-              />
-            </span>
-            <button
-              type="button"
-              data-voice-provider-test=""
-              onClick={() => void test()}
-              disabled={testing || !speaking || !offeredTts.length}
-              aria-label={t("voiceProviders.test")}
-              className={cn(PILL, "gap-1.5 disabled:cursor-not-allowed")}
-            >
-              <Volume2 size={13} aria-hidden="true" /> {t("voiceProviders.test")}
-            </button>
+            <VoiceAndTest>
+              <span data-voice-provider-voice={speaking ?? ""} className={VOICE_NAME}>
+                <PillSelect
+                  value={selectedVoice}
+                  placeholder={voiceOptions[0]?.label}
+                  ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? providerLabel(speaking, status.providers) : "" })}
+                  disabled={!speaking}
+                  options={voiceOptions}
+                  onChange={(voice) => { setNote(null); writeVoiceForBot(botId, voice, undefined, speaking); }}
+                />
+              </span>
+              <button
+                type="button"
+                data-voice-provider-test=""
+                onClick={() => void test()}
+                disabled={testing || !speaking || !offeredTts.length}
+                aria-label={t("voiceProviders.test")}
+                className={cn(PILL, "shrink-0 gap-1.5 whitespace-nowrap disabled:cursor-not-allowed")}
+              >
+                <Volume2 size={13} aria-hidden="true" /> {t("voiceProviders.test")}
+              </button>
+            </VoiceAndTest>
           </CompactRow>
           <DescribedRow label={t("voiceProviders.stt")} help={t("voiceProviders.sttHelp")} description={effective(autoStt, status.stt)} rowId="voiceProviders.stt">
             <PillSelect<Pick<VoiceSttProvider>>

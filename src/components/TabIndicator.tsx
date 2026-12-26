@@ -74,16 +74,33 @@ export function TabIndicator({ className }: { className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const node = ref.current;
-    if (!node) return;
-    const rect = node.getBoundingClientRect();
-    const to = { left: rect.left, width: rect.width };
-    const frames = scope && !scope.reduced && typeof node.animate === "function" ? indicatorSlide(scope.last.current, to) : null;
-    if (scope) scope.last.current = to;
-    const animation = frames ? node.animate(frames, { duration: MOTION_MS.ui, easing: EASE.outQuint }) : null;
+    if (!node || !scope) return;
+    let animation: Animation | undefined;
+    let phase: "pending" | "measured" | "disposed" = "pending";
+    const slide = () => {
+      if (phase === "disposed") return;
+      phase = "measured";
+      const rect = node.getBoundingClientRect();
+      const to = { left: rect.left, width: rect.width };
+      const frames = indicatorSlide(scope.last.current, to);
+      scope.last.current = to;
+      if (frames && !scope.reduced && typeof node.animate === "function") {
+        animation = node.animate(frames, { duration: MOTION_MS.ui, easing: EASE.outQuint });
+      }
+    };
+    // The parent scrolls the chosen tab into view in its layout effect.
+    // Measure after that scroll, still before paint, to keep the old screen x.
+    if (node.closest(".tab-row")) queueMicrotask(slide);
+    else slide();
     return () => {
+      // A StrictMode replay can unmount before the queued measurement.
+      if (phase === "pending") {
+        phase = "disposed";
+        return;
+      }
       // the span the next pill slides from (where this one is drawn now, mid-slide included)
       const now = node.getBoundingClientRect();
-      if (scope && now.width > 0) scope.last.current = { left: now.left, width: now.width };
+      if (now.width > 0) scope.last.current = { left: now.left, width: now.width };
       animation?.cancel();
     };
   }, [scope]);

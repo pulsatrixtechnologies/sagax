@@ -182,7 +182,8 @@ extension DuetMood {
 
 /// The conversation is gone behind the clock and the header's buttons and
 /// comes back just under them, as the chosen design draws a thread that was
-/// scrolled up: no word shows between two buttons.
+/// scrolled up: no word shows behind the bot's round, nor between two buttons
+/// (`DuetHeaderGround`).
 struct DuetStatusFade: View {
     @Environment(\.themePalette) private var palette
     /// The room the header takes under the status bar.
@@ -191,23 +192,23 @@ struct DuetStatusFade: View {
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
-            let height = top + header + 20
-            // whole down to the buttons' lower third, then gone within 34 points
-            let solid = (top + header - 14) / height
-            LinearGradient(
-                stops: [
-                    .init(color: palette.bg.color, location: 0),
-                    .init(color: palette.bg.color, location: solid),
-                    .init(color: palette.bg.color.opacity(0.55), location: solid + (1 - solid) * 0.45),
-                    .init(color: palette.bg.color.opacity(0), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: height)
-            .ignoresSafeArea()
+            // whole down to the header's lower edge, under the bot's round and
+            // the capsule; the thread comes back in the points that follow
+            LinearGradient(stops: stops(top: top), startPoint: .top, endPoint: .bottom)
+                .frame(height: top + header + DuetHeaderGround.tail)
+                .ignoresSafeArea()
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func stops(top: CGFloat) -> [Gradient.Stop] {
+        let ground = palette.bg.color
+        var stops: [Gradient.Stop] = []
+        for stop in DuetHeaderGround.stops(top: top, header: header) {
+            stops.append(Gradient.Stop(color: ground.opacity(stop.ground), location: stop.location))
+        }
+        return stops
     }
 }
 

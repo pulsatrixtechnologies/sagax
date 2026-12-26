@@ -92,10 +92,7 @@ suite("phone width rows on the real renderer (#10221)", () => {
   it.each([profile, usage + "&lang=fr"])("accepts lower tab clicks with overlay scrollbars installed: %s", async (url) => {
     const page = await open(390, url, ".tab-row button");
     try {
-      await page.evaluate(async () => {
-        const modulePath = "/src/lib/overlay-scrollbars.ts";
-        (await import(modulePath)).installOverlayScrollbars();
-      });
+      await page.evaluate("import('/src/lib/overlay-scrollbars.ts').then(module => { module.installOverlayScrollbars() })");
       const tab = page.locator(".tab-row button").nth(1);
       await tab.scrollIntoViewIfNeeded();
       const box = (await tab.boundingBox())!;

@@ -15461,6 +15461,7 @@
   "serverError.orgCapabilityNotMember": "Only an active member of the organization can use its capabilities.",
   "serverError.signInEnv": "{variable} controls this sign-in list. Change or unset it where the server starts to edit this list in Settings.",
   "serverError.orgSettingInPerspicax": "Perspicax owns the organization's marketplaces now: change them in Connections > Sources > Organization, or in the Perspicax console.",
+  "serverError.confinedCardEngine": "A card that came from an email or a phone message this bot received waits here, and this bot's engine can't work from it. Skip that card without answering to write here again, or use Claude or Codex for this bot.",
   "serverError.misuseReason.privilegeEscalation": "Refused: this needs administrator rights outside your own environment. Do the work without extra rights, in your environment.",
   "serverError.misuseReason.sandboxEscape": "Refused: this leaves your isolated environment to reach the server that hosts it. Stay inside your server environment.",
   "serverError.misuseReason.securityEvasion": "Refused: this turns off or gets around a protection (antivirus, logs, real-time protection). Leave the protection on.",

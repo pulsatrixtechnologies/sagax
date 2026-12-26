@@ -13,7 +13,7 @@ import { personActive } from "../index-leaves/botMailOwner.ts";
 import { createBotInboundMailReadRoutes } from "../routes/bot-inbound-mail.ts";
 import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "../bots/bot-inbound-telephony.ts";
-import { PublicReceptionTurns } from "../bots/public-reception.ts";
+import { PublicReceptionTurns, drawServerCard } from "../bots/public-reception.ts";
 import { SmsConversation } from "../sms-conversation.ts";
 import { BotMailAddresses } from "./bot-mail-addresses.ts";
 import type { MemberPerson } from "../org/org-member-routes.ts";
@@ -191,33 +191,47 @@ function phoneLineConversation(botId: string, person: string): string | null {
 /** #4241: a message left at the line's public reception, one turn of the
  * line's bot in its owner's conversation (server/bots/public-reception.ts).
  * Its card takes the keyed form of a turn the person did not start (#4238,
- * the ask_choice route below), recorded in the same ledger. */
+ * the ask_choice route below), recorded in the same ledger. The caller is
+ * anyone: the turn is confined like an email's (D-20261222-003), from its row
+ * to the answer to its card, until the person writes there themselves
+ * (server/index-leaves/botmailConfined.ts). */
 const publicReception = new PublicReceptionTurns({
   conversation: phoneLineConversation,
-  append: (threadId, row) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
+  // the caller's words: a button pressed under them answers a confined turn's row; the key of their card says whose it is
+  append: (threadId, row, key) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", confinedTurn: true, receptionKey: key, ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
   remove: (threadId, messageId) => { host().store.removeMessage(threadId, messageId); },
   busy: host().threadBusy,
   start: async ({ botId, threadId, person, prompt, settled }) => {
     let refused = false;
     await host().startTurn(botId, prompt, {
-      threadId, cardContinuation: true, provenance: "unproven", speaker: { origin: "person", principalId: person },
+      threadId, cardContinuation: true, publicReception: true, provenance: "unproven", ...host().botmailConfined.setOff({ confined: true }, threadId), speaker: { origin: "person", principalId: person },
       onDispatchError: () => { refused = true; },
       onTurnSettled: settled,
     });
     return !refused;
   },
   taken: (threadId) => host().peerOutcomeLedger.take(threadId),
-  raise: ({ botId, threadId, person, card }) => {
+  raise: ({ botId, threadId, person, card, at }) => {
     const bot = host().store.bot(botId);
     if (!bot) return false;
-    return host().createAgentCard({
-      store: host().store, bot, threadId, input: card,
-      approvalLevel: host().sourceApprovalMode(bot.id, threadId),
-      personLanguage: host().languageOfPerson(person),
-      raiseQuestion: (choice: HarnessChoice) => host().raiseHarnessQuestion(threadId, choice, "output"),
-      askKeys: host().askKeysFor(bot, threadId, threadId),
-      peerOutcome: { record: () => {}, answered: (key: string) => host().answeredItemCard(bot, threadId, key) },
-    }).ok;
+    return drawServerCard(at, {
+      // no turn drew it (it could not start, or the conversation stayed busy): the answer is confined all the same
+      confine: (from) => { host().botmailConfined.setOff({ confined: true }, threadId, from); },
+      draw: () => {
+        let raised: { messageId?: string } | null = null;
+        const { ok } = host().createAgentCard({
+          store: host().store, bot, threadId, input: card,
+          approvalLevel: host().sourceApprovalMode(bot.id, threadId),
+          personLanguage: host().languageOfPerson(person),
+          raiseQuestion: (choice: HarnessChoice) => (raised = host().raiseHarnessQuestion(threadId, choice, "output")),
+          askKeys: host().askKeysFor(bot, threadId, threadId),
+          peerOutcome: { record: () => {}, answered: (key: string) => host().answeredItemCard(bot, threadId, key) },
+        });
+        const row = ok && raised?.messageId ? host().store.messageById(threadId, raised.messageId) : null;
+        return row ? { id: row.id, at: row.at } : ok;
+      },
+      date: (messageId, to) => { host().store.patchMessage(threadId, messageId, { at: to }); },
+    });
   },
   language: (person) => personLanguageCode(host().languageOfPerson(person)),
   log: (line) => console.info(line),

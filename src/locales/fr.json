@@ -15418,6 +15418,7 @@
   "serverError.orgCapabilityNotMember": "Seul un membre actif de l'organisation peut utiliser ses capacités.",
   "serverError.signInEnv": "{variable} contrôle cette liste de connexion. Pour modifier la liste dans les réglages, change ou retire cette variable là où le serveur démarre.",
   "serverError.orgSettingInPerspicax": "Perspicax gère maintenant les marketplaces de l'organisation : change-les dans Connexions > Sources > Organisation, ou dans la console Perspicax.",
+  "serverError.confinedCardEngine": "Une carte venue d'un courriel ou d'un message téléphonique reçu par ce bot attend ici, et le moteur de ce bot ne peut pas la traiter. Passe cette carte sans répondre pour écrire ici de nouveau, ou utilise Claude ou Codex pour ce bot.",
   "serverError.misuseReason.privilegeEscalation": "Refusé : cette action demande des droits d'administrateur hors de ton propre environnement. Fais le travail sans droits supplémentaires, dans ton environnement.",
   "serverError.misuseReason.sandboxEscape": "Refusé : cette action sort de ton environnement isolé pour atteindre le serveur qui l'héberge. Reste dans ton environnement.",
   "serverError.misuseReason.securityEvasion": "Refusé : cette action désactive ou contourne une protection (antivirus, journaux, protection en temps réel). Laisse la protection en place.",

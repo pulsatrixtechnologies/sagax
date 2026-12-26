@@ -12,11 +12,13 @@ const engine = (environment: Record<string, string>) =>
   ({ driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true }, environment: { FAKE_CLAUDE_VERSION: "2.1.290", ...environment } });
 
 /** Ada's organization server, with one bot of hers at Full access on an engine played as `environment` says. `others`:
- * engines for bots a test makes itself. `env`: what the server is started with beside. */
-export async function adasLine(environment: Record<string, string>, others: Record<string, Record<string, string>> = {}, env: Record<string, string> = {}) {
+ * engines for bots a test makes itself. `env`: what the server is started with beside. `more.engines`: engines of any
+ * other kind, as the server's configuration names them; `more.startMs`: how long the start may take with them. */
+export async function adasLine(environment: Record<string, string>, others: Record<string, Record<string, string>> = {}, env: Record<string, string> = {}, more: { engines?: Record<string, unknown>; startMs?: number } = {}) {
   const s = await startOrgServer({
     user: ADA as never, directory: [ADA] as never, env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme", SAGAX_TEST_SEAMS: "1", ...env },
-    instances: { claude: engine(environment), ...Object.fromEntries(Object.entries(others).map(([id, played]) => [id, engine(played)])) },
+    instances: { claude: engine(environment), ...Object.fromEntries(Object.entries(others).map(([id, played]) => [id, engine(played)])), ...more.engines },
+    ...(more.startMs ? { startMs: more.startMs } : {}),
   });
   try {
     const ada = await s.signIn(ADA as never);

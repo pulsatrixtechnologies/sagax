@@ -45,6 +45,11 @@ if (startupModelRefresh) await startupModelRefresh;
 const liveLevel = liveApprovalModes.get(turn.threadId);
 if (logicalTurnId !== undefined && liveLevel?.turnId === logicalTurnId) turn = { ...turn, approvalMode: liveLevel.mode };
 else if (logicalTurnId === undefined && turn.warmOnly !== true) liveApprovalModes.delete(turn.threadId);
+// A confined turn has one mode on this engine: Ask, with no shell. A phone line's reception's (the turn that tells the
+// person about a message left there, the answer to its card, the person's own turn while that card waits:
+// SendTurnInput.confinedAsks) asks at every level, rather than never start. Any other keeps the level it was given, and is
+// refused below when that is not Ask.
+if (turn.guestConfined && turn.confinedAsks && turn.approvalMode !== undefined && turn.approvalMode !== "ask") turn = { ...turn, approvalMode: "ask" };
 turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
 if (config.managedModels && (!turn.model || !config.managedModels.includes(turn.model))) throw new Error("This model is not assigned to this workspace.");
 if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);

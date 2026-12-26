@@ -243,6 +243,7 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * only to a driver whose capabilities.guestTurns is "confined"; the harness
    * refuses the turn for any other (docs/cloud-pro.md). */
   guestConfined?: boolean;
+  /** Beside it: the turn is a phone line's reception's, so an engine whose only confined mode is Ask runs it in Ask at any level (server/turns/unproven-turn.ts receptionTurn). */ confinedAsks?: true;
   /** Why this turn is confined, in the owner's words, for a refusal to end
    * with (on a personal Cloud home, what came before it: a routine or a
    * conversation from before this update). */

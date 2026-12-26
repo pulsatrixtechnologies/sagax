@@ -12,7 +12,7 @@ import { ASK_SMALL_PILL } from "../AskCard";
 import { AskFactsTable } from "../AskFactsTable";
 import { ExpandableText } from "../ExpandableText";
 import { TechnicalDetails } from "../ApprovalParts";
-import { QuestionSheet, SheetChoices, SheetField, SheetSend, sheetKeyHandler, type SheetChoice } from "../QuestionSheet";
+import { AnswerFailedLine, QuestionSheet, SheetChoices, SheetField, SheetSend, sheetKeyHandler, type SheetChoice } from "../QuestionSheet";
 
 /** The tab label: the model's own header, or a number when it gave none. */
 export function tabLabel(question: AskQuestion, index: number): string {
@@ -63,7 +63,8 @@ type AnswerSheetProps = {
   type: (value: string) => void;
   fieldSend: () => void;
   fieldId: string;
-  failed: boolean;
+  /** the last answer was not taken; in words, why the server refused it */
+  failed: boolean | string;
   showSend: boolean;
   complete: boolean;
   submit: () => void;
@@ -198,9 +199,7 @@ export function AnswerSheet({
             fieldId={fieldId}
           />
         )}
-        {failed && (
-          <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>
-        )}
+        <AnswerFailedLine failed={failed} />
         {!forOther && showSend && (
           // #10629: on a very small screen the rows scroll under this foot, so
           // it says how many are checked and go with the words

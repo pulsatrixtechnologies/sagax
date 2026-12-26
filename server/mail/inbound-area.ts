@@ -216,6 +216,9 @@ const publicReception = new PublicReceptionTurns({
     if (!bot) return false;
     // no turn drew it (it could not start, or the conversation stayed busy): the answer is confined all the same
     host().botmailConfined.setOff({ confined: true }, threadId);
+    // the card is what the bot wrote since that moment, so it is dated after it (under a millisecond's wait): once it
+    // is closed, the person's next words open an ordinary turn even where no turn of the bot could write in between
+    for (const from = Date.now(); Date.now() <= from;) { /* the clock moves */ }
     return host().createAgentCard({
       store: host().store, bot, threadId, input: card,
       approvalLevel: host().sourceApprovalMode(bot.id, threadId),

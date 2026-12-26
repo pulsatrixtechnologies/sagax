@@ -139,7 +139,18 @@ it.skipIf(process.platform === "win32")("on an engine that cannot run that turn,
         const again = await phone("call_request", text, event);
         expect.soft(again.body, `${at}: sent again`).toMatchObject({ delivered: 0, reason: "duplicate" });
         expect.soft((await rows(threadId)).length, `${at}: nothing more is written`).toBe(before + 2);
+        expect.soft(added[1]?.at, `${at}: the card is dated after the moment the conversation went on confined`).toBeGreaterThan(added[0]?.confinedFrom);
       }
+      // while a card waits, her own words there follow the same rule, which this engine cannot run; once she has closed
+      // the cards without answering, her words open an ordinary turn again
+      const own = (text: string) => s.api("POST", `/api/bots/${bot}/messages`, ada, { text, typed: true });
+      expect.soft((await own("While the cards wait.")).status, `${kind}: her own words while a card waits`).toBe(409);
+      for (const row of (await rows(threadId)).filter((one) => one.kind === "options" && one.card?.requestId && !one.card.answered)) {
+        expect.soft((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: row.card.requestId, behavior: "answer", message: row.card.options[0] })).status, `${kind}: an answer to the card`).toBe(409);
+        expect.soft((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: row.card.requestId, behavior: "answer", declined: true, message: "No answer." })).body, `${kind}: the card closed with no answer`).toMatchObject({ ok: true, outcome: "declined" });
+      }
+      const after = await own("After the cards.");
+      expect.soft({ status: after.status, opening: after.body?.message?.confinedOpening }, `${kind}: her own words once the cards are closed`).toEqual({ status: 202, opening: false });
     }
   } finally {
     await s.close();

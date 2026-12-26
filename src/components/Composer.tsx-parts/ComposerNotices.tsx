@@ -7,22 +7,24 @@ import { ComposerNoticeBand } from "../WorkplaceNotice";
 export function ComposerNotices({
   dictationError,
   voiceNoteError,
+  readAloudError,
   failedSends,
   draftId,
   onRetryFailed,
 }: {
   dictationError?: string | null;
   voiceNoteError?: string | null;
+  readAloudError?: string | null;
   failedSends: FailedComposerSend[];
   draftId: string;
   onRetryFailed: (failed: FailedComposerSend) => void;
 }) {
   return (
     <>
-      {(dictationError || voiceNoteError) && (
+      {(dictationError || voiceNoteError || readAloudError) && (
         <ComposerNoticeBand className="pointer-events-auto">
           <div className="w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
-            {dictationError || voiceNoteError}
+            {dictationError || voiceNoteError || readAloudError}
           </div>
         </ComposerNoticeBand>
       )}

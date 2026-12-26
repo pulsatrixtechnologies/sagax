@@ -179,6 +179,17 @@ function unavailable(): OutboundFeatures {
   };
 }
 
+/** A route handler of whichever set is registered when a request arrives, built once for each set. */
+function served<A extends unknown[], R>(current: () => OutboundFeatures, build: (set: OutboundFeatures) => (...args: A) => R): (...args: A) => R {
+  let from: OutboundFeatures | undefined;
+  let handler: (...args: A) => R;
+  return (...args) => {
+    const set = current();
+    if (set !== from) { handler = build(set); from = set; }
+    return handler(...args);
+  };
+}
+
 /** The seam as index.ts builds it: every call forwards to whichever set is
  * registered when the request arrives, so the routes and leaves built at
  * start answer through business/'s wiring once it is loaded. */
@@ -201,8 +212,9 @@ export function forwardOutbound(current: () => OutboundFeatures): OutboundFeatur
     forgetPerson: call("forgetPerson") as OutboundFeatures["forgetPerson"],
     resolveConsent: call("resolveConsent") as OutboundFeatures["resolveConsent"],
     callSettings: call("callSettings") as OutboundFeatures["callSettings"],
-    routes: call("routes") as OutboundFeatures["routes"],
-    internalRoutes: call("internalRoutes") as OutboundFeatures["internalRoutes"],
+    // mounted before the calls are loaded: the handler is the registered set's when a request arrives
+    routes: (deps) => served(current, (set) => set.routes(deps)),
+    internalRoutes: (context) => served(current, (set) => set.internalRoutes(context)),
   };
 }
 

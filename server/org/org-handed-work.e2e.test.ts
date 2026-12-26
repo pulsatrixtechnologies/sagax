@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
+import { mintInternalCapability } from "../testing/internal-capability.ts";
 import { freePortBlock } from "../testing/ports.ts";
 
 const SERVER_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -139,10 +140,9 @@ posixOnly("Organization: work handed to a person in a group", () => {
     const bob = await signIn(BOB);
     const posted = await api("POST", `/api/groups/${groupId}/messages`, bob, { text: "Publish the status page." });
     expect(posted.status, posted.text).toBe(202);
-    const minted = await api("POST", "/api/testing/internal-capability", undefined, { botId, threadId, kind: "agents" }, { "x-openmausbot-test-capability": CAPABILITY_KEY });
-    expect(minted.status, minted.text).toBe(201);
+    const token = await mintInternalCapability(BASE, CAPABILITY_KEY, { botId, threadId, kind: "agents" });
     const asked = await api("POST", "/api/internal/request-credential", undefined,
-      { label: "Acme token", reason: "To publish the status page.", delivery: "ref" }, { authorization: `Bearer ${minted.body.token}` });
+      { label: "Acme token", reason: "To publish the status page.", delivery: "ref" }, { authorization: `Bearer ${token}` });
     expect(asked.status, asked.text).toBe(201);
 
     const listed = async (auth: Auth) => ((await api("GET", "/api/approvals", auth)).body.pending as Array<{ kind: string; messageId: string }>)

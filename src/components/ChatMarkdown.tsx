@@ -98,7 +98,7 @@ import { diagramIsSaveable } from "@/lib/diagram-save";
 import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
 import { ToolButton } from "./rich-ui";
 import { cn } from "@/lib/cn";
-import { diagramColors, mermaidConfig, narrowDiagramSource, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, spacePieLegend } from "@/lib/diagram-theme";
+import { diagramColors, diagramDrawing, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, spacePieLegend, type DiagramStyle } from "@/lib/diagram-theme";
 import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
@@ -315,11 +315,7 @@ function mermaidFontPx(element: HTMLElement | null): number {
 /** What a diagram is drawn with where it sits: the skin's colours, the app's
  * text size, and whether its column is a phone's. `key` names the look in the
  * cache, so each skin and each layout keeps its own drawing. */
-interface DiagramLook {
-  key: string;
-  narrow: boolean;
-  config: ReturnType<typeof mermaidConfig>;
-}
+interface DiagramLook extends DiagramStyle { key: string }
 
 function diagramLook(element: HTMLElement | null): DiagramLook {
   const scheme = mermaidScheme(element);
@@ -327,15 +323,16 @@ function diagramLook(element: HTMLElement | null): DiagramLook {
   const width = element?.clientWidth ?? 0;
   const narrow = width > 0 && width < NARROW_DIAGRAM_PX;
   const colors = diagramColors(element, scheme);
-  return { key: `${scheme}:${fontSize}:${narrow ? "narrow" : "wide"}:${hash(JSON.stringify(colors))}`, narrow, config: mermaidConfig(scheme, fontSize, colors, narrow) };
+  return { key: `${scheme}:${fontSize}:${narrow ? "narrow" : "wide"}:${hash(JSON.stringify(colors))}`, scheme, fontSize, colors, narrow };
 }
 
 const mermaidKey = (look: string, code: string) => `${look}:${hash(code)}`;
 
 async function renderMermaid(code: string, look: DiagramLook): Promise<string> {
   mermaidRenderId += 1;
-  const id = `omb-mermaid-${mermaidRenderId}`;
-  return look.narrow ? spacePieLegend(await renderDiagram(id, narrowDiagramSource(code), look.config)) : renderDiagram(id, code, look.config);
+  const { source, config } = diagramDrawing(code, look);
+  const svg = await renderDiagram(`omb-mermaid-${mermaidRenderId}`, source, config);
+  return look.narrow ? spacePieLegend(svg) : svg;
 }
 
 const DiagramViewer = lazy(() => import("./DiagramViewer"));
@@ -435,7 +432,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   useEffect(() => {
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(() => setSkinEpoch((epoch) => epoch + 1));
-    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
+    observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
     return () => observer.disconnect();
   }, []);
 

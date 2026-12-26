@@ -1,7 +1,7 @@
 // Script-free charts from a ```chart fence (JSON spec or CSV). The chart is
 // our own SVG built from parsed numbers, so model output never becomes
-// markup. Bar, line, area and donut; categorical colors in a fixed order,
-// validated for color-vision deficiency in both schemes; a legend for two or
+// markup. Bar, line, area and donut; categorical colors from the skin, kept
+// apart for color-vision deficiency (skin-colors.ts); a legend for two or
 // more series; a hover and keyboard tooltip; and a table view of the same
 // numbers for screen readers and copying.
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -295,20 +295,20 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
 
 /** The series' colours, from the skin the chart sits in and following it. The
  * shared hues stand in until it is read (static markup, no canvas). */
-function useChartColors(ref: { current: Element | null }, scheme: "light" | "dark"): readonly string[] {
+function useChartColors(ref: { current: Element | null }, scheme: "light" | "dark", count: number): readonly string[] {
   const [colors, setColors] = useState<readonly string[]>(CHART_PALETTE[scheme]);
   useLayoutEffect(() => {
     const read = () => {
-      if (!ref.current) return;
-      const next = skinChartColors(skinReader(ref.current), skinScheme(ref.current));
+      if (!ref.current || !count) return;
+      const next = skinChartColors(skinReader(ref.current), skinScheme(ref.current), count);
       setColors((current) => (current.join() === next.join() ? current : next));
     };
     read();
     if (typeof MutationObserver === "undefined") return;
     const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, { attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
     return () => observer.disconnect();
-  }, [ref, scheme]);
+  }, [ref, scheme, count]);
   return colors;
 }
 
@@ -317,8 +317,8 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
   const scheme = useSkinScheme(frameRef);
   const parsed = useMemo(() => (pending ? null : parseChartSpec(code)), [code, pending]);
   const [view, setView] = useState<"chart" | "table" | "source">("chart");
-  const colors = useChartColors(frameRef, scheme);
   const spec = parsed && !("error" in parsed) ? parsed : null;
+  const colors = useChartColors(frameRef, scheme, spec ? (spec.type === "pie" ? spec.labels : spec.series).length : 0);
   const title = spec?.title ?? t("rich.chart.title");
 
   return (

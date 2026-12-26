@@ -1,11 +1,12 @@
 // A compact message-level gallery. Image pixels keep the existing attachment
 // path validation; local files and videos only load after an explicit action
 // through the server's exact-message file authorization.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { Check, ChevronDown, ChevronUp, Download, FileText, Film, LoaderCircle, Music, Play, RotateCcw, X } from "lucide-react";
 import { attachmentBasename, bufferedPreviewMaxBytes as fileMaxBytes, soloAttachmentCeilings, VIDEO_MAX_BYTES, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
+import { knownRatio, pictureRowStyle, rememberRatio, UNKNOWN_RATIO } from "@/lib/picture-row";
 import { t } from "@/lib/i18n";
 import { isVoiceNoteName } from "@/lib/voice-note";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
@@ -567,28 +568,9 @@ type GalleryItem = { key: string } & (
  * so the set and its tile stay on one row; the rest opens in place. */
 export const ATTACHMENT_FIRST_SET = 4;
 
-/** The "+N more" tile's shape, and the height a row of pictures keeps to. */
-const TILE_RATIO = 4 / 3;
-const ROW_HEIGHT_PX = 96;
-const ROW_GAP_PX = 8;
-/** One slot of that row; smaller corners on a phone, where a tall picture is
- * narrow and round ones would draw it as a pill. */
-const EVEN_SLOT = "h-auto w-full rounded-lg sm:rounded-2xl";
-
-/** Columns as wide as their pictures: one height for the whole row, narrowing
- * with the bubble, never taller than the usual thumbnail. */
-function evenRowStyle(shapes: readonly number[]): CSSProperties {
-  // a panorama or a long screenshot does not take the others' room
-  const shares = shapes.map((shape) => Math.min(2.5, Math.max(0.45, shape)));
-  const sum = shares.reduce((total, share) => total + share, 0);
-  return {
-    gridTemplateColumns: shares.map((share) => `minmax(0, ${share.toFixed(3)}fr)`).join(" "),
-    // its own width, so a short caption does not make the bubble, and the pictures, small
-    width: Math.round(sum * ROW_HEIGHT_PX + (shares.length - 1) * ROW_GAP_PX),
-    maxWidth: "100%",
-    alignItems: "center",
-  };
-}
+/** One slot of the pictures' row; smaller corners on a phone, where a tall
+ * picture is narrow and round ones would draw it as a pill. */
+const ROW_SLOT = "size-full rounded-lg sm:rounded-2xl";
 
 /** How many pills a list of plain files under a reply shows before "+N more". */
 const BENEATH_FILES_LIMIT = 6;
@@ -701,35 +683,45 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
     // else the chip at the end of the files: one control, never both. With the
     // tile, the row is one line of equal slots that narrow with the bubble.
     // Each slot is as wide as its picture is, so the row is one height and every
-    // picture shows whole with no band around it (#10174, #8108).
-    const shapes = thumbs.map((item) => ratios[item.key]);
-    const evenRow = moreTile && shapes.every((shape) => shape !== undefined) ? evenRowStyle([...shapes, TILE_RATIO]) : undefined;
-    const slot = evenRow ? EVEN_SLOT : moreTile ? "h-24 w-full" : "h-24 w-auto max-w-full";
+    // ordinary picture shows whole with no band around it (#10174, #8108). The
+    // shapes are taken all at once: the row moves one time at most.
+    const shapes = thumbs.map((item) => ratios[item.key] ?? (item.kind === "image" ? knownRatio(item.image.src) : undefined));
+    // a meme keeps its own card, with its source under it: the slots stay equal
+    const memes = thumbs.some((item) => item.kind === "image" && item.memeAttribution);
+    const row = moreTile && !memes ? pictureRowStyle(shapes.every((shape) => shape !== undefined) ? shapes : shapes.map(() => UNKNOWN_RATIO)) : undefined;
+    const slot = row ? ROW_SLOT : moreTile ? "h-24 w-full" : "h-24 w-auto min-w-11 max-w-full";
+    const equal = { gridTemplateColumns: `repeat(${thumbs.length + 1}, minmax(0, 8rem))` };
+    const pictures = thumbs.length > 0 && (
+      <div
+        className={row ? undefined : cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", align === "end" && "justify-end")}
+        style={row ? row.grid : moreTile ? equal : undefined}
+      >
+        {thumbs.map((item) => item.kind === "image" && (
+          <div key={item.key} className="min-w-0" title={item.image.name}>
+            {item.memeAttribution ? (
+              <MemeImage
+                src={item.image.src}
+                alt={item.image.name}
+                attribution={item.memeAttribution}
+                caption={item.memeCaption}
+                onClick={() => setSelected(item.image)}
+              />
+            ) : (
+              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} inRow
+                onRatio={(ratio) => {
+                  rememberRatio(item.image.src, ratio);
+                  setRatios((current) => (current[item.key] === ratio ? current : { ...current, [item.key]: ratio }));
+                }}
+                onPreview={() => setSelected(item.image)} className={cn("rounded-2xl border-0", slot)} />
+            )}
+          </div>
+        ))}
+        {moreTile && <MoreTile count={hidden} onClick={showMore} className={cn("px-1 leading-tight", slot)} />}
+      </div>
+    );
     return (
       <section aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col gap-2 text-start whitespace-normal", align === "end" ? "items-end" : "items-start", className)}>
-        {thumbs.length > 0 && (
-          <div
-            className={cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", align === "end" && "justify-end")}
-            style={moreTile ? evenRow ?? { gridTemplateColumns: `repeat(${thumbs.length + 1}, minmax(0, 8rem))` } : undefined}
-          >
-            {thumbs.map((item) => item.kind === "image" && (
-              <div key={item.key} className="min-w-0" title={item.image.name}>
-                {item.memeAttribution ? (
-                  <MemeImage
-                    src={item.image.src}
-                    alt={item.image.name}
-                    attribution={item.memeAttribution}
-                    caption={item.memeCaption}
-                    onClick={() => setSelected(item.image)}
-                  />
-                ) : (
-                  <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} onRatio={(ratio) => setRatios((known) => (known[item.key] === ratio ? known : { ...known, [item.key]: ratio }))} onPreview={() => setSelected(item.image)} className={cn("rounded-2xl border-0", slot)} />
-                )}
-              </div>
-            ))}
-            {moreTile && <MoreTile count={hidden} onClick={showMore} className={evenRow ? EVEN_SLOT : "h-24 w-full"} />}
-          </div>
-        )}
+        {row ? <div style={row.box}>{pictures}</div> : pictures}
         {videos.length > 0 && message && (
           <div className={cn("grid w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {videos.map((item) => item.kind === "video" && (

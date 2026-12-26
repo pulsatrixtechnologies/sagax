@@ -2876,6 +2876,11 @@
 .chat-md > [role="heading"]:first-child {
   margin-top: 0;
 }
+/* A reply being written draws each block apart: its sections keep the gap they
+   have once it is done (LiveReply.tsx, #10178). */
+[data-live-reply] .chat-md:not(:first-child) > [role="heading"]:first-child {
+  margin-top: 1rem;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);

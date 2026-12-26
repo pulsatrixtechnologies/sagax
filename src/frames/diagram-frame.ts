@@ -22,7 +22,7 @@ window.Image = function (width?: number, height?: number) {
   return image;
 } as unknown as typeof Image;
 
-const draw: DrawDiagram = async (id, code, configJson) => {
+const drawOne: DrawDiagram = async (id, code, configJson) => {
   const [{ default: mermaid }] = await Promise.all([
     import("mermaid"),
     // a face not loaded yet would measure as another one
@@ -31,4 +31,13 @@ const draw: DrawDiagram = async (id, code, configJson) => {
   mermaid.initialize(JSON.parse(configJson));
   return (await mermaid.render(id, code)).svg;
 };
-window.drawDiagram = draw;
+
+// Mermaid holds one configuration for the page and queues its drawings: set
+// while another one waits, it would colour that one. A diagram that names its
+// own theme differs from its neighbours, so each has its turn whole (#10173).
+let turn: Promise<unknown> = Promise.resolve();
+window.drawDiagram = (...diagram) => {
+  const drawn = turn.then(() => drawOne(...diagram));
+  turn = drawn.catch(() => undefined);
+  return drawn;
+};

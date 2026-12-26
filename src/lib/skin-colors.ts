@@ -9,7 +9,7 @@ const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 let canvas: CanvasRenderingContext2D | null | undefined;
 
 /** Any CSS colour as red, green, blue and alpha; null when it is none. */
-function parseColor(value: string): [number, number, number, number] | null {
+export function parseColor(value: string): [number, number, number, number] | null {
   const hex = HEX.exec(value)?.[1];
   if (hex) {
     const full = hex.length <= 4 ? [...hex].map((digit) => digit + digit).join("") : hex;
@@ -46,11 +46,23 @@ export function skinReader(element: Element): (name: string, ground?: Rgb) => Rg
   };
 }
 
-function oklab([r, g, b]: Rgb): [number, number, number] {
-  const [lr, lg, lb] = [r, g, b].map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459945 * lb);
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+type Triple = readonly [number, number, number];
+
+const linear = (color: Rgb) => color.map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4)) as unknown as Triple;
+
+/** WCAG contrast between two colours, 1 to 21. */
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const [first, second] = [a, b].map((color) => {
+    const [r, g, bl] = linear(color);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl + 0.05;
+  }) as [number, number];
+  return Math.max(first, second) / Math.min(first, second);
+}
+
+function oklab([r, g, b]: Triple): Triple {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459945 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [
     0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
     1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
@@ -58,14 +70,53 @@ function oklab([r, g, b]: Rgb): [number, number, number] {
   ];
 }
 
-/** How far apart two colours look (OKLab, 0 to about 1). */
-export function colorDistance(a: Rgb, b: Rgb): number {
-  const [first, second] = [oklab(a), oklab(b)];
-  return Math.hypot(first[0] - second[0], first[1] - second[1], first[2] - second[2]);
+/** The colour of an OKLab point; null when no screen shows it. */
+function fromOklab([light, a, b]: Triple): Rgb | null {
+  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const parts = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  if (parts.some((part) => part < -0.002 || part > 1.002)) return null;
+  return parts.map((part) => {
+    const at = Math.min(1, Math.max(0, part));
+    return Math.round(255 * (at <= 0.0031308 ? 12.92 * at : 1.055 * at ** (1 / 2.4) - 0.055));
+  }) as unknown as Rgb;
 }
 
-/** Two series closer than this are hard to tell on a small line. */
-export const SERIES_MIN_DISTANCE = 0.13;
+/** How a colour is seen: normal vision, then deuteranopia, protanopia and
+ * tritanopia (Machado, Oliveira and Fernandes 2009, full severity, on linear
+ * light). */
+const VISIONS = {
+  normal: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  deuteranopia: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
+  protanopia: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  tritanopia: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
+} as const;
+export type Vision = keyof typeof VISIONS;
+export const VISION_NAMES = Object.keys(VISIONS) as Vision[];
+
+/** Where each vision sees a colour, in OKLab. */
+const seen = (color: Rgb): readonly Triple[] => {
+  const [r, g, b] = linear(color);
+  return VISION_NAMES.map((vision) => {
+    const m = VISIONS[vision];
+    return oklab([0, 3, 6].map((at) => Math.min(1, Math.max(0, m[at]! * r + m[at + 1]! * g + m[at + 2]! * b))) as unknown as Triple);
+  });
+};
+const apart = (a: Triple, b: Triple) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** How far apart two colours look to that vision (OKLab, 0 to about 1). */
+export function colorDistance(a: Rgb, b: Rgb, vision: Vision = "normal"): number {
+  const at = VISION_NAMES.indexOf(vision);
+  return apart(seen(a)[at]!, seen(b)[at]!);
+}
+
+/** A bar or a line against the ground it is drawn on (WCAG 1.4.11). */
+export const SERIES_MIN_CONTRAST = 3;
 
 /** The skin's chart colours, in the order an HTML widget names them
  * (--chart-1 to --chart-5 in widget-kit.ts), each softened by the shared hue
@@ -78,20 +129,126 @@ const CHART_SLOTS: ReadonlyArray<{ token: string; hue: number }> = [
   { token: "--color-danger", hue: 7 },
 ];
 
-/** Eight colours for a chart's series in this skin: the skin's own first, then
- * the shared hues, never two that look alike. */
-export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "light" | "dark"): string[] {
-  const shared = CHART_PALETTE[scheme].map((hex) => parseColor(hex)!.slice(0, 3) as unknown as Rgb);
+const parsed = (hex: string) => parseColor(hex)!.slice(0, 3) as unknown as Rgb;
+
+/** What the shared palette, checked for colour blindness, keeps between its
+ * colours in each vision: `pair[i]` between series i and i + 1, `any[i]`
+ * between any two of the first i + 1. No skin's palette may keep less. */
+function sharedDistances(scheme: "light" | "dark"): { pair: number[][]; any: number[][] } {
+  const looks = CHART_PALETTE[scheme].map((hex) => seen(parsed(hex)));
+  const pair = looks.slice(1).map((look, at) => look.map((point, vision) => apart(point, looks[at]![vision]!)));
+  const any = looks.map((_look, last) => VISION_NAMES.map((_name, vision) =>
+    Math.min(...looks.slice(0, last + 1).flatMap((look, at) => looks.slice(0, at).map((other) => apart(look[vision]!, other[vision]!))))));
+  return { pair, any };
+}
+
+interface Candidate { color: Rgb; look: readonly Triple[]; base: number; cost: number }
+
+/** Below this lightness a hue reads as black. */
+const DARK_EDGE = 0.36;
+/** Above it, on a dark ground, as white. */
+const PALE_EDGE = 0.8;
+
+/** A colour and its lighter, darker, stronger and paler steps that stand out
+ * on the ground. A step costs what it loses of the colour. */
+function steps(color: Rgb, base: number, ground: Rgb): Candidate[] {
+  const [light, a, b] = oklab(linear(color));
+  const found: Candidate[] = [];
+  // a light ground leaves only the darker half of a hue: finer steps through it
+  const stride = oklab(linear(ground))[0] > 0.6 ? 0.03 : 0.05;
+  for (let shift = -Math.round(0.3 / stride); shift * stride <= 0.3; shift += 1) for (const strength of [1, 1.25, 1.5, 0.75]) {
+    const at = light + shift * stride;
+    const step = shift || strength !== 1 ? fromOklab([at, a * strength, b * strength]) : color;
+    if (!step || found.some(({ color: [r, g, bl] }) => Math.abs(r - step[0]) + Math.abs(g - step[1]) + Math.abs(bl - step[2]) < 12) || (shift && at < 0.17) || contrastRatio(step, ground) < SERIES_MIN_CONTRAST) continue;
+    const cost = Math.abs(shift) * stride + (strength > 1 ? strength - 1 : (1 - strength) * 0.5) * 0.8 + Math.max(0, DARK_EDGE - at) * 2 + Math.max(0, at - PALE_EDGE) * 5;
+    found.push({ color: step, look: seen(step), base, cost });
+  }
+  return found;
+}
+
+/** How many ways to each candidate are kept open at each series. */
+const WAYS = 8;
+/** Most charts have a few series: the first ones keep the skin's look first. */
+const SLOT_WEIGHT = [8, 4, 3, 2, 1, 1, 1, 1];
+
+/** The series' colours that keep every distance and lose the least of the
+ * skin's look: the best ways through the candidates, one series at a time. */
+function pick(candidates: readonly Candidate[], count: number, floors: ReturnType<typeof sharedDistances>): Candidate[] | null {
+  const size = candidates.length;
+  const far = VISION_NAMES.map((_name, vision) => {
+    const table = new Float64Array(size * size);
+    for (let i = 0; i < size; i += 1) for (let j = 0; j < i; j += 1) {
+      table[i * size + j] = table[j * size + i] = apart(candidates[i]!.look[vision]!, candidates[j]!.look[vision]!);
+    }
+    return table;
+  });
+  const near = (i: number, j: number, floor: readonly number[]) => {
+    for (let vision = 0; vision < far.length; vision += 1) if (far[vision]![i * size + j]! < floor[vision]!) return true;
+    return false;
+  };
+  interface Way { at: number; before: Way | null; cost: number }
+  let ways: Way[] = [];
+  for (let slot = 0; slot < count; slot += 1) {
+    const next: Way[] = [];
+    for (let at = 0; at < size; at += 1) {
+      const { base, cost: own } = candidates[at]!;
+      // the first series is the skin's own colour, the next follow its order
+      const place = own + (slot ? base * 0.012 : base ? 100 : 0);
+      if (!slot) { next.push({ at, before: null, cost: place * SLOT_WEIGHT[0]! }); continue; }
+      let open = 0;
+      // what comes next hangs on the last colour: the best ways to each stay open
+      for (const way of ways) {
+        if (near(at, way.at, floors.pair[slot - 1]!)) continue;
+        let again = 0;
+        let clear = true;
+        for (let step: Way | null = way; step && clear; step = step.before) {
+          if (candidates[step.at]!.base === base) again = 0.12;
+          clear = !near(at, step.at, floors.any[slot]!);
+        }
+        if (!clear) continue;
+        next.push({ at, before: way, cost: way.cost + (place + again) * SLOT_WEIGHT[slot]! });
+        if ((open += 1) === WAYS) break;
+      }
+    }
+    ways = next.sort((first, second) => first.cost - second.cost);
+    if (!ways.length) return null;
+  }
+  const kept: Candidate[] = [];
+  for (let step: Way | null = ways[0] ?? null; step; step = step.before) kept.unshift(candidates[step.at]!);
+  return kept;
+}
+
+const palettes = new Map<string, string[]>();
+
+/** The colours of a chart's series in this skin: the skin's own first, then the
+ * shared hues, each a step lighter or darker where it has to be. Every one
+ * stands out on the chart's ground, and two series are never harder to tell
+ * apart than in the shared palette, colour blind or not (#10173). A chart of a
+ * few series (two, or four) keeps closer to the skin than one of eight. */
+export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "light" | "dark", count: number = CHART_PALETTE.light.length): string[] {
+  const shared = CHART_PALETTE[scheme].map(parsed);
   const own = CHART_SLOTS.flatMap(({ token, hue }) => {
     const color = read(token);
     return color ? [hue < 0 ? color : mixColors(color, shared[hue]!, 0.5)] : [];
   });
   if (!own.length) return [...CHART_PALETTE[scheme]];
-  const kept: Rgb[] = [];
-  for (const color of [...own, ...shared]) {
-    if (kept.length < shared.length && kept.every((other) => colorDistance(color, other) >= SERIES_MIN_DISTANCE)) kept.push(color);
+  const ground = read("--color-inset") ?? (scheme === "dark" ? [0, 0, 0] : [255, 255, 255]) as Rgb;
+  const size = count <= 2 ? 2 : count <= 4 ? 4 : shared.length;
+  const key = [scheme, size, ground, ...own].join("|");
+  let colors = palettes.get(key);
+  if (!colors) {
+    const candidates = [...own, ...shared].flatMap((color, base) => steps(color, base, ground));
+    const floors = sharedDistances(scheme);
+    let found: Candidate[] | null = null;
+    // a skin made by hand may sit too close to its ground for all of it: a
+    // little less distance then, never less contrast
+    for (const share of [1, 0.8, 0.6, 0.4, 0]) {
+      const less = (rows: number[][]) => rows.map((row) => row.map((floor) => floor * share));
+      found ??= candidates.length ? pick(candidates, size, { pair: less(floors.pair), any: less(floors.any) }) : null;
+    }
+    colors = found?.map(({ color }) => toHex(color)) ?? [...CHART_PALETTE[scheme]];
+    if (palettes.size > 40) palettes.clear();
+    palettes.set(key, colors);
   }
-  // a skin whose inks sit close leaves fewer: the shared hues close the list
-  for (const color of shared) if (kept.length < shared.length && !kept.includes(color)) kept.push(color);
-  return kept.map(toHex);
+  return colors;
 }

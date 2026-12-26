@@ -319,7 +319,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
             {(card.items?.length ?? 0) > 0 && (
               <ul className="space-y-0.5 text-[12.5px]">
                 {card.items!.map((item, index) => (
-                  <PurchaseItem key={`${item.name}-${index}`} item={item} unit={pricesAreUnit(card)} currency={card.currency} />
+                  <PurchaseItem key={`${item.name}-${index}`} item={item} currency={card.currency} />
                 ))}
               </ul>
             )}
@@ -369,27 +369,26 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
   );
 }
 
-/** Whether the items' prices are for one unit. A shop's page shows either; the
- * lines multiplied may never add up to more than what is paid. */
-export function pricesAreUnit(card: Pick<OutboundCardData, "items" | "amount">): boolean {
-  const cents = (value: string | undefined) => Math.round(Number(value ?? 0) * 100);
-  const sum = (card.items ?? []).reduce((total, item) => total + cents(item.price) * (item.quantity ?? 1), 0);
-  return sum <= cents(card.amount);
+/** What one unit of a line costs, when the line's price says it: `price` is
+ * the line's (shared/wire-outbound.ts), so only an exact division does. */
+function unitPrice(price: string, quantity: number): string | null {
+  const cents = Math.round(Number(price) * 100);
+  return quantity > 1 && cents > 0 && cents % quantity === 0 ? (cents / quantity / 100).toFixed(2) : null;
 }
 
-/** One line of a purchase: its name on up to two lines and what that line
- * costs. Several of one item say their unit price under the name, beside the
- * quantity it multiplies (#10174). */
-function PurchaseItem({ item, unit, currency }: { item: NonNullable<OutboundCardData["items"]>[number]; unit: boolean; currency: string | undefined }) {
+/** One line of a purchase: its name on up to two lines and the line's price as
+ * it was given, never worked out from the total. Several of one item say how
+ * many under the name, with the unit price when it divides exactly (#10174). */
+function PurchaseItem({ item, currency }: { item: NonNullable<OutboundCardData["items"]>[number]; currency: string | undefined }) {
   const quantity = item.quantity ?? 1;
-  const total = item.price && unit ? (Number(item.price) * quantity).toFixed(2) : item.price;
+  const unit = item.price ? unitPrice(item.price, quantity) : null;
   return (
     <li className="flex gap-2">
       <span className="min-w-0 flex-1">
         <span title={item.name} className="line-clamp-2 break-words">{item.name}</span>
-        {quantity > 1 && <span data-outbound-quantity className="block text-[12px] text-ink-secondary">{item.price && unit ? `${quantity} × ${formatMoney(item.price, currency)}` : `× ${quantity}`}</span>}
+        {quantity > 1 && <span data-outbound-quantity className="block text-[12px] text-ink-secondary">{unit ? `${quantity} × ${formatMoney(unit, currency)}` : `× ${quantity}`}</span>}
       </span>
-      {total && <span data-outbound-line-total className="shrink-0 text-ink-secondary">{formatMoney(total, currency)}</span>}
+      {item.price && <span data-outbound-line-total className="shrink-0 text-ink-secondary">{formatMoney(item.price, currency)}</span>}
     </li>
   );
 }

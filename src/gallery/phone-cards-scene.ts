@@ -8,8 +8,23 @@ import { PHONE_CALL_CONSENT_VERSION } from "../../shared/phone-call-consent";
 import { postedPost, quotePost, samplePost } from "../lib/x-post-fixtures";
 import type { Message } from "../state/store";
 
-export const PHONE_CARD_SETS = ["charts", "diagrams", "consent", "settled", "x", "email", "purchase", "calls", "images", "records"] as const;
+export const PHONE_CARD_SETS = ["charts", "diagrams", "consent", "settled", "x", "email", "purchase", "calls", "images", "records", "photos", "kinds"] as const;
 export type PhoneCardSet = (typeof PHONE_CARD_SETS)[number];
+
+/** The diagram types whose words sit on a full colour, one that colours its own
+ * shapes, and one that names its own theme. */
+const KINDS = [
+  "mindmap\n  root((Service))\n    Billets\n      Urgents\n    Projets\n      Migration\n    Réseau\n    Interne",
+  "gitGraph\n  commit id: \"a1\"\n  branch essai\n  commit id: \"b1\"\n  checkout main\n  commit id: \"a2\" tag: \"v1\"\n  branch correctif\n  commit id: \"c1\"\n  checkout main\n  merge essai",
+  "%%{init: {'theme': 'forest'}}%%\nflowchart LR\n  A[Thème forest] -->|garde| B[Ses couleurs]",
+  "flowchart LR\n  A[Fond pâle] --> B[Fond foncé]\n  style A fill:#ffdddd\n  style B fill:#003366",
+  "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Un\n  Fait :done, a, 2026-01-01, 9d\n  Actif :active, b, after a, 9d\n  section Deux\n  Critique :crit, c, after b, 9d\n  Normal :d, after c, 9d",
+  "stateDiagram-v2\n  [*] --> Actif\n  Actif --> Repos : pause\n  Repos --> [*]\n  note right of Repos : calme",
+  "classDiagram\n  class Animal {\n    +int age\n    +manger()\n  }\n  Animal <|-- Chien : est un",
+  "erDiagram\n  CLIENT ||--o{ BILLET : ouvre\n  CLIENT {\n    string nom\n    int id\n  }",
+  "timeline\n  title Historique\n  2024 : Début\n  2025 : Suite\n  2026 : Fin",
+  "journey\n  title Journée\n  section Matin\n    Café: 5: Moi, Chat\n    Route: 2: Moi\n  section Soir\n    Repas: 4: Moi",
+];
 
 const fence = (language: string, body: string) => `\`\`\`${language}\n${body}\n\`\`\``;
 
@@ -98,7 +113,7 @@ export function phoneCards(set: string, fr: boolean, at: number): Partial<Messag
         fr ? "Bonjour,\n\nVoici la facture de novembre. Peux-tu approuver les heures avant vendredi?\n\nMerci!" : "Hello,\n\nHere is the November invoice. Can you approve the hours before Friday?\n\nThanks!",
       ].join("\n")))];
     case "purchase": {
-      const items = [{ name: fr ? "Câble USB-C tressé de deux mètres, charge rapide" : "Braided two-metre USB-C cable, fast charging", quantity: 2, price: "10.00" }, { name: fr ? "Chargeur 65 W" : "65 W charger", quantity: 1, price: "25.20" }];
+      const items = [{ name: fr ? "Câble USB-C tressé de deux mètres, charge rapide" : "Braided two-metre USB-C cable, fast charging", quantity: 2, price: "20.00" }, { name: fr ? "Chargeur 65 W" : "65 W charger", quantity: 1, price: "25.20" }];
       const base = { kind: "purchase", botName: "Atlas", merchant: "Boutique Exemple", amount: "45.20", currency: "CAD", cardLabel: "visa •••• 4242", items };
       return [
         { kind: "text", text: "", outbound: { ...base, id: "pay_0000000000000001", status: "pending" } } as unknown as Partial<Message>,
@@ -118,6 +133,20 @@ export function phoneCards(set: string, fr: boolean, at: number): Partial<Messag
         { kind: "text", text: fr ? "Voici les six photos du chantier." : "Here are the six photos of the site.",
           attachments: ["1600x900", "900x1600", "1200x1200", "1600x900", "1000x1400", "2000x700"].map((size, index) => ({ kind: "image", path: `/store/photo-${size}-${index}.png`, name: `photo-${index + 1}.png` })) } as unknown as Partial<Message>,
       ];
+    case "photos":
+      // rows of every shape: ordinary, all tall, all wide, long screenshots, a panorama, then two and one
+      return [
+        ["1600x900", "900x1600", "1200x1200", "1600x900", "1000x1400", "2000x700"],
+        ["900x1600", "900x1600", "900x1600", "900x1600", "900x1600"],
+        ["1600x900", "1600x900", "1600x900", "1600x900", "1600x900"],
+        ["300x3000", "300x3000", "1600x900", "1200x1200", "1200x1200"],
+        ["6000x600", "900x1600", "1600x900", "1200x1200", "1200x1200"],
+        ["1600x900", "300x3000"],
+        ["6000x600"],
+      ].map((sizes, row) => ({ kind: "text", text: fr ? `Rangée ${row + 1}` : `Row ${row + 1}`,
+        attachments: sizes.map((size, index) => ({ kind: "image", path: `/store/photo-${size}-${row * 10 + index}.png`, name: `photo-${row + 1}-${index + 1}.png` })) } as unknown as Partial<Message>));
+    case "kinds":
+      return KINDS.map((source) => text(fence("mermaid", source)));
     case "records": {
       const widget = (resource: string, records: unknown[]) => cwWidgetFromToolCall("cw_psa_query", JSON.stringify({ resource }), fixtureQueryResult(records as never));
       const row = (resource: string, records: unknown[]): Partial<Message> => ({ kind: "activity", text: "", tool: { name: "mcp__perspicax__cw_psa_show", state: "done", product: "Acme Desk", widget: widget(resource, records) } } as unknown as Partial<Message>);

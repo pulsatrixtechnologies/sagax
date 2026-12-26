@@ -5,22 +5,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { inlineDiagramSize } from "@/lib/diagram-view";
-import { diagramColors, mermaidConfig, narrowDiagramSource, spacePieLegend } from "@/lib/diagram-theme";
+import { diagramColors, diagramDrawing, mermaidConfig, namesOwnTheme, narrowDiagramSource, readableFills, spacePieLegend } from "@/lib/diagram-theme";
 import { CHART_PALETTE } from "@/lib/chart-palette";
 import { cwAgreementTone, cwStatusTone, formatCwHours } from "@/lib/cw-widgets";
 import { setLocale, loadLocale } from "@/lib/i18n";
-import { colorDistance, SERIES_MIN_DISTANCE, skinChartColors, skinReader, type Rgb } from "@/lib/skin-colors";
+import { skinChartColors, skinReader } from "@/lib/skin-colors";
 import { FIXTURE_AGREEMENTS, fixtureQueryResult } from "../../shared/cw-widgets/fixtures";
 import { cwWidgetFromToolCall } from "../../shared/cw-widgets/tool-call";
+import { samplePost } from "@/lib/x-post-fixtures";
 import type { Message } from "@/state/store";
 import { AskCard } from "./AskCard";
 import { axisLabels, plotSize } from "./ChartBlock";
 import { CwWidgetView } from "./cw/CwWidgetView";
-import { OrderTrackingView, OutboundCard, pricesAreUnit } from "./OutboundCard";
+import { OrderTrackingView, OutboundCard } from "./OutboundCard";
 import { StepRow } from "./StepRow";
+import { XPostList } from "./XPostCards";
 
 const html = (element: ReactElement) => renderToStaticMarkup(element);
-const rgb = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as unknown as Rgb;
 
 afterEach(() => {
   setLocale("en");
@@ -52,18 +53,9 @@ describe("a chart on a phone (#10173)", () => {
   });
 });
 
+const LIGHT = { "--color-inset": "#f8f8f8", "--color-ink": "#0d0d0d", "--color-ink-secondary": "#555553", "--color-unread": "#0369cd", "--color-success": "#1a6943", "--color-warning": "#825400", "--color-danger": "#af2834" };
+
 describe("chart and diagram colours (#10173)", () => {
-  const LIGHT = { "--color-inset": "#f8f8f8", "--color-ink": "#0d0d0d", "--color-ink-secondary": "#555553", "--color-unread": "#0369cd", "--color-success": "#1a6943", "--color-warning": "#825400", "--color-danger": "#af2834" };
-
-  it("starts with the skin's own colour and never draws two series alike", () => {
-    const colors = skinChartColors(skinReader(skin(LIGHT)), "light");
-    expect(colors[0]).toBe("#0369cd");
-    expect(colors).toHaveLength(CHART_PALETTE.light.length);
-    for (const [at, color] of colors.slice(0, 5).entries()) for (const other of colors.slice(0, at)) {
-      expect(colorDistance(rgb(color), rgb(other))).toBeGreaterThanOrEqual(SERIES_MIN_DISTANCE);
-    }
-  });
-
   it("keeps the shared hues where no skin can be read", () => {
     expect(skinChartColors(skinReader(document.documentElement), "dark")).toEqual([...CHART_PALETTE.dark]);
     expect(diagramColors(null, "dark")).toEqual({});
@@ -77,6 +69,29 @@ describe("chart and diagram colours (#10173)", () => {
     expect(dark).toMatchObject({ background: "#161616", primaryTextColor: "#f2f2f2", dropShadow: "none", darkMode: true });
     expect(dark.primaryColor).not.toBe(light.primaryColor);
     expect(mermaidConfig("dark", 14, dark)).toMatchObject({ theme: "base", securityLevel: "strict", themeVariables: { background: "#161616", fontSize: "14px" } });
+  });
+});
+
+describe("a diagram that chooses its own colours (#10173)", () => {
+  const forest = `%%{init: {'theme': 'forest'}}%%\nflowchart LR\n  A-->B`;
+  const front = "---\nconfig:\n  theme: neutral\n---\nflowchart LR\n  A-->B";
+
+  it("is recognised by its directive or its front matter, not by its words", () => {
+    for (const source of [forest, front, `%%{init: {"themeVariables": {"primaryColor": "#fc0"}}}%%\npie\n "a" : 1`]) expect(namesOwnTheme(source), source).toBe(true);
+    for (const source of ["flowchart LR\n  A[theme: forest]-->B", `%%{init: {"flowchart": {"curve": "linear"}}}%%\nflowchart LR\n  A-->B`, "---\ntitle: Theme\n---\nflowchart LR\n  A-->B"]) expect(namesOwnTheme(source), source).toBe(false);
+  });
+
+  it("gets nothing of the skin: exactly the settings of a page with no skin", () => {
+    const colors = diagramColors(skin(LIGHT), "dark");
+    const style = { scheme: "dark" as const, fontSize: 14, colors, narrow: false };
+    for (const source of [forest, front]) expect(diagramDrawing(source, style)).toEqual({ source, config: mermaidConfig("dark", 14) });
+    expect(diagramDrawing("flowchart LR\n  A-->B", style).config.theme).toBe("base");
+  });
+
+  it("writes a shape it fills itself in black or white, whichever reads, unless it says", () => {
+    expect(readableFills("flowchart LR\n  style A fill:#ffdddd,stroke:#333\n  classDef dark fill:#003366")).toBe("flowchart LR\n  style A fill:#ffdddd,stroke:#333,color:#000\n  classDef dark fill:#003366,color:#fff");
+    const said = "flowchart LR\n  style A fill:#fdd,color:#900\n  style B stroke:#333\n  linkStyle 0 stroke:red";
+    expect(readableFills(said)).toBe(said);
   });
 });
 
@@ -115,26 +130,46 @@ describe("cards on a phone (#10174)", () => {
     expect(html(createElement(StepRow, { label: "Read", target: "notes.txt" }))).toMatch(/data-step-target="true" class="[^"]*truncate/);
   });
 
-  const purchase = (price: string, amount: string) => ({ id: "m", role: "bot", kind: "text", text: "", outbound: {
-    kind: "purchase", id: "pay_1", status: "done", botName: "Atlas", merchant: "Shop", amount, currency: "CAD", items: [{ name: "Cable", quantity: 2, price }] } }) as unknown as Message;
+  const purchase = (items: { name: string; quantity?: number; price?: string }[], amount: string) => ({ id: "m", role: "bot", kind: "text", text: "", outbound: {
+    kind: "purchase", id: "pay_1", status: "pending", botName: "Atlas", merchant: "Shop", amount, currency: "CAD", items } }) as unknown as Message;
+  const line = (item: { quantity?: number; price?: string }, amount: string) => {
+    const card = html(createElement(OutboundCard, { message: purchase([{ name: "Cable", ...item }], amount) }));
+    return [/data-outbound-quantity="true"[^>]*>([^<]*)</.exec(card)?.[1], /data-outbound-line-total="true"[^>]*>([^<]*)</.exec(card)?.[1]];
+  };
 
-  it("shows what a line costs, its unit price beside the quantity", () => {
-    const card = html(createElement(OutboundCard, { message: purchase("10.00", "20.00") }));
-    expect(card).toMatch(/data-outbound-quantity="true"[^>]*>2 × CA\$10\.00</);
-    expect(card).toMatch(/data-outbound-line-total="true"[^>]*>CA\$20\.00</);
-    // a price that is already the line's is never multiplied
-    const line = html(createElement(OutboundCard, { message: purchase("20.00", "20.00") }));
-    expect(line).toMatch(/data-outbound-quantity="true"[^>]*>× 2</);
-    expect(line).toMatch(/data-outbound-line-total="true"[^>]*>CA\$20\.00</);
-    expect(pricesAreUnit({ amount: "45.20", items: [{ name: "a", quantity: 2, price: "10.00" }, { name: "b", price: "25.20" }] })).toBe(true);
+  it("says a line's price as it was given, whatever the total", () => {
+    // delivery and taxes leave room under the total: a line at 10.00 stays at 10.00
+    expect(line({ quantity: 2, price: "10.00" }, "24.00")).toEqual(["2 × CA$5.00", "CA$10.00"]);
+    expect(line({ quantity: 2, price: "10.00" }, "10.00")).toEqual(["2 × CA$5.00", "CA$10.00"]);
+    expect(line({ quantity: 2, price: "10.00" }, "3.00")).toEqual(["2 × CA$5.00", "CA$10.00"]);
+    expect(line({ quantity: 1, price: "10.00" }, "24.00")).toEqual([undefined, "CA$10.00"]);
+    expect(line({ price: "10.00" }, "24.00")).toEqual([undefined, "CA$10.00"]);
+  });
+
+  it("says a unit price only when the line divides exactly", () => {
+    expect(line({ quantity: 3, price: "19.99" }, "60.00")).toEqual(["× 3", "CA$19.99"]);
+    expect(line({ quantity: 3, price: "0.02" }, "60.00")).toEqual(["× 3", "CA$0.02"]);
+    expect(line({ quantity: 3, price: "59.97" }, "60.00")).toEqual(["3 × CA$19.99", "CA$59.97"]);
+    expect(line({ quantity: 2 }, "60.00")).toEqual(["× 2", undefined]);
   });
 
   it("wears the other cards' surface and buttons, and cuts no delivery step", () => {
     const surface = /class="w-full rounded-3xl bg-composer/;
-    expect(html(createElement(OutboundCard, { message: purchase("10.00", "20.00") }))).toMatch(surface);
+    expect(html(createElement(OutboundCard, { message: purchase([{ name: "Cable", quantity: 2, price: "20.00" }], "20.00") }))).toMatch(surface);
     const steps = html(createElement(OrderTrackingView, { tracking: { step: "out_for_delivery", updatedAt: 0 } }));
     expect(steps).toContain("Out for delivery");
     expect(steps).not.toContain("truncate");
+  });
+
+  it("sends X counters that do not fit to a second row, and writes initials in the ink", () => {
+    const post = html(createElement(XPostList, { posts: [samplePost("en", { avatarUrl: undefined })] }));
+    const row = /data-x-metrics="" class="([^"]*)"/.exec(post)![1]!.split(" ");
+    expect(row).toContain("flex-wrap");
+    // a counter never gives up its own width, so it wraps instead of running into the next
+    const counter = /class="([^"]*group\/m[^"]*)"/.exec(post)![1]!.split(" ");
+    expect(counter).toContain("min-w-fit");
+    expect(counter).not.toContain("min-w-0");
+    expect(/data-x-avatar="" [^>]*class="([^"]*)"/.exec(post)![1]!.split(" ")).toContain("text-[var(--x-ink)]");
   });
 
   it("never draws a contract that is over in the success colour", () => {

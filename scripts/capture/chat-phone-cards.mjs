@@ -56,15 +56,16 @@ try {
     const page = await context.newPage();
     page.on("pageerror", (error) => console.log("  page error:", String(error.message ?? error).slice(0, 200)));
     for (const set of sets) {
+      const drawings = { diagrams: 3, kinds: 10 }[set] ?? 0;
       const name = `${set}-${layout}-${width}-${theme}.png`;
       // a row far below the window is not drawn: the diagrams start in a tall one
-      await page.setViewportSize({ width, height: set === "diagrams" ? 3000 : 900 });
+      await page.setViewportSize({ width, height: drawings ? 6000 : 900 });
       await page.goto(`${base}?layout=${layout}&screen=chat&lang=${lang}&skin=${SKINS[layout][theme]}&set=${set}`, { waitUntil: "load", timeout: 240_000 });
       await page.waitForSelector("[data-interface-layouts-ready]", { timeout: 60_000 });
-      if (set === "diagrams") await page.waitForFunction(() => document.querySelectorAll("[data-mermaid-fit]").length >= 3, undefined, { timeout: 60_000 }).catch(() => console.log("  a diagram did not draw"));
+      if (drawings) await page.waitForFunction((count) => document.querySelectorAll("[data-mermaid-fit]").length >= count, drawings, { timeout: 60_000 }).catch(() => console.log("  a diagram did not draw"));
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(700);
-      if (set === "diagrams") await page.setViewportSize({ width, height: 900 }).then(() => page.waitForTimeout(500));
+      if (drawings) await page.setViewportSize({ width, height: 900 }).then(() => page.waitForTimeout(500));
       // rows are measured as they come on screen, so the window grows until nothing is left to scroll
       for (let height = 900, tries = 0; tries < 6; tries += 1) {
         const grow = await page.evaluate(() => {
@@ -72,7 +73,7 @@ try {
           return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
         });
         if (grow <= 0) break;
-        height = Math.min(4000, height + grow);
+        height = Math.min(6000, height + grow);
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(500);
       }

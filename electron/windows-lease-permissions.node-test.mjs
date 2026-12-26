@@ -77,18 +77,24 @@ test("Windows recovers inherited empty DACLs and still validates the original le
     const protectedDacl = () => ps("[IO.File]::GetAccessControl((Join-Path $env:SAGAX_FIXTURE_DIR 'protected.txt')).GetSecurityDescriptorSddlForm('Access')");
     const original = protectedDacl();
     env.SAGAX_FIXTURE_LEASE = recordPath;
-    // Model an older writer leaving an empty *unprotected* DACL. The legacy
-    // API sets that exact descriptor; normal SetAccessControl would inherit
-    // the private parent's entries immediately and never exercise recovery.
+    // Model an older writer leaving an inherited empty DACL: the folder's
+    // inheritable ACEs stay in the descriptor (so the parent policy still
+    // decides) while the DACL itself carries no ACEs. Setting a bare 'D:'
+    // descriptor instead drops the inherited list, which the parent's grants
+    // can never restore; a legacy writer that replaces the whole descriptor
+    // this way is a different state from the one this test covers.
     const setEmptyFixtureDacls = () => ps(`
 Add-Type -Namespace Fixture -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
 public static extern bool SetFileSecurity(string path, uint sections, byte[] descriptor);
 '@
-$empty = [System.Security.AccessControl.RawSecurityDescriptor]::new('D:')
-$binary = New-Object byte[] $empty.BinaryLength
-$empty.GetBinaryForm($binary, 0)
+$sections = [System.Security.AccessControl.AccessControlSections]
+$inheritedAcls = [System.Security.AccessControl.RawAcl]::new((Get-Acl -LiteralPath $env:SAGAX_FIXTURE_DIR).GetSecurityDescriptorBinaryForm(), ($sections::Access))
 foreach ($file in @($env:SAGAX_FIXTURE_LEASE, (Join-Path $env:SAGAX_FIXTURE_DIR 'fixture.txt'))) {
+  $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new()
+  $descriptor.DiscretionaryAcl = $inheritedAcls
+  $binary = New-Object byte[] $descriptor.BinaryLength
+  $descriptor.GetBinaryForm($binary, 0)
   if (-not [Fixture.Native]::SetFileSecurity($file, 4, $binary)) { throw 'fixture DACL setup failed' }
 }
 `);

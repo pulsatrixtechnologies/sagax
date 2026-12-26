@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppWindow, Folder, FolderPlus, MoreHorizontal, Pin, PinOff, Plus, Trash2 } from "lucide-react";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { t } from "@/lib/i18n";
 import { setLibraryPage } from "@/lib/library-page";
 import { fetchPageCatalog } from "@/lib/page-catalog";
@@ -13,7 +13,7 @@ import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useRecentDays } from "./RecentThreads";
-import { DialogFrame, DialogLayer, FIELD, PRIMARY_PILL } from "./SettingsPrimitives";
+import { FIELD } from "./SettingsPrimitives";
 import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
 import { useConnectedApps } from "./SidebarFoot";
 import { SidebarPlaces, type SidebarPlace } from "./SidebarPlaces";
@@ -131,27 +131,23 @@ export function PlacesOrganizer({ viewer, children }: { viewer: string; children
 function SectionDialog({ id }: { id: string }) {
   const { edit, names, move, assigned } = useOrganizer();
   const close = () => edit(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const titleId = useId();
-  useModalDialog(ref, close);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, []);
   const [name, setName] = useState("");
   const clean = name.trim();
   const exists = names.some(value => value.toLowerCase() === clean.toLowerCase());
-  return <DialogLayer onBackdropMouseDown={close}>
-    <DialogFrame frameRef={ref} titleId={titleId} title={t(id ? "sidebar.places.move" : "sidebar.section.new")} closeLabel={t("common.close")} onClose={close}>
-      <form className="flex flex-col gap-2" onSubmit={event => {
-        event.preventDefault();
-        if (clean && !exists) move(id, clean);
-      }}>
-        {id && names.map(value => <button type="button" key={value} className="ui-button truncate" onClick={() => move(id, value)}>{value}</button>)}
-        {assigned(id) && <button type="button" className="ui-button" onClick={() => move(id, "")}>{t("sidebar.places.remove")}</button>}
-        <input data-places-name="" autoFocus className={FIELD} aria-label={t("sidebar.section.namePlaceholder")} placeholder={t("sidebar.section.namePlaceholder")}
-          value={name} onChange={event => setName(event.target.value)} />
-        {exists && <p role="alert">{t("sidebar.section.exists")}</p>}
-        <button type="submit" className={PRIMARY_PILL} disabled={!clean || exists}>{t("common.save")}</button>
-      </form>
-    </DialogFrame>
-  </DialogLayer>;
+  const save = () => { if (clean && !exists) move(id, clean); };
+  return <ConfirmDialog open tone="neutral" title={t(id ? "sidebar.places.move" : "sidebar.section.new")}
+    onCancel={close} onConfirm={save} confirmDisabled={!clean || exists} confirmLabel={t("common.save")}
+    extra={<form className="flex flex-col gap-2" onSubmit={event => { event.preventDefault(); save(); }}>
+      {id && names.length > 0 && <div className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto">
+        {names.map(value => <button type="button" key={value} className="ui-button shrink-0 truncate" onClick={() => move(id, value)}>{value}</button>)}
+      </div>}
+      {assigned(id) && <button type="button" className="ui-button" onClick={() => move(id, "")}>{t("sidebar.places.remove")}</button>}
+      <input ref={input} data-places-name="" className={FIELD} aria-label={t("sidebar.section.namePlaceholder")} placeholder={t("sidebar.section.namePlaceholder")}
+        value={name} onChange={event => setName(event.target.value)} />
+      {exists && <p role="alert">{t("sidebar.section.exists")}</p>}
+    </form>} />;
 }
 
 export function OrganizeMenu() {

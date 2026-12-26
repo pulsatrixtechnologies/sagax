@@ -1054,6 +1054,28 @@ describe("a page that keeps the bot out (#4394)", () => {
     expect(texts(clicked)[0]).toMatch(/social\.test refused the bot's browser/);
   });
 
+  it("does not try the CAPTCHA of a site that blocks the whole network, and still tries a single page's", async () => {
+    const attempt = async (session: string, page: Record<string, unknown>) => {
+      const dir = mkdtempSync(join(tmpdir(), "omb-block-"));
+      const log = join(dir, "calls");
+      try {
+        const value = runtime();
+        const result = await value.agentRpc(session, withPage({ CALL_LOG: log, PAGE_STATE: JSON.stringify(page) }), "tools/call",
+          { name: "agent_browser_click", arguments: { selector: "@e3" } }) as { isError?: boolean };
+        return { result, clicked: readFileSync(log, "utf8").includes("agent_browser_click") };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const network = await attempt("network", { url: "https://social.test/home", title: "Access denied", text: "The owner of this website has banned your IP address.", challenge: true });
+    expect(network.clicked).toBe(false);
+    expect(network.result.isError).toBe(true);
+    expect(texts(network.result)[0]).toMatch(/social\.test blocks the whole network/);
+    const single = await attempt("single", { url: "https://social.test/home", title: "Just a moment...", text: "Checking your browser", challenge: true });
+    expect(single.clicked).toBe(true);
+    expect(texts(single.result)[0]).toMatch(/social\.test is checking for a person/);
+  });
+
   it("tells the bot in the result itself after two failed browser steps in a row, on every engine, once per run", async () => {
     const value = runtime();
     const first = await value.agentRpc("row", spec(), "tools/call", { name: "agent_browser_click", arguments: { selector: "#missing" } });

@@ -12791,6 +12791,8 @@
   "approval.rule.confined": "{action} : cette demande exacte seulement, venue pendant le traitement d'un courriel",
   "approval.rule.heard": "{action} : cette demande exacte seulement, à propos de la même réunion ou de la même conversation",
   "approval.heard.noEngine": "Le résumé n'a pas pu être écrit : quelqu'un de l'extérieur de ton organisation a peut-être parlé, et le moteur de ce bot ne peut pas te demander avant chaque action. Utilise Claude ou Codex pour ce bot.",
+  "approval.heard.failed": "Le résumé n'a pas pu être écrit : {error}",
+  "approval.heard.transcript": "Transcription de la réunion",
   "approval.rule.mailTool": "{action} : toute demande de cet outil venue par courriel",
   "approval.action.alwaysAllowRequest": "Toujours permettre cette demande",
   "approval.action.alwaysAllowMailTool": "Toujours permettre cet outil par courriel",

@@ -26,8 +26,8 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
     const s = await mailServer({ FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: ACT, input: { command: "send notes" }, when: "listened conversation" }]) }, {
       instances: {
         codex: { driver: "codex", config: { cli: FAKE_CODEX }, environment: { FAKE_CODEX_MODE: "approval", FAKE_CODEX_DUMP: decided, FAKE_CODEX_APPROVAL_REQUEST: JSON.stringify({ method: "item/commandExecution/requestApproval", params: { itemId: "one", command: "send notes" } }) } },
-        withheld: { driver: "opencodeGo", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up." } },
-        cannot: { driver: "customAcp", config: { cli: FAKE_ACP } },
+        withheld: { driver: "opencodeGo", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
+        cannot: { driver: "customAcp", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
       },
     });
     expect((await s.api("PUT", "/api/config", { profile: { name: "Ada" } })).status).toBeLessThan(300);
@@ -55,11 +55,11 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
         const threadId = await listens(bot, label);
         const outside = label !== "Ada";
         const row = async () => (await s.messages(threadId)).find((one) => one.listening);
-        if (engine === "cannot" && outside) {
-          await expect.poll(async () => (await s.messages(threadId)).map((one) => one.tool?.name ?? "").join("\n"), { timeout: 60_000, message: at }).toMatch(/The summary could not be written: someone from outside your organization may have spoken/);
-        } else if (engine === "withheld" || engine === "cannot") {
-          await expect.poll(async () => (await s.messages(threadId)).some((one) => one.role === "bot" && !one.listening), { timeout: 60_000, message: `${at}: it answered` }).toBe(true);
-          expect.soft((await s.messages(threadId)).map((one) => one.tool?.name ?? "").join("\n"), at).not.toMatch(/may have spoken/);
+        if (engine === "withheld" || engine === "cannot") {
+          // neither acts by itself here: the summary is written, by the turn or, where no turn can ask, by one text with no tool
+          await expect.poll(async () => (await s.messages(threadId)).filter((one) => one.role === "bot" && one.kind === "text").map((one) => one.text), { timeout: 60_000, message: `${at}: it is summed up` }).toContain("Summed up.");
+          expect.soft((await s.messages(threadId)).filter((one) => one.tool && one.tool.ok === false).map((one) => one.tool.name), at).toEqual([]);
+          expect.soft(await waiting(threadId), `${at}: no card`).toEqual([]);
         } else if (outside) {
           await expect.poll(async () => (await waiting(threadId)).length, { timeout: 60_000, message: `${at}: its action asks` }).toBe(1);
           const [card] = await waiting(threadId);

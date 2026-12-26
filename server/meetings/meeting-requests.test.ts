@@ -124,7 +124,7 @@ describe("meeting requests", () => {
   it("a meeting's summary asks before each action, and what was said stays for the person when it cannot run [D-20261226-008]", async () => {
     const started: Array<Record<string, unknown>> = [], rows: Array<Record<string, unknown>> = [];
     const start = createStartMeetingSummary(() => ({
-      turnSpeakers: new Map(), approvalOwnerId: () => "p", languageOfPerson: () => "en", serverApprovalWords, store: { bot: () => ({}), taskByThread: () => ({}), appendMessage: (_thread: string, row: Record<string, unknown>) => rows.push(row) }, failedTurnTool: (name: string) => ({ name, ok: false }),
+      turnSpeakers: new Map(), approvalOwnerId: () => "p", languageOfPerson: () => "en", serverApprovalWords, registry: { get: () => undefined }, store: { bot: () => ({ modelSelection: {} }), taskByThread: () => ({}), appendMessage: (_thread: string, row: Record<string, unknown>) => rows.push(row) }, failedTurnTool: (name: string) => ({ name, ok: false }),
       canAdmitDirectTurn: () => true, botmailConfined: { setOff: () => ({}) },
       startTurn: async (_bot: string, _prompt: string, turn: Record<string, unknown>) => { started.push(turn); throw Object.assign(new Error("no"), { code: "botmail_engine" }); },
     }));

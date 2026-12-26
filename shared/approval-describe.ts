@@ -169,6 +169,8 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
   "approval.rule.heard": "{action}: this exact request only, asked about the same meeting or conversation",
   "approval.heard.noEngine": "The summary could not be written: someone from outside your organization may have spoken, and this bot's engine can't ask you before each action. Use Claude or Codex for this bot.",
+  "approval.heard.failed": "The summary could not be written: {error}",
+  "approval.heard.transcript": "Meeting transcript",
   "approval.rule.mailTool": "{action}: every request of this tool that comes by email",
   "approval.tool.writeMemory": "write in its memory",
   "approval.tool.changeRules": "change its rules",

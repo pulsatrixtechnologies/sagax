@@ -231,7 +231,8 @@ describe.skipIf(process.platform === "win32")("an account deletion that stops at
     tries["one go"] = [await purge(oneGo), waits(oneGo)];
 
     // stopped by an exception at each step in turn: the try says it did not finish and is kept for the next one,
-    // and the provider pushes again
+    // and the provider pushes again. Any try stops at the step the file names, so a try nobody here asked for
+    // cannot get further than the push does
     const stopped: unknown[] = [];
     for (const step of THROWN) {
       writeFileSync(stopsFile, JSON.stringify({ [thrown.id]: { at: step, how: "throw" } }));

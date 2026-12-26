@@ -4,9 +4,9 @@
 // are then read from `account-erasure-stops.json` in the data folder:
 // `{ "<person id>": { "at": "<step>", "how": "throw" | "kill" } }`.
 //
-// A stop fires once per start for a person and a step, so the next try in the
-// same process goes on; the test empties the file before a start that must
-// finish a deletion a kill cut.
+// A stop fires each time the named person's deletion reaches the named step
+// while the file names it, whatever started that try: the test moves the stop
+// or empties the file to let a try go further.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,7 +14,6 @@ import { join } from "node:path";
 export type ErasureStep = (step: string) => void;
 
 const NONE: ErasureStep = () => undefined;
-const fired = new Set<string>();
 
 export const ERASURE_STOPS_FILE = "account-erasure-stops.json";
 
@@ -28,9 +27,7 @@ export function erasureStops(dataDir: string, person: string, env: NodeJS.Proces
     } catch {
       return;
     }
-    const key = `${person} ${step}`;
-    if (!stop || stop.at !== step || fired.has(key)) return;
-    fired.add(key);
+    if (!stop || stop.at !== step) return;
     if (stop.how === "kill") {
       process.kill(process.pid, "SIGKILL");
       for (;;) { /* nothing runs after the kill */ }

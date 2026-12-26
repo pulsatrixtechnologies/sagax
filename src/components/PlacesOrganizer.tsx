@@ -144,9 +144,9 @@ function SectionDialog({ id }: { id: string }) {
         {names.map(value => <button type="button" key={value} className="ui-button shrink-0 truncate" onClick={() => move(id, value)}>{value}</button>)}
       </div>}
       {assigned(id) && <button type="button" className="ui-button" onClick={() => move(id, "")}>{t("sidebar.places.remove")}</button>}
-      <input ref={input} data-places-name="" className={FIELD} aria-label={t("sidebar.section.namePlaceholder")} placeholder={t("sidebar.section.namePlaceholder")}
+      <input ref={input} data-places-name="" className={FIELD} aria-label={t("sidebar.places.namePlaceholder")} placeholder={t("sidebar.places.namePlaceholder")}
         value={name} onChange={event => setName(event.target.value)} />
-      {exists && <p role="alert">{t("sidebar.section.exists")}</p>}
+      {exists && <p role="alert">{t("sidebar.places.exists")}</p>}
     </form>} />;
 }
 
@@ -204,7 +204,7 @@ function SectionRows({ ids, renderThread }: { ids: string[]; renderThread: (entr
         }}>
         <div className="group/heading flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
           <h3 className="truncate">{name}</h3>
-          <SidebarPopoverMenu placement="below-start" ariaLabel={name} items={[{ key: "remove", label: t("sidebar.section.delete"), icon: <Trash2 size={16} />, onSelect: () => remove(name) }]}
+          <SidebarPopoverMenu placement="below-start" ariaLabel={name} items={[{ key: "remove", label: t("sidebar.places.delete"), icon: <Trash2 size={16} />, onSelect: () => remove(name) }]}
             renderTrigger={() => <span className="flex size-7 items-center justify-center"><MoreHorizontal size={14} /></span>} />
         </div>
         {shortcuts.filter(item => assigned(item.key) === name).map(item => <PlaceItem key={item.key} item={item} />)}

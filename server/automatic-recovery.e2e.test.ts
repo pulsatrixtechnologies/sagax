@@ -179,6 +179,9 @@ it("recovers once on the same thread with its history and permissions, leaving t
     await api("PATCH", route, { modelSelection: { ...primary, instanceId: "history" }, approvalMode: "ask" });
     await send("REMEMBER_AUTOMATIC_RECOVERY_7Q");
     expect((await wait()).status).toBe("settled");
+    // The history turn must not consume the failure or recover on the backup.
+    expect(calls()).toHaveLength(0);
+    expect(backupPrompts()).toHaveLength(0);
     await api("PATCH", route, { modelSelection: primary, updateBotDefault: true });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Sibling keeps primary" });
     const state = async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);

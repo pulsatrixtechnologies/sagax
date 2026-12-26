@@ -15268,7 +15268,7 @@ const remoteSessions = createRemoteSessionService({
   supportDir: () => REMOTE_SUPPORT_DIR,
   store,
   registry: terminalFeature.registry,
-  sessions: terminalFeature.sessions,
+  sessions: terminalFeature.sessions, onEnded: (id) => sessions.endRemoteSession(id),
   actionsAudit: remoteSessionActionsAudit,
   access: terminalAccessFor,
   owner: (botId, threadId) => {

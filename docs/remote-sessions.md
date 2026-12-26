@@ -44,7 +44,7 @@ token=$(curl -fsS "${link%%/api/*}/api/auth/pair" -H 'content-type: application/
 curl -fsS "$session" -H "authorization: Bearer $token"
 ```
 
-A second use of the link answers 401. The token opens this session only: its state, `GET /control` (the live control WebSocket), `GET /screen`, `POST /ls`, `/upload`, `/download` and `/close`; any other route answers 403 `remote_session_scope`. It ends with the session, and is listed with the person's sessions (Settings > Permissions > Devices), where they can sign it out sooner. Without a public address, a private network address or this computer's own, no link is made (409 `no_public_address`: set `SAGAX_PUBLIC_URL`).
+A second use of the link answers 401. The token opens this session only: its state, `GET /control` (the live control WebSocket), `GET /screen`, `POST /ls`, `/upload`, `/download` and `/close`; any other route answers 403 `remote_session_scope`. It ends when the session is closed or reaches its end time, and with the account of the person who made the link; an unused link ends the same way. It is listed with the person's sessions (Settings > Permissions > Devices), where they can sign it out sooner. Without a public address, a private network address or this computer's own, no link is made (409 `no_public_address`: set `SAGAX_PUBLIC_URL`).
 
 ## The fast process the bot follows
 

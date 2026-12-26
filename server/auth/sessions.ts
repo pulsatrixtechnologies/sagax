@@ -16,7 +16,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import type { ApplicationGrant } from "./application-access.ts";
 import type { RemoteSessionGrant } from "./remote-session-access.ts";
-import { isNarrowed, sessionSchema, type SessionRecord } from "./session-record.ts";
+import { accountOf, exchangeKind, isNarrowed, sessionSchema, type ExchangeKind, type SessionAccount, type SessionRecord } from "./session-record.ts";
 
 export type Scope = "admin" | "client";
 export const SCOPES: readonly Scope[] = ["admin", "client"];
@@ -161,8 +161,9 @@ export interface PairingCode {
   /** A browser sign-in's owner, the OMB Cloud account's email, which the
    * sign-in page shows before anything is redeemed. */
   owner?: string;
-  /** A one-time link to a remote session (#9646): like a browser sign-in, only its own exchange redeems it, by its credential. */
+  /** A one-time link to a remote session (#9646): like a browser sign-in, only its own exchange redeems it, by its credential. It ends with its maker's `account`. */
   remoteSession?: RemoteSessionGrant;
+  account?: SessionAccount;
   /** The interactive sign-in this window hands over (a "Sign in with
    * Pulsatrix" for the desktop or a phone): the session it creates carries
    * it as `authAt`. Never set from a pairing request (server/index.ts
@@ -198,9 +199,6 @@ const WRONG_INPUT: Record<"email_code" | "six_digits" | "script_key", { code: Ex
   six_digits: { code: "pairing_input_six_digits", error: "six digits is a computer's phone pairing code; a server's pairing code has 12 letters and digits" },
   script_key: { code: "pairing_input_script_key", error: "this is a key for scripts, not a pairing code; keep it secret and type the 12-character code shown on the server" },
 };
-
-type ExchangeKind = "device" | "browser" | "remote"; // a window of one kind never opens as another
-const exchangeKind = (of: { browser?: boolean; remoteSession?: unknown }): ExchangeKind => of.browser ? "browser" : of.remoteSession ? "remote" : "device";
 
 /** A lock's end as a clock time anyone can read, whatever their zone. */
 export function lockEndsAt(retryAt: number): string {
@@ -520,7 +518,7 @@ export class SessionRegistry {
 
   // ── pairing ────────────────────────────────────────────────────────────
 
-  openPairing(input: { scopes?: Scope[]; label?: string; ttlMs?: number; principalId?: string; idp?: SessionRecord["idp"]; browser?: boolean; owner?: string; authAt?: number; remoteSession?: RemoteSessionGrant } = {}): { id: string; code: string; credential: string; expiresAt: number } {
+  openPairing(input: { scopes?: Scope[]; label?: string; ttlMs?: number; principalId?: string; idp?: SessionRecord["idp"]; browser?: boolean; owner?: string; authAt?: number; remoteSession?: RemoteSessionGrant; from?: Readonly<SessionAccount> } = {}): { id: string; code: string; credential: string; expiresAt: number } {
     this.prune();
     const now = this.now();
     const code = generatePairingCode();
@@ -539,7 +537,7 @@ export class SessionRegistry {
       ...(input.idp ? { idp: { ...input.idp } } : {}),
       ...(input.browser ? { browser: true as const, ...(input.owner ? { owner: input.owner } : {}) } : {}),
       ...(validAuthAt(input.authAt, now) ? { authAt: input.authAt } : {}),
-      ...(input.remoteSession ? { remoteSession: { ...input.remoteSession } } : {}),
+      ...(input.remoteSession ? { remoteSession: { ...input.remoteSession }, account: accountOf(input.from) } : {}),
     };
     this.pairings.push(pairing);
     return { id: pairing.id, code, credential, expiresAt: pairing.expiresAt };
@@ -583,6 +581,12 @@ export class SessionRegistry {
     const before = this.pairings.length;
     this.pairings = this.pairings.filter((p) => p.principalId !== principalId);
     return before - this.pairings.length;
+  }
+
+  /** A remote session closed: its unused links and their credentials end with it. */
+  endRemoteSession(id: string): void {
+    this.pairings = this.pairings.filter((p) => p.remoteSession?.id !== id);
+    this.revokeWhere((s) => s.remoteSession?.id === id);
   }
 
   /** Sources with recent failures (for tests and diagnostics; never the codes). */
@@ -676,7 +680,7 @@ export class SessionRegistry {
       // Only a window that carries an interactive sign-in passes it on; an
       // ordinary pairing code proves nothing about who is at the keyboard.
       ...(pairing.authAt !== undefined ? { authAt: pairing.authAt } : {}),
-      ...(pairing.remoteSession ? { remoteSession: pairing.remoteSession } : {}),
+      ...(pairing.remoteSession ? { remoteSession: pairing.remoteSession, ...pairing.account } : {}),
     };
     this.sessions.push(record);
     this.lastSeenWrites.set(record.id, now); // the exchange itself was the first sighting
@@ -727,9 +731,8 @@ export class SessionRegistry {
   }
 
   /** #9826: a credential for an application this person authorized. `from` is
-   * the session that authorized it: like a device paired from that session,
-   * it ends with the person's account or sign-in, and holds no grant or
-   * interactive sign-in of its own. */
+   * the session that authorized it: it ends with that session's account
+   * (accountOf), and holds no grant or interactive sign-in of its own. */
   issueApplication(input: { name: string; principalId: string; grant: ApplicationGrant; from?: Readonly<SessionRecord> }): { token: string; session: PublicSession } {
     this.refusePersonal(["client"]);
     this.prune();
@@ -745,11 +748,8 @@ export class SessionRegistry {
       expiresAt: now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS),
       principalId: input.principalId,
       application: structuredClone(input.grant),
+      ...accountOf(input.from),
     };
-    if (input.from?.userId) record.userId = input.from.userId;
-    if (input.from?.email) record.email = input.from.email;
-    if (input.from?.membershipAuthority) record.membershipAuthority = input.from.membershipAuthority;
-    if (input.from?.idp) record.idp = { iss: input.from.idp.iss, sub: input.from.idp.sub };
     this.sessions.push(record);
     this.lastSeenWrites.set(record.id, now);
     this.persist();

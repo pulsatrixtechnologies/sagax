@@ -34,6 +34,7 @@ let http: Server;
 let registry: SessionRegistry;
 let remote: RemoteSessionService;
 let person = "";
+let members: Set<string>;
 
 function fakeHelper(): ControlProcess {
   return {
@@ -62,7 +63,8 @@ const open = (id: string, code: string) => {
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "remote-session-link-"));
   clock = Date.now();
-  registry = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => clock });
+  members = new Set(["ada@example.com"]);
+  registry = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => clock, emailScopes: (email) => members.has(email) ? ["client"] : null });
   remote = createRemoteSessionService({
     dataDir: dir,
     home: () => join(dir, "flow"),
@@ -73,6 +75,7 @@ beforeEach(async () => {
     owner: () => ADA,
     run: async () => ({ code: 255, stdout: "", stderr: "" }),
     controlSpawn: fakeHelper,
+    onEnded: (id) => registry.endRemoteSession(id),
   });
   const principalId = (auth: { kind: string; session?: { principalId?: string } }) => auth.session?.principalId;
   const pair = createAuthPublicRoutes({ sessions: registry, environmentForPair: () => ({}), sessionPersonFields: () => ({}) } as unknown as AuthPublicRouteDeps);
@@ -221,6 +224,46 @@ it("expires unused like a pairing code, and ends with the remote session", async
   clock = session.expiresAt + 1;
   expect(session.expiresAt).toBeLessThan(clock + SESSION_TTL_MS);
   expect(await call("GET", path(), token)).toMatchObject({ status: 401, body: { code: "session_expired" } });
+});
+
+it.each([
+  ["by its support code", () => remote.endByCode(ADA, BOT, "ABCDEF")],
+  ["by an administrator", () => remote.adminClose(FIRST)],
+  ["with its person's data", () => remote.forgetPerson(ADA)],
+])("ends when the remote session is ended %s", async (_how, end) => {
+  const { token } = (await redeem((await makeLink()).link)).body;
+  await end();
+  expect(await call("GET", path(), token)).toMatchObject({ status: 401, body: { code: "session_revoked" } });
+});
+
+it("ends with the remote session when it is closed early, used or not", async () => {
+  const used = (await redeem((await makeLink()).link)).body;
+  const unused = (await makeLink()).link;
+  await remote.close(ADA, BOT, SECOND);
+  expect((await call("GET", path(), used.token)).status).toBe(200);
+  await remote.close(ADA, BOT, FIRST);
+  expect(await call("GET", path(), used.token)).toMatchObject({ status: 401, body: { code: "session_revoked" } });
+  expect(registry.list().map((row) => row.id)).not.toContain(used.session.id);
+  expect((await redeem(unused)).status).toBe(401);
+  // the person's own session is untouched
+  expect(registry.authenticate(person)).not.toBeNull();
+});
+
+it("ends with the account of the session that made it, used or not", async () => {
+  person = registry.issue({ label: "Ada by email", scopes: ["client"], principalId: ADA, userId: "u-1", email: "ada@example.com" }).token;
+  const used = (await redeem((await makeLink()).link)).body;
+  const unused = (await makeLink()).link;
+  expect((await call("GET", path(), used.token)).status).toBe(200);
+  members.clear();
+  expect(await call("GET", path(), used.token)).toMatchObject({ status: 401, body: { code: "session_revoked" } });
+  const late = await redeem(unused);
+  expect((await call("GET", path(), late.body.token)).status).toBe(401);
+});
+
+it("carries the provider account of its maker, never the grant", async () => {
+  person = registry.issue({ label: "Ada signed in", scopes: ["client"], principalId: ADA, idp: { iss: "https://id.example.com", sub: "ada", role: "admin", grantRef: "g-1" } }).token;
+  const { session } = (await redeem((await makeLink()).link)).body;
+  expect(registry.byId(session.id)?.idp).toEqual({ iss: "https://id.example.com", sub: "ada" });
 });
 
 it("survives a restart as that one session, kept apart from the sessions an older version reads", async () => {

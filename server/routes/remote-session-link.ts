@@ -9,13 +9,13 @@
 import type { RemoteSessionView } from "../../shared/remote-session.ts";
 import { remoteSessionPath, type RemoteSessionGrant } from "../auth/remote-session-access.ts";
 import { requestOrigin, type RequestAuth } from "../auth/request-auth.ts";
-import type { SessionRecord } from "../auth/sessions.ts";
+import type { SessionAccount } from "../auth/session-record.ts";
 import { linkFallbackOrigin } from "./pairing.ts";
 import { remoteCallerIsAgent } from "./remote-session-files.ts";
 import type { RouteContext } from "./table.ts";
 
 export interface RemoteSessionLinkDeps {
-  openPairing(input: { label: string; scopes: ["client"]; principalId: string; idp?: SessionRecord["idp"]; remoteSession: RemoteSessionGrant }): { credential: string; expiresAt: number };
+  openPairing(input: { label: string; scopes: ["client"]; principalId: string; from?: Readonly<SessionAccount>; remoteSession: RemoteSessionGrant }): { credential: string; expiresAt: number };
   isLive(sessionId: string): boolean;
   publicUrl(): string | null;
 }
@@ -37,12 +37,11 @@ export function answerRemoteSessionLink(
   const base = deps.publicUrl() ?? linkFallbackOrigin(requestOrigin(req));
   if (!base) return json(res, 409, { error: "This server has no public address to put in a link: set SAGAX_PUBLIC_URL.", code: "no_public_address" });
   const grant = { botId, id: view.id, endAt };
-  const idp = auth.kind === "session" ? auth.session.idp : undefined;
   const opened = deps.openPairing({
     label: view.hostname || view.code,
     scopes: ["client"],
     principalId,
-    ...(idp ? { idp: { iss: idp.iss, sub: idp.sub } } : {}),
+    ...(auth.kind === "session" ? { from: auth.session } : {}),
     remoteSession: grant,
   });
   res.setHeader("cache-control", "no-store");

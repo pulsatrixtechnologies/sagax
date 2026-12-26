@@ -931,7 +931,7 @@ import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
 import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
-import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
+import { appendProblem, conversationTitleNow, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance, type MaintenanceQueue } from "./backup/workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
@@ -29282,7 +29282,7 @@ const orgOverviewDeps = {
       ownerPrincipalId: bot ? effectiveBotOwner(bot) || null : null, runAsPrincipalId: run.runAs ?? null
     };
   }),
-  problems: (from: number) => readProblems(DATA_DIR, { from }),
+  problems: (from: number) => readProblems(DATA_DIR, { from }, conversationTitleNow(store)),
   backup: () => readBackupStatus(process.env.SAGAX_BACKUP_STATUS_FILE?.trim() || join(DATA_DIR, "backup-status.json"))
 };
 
@@ -29981,7 +29981,7 @@ const orgOpsDeps: OpsDeps = {
     return { ok: false, reason: "unknown_kind", label: null };
   },
   logs: (input) => serverLog.read(input),
-  problems: (from) => readProblems(DATA_DIR, { from }),
+  problems: (from) => readProblems(DATA_DIR, { from }, conversationTitleNow(store)),
   roomReadable: (threadId, person, probing) => roomReadable(getLeafHost(), threadId, person, probing),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {

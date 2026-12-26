@@ -53,8 +53,9 @@ export interface ReachMeRouteDeps {
   person(auth: RequestAuth): string | undefined;
   bot(id: string): { id: string; name?: string } | null | undefined;
   settings: ReachMeStore;
-  channelStatus(person: string, botId: string): Record<ReachChannelId, ReachChannelView>;
-  teamsChannel: Pick<ReachTeamsChannel, "connect" | "disconnect">;
+  /** Every channel but the Teams channel, which `teamsChannel` answers. */
+  channelStatus(person: string, botId: string): Record<Exclude<ReachChannelId, "teamschannel">, ReachChannelView>;
+  teamsChannel: Pick<ReachTeamsChannel, "connect" | "disconnect" | "view">;
   telegram: Pick<ReachTelegram, "connect" | "disconnect"> & { groups?: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink"> | null };
   whatsapp: Pick<ReachWhatsApp, "connect" | "update" | "disconnect" | "renewLink" | "sendCode" | "confirm">;
 }
@@ -64,7 +65,8 @@ const text = (value: unknown) => typeof value === "string" ? value : undefined;
 export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
   const view = (person: string, botId: string) => {
     const saved = deps.settings.get(person, botId);
-    return { saved: saved !== null, settings: saved ?? deps.settings.effective(person, botId), channels: deps.channelStatus(person, botId) };
+    const channels = { ...deps.channelStatus(person, botId), teamschannel: deps.teamsChannel.view(person, botId) };
+    return { saved: saved !== null, settings: saved ?? deps.settings.effective(person, botId), channels };
   };
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const m = /^\/api\/bots\/([\w-]+)\/reach-me(\/telegram|\/teams-channel|\/whatsapp|\/whatsapp\/link)?$/.exec(path);

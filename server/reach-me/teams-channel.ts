@@ -85,14 +85,19 @@ export class ReachTeamsChannel {
     try { this.deps.secrets.setTeamsWebhook(person, botId, undefined); } catch { /* already gone */ }
   }
 
-  view(person: string, botId: string): { connected: boolean } {
-    return { connected: Boolean(this.deps.secrets.teamsWebhook(person, botId)) };
+  /** What the bot page shows: whether an address is saved, never the address. */
+  view(person: string, botId: string): { ready: boolean; connected: boolean; reason?: string } {
+    const connected = Boolean(this.deps.secrets.teamsWebhook(person, botId));
+    return connected ? { ready: true, connected } : { ready: false, connected, reason: "Add your Teams channel's webhook address." };
   }
 
   channel(): ReachChannel {
     return {
       id: "teamschannel",
-      status: (person, botId) => this.view(person, botId).connected ? { ready: true } : { ready: false, reason: "Add your Teams channel's webhook address." },
+      status: (person, botId) => {
+        const { connected: _connected, ...status } = this.view(person, botId);
+        return status;
+      },
       send: async (out) => {
         // checked again: only a listed address is ever written to
         const checked = checkTeamsWebhookUrl(this.deps.secrets.teamsWebhook(out.person, out.botId));

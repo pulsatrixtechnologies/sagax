@@ -37,7 +37,7 @@ describe("Reach me in a Teams channel", () => {
     expect(await channel.connect("pr_a", "bot_a", ADDRESS, "Nova")).toEqual({ ok: true });
     expect(calls[0]).toMatchObject({ url: ADDRESS, redirect: "error", body: { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive" }] } });
     expect(words(0)).toContain("Nova");
-    expect(channel.view("pr_a", "bot_a")).toEqual({ connected: true });
+    expect(channel.view("pr_a", "bot_a")).toEqual({ ready: true, connected: true });
     expect(channel.channel().status("pr_a", "bot_a")).toEqual({ ready: true });
     expect(await channel.channel().send(card)).toEqual({ ok: true });
     expect(words(1)).toContain("rm build");
@@ -45,7 +45,7 @@ describe("Reach me in a Teams channel", () => {
     expect(words(1)).not.toContain("KM3X");
     expect(readFileSync(join(dir, REACH_ME_SECRETS_FILE), "utf8")).not.toContain("logic.azure.com");
     channel.disconnect("pr_a", "bot_a");
-    expect(channel.view("pr_a", "bot_a")).toEqual({ connected: false });
+    expect(channel.view("pr_a", "bot_a")).toMatchObject({ connected: false });
   });
 
   it("refuses an address outside the accepted list before sending anything, and says why", async () => {
@@ -54,7 +54,7 @@ describe("Reach me in a Teams channel", () => {
     expect(refused).toMatchObject({ ok: false, status: 400 });
     expect(!refused.ok && refused.error).toContain("logic.azure.com");
     expect(calls).toHaveLength(0);
-    expect(channel.view("pr_a", "bot_a")).toEqual({ connected: false });
+    expect(channel.view("pr_a", "bot_a")).toMatchObject({ connected: false });
   });
 
   it.each([[404, "404"], [0, "could not be reached"]])("a wrong address Teams does not take (%s) is said at once and not saved", async (status, words) => {
@@ -62,7 +62,7 @@ describe("Reach me in a Teams channel", () => {
     const result = await channel.connect("pr_a", "bot_a", ADDRESS, "Nova");
     expect(!result.ok && result.error).toContain(words);
     expect(!result.ok && result.error).not.toContain("FAKEsignature");
-    expect(channel.view("pr_a", "bot_a")).toEqual({ connected: false });
+    expect(channel.view("pr_a", "bot_a")).toMatchObject({ connected: false });
   });
 
   it("a one-way message never asks for a reply code, in French too; a confidential card keeps its words", () => {

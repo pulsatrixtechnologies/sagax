@@ -34,7 +34,7 @@ async function serve(person: string | null = "pr_member") {
     person: () => person ?? undefined,
     bot: (id) => (id === "bot_abc" ? { id } : null),
     settings,
-    channelStatus: () => ({ push: { ready: true, devices: 1 }, sms: { ready: false, reason: "x" }, teams: { ready: true }, teamschannel: { ready: false, connected: false }, telegram: { ready: false }, whatsapp: { ready: false } }),
+    channelStatus: () => ({ push: { ready: true, devices: 1 }, sms: { ready: false, reason: "x" }, teams: { ready: true }, telegram: { ready: false }, whatsapp: { ready: false } }),
     telegram: {
       connect: async (_person, _bot, token) => { tokens.push(token); return { ok: true, username: "my_bot", link: "https://t.me/my_bot?start=abc" }; },
       disconnect: () => {},
@@ -44,6 +44,7 @@ async function serve(person: string | null = "pr_member") {
       },
     },
     teamsChannel: {
+      view: () => ({ ready: false, connected: false }),
       connect: async (...args) => { channels.push(["connect", ...args]); return args[2].includes("logic.azure.com") ? { ok: true } : { ok: false, status: 400, error: "This address is not accepted." }; },
       disconnect: (...args) => { channels.push(["disconnect", ...args]); },
     },

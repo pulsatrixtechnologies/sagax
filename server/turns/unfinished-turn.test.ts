@@ -662,3 +662,18 @@ describe("endsWithAnnouncement", () => {
     expect(endsWithGiveUp("Should I try another way instead?")).toBe(false);
   });
 });
+
+describe("announcements across local engines", () => {
+  const local = { ...person, localModel: true };
+  it("re-asks for the same short action as the chat driver", () => {
+    const rows = [text("Opening the report now.")];
+    expect(decideUnfinishedTurn(rows, local)).toBe("announced");
+    expect(decideUnfinishedTurn(rows, { ...local, actionNudged: true })).toBeNull();
+    expect(decideUnfinishedTurn(rows, person)).toBeNull();
+    expect(decideUnfinishedTurn(rows, { ...local, wasContinuation: true })).toBeNull();
+    expect(decideUnfinishedTurn([...rows, tool("read")], local)).toBe("after_tools");
+    for (const line of ["Let me know.", "Opening the report now?", "I'll be here."]) {
+      expect(decideUnfinishedTurn([text(line)], local)).toBeNull();
+    }
+  });
+});

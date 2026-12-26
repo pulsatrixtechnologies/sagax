@@ -78,13 +78,14 @@ function lastSentence(text: string): string {
 
 /** Whether a reply ends by announcing an action it has not taken yet. A
  * question to the person is never one. */
-export function endsWithAnnouncement(text: string): boolean {
+export function endsWithAnnouncement(text: string, localModel = false): boolean {
   const sentence = lastSentence(text);
   if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
   // "I'll find the draft and open it." and "Opening it now..." both read as
   // an action under way; anything longer than a short line is an answer.
   if (sentence.length > 240) return false;
-  return ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence);
+  return ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence) ||
+    (localModel && /^(?:now )?(?:checking|opening|pulling|looking|searching|navigating|reading|fetching|loading)\b/i.test(sentence));
 }
 
 // A give-up opens the last sentence too: the bot says it cannot or will not
@@ -107,7 +108,7 @@ export function endsWithGiveUp(text: string): boolean {
 
 /** How a finished turn left the person, given the turn's own rows in order
  * (digest excluded). null: it answered, asked, or handed over a card. */
-export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[]): UnfinishedKind | null {
+export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[], localModel = false): UnfinishedKind | null {
   // a permission card is read only for the call it held (cardRefusedCalls)
   const own = rows.filter((row) => row.role === "bot" && row.kind !== "digest" && !permissionCard(row));
   if (own.some((row) => ASKS_THE_PERSON.has(row.kind))) return null;
@@ -115,7 +116,7 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
   const toolAfter = own.slice(lastText + 1).some((row) => row.kind === "activity" && Boolean(row.tool?.name));
   if (lastText >= 0) {
     const text = own[lastText]!.text!;
-    if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text) ? "announced" : null;
+    if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text, localModel) ? "announced" : null;
     // words, then tools, then nothing: a question before the tools still
     // waits on the person's answer
     if (/\?\s*["»)]?$/.test(lastSentence(text))) return null;
@@ -431,6 +432,8 @@ export function createUnfinishedTurnGuard(limit = 5_000) {
 }
 
 export interface UnfinishedTurnContext {
+  localModel?: boolean;
+  actionNudged?: boolean;
   ok: boolean;
   stopped: boolean;
   /** What stopped a not ok turn, as the caller read it (turnFailureCause):
@@ -476,7 +479,8 @@ function giveUpOnRefusal(rows: readonly Row[]): boolean {
 export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>[0], context: UnfinishedTurnContext): UnfinishedKind | null {
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (!context.ok) return endedOnFailedTool(rows, context.failureCause, context.stopReason) ? "tool_failure" : null;
-  const kind = unfinishedTurnKind(rows);
+  const kind = unfinishedTurnKind(rows, context.localModel);
+  if (kind === "announced" && context.actionNudged) return null;
   if (kind === "give_up" && giveUpOnRefusal(rows)) return null;
   if (!context.automated || kind !== "after_tools") return kind;
   const last = callRows(rows).at(-1);

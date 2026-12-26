@@ -19,6 +19,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { endsWithAnnouncement } from "../turns/unfinished-turn.ts";
 import { REASONING_CONTINUE_NUDGE } from "./reasoning-continuation.ts";
 import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
@@ -367,6 +368,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),
     ...(denials.length ? { denials } : {}),
+    ...(options.localModel && state.nudged ? { actionNudged: true } : {}),
     ...(!ok && stopReason === "tool_error" && state.refusedAfterReply ? { refusedAfterReply: true } : {}),
   });
   resolveDone();
@@ -676,7 +678,10 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         if (completion.finishReason && completion.finishReason !== "stop") {
           throw new ChatProtocolError(providerReplyCutMessage("generic"));
         }
-        if (options.nudgeAnnouncedAction && !nudged && tools.definitions.length && announcesAction(completion.text)) {
+        if (!nudged && tools.definitions.length && (
+          (options.nudgeAnnouncedAction && announcesAction(completion.text)) ||
+          (options.localModel && endsWithAnnouncement(completion.text, true))
+        )) {
           // The last allowed step cannot take another round for a nudge.
           if (turnEntry.ending) {
             stopReason = "incomplete_action";

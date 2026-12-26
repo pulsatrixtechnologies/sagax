@@ -347,7 +347,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
       settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
-        reconnecting, signInHandled: signInHandled || signInHeld });
+        localModel: dispatch?.local || dispatch?.localAnswer, reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -432,7 +432,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         // The turn's failure cause (turnFailureCause, read above) and stop
         // token: a not ok turn is continued as a tool failure only when its
         // last tool failed and nothing else stopped it (server/turns/unfinished-turn.ts).
-        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, failureCause: turn.failureCause, stopReason: event.stopReason });
+        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, localModel: turn.localModel, actionNudged: event.actionNudged, failureCause: turn.failureCause, stopReason: event.stopReason });
       }
       // An engine that answered clears the bot's older "needs setup" marks on it, before the settle drops this turn's start.
       if (event.ok) setupRecoveryOf(host.store).succeeded(bot.id, event.threadId, { replayed, stopped, isEngine: (id) => Boolean(host.registry?.get?.(id)) });

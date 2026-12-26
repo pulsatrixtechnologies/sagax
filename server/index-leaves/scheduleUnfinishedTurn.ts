@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createScheduleUnfinishedTurn(getHost: () => Host): any {
-function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null }) {
+function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean; localModel?: boolean; actionNudged?: boolean; failureCause?: string; stopReason?: string | null }) {
   const host = getHost();
   const { DATA_DIR, assertWithinBudget, hasQueuedSteeredMessages } = host;
   try {
@@ -16,6 +16,8 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     const start = path.findIndex((message) => message.turnId === turnId);
     const rows = start < 0 ? [] : path.slice(start).filter((message) => message.turnId === turnId || (message.kind === "options" && message.card?.requestType === "permission" && message.card.requestId));
     const kind: UnfinishedKind | null = host.decideUnfinishedTurn(rows, {
+      localModel: outcome.localModel,
+      actionNudged: outcome.actionNudged,
       ok: outcome.ok,
       stopped: outcome.stopped,
       failureCause: outcome.failureCause,

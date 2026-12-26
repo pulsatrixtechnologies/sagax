@@ -87,6 +87,8 @@ export type RuntimeEvent = RuntimeEventBase &
          * no on a card, or a rule's) and the reply was sent beside it, so none of them ran. A routine run that ends
          * so completes with the refused step as its problem; the reply stands. */
         refusedAfterReply?: boolean;
+        /** The local driver already re-asked for the announced action. */
+        actionNudged?: true;
         /** THIS turn's token total, as the provider reports it at the end.
          * The one figure the harness accumulates — thread.token-usage.updated
          * is a live indicator whose meaning differs per driver (a per-call

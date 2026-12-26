@@ -56,7 +56,7 @@ function fillToolPurposes(state: TurnState): void {
 function createNoteTurnDispatch(host: StartTurnHost) {
   const { autoPayerKey, isLocalModelId, limitFailover, limitScopeFor, ownerPaysForMember } = host;
 
-  return function noteTurnDispatch(state: TurnState): void {
+  return function noteTurnDispatch(state: TurnState, localModel: boolean): void {
     const payer = autoPayerKey(state.bot, state.speaker);
     const scope = limitScopeFor(payer, state.instance.instanceId);
     limitFailover.noteDispatch(state.threadId, {
@@ -66,6 +66,7 @@ function createNoteTurnDispatch(host: StartTurnHost) {
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
       ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+      ...(localModel ? { localAnswer: true as const } : {}),
       ...(state.fastDetour ? { detour: true as const } : {}),
       ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
       ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
@@ -438,7 +439,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) noteTurnDispatch(state);
+    if (!state.warmOnly) noteTurnDispatch(state, localModel);
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

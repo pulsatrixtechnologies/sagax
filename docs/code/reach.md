@@ -737,7 +737,9 @@ for themself, for every bot they can see: no admin, no owner check.
     The accepted list is `shared/teams-webhook.ts`, checked on the page as
     the address is entered, on save and before every send; save posts a
     confirmation first, so a dead address is not kept. The address is sealed
-    (`secrets.ts`), never in an answer, a log or an audit row.
+    (`secrets.ts`), never in an answer, a log or an audit row. A channels per
+    level choice records the channels it knew (`known`): one saved before a
+    channel existed leaves that channel on.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own
     WhatsApp Business number (Cloud API): access token and Phone Number ID
     checked with Meta, token and app secret sealed (`secrets.ts`). Their own

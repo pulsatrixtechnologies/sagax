@@ -5,8 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { levelChannelsValue, readLevelChannels } from "../../shared/attention-policy.ts";
 import { composeReachText, type ReachOutbound } from "./channel.ts";
 import { REACH_ME_SECRETS_FILE, ReachMeSecrets } from "./secrets.ts";
+import { ReachMe, type ReachCard } from "./service.ts";
+import { createReachCodeStore, createReachMeStore } from "./store.ts";
 import { ReachTeamsChannel } from "./teams-channel.ts";
 
 const dirs: string[] = [];
@@ -71,5 +74,46 @@ describe("Reach me in a Teams channel", () => {
     expect(text).toContain("Réponds dans Sagax.");
     expect(text).not.toContain("KM3X");
     expect(composeReachText({ ...card, confidential: true, oneWay: true })).not.toContain("rm build");
+  });
+});
+
+// Channels per level, saved in Settings > Notifications before the Teams
+// channel existed: it could not name it, so it never turned it off.
+const SAVED_BEFORE = JSON.stringify({ card: ["push", "sms", "teams", "telegram", "whatsapp"], urgent: ["push", "teams"] });
+
+async function raise(savedChannels: string) {
+  const { dir, channel, calls, words } = setup();
+  await channel.connect("pr_a", "bot_a", ADDRESS, "Nova");
+  const settings = createReachMeStore(dir);
+  settings.set("pr_a", "bot_a", { channels: ["teamschannel"], hours: { always: true } });
+  const open: ReachCard = { threadId: "t1", requestId: "r1", botId: "bot_a", botName: "Nova", kind: "approval", title: "Run a command?", line: "rm build", confidential: false, needsKey: false };
+  const service = new ReachMe({
+    settings,
+    codes: createReachCodeStore(dir),
+    channels: { teamschannel: channel.channel() },
+    card: () => open,
+    answerer: () => "pr_a",
+    respond: async () => ({ status: 200, body: {} }),
+    push: () => {},
+    language: () => "en",
+    audit: () => {},
+    attention: () => ({ quiet: null, channels: readLevelChannels(savedChannels) }),
+  });
+  service.cardRaised({ kind: "approval", personId: "pr_a", title: "Nova", body: "Run a command?", threadId: "t1", botId: "bot_a", requestId: "r1", prompt: "approval", at: Date.now() });
+  await service.drain();
+  return { posted: calls.length - 1, words };
+}
+
+describe("Reach me in a Teams channel, with channels per level already saved", () => {
+  it("a list saved before this channel existed still posts the card there", async () => {
+    const { posted, words } = await raise(SAVED_BEFORE);
+    expect(posted).toBe(1);
+    expect(words(1)).toContain("rm build");
+  });
+
+  it("turned off afterwards, it stays off", async () => {
+    const before = readLevelChannels(SAVED_BEFORE);
+    const off = levelChannelsValue({ card: before.card, urgent: before.urgent.filter((entry) => entry !== "teamschannel") });
+    expect((await raise(off)).posted).toBe(0);
   });
 });

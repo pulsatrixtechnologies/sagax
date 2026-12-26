@@ -37,7 +37,14 @@ describe("level and channels", () => {
     expect(readLevelChannels("not json")).toEqual(DEFAULT_LEVEL_CHANNELS);
     const value = levelChannelsValue({ card: ["push"], urgent: ["push", "sms", "sms", "pager" as ReachChannelId] });
     expect(readLevelChannels(value)).toEqual({ card: ["push"], urgent: ["push", "sms"] });
-    expect(readLevelChannels(JSON.stringify({ card: [] }))).toEqual({ card: [], urgent: DEFAULT_LEVEL_CHANNELS.urgent });
+    const off = levelChannelsValue({ card: [], urgent: DEFAULT_LEVEL_CHANNELS.urgent });
+    expect(readLevelChannels(off)).toEqual({ card: [], urgent: DEFAULT_LEVEL_CHANNELS.urgent });
+  });
+  it("a channel that did not exist when the choice was saved stays on", () => {
+    // a value of before `known` could not name the Teams channel
+    expect(readLevelChannels(JSON.stringify({ card: [] }))).toEqual({ card: ["teamschannel"], urgent: DEFAULT_LEVEL_CHANNELS.urgent });
+    expect(readLevelChannels(JSON.stringify({ urgent: ["push", "sms"] })).urgent).toEqual(["push", "sms", "teamschannel"]);
+    expect(readLevelChannels(JSON.stringify({ urgent: ["push"], known: ["push", "sms", "teams", "teamschannel", "telegram", "whatsapp"] })).urgent).toEqual(["push"]);
   });
   it("a bot with no channel saved reaches by push; FYI never leaves the app", () => {
     expect(channelsForLevel("card", null, null)).toEqual(["push"]);

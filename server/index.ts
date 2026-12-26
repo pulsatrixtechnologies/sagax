@@ -352,6 +352,7 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
+import { botOwnVoice, botVoiceChat } from "./voice/shared-bot-speech.ts";
 import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
 import { phoneLineVoice } from "./voice/phone-line-voice.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
@@ -27878,13 +27879,6 @@ const videoGenerations = new VideoGenerations({
 // else the server's xAI key (Settings > Models and voice, xai.key; since
 // 2026-10-14 Grok voice has no key of its own). The key never leaves the
 // server; the spoken turn itself goes through the normal send route.
-// #2125: the bot's voice chat speed and language (bot panel), applied to its speech.
-function botVoiceChat(bot: { voiceSpeed?: number; voiceLanguage?: string }): { speed?: number; language?: string } {
-  return {
-    ...(bot.voiceSpeed !== undefined ? { speed: bot.voiceSpeed } : {}),
-    ...(bot.voiceLanguage !== undefined ? { language: bot.voiceLanguage } : {}),
-  };
-}
 /** The person voice mode serves as `principalId` (#4231: also a bot's owner,
  * whose Auto a bot's console page resolves). */
 function voiceSpeakerOf(principalId: string): VoiceSpeaker {
@@ -27973,9 +27967,9 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       // a call named no thread: the person's one conversation (the rule the
       // desktop and the phone read), where its turns show up as they happen
-      return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot, viewerId) ?? viewerThreadOf(bot, viewerId) ?? bot.threadId, ownerPrincipalId: effectiveBotOwner(bot), ...botVoiceChat(bot) };
+      return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot, viewerId) ?? viewerThreadOf(bot, viewerId) ?? bot.threadId, ownerPrincipalId: effectiveBotOwner(bot), ...botVoiceChat(bot, cfg) };
     }
-    return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot) ?? bot.threadId, ...botVoiceChat(bot) };
+    return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot) ?? bot.threadId, ...botVoiceChat(bot, cfg) };
   },
   serverKey: () => IDENTITY.kind === "perspicax" ? cfg.xai?.key : providerAccounts.key(undefined, "xai"),
   hasOwnKey: () => IDENTITY.kind === "perspicax",
@@ -29437,6 +29431,7 @@ const orgBotsDeps: BotsDeps = {
     language: (botId) => store.bot(botId)?.voiceLanguage,
     // #4231: the bot's speed and persona, and the provider its owner's Auto speaks with
     speed: (botId) => store.bot(botId)?.voiceSpeed,
+    ownVoice: (botId) => botOwnVoice(store.bot(botId) ?? {}, cfg),
     persona: (botId) => store.bot(botId)?.soul,
     autoProvider: (principalId) => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(principalId)),
   },

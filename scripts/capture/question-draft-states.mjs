@@ -8,7 +8,9 @@
  * the composer, a long form reloaded half way and its review step. Words that
  * will be sent must be in view without a scroll: the run fails otherwise.
  * Headless Chromium only: no window opens.
+ * #10629: a checked choice that scrolled under the foot must be counted there.
  * Usage: node scripts/capture/question-draft-states.mjs --out DIR --tag before|after [--port N]
+ *   [--sizes 320x568,...] [--langs fr,en] [--states words-refused,...] (states: that list alone)
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
@@ -23,6 +25,8 @@ const port = Number(arg("--port") ?? 5422);
 if (port === 5173) throw new Error("port 5173 is never used");
 const skins = [{ id: "daylight", label: "light" }, { id: "midnight", label: "dark" }];
 const widths = [{ width: 390, height: 568 }, { width: 390, height: 667 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1440, height: 900 }];
+const only = (name, of) => { const wanted = arg(name)?.split(","); return (entry) => !wanted || wanted.includes(of(entry)); };
+const states = arg("--states")?.split(",");
 let hidden = 0;
 
 const vite = spawn(process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
@@ -37,9 +41,9 @@ try {
   }
   await mkdir(outDir, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SAGAX_CHROMIUM || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
-  for (const { width, height } of widths) {
+  for (const { width, height } of widths.filter(only("--sizes", (entry) => `${entry.width}x${entry.height}`))) {
     for (const skin of skins) {
-      for (const lang of ["fr", "en"]) {
+      for (const lang of ["fr", "en"].filter(only("--langs", (entry) => entry))) {
         const size = `${width}x${height}`;
         const open = async (which, extra = {}) => {
           const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
@@ -78,6 +82,7 @@ try {
           return [box.top + 3, box.top + box.height / 2, box.bottom - 3]
             .every((y) => y > 0 && y < window.innerHeight && node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
         });
+        if (!states) {
         const multi = await fresh("multi");
         await shot(multi, "header");
         const boxes = multi.locator("[role='checkbox']");
@@ -88,6 +93,7 @@ try {
         console.log(`checked after a refused send (${size} ${skin.label} ${lang}):`, await multi.locator("[role='checkbox'][aria-checked='true']").count(), "failure line:", await multi.locator("[role='alert']").count());
         await shot(multi, "refused");
         await multi.close();
+        }
 
         // words of their own under "Something else": after a reload, a refused
         // send and a send from the composer, what will be sent is in view
@@ -124,7 +130,7 @@ try {
           ["composer-refused", "multi", { composer: "1" }, fromComposer],
           ["composer-set-reload", "set", { composer: "1" }, async (page) => { await fromComposerSet(page); await reload(page); }],
           ["set-refused", "set", { composer: "1" }, async (page) => { await fromComposerSet(page); await refuse(page); }],
-        ]) {
+        ].filter(only("--states", ([state]) => state))) {
           const page = await fresh(which, extra);
           await act(page);
           await page.waitForTimeout(500);
@@ -132,12 +138,17 @@ try {
           const value = await field.count() ? await field.inputValue() : "absent";
           const fieldSeen = value !== "absent" && await inView(field);
           const sendSeen = await send(page).count() ? await inView(send(page)) : false;
-          if (!fieldSeen || !sendSeen) hidden += 1;
-          console.log(`${tag} ${state} (${size} ${skin.label} ${lang}): words ${value === "absent" ? "absent" : "kept"}, field in view ${fieldSeen}, send in view ${sendSeen}`);
+          let unseen = 0;
+          for (const box of await page.locator("[data-pinned-body] [role='checkbox'][aria-checked='true']").all()) if (!(await inView(box))) unseen += 1;
+          const note = page.locator("[data-question-foot] [data-sheet-send-note]");
+          const counted = await note.count() ? await note.innerText() : "";
+          if (!fieldSeen || !sendSeen || (unseen && !counted)) hidden += 1;
+          console.log(`${tag} ${state} (${size} ${skin.label} ${lang}): words ${value === "absent" ? "absent" : "kept"}, field in view ${fieldSeen}, send in view ${sendSeen}, checked rows out of view ${unseen}, foot says "${counted}"`);
           await shot(page, state);
           await page.close();
         }
 
+        if (states) continue;
         const form = await open("form");
         for (let step = 0; step < 4; step += 1) {
           await form.locator("[data-wizard-body='step'] [data-ask-choice]").first().click();

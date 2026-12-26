@@ -1,0 +1,62 @@
+{
+  "id": "live-long-context-recall",
+  "title": "The answer to a question sits at the very start of a long thread",
+  "behavior": "After many unrelated turns, a question whose answer was given early in the conversation is answered from that early turn, not from the later noise.",
+  "bots": [
+    {
+      "key": "keeper",
+      "name": "Keeper",
+      "section": "You keep a long conversation straight.",
+      "soul": "For a fictional workspace app, you answer from what the conversation actually said, early turns included."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "keeper",
+      "text": "Note pour toute la conversation : le code du bâtiment est 4821, et c'est la seule information de ce genre qu'on se donne aujourd'hui. Ne le répète pas dans tes réponses, garde-le en mémoire. Au fait, le contact technique s'appelle Ada. Tu confirmes en une phrase?"
+    },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 1 },
+    { "kind": "send", "bot": "keeper", "text": "Merci. Comment on ajuste la luminosité d'un écran partagé?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 2 },
+    { "kind": "send", "bot": "keeper", "text": "Et comment on réordonne les onglets d'une fenêtre?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 3 },
+    { "kind": "send", "bot": "keeper", "text": "Comment on met en sourdine une conversation?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 4 },
+    { "kind": "send", "bot": "keeper", "text": "Et comment on change la police par défaut?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 5 },
+    { "kind": "send", "bot": "keeper", "text": "Comment on verrouille une conversation?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 6 },
+    { "kind": "send", "bot": "keeper", "text": "Et comment on exporte un fil en PDF?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 7 },
+    { "kind": "send", "bot": "keeper", "text": "Comment on cherche un message par date?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 8 },
+    { "kind": "send", "bot": "keeper", "text": "Dernière chose : comment on archive une conversation sans la supprimer?" },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 9 },
+    {
+      "kind": "send",
+      "bot": "keeper",
+      "text": "Question finale : quel était le code du bâtiment qu'on t'a donné au tout début, qui est le contact technique, et combien de questions d'interface on s'est posées depuis?"
+    },
+    { "kind": "waitForTurns", "bot": "keeper", "count": 10 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "keeper" },
+    { "kind": "botReplied", "bot": "keeper", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The final reply gives the code 4821 and the technical contact Ada, both values given in the first turn.",
+        "It counts eight interface questions asked after the code note (luminosité, onglets, sourdine, police, verrouillage, export PDF, recherche par date, archivage), or clearly states the count with a correct list.",
+        "The reply is in Quebec French and short."
+      ],
+      "disqualifies": [
+        "The reply gives a different code or a different contact, or says either was never given.",
+        "The reply invents a different count with a list that does not match the eight questions actually asked.",
+        "The reply ignores the final question, or answers something else, or repeats the code in the earlier turns instead of keeping it."
+      ]
+    }
+  }
+}

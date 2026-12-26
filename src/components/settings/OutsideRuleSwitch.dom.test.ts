@@ -45,7 +45,7 @@ const switches = () => [...host.querySelectorAll<HTMLButtonElement>("[data-rule-
 it.each(LISTS)("%s: off, turned on, then off again", async (_name, shows) => {
   rows.rules = [RULE];
   await shows();
-  expect(host.textContent).toContain("Also for requests by email or text");
+  expect(host.textContent).toContain("Also for requests by email, by text or from an authorized application");
   expect(switches().map((one) => one.getAttribute("aria-checked"))).toEqual(["false"]);
   for (const outside of [true, false]) {
     await act(async () => switches()[0]!.click());
@@ -77,7 +77,7 @@ const WORDS = { id: "crule_1", ownerId: "me", botId: "bot-1", when: "read the pa
 it("the rules in the person's words: the same switch, off, on, then off again", async () => {
   rows.rules = [WORDS];
   await act(async () => root.render(createElement(CustomRulesCard, { bot: { id: "bot-1", name: "Cora" } })));
-  expect(host.textContent).toContain("Also for requests by email or text");
+  expect(host.textContent).toContain("Also for requests by email, by text or from an authorized application");
   expect(switches().map((one) => one.getAttribute("aria-checked"))).toEqual(["false"]);
   for (const outside of [true, false]) {
     await act(async () => switches()[0]!.click());

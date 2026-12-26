@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AppWindow, Archive, ArrowLeftRight, Bell, BellDot, EyeOff, FolderInput, ListChecks, Loader2, Pencil, Pin, PinOff, PictureInPicture2, Plus, Share2, Star, Trash2, UserRoundPen } from "lucide-react";
 import { equalRows, peerBots } from "@/state/view-slices";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { api, openBot, startNewTopic, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -72,6 +72,7 @@ export function BotContextMenu({
   const motion = useHeldMenuMotion(menu);
   const shown = motion.value;
   const dispatch = useStoreDispatch();
+  const getState = useStoreGetter();
   const state = useStoreSelector((current) => ({
     bots: peerBots(current),
     config: current.config,
@@ -129,11 +130,15 @@ export function BotContextMenu({
     : visibleBotCount <= 1
       ? t("sidebar.bot.archiveBlockedLast")
       : undefined;
+  // The rows above leave out when each topic was last written in (peerBots):
+  // what opens or starts a topic reads the bot itself, or every topic would
+  // pass for an empty one and New topic would do nothing (#10223).
+  const wholeBot = () => getState().bots.find((candidate) => candidate.id === bot.id) ?? bot;
   // Another bot opens behind its settings as its row would (openBot); the
   // bot on screen stays on the thread it shows.
   const openForSettings = () => {
     if (state.selectedId === bot.id) dispatch({ type: "select", id: bot.id });
-    else openBot(dispatch, bot, showThreads);
+    else openBot(dispatch, wholeBot(), showThreads);
   };
   const item = (
     icon: React.ReactNode,
@@ -265,7 +270,7 @@ export function BotContextMenu({
     dispatch({ type: "newTask", botId: bot.id });
   }, { id: "new-thread" }) : item(<Plus size={16} />, t("stream.newTopic"), () => {
     // a draft over the conversation, created with its first message
-    startNewTopic(dispatch, bot);
+    startNewTopic(dispatch, wholeBot());
   }, { id: "new-topic" });
 
   // One flat menu, no More. The reference's groups, in its order (owner,

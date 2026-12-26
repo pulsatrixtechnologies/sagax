@@ -45,6 +45,55 @@ function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | 
   return narrow;
 }
 
+/** What the person decides on, in the card: who, what and the way to read it whole. */
+const ASKED = "[data-approval-title], [data-approval-summary], [data-approval-command]";
+/** A longer text scrolls under the answers, as before: this much of it, in px, is read first. */
+const ASKED_MAX = 240;
+/** The scroller's own padding over and under the card, and a little air. */
+const ASKED_AIR = 16;
+
+/** The answers of a floating card stay at its foot while what they answer
+ * reads above them. In a low window they would cover it (#10796): they then go
+ * under the foot by what is missing, the rest one scroll of the card away.
+ * Answers that amount in px, 0 when they are whole. A request read whole keeps
+ * its own rule (styles.css). Nothing is laid out anew, so this never loops. */
+function useAnswersUnderFoot(active: boolean, ref: RefObject<HTMLDivElement | null>) {
+  const [under, setUnder] = useState(0);
+  useLayoutEffect(() => {
+    const card = ref.current;
+    if (!active || !card) return setUnder(0);
+    const scroller = card.closest("[data-approval-scroller]");
+    if (!scroller) return;
+    const measure = () => {
+      const answers = card.querySelector("[data-approval-buttons]");
+      const room = scroller.getBoundingClientRect().height - (answers?.getBoundingClientRect().height ?? 0);
+      const top = card.getBoundingClientRect().top;
+      const asked = Math.max(0, ...Array.from(card.querySelectorAll(ASKED), (part) => part.getBoundingClientRect().bottom - top)) + ASKED_AIR;
+      setUnder(!answers || card.querySelector("[data-request-text]") ? 0 : Math.max(0, Math.ceil(Math.min(asked, ASKED_MAX) - room)));
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [active, ref]);
+  return under;
+}
+
+/** The card left the pane with the keyboard on one of its controls: its
+ * floating copy takes it, on the same control when it has it. */
+function useFocusFollows(withdrawn: boolean, ref: RefObject<HTMLDivElement | null>, id: string) {
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const focused = document.activeElement;
+    if (!withdrawn || !card || focused === card || !card.contains(focused)) return;
+    const copy = Array.from(document.querySelectorAll<HTMLElement>("[data-approval-fallback] [data-inline-approval]")).find((each) => each.dataset.inlineApproval === id);
+    const same = ["[data-expandable-toggle]", "[data-decision=allow]", "[data-decision=deny]"].find((control) => focused!.matches(control));
+    (copy?.querySelector<HTMLElement>(same ?? "button") ?? copy?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+  }, [withdrawn, ref, id]);
+}
+
 /** Whether a floating approval fits a compact line (#9889). An approval rule
  * (read piece by piece), a batch of skills (a list) and a held X draft (an
  * editable post) keep the whole card. */
@@ -90,6 +139,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
+  const under = useAnswersUnderFoot(Boolean(fallback) && !line, ref);
+  useFocusFollows(Boolean(withdrawn), ref, message.id);
   // a request read whole: the press that shows it opens the card with it
   const review = useRequestReview(reviewPrintOf(message.card));
   const wasReading = useRef(review?.open);
@@ -157,11 +208,13 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // only a withdrawn row goes invisible. Grants that name a bot already
         // require that bot. A session grant and a rule written on the card
         // stay when the thread scrolls (#8500).
-        <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
+        <div data-approval-buttons="" inert={!canAnswer || covered} style={under > 0 ? { bottom: -under } : undefined} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
           // over the composer the card and the line scroll: their answers stay
-          // at the foot, in view without a scroll
+          // at the foot, in view without a scroll, where what they answer reads too
           fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // reached by the keyboard they stand in their place, so the card scrolls to them whole
+          under > 0 && "has-[button:focus-visible]:static",
           // the line's answers sit at its end, without the card's padding
           line && "ms-auto max-w-full pt-1.5 [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
         )}>

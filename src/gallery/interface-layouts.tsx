@@ -15,6 +15,7 @@
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
+ * &card=person-message|short-message|page-source|page-delete (what an email's turn asks, confined-cards.ts)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
@@ -39,6 +40,7 @@ import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
 import { chatWidgetCase } from "./chat-widget-cases";
+import { confinedRows } from "./confined-cards";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -122,6 +124,7 @@ const conversation: Message[] = [
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
 conversation.push(...chatWidgetCase(params.get("widgets") ?? "", fr, "page", at + 8 * 60_000));
+conversation.push(...confinedRows(params.get("card") ?? "", fr, "page", at + 9 * 60_000));
 // #10175's shots: a short code block and a table in the conversation, so the
 // code and table tools a layout reveals on hover have something to act on.
 if (params.get("blocks") === "1") {

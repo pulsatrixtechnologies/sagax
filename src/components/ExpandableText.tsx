@@ -35,8 +35,10 @@ const CONTROL = {
 
 // A native clamp can put its ellipsis immediately after a full stop.
 // Measure the folded quote in its own font and width, including soft wraps.
+// It ends on a whole word, and keeps the mark that closes it.
 function foldedQuote(el: HTMLElement, text: string, lines: number) {
-  const ending = (part: string) => part.replace(/[.…。\s]+$/u, "") + "…";
+  const closing = /\s?[»”"]$/u.exec(text)?.[0] ?? "";
+  const ending = (part: string) => part.replace(/[.…。\s]+$/u, "") + "…" + closing;
   if (!el.clientHeight) {
     const rows = text.split("\n", lines + 1);
     return rows.length > lines ? ending(rows.slice(0, lines).join("\n")) : undefined;
@@ -57,7 +59,9 @@ function foldedQuote(el: HTMLElement, text: string, lines: number) {
       if (fits(ending(text.slice(0, mid)))) low = mid;
       else high = mid;
     }
-    return ending(text.slice(0, low).replace(/[\uD800-\uDBFF]$/, ""));
+    const part = text.slice(0, low).replace(/[\uD800-\uDBFF]$/, "");
+    // the word the cut falls in is left out, when a space of its last line says where it starts
+    return ending(/^\s/u.test(text.slice(low)) ? part : part.replace(/([^\n«“]\s)\S{1,30}$/u, "$1"));
   } finally {
     probe.remove();
   }

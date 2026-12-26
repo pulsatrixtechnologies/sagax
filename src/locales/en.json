@@ -18137,7 +18137,7 @@
   "approval.confined.every": "every {duration}",
   "approval.confined.toRecipient": "While handling an email or phone message, {name} asks to write to {recipient}:",
   "approval.confined.quote": "“{text}”",
-  "approval.confined.toolData": "tool data",
+  "approval.confined.toolData": "{tool}",
   "approval.fact.door": "door",
   "approval.fact.floor": "floor",
   "approval.fact.zones": "zones",

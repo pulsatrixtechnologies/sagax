@@ -202,12 +202,27 @@ function freeWithoutStrip(element: HTMLElement) {
   });
 }
 
+/** The keyboard is on one of the card's controls and some of the card is in
+ * the pane: hiding it would drop the focus on the page (#10796). An open
+ * message can push the answers out of the pane, and each Tab brings its own
+ * control into view. The card itself takes the focus only when the reminder
+ * jumps to it: that says nothing of where the reader goes next. */
+function holdsFocus(element: HTMLElement) {
+  const focused = element.ownerDocument.activeElement;
+  if (!focused || focused === element || !element.contains(focused)) return false;
+  const box = element.getBoundingClientRect();
+  const view = element.closest(pane)?.getBoundingClientRect();
+  const dock = element.closest(column)?.querySelector("[data-composer-dock]")?.getBoundingClientRect();
+  const bottom = Math.min(window.innerHeight, view?.bottom ?? Infinity, dock?.height ? dock.top : Infinity);
+  if (box.bottom <= Math.max(0, view?.top ?? 0) || box.top >= bottom) return false;
+  // a panel over the card is not the composer the control may have slid under
+  const over = hit(focused as HTMLElement);
+  return !over || element.contains(over) || Boolean(over.closest("[data-composer-dock]") || element.closest(pane)?.contains(over));
+}
+
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
-  // Growing the message can move the answers below the viewport. Hiding
-  // this row would send keyboard focus to the document body.
-  const focused = element.ownerDocument.activeElement;
-  if (focused?.matches("[data-confined-message] [data-expandable-toggle]") && element.contains(focused)) return true;
+  if (holdsFocus(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
   return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
 }

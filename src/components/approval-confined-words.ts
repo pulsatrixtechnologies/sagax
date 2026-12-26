@@ -1,5 +1,5 @@
 import { parseArgs, parseToolId, productFor } from "@/lib/approval-describe";
-import { activeLocale, formatNumber, t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import type { OptionCardData } from "@/state/store";
 import { parseArtifactSource } from "../../shared/artifacts";
 import { toolDisplayName } from "../../shared/tool-display-name";
@@ -13,11 +13,8 @@ function setting(value: unknown): string {
   if (typeof value === "boolean") return t(value ? "approvals.yes" : "approvals.no");
   if (Array.isArray(value)) return value.map(setting).join(", ");
   if (value && typeof value === "object") {
-    return Object.entries(value).map(([key, item]) => {
-      const label = factName(key);
-      // Unknown parameter names stay in the technical disclosure.
-      return !label.known && activeLocale().startsWith("fr") ? setting(item) : named(label.text, setting(item));
-    }).join(", ");
+    // a name the catalog does not know is the tool's own: a value alone says nothing
+    return Object.entries(value).map(([key, item]) => named(factName(key).text, setting(item))).join(", ");
   }
   return String(value);
 }
@@ -27,7 +24,7 @@ function sourceLabel(value: unknown): string {
   if (!source.ok) return "";
   if (source.value.kind === "command") return source.value.command;
   const { tool, args } = source.value;
-  const label = activeLocale().startsWith("fr") ? t("approval.confined.toolData") : toolDisplayName(tool, productFor(parseToolId(tool)).product);
+  const label = t("approval.confined.toolData", { tool: toolDisplayName(tool, productFor(parseToolId(tool)).product) });
   const settings = setting(args);
   return settings ? `${label} (${settings})` : label;
 }
@@ -62,6 +59,7 @@ export function confinedWords(card: OptionCardData, botName?: string) {
     const quote = t("approval.confined.quote", { text: input.text });
     return { summary: intro + "\n" + quote, messageStart: intro.length + 1 };
   }
+  if (kind === "page-delete") return { summary: t("approval.confined.pageDelete", { name, text: String(input.title ?? input.page_id ?? "") }) };
   if (kind !== "page-source") return;
   const text = refresh({ ...parseArgs(card.confinedRequest?.effective), ...input }, card.subtitle ?? "");
   const create = !("page_id" in input);

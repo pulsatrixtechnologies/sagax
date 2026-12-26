@@ -1,5 +1,7 @@
 # Confined approval cards
 
+The keyboard, low windows and the last wording are in [the later captures](../lotg-cxcards3-10796/README.md).
+
 The same fictional requests in the floating approval gallery on main and on this branch. Headless Chrome ran at 390 by 844 and 1440 by 900 in both themes and languages across Sagax, Grok Bot, Claude and Dots.
 
 For the keyboard check, focus the message control in the transcript. Press Enter, then Space to collapse, then Space again. Focus stays on the control. Leave it and scroll away. The reminder shows the same open message. Folding it sends no decision.

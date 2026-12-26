@@ -177,6 +177,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       data-approval-fallback=""
       data-approval-covers-composer={covers ? "" : undefined}
       data-approval-line={lines ? "" : undefined}
+      data-approval-scroller={oneSurface ? undefined : ""}
       className={oneSurface
         ? cn("pointer-events-auto mb-2 flex min-h-0 min-w-0 flex-col overflow-hidden transition-none rounded-3xl menu-edge approval-float-fill",
           // no wider than a message bubble
@@ -193,7 +194,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
     >
       <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
         {!covers && !lines && reminder}
-        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] has-[[data-confined-message]]:max-h-[min(65dvh,36rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
+        <div data-approval-scroller={oneSurface ? "" : undefined} className={oneSurface ? "flex max-h-[min(55dvh,32rem)] has-[[data-confined-message]]:max-h-[min(65dvh,36rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
               const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);

@@ -670,6 +670,22 @@ final class Session: ObservableObject {
                 let keep = "preview-outbound-\(arguments[flag + 1])"
                 state.bots.removeAll { $0.id != keep }
             }
+            if let flag = arguments.firstIndex(of: "-duet-primary"), arguments.indices.contains(flag + 1) {
+                // Duet captures: the fixture bot that holds the Primary Bot
+                // role, so its conversation is Duet's first screen
+                // (`-duet-empty`: with nothing said yet, read to its start).
+                let id = arguments[flag + 1]
+                for index in state.bots.indices {
+                    state.bots[index].chiefOfStaff = state.bots[index].id == id
+                    guard state.bots[index].id == id, arguments.contains("-duet-empty") else { continue }
+                    let thread = state.bots[index].threadId
+                    state.messages[thread] = []
+                    state.hasMore[thread] = false
+                    state.activeLeafIds[thread] = nil
+                    state.bots[index].activeLeafId = nil
+                    state.bots[index].busy = false
+                }
+            }
             if arguments.contains("-chat-focus-preview") {
                 // Put the requested reply several screens inside the fold.
                 var messages = state.messages["preview-gmail"] ?? []

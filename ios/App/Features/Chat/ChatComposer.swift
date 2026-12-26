@@ -269,6 +269,7 @@ extension ChatView {
             .modifier(ComposerGlass())
             .duetProbe("composer", kind: .float)
             .modifier(DuetFoldMove(reading: follow.reading, on: showsDuetPlaces) { jumpToEnd += 1 })
+            .modifier(DuetTuck(away: duetTyping && !composerFocused))
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so

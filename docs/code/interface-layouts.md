@@ -79,6 +79,18 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   (`duetPlusButton`, `duetPlusSheet`, `DuetBar.swift`), drawn in the overlay
   the conversation's screen already has, never one more level above a row.
   The model's button stands in Duet's message bar as in the others.
+- What waits wears one calm card (`DuetCards.swift`): an approval says what the
+  bot wants and writes the request itself under it, whole and in view (the
+  command, the path, the address, the card's own text: `DuetApprovalRules.request`,
+  the same text the dock of every other look prints; a long one scrolls in its
+  block, it is never folded). Details only keeps the tool, the expiry, the full
+  request and the "Always allow" choices. A yes says the card's text was shown
+  (`OptionCard.wholeText`) only when the card drew all of it
+  (`DuetApprovalRules.showsWhole`). A question lists its answers without letters
+  and folds into one line once answered. The decisions are `ApprovalDockRules`'
+  and `AskQuestionAnswer`'s, never copied.
+- An empty conversation opens with the bot speaking first (`DuetGreeting`); its
+  lines send themselves as the person's message.
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - The first screen's conversation stands in a hosting controller of its own
   (`DuetDetached`, #5159): a row is laid out no deeper than in a pushed

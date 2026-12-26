@@ -134,7 +134,8 @@ struct ApprovalInk {
             ink: Theme.textPrimary, secondary: Theme.textSecondary, tertiary: Theme.textTertiary,
             inset: Theme.inset, hairline: Theme.hairline, accent: accent,
             success: Theme.success, danger: Theme.danger,
-            font: { .system(size: $0, weight: $1) }
+            // Duet sets the cards in its own face, at the person's text size
+            font: { Theme.isDuet ? Theme.font($0 + 1, $1) : .system(size: $0, weight: $1) }
         )
     }
 }

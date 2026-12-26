@@ -964,6 +964,12 @@ struct ChatView: View {
                             .padding(.vertical, 8)
                         }
 
+                        // Duet: with nothing said yet, the bot speaks first
+                        if duetGreetsFirst, transcript.isEmpty, topicsAbove.isEmpty, !current.busy, case let .bot(bot) = current,
+                           session.state.hasLoadedPage(forThread: threadId), session.state.hasMore[threadId] != true {
+                            DuetGreeting(bot: bot) { submit($0) }
+                        }
+
                         // once read: alone on the screen it was the first
                         // thing seen of a conversation still on its way
                         if !fresh, !conversationSplit.leading.isEmpty, session.state.hasLoadedPage(forThread: threadId) {
@@ -1010,7 +1016,8 @@ struct ChatView: View {
 
                         // Duet closes a finished answer with one quiet line;
                         // never under something that waits
-                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot {
+                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot,
+                           transcript.last?.head.card?.isPending != true {
                             DuetNote(name: current.name)
                         }
 
@@ -1113,7 +1120,8 @@ struct ChatView: View {
                     if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
                     // Beside the scroll, in the layer that already holds the
                     // fade: no layout level more above a row (#5169).
-                    if emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
+                    // (Duet's bot speaks first instead, in the transcript: `DuetGreeting`)
+                    if !duetGreetsFirst, emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
                         EmptyConversationView(chat: current)
                     } else if desktopChat == nil, Theme.isDuet {
                         // Duet: the thread is gone behind the header and comes back under it
@@ -1255,7 +1263,12 @@ struct ChatView: View {
                         },
                         typing: { up in
                             if up {
-                                if Theme.isDuet, desktopChat == nil, !duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                                guard Theme.isDuet, desktopChat == nil, !duetTyping else { return }
+                                Task {
+                                    // the message bar's own focus is known a moment later
+                                    try? await Task.sleep(nanoseconds: 30_000_000)
+                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                                }
                             } else if duetTyping {
                                 withAnimation(.easeOut(duration: 0.2)) { duetTyping = false }
                             }

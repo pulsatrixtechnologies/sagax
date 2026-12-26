@@ -17,6 +17,73 @@ struct EmailCardView: View {
     @State private var notice = false
 
     var body: some View {
+        if themePalette.id.isDuet { duetCard } else { card }
+    }
+
+    /// Duet: the reply is a card already, so the draft stands in it on its own
+    /// sheet, its two ways out under it.
+    private var duetCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Image(systemName: "envelope.fill").font(.system(size: 17)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                Spacer()
+                Button { feedback.copy("plain", RichBlocks.emailPlainText(draft)) } label: {
+                    Image(systemName: feedback.copied == "plain" ? "checkmark" : "square.on.square").font(.system(size: 16))
+                        .foregroundStyle(Theme.textPrimary).frame(width: 44, height: 36, alignment: .trailing).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(feedback.copied == "plain" ? Text("Copied") : Text("Copy"))
+                .accessibilityIdentifier(identifier.map { "\($0)-copy" } ?? "email-copy")
+            }
+            Text(pending ? "Still being written…" : "Email draft").font(Theme.font(15, .semibold)).foregroundStyle(Theme.textPrimary).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 0) {
+                if let from = draft.from { duetRow("From", from) }
+                if !draft.to.isEmpty { duetRow("To", draft.to.joined(separator: ", ")) }
+                if !draft.cc.isEmpty { duetRow("Cc", draft.cc.joined(separator: ", ")) }
+                if !draft.bcc.isEmpty { duetRow("Bcc", draft.bcc.joined(separator: ", ")) }
+                duetRow(nil, draft.subject.isEmpty ? String(localized: "(no subject)") : draft.subject)
+                MarkdownText(source: draft.body, picturesAsText: true)
+                    .foregroundStyle(Theme.textPrimary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 12)
+            DuetFlow(spacing: 10) {
+                DuetButton(title: Text(feedback.copied == "rich" ? "Copied" : "Copy as rich text"), wide: false) {
+                    feedback.copy("rich", RichBlocks.emailPlainBody(draft.body), html: richHTML())
+                }
+                .accessibilityIdentifier(identifier.map { "\($0)-copy-rich" } ?? "email-copy-rich")
+                DuetButton(title: Text("Open in mail app"), filled: true, wide: false, action: openMail)
+                    .accessibilityIdentifier(identifier.map { "\($0)-open" } ?? "email-open")
+            }
+            .padding(.top, 14)
+            if notice { tooLong.padding(.top, 8) }
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(RichLastCopied(text: feedback.lastText))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Email draft: \(draft.subject.isEmpty ? String(localized: "(no subject)") : draft.subject)"))
+        .modifier(RichIdentifier(identifier: identifier))
+    }
+
+    private func duetRow(_ label: LocalizedStringKey?, _ value: String) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let label { Text(label).foregroundStyle(Theme.textSecondary) }
+                Text(verbatim: value).foregroundStyle(Theme.textPrimary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .font(Theme.font(15)).padding(.vertical, 6).frame(minHeight: 33)
+            Rectangle().fill(Theme.hairline.opacity(0.55)).frame(height: 0.5)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "envelope")
@@ -99,9 +166,24 @@ struct EmailCardView: View {
         .padding(.vertical, 4)
     }
 
-    private var footer: some View {
+    private func openMail() {
         let mailto = RichBlocks.emailMailtoURL(draft)
-        return VStack(alignment: .leading, spacing: 6) {
+        if !mailto.bodyIncluded && !draft.body.isEmpty {
+            feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))
+            notice = true
+        }
+        if let url = URL(string: mailto.url) { openURL(url) }
+    }
+
+    private var tooLong: some View {
+        Text("The body is too long for a mail link, so it was copied: paste it into the draft.")
+            .font(.system(size: 11.5))
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
             // whole labels: a button that does not fit takes the next line
             DesktopChipFlow(spacing: 6) {
                 button(feedback.copied == "plain" ? "Copied" : "Copy", icon: feedback.copied == "plain" ? "checkmark" : "doc.on.doc", id: "copy") {
@@ -112,13 +194,7 @@ struct EmailCardView: View {
                 }
             }
             HStack(spacing: 6) {
-                Button {
-                    if !mailto.bodyIncluded && !draft.body.isEmpty {
-                        feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))
-                        notice = true
-                    }
-                    if let url = URL(string: mailto.url) { openURL(url) }
-                } label: {
+                Button(action: openMail) {
                     Label("Open in mail app", systemImage: "arrow.up.forward.app")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.accentInk)
@@ -130,12 +206,7 @@ struct EmailCardView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(identifier.map { "\($0)-open" } ?? "email-open")
             }
-            if notice {
-                Text("The body is too long for a mail link, so it was copied: paste it into the draft.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            if notice { tooLong }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier.map { "\($0)-actions" } ?? "email-actions")

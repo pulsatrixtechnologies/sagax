@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -147,6 +147,68 @@ describe("raw rows are purged after 7 days (P3)", () => {
     const before = readFileSync(eventsFileFor(dir, now), "utf8");
     expect(await purgeInsightEvents(dir, now)).toBe(0);
     expect(readFileSync(eventsFileFor(dir, now), "utf8")).toBe(before);
+  });
+
+  it("removes a temporary file a stopped purge left behind (#10768)", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const now = at("2026-12-20T12:00:00.000Z");
+    const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
+    const fresh = new Date(now.getTime() - 24 * 60 * 60_000);
+    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(old) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "feature.used", t: insightTimeOf(fresh) }))).toBe(true);
+    const file = eventsFileFor(dir, now);
+    // a purge stopped after its temporary file is written but before the rename
+    // leaves a sibling that is not a month file; the next purge removes it
+    const temp = join(dir, "insights", `${Date.now()}.${process.pid}.tmp`);
+    writeFileSync(temp, "leftover\n");
+    expect(existsSync(temp)).toBe(true);
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    // the fresh row is kept, the old one dropped, and no file but the month file is left
+    const left = readFileSync(file, "utf8").trim().split("\n");
+    expect(left).toHaveLength(1);
+    expect(JSON.parse(left[0]!).n).toBe("feature.used");
+    expect(existsSync(temp)).toBe(false);
+    expect(readdirSync(join(dir, "insights"))).toEqual(["2026-12.jsonl"]);
+  });
+
+  it("removes a torn sibling left by a purge stopped mid-rewrite (#10768)", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const now = at("2026-12-20T12:00:00.000Z");
+    const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
+    const fresh = new Date(now.getTime() - 24 * 60 * 60_000);
+    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(old) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "feature.used", t: insightTimeOf(fresh) }))).toBe(true);
+    const file = eventsFileFor(dir, now);
+    // the month file is whole (as the purge writes it: one fresh row) while a
+    // temporary sibling holds the rows the purge kept, as when a rewrite is
+    // stopped after the temporary file is written and before the rename
+    const eventsDir = join(dir, "insights");
+    const temp = join(eventsDir, `${Date.now()}.${process.pid}.tmp`);
+    writeFileSync(temp, `${JSON.stringify({ n: "turn.stopped", t: insightTimeOf(old), b: "b1", x: "old-0" })}\n`);
+    writeFileSync(file, `${JSON.stringify({ n: "feature.used", t: insightTimeOf(fresh), b: "b1", x: "fresh-0" })}\n`);
+    // the next purge removes the leftover and keeps the fresh row
+    expect(await purgeInsightEvents(dir, now)).toBe(0);
+    expect(readdirSync(eventsDir)).toEqual(["2026-12.jsonl"]);
+    const left = readFileSync(file, "utf8").trim().split("\n");
+    expect(left).toHaveLength(1);
+    expect(JSON.parse(left[0]!).x).toBe("fresh-0");
+  });
+
+  it("sweeps the earlier folder too and leaves a non-month file alone (#10768)", async () => {
+    const dir = tempDataDir();
+    const now = at("2026-12-20T12:00:00.000Z");
+    const eventsDir = join(dir, "events");
+    mkdirSync(eventsDir, { recursive: true });
+    // a stopped purge left a temporary here as well; the sweep removes it and
+    // leaves the folder's other files untouched
+    writeFileSync(join(eventsDir, "t1.ndjson"), "{}\n");
+    const temp = join(eventsDir, `${Date.now()}.${process.pid}.tmp`);
+    writeFileSync(temp, "leftover\n");
+    expect(await purgeInsightEvents(dir, now)).toBe(0);
+    expect(existsSync(temp)).toBe(false);
+    expect(readFileSync(join(eventsDir, "t1.ndjson"), "utf8")).toBe("{}\n");
   });
 
   it("drops only the old sealed block beside a torn placeholder or a fresh block", async () => {

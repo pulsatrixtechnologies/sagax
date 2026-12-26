@@ -29,6 +29,7 @@ import {
   type GroupEngineCommands,
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { segmentsAbove } from "@/lib/single-stream";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
@@ -271,14 +272,17 @@ export function useComposerCommands({
   // One conversation per bot: the topics drawn above this one are part of it,
   // so "@" offers their documents too (#10223), the newest topics first.
   const showThreads = useShowThreads();
-  const mentionThreads = !mention || mention.start === dismissedAt || !threadId ? []
-    : [threadId, ...(showThreads || group ? [] : segmentsAbove(bot?.tasks, threadId).slice(0, MENTION_TOPICS).map((task) => task.threadId))];
+  const searching = mention && mention.start !== dismissedAt && threadId;
+  const earlier = searching && !showThreads && !group ? segmentsAbove(bot?.tasks, threadId) : [];
+  const documentTopicLimit = earlier.length > MENTION_TOPICS ? MENTION_TOPICS : undefined;
+  const mentionThreads = searching ? [threadId, ...earlier.slice(0, MENTION_TOPICS).map(task => task.threadId)] : [];
   const files = useMentionFiles(mentionThreads);
   const documents = useMemo(() => visibleFiles(files, {
     filter: "document", origin: "all", search: "", sort: "newest",
   }).filter((file) => file.available).map((file) => ({
     id: `document:${file.threadId}:${file.id}`, name: file.name, documentId: file.id, documentThreadId: file.threadId,
-  })), [files]);
+    documentTopic: group ? undefined : threadTitleForDisplay(bot?.tasks?.find(task => task.threadId === file.threadId)?.title),
+  })), [files, bot?.tasks, group]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
@@ -506,7 +510,7 @@ export function useComposerCommands({
     showInBrowser, latestGoalRun, goalStatus,
     commandCandidates, commandPickerOpen,
     mention, orgPeople, roomPeople, mentionAll, candidates,
-    mentionEveryoneCount, mentionPickerOpen,
+    mentionEveryoneCount, mentionPickerOpen, documentTopicLimit,
     commandMotion, mentionMotion,
     pickMention, runGoalSubcommand, runLoopCommand, runTypedAppCommand, pickCommand,
   };

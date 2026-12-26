@@ -22,6 +22,7 @@ export function ComposerMentionMenu({
   className,
   exitProps,
   candidates,
+  documentTopicLimit,
   highlight,
   roomPeopleCount,
   mentionEveryoneCount,
@@ -32,6 +33,7 @@ export function ComposerMentionMenu({
   className?: string;
   exitProps?: { inert?: boolean; "aria-hidden"?: boolean };
   candidates: MentionChoice[];
+  documentTopicLimit?: number;
   highlight: number;
   roomPeopleCount: number;
   mentionEveryoneCount: number;
@@ -45,8 +47,13 @@ export function ComposerMentionMenu({
       aria-label={t("composer.mention.aria")}
       className={cn("absolute bottom-full start-2 z-20 max-h-72 w-72 overflow-x-hidden overflow-y-auto overscroll-contain", COMPOSER_LIST_RISE_CLASS, MENU_BOX, className)} {...exitProps}
     >
+      {documentTopicLimit && (
+        <div className="px-3 py-2 text-xs text-ink-secondary">
+          {t("composer.mention.documentScope", { count: documentTopicLimit })}
+        </div>
+      )}
       {candidates.map((peer, i) => {
-        const description = peer.documentId ? "" : mentionRowDescription(peer.app
+        const description = peer.documentId ? peer.documentTopic : mentionRowDescription(peer.app
           ? { kind: "app" }
           : peer.bot
             ? { kind: "bot", title: peer.bot.title }

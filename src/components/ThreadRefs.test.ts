@@ -51,6 +51,16 @@ describe("collectThreadRefs", () => {
 });
 
 describe("ThreadRefText", () => {
+  it("links a picked document by its escaped name alongside a topic, leaving code and unrelated links alone", () => {
+    const href = "/api/threads/qa%3A245/files/file%2F1";
+    const link = `[Plan \\[A\\].pdf](${href})`;
+    const html = inProvider(createElement(ThreadRefText, { text: `${link} #QA PR 245 \`${link}\` [other](/elsewhere)` }));
+    expect(inProvider(createElement(ThreadRefText, { text: link }))).toContain(`href="${href}"`);
+    expect(html).toContain(">Plan [A].pdf</a>");
+    expect(html).toContain('data-thread-link="qa-245"');
+    expect(html).toContain(`\`${link}\` [other](/elsewhere)`);
+  });
+
   it("links a #Title the person typed and leaves the rest as text", () => {
     const markup = inProvider(createElement(ThreadRefText, { text: "please finish #QA PR 245 first" }));
     expect(markup).toContain("please finish ");

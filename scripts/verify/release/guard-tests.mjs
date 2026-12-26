@@ -83,7 +83,7 @@ export const SOURCE_TEXT_TESTS = [
   "src/components/bot-settings/PermissionsSection.rows.test.ts",
   "src/components/bot-settings/RoutinesSection.test.ts",
   "src/components/bot-settings/SuggestionsSection.test.ts",
-  "src/components/BotContextMenu.model.test.ts",
+  "src/components/Sidebar.tsx-parts/BotContextMenu.model.test.ts",
   "src/components/BotPanel.frame.layout.test.ts",
   "src/components/BotSettingsDialog.mascot-size.test.ts",
   "src/components/BotSettingsDialog.remote-hosts.test.ts",

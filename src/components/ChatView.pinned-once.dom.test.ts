@@ -501,6 +501,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
   let toastBand: [number, number];
   /** How tall the log is: 800 px ends with the pane, more runs past its end. */
   let logHeight: number;
+  /** The dock has its own box, and with it the ground it draws. */
+  let ground: boolean;
 
   const viewport = () => host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
   const strip = () => host.querySelector<HTMLElement>("[data-composer-waiting-overlay]")!;
@@ -534,6 +536,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
     toast = null;
     toastBand = [0, DOCK_TOP];
     logHeight = 800;
+    ground = false;
     vi.stubGlobal("ResizeObserver", class {
       private readonly entry: { callback: () => void; targets: Element[] };
       constructor(callback: () => void) { this.entry = { callback, targets: [] }; resizes.push(this.entry); }
@@ -547,6 +550,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
     const rectOf = function (this: HTMLElement) {
       if (this.matches("[data-approval-column], [data-transcript-viewport]")) return new DOMRect(0, 0, 1200, 800);
       if (this.matches('[role="log"]')) return new DOMRect(0, -viewport().scrollTop, 1200, logHeight);
+      if (ground && this.matches("[data-composer-dock]")) return new DOMRect(0, DOCK_TOP, 1200, 800 - DOCK_TOP);
       if (this.matches("[data-composer-waiting-overlay]")) return held() ? new DOMRect(0, DOCK_TOP - STRIP, 400, STRIP) : new DOMRect(0, DOCK_TOP, 400, 0);
       const card = this.closest<HTMLElement>(inThread);
       if (!card) return new DOMRect(0, 0, 0, 0);
@@ -631,6 +635,42 @@ describe("the floating strip and the cards that wait in the thread", () => {
     // the card under the strip is answered from the strip, as before; the pane stays put
     expect(heldIds()).toEqual(["a1", "a2"]);
     expect(viewport().scrollTop).toBe(0);
+  });
+
+  // The dock draws the chat's own ground behind the message box, and that
+  // ground takes no pointer: a hit test alone reads through it (#10936).
+  it("gives a card to the strip when its answers go under the ground of the message box", async () => {
+    ground = true;
+    logHeight = 1_200;
+    tops = { a1: 900 };
+    const hits = document.elementsFromPoint;
+    // the answers are found under the ground, beside and below the message box
+    Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number, y: number) =>
+      y < DOCK_TOP ? hits.call(document, x, y) : Array.from(host.querySelectorAll<HTMLElement>(`${inThread} [data-approval-buttons] button`)).filter((button) => {
+        const rect = button.getBoundingClientRect();
+        return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+      }) });
+    await render([person, approval()]);
+    scrollsLikeABrowser();
+    // at the end of the conversation, the card is answered in the thread
+    viewport().scrollTop = 400;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    // the answers end right on the edge of the ground: they are whole
+    viewport().scrollTop = 900 + 68 - DOCK_TOP;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    expect(answerable("a1")).toBe(true);
+    // half of them is under it, then all of them
+    for (const under of [10, 100]) {
+      viewport().scrollTop = 900 + 68 - DOCK_TOP - under;
+      await scrollFrame();
+      await stripResized();
+      expect(heldIds()).toEqual(["a1"]);
+      expect(answerable("a1")).toBe(false);
+    }
   });
 
   it("gives the last card to the strip when the reader scrolls up by less than the strip's height", async () => {

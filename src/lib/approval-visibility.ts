@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { BOTTOM_FOLLOW_THRESHOLD } from "@/lib/bottom-follow";
+import { composerFloor } from "@/lib/composer-floor";
 import type { Message } from "@/state/store";
 
 const blocked = '[inert], [aria-hidden="true"], [hidden]';
@@ -158,6 +159,14 @@ export function restsAtEnd(viewport: HTMLElement) {
   return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
+/** Whether a control of the thread, `fall` lower than it is drawn, stands
+ * above the composer's dock. The dock draws the chat's own ground around the
+ * message box down to the window's edge, and that ground takes no pointer: a
+ * hit test finds a control that is painted over there (#10936). */
+function aboveGround(control: HTMLElement, floor: number | null, fall = 0) {
+  return floor === null || control.getBoundingClientRect().bottom + fall <= floor;
+}
+
 /** Probe the real controls at their laid-out positions. The inactive set
  * keeps its geometry, but stays invisible and inert outside this sync read. */
 function onScreen(element: HTMLElement, aside = false) {
@@ -172,10 +181,11 @@ function onScreen(element: HTMLElement, aside = false) {
   // height is the pane's, whichever copy has the card, so this never turns back
   const request = element.querySelector<HTMLElement>("[data-request-text]");
   if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
+  const floor = composerFloor(element);
   const inert = group.hasAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {
-    return Array.from(buttons).every((button) => button.contains(hit(button, aside)));
+    return Array.from(buttons).every((button) => aboveGround(button, floor) && button.contains(hit(button, aside)));
   } finally {
     if (inert) group.setAttribute("inert", "");
   }
@@ -193,7 +203,9 @@ function freeWithoutStrip(element: HTMLElement) {
   const below = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
   const fall = overlay.getBoundingClientRect().height - Math.max(0, below);
   if (fall <= 0) return true;
+  const floor = composerFloor(element);
   return Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)")).every((button) => {
+    if (!aboveGround(button, floor, fall)) return false;
     const { left, top, width, height } = button.getBoundingClientRect();
     const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
       .find((candidate) => !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !candidate.closest(strip));

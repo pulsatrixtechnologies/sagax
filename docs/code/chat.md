@@ -970,6 +970,9 @@ log's own pad stays the dock's.
   log is flush with the pane), in two cases: the strip just grew and the pane
   is about to move the card clear of it, or the strip holds nothing but cards
   that are free without it.
+- An answer of the thread counts as in reach only above the dock: the ground
+  the dock draws around the message box takes no pointer, so a hit test alone
+  reads through it (#10936).
 - A reader can scroll back to a rest, where nothing moves. A card under the
   strip there goes to the strip (#8393): it is never held nowhere.
 - A card the strip holds is handed back only when nothing covers the place it

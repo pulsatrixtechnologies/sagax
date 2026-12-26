@@ -14,7 +14,11 @@ import { MyApprovalRules } from "./MyApprovalRules";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const RULE: OwnerRuleRow = { id: "rule-1", botId: "bot-1", tool: "parcels__write_file", scope: {}, behavior: "allow", description: "Change files" };
-const rows = vi.hoisted(() => ({ rules: [] as unknown[], refuse: false }));
+vi.mock("@/lib/perspicax-org", async (original) => ({
+  ...await original<typeof import("@/lib/perspicax-org")>(),
+  usePerspicaxOrg: () => rows.organization ? {} : null,
+}));
+const rows = vi.hoisted(() => ({ organization: false, rules: [] as unknown[], refuse: false }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
@@ -29,7 +33,7 @@ vi.mock("@/state/store-selector", async (importOriginal) => ({ ...await importOr
 
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => { setLocale("en"); rows.refuse = false; vi.mocked(api).mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { setLocale("en"); rows.organization = false; rows.refuse = false; vi.mocked(api).mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 const LISTS: Array<[string, () => Promise<void>]> = [
@@ -94,4 +98,52 @@ it("the rules in the person's words: not on one that refuses or asks first, nor 
   await act(async () => root.render(createElement(CustomRulesCard, { bot: { id: "bot-1", name: "Cora" } })));
   expect(host.querySelectorAll("[data-custom-rule-row]")).toHaveLength(3);
   expect(switches()).toHaveLength(0);
+});
+
+const creation = { ...RULE, tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" };
+const exact = { ...creation, from: "unproven", scope: { source: "text", call: "digest" }, createsRoutine: true, description: "Morning brief" };
+const access = "If this rule creates a routine for a request from outside the app, that routine runs without the bot’s saved logins and keys.";
+
+it.each(LISTS)("%s explains exact creations only, even after a rename (#10770)", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [exact, { ...exact, id: "deny", behavior: "deny" }, { ...RULE, id: "other", from: "unproven" }];
+  await shows();
+  expect(host.textContent!.split(access)).toHaveLength(2);
+  expect(switches()).toHaveLength(0);
+});
+
+it.each(LISTS)("%s omits the line for a pause, even with an outside setting", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [{ ...exact, createsRoutine: false, description: "Create routines" },
+    { ...creation, id: "pause", scope: { action: "pause" }, outside: true }];
+  await shows();
+  expect(host.textContent).not.toContain(access);
+});
+
+it.each(LISTS)("%s omits the routine notice for another tool's create action", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [{ ...RULE, scope: { action: "create" }, outside: true }];
+  await shows();
+  expect(switches()[0]?.getAttribute("aria-checked")).toBe("true");
+  expect(host.textContent).not.toContain(access);
+});
+
+it.each(LISTS)("%s keeps the creation switch and follows its current value", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [creation];
+  await shows();
+  for (const [index, on] of [false, true, false].entries()) {
+    expect(switches()).toHaveLength(1);
+    expect(switches()[0]!.getAttribute("aria-checked")).toBe(String(on));
+    expect(host.textContent!.split(access)).toHaveLength(on ? 2 : 1);
+    if (index < 2) {
+      await act(async () => switches()[0]!.click());
+    }
+  }
+});
+
+it("keeps solo approval rows free of the organization notice", async () => {
+  rows.rules = [exact, { ...creation, id: "ordinary", outside: true }];
+  await LISTS[1]![1]();
+  expect(host.textContent).not.toContain(access);
 });

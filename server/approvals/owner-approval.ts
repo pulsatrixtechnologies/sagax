@@ -67,6 +67,8 @@ export interface OwnerRule {
   behavior: RuleBehavior;
   /** Plain words, made from the card, editable by the owner. */
   description: string;
+  /** Display only. The exact scope stores a digest, and the description can be renamed. */
+  createsRoutine?: boolean;
   /** 2026-10-19 ("Toujours permettre" on every card): the situation
    * of the card the rule was saved from, when it is one an ordinary rule
    * never answers. "admin": an admin's (or a host.commands holder's) card

@@ -185,14 +185,13 @@ function steps(color: Rgb, base: number, ground: Rgb, wide = false): Candidate[]
 const WAYS = 8;
 /** The same in a ring, from each first colour. */
 const RING_WAYS = 2;
-/** From how many first colours a ring is looked for: near the skin's own at first. */
-const RING_STARTS = [4, 16, 80];
 /** Most charts have a few series: the first ones keep the skin's look first. */
 const SLOT_WEIGHT = [8, 4, 3, 2, 1, 1, 1, 1];
 
 /** The series' colours that keep every distance and lose the least of the
  * skin's look: the best ways through the candidates, one series at a time. */
 function pick(candidates: readonly Candidate[], count: number, floors: Distances, ends: ReadonlySet<number>, starts: number): Candidate[] | null {
+  if (!candidates.length) return null;
   const size = candidates.length;
   const far = VISION_NAMES.map((_name, vision) => {
     const table = new Float64Array(size * size);
@@ -276,27 +275,33 @@ export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "li
   if (!inks) return [...CHART_PALETTE[scheme]];
   const { own, shared, ground } = inks;
   const size = count <= 2 ? 2 : count <= 4 ? 4 : shared.length;
-  const ends = ring ? ringEnds(count, size) : new Set<number>();
-  const key = [scheme, size, [...ends].join("+"), ground, ...own].join("|");
-  let colors = palettes.get(key);
-  if (!colors) {
-    const steppedBy = (wide: boolean) => [...own, ...shared].flatMap((color, base) => steps(color, base, ground, wide));
-    const candidates = steppedBy(false);
-    const floors = sharedDistances(scheme);
+  const floors = sharedDistances(scheme);
+  // a skin made by hand may sit too close to its ground for all of it: a
+  // little less distance then, never less contrast
+  const search = (name: string, look: (held: Distances, share: number) => Candidate[] | null) => {
+    const key = [name, scheme, ground, ...own].join("|");
+    const kept = palettes.get(key);
+    if (kept) return kept;
     let found: Candidate[] | null = null;
-    // a skin made by hand may sit too close to its ground for all of it: a
-    // little less distance then, never less contrast
     for (const share of [1, 0.8, 0.6, 0.4, 0]) {
       const less = (rows: number[][]) => rows.map((row) => row.map((floor) => floor * share));
-      const held = { pair: less(floors.pair), any: less(floors.any), closing: less(floors.closing) };
-      if (!candidates.length) break;
-      for (const starts of ends.size ? RING_STARTS : [0]) found ??= pick(candidates, size, held, ends, starts);
-      if (ends.size && share === 1) found ??= pick(steppedBy(true), size, held, ends, 40);
+      found ??= look({ pair: less(floors.pair), any: less(floors.any), closing: less(floors.closing) }, share);
     }
-    colors = found?.map(({ color }) => toHex(color)) ?? [...CHART_PALETTE[scheme]];
+    const colors = found?.map(({ color }) => toHex(color)) ?? [...CHART_PALETTE[scheme]];
     keepPalette(key, colors);
-  }
-  return colors;
+    return colors;
+  };
+  const candidates = (wide: boolean) => [...own, ...shared].flatMap((color, base) => steps(color, base, ground, wide));
+  const colors = search(String(size), (held) => pick(candidates(false), size, held, new Set(), 0));
+  const ends = ring ? ringEnds(count, size) : new Set<number>();
+  const looks = colors.map((hex) => seen(parsed(hex)));
+  if (![...ends].some((at) => looks[at]!.some((point, vision) => apart(point, looks[0]![vision]!) < floors.closing[at]![vision]!))) return colors;
+  // the ring closes on a colour too near its first: one of its own, for the
+  // slices it has. Its first slice stays the skin's own colour while it can.
+  const slices = Math.min(count, shared.length);
+  return search(`ring ${count}`, (held, share) => pick(candidates(false), slices, held, ends, 4) ?? pick(candidates(false), slices, held, ends, 16)
+    ?? (share === 1 ? pick(candidates(true), slices, held, ends, 24) : null)
+    ?? pick(candidates(share === 1), slices, held, ends, 120));
 }
 
 /** The twelve slices of Mermaid's own pies, light and dark: what a pie in the

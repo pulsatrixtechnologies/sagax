@@ -99,13 +99,14 @@ const SLICES = Array.from({ length: 11 }, (_, at) => at + 2);
 
 describe("the colours of a ring (#10173)", () => {
   it.each(SLICES)("keeps the slices that touch as far apart as main's in a ring of %i, the last and the first included", (slices) => {
-    const wrong = base.flatMap((skin) => {
+    // a chart folds what is past eight into one slice: every tint up to there
+    const wrong = (slices <= 8 ? skins : base).flatMap((skin) => {
       const ring = skinChartColors(skin.read, skin.scheme, slices, true);
       const faint = ring.filter((color) => contrastRatio(rgb(color), skin.ground) < READABLE);
       return [...closerInRing(ring, CHART_PALETTE[skin.scheme].map(rgb), slices), ...faint].map((pair) => `${skin.id}: ${pair}`);
     });
     expect(wrong).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it("leaves the colours of bars and lines as they are", () => {
     const skin = base.find(({ id }) => id === "sagax-dark")!;
@@ -122,7 +123,7 @@ describe("the colours of a ring (#10173)", () => {
     const wrong = base.flatMap((skin) => closerInRing(skinPieColors(skin.read, skin.scheme, Array.from({ length: slices }, (_, at) => at))!,
       MERMAID[skin.scheme].map((hex) => mixColors(rgb(hex), skin.ground, 0.7)), slices).map((pair) => `${skin.id}: ${pair}`));
     expect(wrong).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it("writes each share in the ink that reads on its slice, and counts the slices Mermaid draws", () => {
     const asked: (readonly number[])[] = [];

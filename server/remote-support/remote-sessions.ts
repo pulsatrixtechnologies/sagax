@@ -180,6 +180,8 @@ export type RemoteSessionDeps = {
   /** The per-session action audit (exec, file transfers), for the Remote
    * Sessions logs view. The command is redacted again at the sink. */
   actionsAudit?: { write(event: RemoteSessionActionEvent): void };
+  /** A session ended, however it did: its one-time links end with it (#9646). */
+  onEnded?(id: string): void;
 };
 
 export type RemoteSessionEnv = {
@@ -289,6 +291,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     mkdirSync(deps.dataDir, { recursive: true });
     writeFileSync(file, JSON.stringify({ sessions: rows }), { mode: 0o600 });
     try { chmodSync(file, 0o600); } catch { /* windows */ }
+    // every way a session ends saves it here
+    for (const row of rows) if (row.state === "ended") deps.onEnded?.(row.id);
   };
   const exclusive = <T>(work: () => Promise<T> | T): Promise<T> => {
     const runWork = chain.then(work, work);
@@ -710,6 +714,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
       for (const row of theirs) {
         if (row.state !== "connected") continue;
         row.state = "ended";
+        deps.onEnded?.(row.id); // the row is gone before the next save
         controls.closeSession(row.id);
         await endTunnel(row).catch(reportBackgroundError);
       }

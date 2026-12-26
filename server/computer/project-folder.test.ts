@@ -22,7 +22,7 @@ function host() {
   const quiet: any = new Proxy(function () {}, { get: (_, key) => key === "then" ? undefined : quiet, apply: () => undefined });
   const over = (known: Record<string, unknown>): any => new Proxy(known, { get: (target, key) => (key as string) in target ? target[key as string] : quiet });
   const stores = over({ dataDir: DATA_DIR, templateLinks: { list: () => [] } });
-  return over({ store: { bots: [], tasks: () => [] }, sessions: { list: () => [] }, principals: { byId: () => undefined, erase: () => {}, eraseMergedInto: () => {} }, userSandbox: undefined, personStores: () => stores, personalBrowserProfileIds: () => [], personToolServers: () => [] });
+  return over({ DATA_DIR, store: { bots: [], tasks: () => [] }, sessions: { list: () => [] }, principals: { byId: () => undefined, erase: () => {}, eraseMergedInto: () => {} }, userSandbox: undefined, personStores: () => stores, personalBrowserProfileIds: () => [], personToolServers: () => [] });
 }
 
 describe("saved project folder copies", () => {

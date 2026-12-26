@@ -1,5 +1,5 @@
-// A person's own capabilities: plugins, library references, MCP servers and
-// their GitHub account. One encrypted file per person
+// A person's own capabilities: plugins, library references, MCP servers, their
+// GitHub account and their iCloud calendar account. One encrypted file per person
 // (DATA_DIR/principals/<pid>/capabilities.enc, AES-256-GCM with the
 // server's vault key, the one mcp-oauth.enc uses), never shared with another
 // person, never listed with a secret (a token or an env value only reads as
@@ -95,6 +95,14 @@ const githubSchema = z.object({
   clientId: z.string().min(1).max(200).optional(),
 }).strict();
 
+/** The person's iCloud calendar account (#9803, server/calendar/icloud-connection.ts):
+ * the password is an app-specific one, never their Apple Account's own. */
+const icloudCalendarSchema = z.object({
+  appleId: z.string().min(1).max(320),
+  password: z.string().min(1).max(256),
+  connectedAt: z.number(),
+}).strict();
+
 const legacyDocumentSchema = z.object({
   version: z.literal(1),
   mcpServers: z.record(z.string(), serverSchema),
@@ -105,6 +113,7 @@ const documentSchema = z.object({
   version: z.literal(2),
   mcpServers: z.record(z.string(), serverSchema),
   github: githubSchema.optional(),
+  icloudCalendar: icloudCalendarSchema.optional(),
   plugins: capabilityPluginStateSchema,
   pluginValues: capabilityPluginValuesSchema,
   assignedSkills: z.array(z.string()),
@@ -118,6 +127,7 @@ export type PersonalRemoteMcpServer = z.infer<typeof remoteSchema>;
 export type PersonalStdioMcpServer = z.infer<typeof stdioSchema>;
 export type PersonalMcpServer = z.infer<typeof serverSchema>;
 export type GithubConnection = z.infer<typeof githubSchema>;
+export type IcloudCalendarConnection = z.infer<typeof icloudCalendarSchema>;
 export type PersonCapabilitiesDocument = z.infer<typeof documentSchema>;
 const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServers: {}, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });
 
@@ -603,6 +613,21 @@ export class PersonConnections {
     }
     if (connection) document.github = connection;
     else delete document.github;
+    this.write(principalId, document);
+  }
+
+  // ── iCloud calendar (#9803) ────────────────────────────────────────────
+
+  icloudCalendar(principalId: string): IcloudCalendarConnection | undefined {
+    return this.read(principalId).icloudCalendar;
+  }
+
+  /** `undefined` forgets it. */
+  setIcloudCalendar(principalId: string, connection: IcloudCalendarConnection | undefined): void {
+    const document = this.read(principalId);
+    if (!connection && !document.icloudCalendar) return;
+    if (connection) document.icloudCalendar = connection;
+    else delete document.icloudCalendar;
     this.write(principalId, document);
   }
 

@@ -35,26 +35,31 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     @Environment(\.themePalette) private var palette
     @EnvironmentObject private var session: Session
     @ObservedObject private var gate = DuetGate.shared
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let home: DuetHome
     let bot: Bot?
     var mood: DuetMood = .idle
     /// Something waits in another conversation.
     var news = false
+    /// The bot is in the page of a call, or on its way back from it: its
+    /// round waits, empty.
+    var away = false
     /// Tap on the bot: its panel. Nil while there is no conversation yet.
     var openBot: (() -> Void)?
-    /// Buttons this conversation adds beside the menu (threads, development).
-    @ViewBuilder var extra: () -> Extra
+    /// A button this conversation adds, by its name in the person's order
+    /// ("threads", "pods"); nothing when the conversation has none to show.
+    @ViewBuilder var extra: (String) -> Extra
     @ViewBuilder var botMenu: () -> BotMenu
 
     var body: some View {
+        let sides = prefs.uiLayout.duetSides
         ZStack {
             HStack(spacing: 8) {
-                menuButton
-                extra()
+                group(sides.left)
                 Spacer(minLength: Duet.round + 8)
-                trailing
+                group(sides.right)
             }
-            head.offset(y: 2)
+            if sides.bot { head.offset(y: 2) }
         }
         .frame(height: Duet.round)
         .padding(.horizontal, Duet.edge)
@@ -84,7 +89,7 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     }
 
     @ViewBuilder private var head: some View {
-        let face = DuetHead(bot: bot, mood: mood, empty: gate.travelling)
+        let face = DuetHead(bot: bot, mood: mood, empty: gate.travelling || away)
         if let bot, let openBot {
             Button {
                 Haptics.selection()
@@ -105,9 +110,38 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
         }
     }
 
-    private var trailing: some View {
+    /// One side, each piece at its own place in the person's order: the menu
+    /// in its round, the conversation's own buttons, and the apps and the
+    /// account in one capsule where they follow each other.
+    private func group(_ ids: [String]) -> some View {
+        ForEach(UILayout.duetRuns(ids), id: \.self) { run in piece(run) }
+    }
+
+    @ViewBuilder private func piece(_ run: [String]) -> some View {
+        switch run.first ?? "" {
+        case "menu": menuButton
+        case "threads", "pods": extra(run[0])
+        default: capsule(run)
+        }
+    }
+
+    private func capsule(_ ids: [String]) -> some View {
         HStack(spacing: 0) {
-            // the system's own menu, as under the home's apps button
+            ForEach(ids, id: \.self) { id in
+                if id == "apps" { appsButton } else {
+                    HomeAccountButton(select: home.account, openProfile: home.openProfile, embedded: true)
+                        .padding(.leading, id == ids.first ? 6 : 5)
+                        .padding(.trailing, 6)
+                }
+            }
+        }
+        .frame(height: Duet.menuButton)
+        .duetGlass(Capsule())
+        .duetProbe("account", kind: .float)
+    }
+
+    /// The system's own menu, as under the home's apps button.
+    private var appsButton: some View {
             Menu {
                 HomeAppsMenuItems(openProfile: home.openProfile, select: home.account, openApp: home.openApp)
             } label: {
@@ -124,20 +158,13 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
             .menuOrder(.fixed)
             .accessibilityLabel(Text("Apps"))
             .accessibilityIdentifier("home-apps")
-            HomeAccountButton(select: home.account, openProfile: home.openProfile, embedded: true)
-                .padding(.leading, 5)
-                .padding(.trailing, 6)
-        }
-        .frame(height: Duet.menuButton)
-        .duetGlass(Capsule())
-        .duetProbe("account", kind: .float)
     }
 }
 
 extension DuetHeader where Extra == EmptyView, BotMenu == EmptyView {
     /// Before the conversation is there: the last face seen, its place kept.
     init(home: DuetHome, bot: Bot?) {
-        self.init(home: home, bot: bot, openBot: nil, extra: { EmptyView() }, botMenu: { EmptyView() })
+        self.init(home: home, bot: bot, openBot: nil, extra: { _ in EmptyView() }, botMenu: { EmptyView() })
     }
 }
 
@@ -206,11 +233,25 @@ extension ChatView {
 
     func duetHeader(_ home: DuetHome) -> some View {
         let bot: Bot? = { if case let .bot(bot) = current { return session.state.bot(bot.id) ?? bot }; return nil }()
-        return DuetHeader(home: home, bot: bot, mood: duetMood, news: unreadElsewhere > 0, openBot: { openProfile() }) {
-            if let threads = headerThreadCount { threadsButton(count: threads) }
-            if devPodsAvailable { DevPodsHeaderButton(active: showingDevPods) { openDevPods() } }
+        let thread = threadId
+        return DuetHeader(home: home, bot: bot, mood: duetMood, news: unreadElsewhere > 0, away: duetBotAway, openBot: { openProfile() }) { id in
+            if id == "threads" {
+                if let threads = headerThreadCount { threadsButton(count: threads) }
+            } else if devPodsAvailable {
+                DevPodsHeaderButton(active: showingDevPods) { openDevPods() }
+            }
         } botMenu: {
             chatMoreItems
         }
+        // the drawer's topics mark the thread on screen
+        .onAppear { if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
+        .onValueChange(of: threadId) { thread in if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
+        // A call takes the page: the bot itself goes down to its middle. On
+        // its way back the buttons return while it travels, around the round
+        // it lands in.
+        .opacity(showsDuetCall ? 0 : 1)
+        .animation(showsDuetCall ? .easeOut(duration: 0.12) : .easeIn(duration: 0.24).delay(0.06), value: showsDuetCall)
+        .allowsHitTesting(!showsDuetCall)
+        .accessibilityHidden(showsDuetCall)
     }
 }

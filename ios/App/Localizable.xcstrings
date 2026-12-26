@@ -133112,6 +133112,226 @@
           }
         }
       }
+    },
+    "My account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon compte"
+          }
+        }
+      }
+    },
+    "Topics button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton des sujets"
+          }
+        }
+      }
+    },
+    "Development button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton de développement"
+          }
+        }
+      }
+    },
+    "Call microphone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro de l'appel"
+          }
+        }
+      }
+    },
+    "Topics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sujets"
+          }
+        }
+      }
+    },
+    "Bots and groups list": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste des bots et des salons"
+          }
+        }
+      }
+    },
+    "Working pill": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastille de travail"
+          }
+        }
+      }
+    },
+    "AI note": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note sur l'IA"
+          }
+        }
+      }
+    },
+    "Empty conversation card": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carte du fil vide"
+          }
+        }
+      }
+    },
+    "Call menu": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu de l'appel"
+          }
+        }
+      }
+    },
+    "Search in the drawer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche du tiroir"
+          }
+        }
+      }
+    },
+    "Settings in the drawer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages du tiroir"
+          }
+        }
+      }
+    },
+    "Shown when the conversation has some.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiché quand la conversation en a."
+          }
+        }
+      }
+    },
+    "Hidden, the call menu still hangs up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué, le menu de l'appel permet encore de raccrocher."
+          }
+        }
+      }
+    },
+    "Hidden with the call menu, opening another conversation still hangs up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué avec le menu de l'appel, ouvrir une autre conversation raccroche encore."
+          }
+        }
+      }
+    },
+    "Call buttons": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutons de l'appel"
+          }
+        }
+      }
+    },
+    "Drawer sections": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sections du tiroir"
+          }
+        }
+      }
+    },
+    "Other parts": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres éléments"
+          }
+        }
+      }
+    },
+    "Top of the screen": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En haut"
+          }
+        }
+      }
+    },
+    "Bottom bar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barre du bas"
+          }
+        }
+      }
+    },
+    "Hidden, it still opens with a pull from the left edge.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué, il s'ouvre encore en tirant depuis le bord gauche."
+          }
+        }
+      }
+    },
+    "All topics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les sujets"
+          }
+        }
+      }
     }
   }
 }

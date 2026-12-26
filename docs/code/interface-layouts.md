@@ -91,6 +91,22 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   and `AskQuestionAnswer`'s, never copied.
 - An empty conversation opens with the bot speaking first (`DuetGreeting`); its
   lines send themselves as the person's message.
+- A call with the Primary Bot is a page (`DuetCallStage`), drawn from one
+  progress; a room keeps the call bar. The way in is a spring; the way out is
+  the same spring read from the clock (`DuetRules.callReturn`), because a
+  hang-up is the conversation's busiest moment. `DuetCallScene` keeps the
+  header, the message bar and the places in their call state until the bot
+  leaves the middle of the screen; they come back while it travels up and the
+  header's round stays empty until it lands. The drawer lists the bot's
+  threads for a person who turned them on (`DuetTopics`).
+- Customize lists every part of Duet in zones of the shared layout document,
+  which the other clients keep as stored: the top (`UILayout.Zone.duetHeader`:
+  menu, topics and development buttons, bot, apps, account, each drawn at its
+  own place, `UILayout.duetRuns`), the places (`.duetPlaces`), the call's
+  rounds (`.duetCall`), the drawer's sections (`.duetDrawer`) and the parts
+  that are only shown or hidden (`.duetParts`: dictation, working pill, AI
+  note, empty conversation card, call menu, the drawer's search and settings).
+  Every round of the call page can be hidden, the one that hangs up included (`duetCallButtons`).
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - The first screen's conversation stands in a hosting controller of its own
   (`DuetDetached`, #5159): a row is laid out no deeper than in a pushed

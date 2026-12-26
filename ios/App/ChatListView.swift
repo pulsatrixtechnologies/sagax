@@ -414,6 +414,14 @@ struct ChatListView: View {
                 homeRows(chats: pinnedChats)
                 standardSections
             },
+            topics: {
+                if let bot = primary.bot, sidebarPrefs.threads.allows(.threadList) {
+                    DuetTopics(bot: bot) { thread in
+                        if let thread { session.threadSwitches[bot.id] = ThreadSwitch(threadId: thread) }
+                        duetDrawer.close()
+                    }
+                }
+            },
             foot: { if selection.active { HomeSelectionBar(model: selection) } }
         )
     }

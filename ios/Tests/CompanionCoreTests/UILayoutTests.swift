@@ -20,6 +20,85 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(UILayout(saved).hidden(.composerBar), ["usage"])
     }
 
+    func testDuetBarsFollowThePersonAndKeepTheOthers() throws {
+        var layout = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["voice"],"hidden":["plus"]},"later":{"order":["x"]}}}"#)
+        XCTAssertEqual(layout.duetSides.left, ["menu", "threads", "pods"])
+        XCTAssertEqual(layout.duetSides.right, ["apps", "account"])
+        layout.move(.duetHeader, "account", beside: "bot")
+        XCTAssertEqual(layout.duetSides.left, ["menu", "threads", "pods", "account"])
+        layout.toggle(.duetHeader, "bot")
+        XCTAssertFalse(layout.duetSides.bot)
+        layout.toggle(.duetPlaces, "pages")
+        XCTAssertEqual(layout.visible(.duetPlaces), ["conversation", "tasks", "computer"])
+        let kept = UILayout(try XCTUnwrap(layout.encoded))
+        XCTAssertEqual(kept.hidden(.composerBar), ["plus"])
+        XCTAssertTrue(try XCTUnwrap(layout.encoded).contains("later"))
+    }
+
+    /// Every button of Duet's top is drawn at its own place in the person's
+    /// order: the menu between the apps and the account splits their capsule.
+    func testDuetTopDrawsEachButtonAtItsPlace() {
+        XCTAssertEqual(UILayout.duetRuns(["menu", "threads", "pods"]), [["menu"], ["threads"], ["pods"]])
+        XCTAssertEqual(UILayout.duetRuns(["apps", "account"]), [["apps", "account"]])
+        XCTAssertEqual(UILayout.duetRuns(["apps", "menu", "account"]), [["apps"], ["menu"], ["account"]])
+        XCTAssertEqual(UILayout.duetRuns(["account", "apps", "menu"]), [["account", "apps"], ["menu"]])
+        XCTAssertEqual(UILayout.duetRuns([]), [])
+
+        // a layout saved before the conversation's buttons were listed keeps its order
+        var layout = UILayout(#"{"version":1,"zones":{"duetHeader":{"order":["apps","menu","bot","account"],"hidden":[]}}}"#)
+        XCTAssertEqual(layout.duetSides.left, ["apps", "menu", "threads", "pods"])
+        XCTAssertEqual(layout.duetSides.right, ["account"])
+        layout.toggle(.duetHeader, "threads")
+        layout.toggle(.duetHeader, "pods")
+        XCTAssertEqual(layout.duetSides.left, ["apps", "menu"])
+        // the bot hidden: what comes before the capsule stays on the left
+        var bare = UILayout()
+        bare.toggle(.duetHeader, "bot")
+        XCTAssertEqual(bare.duetSides.left, ["menu", "threads", "pods"])
+        XCTAssertEqual(bare.duetSides.right, ["apps", "account"])
+        bare.move(.duetHeader, "apps", beside: "menu")
+        XCTAssertEqual(bare.duetSides.left, ["apps"])
+        XCTAssertEqual(bare.duetSides.right, ["menu", "threads", "pods", "account"])
+    }
+
+    /// Every part of Duet is in a zone: the parts that stand alone are shown
+    /// or hidden, the call's rounds and the drawer's sections also move.
+    func testEveryPartOfDuetHidesAndComesBack() throws {
+        var layout = UILayout()
+        XCTAssertFalse(UILayout.Zone.duetParts.ordered)
+        XCTAssertTrue(UILayout.Zone.duetCall.ordered)
+        for part in UILayout.Zone.duetParts.items {
+            XCTAssertTrue(layout.shows(part), part)
+            layout.toggle(.duetParts, part)
+            XCTAssertFalse(layout.shows(part), part)
+        }
+        XCTAssertEqual(layout.visible(.duetParts), [])
+        layout.toggle(.duetParts, "dictation")
+        XCTAssertTrue(layout.shows("dictation"))
+        XCTAssertFalse(UILayout(try XCTUnwrap(layout.encoded)).shows("working"), "the choice is stored")
+
+        layout.move(.duetDrawer, "bots", beside: "topics")
+        XCTAssertEqual(layout.visible(.duetDrawer), ["bots", "topics"])
+        layout.toggle(.duetDrawer, "topics")
+        XCTAssertEqual(layout.visible(.duetDrawer), ["bots"])
+        layout.reset(.duetDrawer)
+        XCTAssertEqual(layout.visible(.duetDrawer), ["topics", "bots"])
+    }
+
+    /// Every round of the call's page hides and moves as the person says.
+    func testDuetCallButtonsFollowThePerson() {
+        var layout = UILayout()
+        XCTAssertEqual(layout.duetCallButtons, ["callMute", "callEnd"])
+        layout.move(.duetCall, "callEnd", beside: "callMute")
+        XCTAssertEqual(layout.duetCallButtons, ["callEnd", "callMute"])
+        layout.toggle(.duetCall, "callEnd")
+        XCTAssertEqual(layout.duetCallButtons, ["callMute"], "the call's menu still ends it")
+        layout.toggle(.duetParts, "callMenu")
+        XCTAssertEqual(layout.duetCallButtons, ["callMute"], "hidden is hidden: no element comes back by itself")
+        layout.toggle(.duetCall, "callMute")
+        XCTAssertEqual(layout.duetCallButtons, [])
+    }
+
     func testDefaultAndLegacyComposerNeverInsertStop() {
         XCTAssertEqual(UILayout().composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(UILayout().composerItems(beforeField: false), ["model", "usage", "voice"])

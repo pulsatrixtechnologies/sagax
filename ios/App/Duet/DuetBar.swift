@@ -115,18 +115,24 @@ struct DuetFoldMove: ViewModifier {
     }
 }
 
-/// The places of Duet: the conversation, what waits, the bot's pages, and its
-/// computer in a round of its own.
+/// One place of Duet's bottom bar.
+struct DuetPlace: Identifiable {
+    let id: String
+    let title: LocalizedStringKey
+    let glyph: DuetGlyph.Kind
+    var dot = false
+    let open: () -> Void
+}
+
+/// The places of Duet, in the person's order: the last one stands in a round
+/// of its own, the others in one bar.
 struct DuetPlaces: View, Animatable {
     @Environment(\.themePalette) private var palette
     /// 0 open, 1 folded into the round.
     var progress: CGFloat
-    let news: Bool
-    let computerBusy: Bool
+    let places: [DuetPlace]
     let conversation: () -> Void
-    let tasks: () -> Void
-    let pages: () -> Void
-    let computer: () -> Void
+    let customize: () -> Void
 
     var animatableData: CGFloat {
         get { progress }
@@ -134,35 +140,36 @@ struct DuetPlaces: View, Animatable {
     }
 
     private typealias M = DuetBarMetrics
+    private static let step: CGFloat = (M.placesWidth - 10) / 3
 
     var body: some View {
         let c = duetSpan(progress, 0, 0.6)
         let folded = progress >= 0.5
-        HStack(alignment: .bottom, spacing: 8) {
+        let bar = Array(places.dropLast())
+        let full = bar.isEmpty ? 0 : 10 + Self.step * CGFloat(bar.count)
+        // the conversation's mark slides to the middle of the round
+        let home = bar.firstIndex { $0.id == "conversation" }
+        // the middle of the Conversation place, whatever the places' width
+        let start = home.map { Self.step / 2 - 7.5 + Self.step * CGFloat($0) } ?? 13
+        HStack(alignment: .bottom, spacing: bar.isEmpty ? 8 * c : 8) {
             ZStack(alignment: .leading) {
-                HStack(spacing: 0) {
-                    place("Conversation", id: "duet-place-conversation", on: true, action: conversation) { Color.clear.frame(width: 25, height: 25) }
-                    place("Tasks", id: "duet-place-tasks", dot: news, action: tasks) { DuetGlyph(kind: .tasks) }
-                    place("Pages", id: "duet-place-pages", action: pages) { DuetGlyph(kind: .pages) }
-                }
-                .padding(5)
-                .frame(width: M.placesWidth, height: M.places)
-                .opacity(Double(max(0, 1 - c * 6)))
-                .allowsHitTesting(!folded)
-                .accessibilityHidden(folded)
-                .fixedSize()
-                // the conversation's mark slides to the middle of the round
+                HStack(spacing: 0) { ForEach(bar) { place($0) } }
+                    .padding(5)
+                    .frame(width: full, height: M.places)
+                    .opacity(Double(max(0, 1 - c * 6)))
+                    .allowsHitTesting(!folded)
+                    .accessibilityHidden(folded)
+                    .fixedSize()
                 ZStack {
-                    DuetGlyph(kind: .chat, filled: true).opacity(Double(1 - duetSpan(c, 0.3, 0.8)))
-                    DuetGlyph(kind: .chat)
+                    DuetGlyph(kind: .chat, filled: true).opacity(home == nil ? 0 : Double(1 - duetSpan(c, 0.3, 0.8)))
+                    DuetGlyph(kind: .chat).opacity(home == nil ? Double(c) : 1)
                 }
                 .foregroundStyle(palette.textPrimary.color)
                 .compositingGroup()
-                // from the middle of the first place to the middle of the round
-                .offset(x: (M.placesWidth / 6 - 9.17) * (1 - c) + 13 * c)
+                .offset(x: duetMix(start, 13, c))
                 .allowsHitTesting(false)
             }
-            .frame(width: M.placesWidth - (M.placesWidth - M.field) * c, height: M.places - (M.places - M.field) * c, alignment: .leading)
+            .frame(width: duetMix(full, M.field, c), height: duetMix(M.places, M.field, c), alignment: .leading)
             .clipShape(Capsule())
             .contentShape(Capsule())
             .overlay {
@@ -174,57 +181,70 @@ struct DuetPlaces: View, Animatable {
                 }
             }
             .duetGlass(Capsule())
+            .opacity(bar.isEmpty ? Double(c) : 1)
             .duetProbe("tabs", kind: .float)
-            Button {
-                Haptics.selection()
-                computer()
-            } label: {
-                DuetGlyph(kind: .laptop, size: 26)
-                    .foregroundStyle(palette.textPrimary.color)
-                    .frame(width: M.places, height: M.places)
-                    .contentShape(Circle())
+            .contextMenu { customizeButton }
+            if let last = places.last {
+                Button {
+                    Haptics.selection()
+                    last.open()
+                } label: {
+                    DuetGlyph(kind: last.glyph, filled: last.id == "conversation", size: 26)
+                        .foregroundStyle(palette.textPrimary.color)
+                        .frame(width: M.places, height: M.places)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(DuetPress())
+                .duetGlass(Circle())
+                .overlay(alignment: .topTrailing) { if last.dot { dot.offset(x: -9, y: 9) } }
+                .contentShape(.contextMenuPreview, Circle())
+                .contextMenu { customizeButton }
+                .scaleEffect(1 - 0.35 * c)
+                .opacity(Double(1 - min(1, c * 1.6)))
+                .allowsHitTesting(!folded)
+                .accessibilityHidden(folded)
+                .accessibilityLabel(Text(last.title))
+                .accessibilityIdentifier("duet-place-\(last.id)")
             }
-            .buttonStyle(DuetPress())
-            .duetGlass(Circle())
-            .overlay(alignment: .topTrailing) { if computerBusy { dot.offset(x: -9, y: 9) } }
-            .scaleEffect(1 - 0.35 * c)
-            .opacity(Double(1 - min(1, c * 1.6)))
-            .allowsHitTesting(!folded)
-            .accessibilityHidden(folded)
-            .accessibilityLabel(Text("Computer"))
-            .accessibilityIdentifier("duet-place-computer")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Duet.edge)
+    }
+
+    private var customizeButton: some View {
+        Button("Customize", systemImage: "slider.horizontal.3", action: customize)
     }
 
     private var dot: some View {
         Circle().fill(palette.unreadDot.color).frame(width: 8, height: 8).allowsHitTesting(false)
     }
 
-    private func place<Mark: View>(_ title: LocalizedStringKey, id: String, on: Bool = false, dot shows: Bool = false,
-                                   action: @escaping () -> Void, @ViewBuilder mark: () -> Mark) -> some View {
-        Button {
+    private func place(_ item: DuetPlace) -> some View {
+        let on = item.id == "conversation"
+        return Button {
             Haptics.selection()
-            action()
+            item.open()
         } label: {
-            mark()
-                .foregroundStyle(palette.textPrimary.color)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background {
-                    if on {
-                        Capsule().fill(palette.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.07))
-                            .overlay(Capsule().strokeBorder(palette.textPrimary.color.opacity(0.10), lineWidth: 0.6))
-                    }
+            Group {
+                // the conversation's own mark is drawn over the bar: it slides
+                if on { Color.clear.frame(width: 25, height: 25) } else { DuetGlyph(kind: item.glyph) }
+            }
+            .foregroundStyle(palette.textPrimary.color)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if on {
+                    Capsule().fill(palette.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.07))
+                        .overlay(Capsule().strokeBorder(palette.textPrimary.color.opacity(0.10), lineWidth: 0.6))
                 }
-                .overlay(alignment: .topTrailing) { if shows { dot.offset(x: -30, y: 6) } }
-                .contentShape(Capsule())
+            }
+            .overlay(alignment: .topTrailing) { if item.dot { dot.offset(x: -30, y: 6) } }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(title))
-        .accessibilityValue(shows ? Text("Waiting on you") : Text(verbatim: ""))
+        .accessibilityLabel(Text(item.title))
+        .accessibilityValue(item.dot ? Text("Waiting on you") : Text(verbatim: ""))
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(id)
+        .accessibilityIdentifier("duet-place-\(item.id)")
     }
 }
 
@@ -316,7 +336,7 @@ struct DuetThreadObservers: View {
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.
-    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && !duetTyping && openPage == nil }
+    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && !duetTyping && openPage == nil && !showsDuetCall && !sidebarPrefs.uiLayout.visible(.duetPlaces).isEmpty }
 
     /// The space under the message bar.
     var composerBottomSpace: CGFloat {
@@ -330,21 +350,28 @@ extension ChatView {
         return composerFocused || duetTyping ? 8 : Duet.edge
     }
 
+    private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
+        sidebarPrefs.uiLayout.visible(.duetPlaces).compactMap { id in
+            switch id {
+            case "conversation": DuetPlace(id: id, title: "Conversation", glyph: .chat) { jumpToEnd += 1 }
+            case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, dot: !session.state.updates.isEmpty, open: home.openUpdates)
+            case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages) {
+                panelTab = .library
+                showingPanel = true
+            }
+            case "computer": DuetPlace(id: id, title: "Computer", glyph: .laptop, dot: current.busy) { showingComputer = true }
+            default: nil
+            }
+        }
+    }
+
     @ViewBuilder
     var duetPlaces: some View {
         if showsDuetPlaces, let home = duetHome {
             DuetFolding(reading: follow.reading) { fold in
                 DuetPlaces(
-                    progress: fold,
-                    news: !session.state.updates.isEmpty,
-                    computerBusy: current.busy,
-                    conversation: { jumpToEnd += 1 },
-                    tasks: home.openUpdates,
-                    pages: {
-                        panelTab = .library
-                        showingPanel = true
-                    },
-                    computer: { showingComputer = true }
+                    progress: fold, places: duetPlaceItems(home),
+                    conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
                 )
             }
             .padding(.bottom, DuetBarMetrics.bottom)

@@ -95,6 +95,7 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
+        if zones.contains(.duetHeader) { return "Customize" }
         return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
@@ -106,7 +107,7 @@ struct UILayoutEditor: View {
         return Section {
             ForEach(shown, id: \.self) { id in
                 row(zone, id: id, order: shown)
-                    .moveDisabled(id == "field")
+                    .moveDisabled(id == "field" || !zone.ordered)
             }
             .onMove { source, destination in
                 guard let from = source.first else { return }
@@ -123,7 +124,7 @@ struct UILayoutEditor: View {
                 row(zone, id: id, order: shown)
             }
         } header: {
-            if zone != .composerBar { Text(zone.title) }
+            if zone != .composerBar || zones.count > 1 { Text(zone.title) }
         }
     }
 
@@ -134,18 +135,21 @@ struct UILayoutEditor: View {
         let label = Self.label(id)
         let labels = VStack(alignment: .leading, spacing: 2) {
             Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
-            if let note = Self.note(id) {
+            if let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         let controls = HStack(spacing: 0) {
-            if id != "field" {
+            // a part that stands in a place of its own is shown or hidden, not moved
+            if id != "field", zone.ordered {
                 control(Text("Move \(Text(label)) up"), icon: "chevron.up", enabled: (index ?? 0) > 0) {
                     if let index { move(zone, id, beside: order[index - 1], in: order) }
                 }
                 control(Text("Move \(Text(label)) down"), icon: "chevron.down", enabled: index.map { $0 + 1 < order.count } == true) {
                     if let index { move(zone, id, beside: order[index + 1], in: order) }
                 }
+            }
+            if id != "field" {
                 control(hidden ? Text("Show \(Text(label))") : Text("Hide \(Text(label))"), icon: hidden ? "eye.slash" : "eye", enabled: true) {
                     toggle(zone, id)
                 }
@@ -250,14 +254,43 @@ struct UILayoutEditor: View {
         case "model": "Model choice"
         case "usage": "Usage pill"
         case "voice": "Voice button"
+        case "menu": "Bots and groups"
+        case "bot": "The bot"
+        case "apps": "Apps"
+        case "account": "My account"
+        case "conversation": "Conversation"
+        case "tasks": "Tasks"
+        case "pages": "Pages"
+        case "threads": "Topics button"
+        case "pods": "Development button"
+        case "callMute": "Call microphone"
+        case "callEnd": "Hang up"
+        case "topics": "Topics"
+        case "bots": "Bots and groups list"
+        case "dictation": "Dictation"
+        case "working": "Working pill"
+        case "disclaimer": "AI note"
+        case "emptyCard": "Empty conversation card"
+        case "callMenu": "Call menu"
+        case "drawerSearch": "Search in the drawer"
+        case "drawerSettings": "Settings in the drawer"
         default: "Message field"
         }
     }
 
-    private static func note(_ id: String) -> LocalizedStringKey? {
+    /// What the row says under its name. A note that names a way left once
+    /// the part is hidden reads the layout as it is edited: it never names a
+    /// way that is hidden too.
+    private func note(_ id: String) -> LocalizedStringKey? {
         switch id {
         case "taskList": "What the bot is doing and has done"
         case "coding": "The agents at work for the bot"
+        case "menu": "Hidden, it still opens with a pull from the left edge."
+        case "threads", "pods": "Shown when the conversation has some."
+        case "callEnd":
+            layout.shows("callMenu")
+                ? "Hidden, the call menu still hangs up."
+                : "Hidden with the call menu, opening another conversation still hangs up."
         case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
         default: nil
         }
@@ -271,7 +304,20 @@ private extension UILayout.Zone {
         case .botPanelSections: "Sections"
         case .botPanelButtons: "Buttons"
         case .composerBar: "Message bar buttons"
+        case .duetHeader: "Top of the screen"
+        case .duetPlaces: "Bottom bar"
+        case .duetCall: "Call buttons"
+        case .duetDrawer: "Drawer sections"
+        case .duetParts: "Other parts"
         }
+    }
+
+}
+
+extension UILayout.Zone {
+    /// What the conversation's editor lists: Duet adds its own bars.
+    static var conversation: [UILayout.Zone] {
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : [.composerBar]
     }
 }
 
@@ -295,7 +341,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : [.composerBar])
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : desktop ? [.composerBar] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

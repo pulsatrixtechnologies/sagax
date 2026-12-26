@@ -11,6 +11,13 @@ public struct UILayout {
 
     public enum Zone: String, CaseIterable {
         case botPage, botPanelSections, botPanelButtons, composerBar
+        /// The iPhone's Duet layout (#9616): the top of the screen and the bar
+        /// of places. The other clients keep both as they are stored.
+        case duetHeader, duetPlaces
+        /// The rest of Duet: the two rounds beside the message bar during a
+        /// call, the drawer's sections, and the parts that stand alone and
+        /// are only shown or hidden. Kept as stored by the other clients too.
+        case duetCall, duetDrawer, duetParts
 
         public var items: [String] {
             switch self {
@@ -23,8 +30,18 @@ public struct UILayout {
             // that still holds it loses it on read and on write, the same way
             // src/lib/ui-layout/preference.ts drops it on the web.
             case .composerBar: ["plus", "model", "usage", "voice"]
+            case .duetHeader: ["menu", "threads", "pods", "bot", "apps", "account"]
+            case .duetPlaces: ["conversation", "tasks", "pages", "computer"]
+            case .duetCall: ["callMute", "callEnd"]
+            case .duetDrawer: ["topics", "bots"]
+            case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
             }
         }
+
+        /// Whether the order of this zone's items is drawn. The parts of
+        /// `duetParts` each stand in a place of their own: they are shown or
+        /// hidden, never moved.
+        public var ordered: Bool { self != .duetParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }
@@ -83,6 +100,45 @@ public struct UILayout {
         let fields = zones[zone.rawValue] as? [String: Any]
         return Self.ids(fields?["order"]).contains(where: zone.items.contains)
     }
+
+    /// The top of Duet, on each side of the bot. With the bot hidden, what
+    /// comes before the apps and the account stays on the left, and at least
+    /// the first button.
+    public var duetSides: (left: [String], bot: Bool, right: [String]) {
+        let shown = visible(.duetHeader)
+        guard let bot = shown.firstIndex(of: "bot") else {
+            let capsule = Set(["apps", "account"])
+            let head = max(1, shown.prefix { !capsule.contains($0) }.count)
+            return (Array(shown.prefix(head)), false, Array(shown.dropFirst(head)))
+        }
+        return (Array(shown.prefix(bot)), true, Array(shown.dropFirst(bot + 1)))
+    }
+
+    /// One side of Duet's top as it is drawn, each piece at its own place in
+    /// the person's order: the apps and the account that follow each other
+    /// share one capsule, every other button stands alone.
+    public static func duetRuns(_ ids: [String]) -> [[String]] {
+        let capsule = Set(["apps", "account"])
+        var runs: [[String]] = []
+        for id in ids {
+            if capsule.contains(id), let last = runs.last, last.allSatisfy(capsule.contains) {
+                runs[runs.count - 1].append(id)
+            } else {
+                runs.append([id])
+            }
+        }
+        return runs
+    }
+
+    /// Whether a part of Duet that is only shown or hidden is drawn.
+    public func shows(_ part: String, in zone: Zone = .duetParts) -> Bool {
+        !hidden(zone).contains(part)
+    }
+
+    /// The rounds beside the message bar during a call, in the person's
+    /// order. Each one can be hidden, the round that hangs up included: the
+    /// person decides what stands on their call page [M-20261220-058].
+    public var duetCallButtons: [String] { visible(.duetCall) }
 
     public func composerItems(beforeField: Bool) -> [String] {
         let composer = state(.composerBar)

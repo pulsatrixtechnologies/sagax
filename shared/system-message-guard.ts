@@ -8,21 +8,26 @@
 //
 // What stays: the same text quoted inside a code block, which is content the
 // person asked to see. Only a block that is certainly one in Markdown counts:
-// opened in prose, closed by its own delimiter, inside one list item or quote.
+// opened in prose, closed by its own delimiter, inside one list item or quote,
+// and holding the whole of any system message that starts in it.
 // In doubt nothing is a quote any more, and the text is stripped as if there
 // were no code block at all.
 
 const TAG_NAME = "SYSTEM_(?:MESSAGE|NOTIFICATION)";
-const INTERNAL_REGEX = new RegExp(`</?${TAG_NAME}>|\\[What .+ did in an earlier turn:`, "i");
+const INTERNAL_REGEX = new RegExp(`</?${TAG_NAME}>|\\[What .{1,200}? did in an earlier`, "i");
 /** An opening tag, with the preamble the runtimes write in front of it. */
 const PREAMBLE = "(?:The following is a|Notice: This is a)\\s*";
 const OPEN = `(?:${PREAMBLE})?<${TAG_NAME}>`;
 const OPEN_REGEX = new RegExp(OPEN, "i");
-/** From an opening tag to its closing one. A preamble may name the tag on a
- * line of its own; the block then starts right after that line. */
-const BLOCK_REGEX = new RegExp(`^(?:${PREAMBLE}<${TAG_NAME}>[^\\n]*\\n*)?${OPEN}[\\s\\S]*?</${TAG_NAME}>`, "i");
+/** From an opening tag, or a preamble that names it, to the closing one. */
+const BLOCK_REGEX = new RegExp(`^${OPEN}[\\s\\S]*?</${TAG_NAME}>`, "i");
+const TAG_REGEX = new RegExp(`<(/?)${TAG_NAME}>`, "gi");
 const CLOSE_REGEX = new RegExp(`</${TAG_NAME}>`, "gi");
 const DIGEST_START_REGEX = /^\s*\[What .+? did in an earlier turn:/;
+const DIGEST_HEAD = "[What ";
+const DIGEST_TAIL = " did in an earlier turn:";
+/** The longest name a bot can be given. */
+const NAME_MAX = 100;
 
 /** The list markers and quote signs before a fence, then its delimiter. */
 const FENCE_REGEX = /^((?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*)(`{3,}(?!.*`)|~{3,})/;
@@ -37,6 +42,11 @@ function lineEnd(text: string, from: number): number {
   return at < 0 ? text.length : at;
 }
 
+function continuesList(prefix: string, previous: string): boolean {
+  const item = LIST_ITEM_REGEX.exec(previous)?.[0] ?? "";
+  return /^[\s>]*/.exec(prefix)![0].length < item.length;
+}
+
 /** The code fence a line opens; "doubt" when only a full Markdown parser
  * could tell whether it opens one. */
 function openingFence(line: string, previous: string): Fence | "doubt" | null {
@@ -44,10 +54,12 @@ function openingFence(line: string, previous: string): Fence | "doubt" | null {
   if (!found) return null;
   const [, prefix = "", delimiter = ""] = found;
   const afterText = previous.trim() !== "";
+  // a quote sign with no space takes one of the next lines': their indent lies
+  if (/>(?![ \t>])/.test(prefix)) return "doubt";
   // in the middle of a paragraph neither a deep indent nor a list that does
-  // not start at 1 opens anything
+  // not start at 1 opens anything, unless it goes on with the list before it
   if (afterText && /^(?: {4}| {0,3}\t)/.test(prefix)) return "doubt";
-  if (afterText && /\d/.test(prefix) && !/^\D*1\D*$/.test(prefix) && !LIST_ITEM_REGEX.test(previous)) return "doubt";
+  if (afterText && /\d/.test(prefix) && !/^\D*1\D*$/.test(prefix) && !continuesList(prefix, previous)) return "doubt";
   return { inside: prefix.replace(/[^>\s]/g, " "), delimiter };
 }
 
@@ -94,18 +106,53 @@ function fenceLeftOpen(body: string): Fence | null {
   return null;
 }
 
+/** Whether a system message starts in the code block text[from, to) and goes on
+ * past its end: a closing tag comes later that no opening one after the block
+ * explains. While the reply is being written that tag may still arrive. */
+function messageLeavesBlock(text: string, from: number, to: number, writing: boolean): boolean {
+  let open = false;
+  for (const tag of text.slice(from, to).matchAll(TAG_REGEX)) open = !tag[1];
+  if (!open) return false;
+  open = false;
+  for (const tag of text.slice(to).matchAll(TAG_REGEX)) {
+    if (tag[1] && !open) return true;
+    open = !tag[1];
+  }
+  return writing;
+}
+
 /** A whole line that is the context's record of an earlier turn, or the
  * beginning of one still being written. A sentence that mentions it stays. */
 function isDigestLine(line: string, cut: boolean): boolean {
-  if (!DIGEST_START_REGEX.test(line)) return false;
-  return cut ? line.split("[").length > line.split("]").length : line.trimEnd().endsWith("]");
+  const start = DIGEST_START_REGEX.exec(line)?.[0];
+  if (!start) return false;
+  if (!cut) return line.trimEnd().endsWith("]");
+  // the name may hold brackets of its own
+  const rest = line.slice(start.length);
+  return rest.split("]").length <= rest.split("[").length;
+}
+
+/** The last line, cut before the colon of a record. A reply being written holds
+ * back all that can still become one; a finished one was stopped there, and
+ * only what can hardly be anything else goes. */
+function beginsDigest(line: string, writing: boolean): boolean {
+  const start = line.trimStart();
+  if (!start.startsWith(DIGEST_HEAD)) return writing && start !== "" && DIGEST_HEAD.startsWith(start);
+  if (start.includes("](")) return false;
+  const rest = start.slice(DIGEST_HEAD.length);
+  const least = writing ? 0 : " did in an earlier".length;
+  for (let name = Math.min(NAME_MAX, rest.length - least); name >= 0 && rest.length - name < DIGEST_TAIL.length; name--) {
+    if (DIGEST_TAIL.startsWith(rest.slice(name))) return true;
+  }
+  return false;
 }
 
 /** Strips leaked harness messages, prompt injection preambles and earlier-turn
- * records from text, keeping code blocks as written. */
-export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
+ * records from text, keeping code blocks as written. `writing`: the text is
+ * still arriving, so what may turn out to be internal is held back. */
+export function stripLeakedSystemHarnessMessages(text: string | null | undefined, { writing = false } = {}): string {
   if (!text || typeof text !== "string") return "";
-  if (!INTERNAL_REGEX.test(text)) return text.trim();
+  if (!INTERNAL_REGEX.test(text) && !(writing && beginsDigest(text.slice(text.lastIndexOf("\n") + 1), true))) return text.trim();
   let out = "";
   let previous = "";
   let trusted = true;
@@ -116,10 +163,11 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
     const line = text.slice(pos, end);
     if (OPAQUE_REGEX.test(line)) trusted = false;
     const fence = trusted ? openingFence(line, previous) : null;
-    // the rest of a line whose head was removed: no longer what was written
-    if (fence && fence !== "doubt" && (pos === 0 || text[pos - 1] === "\n")) {
+    // else the rest of a line whose head was removed: no longer what was written
+    const wholeLine = pos === 0 || text[pos - 1] === "\n";
+    if (fence && fence !== "doubt" && wholeLine) {
       const after = fenceEnd(text, next, fence);
-      if (after >= 0) {
+      if (after >= 0 && !messageLeavesBlock(text, next, after, writing)) {
         out += text.slice(pos, after);
         previous = "";
         pos = after;
@@ -147,14 +195,14 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
       continue;
     }
 
-    if (isDigestLine(line, false) || (end === text.length && isDigestLine(line, true))) {
+    if (isDigestLine(line, false) || (end === text.length && (isDigestLine(line, true) || beginsDigest(line, writing)))) {
       pos = next;
       continue;
     }
     const kept = line.replace(CLOSE_REGEX, "");
     if (kept !== line && FENCE_REGEX.test(kept)) trusted = false;
     out += kept + text.slice(end, next);
-    previous = kept;
+    previous = wholeLine ? kept : previous + kept;
     pos = next;
   }
   return out.trim();

@@ -429,6 +429,18 @@ describe("transcript viewport", () => {
       expect(scroller.scrollTop).toBe(scroller.bottom);
     });
 
+    it("keeps the end in view when the pane only gets shorter", () => {
+      releasedAtEnd();
+      scroller.clientHeight -= 120;
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      // and when it gets taller while the rows grow with it
+      scroller.clientHeight += 40;
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+    });
+
     it("keeps the end when the message box grows a frame after the pane narrowed, and no longer than that", () => {
       releasedAtEnd();
       narrow();
@@ -838,6 +850,43 @@ describe("transcript viewport", () => {
       view.current.scrollHandlers.onScroll();
     });
     expect(view.current.following).toBe(true);
+  });
+
+  it("stays on a search result when the pane is resized while the jump rests on a temporary end", () => {
+    // the end was the reader's before the jump, and is reached again by it
+    for (const scrolledBefore of [false, true]) {
+      const view = mount({ messages: rows(30) });
+      scroller.scrolled();
+      store.state.focusMessage = { threadId: "thread", messageId: "m25", nonce: scrolledBefore ? 2 : 1, consumed: false };
+      view.rerender({});
+      scroller.extra = -400;
+      scroller.scrollTop = scroller.bottom;
+      const landed = scroller.scrollTop;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      if (scrolledBefore) scroller.scrolled();
+      scroller.extra = 0;
+      scroller.clientHeight -= 60;
+      for (const watch of resizeWatch) watch.callback();
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(landed);
+      // the resize is over
+      for (let count = 0; count < 10; count++) for (const step of frames.splice(0)) step(0);
+      // the reader's own scroll to the end is a place they chose again
+      view.act(() => {
+        view.current.scrollHandlers.onWheel({ deltaY: 40, deltaX: 0 } as never);
+        scroller.scrollTop = scroller.bottom;
+        view.current.scrollHandlers.onScroll();
+      });
+      scroller.scrolled();
+      view.act(() => view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never));
+      scroller.clientHeight -= 60;
+      for (const watch of resizeWatch) watch.callback();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      react.runtime.slots = [];
+      resizeWatch = [];
+      scroller = new Scroller();
+      store.state.focusMessage = null;
+    }
   });
 
   it("stays on a cited passage when that ask is sent, and still follows a later message", () => {

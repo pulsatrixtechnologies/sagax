@@ -61,7 +61,7 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     if (chord === "history-back" || chord === "history-forward") {
       // a window with pages keeps its own back step (src/lib/back-shortcut.ts);
       // the key it leaves is consumed after it (usePlaceHistory)
-      if (modal || underWindow()) return false;
+      if (underWindow()) return false;
       const delta = chord === "history-forward" ? 1 : -1;
       event.preventDefault();
       move(delta);

@@ -104,9 +104,34 @@ describe("the record of an earlier turn (digestPromptLine), echoed", () => {
   });
 
   it("never shows it while it is being written", () => {
-    const start = record.indexOf(":") + 1;
-    for (let length = start; length <= record.length; length++) {
-      expect(stripLeakedSystemHarnessMessages(`Fini.\n${record.slice(0, length)}`)).toBe("Fini.");
+    for (let length = 1; length <= record.length; length++) {
+      expect(stripLeakedSystemHarnessMessages(`Fini.\n${record.slice(0, length)}`, { writing: true })).toBe("Fini.");
+      expect(stripLeakedSystemHarnessMessages(record.slice(0, length), { writing: true })).toBe("");
+    }
+  });
+
+  it("never shows it while it is being written for the longest name or with a lone bracket", () => {
+    for (const name of ["n".repeat(100), "a] b"]) {
+      const line = `[What ${name} did in an earlier turn: Bash ×3]`;
+      for (let length = 1; length <= line.length; length++) {
+        expect(stripLeakedSystemHarnessMessages(line.slice(0, length), { writing: true })).toBe("");
+      }
+    }
+  });
+
+  it("removes one cut short by a stopped turn, and keeps other lines that begin alike", () => {
+    expect(stripLeakedSystemHarnessMessages("Fini.\n[What Scout did in an earlier")).toBe("Fini.");
+    expect(isPureLeakedSystemHarnessMessage("[What Scout did in an earlier")).toBe(true);
+    for (const text of ["[What", "[What Scout", "[What we did in", "[What is new](https://example.com)", "- [", "Fini. [What Scout did in an earlier"]) {
+      expect(stripLeakedSystemHarnessMessages(text)).toBe(text);
+      expect(isPureLeakedSystemHarnessMessage(text)).toBe(false);
+    }
+  });
+
+  it("holds back a line being written only as long as it can still be a record", () => {
+    const writing = (text: string) => stripLeakedSystemHarnessMessages(text, { writing: true });
+    for (const text of ["[What's new", "[What is new](https", `[What ${"is long ".repeat(17)}`.trimEnd(), "Fini. [What Scout did", "[x", "[What is new\nok", `${F}\n[What Scout did in an earlier\n${F}`]) {
+      expect(writing(text)).toBe(text);
     }
   });
 
@@ -133,11 +158,37 @@ describe("code blocks around a leak", () => {
     ["a leak that leaves the quote its code block is in", `> ${F}\n${LEAK}\n> ${F}`, `> ${F}\n\n> ${F}`],
     ["a fence that opens nothing in a paragraph", `a\n    ~~~\n    ${LEAK}\n    ~~~`, "a\n    ~~~\n    \n    ~~~"],
     ["a fence that opens nothing in raw HTML", `<div>\n${F}\n\n${LEAK}\n${F}`, `<div>\n${F}\n\n\n${F}`],
+    ["a fence closed at another indent in a quote written without spaces", `>~~~~\n>${LEAK}\n>    ~~~~\n>${LEAK}\n>~~~~`, ">~~~~\n>\n>    ~~~~\n>\n>~~~~"],
+    ["a fence that opens nothing under a list item's own text", `1. a\n   3) ~~~\n      ${LEAK}\n      ~~~`, "1. a\n   3) ~~~\n      \n      ~~~"],
+    ["a fence after a removed message, in the middle of its paragraph", `10. <SYSTEM_MESSAGE>\nx</SYSTEM_MESSAGE> a\n    ~~~\n    ${LEAK}\n    ~~~`, "10.  a\n    ~~~\n    \n    ~~~"],
     ["a leak in a quote", `> cité\n> ${LEAK}\n\nok`, "> cité\n> \n\nok"],
     ["a leak in a list item", `- un\n- ${LEAK}\n- deux`, "- un\n- \n- deux"],
-    ["a leak that names its tag twice", `The following is a <SYSTEM_MESSAGE> x</SYSTEM_MESSAGE> y\n${LEAK}\nok`, "ok"],
+    ["a leak that names its tag twice", `The following is a <SYSTEM_MESSAGE> x\n${LEAK}\nok`, "ok"],
+    ["a message opened in a code block and closed after it", `Rapport :\n${F}\n<SYSTEM_MESSAGE>\nexit code 0\n${F}\ninternal\n</SYSTEM_MESSAGE>\nFini.`, `Rapport :\n${F}\n\nFini.`],
+    ["a message in a code block, itself holding one", `${F}\n<SYSTEM_MESSAGE>\n${F}\nlog\n${F}\ninternal\n</SYSTEM_MESSAGE>\n${F}\nFini.`, `${F}\n\n${F}\nFini.`],
+    ["a message cut by its code block, holding another one", `${F}\n<SYSTEM_MESSAGE>\n${F}\ninternal ${LEAK}\n</SYSTEM_MESSAGE>\nFini.`, `${F}\n\n\nFini.`],
   ])("strips %s", (_name, text, shown) => {
     expect(stripLeakedSystemHarnessMessages(text)).toBe(shown);
+  });
+
+  it.each([
+    ["the next line starts another preamble", `The following is a ${LEAK} Bonjour.\nThe following is a ${LEAK}\nok`, "Bonjour.\n\nok"],
+    ["the next line starts a message", `The following is a ${LEAK} Bonjour.\n${LEAK}\nok`, "Bonjour.\n\nok"],
+    ["the message has no preamble", `${LEAK} Bonjour.\nThe following is a <SYSTEM_MESSAGE> x\n${LEAK}\nok`, "Bonjour.\n\nok"],
+  ])("keeps the reply written on the line of a closed message when %s", (_name, text, shown) => {
+    expect(stripLeakedSystemHarnessMessages(text)).toBe(shown);
+  });
+
+  it("keeps a quoted opening tag and the reply after it, a later leak removed", () => {
+    const quote = `${F}\nThe following is a <SYSTEM_MESSAGE> x\n<SYSTEM_MESSAGE>\n${F}\nC'est tout.`;
+    expect(stripLeakedSystemHarnessMessages(`${quote}\nThe following is a <SYSTEM_MESSAGE> y\n${LEAK}`)).toBe(quote);
+  });
+
+  it("shows nothing of a message cut by a code block while it is being written", () => {
+    const text = `Rapport :\n${F}\n<SYSTEM_MESSAGE>\nexit code 0\n${F}\ninternal\n</SYSTEM_MESSAGE>`;
+    for (let length = text.indexOf("GE>") + 3; length <= text.length; length++) {
+      expect(stripLeakedSystemHarnessMessages(text.slice(0, length), { writing: true })).toBe(`Rapport :\n${F}`);
+    }
   });
 
   it.each([

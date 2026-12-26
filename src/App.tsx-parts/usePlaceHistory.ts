@@ -44,18 +44,23 @@ function windowHolds(state: AppState): boolean {
  * its own for the key (a bot's page in Browse Bots). When nothing answered, the
  * key is consumed all the same, or the web version would go back in the
  * browser's own history behind the window (#10559). Each press puts the
- * listener after every other one of the window's, so it is asked last. */
+ * listener after every other one of the window's, so it is asked last. A native
+ * dialog (Keyboard shortcuts) may stop the key on its way up and has no step of
+ * its own: it is consumed there. */
 function useConsumedUnderWindow(holds: () => boolean): void {
   useEffect(() => {
     const consume = (event: KeyboardEvent) => event.preventDefault();
+    let asked: EventTarget = window;
     const arm = (event: KeyboardEvent) => {
-      window.removeEventListener("keydown", consume);
-      if (historyStepFor(event) && holds()) window.addEventListener("keydown", consume);
+      asked.removeEventListener("keydown", consume as EventListener);
+      if (!historyStepFor(event) || !holds()) return;
+      asked = (event.target instanceof Element && event.target.closest("dialog[open]")) || window;
+      asked.addEventListener("keydown", consume as EventListener);
     };
     window.addEventListener("keydown", arm, true);
     return () => {
       window.removeEventListener("keydown", arm, true);
-      window.removeEventListener("keydown", consume);
+      asked.removeEventListener("keydown", consume as EventListener);
     };
   }, [holds]);
 }
@@ -146,8 +151,9 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
 
   const underWindow = useCallback(() => {
     const current = getState();
-    // in the grok layout Connect apps is no place of the history: a window
-    return windowHolds(current) || (grok && current.pluginsOpen);
+    // in the grok layout Connect apps is no place of the history, and a side
+    // panel holds the keys too: windows
+    return windowHolds(current) || (grok && (current.pluginsOpen || document.querySelector(MODAL) !== null));
   }, [getState, grok]);
   useConsumedUnderWindow(underWindow);
 

@@ -11,6 +11,7 @@ import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type
 import { historyTakesBack } from "@/lib/place-history";
 import { SHOW_THREADS_KEY } from "@/lib/thread-preferences";
 import { BotCatalogModal } from "@/components/bot-catalog/BotCatalogModal";
+import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal";
 import { InlineEditableText } from "@/components/bot-settings/InlineEditableText";
 import { useShellNavigation } from "./useShellNavigation";
 
@@ -36,6 +37,8 @@ const SIDE_PANELS: Array<[string, Record<string, string>]> = [
 let panelMarkup = SIDE_PANELS[0]![1];
 /** The real Browse Bots window, mounted for one test. */
 let browseBots = false;
+/** The real Keyboard shortcuts window, mounted for one test. */
+let shortcuts = false;
 /** The bot panel's name field, open for one test. */
 let nameField = false;
 const nameSaves: Array<{ name: string; selected: string }> = [];
@@ -65,7 +68,8 @@ function Harness() {
     },
   }) : null;
   return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel), name,
-    browseBots && current.botCatalogOpen ? createElement(BotCatalogModal, { key: "catalog" }) : null] });
+    browseBots && current.botCatalogOpen ? createElement(BotCatalogModal, { key: "catalog" }) : null,
+    shortcuts ? createElement(KeyboardShortcutsModal, { key: "shortcuts", open: true, onClose: () => {} }) : null] });
 }
 
 async function mount(layout: InterfaceLayoutId) {
@@ -78,9 +82,9 @@ async function go(action: Action) {
 }
 
 /** A real keyboard's bracket: the key it types and the physical key. */
-async function bracket(side: "[" | "]", mods: KeyboardEventInit = { metaKey: true }) {
+async function bracket(side: "[" | "]", mods: KeyboardEventInit = { metaKey: true }, target: HTMLElement = document.body) {
   const event = new KeyboardEvent("keydown", { key: side, code: side === "[" ? "BracketLeft" : "BracketRight", bubbles: true, cancelable: true, ...mods });
-  await act(async () => { document.body.dispatchEvent(event); });
+  await act(async () => { target.dispatchEvent(event); });
   return event.defaultPrevented;
 }
 const back = () => bracket("[");
@@ -113,6 +117,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   nameField = false;
   browseBots = false;
+  shortcuts = false;
   nameSaves.length = 0;
   interfaceLayoutChoice.set("sagax");
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
@@ -327,6 +332,17 @@ describe("back and forward in the grok layout", () => {
     await back();
     expect(at()).toBe("atlas");
   });
+
+  it("consumes both keys, and stays, with the bot panel open beside the chat", async () => {
+    panelMarkup = SIDE_PANELS[0]![1];
+    await mount("grok");
+    await go({ type: "select", id: "nova" });
+    await go({ type: "toggleSettings", open: true });
+    expect(document.querySelector(".app-docked-panel")).not.toBeNull();
+    expect([await back(), at()]).toEqual([true, "nova"]);
+    expect([await forward(), at()]).toEqual([true, "nova"]);
+    expect(state.settingsOpen).toBe(true);
+  });
 });
 
 // #10559: the web version must not go back in the browser's own history
@@ -343,6 +359,17 @@ describe.each(INTERFACE_LAYOUT_IDS)("back and forward under a window in the %s l
     await open();
     expect([await back(), at()]).toEqual([true, "nova"]);
     expect([await forward(), at()]).toEqual([true, "nova"]);
+  });
+
+  it("consumes both keys in the Keyboard shortcuts window, which stops every key", async () => {
+    shortcuts = true;
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    const inside = document.querySelector<HTMLElement>("dialog[open] [data-shortcut-columns]")!;
+    expect([await bracket("[", { metaKey: true }, inside), at()]).toEqual([true, "nova"]);
+    expect([await bracket("]", { metaKey: true }, inside), at()]).toEqual([true, "nova"]);
+    // only those: the next key keeps its own way
+    expect(await bracket("[", {}, inside)).toBe(false);
   });
 
   it("moves again once the window is closed", async () => {

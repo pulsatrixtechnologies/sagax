@@ -169,6 +169,8 @@ export function useBottomFollowResize(
   followingRef: RefObject<boolean>,
   observeKey: string | null,
   smoothRef?: RefObject<boolean>,
+  /** True while a search jump lands: an end it reaches is not a place the reader chose. */
+  landingRef?: RefObject<boolean>,
 ): void {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -178,10 +180,11 @@ export function useBottomFollowResize(
     let paneTop = scroller.getBoundingClientRect().top;
     // Whether the reader rests at the end, as last settled: read once the pane
     // has its new size, the rows have already wrapped taller and it is too late.
-    let settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) };
+    const read = () => ({ width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: !landingRef?.current && atEnd(scroller) });
+    let settled = read();
     const paneChanged = () => scroller.clientWidth !== settled.width || scroller.clientHeight !== settled.height;
     const settle = () => {
-      settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) };
+      settled = read();
     };
     // A resize reaches the rows and the message box over a few frames, each one
     // moving the end again: until it is over, only a move up is the reader's.
@@ -194,7 +197,7 @@ export function useBottomFollowResize(
     };
     const resizing = () => paneChanged() || framesLeft > 0;
     const leftEnd = () => {
-      if (scroller.scrollTop < settled.top && !atEnd(scroller)) settled.atEnd = false;
+      if (landingRef?.current || (scroller.scrollTop < settled.top && !atEnd(scroller))) settled.atEnd = false;
     };
     const onScroll = () => {
       if (resizing()) leftEnd();
@@ -228,5 +231,5 @@ export function useBottomFollowResize(
       observer.disconnect();
       haltBottomChase(scroller);
     };
-  }, [followingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
+  }, [followingRef, landingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
 }

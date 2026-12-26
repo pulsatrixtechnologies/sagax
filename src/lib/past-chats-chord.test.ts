@@ -74,7 +74,7 @@ describe("the assigned chord", () => {
 
   // copying, pasting, undoing, reloading or closing the tab are never taken
   it("never holds a chord that edits text or drives the browser", () => {
-    for (const value of ["ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+z", "ctrl+shift+z", "ctrl+y", "meta+r", "ctrl+shift+r", "ctrl+w", "meta+t", "meta+q", "ctrl+p", "ctrl+s", "ctrl+enter", "ctrl+backspace", "ctrl+arrowleft", "meta+shift+v"]) {
+    for (const value of ["ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+z", "ctrl+shift+z", "ctrl+y", "meta+r", "ctrl+shift+r", "ctrl+w", "meta+t", "meta+q", "ctrl+p", "ctrl+s", "ctrl+enter", "ctrl+backspace", "ctrl+arrowleft", "meta+shift+v", "ctrl+f5", "ctrl+shift+f5", "ctrl+f4"]) {
       expect(isReservedChord(value), value).toBe(true);
       localStorage.setItem(PAST_CHATS_CHORD_KEY, value);
       expect(pastChatsChord.get(), value).toBeNull();

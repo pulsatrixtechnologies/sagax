@@ -19,8 +19,8 @@ const MODIFIER_KEYS = new Set(["Control", "Shift", "Meta", "Alt", "AltGraph", "C
 type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"> & { code?: string };
 
 // copy, paste, cut, select all, undo, redo, reload, close, new tab, quit,
-// print and save, and the editing keys: never taken from the person
-const RESERVED = /^(?![a-z+]*alt\+)(?:ctrl\+)?(?:meta\+)?(?:shift\+)?(?:[acpqrstvwxyz]|arrow[a-z]+|page[a-z]+|backspace|delete|insert|home|end|tab|enter)$/;
+// print and save, the function keys and the editing keys: never taken from the person
+const RESERVED = /^(?![a-z+]*alt\+)(?:ctrl\+)?(?:meta\+)?(?:shift\+)?(?:[acpqrstvwxyz]|arrow[a-z]+|page[a-z]+|backspace|delete|insert|home|end|tab|enter|f\d+)$/;
 
 /** Whether a chord belongs to text editing or the browser. */
 export const isReservedChord = (chord: string): boolean => RESERVED.test(chord);

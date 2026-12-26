@@ -14,8 +14,8 @@ the window. Each at 390 and 1440 px, light (`daylight`) and dark (`midnight`), F
   - `card-en-daylight-1440.png`
   - `card-en-midnight-390.png`
   - `card-en-midnight-1440.png`
-- Settings > Permissions > Never ask. Two rules kept in the app: on one the person turned on "Also for requests by email
-  or text", the other is as every rule starts, off.
+- Settings > Permissions > Never ask. The person turned on "Also for requests by email, by text or from an authorized application"
+  for one rule. The other rules retain the default setting (off).
   - `rules-fr-daylight-390.png`
   - `rules-fr-daylight-1440.png`
   - `rules-fr-midnight-390.png`

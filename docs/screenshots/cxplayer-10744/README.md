@@ -1,0 +1,32 @@
+- [1440-dark-live.png](1440-dark-live.png) shows the live menu at 1440 px in dark mode, before on the left and after on the right.
+- [1440-dark-reset.png](1440-dark-reset.png) shows Restore defaults with ten hidden items at 1440 px in dark mode, before on the left and after on the right.
+- [1440-dark-video.png](1440-dark-video.png) shows the video menu at 1440 px in dark mode, before on the left and after on the right.
+- [1440-light-live.png](1440-light-live.png) shows the live menu at 1440 px in light mode, before on the left and after on the right.
+- [1440-light-reset.png](1440-light-reset.png) shows Restore defaults with ten hidden items at 1440 px in light mode, before on the left and after on the right.
+- [1440-light-video.png](1440-light-video.png) shows the video menu at 1440 px in light mode, before on the left and after on the right.
+- [320-dark-live-zoom.png](320-dark-live-zoom.png) shows the live menu scrolled to zoom at 320 px in dark mode, before on the left and after on the right.
+- [320-dark-live.png](320-dark-live.png) shows the live menu at 320 px in dark mode, before on the left and after on the right.
+- [320-dark-video-zoom.png](320-dark-video-zoom.png) shows the video menu scrolled to zoom at 320 px in dark mode, before on the left and after on the right.
+- [320-dark-video.png](320-dark-video.png) shows the video menu at 320 px in dark mode, before on the left and after on the right.
+- [320-light-live-zoom.png](320-light-live-zoom.png) shows the live menu scrolled to zoom at 320 px in light mode, before on the left and after on the right.
+- [320-light-live.png](320-light-live.png) shows the live menu at 320 px in light mode, before on the left and after on the right.
+- [320-light-video-zoom.png](320-light-video-zoom.png) shows the video menu scrolled to zoom at 320 px in light mode, before on the left and after on the right.
+- [320-light-video.png](320-light-video.png) shows the video menu at 320 px in light mode, before on the left and after on the right.
+- [390-dark-live-zoom.png](390-dark-live-zoom.png) shows the live menu scrolled to zoom at 390 px in dark mode, before on the left and after on the right.
+- [390-dark-live.png](390-dark-live.png) shows the live menu at 390 px in dark mode, before on the left and after on the right.
+- [390-dark-reset.png](390-dark-reset.png) shows Restore defaults with ten hidden items at 390 px in dark mode, before on the left and after on the right.
+- [390-dark-video-zoom.png](390-dark-video-zoom.png) shows the video menu scrolled to zoom at 390 px in dark mode, before on the left and after on the right.
+- [390-dark-video.png](390-dark-video.png) shows the video menu at 390 px in dark mode, before on the left and after on the right.
+- [390-light-live-zoom.png](390-light-live-zoom.png) shows the live menu scrolled to zoom at 390 px in light mode, before on the left and after on the right.
+- [390-light-live.png](390-light-live.png) shows the live menu at 390 px in light mode, before on the left and after on the right.
+- [390-light-reset.png](390-light-reset.png) shows Restore defaults with ten hidden items at 390 px in light mode, before on the left and after on the right.
+- [390-light-video-zoom.png](390-light-video-zoom.png) shows the video menu scrolled to zoom at 390 px in light mode, before on the left and after on the right.
+- [390-light-video.png](390-light-video.png) shows the video menu at 390 px in light mode, before on the left and after on the right.
+- [768-dark-live-zoom.png](768-dark-live-zoom.png) shows the live menu scrolled to zoom at 768 px in dark mode, before on the left and after on the right.
+- [768-dark-live.png](768-dark-live.png) shows the live menu at 768 px in dark mode, before on the left and after on the right.
+- [768-dark-video-zoom.png](768-dark-video-zoom.png) shows the video menu scrolled to zoom at 768 px in dark mode, before on the left and after on the right.
+- [768-dark-video.png](768-dark-video.png) shows the video menu at 768 px in dark mode, before on the left and after on the right.
+- [768-light-live-zoom.png](768-light-live-zoom.png) shows the live menu scrolled to zoom at 768 px in light mode, before on the left and after on the right.
+- [768-light-live.png](768-light-live.png) shows the live menu at 768 px in light mode, before on the left and after on the right.
+- [768-light-video-zoom.png](768-light-video-zoom.png) shows the video menu scrolled to zoom at 768 px in light mode, before on the left and after on the right.
+- [768-light-video.png](768-light-video.png) shows the video menu at 768 px in light mode, before on the left and after on the right.

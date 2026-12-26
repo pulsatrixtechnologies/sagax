@@ -6,7 +6,7 @@
 // The sentences that both the direct-turn and room-turn paths use live
 // here too, so neither path can drift from the other or from the preview.
 import { BUILTIN_PLUGINS, REA_VERSION, type BuiltinPluginId } from "../shared/builtin-plugins.ts";
-import { MISUSE_POLICY_PROMPT } from "../shared/misuse-guardrails.ts";
+import { MISUSE_POLICY_PROMPT, SECURITY_TRIAGE_SECTION, securityTriagePrompt } from "../shared/misuse-guardrails.ts";
 import { soulSystemPrompt } from "./bots/bot-folder.ts";
 import { CHIEF_ROSTER_HEADER } from "./chief-of-staff.ts";
 import { ROSTER_OPEN, teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-roster.ts";
@@ -57,7 +57,9 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // relaunched an engine that keeps its process on the stable half.
 // "project-files" (M-20261216-012) is the project's own docs index: volatile
 // like "docs", since a file dropped on the project's page lands mid-conversation.
-const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "files-remote", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+// "security-triage" (#10416) follows who speaks: two people of one bot, or two
+// speakers of one room, do not hold the same permissions.
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "files-remote", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions", SECURITY_TRIAGE_SECTION]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -89,6 +91,13 @@ const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files"
 // M-20261216-012: "project" differs between two conversations of one bot (one
 // in a project, one not), for the same reason.
 export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory", "project"]);
+
+/** #10416: what the server says about `security.triage` for this turn, defined
+ * once for the direct turn and the room turn. The policy section above every
+ * persona makes defensive security work depend on it. */
+export function securityTriagePart(triage: boolean, organization: boolean): PromptPart {
+  return { id: SECURITY_TRIAGE_SECTION, label: "Security permission", text: securityTriagePrompt(triage, organization) };
+}
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call

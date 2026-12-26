@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { routineAutoPausedText, routineDateTime, routineResultText, routineRunBlockedLine, routineRunBrief, routineRunDuration, routineRunError, routineRunProblems, routineRunTone } from "@/lib/routine-display";
 import { isRoutineResult, routineResultNeedsPerson } from "@/lib/routine-result-stack";
+import { localizeServerLine } from "@/lib/routine-history";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { AttentionItems } from "./AttentionCard";
@@ -414,7 +415,7 @@ export function RoutineRunCard({
     }
     if (teamWait) return statusLabel;
     if (run.status === "queued" || run.status === "waiting") {
-      const why = compactDetail(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text);
+      const why = compactDetail(localizeServerLine(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text));
       return why ? t("routineRun.stateLine", { status: statusLabel, reason: why }) : statusLabel;
     }
     if (withProblems) return brief ? t("routineRun.stateLine", { status: statusLabel, reason: brief }) : statusLabel;

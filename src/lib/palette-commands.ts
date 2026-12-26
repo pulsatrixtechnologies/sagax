@@ -63,6 +63,7 @@ export type PaletteAction =
   | { kind: "newConversation" }
   | { kind: "newBot" }
   | { kind: "routines"; routineId?: string; botId?: string; at?: number }
+  | { kind: "projects" }
   | { kind: "teamMap" }
   | { kind: "myProfile" }
   | { kind: "connectApps" }
@@ -120,6 +121,8 @@ export interface PaletteContext {
   canCreateBots: boolean;
   /** Simple mode does not offer Connect apps (App.tsx closes it). */
   advanced: boolean;
+  /** Projects are on (their Personalize setting), as the sidebar shows them. */
+  projects?: boolean;
   /** The bot whose chat is open, for "Bot settings". */
   currentBotId?: string;
   /** Set only when a channel (not a direct conversation) is open. */
@@ -203,6 +206,14 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       words: [nav, "routines", "schedule", "calendar", "calendrier", "horaire"],
       action: { kind: "routines" },
     },
+    ...(context.projects ? [{
+      id: "cmd:projects",
+      group: "navigation" as const,
+      label: t("projects.title"),
+      detail: hintSidebar,
+      words: [nav, "projects", "projets", "folder", "dossier"],
+      action: { kind: "projects" as const },
+    }] : []),
     {
       id: "cmd:teamMap",
       group: "navigation",

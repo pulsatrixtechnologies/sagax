@@ -707,7 +707,7 @@ add({
   },
 });
 add({
-  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Custom rules",
+  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Custom rules",
   read: () => ({ path: "/api/custom-rules", list: "rules", match: "id" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/custom-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -718,7 +718,7 @@ add({
   classes: always("delete", "rule-change"),
 });
 add({
-  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Owner permissions",
+  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Owner permissions",
   read: () => ({ path: "/api/approval-rules" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/approval-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),

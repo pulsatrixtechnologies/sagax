@@ -19,9 +19,11 @@ import {
   misuseRefusalText,
   sandboxAbsolutePath,
   sandboxPathBlocked,
+  securityTriagePrompt,
   type MisuseAction,
   type MisuseCategory,
 } from "./misuse-guardrails.ts";
+import { PERMISSION_GROUPS, PERMISSIONS } from "./permissions.ts";
 import { reviewSafety } from "./safety-review.ts";
 import { composeMessage, type Attachment } from "../src/lib/composer-attachments.ts";
 
@@ -377,6 +379,35 @@ describe("what a person reads", () => {
     expect(MISUSE_POLICY_PROMPT).toContain("security.triage");
     expect(MISUSE_POLICY_PROMPT).toContain("<<<UNTRUSTED>>>");
     expect(MISUSE_POLICY_PROMPT).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  // #10416: the policy makes defensive security work depend on what the
+  // server says, and this is where the server says it, per turn.
+  it("says what the server decided about security.triage for the turn", () => {
+    expect(MISUSE_POLICY_PROMPT).toContain("only when the server says the person holds the security.triage permission");
+    const held = securityTriagePrompt(true, true);
+    expect(held).toContain("the server says the person this turn acts for holds the security.triage permission");
+    expect(held).toContain("defensive security work is allowed on this turn");
+    // it allows that work only: every other refusal of the policy stands
+    expect(held).toContain("lifts no other refusal");
+    // who holds it reads the same on a solo server
+    expect(securityTriagePrompt(true, false)).toBe(held);
+
+    const withheld = securityTriagePrompt(false, true);
+    expect(withheld).toContain("the server says this turn does not carry the security.triage permission");
+    expect(withheld).toContain("defensive security work is not allowed on this turn");
+    // the exact name, its label in the console, and where an administrator gives it
+    const label = PERMISSIONS.find((entry) => entry.key === "security.triage")!.label.en;
+    expect(withheld).toContain(`security.triage ("${label}")`);
+    const group = PERMISSION_GROUPS.find((entry) => entry.id === "security")!.label.en;
+    expect(withheld).toContain(`Perspicax console, on the bot permissions page (/sagax/permissions): a permission set, the ${group} group.`);
+    // no Perspicax console on a server that is not linked to one
+    expect(securityTriagePrompt(false, false)).not.toContain("Perspicax");
+    expect(securityTriagePrompt(false, false)).toContain('security.triage ("Do defensive security work").');
+    for (const text of [held, withheld, securityTriagePrompt(false, false)]) {
+      expect(text.startsWith("\nSecurity permission: ")).toBe(true);
+      expect(text).not.toMatch(/[\u2013\u2014]/);
+    }
   });
 
   // #3282 (2026-11-09): the policy reads no approval setting, so it holds

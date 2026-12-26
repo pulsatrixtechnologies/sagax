@@ -181,6 +181,25 @@ describe("live browser connection lifecycle", () => {
     cleanup?.();
   });
 
+  it("does not spend the retry budget on heartbeats that arrive before ready", () => {
+    // A view that disconnects during every busy wait must still hit the
+    // budget: the heartbeat that keeps the waiting stream alive carries no
+    // proof that the browser answered.
+    vi.useFakeTimers();
+    render();
+    const connect = fixture.effects[3]!;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const cleanup = connect();
+      const source = FixtureEventSource.instances.at(-1)!;
+      source.emit("heartbeat", {});
+      source.emit("waiting", { reason: "busy" });
+      source.disconnect();
+      vi.advanceTimersByTime(30_000);
+      expect(fixture.setters[0]).toHaveBeenCalledTimes(Math.min(attempt + 1, 5));
+      cleanup?.();
+    }
+  });
+
   it.each(["unmount", "manual reconnect", "profile change"])("cancels scheduled retries on %s", (replacement) => {
     vi.useFakeTimers();
     // Profile manager mounts only while the profiles popover is open (lot 7).

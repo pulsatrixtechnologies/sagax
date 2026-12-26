@@ -886,7 +886,7 @@ import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "./rules/custom-rules-org.ts";
 import { bindThreadLogCapProvider } from "./threads/thread-log-rotation.ts";
-import { listenWebhookIngress, resolveWebhookPublicUrl, type WebhookIngress } from "./triggers/webhook-ingress.ts";
+import { createTunnelRequestHandler, listenWebhookIngress, resolveWebhookPublicUrl, type WebhookIngress } from "./triggers/webhook-ingress.ts";
 import { assertModelVariantSupported, memberTurnSelection } from "./turns/member-turn.ts";
 import { WebhookManager } from "./triggers/webhooks.ts";
 import { EXEC_USE_BOT_COMPUTER, ownPlaceRefusal, webhookExecTargetAdminOnly, workplaceIsBotComputer } from "./exec-target.ts";
@@ -34331,7 +34331,7 @@ if (earlyListener) {
 // The tunnel uses a second listener.
 if (TUNNEL_SOCKET) {
   if (process.platform !== "win32") rmSync(TUNNEL_SOCKET, { force: true });
-  tunnelListener = keepIdleConnectionsOpen(createServer(gzipTunnelReplies(handleRequest)));
+  tunnelListener = keepIdleConnectionsOpen(createServer(gzipTunnelReplies(createTunnelRequestHandler(webhookIngress, handleRequest))));
   desktopViewer.attach(tunnelListener, handleRequest);
   attachDesktopTunnel(tunnelListener, desktopTunnelDeps);
   attachDesktopTerminal(tunnelListener, { ...desktopTunnelDeps, terminals: desktopTerminals });

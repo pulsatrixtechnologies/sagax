@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   advertisedWebhookBase,
+  createTunnelRequestHandler,
   AuthFailureLimiter,
   WEBHOOK_AUTH_FAILURE_LIMIT,
   listenWebhookIngress,
@@ -422,6 +424,39 @@ describe("advertised base URL", () => {
       expect(health.status).toBe(200);
     } finally {
       await new Promise<void>((resolve) => proxied.server.close(() => resolve()));
+    }
+  });
+
+  it("routes a tunnel's hook deliveries to the receiver and its other traffic to the app", async () => {
+    // `serve --tunnel` publishes one address for the whole server, so the edge
+    // that carries the app has to send hook posts to the receiver itself.
+    const seen: string[] = [];
+    const handler = createTunnelRequestHandler(
+      { handle: (req: IncomingMessage, res: ServerResponse) => {
+        seen.push(`webhook:${req.url}`);
+        res.writeHead(202, { "content-type": "application/json" });
+        res.end("{}");
+      } } as unknown as WebhookIngress,
+      (_req, res) => {
+        seen.push("app");
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end("app");
+      },
+    );
+    const edge = createServer(handler);
+    await new Promise<void>((resolve) => edge.listen(0, "127.0.0.1", resolve));
+    const address = edge.address() as AddressInfo;
+    try {
+      const hook = await fetch(`http://127.0.0.1:${address.port}/hooks/${endpointId}`, { method: "POST", body: "{}" });
+      expect(hook.status).toBe(202);
+      const app = await fetch(`http://127.0.0.1:${address.port}/api/bots`);
+      expect(app.status).toBe(200);
+      // A hook read is the app's, not the receiver's: only POST is a delivery.
+      const read = await fetch(`http://127.0.0.1:${address.port}/hooks/${endpointId}`);
+      expect(read.status).toBe(200);
+      expect(seen).toEqual([`webhook:/hooks/${endpointId}`, "app", "app"]);
+    } finally {
+      await new Promise<void>((resolve) => edge.close(() => resolve()));
     }
   });
 

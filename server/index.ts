@@ -57,7 +57,7 @@ import {
   registerCredentialServesRoutes, registerListeningRoutes, registerClaudeArtifactRoutesGroup,
   registerHarnessConnectorRoutes, registerHarnessCommandRoutes, registerBotCatalogRoutes, registerBotZipRoutes,
 } from "./host/administration-routes.ts";
-import { buildVideoGenerations, buildVoiceModeDeps, buildConnectorRegistry, buildConnectorHub } from "./host/voice-wiring.ts";
+import { buildVideoGenerations, buildVoiceModeDeps } from "./host/voice-wiring.ts";
 import {
   buildOidcLogin, buildOrgEnginesDeps, buildOrgOverviewDeps, buildOrgPeopleDeps, buildOrgBotsDeps,
   buildBotZipHost, buildOrgRoutinesDeps, buildOrgComputersDeps, buildOrgOpsDeps,
@@ -23385,18 +23385,72 @@ const codexConnectorHost = createCodexConnectorHost({
   launch: (principalId, account) => codexConnectorLaunch(principalId, account.instanceId),
   pool: { memoryOk: connectorHostMemoryOk },
 });
-const connectorRegistry = buildConnectorRegistry({
-  ConnectorRegistry, DATA_DIR, IDENTITY, separateAccountInstance, DEFAULT_ACCOUNT, claudeAiProvider,
-  signedInFolders, localPrincipalId, claudeAccountForPrincipal, folderInstance, claudeAiInventory,
-  driverDisplayName, grokComProvider, isPrincipalId, principalLoginDir, grokAccountKindFor, relayAccountLabel,
-  engineLogins, testConnectorHost, chatgptAppsProvider, codexConnectorSignIns, codexConnectorLaunch,
-  codexConnectorHost,
+const connectorRegistry = new ConnectorRegistry({
+  dataDir: DATA_DIR,
+  accountInstance: (_provider, instanceId) => (IDENTITY.kind !== "perspicax" || separateAccountInstance(instanceId) ? instanceId : DEFAULT_ACCOUNT),
+  providers: [
+    claudeAiProvider({
+      instances: (principalId) => {
+        if (IDENTITY.kind === "perspicax") return signedInFolders(principalId, "claudeAgent", "primary");
+        if (principalId !== localPrincipalId().trim().toLowerCase()) return [];
+        const account = claudeAccountForPrincipal(principalId);
+        return "unavailable" in account || !account.instanceId ? [] : [account.instanceId];
+      },
+      account: (principalId, accountId) => {
+        const instanceId = IDENTITY.kind === "perspicax" ? folderInstance("claudeAgent", accountId) : accountId;
+        return instanceId ? claudeAccountForPrincipal(principalId, instanceId) : { unavailable: "no_engine" };
+      },
+      inventory: claudeAiInventory,
+      label: () => driverDisplayName("claudeAgent"),
+    }),
+    grokComProvider({
+      // Grok sign-ins of a person exist on an organization server only
+      signIns: (principalId) => IDENTITY.kind !== "perspicax" || !isPrincipalId(principalId)
+        ? []
+        : (["primary", "second"] as const).flatMap((slot) => signedInFolders(principalId, "grokAgent", slot).map((instanceId) => ({ instanceId, slot }))),
+      home: (principalId, accountId, slot) => principalLoginDir(principalId, "grokAgent", slot, accountId === DEFAULT_ACCOUNT ? undefined : accountId),
+      kind: (principalId, accountId, slot) => grokAccountKindFor(principalId, slot, accountId === DEFAULT_ACCOUNT ? undefined : accountId),
+      label: (_accountId, slot, kind) => (slot === "second" ? relayAccountLabel(driverDisplayName("grokAgent"), kind) : driverDisplayName("grokAgent")),
+      probe: async (principalId, accountId, slot, force) => {
+        const instanceId = folderInstance("grokAgent", accountId);
+        if (instanceId) await engineLogins?.readReach(principalId, instanceId, slot, force);
+      },
+    }),
+    // #3348: the test connector host stands for this provider in tests only
+    testConnectorHost?.source ?? chatgptAppsProvider({
+      signIns: codexConnectorSignIns,
+      list: async (principalId, accountId) => {
+        const launch = codexConnectorLaunch(principalId, accountId);
+        return launch ? codexConnectorHost.listApps(launch) : undefined;
+      },
+    }),
+  ],
 });
-const connectorHub = buildConnectorHub({
-  createConnectorHub, testConnectorHost, createGrokConnectorHost, folderInstance, engineLogins,
-  connectorHostMemoryOk, createClaudeConnectorHost, IDENTITY, localPrincipalId, claudeAccountForPrincipal,
+/** #3348 (L5): the hosts that run call_connector, one per provider. The
+ * Grok host (#3350, L7), the Claude host (#3352, L9) and the Codex host
+ * (#3353, L10) each run one approved call on the person's own sign-in of
+ * that provider. */
+const connectorHub = createConnectorHub([
+  ...(testConnectorHost ? [testConnectorHost.host] : []),
+  createGrokConnectorHost({
+    launch: (principalId, account) => {
+      const instanceId = folderInstance("grokAgent", account.instanceId);
+      return (instanceId ? engineLogins?.grokConnectorLaunch(principalId, instanceId, account.slot) : null) ?? undefined;
+    },
+    pool: { memoryOk: connectorHostMemoryOk },
+  }),
+  createClaudeConnectorHost({
+    // the same sign-in the registry read the person's claude.ai connectors from
+    launch: (principalId, account) => {
+      if (IDENTITY.kind !== "perspicax" && principalId !== localPrincipalId().trim().toLowerCase()) return undefined;
+      const instanceId = IDENTITY.kind === "perspicax" ? folderInstance("claudeAgent", account.instanceId) : account.instanceId;
+      if (!instanceId) return undefined;
+      const signedIn = claudeAccountForPrincipal(principalId, instanceId);
+      return "unavailable" in signedIn ? undefined : { cli: signedIn.cli, env: signedIn.env };
+    },
+  }),
   codexConnectorHost,
-});
+]);
 /** The CLI and environment of a person's own Claude account (their
  * claude.ai connectors), or why there is none. */
 

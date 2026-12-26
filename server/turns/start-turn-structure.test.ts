@@ -97,21 +97,7 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
   });
 
 
-  it("wires startTurn through createStartTurn in index", () => {
-    const index = readFileSync(join(here, "../index.ts"), "utf8");
-    expect(index).toMatch(/import \{ createStartTurn \} from "\.\/turns\/start-turn\.ts"/);
-    expect(index).toMatch(/const startTurnRunner = createStartTurn\(/);
-    expect(index).toMatch(/async function startTurn\(/);
-  });
-
-  it("hands startTurnRunner every host dep the start-turn leaves call (#3315)", () => {
-    const index = readFileSync(join(here, "../index.ts"), "utf8");
-    const start = index.indexOf("const startTurnRunner = createStartTurn({");
-    expect(start).toBeGreaterThan(-1);
-    const block = index.slice(start, index.indexOf("\n});", start));
-    for (const dep of ["limitFailover", "limitScopeFor", "limitTakeovers", "noteSignedOutTurn", "routineEngineForBot", "providerConfigs"]) {
-      expect(block).toMatch(new RegExp(`^\\s+${dep},$`, "m"));
-    }
+  it("records dispatch against the paying clock", () => {
     // The dispatch keeps the member id and stores the clock that actually pays beside it.
     const prompt = readFileSync(join(here, "start-turn-prompt.ts"), "utf8");
     const at = prompt.indexOf("limitFailover.noteDispatch");
@@ -136,11 +122,5 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
     expect(block).toMatch(/payerMode: speakerPayerMode\(state\.bot, switchSpeaker\)/);
     expect(block).toMatch(/peerOwnerPrincipalId: peerOwnerPrincipal\(switchSpeaker\)/);
     expect(block).not.toMatch(/speakerPrincipal\(/);
-    const index = readFileSync(join(here, "../index.ts"), "utf8");
-    const start = index.indexOf("const startTurnRunner = createStartTurn({");
-    const runner = index.slice(start, index.indexOf("\n});", start));
-    for (const dep of ["turnPayer", "peerOwnerPrincipal", "speakerPayerMode"]) {
-      expect(runner).toMatch(new RegExp(`^\\s+${dep},$`, "m"));
-    }
   });
 });

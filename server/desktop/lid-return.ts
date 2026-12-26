@@ -35,7 +35,7 @@ import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { desktopToolResult, pullDesktopFile } from "./desktop-tool-result.ts";
 import type { Context, LidReturnHost, LidReturnInput, LidReturnReport, LidRule, LidWrite } from "./lid-return-types.ts";
 export type { LidReturnHost, LidReturnInput, LidReturnReport, LidRule, LidWrite } from "./lid-return-types.ts";
-import { reviewGroups } from "./lid-return-groups.ts";
+import { reviewGroups, type ReturnCards } from "./lid-return-groups.ts";
 import { personHandoffRoot } from "./lid-capture.ts";
 
 const JOURNAL_FILE = "return.json";
@@ -117,7 +117,7 @@ function idDirs(dir: string): string[] {
   }
 }
 
-export async function returnBundle(directory: string, input: LidReturnInput, answers: Context["answers"]): Promise<void> {
+export async function returnBundle(directory: string, input: LidReturnInput, answers: Context["answers"], cards: ReturnCards = new Map()): Promise<void> {
   const atRest = input.host?.atRest;
   const read = readLidHandoff(directory, atRest?.read);
   if (!read) return;
@@ -153,7 +153,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       if (declined.has(write)) journal.files[file.path] = settled(journal.files[file.path] ?? {}, { rule: { ...rule, path: write.path } });
     }
     save();
-  });
+  }, cards, JSON.stringify([bundle.sequence, bundle.writtenAt]));
   let closed = false;
   try {
     for (const candidate of candidates) {

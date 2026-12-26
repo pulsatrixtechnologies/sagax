@@ -94,7 +94,9 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     async ask(input) {
       if (!threadOpen(input)) return "timeout";
       const summary = lidReturnAskSummary({ count: input.paths.length, path: input.path, computer: input.computer, rule: input.rule.words, org: input.rule.org === true }, host().languageOfPerson(input.person));
-      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true });
+      const names = input.botIds.map(id => host().store.bot(id)?.name?.trim()).filter(Boolean);
+      const prefix = input.botIds.length > 1 && names.length ? names.join(", ") + ": " : "";
+      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary: prefix + summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true });
     },
     announce(input) {
       if (!threadOpen(input)) return;

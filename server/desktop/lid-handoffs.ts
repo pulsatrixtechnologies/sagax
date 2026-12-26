@@ -1,3 +1,4 @@
+import type { ReturnCards } from "./lid-return-groups.ts";
 import { randomUUID } from "node:crypto";
 // The bridge's side of the lid-close handoff (#8850): what a sleeping
 // computer's open jobs become (lid-capture.ts), and their return when that
@@ -94,10 +95,11 @@ export class LidHandoffs {
    * that bundle once, without replaying other conversations. */
   deliver(input: LidDelivery): void {
     if (!this.root) return;
-    for (const directory of bundlesOf(this.root, input.person, input.computerId)) this.start(directory, input);
+    const cards: ReturnCards = new Map();
+    for (const directory of bundlesOf(this.root, input.person, input.computerId)) this.start(directory, input, cards);
   }
 
-  private start(key: string, input: LidDelivery, answers = new Map<string, Promise<boolean>>()): void {
+  private start(key: string, input: LidDelivery, cards: ReturnCards, answers = new Map<string, Promise<boolean>>()): void {
     if (this.running.has(key)) { this.waiting.set(key, input); return; }
     this.running.add(key);
     const send: LidDelivery["send"] = (operation, context) => {
@@ -117,13 +119,13 @@ export class LidHandoffs {
       this.sending.set(computer, tail);
       return request;
     };
-    void returnBundle(key, { ...input, send, host: this.host }, answers)
+    void returnBundle(key, { ...input, send, host: this.host }, answers, cards)
       .catch(() => { /* the next connection tries again */ })
       .finally(() => {
         this.running.delete(key);
         const next = this.waiting.get(key);
         this.waiting.delete(key);
-        if (next) this.start(key, next, next.wakeId === input.wakeId ? answers : undefined);
+        if (next) this.start(key, next, new Map(), next.wakeId === input.wakeId ? answers : undefined);
       });
   }
 

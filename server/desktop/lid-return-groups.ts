@@ -13,14 +13,17 @@ function declined(before: Held | undefined, rule: LidRule, path: string): boolea
   return before?.behavior === "ask" && before.path === path && before.id === rule.id;
 }
 
-/** Freeze membership before opening a card. A bundle belongs to just one
- * conversation and sleep. A sibling name or a changed rule needs a new yes. */
-export async function reviewGroups(input: LidReturnInput, candidates: Candidate[], declinedGroup: (writes: LidWrite[], rule: LidRule) => void) {
+/** A delivery starts all bundles synchronously. Collect their lists before
+ * opening cards on the next microtask, without waiting on other rules. */
+export type ReturnCards = Map<string, { writes: LidWrite[]; answer: Promise<Verdict> }>;
+
+
+export async function reviewGroups(input: LidReturnInput, candidates: Candidate[], declinedGroup: (writes: LidWrite[], rule: LidRule) => void, cards: ReturnCards, sleep: string) {
   const groups = new Map<string, Group>();
   const decisions = new Map<LidWrite, { rule: LidRule; answer: Verdict }>();
   const ask = async (rule: LidRule, writes: LidWrite[]): Promise<Verdict> => {
     if (!input.host?.ask || input.access() === "never") return "timeout";
-    return input.host.ask({ ...writes[0]!, paths: writes.map(w => w.path), computer: input.computer, rule });
+    return input.host.ask({ ...writes[0]!, botIds: [...new Set(writes.map(w => w.botId))], paths: writes.map(w => w.path), computer: input.computer, rule });
   };
   for (const { write, before } of candidates) {
     const rule = input.host?.rule?.(write);
@@ -30,13 +33,24 @@ export async function reviewGroups(input: LidReturnInput, candidates: Candidate[
     groups.set(key(rule), group);
   }
   await Promise.all([...groups.values()].map(async ({ rule, writes }) => {
-    const answer = await ask(rule, writes).catch(() => "timeout" as const);
+    const id = JSON.stringify([sleep, writes[0]!.threadId, key(rule)]);
+    let card = cards.get(id);
+    if (!card) {
+      const list: LidWrite[] = [];
+      const answer = Promise.resolve().then(() => ask(rule, list)).catch(() => "timeout" as const);
+      card = { writes: list, answer };
+      cards.set(id, card);
+    }
+    card.writes.push(...writes);
+    const answer = await card.answer;
     if (answer === "deny") declinedGroup(writes, rule);
     for (const write of writes) decisions.set(write, { rule, answer });
   }));
 
   return async ({ write, before }: Candidate, path: string): Promise<Held | "timeout" | null> => {
-    const initial = path === write.path ? decisions.get(write) : undefined;
+    // A collision changes the destination, not the approved write.
+    // Read the rule again below before accepting the alternate name.
+    const initial = decisions.get(write);
     if (initial?.answer === "timeout") return "timeout";
     if (initial?.answer === "deny") return { ...initial.rule, path };
     const current = { ...write, path };

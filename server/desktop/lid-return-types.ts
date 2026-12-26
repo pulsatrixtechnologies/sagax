@@ -37,7 +37,7 @@ export type LidReturnHost = {
    * for a write of an awake computer. Null: none. */
   rule?(input: LidWrite): LidRule | null;
   /** The Ask first card, in the conversation: the person's answer. */
-  ask?(input: LidWrite & { paths: string[]; computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
+  ask?(input: LidWrite & { paths: string[]; botIds: string[]; computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
   /** How the server keeps conversation content at rest: a bundle's files and
    * the return's notes are noted for sealing under the conversation's key,
    * and read back through its reader. Absent: read as they are. */

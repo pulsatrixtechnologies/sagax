@@ -244,3 +244,33 @@ describe("code blocks around a leak", () => {
     expect(isPureLeakedSystemHarnessMessage(block)).toBe(false);
   });
 });
+
+describe("a fence left behind by the first of two notices", () => {
+  for (const [name, eol] of [["LF", "\n"], ["CRLF", "\r\n"]] as const) {
+    it.each([
+      ["next line", "\n"],
+      ["trailing space", " \n"],
+      ["blank line", "\n\n"],
+      ["log line", "\nend of log\n"],
+      ["same-line reply", " continued\n"],
+    ])(`${name} with %s`, (_, gap) => {
+      const first = `<SYSTEM_MESSAGE>\n${F}\nexit code 0\n</SYSTEM_MESSAGE>`;
+      const second = "<SYSTEM_MESSAGE>\nINTERNAL\n</SYSTEM_MESSAGE>";
+      const text = `Report:\n\n${first}${gap}${F}\n\n${second}\n\nCommand:\n\n${F}\nnpm test\n${F}\n\nDone.`.replaceAll("\n", eol);
+      const shown = stripLeakedSystemHarnessMessages(text);
+      expect(shown).not.toMatch(/SYSTEM_|INTERNAL|exit code/);
+      expect(shown).toMatch(/Report:.*Command:.*npm test.*Done\./s);
+      if (gap === "\n") expect(shown.split(F)).toHaveLength(3);
+      for (let i = 1; i <= text.length; i++) {
+        const prefix = stripLeakedSystemHarnessMessages(text.slice(0, i), { writing: true });
+        expect(prefix).not.toMatch(/<|INTERNAL|exit code/);
+      }
+    });
+  }
+
+  it("holds only the last possible tag after a comparison", () => {
+    const text = "a < b <SYSTEM_M";
+    expect(stripLeakedSystemHarnessMessages(text, { writing: true })).toBe("a < b");
+    expect(stripLeakedSystemHarnessMessages(text + "x", { writing: true })).toBe(text + "x");
+  });
+});

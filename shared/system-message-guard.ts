@@ -203,11 +203,14 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
       if (!block) break;
       pos = start + block.length;
       const left = fenceLeftOpen(block);
-      const tail = left && /^\s*?\n?(.*)(?:\n|$)/.exec(text.slice(pos));
-      if (left && tail && closesFence((tail[1] ?? "").trimStart(), left)) {
+      const tail = left && /^\r?\n?([^\n]*)(?:\n|$)/.exec(text.slice(pos));
+      // A delimiter outside its list item or too deeply indented may
+      // leave a real closing fence ahead. It cannot establish a quote.
+      const closing = tail?.[1] ?? "";
+      if (left && tail && closing.startsWith(left.inside) && closesFence(closing, left)) {
         pos += tail[0].length;
         if (out && !out.endsWith("\n")) out += "\n";
-      }
+      } else if (left) trusted = false;
       previous = before;
       continue;
     }
@@ -219,7 +222,11 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
     const kept = line.replace(CLOSE_REGEX, "");
     if (kept !== line && FENCE_REGEX.test(kept)) trusted = false;
     out += kept + text.slice(end, next);
-    previous = wholeLine ? kept : previous + kept;
+    // Blank lines can belong to indented code. A numbered marker after
+    // them may still be paragraph text, even with a fence on that line.
+    if (kept.trim() || !/^(?: {4}| {0,3}\t)/.test(previous)) {
+      previous = wholeLine ? kept : previous + kept;
+    }
     pos = next;
   }
   return out.trim();

@@ -100,13 +100,13 @@ async function fakeOrg({ base, jobs, pollFails = () => false, refuse = () => fal
   return { server, origin, events, results: () => events.filter((event) => event.kind === "result"), polls: () => polls };
 }
 
-function bridgeFor(origin, context) {
+function bridgeFor(origin, context, agentSessions = null) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sagax-bridge-local-"));
   resetAnthropicProbeCache();
   const bridge = createDesktopBridge({
     environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
     home, attachmentsDir: path.join(home, "attachments"), activityFile: path.join(home, "activity.jsonl"),
-    WebSocketImpl: null, retryMs: 50, hostname: "Ada-Mac", platform: "linux",
+    WebSocketImpl: null, agentSessions, retryMs: 50, hostname: "Ada-Mac", platform: "linux",
   });
   context.after(() => { bridge.close(); fs.rmSync(home, { recursive: true, force: true }); });
   bridge.sync();
@@ -276,19 +276,33 @@ test("a poll that fails while a local task runs: its answer reaches the registra
 });
 
 test("the desktop offers the large local chat and the local media; a server that predates them gets the older offer", async (context) => {
-  const gateway = await fakeGateway(() => {});
-  const org = await fakeOrg({ base: gateway.base, jobs: [], refuse: (registration) => "localMedia" in registration.capabilities });
-  context.after(() => { close(org.server); close(gateway.server); });
-  bridgeFor(org.origin, context);
-  await until(() => org.events.filter((event) => event.kind === "connect").length >= 3);
-  const [newest, media, older] = org.events.filter((event) => event.kind === "connect");
-  assert.equal(newest.capabilities.localChatStream, true);
-  assert.equal(newest.capabilities.localMedia, true);
-  assert.equal(newest.capabilities.localModels, true);
-  assert.equal("localChatStream" in media.capabilities, false);
-  assert.equal(media.capabilities.localMedia, true);
-  assert.equal("localMedia" in older.capabilities, false);
-  assert.equal(older.capabilities.localModels, true);
-  await delay(150);
-  assert.ok(org.polls() > 0, "the older offer connected and polls");
+  const base = Object.fromEntries([["shell", true], ["files", true], ["fetch", true], ["browser", false], ["computer", false], ["localVm", true]]);
+  const models = { ...base, localModels: true };
+  const media = { ...models, localMedia: true };
+  const chat = { ...media, localChatStream: true };
+  const create = { ...chat, exclusiveWrite: true };
+  const withSessions = [
+    { ...create, agentSessions: true },
+    create,
+    { ...chat, agentSessions: true },
+    chat,
+    media,
+    models,
+  ];
+
+  for (const { name, agentSessions, rejected, expected } of [
+    { name: "without agent sessions", agentSessions: null, rejected: "localMedia", expected: [create, chat, media, models] },
+    { name: "with agent sessions", agentSessions: () => {}, rejected: "localMedia", expected: withSessions },
+    { name: "before local models", agentSessions: () => {}, rejected: "localModels", expected: [...withSessions, base] },
+  ]) {
+    await context.test(name, async (t) => {
+      const gateway = await fakeGateway(() => {});
+      const org = await fakeOrg({ base: gateway.base, jobs: [], refuse: ({ capabilities }) => rejected in capabilities });
+      t.after(() => { close(org.server); close(gateway.server); });
+      bridgeFor(org.origin, t, agentSessions);
+      await until(() => org.polls() > 0);
+      const offers = org.events.filter((event) => event.kind === "connect").map((event) => event.capabilities);
+      assert.deepEqual(offers, expected);
+    });
+  }
 });

@@ -39,7 +39,7 @@ import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
 
 /** What of a thread's in-flight text a reader sees: never a leaked harness line. */
 export function liveReplyText(raw: string | undefined): string {
-  return raw ? stripLeakedSystemHarnessMessages(raw) : "";
+  return raw ? stripLeakedSystemHarnessMessages(raw, { writing: true }) : "";
 }
 
 /** No store (a gallery, a test): the phases stay as declared. */

@@ -19,7 +19,7 @@ function notifyAccess(notification: Notification | null, access: WireAccessCard,
   const refusedConfidential = host.store.isConfidentialThread(notification.threadId);
   if (!access.meanwhile) void host.appendProblem(DATA_DIR, {
     kind: "refused", botId: access.botId, botName: refusedBot?.name ?? access.botId, ownerPrincipalId: access.ownerPrincipalId || null,
-    threadId: notification.threadId, title: refusedBot && !refusedConfidential ? host.store.taskByThread(refusedBot.id, notification.threadId)?.title ?? null : null,
+    threadId: notification.threadId, title: null, // the conversation's title is read when the row is shown (readProblems)
     engine: refusedBot?.modelSelection?.instanceId ?? null,
     reason: access.cause === "payer_disabled" || access.cause === "server_engine_not_allowed" ? access.cause : access.reason,
     detail: refusedConfidential ? host.CONFIDENTIAL_INCIDENT_TEXT : host.redactSecretsInText(notification.body ?? "")

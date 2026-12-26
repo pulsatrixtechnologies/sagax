@@ -5,6 +5,7 @@
 import { useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
 import type { CustomRule } from "../../../shared/custom-rules";
@@ -21,7 +22,17 @@ export function OutsideRuleSwitch({ rule, onSaved, onError }: {
   onSaved: (rule: OwnerRuleRow) => unknown;
   onError: (message: string) => void;
 }) {
-  return saysOutside(rule) ? <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+  const createsOutside = rule.from === "unproven"
+    ? rule.createsRoutine && Boolean(rule.scope.call && rule.scope.source)
+    : rule.outside && rule.scope.action === "create";
+  return <>
+    {saysOutside(rule) && <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} />}
+    {rule.behavior === "allow" && rule.tool === "sagax:routine" && createsOutside && <RoutineAccess />}
+  </>;
+}
+
+function RoutineAccess() {
+  return usePerspicaxOrg() ? <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("approvalRules.routineAccess")}</p> : null;
 }
 
 /** The same setting on a rule the person wrote in their own words: an allow of theirs only. */

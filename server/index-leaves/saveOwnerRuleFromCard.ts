@@ -84,6 +84,8 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
     ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
     ...(item.destructive ? { destructive: item.destructive } : {}),
     ...(item.from ? { from: item.from } : {}),
+    ...(item.tool === "sagax:routine" && item.from === "unproven" && !wholeTool
+      ? { createsRoutine: card.routineRequest?.operation?.action === "create" } : {}),
     behavior: rule, description: item.description
   }));
   let rules: OwnerRule[];

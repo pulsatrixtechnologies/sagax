@@ -1,9 +1,18 @@
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { MeetingSession, type MeetingBrowser } from "./meeting-session.ts";
 
 let chrome: Browser;
-beforeAll(async () => { chrome = await chromium.launch({ channel: "chrome", headless: true }); });
+beforeAll(async () => {
+  // Chrome refuses remote debugging when it cannot name its default profile
+  // folder, and Windows names none under a home with no AppData\Local, as the
+  // suite's throwaway one (server/testing/setup.ts).
+  if (process.platform === "win32") mkdirSync(join(homedir(), "AppData", "Local"), { recursive: true });
+  chrome = await chromium.launch({ channel: "chrome", headless: true });
+});
 afterAll(async () => { await chrome?.close(); });
 
 const url = "https://us02web.zoom.us/j/12345678901?pwd=Demo.1";

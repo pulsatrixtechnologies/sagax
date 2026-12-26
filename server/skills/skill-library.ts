@@ -14,7 +14,7 @@ import { DATA_DIR } from "../config.ts";
 import { installationCapabilityBridge, type InstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
 import { entryExistsWithoutFollowing, githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
-import { manualSkill, isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
+import { manualSkill, isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES, SKILL_VERSION_MAX } from "../../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skill-package-stamp.ts";
 import { beginSkillRename, endSkillRenames, pendingSkillRenames, type SkillRename } from "./skill-rename-pending.ts";
 
@@ -177,6 +177,8 @@ export interface SkillLibraryEntry {
   sha256: string;
   importedAt: string;
   reviewState: LibraryReviewState;
+  /** The skill's own version (`metadata.version` or a top-level `version`), shown in the Plugins list. */
+  version?: string;
   license?: string;
   compatibility?: string;
   /** Browsing tags parsed from frontmatter at install time. */
@@ -205,6 +207,8 @@ export interface LibrarySkillListing {
   source: string;
   sha256: string;
   importedAt: string;
+  /** Package release when the skill comes from one, else the skill's own version. */
+  version?: string;
   license?: string;
   compatibility?: string;
   tags: string[];
@@ -223,6 +227,7 @@ const skillLibraryEntrySchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   importedAt: z.string(),
   reviewState: z.enum(["approved", "disabled"]),
+  version: z.string().min(1).max(SKILL_VERSION_MAX).optional(),
   license: z.string().optional(),
   compatibility: z.string().optional(),
   tags: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,23}$/)).max(8).optional(),
@@ -385,6 +390,7 @@ function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySki
     source: entry.source,
     sha256: entry.sha256,
     importedAt: entry.importedAt,
+    ...(entry.package?.release || entry.version ? { version: entry.package?.release ?? entry.version } : {}),
     ...(entry.template ? { template: true } : {}),
     ...(entry.license ? { license: entry.license } : {}),
     ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
@@ -455,6 +461,7 @@ function addLibrarySkillToIndex(root: string, index: Record<string, SkillLibrary
     sha256,
     importedAt: new Date().toISOString(),
     reviewState: input.reviewState ?? "disabled",
+    ...(parsed.version ? { version: parsed.version } : {}),
     ...(input.template ? { template: true } : {}),
     ...(input.links ? { links: input.links } : {}),
     ...(input.license ? { license: input.license } : {}),
@@ -651,11 +658,13 @@ export function updateLibrarySkill(
     name: parsed.name,
     description: parsed.description,
     sha256: sha256Hex(input.text),
+    ...(parsed.version ? { version: parsed.version } : {}),
     ...(parsed.license ? { license: parsed.license } : {}),
     ...(parsed.compatibility ? { compatibility: parsed.compatibility } : {}),
     ...(parsed.tags?.length ? { tags: parsed.tags } : {}),
     warnings: input.warnings,
   };
+  if (!parsed.version) delete next.version;
   if (!parsed.license) delete next.license;
   if (!parsed.compatibility) delete next.compatibility;
   if (!parsed.tags?.length) delete next.tags;

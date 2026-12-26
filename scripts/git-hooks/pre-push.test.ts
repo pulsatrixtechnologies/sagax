@@ -794,7 +794,9 @@ describe("pre-push: a lane lock left without its pid file (#10083)", () => {
     await hook.done;
   }, 30000);
 
-  it("clears the lock although the push that was clearing it was killed", async () => {
+  // Kills the hook and the rm it started as one process group. Windows has no
+  // process groups, so that kill does not exist there (ESRCH).
+  it.skipIf(process.platform === "win32")("clears the lock although the push that was clearing it was killed", async () => {
     emptyLock(3600);
     const first = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, slowRm()), detached: true, stdio: "ignore" });
     started.push(first);

@@ -157,8 +157,7 @@ export function useModelPickerEffects(opts: {
     if (!open) return;
     const trigger = triggerRef.current ?? (headless ? fallbackAnchor?.() as HTMLButtonElement | null | undefined : null);
     const dialog = dialogRef.current;
-    const start = dialog?.querySelector<HTMLElement>('[data-model-provider-column] [aria-pressed="true"]') ?? dialog;
-    start?.focus();
+    dialog?.focus();
     return () => {
       if (trigger?.isConnected && !trigger.disabled) trigger.focus();
     };

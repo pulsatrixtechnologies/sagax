@@ -135,6 +135,7 @@ function orgUsageText(r: Json): string {
   lines.push(`Total: ${dollars(total.costUsd)}, ${Number(total.turns ?? 0)} turns, ${Number(total.inputTokens ?? 0)} input and ${Number(total.outputTokens ?? 0)} output tokens.`);
   if (typeof total.estimatedUsd === "number") lines.push(`${dollars(total.estimatedUsd)} of it is estimated from list prices.`);
   if (Number(total.unpriced ?? 0) > 0) lines.push(`${Number(total.unpriced)} turns have no known price and are not in the cost.`);
+  if (r.privateChatTotals === true) lines.push("Other people's private chats are included as whole-month totals, each counted as one turn: turn counts are a minimum, and a shorter period still holds their full months.");
   lines.push("On a subscription, cost is the equivalent at usage prices, not a bill.");
   lines.push(`This month (${String(month.month)}) so far: ${dollars(month.spentUsd)}. ${typeof month.projectedUsd === "number" ? `At this pace, about ${dollars(month.projectedUsd)} by its end.` : "Too early in the month to project."}`);
   if (typeof month.limitUsd === "number") {

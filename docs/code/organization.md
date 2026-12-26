@@ -997,7 +997,9 @@ already has: an admin or a holder of `usage.view` reads the whole ledger
 (`usageInReach`), anyone else their own turns (`GET /api/me/usage`). A
 narrower answer than the one asked for says so. The month's projection is its
 spend divided by the time elapsed, from its second day on; the monthly limit
-is shown only with the whole organization. No id is in the answer. A server
+is shown only with the whole organization. Other people's private chats stay
+whole-month totals (`surfaceLedger`), each counted as one turn: the answer
+then says that turn counts are a minimum. No id is in the answer. A server
 without an organization answers `no_organization`. Route:
 `server/routes/internal-org-usage.ts`. Tests:
 `server/routes/internal-org-usage.test.ts`,

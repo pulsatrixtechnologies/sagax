@@ -63,6 +63,12 @@ describe("org_usage (#9762)", () => {
     expect(result!.text).not.toMatch(/limit/i);
   });
 
+  it("gives turn counts as a minimum when private chats are monthly totals", async () => {
+    const answer = { scope: "organization", from: "2026-06-01", to: "2026-06-11", total, month: { month: "2026-06", spentUsd: 60 } };
+    expect((await ask({ ...answer, privateChatTotals: true })).result!.text).toContain("turn counts are a minimum");
+    expect((await ask(answer)).result!.text).not.toMatch(/private chats|minimum/);
+  });
+
   it("hands on a refusal", async () => {
     expect((await ask({ error: "This Sagax has no organization." })).result).toEqual({ text: "This Sagax has no organization.", isError: true });
   });

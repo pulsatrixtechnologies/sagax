@@ -121,6 +121,9 @@ export function createInternalOrgUsageRoutes(deps: OrgUsageRouteDeps): InternalR
     return json(res, 200, {
       scope,
       ...(asked === scope ? {} : { asked }),
+      // A folded private chat (foldSurfaceUsage) names no conversation: one row
+      // stands for a whole month of turns, so the counts are a minimum.
+      ...(rows.some((row) => row.surface === true && !row.threadId) ? { privateChatTotals: true } : {}),
       from: dayOf(range.from),
       to: dayOf(range.to),
       total: {

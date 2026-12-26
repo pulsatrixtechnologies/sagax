@@ -22,6 +22,7 @@
 }
 
 .vpc-stage {
+  container-type: size;
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -743,6 +744,11 @@ button.vpc-live {
   height: 14px;
 }
 
+/* The bar forms a stacking context below Play until its menu opens. */
+.vpc-bottom:has(.vpc-menu) {
+  z-index: 5;
+}
+
 .vpc-menu-wrap {
   position: relative;
   margin-left: auto;
@@ -754,6 +760,10 @@ button.vpc-live {
   bottom: calc(100% + 8px);
   z-index: 6;
   min-width: 11rem;
+  /* Leave the touch control, bottom padding and a gap on each side. */
+  max-height: calc(100cqh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -929,6 +939,13 @@ button.vpc-live {
    the bar keeps Play, time, sound, menu and full screen; seek, picture in
    picture and open in a new tab move to the "…" menu. */
 @container (max-width: 440px) {
+  /* More can sit closer to the left edge than the width of its menu. */
+  .vpc-card .vpc-controls {
+    position: relative;
+  }
+  .vpc-card .vpc-menu-wrap {
+    position: static;
+  }
   .vpc-card .vpc-controls:not(:has(.ui-movable)) .vpc-optional,
   .vpc-card .vpc-volume {
     display: none;

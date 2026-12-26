@@ -29,7 +29,6 @@ vi.mock("react-dom", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-dom")>();
   return { ...original, createPortal: (node: ReactNode) => { fixture.portal = node; return node; } };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/floating-bots", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/floating-bots")>()),
@@ -44,7 +43,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: (action: unknown) => { fixture.dispatched.push(action); } }) };
 });
 
-const { BotContextMenu } = await import("./Sidebar");
+const { BotContextMenu } = await import("./BotContextMenu");
 
 const bot = {
   id: "dumpling", threadId: "thread", name: "Dumpling", title: "", description: "", notifications: true,
@@ -245,12 +244,13 @@ describe("Share in the sidebar's bot menu", () => {
   });
 
   it("is in both menus: the right-click and the ... button open the same BotContextMenu", () => {
-    const source = readFileSync(new URL("./Sidebar.tsx", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../Sidebar.tsx", import.meta.url), "utf8");
     const row = source.slice(source.indexOf("const onContextMenu = (event: React.MouseEvent) => {"));
     expect(row.slice(0, 200)).toContain("openBotContextMenu(onMenu, bot.id, event)");
     expect(row).toMatch(/aria-haspopup="menu" onClick=\{\(event\) => \{[^}]*onMenu\(\{ botId: bot\.id/);
     // one menu component builds the entries for both
-    expect(source.match(/data-menu-item/g)?.length).toBeGreaterThan(0);
-    expect(source).toContain('t("sidebar.bot.share")');
+    const menu = readFileSync(new URL("./BotContextMenu.tsx", import.meta.url), "utf8");
+    expect(menu.match(/data-menu-item/g)?.length).toBeGreaterThan(0);
+    expect(menu).toContain('t("sidebar.bot.share")');
   });
 });

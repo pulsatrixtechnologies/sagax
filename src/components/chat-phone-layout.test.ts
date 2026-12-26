@@ -29,3 +29,8 @@ it.each([
   expect(viewport).toContain("scrollPaddingTop:");
   expect(viewport).toContain(`scrollPaddingBottom: \`calc(\${${pad}} + \${waitingOverlay.height}px)\``);
 });
+
+it("lets wide content shrink beside the message actions (#10748)", () => {
+  const bubble = read("../styles.css").split("\n[data-transcript-viewport] [data-chat-bubble] {")[1]?.split("}")[0];
+  expect(bubble).toContain("min-width: 0;");
+});

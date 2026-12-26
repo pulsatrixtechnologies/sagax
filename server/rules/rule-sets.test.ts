@@ -3,7 +3,7 @@
 // switched, reordered and deleted; the ones that are on load in order under
 // a budget per set and in all; the routes keep the Soul's gate and audit
 // every change; rules_update can aim at one set and still defaults to the
-// first.
+// first; rulesHoldLine says whether an addition is already in what loads.
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import { flushMemoryJournal, readMemoryJournal, resetMemoryJournalState } from "
 import { closeMessageDb } from "../messages/message-db.ts";
 import {
   RULES_MAX_LINES,
+  RULES_TEMPLATE,
   RULES_TOTAL_MAX_LINES,
   RULE_SETS_MANIFEST,
   findRuleSet,
@@ -24,7 +25,7 @@ import {
 } from "./rule-sets.ts";
 import { createBotRulesRoutes, type BotRulesAuditRow } from "../routes/bot-rules.ts";
 import { PASS } from "../routes/table.ts";
-import { updateRules } from "../workspace/workspace-tools.ts";
+import { rulesHoldLine, updateRules } from "../workspace/workspace-tools.ts";
 import { resetMtimePromptCache } from "../workspace/mtime-prompt-cache.ts";
 import { promptSectionPaths, resetWorkspaceUsageCache, USAGE_DIR } from "../workspace/workspace-usage.ts";
 import { workspaceTree } from "../workspace/workspace-files.ts";
@@ -205,6 +206,43 @@ describe("rules_update with a set", () => {
     writeRuleSets(BOT, [...sets, { id: "off", name: "off", enabled: false }]);
     expect(updateRules(BOT, { action: "append", text: "one more", set: "a" })).toMatchObject({ ok: false, code: "over-budget" });
     expect(updateRules(BOT, { action: "append", text: "one more", set: "off" })).toMatchObject({ ok: true });
+  });
+});
+
+describe("rulesHoldLine: is the addition already in what loads? (#10632)", () => {
+  const holds = (text: string, set?: string) => rulesHoldLine(BOT, { action: "append", text, ...(set ? { set } : {}) });
+  const example = "Always answer in the language the person writes in.";
+
+  it("does not count a line that is only in a comment, such as an example of the starting text", () => {
+    write("RULES.md", RULES_TEMPLATE);
+    expect(holds(example)).toBe(false);
+    write("RULES.md", "# Rules\n\n<!--\n- Never quote a price.\n-->\n");
+    expect(holds("Never quote a price.")).toBe(false);
+  });
+
+  it("counts a line that loads, also below the comment that shows the same words", () => {
+    write("RULES.md", `${RULES_TEMPLATE}- ${example}\n`);
+    expect(holds(example)).toBe(true);
+    expect(holds(`  - ${example.replace(" ", "   ")}  `)).toBe(true);
+    expect(holds(example.toLowerCase())).toBe(false);
+    expect(holds(example.slice(0, -1))).toBe(false);
+  });
+
+  it("does not take a part of another rule for the rule", () => {
+    write("RULES.md", "- Never quote a price without my approval.\n- Always sign every email.\n");
+    expect(holds("Never quote a price")).toBe(false);
+    expect(holds("sign every email.")).toBe(false);
+  });
+
+  it("looks in the set the addition names, the first one when it names none", () => {
+    write("RULES.md", "- Never quote a price.\n");
+    write("rules/emails.md", "- Sign every email.\n");
+    expect(holds("Sign every email.", "emails")).toBe(true);
+    expect(holds("Sign every email.")).toBe(false);
+    expect(holds("Sign every email.", "rules")).toBe(false);
+    expect(holds("Never quote a price.")).toBe(true);
+    expect(holds("Never quote a price.", "emails")).toBe(false);
+    expect(holds("Never quote a price.", "Travel")).toBe(false);
   });
 });
 

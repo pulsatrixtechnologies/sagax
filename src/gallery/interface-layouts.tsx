@@ -21,6 +21,7 @@
  * conversation's name: short, the default medium, or very long, #9989)
  * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
  * &page=closed (no page beside the conversation in Claude's layout)
+ * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
  * own message, #10166 and #10177; the media addresses are made up) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
@@ -39,6 +40,7 @@ import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
 import { phoneCards } from "./phone-cards-scene";
+import { chatWidgetCase } from "./chat-widget-cases";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -121,6 +123,7 @@ const conversation: Message[] = [
   // one page, so the file card is in the conversation and Claude can open its right pane
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
+conversation.push(...chatWidgetCase(params.get("widgets") ?? "", fr, "page", at + 8 * 60_000));
 // #10175's shots: a short code block and a table in the conversation, so the
 // code and table tools a layout reveals on hover have something to act on.
 if (params.get("blocks") === "1") {

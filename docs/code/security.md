@@ -194,6 +194,18 @@ Use: `docs/application-sdk.md`. Tests:
 `server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
 `server/routes/applications-org.e2e.test.ts`.
 
+## A one-time link to a remote session (#9646)
+
+`POST /api/bots/:id/remote-sessions/:sid/link` (`server/routes/remote-session-link.ts`)
+opens a pairing window with a `remoteSession` grant. Only an exchange that says
+`remoteSession: true` redeems it, by its credential, never as a cookie. The
+session it creates is narrowed like an application's (`isNarrowed`,
+`server/auth/session-record.ts`): `resolveRequestAuth` opens only the routes of
+`server/auth/remote-session-access.ts`, no other reader takes it for the person,
+it is never renewed, and `sessions.json` keeps it under `remoteSessions`.
+Use: `docs/remote-sessions.md`. Tests: `server/routes/remote-session-link.test.ts`,
+`server/routes/remote-session-link.e2e.test.ts`.
+
 ## Workspace backup: no secret at all (2026-10-18)
 
 The maintainer, 15:55: « Exclure tout ». A workspace backup (`.sagaxbackup`,

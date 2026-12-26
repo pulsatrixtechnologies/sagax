@@ -15266,7 +15266,7 @@ const remoteSessions = createRemoteSessionService({
   supportDir: () => REMOTE_SUPPORT_DIR,
   store,
   registry: terminalFeature.registry,
-  sessions: terminalFeature.sessions,
+  sessions: terminalFeature.sessions, onEnded: (id) => sessions.endRemoteSession(id),
   actionsAudit: remoteSessionActionsAudit,
   access: terminalAccessFor,
   owner: (botId, threadId) => {
@@ -30877,7 +30877,7 @@ terminalFeature.wire(ROUTES, {
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
 ROUTES.push(createRemoteSessionRoutes({
-  sessions: remoteSessions,
+  sessions: remoteSessions, links: { openPairing: (input) => sessions.openPairing(input), isLive: (id) => sessions.isLive(id), publicUrl },
   principalId: terminalPrincipalId,
   resumeStatus: unattendedHosts.resumeStatus,
   renew: async (principalId, botId, options) => {

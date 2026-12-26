@@ -649,10 +649,11 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       const settleLeafId = host.store.activePath(event.threadId).at(-1)?.id;
       let timeout: ReturnType<typeof setTimeout>;
       const screenSettled = Promise.race([
-        host.finalScreenFrame(bot.id, event.threadId),
+        host.finalScreenFrame(bot.id, event.threadId, screenAsked),
         new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), host.SCREEN_SETTLE_TIMEOUT_MS); }),
       ]).then((frame) => {
         if (frame && isCurrent()) {
+          if (frame.replaces) host.store.removeMessage(event.threadId, frame.replaces);
           host.store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", ...(screenAsked ? { requested: true } : { finalCapture: true }), png: frame.png, mime: frame.mime });
         }
       }).catch(host.reportBackgroundError).finally(() => {

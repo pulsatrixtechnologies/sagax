@@ -2401,17 +2401,18 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Screen frames are ~100-500KB of base64 each; keeping every frame of a
    * long computer session bloats the transcript for nothing the client
    * would ever show. The newest few keep their pixels; older ones stay in
-   * the transcript as placeholders.
+   * the transcript as placeholders. Final-capture rows (#9883) count apart,
+   * so a row nobody asked for never takes an asked screenshot's place.
    * Returns the messages whose pixels were dropped so the caller can
    * persist exactly those. */
   private pruneScreenFrames(t: { messages: Message[] }, keep = 4): Message[] {
     const pruned: Message[] = [];
-    let seen = 0;
-    for (let i = t.messages.length - 1; i >= 0 && seen < t.messages.length; i--) {
+    let frames = 0;
+    let finalRows = 0;
+    for (let i = t.messages.length - 1; i >= 0; i--) {
       const m = t.messages[i];
       if (m.kind !== "screen" || !m.png) continue;
-      seen += 1;
-      if (seen > keep) {
+      if ((m.finalCapture ? ++finalRows : ++frames) > keep) {
         m.png = undefined;
         pruned.push(m);
       }

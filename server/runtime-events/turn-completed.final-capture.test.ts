@@ -11,6 +11,7 @@ const bot = { id: "bot-1", name: "Ada", modelSelection: { instanceId: "claude-1"
 
 function thread() {
   const rows: Record<string, any>[] = [];
+  let nextId = 0;
   const noop: any = new Proxy(function () {}, {
     get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
     apply: () => undefined,
@@ -19,7 +20,11 @@ function thread() {
     messagesFor: () => rows,
     activePath: () => rows,
     insertMessageAfter: (_thread: string, _anchor: string | undefined, message: Record<string, unknown>) => {
-      rows.push({ id: `m${rows.length + 1}`, at: Date.now(), ...message });
+      rows.push({ id: `m${(nextId += 1)}`, at: Date.now(), ...message });
+    },
+    removeMessage: (_thread: string, id: string) => {
+      rows.splice(rows.findIndex((row) => row.id === id), 1);
+      return true;
     },
     taskByThread: () => ({ threadId: "t1" }),
     bot: () => bot,
@@ -85,6 +90,13 @@ describe("the final capture of a finished session", () => {
     expect(rows).toHaveLength(1);
     await finish("c2Vjb25k");
     expect(rows.map((row) => row.png)).toEqual(["Zmlyc3Q=", "c2Vjb25k"]);
+  });
+
+  it("draws an asked screenshot of the screen a row already shows, in the row's place", async () => {
+    const { rows, finish } = thread();
+    await finish("Zmlyc3Q=");
+    await finish("Zmlyc3Q=", { text: "Take a screenshot when you are done." });
+    expect(rows).toEqual([expect.objectContaining({ kind: "screen", requested: true, png: "Zmlyc3Q=" })]);
   });
 
   it("adds nothing when the turn never acted on a screen", async () => {

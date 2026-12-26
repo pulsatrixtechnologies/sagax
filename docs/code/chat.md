@@ -1148,8 +1148,10 @@ the person asked for are not views.
 - A direct turn that acted on a screen and was not asked leaves its last frame
   as one `finalCapture` row instead (#9883): a thumbnail that opens the image,
   never a preview line, hidden by Customize (Message details). A repeated
-  frame adds nothing. Rooms settle no capture; iOS and Android do not draw
-  the row.
+  frame adds nothing; an asked screenshot of the same screen takes the row's
+  place. Rows keep their pixels under a limit of their own, so they never
+  push out an asked screenshot. Rooms settle no capture; iOS and Android do
+  not draw the row.
 - Video and screen rows the server lets through carry `requested: true`;
   web (ChatView, GroupView) and iOS (`MessageRow`) draw only those, so older
   rows stay hidden.

@@ -94,26 +94,32 @@ const CLAUDE_5_EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"
 // later, Haiku 5.5 and Opus 4.7 and later run with a 1M window by default,
 // and with the 200K one under CLAUDE_CODE_DISABLE_1M_CONTEXT=1.
 const CLAUDE_1M = () => ({ contextWindow: 1_000_000, contextWindows: [200_000, 1_000_000] });
+// Published windows (https://platform.claude.com/docs/en/models/overview).
+// A live-only model has known metadata but requires an account listing to be offered.
+export const CLAUDE_MODEL_OPTIONS: Array<ModelCatalog["options"][number] & { liveOnly?: boolean }> = [
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-fable-5-1", label: "Claude Fable 5.1", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-fable-5", label: "Claude Fable 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-opus-5", label: "Claude Opus 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-sonnet-5", label: "Claude Sonnet 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
+  { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", effortLevels: [] },
+  { id: "claude-opus-4-8", label: "Claude Opus 4.8", contextWindow: 1_000_000 },
+  { id: "claude-opus-4-7", label: "Claude Opus 4.7", contextWindow: 1_000_000 },
+  { id: "claude-opus-4-6", label: "Claude Opus 4.6", contextWindow: 1_000_000 },
+  { id: "claude-opus-4-5", label: "Claude Opus 4.5" },
+  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", contextWindow: 1_000_000 },
+  { id: "claude-mythos-5-2", label: "Claude Mythos 5.2", contextWindow: 1_000_000, liveOnly: true },
+  { id: "claude-mythos-5-1", label: "Claude Mythos 5.1", contextWindow: 1_000_000, liveOnly: true },
+  { id: "claude-mythos-5", label: "Claude Mythos 5", contextWindow: 1_000_000, liveOnly: true },
+];
 export const STATIC_CLAUDE_MODELS: ModelCatalog = {
   default: "claude-sonnet-5",
-  options: [
-    { id: "claude-fable-5-2", label: "Claude Fable 5.2", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-fable-5-1", label: "Claude Fable 5.1", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-fable-5", label: "Claude Fable 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-opus-5-6", label: "Claude Opus 5.6", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-opus-5", label: "Claude Opus 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-sonnet-5", label: "Claude Sonnet 5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", ...CLAUDE_1M(), effortLevels: CLAUDE_5_EFFORTS },
-    { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", effortLevels: [] },
-    { id: "claude-opus-4-8", label: "Claude Opus 4.8" },
-    { id: "claude-opus-4-7", label: "Claude Opus 4.7" },
-    { id: "claude-opus-4-6", label: "Claude Opus 4.6" },
-    { id: "claude-opus-4-5", label: "Claude Opus 4.5" },
-    { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
-  ],
+  options: CLAUDE_MODEL_OPTIONS.filter((option) => !option.liveOnly),
 };
 
 /** #4417: Claude Code's switch for the 200K window on a model that runs with

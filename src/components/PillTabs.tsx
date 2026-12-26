@@ -37,8 +37,8 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
     <div
       ref={row}
       role="tablist"
-      data-native-scrollbar={oneLine ? "" : undefined}
       {...rest}
+      data-native-scrollbar={oneLine ? "" : undefined}
       aria-label={ariaLabel}
       onKeyDown={(event) => {
         // Arrow keys move between tabs, as in any tab list.

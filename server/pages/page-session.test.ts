@@ -1,7 +1,7 @@
 // The live document of one Page: two writers merge, a third person is a
 // missing Page, and a full save does not replace an open session.
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -549,13 +549,18 @@ describe("page writing session", () => {
     if (!joined.ok) throw new Error(joined.error);
     const errors: string[] = [];
     joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
-    chmodSync(join(dir, "published-pages", page.id, "live"), 0);
+    // A folder where the log goes: no host writes that, while Windows keeps no
+    // permission bits a chmod could take away.
+    const log = join(dir, "published-pages", page.id, "live", "log");
+    renameSync(log, `${log}.kept`);
+    mkdirSync(log);
     try {
       await joined.joined.push(insert(joined.joined.state, 0, "Z"));
       expect(errors).toContain("live_persist");
       expect(sessions.text(page.id)).toBe("abcdef");
     } finally {
-      chmodSync(join(dir, "published-pages", page.id, "live"), 0o700);
+      rmdirSync(log);
+      renameSync(`${log}.kept`, log);
       await joined.joined.leave();
     }
   });

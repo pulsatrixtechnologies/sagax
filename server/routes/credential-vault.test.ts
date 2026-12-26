@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { botVaultPrincipal, vaultHandle } from "../../shared/credential-vault.ts";
@@ -769,7 +769,7 @@ describe("give a saved secret back by name (internal route)", () => {
     vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
     const answer = await ask({ name: "Stripe key", delivery: "file" });
     const file = answer.body.file as string;
-    expect(file.startsWith(`${home("bot-a").host}/${SECRET_FOLDER}/t1/`)).toBe(true);
+    expect(file.startsWith(join(home("bot-a").host, SECRET_FOLDER, "t1") + sep)).toBe(true);
     expect(readFileSync(join(home("bot-a").host, file.slice(home("bot-a").host.length + 1)), "utf8")).toBe(VALUE);
     deliveries.sweep([home("bot-a").host], () => null, () => true);
     expect(existsSync(join(home("bot-a").host, SECRET_FOLDER, "t1"))).toBe(true);

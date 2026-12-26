@@ -1,7 +1,7 @@
 // The one check of a working folder: whose folders bound it, by who asks.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -108,12 +108,14 @@ describe("the working-folder rule", () => {
 
   it("keeps a folder of the bot's connected computer apart from this server's", async () => {
     const { forRequestOn } = rule();
+    // the same system as this server, so this server's own paths are valid there
+    const os = process.platform === "win32" ? "windows" as const : "linux" as const;
     const computer = (state: string) => ({
       principalId: "pr_ada", botId: "adaBot",
-      sessions: { list: () => [{ id: "s", os: "linux" as const, state }], listDir: async (_person: string, _bot: string, _id: string, path: unknown) => ({ listing: { path: String(path), parent: null, roots: [], entries: [], truncated: false } }) as never },
+      sessions: { list: () => [{ id: "s", os, state }], listDir: async (_person: string, _bot: string, _id: string, path: unknown) => ({ listing: { path: String(path), parent: null, roots: [], entries: [], truncated: false } }) as never },
     });
     // whatever that computer answers, `cwd` (what this server reads) stays empty
-    for (const folder of [server, "/", adas]) expect(await forRequestOn(session("pr_ada"), folder, computer("connected"))).toEqual({ ok: true, cwd: null, remoteCwd: folder });
+    for (const folder of [server, parse(server).root, adas]) expect(await forRequestOn(session("pr_ada"), folder, computer("connected"))).toEqual({ ok: true, cwd: null, remoteCwd: folder });
     // unplugged: a path of this server again, for the member's own folders only
     expect(verdict(await forRequestOn(session("pr_ada"), server, computer("ended")))).toBe(403);
     expect(await forRequestOn(session("pr_ada"), adas, computer("ended"))).toEqual({ ok: true, cwd: adas });

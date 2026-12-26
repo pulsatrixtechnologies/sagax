@@ -200,6 +200,16 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "more", labelKey: "chat.moreMenu.aria" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
+  // the tools of a widget a bot wrote (WidgetFrame), in every layout (#10172)
+  widgetTools: {
+    id: "widgetTools",
+    labelKey: "rich.widget.title",
+    components: [
+      { id: "source", labelKey: "rich.viewSource" },
+      { id: "restart", labelKey: "rich.widget.restart" },
+      { id: "fullscreen", labelKey: "rich.fullscreen" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   messageActions: {
     id: "messageActions",
     labelKey: "chat.messageActions",

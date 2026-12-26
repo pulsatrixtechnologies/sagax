@@ -94,8 +94,9 @@ export function WidgetProduct({ node, draw, inCarousel = false }: { node: Widget
       )}
     >
       {image && (
-        <div className="overflow-hidden rounded-xl bg-white">
-          {draw(image, PRODUCT_WHERE)}
+        // the frame is the box's own: drawn on the picture, the box cut all but its corners (issue 10171)
+        <div data-product-picture="" className="overflow-hidden rounded-xl bg-white ring-1 ring-ink/[0.16]">
+          {draw({ ...image, frame: false, radius: 0 }, PRODUCT_WHERE)}
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-1">

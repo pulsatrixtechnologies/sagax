@@ -1,8 +1,9 @@
 # Routine access in saved approvals (#10770)
 
-French Settings > Security with one simulated text approval on an organization
-server. The routine name and the exact request limit stay in place. The line
-under the bot explains what a routine created by this choice runs without.
+French Settings on an organization server with three simulated approvals.
+At 1440 px the first rule keeps its outside switch. Both creation rules show
+the explanation, and the pause rule has none. At 390 px the list scrolls to
+the new line in the after views. The narrow column is tracked in #10887.
 
 | Width | Theme | Before | After |
 | --- | --- | --- | --- |

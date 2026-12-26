@@ -100,17 +100,42 @@ it("the rules in the person's words: not on one that refuses or asks first, nor 
   expect(switches()).toHaveLength(0);
 });
 
-it.each(LISTS)("%s explains saved routine access once per applicable choice (#10770)", async (_name, shows) => {
+const creation = { ...RULE, tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" };
+const exact = { ...creation, from: "unproven", scope: { source: "text", call: "digest" }, createsRoutine: true, description: "Morning brief" };
+const access = "If this rule creates a routine, it runs without the bot’s saved logins and keys.";
+
+it.each(LISTS)("%s explains exact creations only, even after a rename (#10770)", async (_name, shows) => {
   rows.organization = true;
-  const rule = { ...RULE, tool: "sagax:routine", from: "unproven", description: "Create Brief" };
-  rows.rules = [rule, { ...rule, id: "mail", scope: { source: "email", call: "*" } },
-    { ...rule, id: "deny", behavior: "deny" }, { ...RULE, id: "other", from: "unproven" }];
+  rows.rules = [exact, { ...exact, id: "deny", behavior: "deny" }, { ...RULE, id: "other", from: "unproven" }];
   await shows();
-  expect(host.textContent!.split("without the bot’s saved logins and keys")).toHaveLength(3);
+  expect(host.textContent!.split(access)).toHaveLength(2);
+  expect(switches()).toHaveLength(0);
+});
+
+it.each(LISTS)("%s omits the line for a pause, even with an outside setting", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [{ ...exact, createsRoutine: false, description: "Create routines" },
+    { ...creation, id: "pause", scope: { action: "pause" }, outside: true }];
+  await shows();
+  expect(host.textContent).not.toContain(access);
+});
+
+it.each(LISTS)("%s keeps the creation switch and follows its current value", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [creation];
+  await shows();
+  for (const [index, on] of [false, true, false].entries()) {
+    expect(switches()).toHaveLength(1);
+    expect(switches()[0]!.getAttribute("aria-checked")).toBe(String(on));
+    expect(host.textContent!.split(access)).toHaveLength(on ? 2 : 1);
+    if (index < 2) {
+      await act(async () => switches()[0]!.click());
+    }
+  }
 });
 
 it("keeps solo approval rows free of the organization notice", async () => {
-  rows.rules = [{ ...RULE, tool: "sagax:routine", from: "unproven" }];
+  rows.rules = [exact, { ...creation, id: "ordinary", outside: true }];
   await LISTS[1]![1]();
-  expect(host.textContent).not.toContain("without the bot’s saved logins and keys");
+  expect(host.textContent).not.toContain(access);
 });

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CONFINED_PROPOSAL } from "../approvals/confined-writes.ts";
 import { workingFor } from "../messages/work-source.ts";
 import { confirmationResult } from "../drivers/agents-tools/shared.ts";
 import { KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR } from "./routine-card-text.ts";
@@ -108,14 +107,13 @@ describe("a routine a bot writes runs as the person its turn works for", () => {
   });
 
   it.each([
-    ["text", "en", "without the bot’s saved logins and keys", KEEPS_SECRETS_LINE],
-    ["email", "fr", "sans les identifiants et les clés enregistrés du bot", KEEPS_SECRETS_LINE_FR],
-  ])("reports what a saved approval created from %s (#10770)", async (source, language, limitation, promise) => {
+    ["en", "This routine was created without the bot’s saved logins and keys.", KEEPS_SECRETS_LINE],
+    ["fr", "Cette routine a été créée sans les identifiants et les clés enregistrés du bot.", KEEPS_SECRETS_LINE_FR],
+  ])("reports what a saved approval created from a text in %s (#10770)", async (language, limitation, promise) => {
     for (const mode of ["rule", "owner", "solo"]) {
       const s = server({ grant: null, organization: mode !== "solo", language });
-      const asked = await workingFor(source === "text" ? "unproven:text" : undefined, () => s.submit("own", person(OWNER), s.create()));
+      const asked = await workingFor("unproven:text", () => s.submit("own", person(OWNER), s.create()));
       const row = s.cards.get("own")![0];
-      if (source === "email") Object.assign(row.card, CONFINED_PROPOSAL);
       if (mode !== "solo") expect(row.card.subtitle).toContain(promise);
       const args = { botId: "shared", threadId: "own", requestId: asked.requestId, behavior: "allow" };
       const result = mode === "owner"
@@ -129,12 +127,35 @@ describe("a routine a bot writes runs as the person its turn works for", () => {
       if (mode === "rule") {
         expect(row.card.subtitle).not.toContain(promise);
         expect(row.card.subtitle.split(limitation)).toHaveLength(2);
+        expect(row.card.wholeText).toBe(row.card.subtitle.length);
+        expect(result).toMatchObject({ notice: limitation });
         expect(tool.text).toContain(limitation);
       } else {
         expect(row.card.subtitle).toBe(asked.detail);
         expect(tool.text).not.toContain(limitation);
       }
     }
+  });
+
+  it("does not announce a saved answer on a closed receipt", async () => {
+    const s = server();
+    const asked = await workingFor("unproven:text", () => s.submit("own", person(OWNER), s.create()));
+    expect(s.cards.get("own")![0].card.dismissed).toBe(true);
+    expect(asked.result).toMatchObject({ state: "applied" });
+    expect(asked.result).not.toHaveProperty("notice");
+  });
+
+  it.each(["typed", "unknown source", "pause"])("keeps the card and gives no creation notice for %s", async (kind) => {
+    const s = server({ grant: null });
+    const source = kind === "typed" ? undefined : kind === "pause" ? "unproven:text" : "unproven";
+    const proposal = kind === "pause"
+      ? { action: "pause", routineId: workingFor(source, () => s.routineOf(OWNER)) }
+      : s.create();
+    const asked = await workingFor(source, () => s.submit("own", person(OWNER), proposal));
+    const result = s.rule({ botId: "shared", threadId: "own", requestId: asked.requestId, behavior: "allow" });
+    expect(result).toMatchObject({ state: "applied" });
+    expect(result).not.toHaveProperty("notice");
+    expect(s.cards.get("own")![0].card.subtitle).toBe(asked.detail);
   });
 
   it("a card a kept rule answers is the turn's person's too, and names no creator", async () => {

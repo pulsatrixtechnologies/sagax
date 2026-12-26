@@ -1,5 +1,4 @@
-import englishCatalog from "../../src/locales/en.json" with { type: "json" };
-import frenchCatalog from "../../src/locales/fr.json" with { type: "json" };
+import { personWord } from "../people/person-words.ts";
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
@@ -31,7 +30,7 @@ import { goalOf, goalView, instructionsShown, saysGoal } from "./routine-card-go
 import type { ReadinessRoutine } from "./routine-readiness.ts";
 import { ROUTINE_NOBODY, type RoutineAskerRule } from "./routine-asker.ts";
 import { wholeTextOf } from "../approvals/aimed-answer.ts";
-import { storedWorkSource, workingFor, workSource } from "../messages/work-source.ts";
+import { startsFrom, storedWorkSource, workingFor, workSource } from "../messages/work-source.ts";
 import { putBackAs, restoredRoutine, restorePatch } from "./routine-undo.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
@@ -2341,18 +2340,17 @@ export class RoutineRequestService {
     const group = this.store.groupByThread?.(threadId);
     const schedule = target && !isTriggerSchedule(target.schedule) && (!group || target.groupId === group.id)
       ? this.appliedScheduleCard(target, payload.botId, threadId, appliedAt) : undefined;
-    // A kept answer goes through "bot" like direct application, but only the
-    // former settles a visible card. Mail can mark the card at settlement.
-    const outside = payload.madeFrom || ("heldCode" in card && card.heldCode === "approval.held.confined");
-    const byRule = through === "bot" && !card.dismissed && outside && payload.operation.action === "create" && this.recordsCreator?.();
+    // A pending card can hold a conversation even for a typed request.
+    // Use the created routine's own source, just as its runs do.
+    const byRule = through === "bot" && !card.dismissed && payload.operation.action === "create" && this.recordsCreator?.();
     let subtitle = card.subtitle;
     let notice: string | undefined;
-    if (byRule) {
-      const french = cardLocale(this.language?.(payload.botId, threadId)) === "fr";
-      notice = (french ? frenchCatalog : englishCatalog)["approvalRules.routineCreated"];
+    if (byRule && startsFrom(this.routines.originOf(resultId)?.madeFrom).confined) {
+      const language = cardLocale(this.language?.(payload.botId, threadId));
+      notice = personWord(language, "approvalRules.routineCreated");
       // Only a fully shown card has this line, before the instructions.
       if (payload.reviewFirst) {
-        const grant = french ? KEEPS_SECRETS_LINE_FR : KEEPS_SECRETS_LINE;
+        const grant = language === "fr" ? KEEPS_SECRETS_LINE_FR : KEEPS_SECRETS_LINE;
         subtitle = subtitle.replace(`\n${grant}\n`, `\n${notice}\n`);
       }
     }

@@ -22,11 +22,13 @@ export function OutsideRuleSwitch({ rule, onSaved, onError }: {
   onSaved: (rule: OwnerRuleRow) => unknown;
   onError: (message: string) => void;
 }) {
-  // Exact choices hide the action in a digest. An email choice can cover the whole tool.
-  if (rule.behavior === "allow" && rule.tool === "sagax:routine" && rule.from === "unproven") {
-    return <RoutineAccess />;
-  }
-  return saysOutside(rule) ? <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+  const createsOutside = rule.from === "unproven"
+    ? rule.createsRoutine && Boolean(rule.scope.call && rule.scope.source)
+    : rule.outside && rule.scope.action === "create";
+  return <>
+    {saysOutside(rule) && <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} />}
+    {rule.behavior === "allow" && rule.tool === "sagax:routine" && createsOutside && <RoutineAccess />}
+  </>;
 }
 
 function RoutineAccess() {

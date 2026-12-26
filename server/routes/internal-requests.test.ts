@@ -211,6 +211,16 @@ describe("createInternalRequestsRoutes", () => {
     expect(reply.sent[0]?.body).toMatchObject({ state: "applied", appliedBy: "rule", detail: "No saved logins" });
   });
 
+  it("keeps the proposal detail when a saved answer has no notice", async () => {
+    const route = createInternalRequestsRoutes(baseDeps({
+      settleProposalByRule: () => ({ result: { claimed: true, state: "applied" } }),
+      messagesFor: () => [{ id: "msg-1", card: { subtitle: "Receipt" } }],
+    }));
+    const reply = await call(route, { path: "/api/internal/routine-requests", method: "POST",
+      body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "pause", routineId: "daily" } });
+    expect(reply.sent[0]?.body).toMatchObject({ appliedBy: "rule", detail: "detail" });
+  });
+
   it("the bot asks for its owner's confirmation: the card stays for the person, no grant applies it and no kept rule settles it", async () => {
     const submitRoutine = vi.fn(async (_input: Record<string, unknown>) => ({
       requestId: "req-r", messageId: "msg-r", state: "pending" as const, summary: "Create", detail: "Create",

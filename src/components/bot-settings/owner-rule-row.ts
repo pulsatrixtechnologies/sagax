@@ -10,6 +10,8 @@ export interface OwnerRuleRow {
   destructive?: "delete" | "bulk" | "external-message";
   behavior: RuleBehavior;
   description: string;
+  /** Display only. The exact scope stores a digest, and the description can be renamed. */
+  createsRoutine?: boolean;
   legacy?: true;
   /** 2026-10-19: the situation the rule also answers (an admin's card, a
    * held card, a turn that is not the person's own) and the bot's name. */

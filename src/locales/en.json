@@ -12774,6 +12774,8 @@
   "approval.action.alwaysAllowRequest": "Always allow this request",
   "approval.action.alwaysAllowMailTool": "Always allow this tool by email",
   "approval.action.alwaysAllowMailToolCovers": "“Always allow this tool by email” covers every command of this tool asked by email.",
+  "approvalRules.routineAccess": "If this rule creates a routine for a request from outside the app, that routine runs without the bot’s saved logins and keys.",
+  "approvalRules.routineCreated": "This routine was created without the bot’s saved logins and keys.",
   "approvalRules.outside": "Also for requests by email, by text or from an authorized application",
   "approval.answer.allow": "approve a request from {bot}",
   "approval.answer.always": "approve a request from {bot} and always allow it from now on",

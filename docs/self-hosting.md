@@ -781,9 +781,13 @@ What changes:
   deleted or a place that failed makes the answer a failure (`500
   account_deletion_pending` from the app, once their sessions are closed), so
   it is tried again: what that try needs and can no longer read (the ids of
-  their bots, conversations and browser profiles) waits in
-  `account-erasures.json` until the deletion is complete. At each start,
-  accounts erased earlier go through the same deletion.
+  their bots, conversations and browser profiles and, for each conversation,
+  the names of its stored files, what finds its engine files and the paths of
+  the files staged for its sends) waits in `account-erasures.json` until the
+  deletion is complete. Every try does every step again, so a deletion that
+  stopped at any step leaves what a deletion in one go leaves. At each start,
+  a deletion that a stop of the server cut goes on, and accounts erased
+  earlier go through the same deletion.
 - The person is found by the Perspicax account (`iss` + `sub`), never by
   email: the address, name and login are attributes refreshed at each
   sign-in. `GET /api/auth/session` shows `principalId`, `email`, `name`,

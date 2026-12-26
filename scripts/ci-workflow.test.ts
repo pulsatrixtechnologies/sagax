@@ -74,7 +74,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.gate.strategy).toBeUndefined();
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.vitest.strategy.matrix).toEqual({
-      os: "${{ fromJSON(needs.static.outputs.vitest_os) }}", shard: Array.from({ length: 20 }, (_, i) => i + 1),
+      os: "${{ fromJSON(needs.static.outputs.vitest_os) }}", shard: Array.from({ length: 24 }, (_, i) => i + 1),
       exclude: [{ os: "macos-latest" }],
     });
     expect(workflow.jobs.vitest["timeout-minutes"]).toBe("${{ matrix.os == 'ubuntu-latest' && 30 || 45 }}");
@@ -95,7 +95,7 @@ describe("CI concurrency", () => {
   });
 
   it("runs the macOS shards a few at a time, with the same shards and steps as the other platforms (#3672)", () => {
-    // Twenty macOS shards asked for at once against five hosted macOS
+    // Twenty macOS shards (the count of the time) asked for at once against five hosted macOS
     // runners: GitHub dropped six of them unstarted after an hour.
     const mac = workflow.jobs["vitest-macos"];
     expect(mac.strategy).toEqual({ "fail-fast": false, "max-parallel": 3, matrix: { os: ["macos-latest"], shard: workflow.jobs.vitest.strategy.matrix.shard } });

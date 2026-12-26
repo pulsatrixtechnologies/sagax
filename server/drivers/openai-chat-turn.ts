@@ -27,7 +27,7 @@ import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/pr
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
 
 import { ModelUnsupportedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, RejectedToolCallError, StreamTruncatedError } from "./openai-chat-completion.ts";
-import type { Completion, RuntimeOptions, Usage } from "./openai-chat-types.ts";
+import type { Completion, OpenAIChatTurnState, RuntimeOptions, Usage } from "./openai-chat-types.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import {
   MAX_CHAT_ROUNDS,
@@ -142,35 +142,6 @@ type OpenAIChatTurnCtx = {
   preview: (value: unknown) => string | undefined;
   native: (dir: "out" | "in", msg: unknown) => void;
   safeText: (text: string) => string;
-};
-
-type OpenAIChatTurnState = {
-  tools: ChatToolSession | undefined;
-  mountIntegrations: SendTurnInput["integrations"] | undefined;
-  toolsFp: string;
-  toolsReused: boolean;
-  usage: Usage;
-  hasUsage: boolean;
-  /** Sum of the provider's own per-call costs. Null when none reported one. */
-  costUsd: number | null;
-  /** Sum of cached input tokens, once any call reported the split. */
-  cachedInput?: number;
-  ok: boolean;
-  stopReason: string | null;
-  failure: string | undefined;
-  toolFailed: boolean;
-  toolStopped: boolean;
-  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
-  refusedAfterReply: boolean;
-  correctiveRounds: number;
-  denials: string[];
-  seenCalls: Set<string>;
-  nudged: boolean;
-  repeatedRejection: boolean;
-  unread: Array<{ text: string; steerId?: string }>;
-  /** Steering texts delivered into this turn, for the cap handoff. */
-  deliveredAsides: string[];
-  model: string;
 };
 
 function chatWindow<Config>(options: RuntimeOptions<Config>, turn: SendTurnInput, model?: string) {

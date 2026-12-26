@@ -457,7 +457,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
     <div data-settings-card="usage.breakdown" className="contents">
       <SettingsGroup title={t("usage.group.breakdown")} groupId="usage-breakdown">
         <div className="usage-chart @container flex min-w-0 flex-col gap-5 px-3.5 pb-3 pt-3" data-usage-breakdown={active}>
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-settings-row="month">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 [&>[data-ui-movable-block]]:min-w-0 [&>[data-ui-movable-block]]:basis-full" data-settings-row="month">
             <div className="flex min-w-0 flex-col">
               <span className="text-[26px] font-medium leading-8 tabular-nums text-ink" data-usage-cycle-turns="">{shownTotal ? t("usage.personal.turns", { turns: turnsNow }) : t("planUsage.loading")}</span>
               <span className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary" data-usage-period="">
@@ -478,8 +478,8 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
             </div>
             <SettingsChoiceBlocks zoneId="usageBreakdown" items={{
               segments: <div data-usage-segments={active} className={cn(
-                "shrink-0 touch:[&_button]:relative touch:[&_button]:after:absolute touch:[&_button]:after:inset-x-0 touch:[&_button]:after:h-11",
-                "@max-[260px]:max-w-full @max-[260px]:[&>div]:h-auto @max-[260px]:[&>div]:flex-wrap @max-[260px]:[&>div]:gap-y-6 @max-[260px]:[&>div]:rounded-xl",
+                "shrink-0 max-w-full touch:[&_button]:h-11",
+                "[&>div]:h-auto [&>div]:flex-wrap [&>div]:gap-y-1 [&>div]:rounded-xl",
               )}>
                 <PageSegment<UsageSegment>
                   compact
@@ -490,7 +490,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                 />
               </div>,
               figures: waiting ? <p role="status" className="mt-2 basis-full text-[13px] text-ink-secondary">{t("planUsage.loading")}</p> : (
-                <div className="mt-2 flex min-w-0 basis-full flex-col gap-4">
+                <div className="@container mt-2 flex min-w-0 basis-full flex-col gap-4">
                   <div aria-hidden="true" data-usage-share-bar="" className="flex h-1.5 min-w-0 gap-0.5 overflow-clip rounded-full bg-inset">
                     {tiles.map((group, index) => group.turns > 0 && (
                       <span key={group.key} className="block h-full min-w-[2px]" style={{ flexGrow: group.turns, flexBasis: 0, backgroundColor: tileColor(group, index) }} />
@@ -499,19 +499,19 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                   {groups.length === 0 ? (
                     <p className="text-[13px] text-ink-secondary">{t("usage.personal.none")}</p>
                   ) : (
-                    <ul data-usage-list={active} className="m-0 grid list-none grid-cols-1 @[260px]:grid-cols-2 gap-x-6 gap-y-4 p-0 @[520px]:grid-cols-3">
+                    <ul data-usage-list={active} className="m-0 grid list-none grid-cols-1 @[280px]:grid-cols-2 gap-x-3 gap-y-4 p-0 @[320px]:gap-x-6 @[520px]:grid-cols-3">
                       {tiles.map((group, index) => (
                         <li key={group.key} className="flex min-w-0 flex-col gap-0.5" data-usage-group={group.key}>
                           <span className="flex min-w-0 items-center gap-2">
                             <span aria-hidden="true" data-usage-swatch="" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: tileColor(group, index) }} />
                             <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary" title={group.label}>{group.label}</span>
                           </span>
-                          <span className="min-w-0 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
-                            <span className="[overflow-wrap:anywhere]">
+                          <span className="flex min-w-0 flex-wrap gap-x-2 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
+                            <span className="whitespace-nowrap">
                               {t("usage.personal.turns", { turns: group.turns })}
                               {sum > 0 && <> · {formatTileShare(group.turns / sum)}</>}
                             </span>
-                            {groupCost(group) > 0 && <span className="whitespace-nowrap text-ink-secondary"> · {formatCost(groupCost(group))}</span>}
+                            {groupCost(group) > 0 && <span className="whitespace-nowrap text-ink-secondary">{formatCost(groupCost(group))}</span>}
                           </span>
                         </li>
                       ))}

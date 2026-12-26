@@ -51,6 +51,8 @@ export function defaultUiLayout(): LoadedLayout {
       },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
       appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
+      accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },
+      usageBreakdown: { order: defaultZoneOrder("usageBreakdown"), hidden: [] },
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },

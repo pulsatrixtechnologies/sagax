@@ -20,6 +20,7 @@ export const ZONE_IDS = [
   "places",
   "appearanceChoices",
   "reviewChoices",
+  "accountEmail", "usageBreakdown",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 

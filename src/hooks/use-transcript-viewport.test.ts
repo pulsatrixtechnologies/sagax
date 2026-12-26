@@ -400,6 +400,9 @@ describe("transcript viewport", () => {
     const resized = () => {
       for (const watch of resizeWatch) watch.callback();
     };
+    const frame = () => {
+      for (const step of frames.splice(0)) step(0);
+    };
     /** At the end, with follow off: they took the scrollbar there. */
     const releasedAtEnd = () => {
       const view = mount({ messages: rows(30) });
@@ -424,6 +427,22 @@ describe("transcript viewport", () => {
       // and again, as a panel slides in over several frames
       narrow();
       expect(scroller.scrollTop).toBe(scroller.bottom);
+    });
+
+    it("keeps the end when the message box grows a frame after the pane narrowed, and no longer than that", () => {
+      releasedAtEnd();
+      narrow();
+      scroller.extra += 36;
+      frame();
+      scroller.scrolled();
+      resized();
+      expect(scroller.scrollTop).toBe(scroller.bottom);
+      const reading = scroller.scrollTop;
+      for (let count = 0; count < 10; count++) frame();
+      expect(frames).toHaveLength(0);
+      scroller.extra += 300;
+      resized();
+      expect(scroller.scrollTop).toBe(reading);
     });
 
     it("keeps their place when the pane narrows after they scrolled up", () => {

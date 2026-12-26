@@ -144,6 +144,9 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
   return true;
 }
 
+/** Frames after the pane is resized during which its content may still move the end. */
+const RESIZE_FRAMES = 10;
+
 function atEnd(scroller: HTMLElement): boolean {
   return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < BOTTOM_FOLLOW_THRESHOLD;
 }
@@ -180,12 +183,21 @@ export function useBottomFollowResize(
     const settle = () => {
       settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: atEnd(scroller) };
     };
-    // resized since: the rows moved the end, so only a move up is the reader's
+    // A resize reaches the rows and the message box over a few frames, each one
+    // moving the end again: until it is over, only a move up is the reader's.
+    // Counted in frames, not in time: a busy machine draws them seconds apart.
+    let framesLeft = 0;
+    let frame = 0;
+    const countDown = () => {
+      framesLeft -= 1;
+      frame = framesLeft > 0 ? raf(countDown) : 0;
+    };
+    const resizing = () => paneChanged() || framesLeft > 0;
     const leftEnd = () => {
       if (scroller.scrollTop < settled.top && !atEnd(scroller)) settled.atEnd = false;
     };
     const onScroll = () => {
-      if (paneChanged()) leftEnd();
+      if (resizing()) leftEnd();
       else settle();
     };
     const observer = new ResizeObserver(() => {
@@ -196,8 +208,12 @@ export function useBottomFollowResize(
       paneTop = top;
       if (!followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) {
         leftEnd();
-        if (settled.atEnd && paneChanged()) scroller.scrollTo({ top: scroller.scrollHeight });
+        if (settled.atEnd && resizing()) scroller.scrollTo({ top: scroller.scrollHeight });
         else if (shift) scroller.scrollTop += shift;
+      }
+      if (paneChanged()) {
+        framesLeft = RESIZE_FRAMES;
+        frame ||= raf(countDown);
       }
       settle();
     });
@@ -208,6 +224,7 @@ export function useBottomFollowResize(
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       scroller.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       haltBottomChase(scroller);
     };

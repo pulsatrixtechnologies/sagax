@@ -206,6 +206,9 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   org_capability_off: "serverError.orgCapabilityOff",
   org_capability_not_member: "serverError.orgCapabilityNotMember",
   org_setting_in_perspicax: "serverError.orgSettingInPerspicax",
+  // server/turns/unproven-turn.ts: the person's own line beside a card of a
+  // turn an email or a phone message started, on an engine that cannot run one
+  confined_card_engine: "serverError.confinedCardEngine",
 };
 
 /** One sentence per misuse category (shared/misuse-guardrails.ts

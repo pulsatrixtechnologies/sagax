@@ -274,3 +274,11 @@ test("a change to the entry rebuilds the menu, with the menu bar icon shown too"
   options.menuChanged();
   assert.equal(rebuilt, 1);
 });
+
+test("the composer row is given no key where it only opens the bar", t => {
+  const { bar, emit, source } = setup(t);
+  bar.sync({ ...roster, quickEntry: true }, true);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: null });
+  bar.sync(roster, true);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: "Alt+Space" });
+});

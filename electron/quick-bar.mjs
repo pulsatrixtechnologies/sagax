@@ -133,7 +133,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   if (mac) {
     // The composer's + menu: the key to show (null where pointing cannot start), then the start itself.
     ipcMain.on("quick:pointing", event => {
-      event.returnValue = fromPage(event) && canPoint() ? { shortcut: key.accelerator || null } : null;
+      event.returnValue = fromPage(event) && canPoint() ? { shortcut: pointKey() ?? null } : null;
     });
     ipcMain.on("quick:point", (event, botId) => {
       if (fromPage(event) && typeof botId === "string" && roster?.bots.some(bot => bot.id === botId)) point(botId);

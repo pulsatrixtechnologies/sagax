@@ -30,6 +30,8 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "index-leaves/dispatchSecretResume.ts": [3, 3],
   // the turn that parked, once the computer it waited for is free
   "index-leaves/dispatchComputerResume.ts": [2, 2],
+  // a message left at a phone line's reception: its turn, and the card the server draws when no turn could (the email's and the text's wakes say it themselves)
+  "mail/inbound-area.ts": [4, 2],
   // the failed run's wake and the checklist's lines ask; a wait's follow-up was booked by an ordinary turn (a confined one is refused it), and a room's goal is a routine of the person's
   "routines/readiness-deps.ts": [6, 2],
   // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
@@ -71,7 +73,7 @@ const OTHER: Record<string, number> = {
   "index-leaves/runGroupGoalStep.ts": 1, "index-leaves/startGroupTurn.ts": 1,
   "turns/group-member-turn-launch-tools.ts": 1, "turns/group-member-turn-launch.ts": 2,
   "index-leaves/deliverCalendarCall.ts": 2, // an entry of the person's calendar
-  "index-leaves/replayPendingProactive.ts": 1, "index-leaves/offerProactive.ts": 1, "index-leaves/startProactiveWake.ts": 1, "mail/inbound-area.ts": 4, // the event says it; the email or the text itself
+  "index-leaves/replayPendingProactive.ts": 1, "index-leaves/offerProactive.ts": 1, "index-leaves/startProactiveWake.ts": 1, // the event says it
   "routines/routine-pass-commit.ts": 1, "routines/routine-turn-options.ts": 2, "routines/routines.ts": 4, // the run's trigger
   "plugins/plugin-marketplaces.ts": 1, "routes/groups-http-types.ts": 1, "routes/internal-rooms-types.ts": 4,
   "runtime-coordinator.ts": 2, "runtime/coordinator-types.ts": 2, // their own definitions

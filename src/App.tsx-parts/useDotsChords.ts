@@ -4,10 +4,13 @@ import { openPastChatSearch } from "@/lib/command-palette-open";
 import { isMacPlatform } from "@/lib/is-mac-platform";
 import { DOTS_RENAME_CHAT, dotsChordFor, shortcutGroupsForChords } from "@/lib/layout-chords";
 import { chordOfEvent, chordUsedBy, pastChatsChord } from "@/lib/past-chats-chord";
-import { MODAL } from "./layout-chord-modal";
+import { MODAL, SIDE_PANEL } from "./layout-chord-modal";
 import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
+
+/** A window over the conversation; the bot panel and the profile card stand beside it. */
+const windowOver = () => Array.from(document.querySelectorAll(MODAL)).some((element) => !element.matches(SIDE_PANEL));
 
 /** The app-wide chords of the layout inspired by Dots (src/lib/layout-chords.ts
  * `dotsChordFor`, #8717), for useLayoutChords. True when the key press is
@@ -36,7 +39,7 @@ export function useDotsChords(): (event: KeyboardEvent, worn: boolean) => boolea
     const assigned = pastChatsChord.get();
     if (assigned && !event.defaultPrevented && !event.isComposing && chordOfEvent(event, isMacPlatform()) === assigned
       && !chordUsedBy(assigned, shortcutGroupsForChords("enter", "dots"), isMacPlatform())) {
-      if (event.repeat || document.querySelector(MODAL)) return true;
+      if (event.repeat || windowOver()) return true;
       event.preventDefault();
       openPastChatSearch();
       return true;
@@ -61,7 +64,7 @@ export function useDotsChords(): (event: KeyboardEvent, worn: boolean) => boolea
       return true;
     }
     // a window over the conversation: the chord waits, its key already answered elsewhere
-    if (chord !== "settings" && document.querySelector(MODAL)) return true;
+    if (chord !== "settings" && (chord === "next-layout" ? windowOver() : document.querySelector(MODAL) !== null)) return true;
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
     if (chord === "settings" && window.ogb?.onOpenAppSettings) return false;
     // Cmd/Ctrl+L goes to a line: the find bar's own field when the bar is

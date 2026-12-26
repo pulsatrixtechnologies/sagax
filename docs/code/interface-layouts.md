@@ -25,7 +25,7 @@ the Dots layout's detail that `AGENTS.md` points to; the rule lines stay there.
 - In the Dots layout only, Cmd/Ctrl+Shift+B wears the next layout of
   `INTERFACE_LAYOUT_IDS` (D-20261226-016): the layout alone, never its theme or
   other settings. The bot's screen keeps its button. From the next layout the
-  chord is that layout's own again; the way back is Settings > Appearance.
+  chord is that layout's own again; the way back is Settings > General > More appearance.
 - The press that switched answers once: its repeats, still held, are swallowed
   (`src/App.tsx-parts/useDotsChords.ts`).
 
@@ -33,7 +33,8 @@ the Dots layout's detail that `AGENTS.md` points to; the rule lines stay there.
 
 - It has no default chord. The keyboard shortcuts sheet of the Dots layout
   has a row where the person assigns one with Cmd or Ctrl; a chord another
-  row uses is refused. Kept on this computer (`src/lib/past-chats-chord.ts`,
+  row, text editing or the browser uses is refused. It and the next-layout
+  chord answer with the bot panel open, not under a window. Kept on this computer (`src/lib/past-chats-chord.ts`,
   `sagax_settings` `appearance.pastChatsChord`).
 - The chord opens the palette on past messages alone (scope `chats`).
 

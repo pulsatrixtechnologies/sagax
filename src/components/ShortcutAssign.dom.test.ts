@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+// #8717: recording a chord in the shortcuts sheet. The row stays usable from
+// the keyboard, and editing and browser chords are refused.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { setLocale } from "@/lib/i18n";
+import { shortcutGroupsForChords } from "@/lib/layout-chords";
+import { pastChatsChord } from "@/lib/past-chats-chord";
+import { ShortcutAssign } from "./ShortcutAssign";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(async () => {
+  setLocale("en");
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(ShortcutAssign, { label: "Search past chats", groups: shortcutGroupsForChords("enter", "dots"), isMac: false }));
+  });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  pastChatsChord.set(null);
+});
+
+const button = () => host.querySelector("button")!;
+const status = () => host.querySelector('[role="status"]')!.textContent;
+const record = () => act(async () => { button().click(); });
+async function press(target: Element, key: string, mods: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
+  await act(async () => { target.dispatchEvent(event); });
+  return event.defaultPrevented;
+}
+
+describe("recording a chord", () => {
+  it("lets Enter and Space press a focused button, such as Cancel or the sheet's close", async () => {
+    await record();
+    expect(button().textContent).toBe("Cancel");
+    expect(await press(button(), "Enter")).toBe(false);
+    expect(await press(button(), " ")).toBe(false);
+    const close = document.createElement("button");
+    host.append(close);
+    expect(await press(close, "Enter")).toBe(false);
+    close.remove();
+    // elsewhere, and held down, the keys are still read and never answered
+    expect(await press(document.body, "Enter")).toBe(true);
+    expect(await press(button(), "Enter", { repeat: true })).toBe(true);
+  });
+
+  it("refuses a chord that edits text or drives the browser, and keeps reading", async () => {
+    await record();
+    expect(await press(document.body, "v", { ctrlKey: true })).toBe(true);
+    expect(pastChatsChord.get()).toBeNull();
+    expect(status()).toBe("Used for editing or the browser");
+    expect(button().textContent).toBe("Cancel");
+    await press(document.body, "F", { ctrlKey: true, shiftKey: true });
+    expect(pastChatsChord.get()).toBe("ctrl+shift+f");
+  });
+
+  it("keeps the label and the button on one line and the status on its own, in every state", async () => {
+    const lines = () => Array.from(host.querySelectorAll<HTMLElement>("[data-shortcut-assign-line]"), (line) => line.dataset.shortcutAssignLine);
+    const shape = () => [lines(), host.querySelector('[data-shortcut-assign-line="label"]')!.querySelector("button") !== null];
+    const idle = shape();
+    expect(idle).toEqual([["label", "status"], true]);
+    await record();
+    expect(shape()).toEqual(idle);
+    await press(document.body, "k", { ctrlKey: true });
+    expect(status()).toBe("Used by Command palette");
+    expect(shape()).toEqual(idle);
+    await press(document.body, "F", { ctrlKey: true, shiftKey: true });
+    expect(shape()).toEqual(idle);
+  });
+});

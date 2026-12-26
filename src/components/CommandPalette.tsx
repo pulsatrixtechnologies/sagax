@@ -593,7 +593,7 @@ export function CommandPalette({
         }} />}
         <div id="command-palette-list" role="listbox" aria-label={t(PALETTE_NAMES[scope].aria)} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <PaletteEmpty query={query} searching={searching} hint={scope === "all" && category === "all"} />
+            <PaletteEmpty query={query} searching={searching} hint={scope === "all" && category === "all"} prompt={scope === "chats" ? t("palette.empty.chats") : undefined} />
           )}
           {sections.map((section, sectionIndex) => (
             <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>

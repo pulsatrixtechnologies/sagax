@@ -112,23 +112,26 @@ function KeyCaps({ keys }: { keys: string[] }) {
 /** A row: borderless, 34px high, a hairline under it but the last; on a
  * narrow window the hint wraps under the label instead of being cut, and a
  * long label wraps instead of running under the keys (#8717). */
-function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: ReactNode }) {
+function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: (label: string) => ReactNode }) {
+  if (row.assignable) {
+    return <li className="flex border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>{assign(row.label)}</li>;
+  }
   return (
     <li className="flex min-h-[34px] items-center justify-between gap-3 border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>
       <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5", !row.wrapHint && "md:flex-nowrap md:overflow-hidden md:whitespace-nowrap md:py-0")}>
-        <span className={cn(!row.assignable && "md:shrink-0")}>{row.label}</span>
+        <span className="md:shrink-0">{row.label}</span>
         {row.hint && <span className={cn("min-w-0 text-[13px] leading-[18px] text-ink-tertiary", !row.wrapHint && "md:truncate")} data-shortcut-hint="">{row.hint}</span>}
       </span>
-      {row.assignable ? assign : <span className="inline-flex shrink-0 items-center gap-1.5">
+      <span className="inline-flex shrink-0 items-center gap-1.5">
         <KeyCaps keys={row.keys} />
         {row.altKeys && <span className="text-[11px] leading-4 text-ink-tertiary" data-shortcut-or="">/</span>}
         {row.altKeys && <KeyCaps keys={row.altKeys} />}
-      </span>}
+      </span>
     </li>
   );
 }
 
-function ShortcutColumn({ groups, assign }: { groups: ReturnType<typeof shortcutSheetGroups>; assign: ReactNode }) {
+function ShortcutColumn({ groups, assign }: { groups: ReturnType<typeof shortcutSheetGroups>; assign: (label: string) => ReactNode }) {
   return (
     <div className="flex min-w-0 flex-1 basis-0 flex-col gap-5" data-shortcut-column="">
       {groups.map((group) => (
@@ -170,7 +173,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   const groups = shortcutGroupsForChords(sendKey, chords, dots);
   const [left, right] = splitShortcutColumns(shortcutSheetGroups(groups, isMac));
-  const assign = <ShortcutAssign groups={groups} isMac={isMac} />;
+  const assign = (label: string) => <ShortcutAssign label={label} groups={groups} isMac={isMac} />;
 
   return (
     <dialog

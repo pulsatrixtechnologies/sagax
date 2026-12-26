@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Action, Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
-import { openBotSearch, openCommandPalette } from "@/lib/command-palette-open";
+import { openBotSearch, openCommandPalette, openPastChatSearch } from "@/lib/command-palette-open";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
 import { savePositions } from "@/lib/compact-positions";
@@ -170,6 +170,17 @@ describe("the bots search (⌘⇧F in the grok layout)", () => {
     await chord();
     await settle();
     expect(dialog()).toBeNull();
+  });
+});
+
+describe("the past chats search (an assigned chord in the Dots layout)", () => {
+  it("asks for a search before one is typed, never that there is nothing to show", async () => {
+    await mount("dots");
+    await act(async () => { openPastChatSearch(); });
+    await settle();
+    expect(dialog()!.dataset.paletteScope).toBe("chats");
+    expect(host.textContent).toContain("Type to search your past chats");
+    expect(host.textContent).not.toContain("Nothing to show yet");
   });
 });
 

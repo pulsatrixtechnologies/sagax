@@ -3,7 +3,7 @@
 // person assigns one from the shortcuts sheet, kept on this computer.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { chordCaps, chordOfEvent, chordUsedBy, pastChatsChord, PAST_CHATS_CHORD_KEY } from "./past-chats-chord";
+import { chordCaps, chordOfEvent, chordUsedBy, isReservedChord, pastChatsChord, PAST_CHATS_CHORD_KEY } from "./past-chats-chord";
 import { interfaceLayoutChoice } from "./interface-layout";
 import { shortcutGroupsForChords } from "./layout-chords";
 
@@ -70,6 +70,16 @@ describe("the assigned chord", () => {
     expect(localStorage.getItem(PAST_CHATS_CHORD_KEY)).toBe("ctrl+shift+f");
     pastChatsChord.set(null);
     expect(pastChatsChord.get()).toBeNull();
+  });
+
+  // copying, pasting, undoing, reloading or closing the tab are never taken
+  it("never holds a chord that edits text or drives the browser", () => {
+    for (const value of ["ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+z", "ctrl+shift+z", "ctrl+y", "meta+r", "ctrl+shift+r", "ctrl+w", "meta+t", "meta+q", "ctrl+p", "ctrl+s", "ctrl+enter", "ctrl+backspace", "ctrl+arrowleft", "meta+shift+v"]) {
+      expect(isReservedChord(value), value).toBe(true);
+      localStorage.setItem(PAST_CHATS_CHORD_KEY, value);
+      expect(pastChatsChord.get(), value).toBeNull();
+    }
+    for (const value of ["ctrl+shift+f", "meta+shift+f", "ctrl+alt+v", "ctrl+shift+m"]) expect(isReservedChord(value), value).toBe(false);
   });
 
   it("reads a stored value that is no chord as not assigned", () => {

@@ -288,6 +288,26 @@ describe("the dots layout's chords", () => {
     expect(actions).toEqual([]);
   });
 
+  // the bot panel and the profile card are marked up as dialogs, and are no window over the conversation
+  it.each(["app-docked-panel", "data-dots-profile-card"])("answers the next layout and the assigned chord with a side panel open (%s)", async (panel) => {
+    pastChatsChord.set("meta+shift+f");
+    await mount("dots");
+    const card = document.createElement("div");
+    card.setAttribute("role", "dialog");
+    if (panel.startsWith("data-")) card.setAttribute(panel, "");
+    else card.className = panel;
+    document.body.append(card);
+    const scopes: unknown[] = [];
+    const onOpen = () => { scopes.push(1); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(await press("F", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toHaveLength(1);
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    card.remove();
+  });
+
   it("never lets an assigned chord take another row's, and answers it in the Dots layout only", async () => {
     pastChatsChord.set("meta+l");
     await mount("dots");

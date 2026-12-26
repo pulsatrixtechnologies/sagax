@@ -304,7 +304,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
   });
 
   it("lists Search past chats with no chord, for the person to assign, in Essentials", () => {
-    expect(row(dots, "search-past-chats")).toMatchObject({ description: "Search past chats", macKeys: [], winKeys: [], assignable: true, wrapHint: true });
+    expect(row(dots, "search-past-chats")).toMatchObject({ description: "Search past chats", macKeys: [], winKeys: [], assignable: true });
     expect(ids(dots, "essentials")).toContain("search-past-chats");
     for (const chords of ["sagax", "grok"] as const) expect(row(shortcutGroupsForChords("enter", chords), "search-past-chats"), chords).toBeUndefined();
   });

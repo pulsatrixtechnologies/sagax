@@ -66,6 +66,23 @@ afterEach(() => {
 });
 
 describe("LiveReply", () => {
+  it.each(["sagax", "grok", "claude", "dots"] as const)("reserves a known rich block before pacing reaches it in %s", (layout) => {
+    act(() => interfaceLayoutChoice.set(layout));
+    try {
+      for (const kind of ["chart", "mermaid"]) {
+        resetLivePace();
+        streaming = { [THREAD]: "The next steps. ".repeat(20) + "\n\n```" + kind + "\n" };
+        draw();
+        const reply = bubble()!.querySelector("[data-chat-bubble]")!;
+        expect(reply.textContent).not.toContain("The next steps. ".repeat(20));
+        expect(reply.className).toContain("w-full");
+      }
+    } finally {
+      act(() => interfaceLayoutChoice.set("sagax"));
+      resetLivePace();
+    }
+  });
+
   it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
     resetLivePace();
     act(() => interfaceLayoutChoice.set("sagax"));

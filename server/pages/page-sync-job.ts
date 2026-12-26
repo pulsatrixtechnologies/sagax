@@ -117,7 +117,7 @@ export class PageSyncJob {
         return false;
       }
       const folders = assignPageFolders(selected.map(page => ({
-        pageId: page.id, title: page.title ?? page.versions.at(-1)!.title, content: "", kind: "markdown",
+        pageId: page.id, title: page.title ?? page.versions.at(-1)!.title,
       })), Object.fromEntries([...saved].map(([id, state]) => [id, state.folder])));
       for (const page of selected) {
         if (resolution && page.id !== resolution.pageId) continue;
@@ -156,6 +156,12 @@ export class PageSyncJob {
     const repo = new GithubPageFolder(request, repository, folder, current);
     const paths = [...new Set([...Object.keys(local), ...Object.keys(base)])];
     await repo.load(paths);
+    const remoteMeta = await repo.readFile(folder, "meta.json");
+    if (remoteMeta && remoteMeta !== base["meta.json"]) {
+      const kind = JSON.parse(remoteMeta).kind;
+      const name = kind === "html" || kind === "design" ? "page.html" : "page.md";
+      if (!paths.includes(name)) await repo.load([name]);
+    }
     if (resolution) {
       const { path, side } = resolution;
       const conflict = state.conflicts.find(item => item.path === path);

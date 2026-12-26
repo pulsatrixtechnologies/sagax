@@ -83,7 +83,7 @@ export function pageFolderName(page: Pick<SyncablePage, "pageId" | "title">): st
  * already took gets a short stable suffix derived from its page id, so two
  * pages whose titles give the same slug never share one folder and conflict
  * at every sync. Pure. */
-export function assignPageFolders(pages: SyncablePage[], existing: Record<string, string> = {}): Record<string, string> {
+export function assignPageFolders(pages: Pick<SyncablePage, "pageId" | "title">[], existing: Record<string, string> = {}): Record<string, string> {
   const folders: Record<string, string> = { ...existing };
   const taken = new Set(Object.values(existing));
   for (const page of pages) {

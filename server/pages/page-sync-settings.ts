@@ -184,6 +184,14 @@ export class PageSyncSettings {
     return { ok: true, choice: this.pageChoice(personId, pageId) };
   }
 
+  /** One choice for all current pages, preserving per-page records opt-ins. */
+  selectAll(personId: string, ids: string[]): void {
+    const data = this.load(personId);
+    const pages = { ...data.pages };
+    for (const id of ids) if (PAGE_ID.test(id)) pages[id] = { ...pages[id], synced: true };
+    this.save(personId, { ...data, pages });
+  }
+
   /** The person is deleted: their settings go. */
   forget(personId: string): void {
     this.cache.delete(personId);

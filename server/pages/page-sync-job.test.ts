@@ -165,3 +165,31 @@ it("keeps a local edit when the remote file disappeared and allows restoring it"
   expect(await job.run("one", { pageId: id, path: "page.md", side: "local" })).toBe(true);
   expect(files.get("notes/page.md")).toBe("new");
 });
+
+it("imports a changed page kind without publishing it, and leaves unrelated files alone", async () => {
+  const { job, pages, id, files } = setup();
+  await job.tick();
+  files.set("notes/extra", "unrelated");
+  files.delete("notes/page.md");
+  files.set("notes/page.html", "<p>New</p>");
+  files.set("notes/meta.json", JSON.stringify({ title: "New name", kind: "html", updatedAt: 12 }));
+  expect(await job.run("one")).toBe(true);
+  expect(pages.content(id, 2)).toBe("<p>New</p>");
+  expect(pages.get(id)).toMatchObject({ title: "New name", currentVersion: null });
+  expect(await job.run("one")).toBe(true);
+  expect(files.get("notes/extra")).toBe("unrelated");
+  expect(files.has("new-name/page.html")).toBe(false);
+  expect(pages.get(id)?.versions).toHaveLength(2);
+});
+
+it("removes both versions and choices when the account is deleted", async () => {
+  const { job, pages, id, files } = setup();
+  await job.tick();
+  pages.edit(id, { kind: "markdown", content: "changed" });
+  files.set("notes/page.md", "elsewhere");
+  await job.run("one");
+  expect(job.status("one").conflicts).toHaveLength(1);
+  pages.forgetPerson("one");
+  expect(job.settings.get("one")).toEqual({ pages: {}, repository: null });
+  expect(job.status("one").conflicts).toEqual([]);
+});

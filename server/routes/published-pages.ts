@@ -873,7 +873,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       const invalid = () => json(res, 400, { code: "bad_request", error: "Invalid sync settings." });
       if (!id && method === "GET") return status();
       if (id && !resolve && method === "POST" && id === "all") {
-        for (const page of sync.owned(person)) sync.settings.setPageChoice(person, page.id, { synced: true });
+        sync.settings.selectAll(person, sync.owned(person).map(page => page.id));
         return status();
       }
       if (id && !sync.owned(person).some(page => page.id === id)) return json(res, 404, { code: "not_found", error: "This page does not exist." });

@@ -43,7 +43,7 @@ export function SharedFolderControl({ folder, busy, disabled, desktop, onSave }:
             disabled={disabled}
             aria-label={label}
             placeholder={t("vm.sharedFolder.placeholder")}
-            className={cn(PLAIN_FIELD, "w-52 max-w-full")}
+            className={cn(PLAIN_FIELD, "w-40 max-w-full md:w-52")}
           />
           <button type="submit" disabled={disabled || !draft.trim()} className={cn(PILL, "shrink-0 gap-1.5")}>
             {busy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}

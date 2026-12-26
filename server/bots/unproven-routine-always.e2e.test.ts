@@ -2,6 +2,7 @@
 // the same number goes through with no new card, and any other request still asks (D-20261222-102).
 import { expect, it } from "vitest";
 
+import { KEEPS_SECRETS_LINE } from "../routines/routine-card-text.ts";
 import { lineWriters } from "../testing/line-writers.ts";
 
 const NIGHTLY = { type: "cron", expression: "15 3 * * *", timeZone: "America/Toronto" };
@@ -34,6 +35,7 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, always
     expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
     expect((await rows(first.from.threadId)).find((row) => row.card?.requestId === card.requestId)?.card.ruleSaved, "her always is kept").toBeTruthy();
     expect(await named(night.name)).toHaveLength(1);
+    expect((await ok("GET", "/api/approval-rules")).rules).toContainEqual(expect.objectContaining({ createsRoutine: true }));
     await first.from.over();
     await deletes(night.name);
 
@@ -60,6 +62,47 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, always
       for (const one of differs.cards) await answer(differs.from.threadId, one, { behavior: "deny" })();
       await differs.from.over();
     }
+  } finally {
+    await h.close();
+  }
+}, 900_000);
+
+unix("a pending text card does not make a typed routine request a text (#10770)", async () => {
+  const h = await lineWriters("organization");
+  const { main, turn, say, text, ok, answer, rows, open } = h;
+  const propose = async (from: Awaited<ReturnType<typeof turn>>, name: string, extra = {}) => {
+    const reply = await from.tool("propose_routine", "routine-requests", {
+      fromBotId: main.id, fromThreadId: from.threadId, action: "create", ...extra,
+      routine: { name, instructions: `Count the files for ${name}.`, schedule: NIGHTLY },
+    });
+    expect(reply.status, reply.body.error).toBe(201);
+    const card = (await rows(from.threadId)).find(row => row.card?.requestId === reply.body.requestId)?.card;
+    return { card, body: reply.body };
+  };
+  try {
+    const seed = await turn("typed", say(main, "Set up my seeds.", { typed: true }));
+    const { card } = await propose(seed, "Seed", { quote: "words she never wrote" });
+    const saved = await answer(seed.threadId, card, { behavior: "allow", rule: "allow", reviewedSha256: card.routineRequest.shown })();
+    expect(saved.status).toBeLessThan(300);
+    await seed.ends();
+    await ok("DELETE", `/api/routines/${(await ok("GET", "/api/routines")).routines.find((r: { name: string }) => r.name === "Seed").id}`);
+    const rule = (await ok("GET", "/api/approval-rules")).rules.find((r: { tool: string }) => r.tool === "sagax:routine");
+    expect(rule.scope.action).toBe("create");
+    await ok("PATCH", `/api/approval-rules/${rule.id}`, { outside: true });
+
+    const held = await turn("text", text("Run the tidy."));
+    const pending = await propose(held, "Waiting", { ownerConfirms: true });
+    await held.ends();
+    const own = await turn("typed while held", say(main, "Set up my nights.", { typed: true, threadId: held.threadId }));
+    expect(own.threadId).toBe(held.threadId);
+    const made = await propose(own, "Night count");
+    expect((await open(held.threadId)).some(row => row.card.requestId === pending.body.requestId)).toBe(true);
+    expect(made.body).toMatchObject({ appliedBy: "rule", state: "applied" });
+    expect(made.card.heldCode).toBe("approval.held.confined");
+    expect(made.body.result.notice).toBeUndefined();
+    expect(made.card.subtitle).toBe(made.body.detail);
+    expect(made.card.subtitle).toContain(KEEPS_SECRETS_LINE);
+    await own.over();
   } finally {
     await h.close();
   }

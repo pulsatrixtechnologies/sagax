@@ -583,17 +583,18 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
     const byRule = proposed.state !== "applied" && proposed.messageId && routineSafety?.kind !== "hold" && body.ownerConfirms !== true
       ? deps.settleProposalByRule(from, fromThreadId, { requestId: proposed.requestId, messageId: proposed.messageId }, (args) => deps.resolveRoutine(args))
       : undefined;
+    const proposedCard = proposed.messageId
+      ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
+      : undefined;
     if (byRule) {
       return json(res, 201, {
         ...proposed,
+        ...("notice" in byRule.result && proposedCard?.subtitle ? { detail: proposedCard.subtitle } : {}),
         state: byRule.result.claimed && "state" in byRule.result && byRule.result.state === "applied" ? "applied" : proposed.state,
         result: byRule.result,
         appliedBy: "rule",
       });
     }
-    const proposedCard = proposed.messageId
-      ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
-      : undefined;
     // Applied at once in a Full-access conversation. In the owner's own (one
     // only they provably wrote in) it is theirs, as if they had approved
     // the card. From anywhere else, a routine it created or changed is no

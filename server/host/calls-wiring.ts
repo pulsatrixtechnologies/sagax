@@ -1,6 +1,20 @@
 // @ts-nocheck
 import type { LiveSocket } from "../voice/live-call-controller.ts";
+import type { EffortLevel } from "../../shared/model-selection.ts";
 import type { TeamExportImportRouteDeps } from "../routes/team-export-import.ts";
+
+export function buildHarnessChoice({ createHarnessChoice, harnessCatalogFor, IDENTITY, personHarnessDefaults, registry, effortAcceptedByEngine }: Record<string, any>) {
+  const harnessChoice = createHarnessChoice({
+    catalog: (auth) => harnessCatalogFor(auth as RequestAuth),
+    place: () => (IDENTITY.kind === "perspicax" ? "organization" : "solo"),
+    defaultsFor: (principalId) => personHarnessDefaults(principalId),
+    effortAccepted: (instanceId, effort) => {
+      const live = registry.get(instanceId);
+      return Boolean(live) && effortAcceptedByEngine(effort as EffortLevel, live!.adapter.capabilities.effortLevels ?? []);
+    },
+  });
+  return harnessChoice;
+}
 
 export function buildOrgAdmin({
   createOrgAdminRoutes, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,
@@ -86,6 +100,27 @@ export function buildOrgAdmin({
     }
   });
   return orgAdmin;
+}
+
+export function buildOrgLink({
+  createOrgLinkRoutes, IDENTITY, directoryRefresh, orgPersonBySub, grokLiveAccessOf, orgGrokAccountAccess,
+  phoneLineVoice, voiceModeDeps, voiceSpeakerOf, getLeafHost,
+}: Record<string, any>, liveDeps: Record<string, any>) {
+  const orgLink = createOrgLinkRoutes({
+    linked: () => IDENTITY.kind === "perspicax" && liveDeps.perspicaxDirectory !== null,
+    linkTokenMatches: (token) => liveDeps.perspicaxDirectory?.linkTokenMatches(token) ?? false,
+    scheduler: directoryRefresh,
+    // #4192: the voice service's live call on the line owner's own Grok
+    // sign-in; the person is the one Perspicax names, by this organization's
+    // issuer, with the same activity rule as bot email and the bot phone
+    person: orgPersonBySub,
+    grokSignIn: (principalId) => grokLiveAccessOf(principalId),
+    // #5200: the organization's own Grok account, for what names no person
+    orgAccount: orgGrokAccountAccess,
+    // a phone line's voice: the app's own keys and chains for the person who owns it
+    ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
+  });
+  return orgLink;
 }
 
 export function buildLiveCalls({
@@ -245,4 +280,29 @@ export function buildTeamExportImportDeps({
     })
   };
   return teamExportImportDeps;
+}
+
+export function buildFeedbackService({
+  createFeedbackService, DATA_DIR, store, readFeedbackConfig, privateNames, engineOfBot, feedbackLogLines,
+  serverLog, roomReadable, getLeafHost, readToolSpans, releaseVersion, languageOfPerson,
+}: Record<string, any>) {
+  // retired here.
+  const feedbackService = createFeedbackService({
+    dataDir: DATA_DIR,
+    store,
+    config: () => readFeedbackConfig(DATA_DIR),
+    names: privateNames,
+    engine: (botId) => {
+      const bot = store.bot(botId);
+      if (!bot) return {};
+      const { driver } = engineOfBot(bot);
+      return { ...(driver ? { engine: driver } : {}), ...(bot.modelSelection?.model ? { model: bot.modelSelection.model } : {}) };
+    },
+    serverLines: (person) => feedbackLogLines(serverLog, person, (id, viewer, probe) => roomReadable(getLeafHost(), id, viewer, probe)),
+    spans: () => readToolSpans(DATA_DIR, { from: new Date(Date.now() - 15 * 60_000), to: new Date() })
+      .slice(-20).map((span) => ({ name: span.toolName ? `${span.name} ${span.toolName}` : span.name, ms: span.endMs - span.startMs, ok: span.ok })),
+    serverVersion: () => releaseVersion(),
+    language: (person) => languageOfPerson(person),
+  });
+  return feedbackService;
 }

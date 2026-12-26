@@ -1,8 +1,10 @@
 // @ts-nocheck
 import type { AttentionRelayDeps } from "../turns/person-attention-relay.ts";
+import type { PeerOutcomeDeps } from "../turns/peer-outcome-relay.ts";
 import type { GraphTokenSource } from "../graph-subscriptions.ts";
 import type { MaintenanceQueue } from "../backup/workspace-backup-maintenance.ts";
 import type { ArtifactRouteDeps } from "../routes/artifacts.ts";
+import type { MeetingService } from "../meetings/meeting-requests.ts";
 import type { InternalRouteHandler } from "../routes/internal-route.ts";
 
 export function buildPersonAttentionDeps({
@@ -52,6 +54,36 @@ export function buildPersonAttentionDeps({
     sameOwner: sameBotOwner,
   };
   return personAttentionDeps;
+}
+
+export function buildPeerOutcomeDeps({
+  personAttentionDeps, peerOutcomeLedger, personLanguageCode, languageOfPerson, attentionPerson, askKeyIndex,
+  samePersonThreads, answeredItemCard,
+}: Record<string, any>) {
+  const peerOutcomeDeps: PeerOutcomeDeps<BotRecord> = {
+    ...personAttentionDeps,
+    takeRecorded: (threadId) => peerOutcomeLedger.take(threadId),
+    language: (bot, target) => personLanguageCode(languageOfPerson(attentionPerson(bot, target))),
+    itemState: (bot, target, key) => {
+      if (askKeyIndex.find(key, samePersonThreads(bot, target), (message) => !message.from || message.from.botId === bot.id)) return "pending";
+      return answeredItemCard(bot, target, key) ? "answered" : null;
+    },
+    log: (line) => console.info(line),
+  };
+  return peerOutcomeDeps;
+}
+
+export function buildHandoffs({ Handoffs, store, isContextMessage }: Record<string, any>) {
+  const handoffs = new Handoffs({
+    order: (threadId) => store.activePath(threadId).filter(isContextMessage).map((m) => m.id),
+    read: (botId, threadId, instanceId) => store.taskByThread(botId, threadId)?.handedMessages?.[instanceId],
+    write: (botId, threadId, instanceId, state) => store.setHandedMessages(botId, threadId, instanceId, state),
+    replies: (threadId, turnId) => store.activePath(threadId)
+      .filter((m) => m.role === "bot" && m.kind === "text" && !m.from && m.turnId === turnId).map((m) => m.id),
+    // a new session's first record goes to disk like its cursor (#5402)
+    persist: () => store.persistEngineSessions(),
+  });
+  return handoffs;
 }
 
 export function buildCustomRulesModel({ createCustomRulesModelReviewer, safetyReviewer, store, registry, runningTurnEngines, appendDecision, DATA_DIR }: Record<string, any>) {
@@ -104,6 +136,68 @@ export function buildCustomRulesModel({ createCustomRulesModelReviewer, safetyRe
   return customRulesModel;
 }
 
+export function buildRoutineCoverageRoute({
+  routineRoleCoverageRoute, channelFilterViewerId, routineVisible, visibleTo, viewerFor, routineSeenBy,
+  routineNeedsRun, mayRunRoutineNow, effectiveRunAs, routineFlowInput, IDENTITY, roleJournal,
+}: Record<string, any>, liveDeps: Record<string, any>) {
+  // 2026-11-05 (batch 4): the routine editor's "Au nom de" coverage preview.
+  const routineCoverageRoute = routineRoleCoverageRoute({
+    routine: (auth, id) => {
+      const routine = liveDeps.routines?.getRoutine(id);
+      if (!routine) return undefined;
+      const viewerId = channelFilterViewerId(auth);
+      if (!routineVisible(routine, visibleTo(viewerFor(auth, "/api/routines"))) || (viewerId && !routineSeenBy(routine, viewerId))) return undefined;
+      return routine;
+    },
+    mayCheck: (auth, routine) => !routineNeedsRun(auth, routine.botId) && mayRunRoutineNow(auth, routine as Routine),
+    runAsOf: (routine) => effectiveRunAs(routine),
+    recipeOf: (prompt) => routineFlowInput(prompt).routine,
+    probe: async (principalId, botId, recipe, signal) => {
+      if (IDENTITY.kind !== "perspicax" || !liveDeps.perspicaxMcp) throw new Error("Perspicax roles are unavailable on this server.");
+      return liveDeps.perspicaxMcp.probeRoutineRoles(principalId, botId, recipe, signal);
+    },
+    refusals: (principalId, botId) => roleJournal.refusalsFor(principalId, botId).map((entry) => ({ role: entry.role.slug, path: entry.permission.path, operation: entry.permission.operation })),
+  });
+  return routineCoverageRoute;
+}
+
+export function buildHeldRolesRoute({ createHeldRolesRoute, store, IDENTITY, orgSpeakerPrincipal, speakerFor, connectorThread, registry }: Record<string, any>, liveDeps: Record<string, any>) {
+  const heldRolesRoute = createHeldRolesRoute({
+    principal: (auth, botId) => {
+      const bot = store.bot(botId);
+      if (!bot || IDENTITY.kind !== "perspicax") return undefined;
+      return orgSpeakerPrincipal(bot, speakerFor(auth)) || undefined;
+    },
+    thread: (_auth, botId, threadId) => connectorThread(botId, threadId) ? threadId : undefined,
+    mounts: (botId, threadId) => {
+      if (IDENTITY.kind !== "perspicax" || !liveDeps.perspicaxMcp) return false;
+      const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
+      const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
+      return instance?.adapter.capabilities.customMcp === true;
+    },
+    heldRolesFor: (principal, botId, threadId, signal) => liveDeps.perspicaxMcp ? liveDeps.perspicaxMcp.heldRolesFor(principal, botId, threadId, signal) : Promise.resolve(null),
+  });
+  return heldRolesRoute;
+}
+
+export function buildConsoleMemoryMirror({ installConsoleMemoryMirror, memoryNotesClient, IDENTITY, store, effectiveBotOwner }: Record<string, any>, liveDeps: Record<string, any>) {
+  /** #4461: every memory a bot keeps is visible in the organization console's
+   * Memory. Solo installs leave this disabled. */
+  const consoleMemoryMirror = installConsoleMemoryMirror({
+    client: memoryNotesClient,
+    enabled: () => IDENTITY.kind === "perspicax" && Boolean(liveDeps.perspicaxDirectory?.linkBearer()),
+    ownerOf: (botId) => {
+      const bot = store.bot(botId);
+      if (!bot) return null;
+      const owner = effectiveBotOwner(bot).trim();
+      return owner || null;
+    },
+    botName: (botId) => store.bot(botId)?.name?.trim() || botId,
+    log: (line) => console.warn(line),
+  });
+  return consoleMemoryMirror;
+}
+
 export function buildRoutineRequests({
   RoutineRequestService, checkRoutineReadiness, routineReadinessDeps, normalizeWatchForSave, store,
   createRoutineAsker, turnPersonDeps, principalMayRunRoutine, speakerMayRunRoutineNow, languageOfPerson,
@@ -152,6 +246,93 @@ export function buildRoutineRequests({
     }
   });
   return routineRequests;
+}
+
+export function buildChiefPeerTargetRule({ store, primaryBotSameOwner }: Record<string, any>) {
+  /** A Primary Bot may target one section peer; anyone else only itself. Shared by
+   * profile and default-model proposals, and re-checked at confirm. */
+  const chiefPeerTargetRule = (noun: string) => (proposerBotId: string, targetBotId: string): string | null => {
+    const proposer = store.bot(proposerBotId);
+    const target = store.bot(targetBotId);
+    if (!target) return "that bot no longer exists";
+    if (!proposer?.chiefOfStaff) return "only a Primary Bot can change another bot's " + noun;
+    // 2026-10-20 every bot the person owns is their Primary Bot's to
+    // change; managed teams only widen what it coordinates
+    if (!primaryBotSameOwner(proposer, target)) return "that bot belongs to someone else; a Primary Bot changes only its own person's bots";
+    return null;
+  };
+  return chiefPeerTargetRule;
+}
+
+export function buildValidateModelProposal({ checkedModelSelection, effectiveBotOwner, approvalModeFor, supportsApprovalMode, engineSwitchNeedsAsk }: Record<string, any>) {
+  /** Shared model validation for team-setup cards and propose_model: the
+   * selection must resolve, and the destination driver must still support the
+   * bot's existing approval setup. */
+  const validateModelProposal = (selection: ModelSelection, current?: BotRecord): string | null => {
+    // the bot's own selection, as every model switch: its engine is no new choice (D-20261126-018)
+    const checked = checkedModelSelection(selection, current ? { selection: current.modelSelection, busy: false } : undefined, true, current ? effectiveBotOwner(current) : undefined);
+    if (!checked.ok) return checked.error;
+    if (current?.approvalGrant) return "Wait for the approval-level confirmation before changing this bot's model";
+    if (current) {
+      const mode = approvalModeFor(current);
+      // The same rule as every other model switch: Full carries, Custom never crosses engines.
+      if (!supportsApprovalMode(selection, mode) || engineSwitchNeedsAsk(mode, current.modelSelection, selection)) {
+        return `@${current.name}'s existing permissions are incompatible with that provider. Change its permissions in bot settings, then propose the model change again.`;
+      }
+    }
+    return null;
+  };
+  return validateModelProposal;
+}
+
+export function buildProfileRequests({ ProfileRequestService, store, appliesDirectly, proposalPersistence, chiefPeerTargetRule, workingFolder }: Record<string, any>) {
+  /** The team-memory page settled an entry (Accept, an edit, Delete): every
+   * open card that proposed it closes with that outcome and its answerer, in
+   * the conversation and so in every inbox, and the change goes out on the
+   * live stream (message.patch, under each viewer's usual filter). */
+
+
+  const profileRequests = new ProfileRequestService({
+    store,
+    autoApply: appliesDirectly,
+    canPersist: proposalPersistence,
+    // A Primary Bot may change a section peer; anyone else only itself. Re-checked at confirm.
+    validateTarget: chiefPeerTargetRule("profile"),
+    checkFolder: workingFolder.forBot
+  });
+  return profileRequests;
+}
+
+export function buildModelRequests({
+  ModelRequestService, store, appliesDirectly, proposalPersistence, chiefPeerTargetRule, validateModelProposal,
+  driverCapabilitiesFor,
+}: Record<string, any>) {
+  const modelRequests = new ModelRequestService({
+    store,
+    autoApply: appliesDirectly,
+    canPersist: proposalPersistence,
+    // Same authority rule as profile proposals: a Primary Bot may name one section peer.
+    validateTarget: chiefPeerTargetRule("default model"),
+    validateModel: validateModelProposal,
+    driverCapabilities: driverCapabilitiesFor
+  });
+  return modelRequests;
+}
+
+export function buildRuleRequests({ RuleRequestService, store, customRules, effectiveBotOwner, appliesDirectly, proposalPersistence }: Record<string, any>) {
+  // Auto-review rule on a Confirm card. Writes custom-approval-rules.json.
+  const ruleRequests = new RuleRequestService({
+    store,
+    rules: customRules,
+    ownerOf: (botId) => {
+      const bot = store.bot(botId);
+      return bot ? effectiveBotOwner(bot) : undefined;
+    },
+    // Allow rules never auto-apply here (service blocks widens); ask/deny may.
+    autoApply: appliesDirectly,
+    canPersist: proposalPersistence
+  });
+  return ruleRequests;
 }
 
 export function buildTeamSetupTeams({ sectionChannels, readSections, store, sectionKey }: Record<string, any>) {
@@ -423,6 +604,67 @@ export function buildWorkspaceBackupAccess({
     status: () => ({ busy: workspaceMaintenance.active, pendingRestore: workspaceMaintenance.pendingRestore })
   };
   return workspaceBackupAccess;
+}
+
+export function buildPerspicaxNativeReview({ misuseTextRefusal, safetyPrincipal, safetyToolHold, misuseActor, safetyReviewer }: Record<string, any>) {
+  /** The misuse and safety review of a Perspicax MCP call, for the native
+   * Perspicax tools (claims, gateway tools): the refusal, or null. */
+  const perspicaxNativeReview = async (text: string, capability: InternalCapabilityView): Promise<string | null> => {
+    const speakerId = capability.sandboxPrincipalId ?? capability.desktopPrincipalId;
+    const misuse = misuseTextRefusal(text, speakerId, "mcp", { botId: capability.botId, threadId: capability.threadId, tool: "perspicax" });
+    if (misuse) return misuse;
+    const who = safetyPrincipal(capability.threadId);
+    // full-access: safety-review
+    return (await safetyToolHold({
+      text,
+      surface: "mcp",
+      tool: "perspicax",
+      known: true,
+      triage: who.triage || misuseActor(speakerId).triage,
+      ...(who.principalId || speakerId ? { principalId: who.principalId ?? speakerId } : {}),
+      threadId: capability.threadId,
+      botId: capability.botId,
+      review: safetyReviewer(capability.botId)
+    })) ?? null;
+  };
+  return perspicaxNativeReview;
+}
+
+export function buildMeetingService({
+  createMeetingService, store, DATA_DIR, meetingNotetakerEnabled, cfg, keptCardRule, meetingBrowserRefusal,
+  openMeetingBrowser, meetingVoiceTranscriber, personLanguageCode, languageOfPerson, startMeetingSummary,
+}: Record<string, any>, liveDeps: Record<string, any>) {
+  // (same path as dictation: server/voice/voice-mode.ts resolveMeetingTranscriber).
+  const meetingService: MeetingService = createMeetingService({
+    store,
+    dataDir: DATA_DIR,
+    enabled: () => meetingNotetakerEnabled(cfg),
+    // #2091: a meeting rule the person kept joins at once, as that person
+    keptRule: (botId, threadId, candidate) => {
+      const bot = store.bot(botId);
+      return bot ? keptCardRule(bot, threadId, candidate) : undefined;
+    },
+    browserRefusal: meetingBrowserRefusal,
+    openBrowser: openMeetingBrowser,
+    transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), liveDeps.voiceModeDeps, liveDeps.deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
+    summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
+    audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
+  });
+  return meetingService;
+}
+
+export function buildDispatchKpi({ createDispatchKpiService, perspicaxSessionAlone, readWorkspaceText, updateDoc, DISPATCH_KPI_TOOL }: Record<string, any>) {
+  // bot's docs/dispatch-kpi.md when its numbers change.
+  const dispatchKpi = createDispatchKpiService({
+    session: ({ botId, principalId, key }, work) => perspicaxSessionAlone({ botId, principalId, threadId: key, clientName: "Sagax dispatch KPI" }, work),
+    readDoc: (botId, path) => readWorkspaceText(botId, path).text,
+    writeDoc: (botId, path, text) => {
+      const written = updateDoc(botId, { action: "write", path, text }, { actor: "upkeep", via: DISPATCH_KPI_TOOL });
+      if (!written.ok) throw new Error(written.error);
+    },
+    log: (line) => console.warn(line),
+  });
+  return dispatchKpi;
 }
 
 export function buildArtifactRefresher({

@@ -1,5 +1,33 @@
 // @ts-nocheck
 
+export function buildOpenCardsRecheck({
+  OpenCardsRecheck, store, agentConversationFor, CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, threadBusy,
+  personSpeaker, botmailConfined, startTurn,
+}: Record<string, any>) {
+  /** #4438: when the person opens their waiting cards, the asking bot
+   * re-checks the ones whose facts are older than its last check, in a quiet
+   * turn of its own conversation for this (an outside caller's conversation,
+   * silent for the person): it closes with one line the ones already done and
+   * asks again the ones whose facts changed (widgets/open-cards-recheck.ts). */
+  const openCardsRecheck = new OpenCardsRecheck({
+    now: () => Date.now(),
+    start: (botId, person, prompt, setOff) => {
+      const bot = store.bot(botId);
+      if (!bot || bot.hidden) return false;
+      // the bot's conversation for these checks, a fresh one once it has grown
+      // (its context never keeps growing with every check)
+      const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false, setOff);
+      const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true, setOff);
+      if (!threadId || threadBusy(bot.id, threadId)) return false;
+      const speaker = personSpeaker(person); botmailConfined.setOff(setOff, threadId);
+      void startTurn(bot.id, prompt, { threadId, cardContinuation: true, keepClosed: true, ...(speaker ? { speaker } : {}) })
+        .catch((error) => console.warn(`[card-check] ${botId}: ${error instanceof Error ? error.message : String(error)}`));
+      return true;
+    },
+  });
+  return openCardsRecheck;
+}
+
 export function buildRoutineCheckFollowUps({
   RoutineCheckFollowUps, serverApprovalWords, languageOfPerson, effectiveRunAs, lastingProblem, routineFixNeed,
   routineProblemPlace, routineProblemKey, store, cardWithCheckNote,
@@ -182,6 +210,32 @@ export function buildRoutineCheapPathCards({
     person: (routine) => routineProblemPerson(routine),
   });
   return routineCheapPathCards;
+}
+
+export function buildSideJobs({
+  createSideJobs, store, registry, policyModelRefusal, cacheUntilConfigChanges, helperSelection, hostedModels,
+  summaryTasks, assertWithinBudget, cfg, DATA_DIR, bookTurnUsage, botOneShotText, summaryModelFor,
+}: Record<string, any>) {
+  // job yet, so that resolver job is unused here.
+  const sideJobs = createSideJobs({
+    bot: (botId) => store.bot(botId),
+    instance: (instanceId) => registry.get(instanceId),
+    refusal: (instance) => policyModelRefusal(instance),
+    // read from the file as it is now, like the sign-in list: a helper removed from config.json stops being used at once
+    helper: cacheUntilConfigChanges((config) => helperSelection(config)),
+    ...(hostedModels ? { modelAllowed: (selection: ModelSelection) => hostedModels.allows(selection) } : {}),
+    summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot),
+    assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
+    book: bookTurnUsage,
+    log: (line) => console.log(line),
+    signIn: (botId, instance, call) => {
+      const bot = store.bot(botId);
+      const engine = registry.get(instance.instanceId);
+      return bot && engine ? botOneShotText(bot, engine, call) : call;
+    },
+    summaryModel: (bot) => summaryModelFor(bot),
+  });
+  return sideJobs;
 }
 
 export function buildSignInCards({ createSignInCards, accessCardMessages, store, registry, signalGate, engineLogins, turnSlotFor, signedOutHeld }: Record<string, any>, liveDeps: Record<string, any>) {
@@ -378,6 +432,18 @@ export function buildSkillReview({
     log: (line) => console.log(line),
   });
   return skillReview;
+}
+
+export function buildMemoryWatch({ MemoryWatch, idleEngines, memoryGuard, runningTurnEngines }: Record<string, any>) {
+  const memoryWatch = new MemoryWatch({
+    pool: idleEngines,
+    intervalMs: memoryGuard.intervalMs,
+    highRatio: memoryGuard.highRatio,
+    criticalRatio: memoryGuard.criticalRatio,
+    childOomScoreAdj: memoryGuard.childOomScoreAdj,
+    liveEngines: () => runningTurnEngines.size
+  });
+  return memoryWatch;
 }
 
 export function buildLocalVmAuto({

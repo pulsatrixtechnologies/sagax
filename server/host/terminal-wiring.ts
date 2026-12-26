@@ -444,3 +444,25 @@ export function buildRemoteSupportWatcher({
   });
   return remoteSupportWatcher;
 }
+
+export function buildRemoteSessionRegistrar({
+  createRemoteSessionRegistrar, remoteSessions, remoteSupportWatcher, recallSupportSession, REMOTE_SUPPORT_DIR,
+  supportOwnersOfId,
+}: Record<string, any>) {
+  const remoteSessionRegistrar = createRemoteSessionRegistrar({
+    // principalId: the speaker whose token made the call (PerspicaxMcp.relay)
+    publish: async ({ principalId, botId, threadId, open }) => {
+      await remoteSessions.publish({ ...open, botId, threadId, principalId });
+    },
+    opened: ({ principalId, botId, threadId, open }) => {
+      remoteSupportWatcher.watch({ principalId, botId, threadId, code: open.code, endAt: open.endAt });
+    },
+    end: async ({ principalId, botId, code }) => {
+      remoteSupportWatcher.stop(code);
+      await remoteSessions.endByCode(principalId, botId, code);
+    },
+    recall: (code) => recallSupportSession(REMOTE_SUPPORT_DIR, code),
+    idOwners: (id) => supportOwnersOfId(REMOTE_SUPPORT_DIR, id)
+  });
+  return remoteSessionRegistrar;
+}

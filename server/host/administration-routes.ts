@@ -1,5 +1,17 @@
 // @ts-nocheck
 
+export function registerPersonProductsRoutes({
+  ROUTES, createPersonProductsRoutes, personProductsLinked, readProductIcon, personProductsOwner,
+  personProductsSubjectToken, personProducts,
+}: Record<string, any>, liveDeps: Record<string, any>) {
+  ROUTES.push(createPersonProductsRoutes({
+    organization: personProductsLinked, icon: (key) => readProductIcon(liveDeps.perspicaxDirectory && liveDeps.oidcRp?.serverOrigin(), key),
+    person: personProductsOwner,
+    subjectToken: personProductsSubjectToken,
+    client: personProducts,
+  }));
+}
+
 export function registerRecordCardsRoutes({
   ROUTES, createRecordCardsRoutes, personProductsLinked, personProductsOwner, personProductsSubjectToken,
   recordCards, customRules, personProducts, recordLinks, recordReadOrgRule, serverHome, languageOfRequest,

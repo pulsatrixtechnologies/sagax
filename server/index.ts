@@ -1,30 +1,46 @@
 // @ts-nocheck
 import {
-  buildPushHub, buildPhoneTools, buildMasteryFrameLookups, buildManagedDesktop, buildBrowserRuntime,
-  buildHeadlessTasks, buildUserSandbox, buildBotTailscaleService, buildSummaryTasks, buildPersonAboutMe,
-  buildPluginMarketplaces, buildDefaultInstalls, buildPageReaderConnectors, buildPublishedPageRouteDeps,
-  buildEngineLogins, buildApprovalModeForTurn,
+  buildRoutineNeedsWatch, buildSessions, buildUserComputers, buildLiveActivityHub, buildPushHub, buildTellPerson,
+  buildPhoneTools, buildMasteryFrameLookups, buildReadBotSkillFile, buildPersonalProviderInstances,
+  buildMachineRuns, buildManagedDesktop, buildSharedComputerControl, buildBrowserRuntime, buildBrowserSweep,
+  buildMyChrome,
 } from "./host/startup-wiring.ts";
+import {
+  buildDataSheets, buildComputerControl, buildHeadlessTasks, buildMcpServersHost, buildUserSandbox,
+  buildBotTailscaleService, buildSummaryTasks, buildPersonAboutMe, buildGithubConnect,
+  buildMarketplaceCredentials, buildPluginMarketplaces, buildBotPlugins, buildPersonalPlugins,
+  buildDefaultInstalls, buildOrgCapabilities, buildPageReaderConnectors, buildPublishedPageRouteDeps,
+  buildPAGES_ORIGIN, buildEngineLogins, buildApprovalModeForTurn, buildDelegatedLevel, buildChannelTaskBlocked,
+  buildMachineApprovals,
+} from "./host/workspace-wiring.ts";
 import {
   registerUserSandboxRoutes, registerCredentialVaultRoutesGroup, registerPageDataRoutesGroup,
   registerPersonConnectionRoutes, registerBotCapabilitiesRoutesGroup, registerSkillShareRoutesGroup,
   registerMessagesRoutesGroup, registerProactiveMetricsRoutesGroup, registerPerspicaxRoleRoutes,
-  registerOrgLibraryRoutes,
+  registerOrgLibraryRoutes, registerMeetingRoutes,
 } from "./host/services-routes.ts";
-import { buildCoordinator, buildOriginApprovals, buildAdminApprovalViews, buildDesktopViewer } from "./host/coordination-wiring.ts";
+import {
+  buildOriginApprovals, buildBackgroundRelayDeps, buildGroupWithThread, buildAdminApprovalViews,
+  buildDesktopViewer,
+} from "./host/coordination-wiring.ts";
 import {
   buildTerminalFeature, buildRemoteSessions, buildRemoteSessionsAdmin, buildUnattendedHosts, buildRemoteBotHosts,
-  buildHostComputers, buildResourceUsage, buildRemoteSupportWatcher,
+  buildHostComputers, buildResourceUsage, buildRemoteSupportWatcher, buildRemoteSessionRegistrar,
 } from "./host/terminal-wiring.ts";
 import { buildAccountSwitch, buildLimitFailover, buildCacheKeepWarm, buildLimitReset } from "./host/engines-wiring.ts";
 import {
-  buildRoutineCheckFollowUps, buildRoutineProblemCards, buildRoutineCheapPathCards, buildSignInCards,
-  buildEngineFallbackCards, buildOneShotSignIn, buildSoulSorter, buildSkillReview, buildLocalVmAuto,
+  buildOpenCardsRecheck, buildRoutineCheckFollowUps, buildRoutineProblemCards, buildRoutineCheapPathCards,
+  buildSideJobs, buildSignInCards, buildEngineFallbackCards, buildOneShotSignIn, buildSoulSorter,
+  buildSkillReview, buildMemoryWatch, buildLocalVmAuto,
 } from "./host/automation-wiring.ts";
+import { wireInstallMainRuntimeEventSubscriber } from "./host/events-wiring.ts";
 import {
-  buildPersonAttentionDeps, buildCustomRulesModel, buildRoutineRequests, buildTeamSetupTeams,
-  buildTeamSetupRequests, buildGraphTokens, buildWebhooks, buildSaveCustomSecret, buildWorkspaceBackupAccess,
-  buildArtifactRefresher, buildArtifactRouteDeps, buildINTERNAL_ROUTES, buildProductFixCards,
+  buildPersonAttentionDeps, buildPeerOutcomeDeps, buildHandoffs, buildCustomRulesModel,
+  buildRoutineCoverageRoute, buildHeldRolesRoute, buildConsoleMemoryMirror, buildRoutineRequests,
+  buildChiefPeerTargetRule, buildValidateModelProposal, buildProfileRequests, buildModelRequests,
+  buildRuleRequests, buildTeamSetupTeams, buildTeamSetupRequests, buildGraphTokens, buildWebhooks,
+  buildSaveCustomSecret, buildWorkspaceBackupAccess, buildPerspicaxNativeReview, buildMeetingService,
+  buildDispatchKpi, buildArtifactRefresher, buildArtifactRouteDeps, buildINTERNAL_ROUTES, buildProductFixCards,
   buildPerspicaxEvents,
 } from "./host/messaging-wiring.ts";
 import {
@@ -33,14 +49,15 @@ import {
   registerMemoryManagerRoutesGroup, registerTelemetryRoutesGroup,
 } from "./host/workspace-routes.ts";
 import {
+  buildMyPhones, buildBriefRoutines, buildReviewRoutines, buildScreenContext, buildFlowWatches,
+  buildProactiveAsk, buildSkillUpdates, buildCapabilityUpdates, buildSubscriptionDepositor, buildSignInRecheck,
+  buildBotActivityDeps, buildTeamBoardDeps, buildTeamWorkReader, buildOrgState, buildProviderAccounts,
+  buildOrgPersonConnectionDeps, buildDeviceSettings,
+} from "./host/tools-wiring.ts";
+import {
   registerComputerThumbnailRoutesGroup, registerComputerTeachRoutesGroup, registerProactiveChoicesRoutes,
   registerBackgroundBriefRoutesGroup, registerComputerWorkingBotsRoutesGroup, registerComputerCareRoutes,
 } from "./host/integrations-routes.ts";
-import {
-  buildFlowWatches, buildProactiveAsk, buildSkillUpdates, buildCapabilityUpdates, buildSubscriptionDepositor,
-  buildSignInRecheck, buildBotActivityDeps, buildTeamBoardDeps, buildTeamWorkReader,
-  buildOrgPersonConnectionDeps,
-} from "./host/tools-wiring.ts";
 import {
   registerAccountRoutes, registerCloudAgentRoutes, registerInboxRoute, registerCodeRoutes,
   registerBotTeamWorkRoutes, registerBotCodeBranchRoutesGroup, registerModerationRoutesGroup,
@@ -52,17 +69,22 @@ import {
   registerPresenceRoutesGroup, registerBotTailscaleRoutesGroup, registerHealthReportRoutesGroup,
   registerModelToolTestsGroup,
 } from "./host/preferences-routes.ts";
+import { buildSaveProductKeyCard, buildVideoGenerations, buildVoiceModeDeps, buildListeningSessions, buildPublicInvites } from "./host/voice-wiring.ts";
 import {
-  registerRecordCardsRoutes, registerShapeAvatarGenerateRoutes, registerMailSettingsRoutes,
-  registerCredentialServesRoutes, registerListeningRoutes, registerClaudeArtifactRoutesGroup,
-  registerHarnessConnectorRoutes, registerHarnessCommandRoutes, registerBotCatalogRoutes, registerBotZipRoutes,
+  registerPersonProductsRoutes, registerRecordCardsRoutes, registerShapeAvatarGenerateRoutes,
+  registerMailSettingsRoutes, registerCredentialServesRoutes, registerListeningRoutes,
+  registerClaudeArtifactRoutesGroup, registerHarnessConnectorRoutes, registerHarnessCommandRoutes,
+  registerBotCatalogRoutes, registerBotZipRoutes,
 } from "./host/administration-routes.ts";
-import { buildVideoGenerations, buildVoiceModeDeps } from "./host/voice-wiring.ts";
 import {
-  buildOidcLogin, buildOrgEnginesDeps, buildOrgOverviewDeps, buildOrgPeopleDeps, buildOrgBotsDeps,
-  buildBotZipHost, buildOrgRoutinesDeps, buildOrgComputersDeps, buildOrgOpsDeps,
+  buildIdpSessions, buildOidcLogin, buildOrgEnginesDeps, buildOrgOverviewDeps, buildOrgPeopleDeps,
+  buildOrgBotsDeps, buildBotZipHost, buildOrgRoutinesDeps, buildOrgRoutineRunsDeps, buildOrgComputersDeps,
+  buildOrgOpsDeps,
 } from "./host/organization-wiring.ts";
-import { buildOrgAdmin, buildLiveCalls, buildTeamExportImportDeps } from "./host/calls-wiring.ts";
+import {
+  buildHarnessChoice, buildOrgAdmin, buildOrgLink, buildLiveCalls, buildTeamExportImportDeps,
+  buildFeedbackService,
+} from "./host/calls-wiring.ts";
 import {
   registerTemporaryAgentRoutes, registerToolGrantRoutesGroup, registerRemoteSessionRoutesGroup,
   registerDataRoutesGroup, registerTeamLibraryRoutesGroup, registerRoutinesHttpRoutesGroup,
@@ -70,7 +92,6 @@ import {
 import { registerThreadsHttpRoutesGroup } from "./host/bots-routes.ts";
 import { registerPlanUsageRoutesGroup, registerBotAvatarGenerateRoutesGroup } from "./host/application-routes.ts";
 import { buildRunGroupMemberTurnRunner } from "./host/group-turn-wiring.ts";
-import { buildStartTurnRunner } from "./host/turns-wiring.ts";
 import { createThreadFollowUps } from "./proactive/thread-follow-up.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
@@ -177,6 +198,7 @@ import { createComputerFilesHost } from "./computer/files-host.ts";
 import {
   createCoordinator,
   type ComposedTurn,
+  type Coordinator,
   type HandoffView,
   type HostTurnResult
 } from "./coordinator.ts";
@@ -261,7 +283,7 @@ import { AskKeyIndex, closedAskCard, openCardsNote, type OpenCardFacts } from ".
 import { openAskCard, type OpenAskCard } from "./routines/claimed-card-raise.ts";
 import { CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, OpenCardsRecheck, type WaitingKeyedCard } from "./widgets/open-cards-recheck.ts";
 import { serverCardKind } from "../shared/fix-card-keys.ts";
-import { PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./turns/peer-outcome-relay.ts";
+import { PeerOutcomeLedger, settlePeerOutcome } from "./turns/peer-outcome-relay.ts";
 import { closeServerComposedCards } from "./turns/composed-card-cleanup.ts";
 import { createLostEngineAccess } from "./engines/lost-engine-access.ts";
 import { appendDecision, bindConfidentialDecisions, bindSurfaceDecisions, personsOwnDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, readDecisionRange, readSealedChain, scrubThreadDecisions, withDecisionActor } from "./decision-log.ts";
@@ -295,7 +317,7 @@ import { DATA_DOWNLOADS_DIR } from "./data/engine.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./computer/team-computers.ts";
 import { instructionsLead } from "../shared/instructions-lead.ts";
 import { type BotVisibility, type RelayVia, type ResolvedSender, type WireAccessCard } from "../shared/wire.ts";
-import { backgroundCardHome as backgroundCardHomeOf, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf as backgroundRelayVia, type BackgroundRelayDeps } from "./turns/background-relay.ts";
+import { backgroundCardHome as backgroundCardHomeOf, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf as backgroundRelayVia } from "./turns/background-relay.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard, visibleQuestionAnswer } from "../shared/ask-question.ts";
 import { TURN_CUT_BY_RESTART } from "../shared/restart-words.ts";
 import { closeRowsLeftByRestart, endedToolOutput } from "./threads/subagent-cleanup.ts";
@@ -573,7 +595,7 @@ import { CustomRuleStore, registeredCustomRuleStore } from "./rules/custom-rules
 import {
   reviewCustomRules,
   ruleCoversCard,
-  serverHome
+  serverHome,
 } from "./rules/custom-rules-review.ts";
 import { createCustomRulesModelReviewer } from "./rules/custom-rules-model.ts";
 import { createCustomRuleRoutes } from "./routes/custom-rules.ts";
@@ -1164,7 +1186,7 @@ import type { ProviderAccountsView } from "../shared/provider-accounts.ts";
 import { createProviderAccountsFailureLog, ProviderAccounts, type ProviderAccountOwner } from "./engines/provider-accounts.ts";
 import { createProviderAccountsRoutes, providerCatalogFor } from "./routes/provider-accounts.ts";
 import type { ProviderCatalog } from "../shared/provider-catalog.ts";
-import { backgroundTextModel, type EffortLevel } from "../shared/model-selection.ts";
+import { backgroundTextModel } from "../shared/model-selection.ts";
 import { cleanHarnessDefaults } from "../shared/harness-matrix.ts";
 import { cleanContextDefaults, contextSizeForTurn } from "../shared/context-size.ts";
 import { createHarnessChoice } from "./models/resolve-harness.ts";
@@ -1429,7 +1451,7 @@ import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, pa
 
 import { createRoutineWatchEvaluator, RoutineWatchStates } from "./routines/routine-watch.ts";
 import { RemoteMcpClient } from "./mcp/mcp-http.ts";
-import { createMeetingService, type MeetingService } from "./meetings/meeting-requests.ts";
+import { createMeetingService } from "./meetings/meeting-requests.ts";
 import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
 import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
@@ -1523,7 +1545,7 @@ import { computersRoutes } from "./org/org-admin-computers.ts";
 import { createOrgAdminRoutes, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
 import { RevocationQueue } from "./auth/idp-revocations.ts";
 import { IDP_SWEEP_INTERVAL_MS, IdpGrantVault, IdpSessionManager, refreshAfterMs, resolveIdpVaultKey, settledWithin } from "./auth/idp-session.ts";
-import { acceptOpenInvitesForEmail, createPublicInviteRoutes, createSoloOrgRoutes, inviteMailMessage, type OrgState } from "./org/org-routes.ts";
+import { acceptOpenInvitesForEmail, createPublicInviteRoutes, createSoloOrgRoutes, inviteMailMessage } from "./org/org-routes.ts";
 import { createDirectGrantRoutes } from "./auth/direct-grants.ts";
 import { directoryIntervalMs, PerspicaxDirectory, type ModelProvider } from "./perspicax/perspicax-link.ts";
 import { duplicateNote, PerspicaxMemory } from "./memory/perspicax-memory.ts";
@@ -1563,7 +1585,7 @@ import { botLook, botPersona, readBotAvatar } from "./org/org-admin-look.ts";
 import { ConsoleRefusal } from "./org/org-admin-console.ts";
 import { routineScheduleLabel } from "./org/org-admin-schedule.ts";
 import { routinesRoutes } from "./org/org-admin-routines.ts";
-import { routineRunsRoutes, type RoutineRunsDeps } from "./org/org-admin-runs.ts";
+import { routineRunsRoutes } from "./org/org-admin-runs.ts";
 import { opsRoutes } from "./org/org-admin-ops.ts";
 import { enginesRoutes, orgEngineRow } from "./org/org-admin-engines.ts";
 import { createOrgImportRoute } from "./org/org-import-routes.ts";
@@ -8243,22 +8265,10 @@ const delegatorOf = createDelegatorOf(getLeafHost);
 const showWaitingOnPersonChip = createShowWaitingOnPersonChip(getLeafHost);
 const settleWaitingOnPersonChips = createSettleWaitingOnPersonChips(getLeafHost);
 const routineOnWire = createRoutineOnWire(getLeafHost);
-/** #4098: each routine's need on the live frames as fresh as the chat. */
-const routineNeedsWatch = new RoutineNeedsWatch({
-  routines: () => routines?.listRoutines() ?? [],
-  need: (routine) => routineNeedsPersonOf(routine),
-  emit: (routine) => {
-    const wire = routineOnWire(routine);
-    routineNeedsWatch.noteSent(routine.id, wire.needsPerson);
-    broadcast({ kind: "routine", routine: wire });
-  },
-  later: (pass) => { setTimeout(pass, 250).unref?.(); },
-  // #4233: each lasting problem's keyed fix card in step with its need
-  each: (all) => {
-    routineProblemCards.syncAll(all);
-    // #4250 (S6): the cheaper path, proposed once
-    routineCheapPathCards.syncAll(all);
-  },
+const routineNeedsWatch = buildRoutineNeedsWatch({ RoutineNeedsWatch, routineOnWire, broadcast }, {
+  get routines() { return routines; }, get routineNeedsPersonOf() { return routineNeedsPersonOf; },
+  get routineProblemCards() { return routineProblemCards; },
+  get routineCheapPathCards() { return routineCheapPathCards; },
 });
 const principalMayRunRoutine = createPrincipalMayRunRoutine(getLeafHost);
 const routineAdmission = createRoutineAdmission(getLeafHost);
@@ -8986,32 +8996,13 @@ function signInAllowList() {
   if (IDENTITY.kind === "perspicax") return EMPTY_SIGN_IN;
   return cachedSignInAllowList();
 }
-const sessions = new SessionRegistry({
-  file: join(DATA_DIR, "sessions.json"),
-  ...(IDENTITY.kind === "perspicax" ? {} : {
-    emailScopesSnapshot: () => {
-      const membership = emailSignInAllowList();
-      return (email: string) => allowedScopes(email, membership);
-    }
-  }),
-  portalMembership: hostedWorkspaceConfiguration()?.portalMembership === true,
-  recheckMs: 1_000,
-});
+const sessions = buildSessions({ SessionRegistry, join, DATA_DIR, IDENTITY, emailSignInAllowList, allowedScopes, hostedWorkspaceConfiguration });
 onConfigSaved(() => sessions.membershipChanged());
 const sharedComputers = new SharedComputers(id => sessions.isLive(id));
 // Organization server: a bot reaches the computer of the person who asks,
 // through that person's own desktop app ("user-desktop"), never the server
 // and never anyone else's (server/computer/user-computers.ts). A per-person server
-// sandbox plugs in here as a second provider ("user-sandbox").
-const userComputers = createUserComputerRouter([{
-  target: "user-desktop",
-  list: (person: string) => sharedComputers.list(person),
-  owns: (person: string, computerId: string) => sharedComputers.list(person).some((computer) => computer.id === computerId),
-  request: (person: string, operation: z.infer<typeof sharedComputerOperation>, active: () => boolean) => sharedComputers.request(operation, person, active)
-}], {
-  // Read when a call is refused, after cfg is loaded (#1805).
-  sharingOffered: () => sharedComputersEnabled(cfg)
-});
+const userComputers = buildUserComputers({ createUserComputerRouter, sharedComputers, sharedComputersEnabled }, { get cfg() { return cfg; } });
 /** What the model reads of a lent computer's answer (tool-output-bound.ts):
  * a command's output or a text file cut to what a conversation can keep; a
  * base64 file stays whole to decode, a screen is no machine dump. */
@@ -9095,16 +9086,7 @@ const appAttestStore = createAppAttestStore(DATA_DIR);
 const fcmConfig = readFcmConfig();
 const androidPushDevices = createAndroidPushDeviceStore(DATA_DIR);
 const pushActivities = createLiveActivityTokenStore(DATA_DIR);
-const liveActivityHub = new LiveActivityHub({
-  config: apnsConfig,
-  store: pushActivities,
-  // a phone with an open stream updates locally; a closed phone still gets a push
-  liveDeviceTokens: (person) => tokensOfConnectedDevices(
-    sseClients,
-    person,
-    IDENTITY.kind !== "perspicax" ? localPrincipalId() : undefined,
-  ),
-});
+const liveActivityHub = buildLiveActivityHub({ LiveActivityHub, apnsConfig, pushActivities, tokensOfConnectedDevices, IDENTITY, localPrincipalId }, { get sseClients() { return sseClients; } });
 const pushHub = buildPushHub({
   PushHub, apnsConfig, apnsRelayConfig, ApnsRelaySender, DEFAULT_APNS_BUNDLE_ID, pushDevices, androidPushDevices,
   fcmConfig, FcmSender, IDENTITY, tokensOfConnectedDevices, localPrincipalId, userPreferenceStore,
@@ -9126,17 +9108,7 @@ interface ProactiveNotice {
   access?: WireAccessCard;
   routineRunId?: string;
 }
-/** #4250: the one way a proactive item reaches notify: told once per key and
- * step, in the person's ledger, with one log line. */
-const tellPerson = createTellPerson<ProactiveNotice>({
-  ledger: signalLedger,
-  notify: ({ notification, access, routineRunId }, item) => {
-    // #4250 (S2): the writer's level rides the frame, read by the one attention policy
-    const leveled = withItemLevel(notification, item.level);
-    if (access) notifyAccess(leveled, access, routineRunId);
-    else notify(leveled);
-  },
-});
+const tellPerson = buildTellPerson({ createTellPerson, signalLedger, withItemLevel, notifyAccess, notify });
 /** #4250: the ledger kind of a run's own notice (failed, waiting, skipped). */
 const ROUTINE_RUN_SIGNAL_KIND = "routine-run";
 /** Turns another bot's words joined as an aside (tryAsideDelivery): no phone
@@ -10144,16 +10116,10 @@ function listNativeSkillsForTurn(
 const listNativeBotSkills = (bot: BotRecord, threadId: string) =>
   listNativeSkillsForTurn(bot, threadId).map((skill) =>
     nativeSkillListing(skill, { enabled: isNativeSkillEnabled(bot.id, skill.name) }));
-const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
-  const own = readSkillFile(bot.id, name);
-  if (own !== null) return own;
-  // A private listing whose stored bytes no longer verify must not fall
-  // through to a same-named library or native skill: private wins collisions.
-  if (listSkills(bot.id).some((skill) => skill.name === name)) return null;
-  if (skillsLibraryEnabled(cfg) && bot.assignedSkills?.includes(name)) return readLibrarySkillFile(name);
-  const native = listNativeSkillsForTurn(bot, bot.threadId).find((skill) => skill.name === name);
-  return native ? readNativeSkillFile(native) : null;
-};
+const readBotSkillFile = buildReadBotSkillFile({
+  readSkillFile, listSkills, skillsLibraryEnabled, cfg, readLibrarySkillFile, listNativeSkillsForTurn,
+  readNativeSkillFile,
+});
 
 // Electron's utility-process parent port is private to the desktop main
 // process. It carries desktop-only messages (owner identity, trusted
@@ -10244,27 +10210,8 @@ bus.subscribe((event) => {
   if (event.type === "turn.completed" || event.type === "session.exited") heldRequests.retireTurn(event.threadId, event.turnId);
 });
 bus.attach(registry.instances());
-const personalProviderInstances = new PersonalProviderInstances({
-  inUse: (id) => [...runningTurnEngines.values()].some((engine) => engine.instanceId === id),
-  load: async (configs) => {
-    await registry.load(configs, decorateHostedProvider);
-    bus.attach(Object.keys(configs).flatMap((id) => registry.get(id) ?? []));
-  },
-  remove: async (id) => { bus.detach(id); await registry.dispose(id); },
-  // #4435: an account a person added on an organization server is theirs
-  // (a solo server has one person: nothing to tell apart)
-  accountOwner: (id) => IDENTITY.kind === "perspicax" ? accountOwnerOf(cfg.instances, id) : undefined
-});
-const machineRuns = createMachineRuns({
-  engine(instanceId) {
-    // The named engine on this computer, or pi (its PI_CODING_AGENT_DIR,
-    // otherwise ~/.pi/agent) when that name is not installed here.
-    const named = registry.get(instanceId);
-    const instance = named ?? registry.instances().find((entry) => entry.driverKind === "piAgent");
-    return instance ? instance.adapter : null;
-  },
-  subscribe: (listener) => bus.subscribe(listener)
-});
+const personalProviderInstances = buildPersonalProviderInstances({ PersonalProviderInstances, registry, decorateHostedProvider, bus, IDENTITY, accountOwnerOf, cfg }, { get runningTurnEngines() { return runningTurnEngines; } });
+const machineRuns = buildMachineRuns({ createMachineRuns, registry, bus });
 ROUTES.push(createMachineRunRoutes({ organization: IDENTITY.kind === "perspicax", runs: machineRuns }));
 let companyRuntimeReady!: () => void;
 const companyRuntimeStarted = new Promise<void>(resolve => { companyRuntimeReady = resolve; });
@@ -10787,17 +10734,7 @@ const turnResources = new TurnResources();
 // A lent screen call is refused only by what really holds this screen: a
 // person's takeover of a bot working on this computer, or a running turn's
 // claim. A takeover of another computer, or a claim whose turn has ended,
-// does not count.
-const sharedComputerControl = new SharedComputerControl(turnResources, {
-  personHolding: () => store.bots.some(bot => bot.computer === "local" && botComputerControlSnapshot(bot.id).held),
-  describe: (owner) => {
-    const bot = store.botByThread(owner.threadId);
-    return {
-      name: bot?.name ?? store.groupByThread(owner.threadId)?.name,
-      live: activeInternalGenerationByThread.get(owner.threadId) === owner.generation
-    };
-  }
-});
+const sharedComputerControl = buildSharedComputerControl({ SharedComputerControl, turnResources, botComputerControlSnapshot, activeInternalGenerationByThread }, { get store() { return store; } });
 const turnResourceOwners = new Map<string, TurnOwner>();
 const turnComputerResources = new Map<string, { owner: TurnOwner; resource: string }>();
 const teamComputerTurns = new Map<string, { owner: TurnOwner; computerId: string; botId: string }>();
@@ -11021,39 +10958,17 @@ const usedBrowserSessions = new Map<string, { command: string; env: Record<strin
 // The agent-browser daemon outlives its MCP transport and this server: the
 // sweep closes this data dir's browsers at boot, once idle, and at shutdown
 // (server/browser/browser-lifecycle-cleanup.ts). A Chrome attached over CDP is the
-// person's own and is never closed.
-const browserSweep = new BrowserSweep({
-  // With a Chrome address configured every browser is attached to the person's own Chrome: none is ours to close.
-  engine: () => { const engine = browserEngineStatus(); return engine.kind === "ready" && !browserEngineAttachCdpUrl(cfg) ? engine.binaryPath : null; },
-  owns: (session) => isTemporaryBrowserSession(session) || usedBrowserSessions.has(session) || store.bots.some((bot) => browserSessionId(bot.id, "") === session)
-    || (cfg.browserProfiles ?? []).some((profile) => currentBrowserSession("", profile.id) === session)
-    // A confidential thread's throwaway browser a crash left: its cookies must not outlive it.
-    || (session.startsWith("conf-") && store.bots.some((bot) => (bot.tasks ?? []).some((task) => task.confidential === true
-      && session.startsWith(confidentialBrowserSession(task.threadId, ""))))),
-  live: (session) => usedBrowserSessions.has(session),
-  held: (session) => !turnResources.free(`browser:${session}`),
-  closeIdle: (session) => {
-    const spec = usedBrowserSessions.get(session);
-    return spec?.env.AGENT_BROWSER_CDP ? Promise.resolve(false) : browserRuntime.closeIfIdle(session, browserIdleMs(cfg), spec);
-  },
-  launchEnv: (session) => usedBrowserSessions.get(session)?.env
-});
+const browserSweep = buildBrowserSweep({
+  BrowserSweep, browserEngineStatus, browserEngineAttachCdpUrl, cfg, isTemporaryBrowserSession,
+  usedBrowserSessions, browserSessionId, currentBrowserSession, confidentialBrowserSession, turnResources,
+  browserRuntime, browserIdleMs,
+}, { get store() { return store; } });
 // My Chrome (server/browser/my-chrome/): a bot set to "my-chrome" drives the
 // person's own Chrome through the gate, on the sites they allowed, with an
 // approval card for payments, sends and deletes. Off by default; an
-// organization server never offers it unless its my-chrome.json says so.
-const myChrome = new MyChromeService({
-  dataDir: DATA_DIR,
-  organization: IDENTITY.kind === "perspicax",
-  onStopped: async () => {
-    // Stop ends the engines' sessions too, so nothing reconnects on its own.
-    await Promise.allSettled([...usedBrowserSessions].filter(([session]) => isMyChromeSession(session)).map(async ([session, spec]) => {
-      myChrome.memory.forget(session);
-      await browserRuntime.close(session);
-      // The engine's daemon too: "close" on an attached Chrome leaves Chrome open.
-      await closeBrowserSession(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }), 4_000);
-    }));
-  }
+const myChrome = buildMyChrome({
+  MyChromeService, DATA_DIR, IDENTITY, usedBrowserSessions, isMyChromeSession, browserRuntime,
+  closeBrowserSession, browserRuntimeEnv,
 });
 const MY_CHROME_SESSION_PREFIX = "mychrome-";
 function isMyChromeSession(session: string): boolean {
@@ -11094,17 +11009,7 @@ let engineUnavailableLogged = false;
 // and the panel routes; a pruned or deleted card's result table is dropped
 // with it. A scope is the bot id, or on an organization server a key of one
 // person's own (or one confidential thread's) on that bot (data/scope.ts),
-// so a person never reads the tables another person loaded on a shared bot.
-const dataSheets = new DataSheetRegistry({
-  broadcast: (frame, scopeKey) => broadcast({ ...frame, ...dataFrameAudience(scopeKey) }),
-  dropResult: async (scopeKey, name) => {
-    if (dataEngine.unavailable() !== null) return;
-    // a binding found but failing to load (#3539) drops nothing, as a missing one
-    let database;
-    try { database = await dataEngine.forBot(scopeKey); } catch (error) { if (error instanceof DataFailure) return; throw error; }
-    await database.dropResult(name);
-  }
-});
+const dataSheets = buildDataSheets({ DataSheetRegistry, broadcast, dataFrameAudience, dataEngine, DataFailure });
 /** Who a scope's "data" frames reach (dataFrameAllowed in sseFrameFor): on
  * an organization server the bot scope goes to the bot's owner only, a
  * person's scope to that person, a confidential thread's to its owner. A
@@ -11344,24 +11249,10 @@ function perspicaxSubOf(principalId: string): string | null {
 // they hold it, the bot's computer proxies refuse every action. The record
 // lives here; the proxies consult it over loopback with the boot token.
 const computerControlRevision = new Map<string, number>();
-const computerControl = new ComputerControl((key, snapshot) => {
-  const members = key === SHARED_LOCAL_VM_CONTROL_KEY
-    ? store.bots.filter(bot => botComputerControlKey(bot) === key).map(bot => bot.id)
-    : key.startsWith("computer_")
-    ? store.bots.filter(bot => inheritedTeamComputer(bot)?.id === key.slice("computer_".length)).map(bot => bot.id)
-    : [key];
-  for (const botId of members) {
-  computerControlRevision.set(botId, (computerControlRevision.get(botId) ?? 0) + 1);
-  // One-way, fail-closed mirror into the Electron process that owns the
-  // native browser. Never send release: a loopback caller can influence the
-  // server record, while only the trusted Browser panel may clear Electron's
-  // local gate after its server-first release succeeds.
-  if (snapshot.held && /^[A-Za-z0-9_-]{1,120}$/.test(botId)) {
-    postDesktopPrivateMessage({ type: "openmausbot:browser-control", botId, held: true });
-  }
-  broadcast({ kind: "computer-control", botId, held: snapshot.held, helpReason: snapshot.helpReason, ...(snapshot.help ? { help: snapshot.help } : {}) });
-  }
-});
+const computerControl = buildComputerControl({
+  ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY, botComputerControlKey, inheritedTeamComputer,
+  computerControlRevision, postDesktopPrivateMessage, broadcast,
+}, { get store() { return store; } });
 
 /** The loopback endpoint a bot's computer proxy polls before acting. With a
  * Boat id, the same turn-scoped token also serves that Boat's tools at
@@ -11694,22 +11585,9 @@ function mcpKeyVaultPrincipal(): string {
   return IDENTITY.kind === "perspicax" ? INSTALLATION_VAULT_PRINCIPAL : LOCAL_VAULT_PRINCIPAL;
 }
 
-/** Mount bot-owned MCP servers and skip those that fail to start.
- * Boxed on a hosted workspace (Cloud); on desktop every bot reaches every folder. */
-const mcpServersHost = createMcpServersHost({
-  dataDir: DATA_DIR,
-  cfg: () => cfg,
-  persist: persistMcpServers,
-  bots: () => store.bots,
-  policy: (servers) => managedPolicy.filterMcp(servers),
-  tell: (text, about) => notify(buildNoticeNotification(about, store.bot(about.id)?.threadId ?? "", text)),
-  startsServers: (botId) => {
-    const bot = store.bot(botId);
-    return Boolean(bot && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.customMcp === true);
-  },
-  boxed: () => HOSTED_WORKSPACE,
-  forgetSignIn: (name) => mcpOAuth.forget(name),
-  vaultKeys: { read: vaultKeyRead },
+const mcpServersHost = buildMcpServersHost({
+  createMcpServersHost, DATA_DIR, cfg, persistMcpServers, store, managedPolicy, notify, buildNoticeNotification,
+  registry, HOSTED_WORKSPACE, mcpOAuth, vaultKeyRead,
 });
 // Preserve the payer of legacy solo choices before serving or probing them.
 // Persist bot/thread references first and the marker last so a failed write retries.
@@ -12350,22 +12228,9 @@ const githubConnectCards = new GithubConnectCards({
   appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch as never)
 });
-const githubConnect = new GithubConnect({
-  clientId: githubClientId,
-  current: (principalId) => personGithub(principalId),
-  save: (principalId, connection) => {
-    // The connection a new one replaces: its token in the server environment is Sagax's too.
-    const before = personGithub(principalId);
-    if (connection && before && before.token !== connection.token) githubReplaced.set(principalId, before);
-    personConnections.setGithub(principalId, connection);
-  },
-  onConnected: (principalId, connection) => {
-    const previous = githubReplaced.get(principalId);
-    githubReplaced.delete(principalId);
-    void syncGithubToSandbox(principalId, connection, undefined, previous).catch(reportBackgroundError);
-    githubConnectCards.settle(principalId, { state: "connected", login: connection.login });
-  },
-  onFlowEnded: (principalId, outcome) => githubConnectCards.settle(principalId, outcome)
+const githubConnect = buildGithubConnect({
+  GithubConnect, githubClientId, personGithub, githubReplaced, personConnections, syncGithubToSandbox,
+  reportBackgroundError, githubConnectCards,
 });
 // #4155: a start renews each saved expiring token before it ends, so a new
 // version (or any restart) never leaves a GitHub App's token to run out.
@@ -12440,19 +12305,7 @@ function githubAccountToken(principalId: string | null | undefined): string | un
 function githubAccountUnreadable(principalId: string | null | undefined): boolean {
   return Boolean(readPersonGithub(IDENTITY.kind === "perspicax" ? principalId : localPrincipalId()).unreadable);
 }
-/** The marketplaces' side of the list for server/bots/bot-plugins.ts: each
- * marketplace's pick of a credential, and what read it last. */
-const marketplaceCredentials = {
-  get: (scope: string, source: string) => { migrateGithubCredentials(); return githubCredentials.get(scope, source); },
-  chosen: (scope: string, source: string) => { migrateGithubCredentials(); return githubCredentials.chosenSecret(scope, source); },
-  choose: (scope: string, source: string, credential: string | null) => githubCredentials.choose(scope, source, credential),
-  usable: (credential: string, actor: string | undefined) => usableCredential(credential, actor),
-  noteUsed: (scope: string, source: string, used: { via: "person" | "credential" | "none"; credential?: string; login?: string }) => githubCredentials.noteUsed(scope, source, used),
-  describe: (scope: string, source: string, viewer: string | undefined) => githubCredentials.describe(scope, source, credentialOwner(viewer) ?? ""),
-  remove: (scope: string, source: string) => { migrateGithubCredentials(); return githubCredentials.unpick(scope, source); },
-  sourcesFor: (scope: string) => { migrateGithubCredentials(); return githubCredentials.sourcesFor(scope); },
-  forgetBot: (scope: string) => githubCredentials.forgetScope(scope)
-};
+const marketplaceCredentials = buildMarketplaceCredentials({ migrateGithubCredentials, githubCredentials, usableCredential, credentialOwner });
 // Capabilities lot 5: three config stores (bot, person, installation). The
 // migration is idempotent and crash-safe (backup, write, verify, retire),
 // in the style of migrateGithubCredentials. Person isolation and at-rest
@@ -12486,24 +12339,13 @@ const pluginMarketplaces = buildPluginMarketplaces({
   PluginMarketplaces, DATA_DIR, githubGitEnvironment, githubCredentialsFor, pluginMarketplacePolicy,
   installationCapabilityStore,
 }, { get botPlugins() { return botPlugins; }, get personalPlugins() { return personalPlugins; } });
-const botPlugins = new BotPlugins({
-  dataDir: DATA_DIR,
-  marketplaces: pluginMarketplaces,
-  capabilityStore: botCapabilityStore,
-  gitEnvironment: (actor) => githubGitEnvironment(usablePersonGithub(actor)?.token),
-  credentials: ({ actor, source }) => githubCredentialsFor(actor, source.github?.owner),
-  tokens: marketplaceCredentials,
-  policy: pluginMarketplacePolicy
+const botPlugins = buildBotPlugins({
+  BotPlugins, DATA_DIR, pluginMarketplaces, botCapabilityStore, githubGitEnvironment, usablePersonGithub,
+  githubCredentialsFor, marketplaceCredentials, pluginMarketplacePolicy,
 });
-const personalPlugins = new BotPlugins({
-  dataDir: DATA_DIR,
-  marketplaces: pluginMarketplaces,
-  updateScope: "me",
-  storage: personalPluginStorage(DATA_DIR, personConnections),
-  gitEnvironment: (actor) => githubGitEnvironment(usablePersonGithub(actor)?.token),
-  credentials: ({ actor, source }) => githubCredentialsFor(actor, source.github?.owner),
-  tokens: marketplaceCredentials,
-  policy: pluginMarketplacePolicy
+const personalPlugins = buildPersonalPlugins({
+  BotPlugins, DATA_DIR, pluginMarketplaces, personalPluginStorage, personConnections, githubGitEnvironment,
+  usablePersonGithub, githubCredentialsFor, marketplaceCredentials, pluginMarketplacePolicy,
 });
 // Perspicax #2220 (M-20261119-042): the plugins and skills Perspicax installs
 // by default for each person, posed once in their Me place, switched off
@@ -12558,23 +12400,10 @@ const orgCapabilityMarkets = new PluginMarketplaces({
   gitEnvironment: () => ({}),
   policy: () => undefined
 });
-const orgCapabilities = new OrgCapabilities({
-  dataDir: DATA_DIR,
-  declarations: () => (IDENTITY.kind === "perspicax" ? perspicaxDirectory?.orgCapabilities() : undefined),
-  flowNames: () => (IDENTITY.kind === "perspicax" ? perspicaxDirectory?.flowPlugins()?.plugins.map((plugin) => plugin.name) : undefined) ?? [],
-  isMember: (principalId) => orgMemberActive(principalId),
-  choices: (principalId) => personConnections.orgCapabilityChoices(principalId),
-  fetchPlugin: async (source) => {
-    const name = `org-${createHash("sha256").update(source.url.toLowerCase()).digest("hex").slice(0, 12)}`;
-    await orgCapabilityMarkets.add({ source: source.url }, undefined, { name, visibility: "org" });
-    const prepared = await orgCapabilityMarkets.prepare(name, source.plugin, undefined);
-    if (source.version && prepared.version && prepared.version !== source.version) {
-      throw new Error(`the marketplace offers version ${prepared.version}, not the declared ${source.version}`);
-    }
-    return prepared.dir;
-  },
-  sandboxRoot: SANDBOX_PLUGINS_DIR
-});
+const orgCapabilities = buildOrgCapabilities({
+  OrgCapabilities, DATA_DIR, IDENTITY, orgMemberActive, personConnections, createHash, orgCapabilityMarkets,
+  SANDBOX_PLUGINS_DIR,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 /** The organization's declarations on for this person (none on a solo
  * server, none before a Perspicax that sends them). */
 function orgCapabilityMounts(principal: string | undefined): OrgCapabilityMount[] {
@@ -12720,21 +12549,7 @@ setPageContextSource((ref) => {
  * On a one-person server only the computer's owner reads a private page;
  * any other paired session counts as "my organization". */
 
-/** SAGAX_PAGES_ORIGIN: a separate origin for the page frames. Read once at
- * start. Used only when this app's own public origin is known and differs
- * from it (the frames' only allowed ancestor); pagesSeparation() checks that
- * on each request, since the custom domain can change. Whether used or not,
- * that host never serves the app (handlePagesOriginRequest). */
-const PAGES_ORIGIN = (() => {
-  const raw = process.env.SAGAX_PAGES_ORIGIN?.trim();
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    if ((parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.pathname === "/" && !parsed.search && !parsed.username) return parsed;
-  } catch { /* reported below */ }
-  console.warn("published pages: SAGAX_PAGES_ORIGIN is ignored (an http(s) origin with no path, such as https://pages.example.com)");
-  return null;
-})();
+const PAGES_ORIGIN = buildPAGES_ORIGIN();
 
 // Public share links for bot templates (routes/template-links.ts): the
 // person's New bot defaults frozen as a template, never their starter notes.
@@ -13124,26 +12939,10 @@ function peerReviewRequired(bot: BotRecord, threadId: string): boolean {
   return peerContactCardRequired(Boolean(bot.approvePeerComms), sourceApprovalMode(bot.id, threadId));
 }
 
-/** A Primary Bot's level flows down its delegation. The person set the
- * Primary Bot's level so its work runs that way; a teammate the Primary Bot brings in
- * starting at "Ask for approval" meant switching every such thread by hand,
- * all day, for the whole team. So a teammate a Primary Bot delegates to starts at
- * the Primary Bot's level for that work: Auto-accept edits, Approve for me or Full
- * access (delegatedApprovalMode: never lower than the teammate's own level,
- * capped at what its engine implements). Only a Primary Bot passes its level on —
- * an ordinary bot's delegation still uses the recipient's setting. Returns
- * null to keep the recipient's own level. */
-const delegatedLevel = createDelegatedLevel({
-  store,
-  node: (id) => coordinator.node(id),
-  sourceLevel: sourceApprovalMode,
-  turnLevel: approvalModeForTurn,
-  driverKind: (bot) => registry.cliTarget(bot.modelSelection.instanceId)?.driverKind,
-  guestDriven: cloudGuestDriven,
-  recipientMemberOwned: (bot) => memberOwnedInOrg(bot) && orgDeniesFull(bot),
-  memberAutoRefused: (bot, previous, next) => memberAutoRefused(bot, previous, next),
-  memberRoomTurnLevel: (level) => memberRoomTurnLevel(level, memberAutoApprovalAllowed(cfg.organization)),
-});
+const delegatedLevel = buildDelegatedLevel({
+  createDelegatedLevel, store, sourceApprovalMode, approvalModeForTurn, registry, cloudGuestDriven,
+  memberOwnedInOrg, orgDeniesFull, memberAutoRefused, memberRoomTurnLevel, memberAutoApprovalAllowed, cfg,
+}, { get coordinator() { return coordinator; } });
 
 /** A running turn's Sagax decisions read the conversation's saved level now
  * each time it is needed because approval can change after dispatch. */
@@ -13232,21 +13031,7 @@ function hasUnboundDiscardedGroupGoalTurn(threadId: string): boolean {
 
 
 // The public and Primary Bot room tools use the same synchronous validation and write.
-// Keep authorization at each ingress; no internal caller gains public admin scope.
-
-
-const channelTaskBlocked = (group: GroupRecord) =>
-  groupIsWorking(group) ||
-  store.groupTasks(group.id).some((task) =>
-    store.messagesFor(task.threadId).some(
-      (message) =>
-        message.kind === "options" &&
-        message.card?.requestId &&
-        (!isPersistentQuestionCard(message.card) || runningTurnEngines.has(task.threadId)) &&
-        !message.card.answered &&
-        !message.card.dismissed && !message.card.expired,
-    ),
-  );
+const channelTaskBlocked = buildChannelTaskBlocked({ groupIsWorking, store, isPersistentQuestionCard }, { get runningTurnEngines() { return runningTurnEngines; } });
 
 // Recovery can synchronously emit room changes. Load coordination state
 // before registering store listeners or recovering interrupted routines.
@@ -13261,14 +13046,7 @@ const machineTurnDone = new Map<string, {
   onError?: (message: string) => void;
 }>();
 const machinePrompts = new Map<string, string>();
-const machineApprovals = new Map<string, {
-  threadId: string;
-  requestId: string;
-  tool: string;
-  summary: string;
-  behavior?: "allow" | "deny" | "answer";
-  message?: string;
-}>();
+const machineApprovals = buildMachineApprovals();
 const machineProgressIds = new Map<string, string>();
 /** deviceId last registered by a session, or by a loopback user id. The
  * device map names the one session that is the current worker for that
@@ -13493,26 +13271,500 @@ const legacyHandoffsDropped = new Set<string>();
  * The call that sent it (an external runtime, a send_to_bot) is not held. */
 /** The route check the coordinator runs before each dispatch and report. */
 const coordinationAccountRetries = new Map<string, AccountRetry>();
-const coordinator = buildCoordinator({
-  createCoordinator, DATA_DIR, store, coordinatorValidate, reviewHolds, parkedComputerSeatTaken, parkedSeats,
-  turnResources, computerControl, groupIsWorking, canAdmitDirectTurn, noteQueuedBehindPerson, coordinatorSlotUse,
-  isUnattended, languageOfPerson, joinPerson, sendSummary, redactSecretsInText, commandReceipt, botTurnLimit,
-  queueTeamWorkFrames, broadcast, IDENTITY, publicGroupState, settleTrackedRequest, wireBot, sendReceipts,
-  drainQueuedSends, closeReportedWork, peerReviews, THREAD_DELETED, offerPeerNotice, requestInReply,
-  teammateNames, coordinationAccountRetries, endComputerWait, followupEndedRoots, failedTurnTool,
-  roomHandoffProblem, recordMastery, masteryDelegationFacts, achievementThreadPerson, masteryThreadModel,
-  goalWorkerTurns, handoffOutcomeFor, noteIncomingHandoffResult, markTaskContextExternallyUpdated,
-  RELAY_RESULT_MAX, directRequestOwners, relayShown, clearRelayedStream, stripRequesterAddress, turnAnswers,
-  notify, deliverableNotification, settleParallelTask, runRootTurn, runRoomRootTurn, coordinationLiveRosterBlock,
-  coordinationSystemInstructions, noteIncomingHandoff, markInternalTurn, teammateNameFor, markUnattended,
-  relayStreams, turnToolEvidence, interruptDirectThread, reportBackgroundError, peerSpeaker, turnSpeakers,
-  startTurn, MAX_COMMS_DEPTH, OUTSIDE, beginGroupTurnOperation, waitForChatRoomMember, runGroupMemberTurn,
-  groupProviderHandshakeStarted, groupProviderHandshakeSettled, groupQueues, finishGroupTurnOperation, cfg,
-  postInputRequest, teammateQuestionHooks, settleInputRequests, delegatedLevel, followupAtBoot,
-  TURN_CUT_BY_RESTART, outwardActions, turnRows,
-}, {
-  get botMainThread() { return botMainThread; }, get pendingParallelTask() { return pendingParallelTask; },
-  get reviewAnswerThreads() { return reviewAnswerThreads; }, get toolResults() { return toolResults; },
+const coordinator: Coordinator = createCoordinator({
+  dataDir: DATA_DIR,
+  // threads that turned confidential before their teammate work was
+  // forgotten (an older release): forgotten once the runtime opens
+  confidentialThreads: () => store.bots.flatMap(bot => store.tasks(bot.id).filter(task => task.confidential === true).map(task => task.threadId)),
+  // a confidential thread's turns are recorded without words, and forgotten
+  // once settled (docs/confidential-threads.md)
+  isConfidential: threadId => store.isConfidentialThread(threadId),
+  now: Date.now,
+  log: line => console.error("coordinator:", line),
+  // The one-time import of the delegation ledger names threads the ledger
+  // did not: a target's standing thread, a source thread's bot.
+  legacyThreads: {
+    standingThreadOf: botId => botMainThread(botId) ?? store.bot(botId)?.threadId,
+    botOfThread: threadId => store.botByThread(threadId)?.id,
+  },
+  host: {
+    validate: coordinatorValidate,
+    // Delegations' admission (canAdmitDirectTurn): a free slot admits work
+    // beside a sibling that is running (#1589) or waiting on the person, so a
+    // card holds only its own thread. Never overlap the addressed thread,
+    // exceed capacity, or race a group turn. Work that waits for a slot such
+    // a card holds says so, once, where it was sent.
+    busy: n => {
+      if (reviewHolds(n)) return true;
+      // A root parked at the computer wait ceiling waits for its seat, not
+      // only for a free slot (#1651, #2204).
+      if (parkedComputerSeatTaken({ parkedSeats, turnResources, computerControl }, n.id)) return true;
+      // A normal one-way send starts once its sender's turn ends (send_to_bot);
+      // priority now starts at once when a slot is free.
+      if (n.oneWay && n.priority !== "now" && n.parentId && ["source", "running"].includes(coordinator.node(n.parentId)?.status ?? "")) return true;
+      if (n.groupId) return Boolean(store.bot(n.botId)?.busy || (store.group(n.groupId) && groupIsWorking(store.group(n.groupId)!)));
+      if (canAdmitDirectTurn(n.botId, n.threadId)) return false;
+      noteQueuedBehindPerson(n);
+      return true;
+    },
+    // DEL-08: capacity with one reserved person slot (see canStart).
+    slotUse: coordinatorSlotUse,
+    peerReport: (root, entries) => {
+      if (!store.taskByThread(root.botId, root.threadId) || isUnattended(root.botId, root.threadId)) return false;
+      const french = languageOfPerson(joinPerson(root.threadId)).startsWith("fr");
+      const lines = entries.map(entry => {
+        const answer = entry.result === undefined ? (french ? "En attente de sa réponse." : "Awaiting a reply.")
+          : sendSummary(redactSecretsInText(entry.result)) || (french ? "Aucune réponse reçue." : "No answer received.");
+        return `* ${entry.name}: ${answer}`;
+      });
+      const text = lines.join("\n");
+      const key = { kind: "team.peer_report", key: root.id };
+      const existing = commandReceipt<Message>(key.kind, key.key)?.result;
+      if (existing) store.patchMessage(root.threadId, existing.id, { text });
+      else store.appendMessage(root.threadId, { role: "bot", kind: "text", text, teamReport: true }, key);
+      store.patchTask(root.botId, root.threadId, { unread: true });
+      return true;
+    },
+    peerConcurrency: senderId => botTurnLimit(store.bot(senderId), "threadsOpened"),
+    // #3461: the orchestrator's panel reads its team work again
+    handedOutChanged: (changes) => queueTeamWorkFrames(changes, (frame) => broadcast({ ...frame }), IDENTITY.kind === "perspicax"),
+    changed: (groupIds, directThreadIds) => {
+      for (const id of groupIds) {
+        const group = store.group(id);
+        if (group) broadcast({ kind: "group", group: publicGroupState(group) });
+      }
+      for (const threadId of directThreadIds) {
+        settleTrackedRequest(threadId);
+        const bot = store.botByThread(threadId);
+        if (bot) broadcast({ kind: "bot", bot: wireBot(bot) });
+        // #3246: a send's receipt follows its recipient thread
+        const sendId = bot ? store.taskByThread(bot.id, threadId)?.openedBy?.delegationId : undefined;
+        const sent = sendId ? coordinator.node(sendId) : undefined;
+        if (sent) sendReceipts.changed(sent);
+      }
+      // #1194: when a direct coordination's last node settles, no later
+      // turn.completed arrives to release messages parked behind it — the
+      // resume turn's own event lands while the source node is still
+      // non-terminal. Node changes are that release signal.
+      if (directThreadIds.size > 0) drainQueuedSends();
+    },
+    report: closeReportedWork(store, threadId => coordinator.activeDirect(threadId), (child, parent) => {
+      peerReviews.delete(child.id);
+      // A one-way send's result, failure and questions stay in its own thread,
+      // but a request for the sender goes back to it. A failure says so there.
+      if (child.oneWay) {
+        // the receiver owns it: a proactive one is woken to tell its person
+        if (child.result !== THREAD_DELETED) offerPeerNotice(child, parent);
+        // #3246: the sender's receipt settles; a reply "resume" or a request for it wakes it
+        if (child.result !== THREAD_DELETED) sendReceipts.settled(child, parent?.threadId, false, requestInReply(child, parent, teammateNames));
+        if (child.status === "completed") return;
+        if (child.result !== THREAD_DELETED && store.taskByThread(child.botId, child.threadId)) {
+          // Named by its runtime id: a restart's recovery finds it was told.
+          store.appendMessage(child.threadId, { role: "bot", kind: "activity",
+            tool: { name: `Send failed - ${child.result.split("\n", 1)[0]!.slice(0, 180)}`, ok: false, handoffId: child.id } });
+        } else if (parent && !parent.groupId && store.taskByThread(parent.botId, parent.threadId)) {
+          // Its thread is gone: only the sender's conversation is left to say so.
+          const name = store.bot(child.botId)?.name ?? "Teammate";
+          store.appendMessage(parent.threadId, { role: "bot", kind: "activity", tool: { name: child.executions === 0
+            ? `Send to ${name} failed - its thread was deleted before it could start` : `Send to ${name} failed - its thread was deleted`, ok: false } });
+        }
+        return;
+      }
+      // A root a restart ended has no requester to tell but the person: its
+      // conversation says why, unless the person stopped it themselves.
+      if (!parent) {
+        coordinationAccountRetries.delete(child.id);
+        endComputerWait(store, parkedSeats, child);
+        const followupEnded = followupEndedRoots.has(child.id);
+        const followupLine = followupEndedRoots.get(child.id);
+        followupEndedRoots.delete(child.id);
+        // A route refusal (validate) is the runtime's, never a failure of the
+        // turn: nothing internal is drawn in the person's chat (M-20261207-060).
+        if (child.outcome === "stopped" || child.outcome === "refused" || (followupEnded && !followupLine)) return;
+        // A goal run accounts for its own steps (its card and its lines): a
+        // step's root the runtime ended says nothing more in the room.
+        if (child.goalRunId) return;
+        const room = child.groupId ? store.group(child.groupId) : undefined;
+        if (child.groupId ? !room || !store.groupTaskByThread(room.id, child.threadId) : !store.taskByThread(child.botId, child.threadId)) return;
+        // Preserve a completed poll root when its peers have finished.
+        if (child.status === "completed") return;
+        // A restart that found an outward action done ends the turn instead
+        // of running it again (contract §5): the line says what was done.
+        // Its shape is the failed-turn row's, so Retry (the last row's)
+        // re-sends the person's request, as after any failed turn. In a
+        // room the line is the member's.
+        const cause = followupLine ?? (child.outcome === "interrupted" && child.outcomeDetail ? child.outcomeDetail : child.result);
+        const member = room ? store.bot(child.botId) : undefined;
+        store.appendMessage(child.threadId, { role: "bot", kind: "activity",
+          ...(member ? { from: { botId: member.id, name: member.name, color: member.color } } : {}), tool: failedTurnTool(cause) });
+        if (room) store.patchGroup(room.id, { unread: true });
+        else store.patchTask(child.botId, child.threadId, { unread: true });
+        return;
+      }
+      // A send with a coordinated return still owns a status receipt. The
+      // parent reviews the batch, so this receipt needs no separate wake.
+      if (store.taskByThread(child.botId, child.threadId)?.openedBy?.reply === "resume" && !roomHandoffProblem(child, parent)) {
+        sendReceipts.settled(child, parent.threadId, true);
+      }
+      // Achievements (achievements-mastery.ts): a teammate's work handed out
+      // from a bot's own conversation settled, for the person it is theirs.
+      if (!parent.groupId && !child.groupId) {
+        const worker = store.taskByThread(child.botId, child.threadId);
+        recordMastery(masteryDelegationFacts({
+          person: achievementThreadPerson(parent.threadId),
+          sourceThreadId: parent.threadId,
+          toBotId: child.botId,
+          ok: child.status === "completed",
+          id: child.id,
+          sourceModel: masteryThreadModel(parent.threadId),
+          workerModel: worker?.autoModel?.model ?? worker?.modelSelection?.model ?? store.bot(child.botId)?.modelSelection?.model ?? null,
+        }));
+      }
+      // A one-way notice returns nothing: its result stays in its own
+      // thread, and only a failure is marked there (so a restart's recovery
+      // cannot send the notice again), never in the sender's conversation.
+      if (child.mode === "notify") {
+        if (child.status !== "completed" && store.taskByThread(child.botId, child.threadId)) {
+          store.appendMessage(child.threadId, { role: "bot", kind: "activity",
+            tool: { name: `Send failed - ${child.result.split("\n", 1)[0]!.slice(0, 180)}`, ok: false, ...(child.id ? { handoffId: child.id } : {}) } });
+        }
+        return;
+      }
+      // Same-room replies already appear in this conversation.
+      if (child.kind === "assignment" && child.status === "completed") return;
+      const group = parent.groupId ? store.group(parent.groupId) : undefined;
+      if (parent.groupId ? !group || !store.groupTaskByThread(group.id, parent.threadId) : !store.taskByThread(parent.botId, parent.threadId)) return;
+      const bot = store.bot(child.botId);
+      if (store.messagesFor(parent.threadId).some(m => m.roomRequest?.id === child.id && m.roomRequest.phase === "result")) return;
+      const problem = roomHandoffProblem(child, parent);
+      // A goal worker's setup refusal already appears in this same room.
+      // Match the message this execution recorded; a missing, changed or
+      // withheld result still gets its own report below.
+      const failureMessageId = goalWorkerTurns.get(child.id)?.failureMessageId;
+      if (!problem && child.status !== "completed" && failureMessageId &&
+          child.threadId === parent.threadId && child.groupId === parent.groupId &&
+          store.messagesFor(parent.threadId).some(message => message.id === failureMessageId &&
+            message.role === "bot" && message.kind === "activity" && message.from?.botId === child.botId &&
+            message.tool?.ok === false && message.tool.name === failedTurnTool(child.result).name)) {
+        if (group) store.patchGroup(group.id, { unread: true });
+        return;
+      }
+      // A withheld result travels with its reason only: the teammate the
+      // route no longer admits (hidden, unshared, renamed, out of reach) is
+      // not named here, nor its thread's title (isolation between people).
+      const shown = problem ? undefined : bot;
+      store.appendMessage(parent.threadId, {
+        role: "bot", kind: "activity",
+        roomRequest: { id: child.id, phase: "result" },
+        from: shown ? { botId: shown.id, name: shown.name, color: shown.color } : undefined,
+        tool: {
+          name: problem ? `Result withheld: ${problem}`
+            : child.status === "completed" ? `${bot?.name ?? "Teammate"} replied${child.groupId ? ` · ${store.group(child.groupId)?.name ?? "Room"}` : ""}`
+            // A stop's account (turn-outcome.ts) leads with its cause; what
+            // the teammate last said, quoted below it, is not a label.
+            : `${bot?.name ?? "Teammate"} — ${child.status}: ${child.result.split("\n", 1)[0]!.slice(0, 180)}`,
+          ok: child.status === "completed" && !problem,
+          // The chip label stays short; the report itself rides along so a
+          // phone can show what the teammate said without opening its thread.
+          ...(child.status === "completed" && !problem && child.result.trim()
+            ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {}),
+          // how it ended, as data: the apps say it in the reader's language
+          ...(!problem && !child.groupId ? { outcome: handoffOutcomeFor(child, store.bot(parent.botId)) } : {})
+        },
+        ...(child.groupId ? { comm: { groupId: child.groupId, threadId: child.threadId, withBotId: child.botId,
+          withName: shown?.name ?? "Teammate", withColor: shown?.color ?? "blue" } }
+          : { threadRef: { botId: child.botId, threadId: child.threadId, title: (shown ? store.taskByThread(child.botId, child.threadId)?.title : undefined) ?? "Teammate work" } })
+      });
+      if (!group && !child.groupId && bot && !problem) noteIncomingHandoffResult(child, bot, store.bot(parent.botId));
+      if (group) store.patchGroup(group.id, { unread: true });
+      else {
+        // fd0c41c04: an ordinary consultation is recorded without calling
+        // for the person's attention. A room keeps its visible-room badge;
+        // failed or withheld consultations and actual work still need it.
+        const markUnread = !child.consult || child.status !== "completed" || Boolean(problem);
+        if (markUnread) store.patchTask(parent.botId, parent.threadId, { unread: true });
+        const source = store.bot(parent.botId);
+        if (source) markTaskContextExternallyUpdated(source, parent.threadId, markUnread);
+      }
+      return true;
+    }),
+    // coordinate_bots relay: the teammate's reply IS the answer, so it goes
+    // to the person as it is instead of a resume turn that would only say
+    // it again (perf parity round 5: one model generation off the path).
+    // The "<teammate> replied" chip just above names who said it. A thread
+    // a routine, a call or an unattended run owns keeps its resume turn.
+    relay: (node, replies) => {
+      const bot = store.bot(node.botId);
+      const texts = replies.map(reply => redactSecretsInText(reply.result.trim()));
+      // A result cut at the runtime's 12 000 characters, or a reply that
+      // carried files, is not relayed as is: the requester reviews it.
+      const partial = replies.some(reply => reply.result.length >= RELAY_RESULT_MAX ||
+        store.activePath(reply.threadId).some(m => m.role === "bot" && m.kind === "text" && m.attachments?.length && m.at >= (reply.startedAt ?? reply.createdAt)));
+      if (node.groupId || !bot || !store.taskByThread(node.botId, node.threadId) || isUnattended(bot.id, node.threadId) ||
+        directRequestOwners.get(node.threadId)?.voiceCall || !texts.length || texts.some(text => !text) || partial) {
+        // the resume turn answers instead, from a clean slate
+        if (relayShown.delete(node.threadId)) clearRelayedStream(node.threadId);
+        return false;
+      }
+      relayShown.delete(node.threadId);
+      // #2808: in the unified chat the "<teammate> replied" row is hidden,
+      // so each relayed reply names its teammate itself, without the line
+      // the teammate addressed to the requesting bot.
+      replies.forEach((reply, index) => {
+        const teammate = store.bot(reply.botId);
+        store.appendMessage(node.threadId, {
+          role: "bot", kind: "text", text: stripRequesterAddress(texts[index]!, bot.name),
+          ...(teammate ? { relayedFrom: { botId: teammate.id, name: teammate.name, color: teammate.color } } : {}),
+        });
+      });
+      const quiet = turnAnswers(node.threadId, { cardContinuation: true, coordination: node }).quiet;
+      if (!quiet) {
+        const who = [...new Set(replies.map(reply => store.bot(reply.botId)?.name ?? "Teammate"))].join(", ");
+        notify(deliverableNotification("delegation-settled", bot, node.threadId, `Results in from ${who}`, { avatarUrl: bot.avatarUrl }));
+      }
+      store.patchTask(bot.id, node.threadId, { unread: true });
+      // #2808: a parallel task that waited on these teammates answers in the
+      // conversation it came from with what they said.
+      if (pendingParallelTask(node.threadId)) {
+        settleParallelTask(node.threadId, { ok: true, final: true, reply: texts.map(text => stripRequesterAddress(text, bot.name)).join("\n\n") });
+      }
+      return true;
+    },
+    run: async (node, resumed, signal, composed: ComposedTurn) => {
+      const group = node.groupId ? store.group(node.groupId) : undefined;
+      const bot = store.bot(node.botId)!;
+      // A root's own turn run again (after a restart, after the person acted
+      // on its cards, after a step cap or a seat it could not get): the
+      // person's own conversation going on, never internal. Its resume with
+      // teammates' results keeps the branch below.
+      if (!node.parentId && !group && !resumed) return runRootTurn(node, bot, signal, composed);
+      if (!node.parentId && group && !resumed) return runRoomRootTurn(node, group, bot, signal, composed);
+      const parent = node.parentId ? coordinator.node(node.parentId) : undefined;
+      const accountRetry = !group && resumed ? coordinationAccountRetries.get(node.id) : undefined;
+      if (accountRetry) coordinationAccountRetries.delete(node.id);
+      const sender = parent ? store.bot(parent.botId) : undefined;
+      // The runtime composes the whole brief itself (one envelope, one
+      // report, the restart note); the legacy tree leaves that to the host.
+      const brief = composed.text;
+      const liveRoster = resumed ? undefined : coordinationLiveRosterBlock(bot);
+      const turnText = liveRoster ? `${brief}\n\n${liveRoster}` : brief;
+      // A room goal's worker (enqueueGoalAssignment): system instructions from
+      // the orchestrator, no visible @-request line (speakers stay lead/worker
+      // replies only, matching the sequential harness).
+      const goalWorker = goalWorkerTurns.get(node.id);
+      if (goalWorker) goalWorker.failureMessageId = undefined;
+      const systemInstructions = goalWorker?.systemInstructions
+        ?? (node.parentId ? coordinationSystemInstructions() : "");
+      const request = coordinator.sharedRequest(node);
+      if (!goalWorker && !resumed && !store.messagesFor(node.threadId).some(m => m.roomRequest?.id === request.id && m.roomRequest.phase === "request")) {
+        store.appendMessage(node.threadId, { role: "bot", kind: "text",
+          roomRequest: { id: request.id, phase: "request" },
+          from: sender ? { botId: sender.id, name: sender.name, color: sender.color } : undefined,
+          text: `${request.botIds.map(id => `@${store.bot(id)?.name ?? "Teammate"}`).join(" ")} ${node.text}`
+        });
+      }
+      if (!goalWorker && !resumed && !group && sender) noteIncomingHandoff(node, bot, sender);
+      markInternalTurn(node.threadId);
+      // The settle itself is quiet by design: both the delegated turn and
+      // this resume are internal, so turn.completed raises neither the unread
+      // flag nor a done frame. One chip plus one notification per settle
+      // covers the gap; steers land inside the running turn and never add
+      // more. Group settles already speak through the room's own flow.
+      // The runtime declined to relay (a sibling still at work, a withheld
+      // result): this review answers, from a clean stream.
+      if (resumed && relayShown.delete(node.threadId)) clearRelayedStream(node.threadId);
+      if (resumed && !group && !accountRetry) {
+        // A teammate's question resumes it while other work is still out:
+        // named as a question, and no "results in" notification.
+        const asking = composed.asked ?? [];
+        // Named as this conversation may still read each teammate
+        // (teammateNameFor): one whose result is withheld is "Teammate", in
+        // the chip and in the notification below.
+        const children = coordinator.children(node.id);
+        const nameOf = (botId: string) => {
+          const child = children.find(row => row.botId === botId);
+          return child ? teammateNameFor(child, node) : "Teammate";
+        };
+        const settledFrom = [...new Set(asking.length ? asking.map(nameOf) : children.map(child => teammateNameFor(child, node)))];
+        const who = settledFrom.length ? settledFrom.join(", ") : "delegated work";
+        store.appendMessage(node.threadId, {
+          role: "bot", kind: "activity",
+          tool: { name: `${asking.length ? `Resumed with a question from ${who}` : `Resumed with ${who} results`}${node.restart ? " after a restart" : ""}, reviewing`, ok: true }
+        });
+        // A cut resume running again already sent its notification, and a
+        // quiet report's review stays quiet (turnAnswers).
+        const quiet = turnAnswers(node.threadId, { cardContinuation: true, coordination: node }).quiet;
+        if (node.restart !== "rerun" && !quiet && asking.length === 0) {
+          notify(deliverableNotification("delegation-settled", bot, node.threadId, `Results in from ${who}`, { avatarUrl: bot.avatarUrl }));
+        }
+        if (!node.parentId && !quiet) reviewAnswerThreads.add(node.threadId);
+      } else if (node.restart === "rerun" && !group) {
+        store.appendMessage(node.threadId, { role: "bot", kind: "activity", tool: { name: "Resuming after a restart", ok: true } });
+      }
+      // A cut turn running again, a review too, says so where it was asked
+      // for. Said as it starts: whether it finishes, its result says.
+      if (node.restart === "rerun" && !group && parent && !parent.groupId) store.appendMessage(parent.threadId, { role: "bot", kind: "activity",
+        from: { botId: bot.id, name: bot.name, color: bot.color },
+        tool: { name: `${bot.name} was cut off by a restart; resuming`, ok: true },
+        threadRef: { botId: bot.id, threadId: node.threadId, title: store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work" } });
+      if (sender && parent && isUnattended(sender.id, parent.threadId)) markUnattended(bot.id, node.threadId);
+      // A relayed reply streams where the person reads it (coordinate_bots
+      // relay): its text deltas are copied to the requester's conversation,
+      // and the settled bubble the relay posts replaces them.
+      // Mirrored only on a route the requester may read now (the same check
+      // the report passes), and one mirror per requester thread at a time.
+      const relayTo = !group && !resumed && node.relay && parent && !parent.groupId && !coordinatorValidate(node, parent) &&
+        ![...relayStreams.values()].some(stream => stream.to === parent.threadId) ? parent.threadId : undefined;
+      const relayStream = relayTo ? { to: relayTo, full: "", sent: "", shown: false } : undefined;
+      if (relayStream) relayStreams.set(node.threadId, relayStream);
+      if (!group) return new Promise<DirectTurnOutcome>(resolve => {
+        let done = false;
+        const evidenceSince = Date.now();
+        const finish = (outcome: DirectTurnOutcome) => {
+          if (done) return;
+          done = true; signal.removeEventListener("abort", abort);
+          if (relayStream && relayStreams.get(node.threadId) === relayStream) {
+            relayStreams.delete(node.threadId);
+            // No bubble follows a failed reply or a question for the person:
+            // the half stream goes, so the requester's resume does not
+            // stream after it.
+            if (relayStream.shown && (!outcome.ok || /^\s*NEEDS INPUT:/im.test(outcome.text))) {
+              clearRelayedStream(relayStream.to);
+              relayShown.delete(relayStream.to);
+            }
+          }
+          // #1818: attach observed tools so done_when tool:… can settle honestly.
+          const observed = outcome.evidence ?? turnToolEvidence(node.threadId, evidenceSince);
+          resolve({ ...outcome, evidence: observed });
+        };
+        const abort = () => {
+          void interruptDirectThread(bot.id, node.threadId).catch(reportBackgroundError);
+          finish({ ok: false, text: "Coordinated work was stopped" });
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) { abort(); return; }
+        // A delegated turn speaks for whoever the asking turn spoke for, as an
+        // ask_bot hop does; a resume keeps the speaker its thread was admitted
+        // with (slice 5: MCP runs as that person, never as nobody or the owner).
+        const hopSpeaker = parent && sender ? peerSpeaker(sender.id, parent.threadId) : turnSpeakers.get(node.threadId);
+        void startTurn(bot.id, turnText, {
+          ...(accountRetry ? { accountRetry } : {}),
+          threadId: node.threadId, cardContinuation: true, commsDepth: MAX_COMMS_DEPTH,
+          ...(hopSpeaker ? { speaker: hopSpeaker } : {}),
+          requestMessageId: directRequestOwners.get(node.threadId)?.generations.has(node.rootId)
+            ? directRequestOwners.get(node.threadId)?.messageId : undefined,
+          // a card answered in this turn continues the tree's work
+          origin: coordinator.node(node.rootId)?.origin ?? OUTSIDE,
+          unattended: isUnattended(bot.id, node.threadId),
+          coordination: { id: node.id, resumed, settle: finish },
+          onDispatchError: error => finish({ ok: false, text: error })
+        }).catch(error => finish({ ok: false, text: String(error) }));
+      });
+      const operation = beginGroupTurnOperation(group.id, node.threadId, [bot.id]);
+      const abort = () => { operation.cancelled = true; operation.cancellation.abort(); };
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+      // Goal workers: the orchestrator already owns groupQueues for this
+      // thread and is polling us. Chaining behind it deadlocks; run inline.
+      // Ordinary room handoffs keep the queue (they start once the room is
+      // free, see host.busy / groupIsWorking).
+      const result: GroupTurnOrchestration["result"] = {};
+      const orchestration = goalWorker
+        ? { roomHandoffId: node.id, resumed, systemInstructions, followMentions: false as const, result,
+          onClaimed: goalWorker.onClaimed,
+          onFailureRecorded: (messageId: string) => { goalWorker.failureMessageId = messageId; } }
+        : { roomHandoffId: node.id, resumed, systemInstructions, turnInstructions: brief, turnNote: composed.note, turnRestartNote: composed.restartNote, liveRoster, followMentions: false as const, result };
+      const runRoomTurn = async () => {
+        if (operation.cancelled) return;
+        const problem = roomHandoffProblem(node, parent);
+        if (problem) throw new Error(problem);
+        const available = await waitForChatRoomMember(operation, node.threadId, bot);
+        if (available !== "run") { result.outcome = "cancelled"; return; }
+        await runGroupMemberTurn(group.id, node.threadId, bot.id, MAX_COMMS_DEPTH, new Set(),
+          undefined, error => { result.stopReason = error; }, () => operation.cancelled,
+          () => groupProviderHandshakeStarted(operation), () => groupProviderHandshakeSettled(operation),
+          { claimed: true }, orchestration, operation, 0, node.id);
+      };
+      const tracked = (goalWorker
+        ? runRoomTurn()
+        : (groupQueues.get(node.threadId) ?? Promise.resolve()).catch(reportBackgroundError).then(runRoomTurn)
+      ).finally(() => {
+        signal.removeEventListener("abort", abort);
+        finishGroupTurnOperation(group.id, operation);
+      });
+      if (!goalWorker) groupQueues.set(node.threadId, tracked.catch(reportBackgroundError));
+      await tracked;
+      const observed = turnToolEvidence(node.threadId, node.startedAt ?? node.createdAt);
+      return { ok: result.outcome === "settled", ...(result.outcome === "stalled" ? { stalled: true } : {}),
+        text: result.stopReason || result.replyText || result.outcome || "The addressed agent could not run",
+        evidence: observed };
+    },
+    // ── runtime-only hooks (docs/runtime-contract.md §4, §8) ──
+    // Display names for the envelope. The person is named only when the
+    // profile has a name; otherwise the envelope says "the user". A report
+    // or question goes to the requester, which reads the assignee only while
+    // the route still admits it (teammateNameFor): a withheld one is
+    // "Teammate" in the resume, never its new private name.
+    names: (node, parent) => {
+      const person = cfg.profile?.name?.trim() || undefined;
+      const scope = parent ?? node;
+      // A room's conversation is titled by its task, else by the room.
+      const thread = scope.groupId
+        ? store.groupTaskByThread(scope.groupId, scope.threadId)?.title ?? store.group(scope.groupId)?.name
+        : store.taskByThread(scope.botId, scope.threadId)?.title;
+      return {
+        requester: parent ? store.bot(parent.botId)?.name ?? "Teammate" : person ?? "the user",
+        assignee: teammateNameFor(node, parent),
+        person,
+        thread
+      };
+    },
+    messageOf: (id, threadId) => store.messageById(threadId, id) ?? undefined,
+    // A report cut to its reading budget (runtime/envelope.ts) keeps its whole text in the requester's own conversation, where tool_result_read reads it back (review of #5708): never a reason to ask the teammate to redo the work. Under the report's own id when it has one, so each resume that shows it again keeps one entry in place.
+    holdReport: (reader, text, id) => {
+      const owner = { botId: reader.botId, threadId: reader.threadId };
+      return (id ? toolResults.saveAs(owner, id, text) : null) ?? toolResults.save(owner, text);
+    },
+    // A teammate ended its turn on a question for the person: one card where
+    // the work was asked for, both conversations unread, one notification,
+    // never more per park. 2026-10-19 (bot quality, cause B): the card holds
+    // the whole question (it was cut at 180 characters inside a chip that
+    // never showed it) and answers it in place (WireMessage.inputRequest);
+    // when the requester's conversation is itself a bot-to-bot one, the
+    // conversation the person started the work in gets it too.
+    park: (node, question, restored) => postInputRequest(node, question, false, restored),
+    ...teammateQuestionHooks(teammateNames, settleInputRequests),
+    // 0.8.46: closed without the person. #5037: a default_answer is never
+    // their reply, so the cards say expired, not that a default was used.
+    unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),
+    remind: (node, question) => postInputRequest(node, question, true),
+    // A parked delegation whose conversation was deleted or archived has
+    // nowhere left to be answered: closed (at the restart too), so it stops
+    // reading as waiting on the person under its requester's turns.
+    parkedGone: (node) => {
+      if (node.groupId) return false;
+      const task = store.taskByThread(node.botId, node.threadId);
+      return !task || Boolean(task.archivedAt);
+    },
+    // The level the target thread really runs with (invariant I6), and when
+    // that came down a Primary Bot's chain, the Primary Bot conversation's
+    // level. `source` is the requester's node whose parents lead
+    // up the chain.
+    levelOf: (target, source) => delegatedLevel.levelOf(target, source),
+    chiefOf: address => Boolean(store.bot(address.botId)?.chiefOfStaff),
+    // A person's cut root never reruns after a follow-up in its thread: that
+    // would hand the person's words to a model again, or redo an older
+    // request. Otherwise a cut turn that already
+    // sent, posted, pushed or paid ends with what it did (contract §5).
+    outward: node => {
+      const followup = node.parentId || node.groupId ? undefined : followupAtBoot(node.threadId);
+      if (followup) {
+        followupEndedRoots.set(node.id, followup === "pending" ? TURN_CUT_BY_RESTART : undefined);
+        return [followup === "pending" ? "queued follow-up waiting" : "queued follow-up dispatched"];
+      }
+      return outwardActions(turnRows(node));
+    }
+  }
 });
 threadsWithActiveCoordination = () => coordinator.activeDirectThreads();
 const originApprovals = buildOriginApprovals({
@@ -13520,21 +13772,10 @@ const originApprovals = buildOriginApprovals({
   earlierThreadCardHome, relayViaOf, backgroundRelayAllowed, privateThreads, groupVisible, botThreadReadable,
   privateThreadOwner, effectiveBotOwner, withdrawApprovalNotice,
 }, { get backgroundRelayDeps() { return backgroundRelayDeps; } });
-/** #2901 / #2915 (2026-11-08, « rien d'invisible »): why a background
- * thread is out of the person's sight, and where its cards are answered
- * (server/turns/background-relay.ts). */
-const backgroundRelayDeps: BackgroundRelayDeps<BotRecord> = {
-  inRoom: (threadId) => Boolean(store.groupByThread(threadId)),
-  task: (botId, threadId) => store.taskByThread(botId, threadId) ?? undefined,
-  run: (threadId) => routines?.runForThread(threadId),
-  privateThreads: () => privateThreads(),
-  confidentialByDefault: () => confidentialThreadsByDefault(),
-  threadPerson: (bot, threadId) => attentionPerson(bot, threadId),
-  answerer: (bot, threadId, card) => cardAnswererId(bot, threadId, card),
-  readable: (bot, threadId, person) => botThreadReadable(bot, threadId, person),
-  conversationFor: (bot, person) => conversationThreadFor(bot, person),
-  conversationOrStart: (bot, person) => conversationOrStart(bot, person),
-};
+const backgroundRelayDeps = buildBackgroundRelayDeps({ store, privateThreads, confidentialThreadsByDefault, attentionPerson, cardAnswererId, botThreadReadable }, {
+  get routines() { return routines; }, get conversationThreadFor() { return conversationThreadFor; },
+  get conversationOrStart() { return conversationOrStart; },
+});
 function relayViaOf(botId: string, threadId: string): RelayVia | undefined {
   return backgroundRelayVia(backgroundRelayDeps, botId, threadId);
 }
@@ -13647,16 +13888,7 @@ function groupProviderHandshakeSettled(operation: GroupTurnOperation): void {
 }
 
 
-/** A room with its open thread's newest page, for HTTP replies and a
- * member stream's first frame of it. */
-const groupWithThread = (group: GroupRecord, viewer?: ApprovalViewer) => {
-  const state = publicGroupState(group);
-  return {
-    ...state,
-    ...(viewer ? messagePage(group.threadId, DEFAULT_PAGE, null, viewer) : transcriptPage(group.threadId, DEFAULT_PAGE)),
-    ...(group.dm ? {} : { tasks: state.tasks ?? store.groupTasks(group.id) })
-  };
-};
+const groupWithThread = buildGroupWithThread({ publicGroupState, messagePage, transcriptPage, store }, { get DEFAULT_PAGE() { return DEFAULT_PAGE; } });
 
 // The store tells us what it wrote; this is the ONE place that turns those
 // into SSE frames. No mutation path can persist without emitting — the
@@ -14008,20 +14240,9 @@ const remoteSupportWatcher = buildRemoteSupportWatcher({
   createRemoteSupportWatcher, remoteSupportSeat, handleRemoteSupportCall, REMOTE_SUPPORT_DIR, personDisplayName,
   principals, cfg, dropRemoteSupportSeat, parseSupportCheck,
 }, { get perspicaxMcp() { return perspicaxMcp; } });
-const remoteSessionRegistrar = createRemoteSessionRegistrar({
-  // principalId: the speaker whose token made the call (PerspicaxMcp.relay)
-  publish: async ({ principalId, botId, threadId, open }) => {
-    await remoteSessions.publish({ ...open, botId, threadId, principalId });
-  },
-  opened: ({ principalId, botId, threadId, open }) => {
-    remoteSupportWatcher.watch({ principalId, botId, threadId, code: open.code, endAt: open.endAt });
-  },
-  end: async ({ principalId, botId, code }) => {
-    remoteSupportWatcher.stop(code);
-    await remoteSessions.endByCode(principalId, botId, code);
-  },
-  recall: (code) => recallSupportSession(REMOTE_SUPPORT_DIR, code),
-  idOwners: (id) => supportOwnersOfId(REMOTE_SUPPORT_DIR, id)
+const remoteSessionRegistrar = buildRemoteSessionRegistrar({
+  createRemoteSessionRegistrar, remoteSessions, remoteSupportWatcher, recallSupportSession, REMOTE_SUPPORT_DIR,
+  supportOwnersOfId,
 });
 sessions.onSessionRevoked((sessionId) => {
   providerAuthSessions.revokeOwner(sessionId);
@@ -15198,26 +15419,9 @@ function waitingKeyedCards(person: string, onlyBot?: string): WaitingKeyedCard[]
   return cards;
 }
 
-/** #4438: when the person opens their waiting cards, the asking bot
- * re-checks the ones whose facts are older than its last check, in a quiet
- * turn of its own conversation for this (an outside caller's conversation,
- * silent for the person): it closes with one line the ones already done and
- * asks again the ones whose facts changed (widgets/open-cards-recheck.ts). */
-const openCardsRecheck = new OpenCardsRecheck({
-  now: () => Date.now(),
-  start: (botId, person, prompt, setOff) => {
-    const bot = store.bot(botId);
-    if (!bot || bot.hidden) return false;
-    // the bot's conversation for these checks, a fresh one once it has grown
-    // (its context never keeps growing with every check)
-    const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false, setOff);
-    const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true, setOff);
-    if (!threadId || threadBusy(bot.id, threadId)) return false;
-    const speaker = personSpeaker(person); botmailConfined.setOff(setOff, threadId);
-    void startTurn(bot.id, prompt, { threadId, cardContinuation: true, keepClosed: true, ...(speaker ? { speaker } : {}) })
-      .catch((error) => console.warn(`[card-check] ${botId}: ${error instanceof Error ? error.message : String(error)}`));
-    return true;
-  },
+const openCardsRecheck = buildOpenCardsRecheck({
+  OpenCardsRecheck, store, agentConversationFor, CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, threadBusy,
+  personSpeaker, botmailConfined, startTurn,
 });
 
 /** #4233: when a keyed ask made in a conversation last replaced its pending
@@ -15678,24 +15882,9 @@ bus.subscribe((event: RuntimeEvent) => {
 // whenever it can (an engine the organisation disallows never receives the
 // text); the optional helper model (config `helper`, SAGAX_HELPER_INSTANCE)
 // writes for a bot whose engine cannot. Sagax has no automatic skill-review
-// job yet, so that resolver job is unused here.
-const sideJobs = createSideJobs({
-  bot: (botId) => store.bot(botId),
-  instance: (instanceId) => registry.get(instanceId),
-  refusal: (instance) => policyModelRefusal(instance),
-  // read from the file as it is now, like the sign-in list: a helper removed from config.json stops being used at once
-  helper: cacheUntilConfigChanges((config) => helperSelection(config)),
-  ...(hostedModels ? { modelAllowed: (selection: ModelSelection) => hostedModels.allows(selection) } : {}),
-  summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot),
-  assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
-  book: bookTurnUsage,
-  log: (line) => console.log(line),
-  signIn: (botId, instance, call) => {
-    const bot = store.bot(botId);
-    const engine = registry.get(instance.instanceId);
-    return bot && engine ? botOneShotText(bot, engine, call) : call;
-  },
-  summaryModel: (bot) => summaryModelFor(bot),
+const sideJobs = buildSideJobs({
+  createSideJobs, store, registry, policyModelRefusal, cacheUntilConfigChanges, helperSelection, hostedModels,
+  summaryTasks, assertWithinBudget, cfg, DATA_DIR, bookTurnUsage, botOneShotText, summaryModelFor,
 });
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
@@ -16337,14 +16526,7 @@ const idleEngines = new IdleEnginePool({
   exempt: (threadId) => Boolean(voiceCalls.active(threadId)),
   log: (line) => console.log(line)
 });
-const memoryWatch = new MemoryWatch({
-  pool: idleEngines,
-  intervalMs: memoryGuard.intervalMs,
-  highRatio: memoryGuard.highRatio,
-  criticalRatio: memoryGuard.criticalRatio,
-  childOomScoreAdj: memoryGuard.childOomScoreAdj,
-  liveEngines: () => runningTurnEngines.size
-});
+const memoryWatch = buildMemoryWatch({ MemoryWatch, idleEngines, memoryGuard, runningTurnEngines });
 // The bots' browsers count too (server/browser/browser-lifecycle-cleanup.ts engineBrowsers).
 memoryWatch.useBrowsers(engineBrowsers({
   threadBrowser: (threadId) => {
@@ -16507,328 +16689,82 @@ function appendFinishUntilRow(threadId: string, line: FinishUntilLine, turnId?: 
  * of the same send gets the same row instead of a second one. */
 const soloGoalReceipts = new Map<string, Message>();
 
-installMainRuntimeEventSubscriber(bus, () => ({
-  get draftSummaryFollowUps() { return draftSummaryFollowUps; },
-  get reportBackgroundError() { return reportBackgroundError; },
-  get EXEC_USE_BOT_COMPUTER() { return EXEC_USE_BOT_COMPUTER; },
-  get engineMcpServers() { return engineMcpServers; },
-  get HIDDEN_APPROVAL_TTL_MS() { return HIDDEN_APPROVAL_TTL_MS; },
-  get IDENTITY() { return IDENTITY; },
-  get MODEL_ACCESS_DISABLED_MESSAGE() { return MODEL_ACCESS_DISABLED_MESSAGE; },
+wireInstallMainRuntimeEventSubscriber({
+  installMainRuntimeEventSubscriber, bus, draftSummaryFollowUps, reportBackgroundError, EXEC_USE_BOT_COMPUTER,
+  engineMcpServers, HIDDEN_APPROVAL_TTL_MS, IDENTITY, MODEL_ACCESS_DISABLED_MESSAGE, STOPPED_TURN_NAME,
+  USAGE_LIMIT, activeGroupSpeaker, activeRoutineRunForThread, ambientRefusalFor, appPiecesByThread,
+  appRuleOffered, appendSoloGoalRow, appendStep, approvalHostOf, approvalModeForTurn, approvalOwnerId,
+  askMessageByRequest, askedForView, assistantTranscript, autoAnswerStepUp, autoApprovals, autoTurnsByThread,
+  bookTurnUsage, recordLearnedTurn, botForThread, botHasOwnComputerForTurn, ownPlaceRefusal, turnWorkplaces,
+  botReplyQuoteId, botRecoveryBackups, botmailConfined, confinedWrites, broadcast, builtinAgentToolName,
+  cancelledVoiceTurns, cfg, citeAppFigures, clearEngineRefusal, signInCards, clearInternalTurn,
+  clearRelayedStream, clearThreadStopping, closeCutToolRows, DATA_DIR, deleteAttachment, deliverableNotification,
+  endedToolOutput, flushUsageLedger, cloudGuestDriven, commandAllowlist, commandAllowlistCandidate,
+  computerSelectionTurns, connectorSetupProofs, connectorSetupSpeaker, noteConnectorReauth,
+  continueComputerSelection, customRules, dashFreeReply, recordLinksInReply, dataSelfAnswerRoots,
+  declaredToolProduct, decodeGeneratedImage, destinationOfCall, destinationTurnOrigin, directRequestOwners,
+  directTurnBots, directTurnDispatchClaims, directTurnGenerationByThread, drainComputerResumes,
+  drainDelegationWakes, drainQueuedSends, drainSecretResumes, drainTeamSetupResumes, echoesOwnReaction,
+  effectiveBotOwner, emptyResponseRetry, engineAccessNotice, engineAccountConnectorCall, engineDisplayName,
+  errorTranscript, failedTurnTool, fileViewToolPaths, finalAlternative, finalConfirmation,
+  finalConfirmationOptions, finalScreenFrame, finalizeDelegationWatch, finishUntilRuns,
+  finishVoiceCallRequestedByBot, foreignMcpServerNames, foreignToolSpelling, fullAccessChoiceAnswer,
+  fullAccessChoiceLine, fullAccessDecision, groupGoalCoordinatorTurnForEvent, groupGoalCoordinatorTurns,
+  groupSpeakers, groupUsageReader, holdSignInRefusal, hostComputerExecCommand, hostComputerHostName,
+  hostComputers, hostScreenTurn, isAgentConversation, isCodexAmbientMcpRefusal, isInternalTurn, isOutboundTool,
+  isPersistentQuestionCard, isReadOnlyCommand, isUnattended, keyRefusedCard, lostEngineAccess,
+  knownAgentToolName, languageOfPerson, lastPersonMessage, lastReply, latestPersonText,
+  limitBackupRefusedInThread, limitFailover, limitTakeovers, limitKindOf, liveTurnByThread, localVmIdleFor,
+  localVmLeaseFor, localVmThreadTargets, memberBotAdminApproval, memberBotAdminReason, memberHostToolPlace,
+  memberOwnScopeTool, memberOwnedInOrg, mirrorBackgroundReply, mirrorLateRunReply, modelContextWindow,
+  modelFallbackByPayer, modelFallbackByThread, modelFallbackPayerKey, mountedDestinationOf, personPlaceOwnerOf,
+  narrateTool, nativeReviewNoticed, noteAppRead, noteAutoApproval, noteEngineRefusal, noteRemoteExecRequest,
+  noteWakeDryRun, notificationInHiddenThread, notify, notifyAccess, openPersonCard, openQuestionCard,
+  orgAdminNames, orgEngineHidden, orgEngineTurnRefusal, routineRunSpeaker, originApprovals, ownAttachmentRoots,
+  ownComputerChoiceRequest, ownEnvironmentOrigin, ownEnvironmentRequest, ownWorkOrigin, ownerApprovals,
+  ownerBypassAllowed, ownerLineageFor, ownerModeLineageFor, ownerScopedMcpServerFor, patchEmailSend,
+  pendingApprovalExpiresAt, pendingCommandRules, pendingExpireDaysForThread, placedBotReactions, personAttention,
+  pokeScreenPoller, preSendRefusalKind, principalCan, privateThreads, proactiveWakeForThread, publicGroupState,
+  quietTurnThreads, silentReplyThreads, fyiReplyThreads, raiseHarnessQuestion, raiseEngineFallback,
+  readinessFailureClass, recordedBotOwner, redactSecretsInText, refusalPayerOf, registry, refusedAccountOrgBound,
+  relayPersonAttention, settlePeerOutcome, relayShown, relayStreams, releaseLocalVmThread, releaseTurnResources,
+  rememberAutoRefusal, remoteSessionSpeaker, remoteSessionToolCall, remoteSessions,
+  removeGroupGoalCoordinatorTurn, repeatsShownFailure, reportIncident, resendUserMessage, retiredProviderTurns,
+  retryDelegationsWaitingOn, reviewAnswerThreads, roleEvents, roleJournal, roomTurnLevels, roomTurnRuns,
+  routedRoomReplies, routineApprovalWaitMs, routineRunThread, routineSourceOwner, ruleProductsOf, runCommandOf,
+  safePoints, safetyOwnEnvironment, safetyPrincipal, sagaxInternalSelfAnswers, sagaxInternalTool,
+  sandboxCommandCandidate, scheduleApprovalExpiry, scheduleFinishUntilRound, scheduleSoloGoalRound,
+  scheduleTurnDigest, scheduleUnfinishedTurn, scheduleVoiceCallWatchdog, sendRecipientsAllowed,
+  serverApprovalWords, sessionModelByThread, settleParallelTask, settleTrackedRequest,
+  settleWaitingOnPersonChips, settlingResourceOwners, shouldEmptyResponseRetry, shouldIgnoreProviderEvent,
+  shouldSettleRequestCard, showWaitingOnPersonChip, soloGoals, stepFromToolEvent, stoppedRowSinceLastPerson,
+  stoppedTurnText, stoppedTurns, store, strictRuleOwnerName, strictCardRule, subscriptionExpiredCard,
+  syncRoutineRunToSource, takeEmailSendPass, xPostCard, toolMessageByItem, toolWorkingStep, toolsRunning,
+  turnAccessByThread, turnAttachmentKey, turnAttachmentsByTurn, turnContext, turnContextBuckets,
+  turnDrivesOrgServer, turnFailureCause, turnModelSwitches, turnPromptBytes, turnReplyRepeats,
+  turnResourceOwners, turnRoutineLineage, turnStops, turnRunByThread, turnSelection, turnSlotFor,
+  turnSpeakerPrincipals, turnSpeakers, turnStartFor, turnDuration, turnStartedAt, turnTriggers, turnUsage,
+  unansweredApprovals, unknownAgentToolRefusal, videoMessagesFromTool, voiceCallTurnSettle, vpsThreadEnded,
+  watchdog, wireBot, withdrawApprovalNotice, withoutPrivateFields,
+}, {
   get SCREEN_SETTLE_TIMEOUT_MS() { return SCREEN_SETTLE_TIMEOUT_MS; },
-  get STOPPED_TURN_NAME() { return STOPPED_TURN_NAME; },
-  get USAGE_LIMIT() { return USAGE_LIMIT; },
-  get activeGroupSpeaker() { return activeGroupSpeaker; },
-  get activeRoutineRunForThread() { return activeRoutineRunForThread; },
-  get proactiveChoices() { return proactiveChoices; },
-  get agentCardGuard() { return agentCardGuard; },
-  get ambientRefusalFor() { return ambientRefusalFor; },
-  get appPiecesByThread() { return appPiecesByThread; },
-  get appRuleOffered() { return appRuleOffered; },
-  get appendSoloGoalRow() { return appendSoloGoalRow; },
-  get appendStep() { return appendStep; },
-  get approvalHostOf() { return approvalHostOf; },
-  get approvalModeForTurn() { return approvalModeForTurn; },
-  get approvalOwnerId() { return approvalOwnerId; },
-  get askMessageByRequest() { return askMessageByRequest; },
-  get askedForView() { return askedForView; },
-  get assistantTranscript() { return assistantTranscript; },
-  get autoAnswerStepUp() { return autoAnswerStepUp; },
-  get autoApprovals() { return autoApprovals; },
-  get autoTurnsByThread() { return autoTurnsByThread; },
-  get bookTurnUsage() { return bookTurnUsage; },
-  get recordLearnedTurn() { return recordLearnedTurn; },
-  get botForThread() { return botForThread; },
-  get botHasOwnComputerForTurn() { return botHasOwnComputerForTurn; },
-  get ownPlaceRefusalForTurn() { return (threadId: string) => ownPlaceRefusal(turnWorkplaces.get(threadId)?.decision); },
-  get botReplyQuoteId() { return botReplyQuoteId; },
-  get botMainThread() { return botMainThread; },
-  get botRecoveryBackups() { return botRecoveryBackups; },
-  get botmailConfined() { return botmailConfined; },
-  get confinedWrites() { return confinedWrites; },
-  get broadcast() { return broadcast; },
-  get builtinAgentToolName() { return builtinAgentToolName; },
-  get cancelledVoiceTurns() { return cancelledVoiceTurns; },
-  get cfg() { return cfg; },
-  get citeAppFigures() { return citeAppFigures; },
-  get clearEngineRefusal() { return clearEngineRefusal; },
-  get signInCards() { return signInCards; },
-  get clearInternalTurn() { return clearInternalTurn; },
-  get clearRelayedStream() { return clearRelayedStream; },
-  get clearThreadStopping() { return clearThreadStopping; },
-  get closeCutToolRows() { return closeCutToolRows; },
-  get DATA_DIR() { return DATA_DIR; },
-  get deleteAttachment() { return deleteAttachment; },
-  get deliverableNotification() { return deliverableNotification; },
-  get endedToolOutput() { return endedToolOutput; },
-  get flushUsageLedger() { return flushUsageLedger; },
-  get cloudGuestDriven() { return cloudGuestDriven; },
-  get commandAllowlist() { return commandAllowlist; },
-  get commandAllowlistCandidate() { return commandAllowlistCandidate; },
-  get computerSelectionTurns() { return computerSelectionTurns; },
-  get connectorSetupProofs() { return connectorSetupProofs; },
-  get connectorSetupSpeaker() { return connectorSetupSpeaker; },
-  get noteConnectorReauth() { return noteConnectorReauth; },
-  get mcpServerNames() { return () => Object.keys(cfg.mcpServers ?? {}); },
-  get continueComputerSelection() { return continueComputerSelection; },
-  get conversationOrStart() { return conversationOrStart; },
-  get customRules() { return customRules; },
-  get customRulesModel() { return customRulesModel; },
-  get cwActionPasses() { return cwActionPasses; },
-  get dashFreeReply() { return dashFreeReply; },
-  get recordLinksInReply() { return recordLinksInReply; },
-  get dataSelfAnswerRoots() { return dataSelfAnswerRoots; },
-  get declaredToolProduct() { return declaredToolProduct; },
-  get decodeGeneratedImage() { return decodeGeneratedImage; },
-  get delegationWatch() { return delegationWatch; },
-  get destinationOfCall() { return destinationOfCall; },
-  get destinationTurnOrigin() { return destinationTurnOrigin; },
-  get directRequestOwners() { return directRequestOwners; },
-  get directTurnBots() { return directTurnBots; },
-  get directTurnDispatchClaims() { return directTurnDispatchClaims; },
-  get directTurnGenerationByThread() { return directTurnGenerationByThread; },
-  get drainComputerResumes() { return drainComputerResumes; },
-  get drainDelegationWakes() { return drainDelegationWakes; },
-  get drainQueuedSends() { return drainQueuedSends; },
-  get drainSecretResumes() { return drainSecretResumes; },
-  get drainTeamSetupResumes() { return drainTeamSetupResumes; },
-  get echoesOwnReaction() { return echoesOwnReaction; },
-  get effectiveBotOwner() { return effectiveBotOwner; },
-  get emptyResponseRetry() { return emptyResponseRetry; },
-  get engineAccessNotice() { return engineAccessNotice; },
-  get engineAccountConnectorCall() { return engineAccountConnectorCall; },
-  get engineDisplayName() { return engineDisplayName; },
-  get errorTranscript() { return errorTranscript; },
-  get failedTurnTool() { return failedTurnTool; },
-  get fileViewToolPaths() { return fileViewToolPaths; },
-  get finalAlternative() { return finalAlternative; },
-  get finalConfirmation() { return finalConfirmation; },
-  get finalConfirmationOptions() { return finalConfirmationOptions; },
-  get finalScreenFrame() { return finalScreenFrame; },
-  get finalizeDelegationWatch() { return finalizeDelegationWatch; },
-  get finishUntilRuns() { return finishUntilRuns; },
-  get finishVoiceCallRequestedByBot() { return finishVoiceCallRequestedByBot; },
-  get foreignMcpServerNames() { return foreignMcpServerNames; },
-  get foreignToolSpelling() { return foreignToolSpelling; },
-  get fullAccessChoiceAnswer() { return fullAccessChoiceAnswer; },
-  get fullAccessChoiceLine() { return fullAccessChoiceLine; },
-  get fullAccessDecision() { return fullAccessDecision; },
-  get groupGoalCoordinatorTurnForEvent() { return groupGoalCoordinatorTurnForEvent; },
-  get groupGoalCoordinatorTurns() { return groupGoalCoordinatorTurns; },
-  get groupSpeakers() { return groupSpeakers; },
-  get groupUsageReader() { return groupUsageReader; },
-  get handoffs() { return handoffs; },
-  get holdSignInRefusal() { return holdSignInRefusal; },
-  get hostComputerExecCommand() { return hostComputerExecCommand; },
-  get hostComputerHostName() { return hostComputerHostName; },
-  get hostComputers() { return hostComputers; },
-  get hostScreenTurn() { return hostScreenTurn; },
-  get isAgentConversation() { return isAgentConversation; },
-  get isCodexAmbientMcpRefusal() { return isCodexAmbientMcpRefusal; },
-  get isInternalTurn() { return isInternalTurn; },
-  get isOutboundTool() { return isOutboundTool; },
-  get isPersistentQuestionCard() { return isPersistentQuestionCard; },
-  get isReadOnlyCommand() { return isReadOnlyCommand; },
-  get isUnattended() { return isUnattended; },
-  get keyRefusedCard() { return keyRefusedCard; },
-  get lostEngineAccess() { return lostEngineAccess; },
-  get knownAgentToolName() { return knownAgentToolName; },
-  get languageOfPerson() { return languageOfPerson; },
-  get lastPersonMessage() { return lastPersonMessage; },
-  get lastReply() { return lastReply; },
-  get latestPersonText() { return latestPersonText; },
-  get limitBackupRefusedInThread() { return limitBackupRefusedInThread; },
-  get limitFailover() { return limitFailover; },
-  get limitTakeovers() { return limitTakeovers; },
-  get limitKindOf() { return limitKindOf; },
-  get liveTurnByThread() { return liveTurnByThread; },
-  get localVmIdleFor() { return localVmIdleFor; },
-  get localVmLeaseFor() { return localVmLeaseFor; },
-  get localVmThreadTargets() { return localVmThreadTargets; },
-  get memberBotAdminApproval() { return memberBotAdminApproval; },
-  get memberBotAdminReason() { return memberBotAdminReason; },
-  get memberHostToolPlace() { return memberHostToolPlace; },
-  get memberOwnScopeTool() { return memberOwnScopeTool; },
-  get memberOwnedInOrg() { return memberOwnedInOrg; },
-  get mirrorBackgroundReply() { return mirrorBackgroundReply; },
-  get mirrorLateRunReply() { return mirrorLateRunReply; },
+  get proactiveChoices() { return proactiveChoices; }, get agentCardGuard() { return agentCardGuard; },
+  get botMainThread() { return botMainThread; }, get conversationOrStart() { return conversationOrStart; },
+  get customRulesModel() { return customRulesModel; }, get cwActionPasses() { return cwActionPasses; },
+  get delegationWatch() { return delegationWatch; }, get handoffs() { return handoffs; },
   get modelAccessRefusals() { return modelAccessRefusals; },
-  get modelContextWindow() { return modelContextWindow; },
-  get modelFallbackByPayer() { return modelFallbackByPayer; },
-  get modelFallbackByThread() { return modelFallbackByThread; },
-  get modelFallbackPayerKey() { return modelFallbackPayerKey; },
-  get mountedDestinationOf() { return mountedDestinationOf; },
-  get personPlaceOwnerOf() { return personPlaceOwnerOf; },
-  get narrateTool() { return narrateTool; },
-  get nativeReviewNoticed() { return nativeReviewNoticed; },
-  get noteAppRead() { return noteAppRead; },
-  get noteAutoApproval() { return noteAutoApproval; },
-  get noteEngineRefusal() { return noteEngineRefusal; },
-  get noteRemoteExecRequest() { return noteRemoteExecRequest; },
-  get noteWakeDryRun() { return noteWakeDryRun; },
-  get notificationInHiddenThread() { return notificationInHiddenThread; },
-  get notify() { return notify; },
-  get notifyAccess() { return notifyAccess; },
-  get openPersonCard() { return openPersonCard; },
-  get openQuestionCard() { return openQuestionCard; },
-  get orgAdminNames() { return orgAdminNames; },
-  get orgEngineHidden() { return orgEngineHidden; },
-  get orgEngineTurnRefusal() { return orgEngineTurnRefusal; },
-  get routineRunSpeaker() { return routineRunSpeaker; },
-  get originApprovals() { return originApprovals; },
-  get ownAttachmentRoots() { return ownAttachmentRoots; },
-  get ownComputerChoiceRequest() { return ownComputerChoiceRequest; },
-  get ownEnvironmentOrigin() { return ownEnvironmentOrigin; },
-  get ownEnvironmentRequest() { return ownEnvironmentRequest; },
-  get ownWorkOrigin() { return ownWorkOrigin; },
-  get ownerApprovals() { return ownerApprovals; },
-  get ownerBypassAllowed() { return ownerBypassAllowed; },
-  get ownerLineageFor() { return ownerLineageFor; },
-  get ownerModeLineageFor() { return ownerModeLineageFor; },
-  get ownerScopedMcpServerFor() { return ownerScopedMcpServerFor; },
-  get patchEmailSend() { return patchEmailSend; },
-  get pendingApprovalExpiresAt() { return pendingApprovalExpiresAt; },
-  get pendingCommandRules() { return pendingCommandRules; },
-  get pendingExpireDaysForThread() { return pendingExpireDaysForThread; },
-  // turn.completed reads when this bot's react_to_message last landed, so an
-  // earlier turn's chip does not pass for this turn's answer (server/turns/silent-turn.ts)
-  get placedBotReactions() { return placedBotReactions; },
-  get personAttention() { return personAttention; },
   get personAttentionDeps() { return personAttentionDeps; },
-  get perspicaxDirectory() { return perspicaxDirectory; },
-  get perspicaxMcp() { return perspicaxMcp; },
-  get pokeScreenPoller() { return pokeScreenPoller; },
-  get preSendRefusalKind() { return preSendRefusalKind; },
-  get preSendRefusals() { return preSendRefusals; },
-  get principalCan() { return principalCan; },
-  get privateThreads() { return privateThreads; },
-  get proactiveWakeForThread() { return proactiveWakeForThread; },
-  get publicGroupState() { return publicGroupState; },
-  get quietTurnThreads() { return quietTurnThreads; },
-  get silentReplyThreads() { return silentReplyThreads; },
-  get fyiReplyThreads() { return fyiReplyThreads; },
-  get raiseHarnessQuestion() { return raiseHarnessQuestion; },
-  get raiseEngineFallback() { return raiseEngineFallback; },
-  get reachMeTeams() { return reachMeTeams; },
-  get readAndDraft() { return readAndDraft; },
-  get heavyExpertFence() { return heavyExpertFence; },
-  get readinessFailureClass() { return readinessFailureClass; },
-  get recordedBotOwner() { return recordedBotOwner; },
-  get redactSecretsInText() { return redactSecretsInText; },
-  get refusalAccount() { return refusalAccount; },
-  get refusalPayerOf() { return refusalPayerOf; },
-  get registry() { return registry; },
-  get refusedAccountOrgBound() { return refusedAccountOrgBound; },
-  get relayParentThreads() { return relayParentThreads; },
-  get relayPersonAttention() { return relayPersonAttention; },
-  get settlePeerOutcome() { return settlePeerOutcome; },
-  get peerOutcomeDeps() { return peerOutcomeDeps; },
-  get relayShown() { return relayShown; },
-  get relayStreams() { return relayStreams; },
-  get releaseLocalVmThread() { return releaseLocalVmThread; },
-  get releaseTurnResources() { return releaseTurnResources; },
-  get rememberAutoRefusal() { return rememberAutoRefusal; },
-  get remoteSessionSpeaker() { return remoteSessionSpeaker; },
-  get remoteSessionToolCall() { return remoteSessionToolCall; },
-  get remoteSessions() { return remoteSessions; },
-  get removeGroupGoalCoordinatorTurn() { return removeGroupGoalCoordinatorTurn; },
-  get repeatsShownFailure() { return repeatsShownFailure; },
-  get reportIncident() { return reportIncident; },
-  get resendUserMessage() { return resendUserMessage; },
-  get retiredProviderTurns() { return retiredProviderTurns; },
-  get retryDelegationsWaitingOn() { return retryDelegationsWaitingOn; },
-  get reviewAnswerThreads() { return reviewAnswerThreads; },
-  get roleEvents() { return roleEvents; },
-  get roleJournal() { return roleJournal; },
-  get roomMemberContexts() { return roomMemberContexts; },
-  get roomTurnLevels() { return roomTurnLevels; },
-  get roomTurnRuns() { return roomTurnRuns; },
-  get routedRoomReplies() { return routedRoomReplies; },
-  get routineApprovalWaitMs() { return routineApprovalWaitMs; },
+  get perspicaxDirectory() { return perspicaxDirectory; }, get perspicaxMcp() { return perspicaxMcp; },
+  get preSendRefusals() { return preSendRefusals; }, get reachMeTeams() { return reachMeTeams; },
+  get readAndDraft() { return readAndDraft; }, get heavyExpertFence() { return heavyExpertFence; },
+  get refusalAccount() { return refusalAccount; }, get relayParentThreads() { return relayParentThreads; },
+  get peerOutcomeDeps() { return peerOutcomeDeps; }, get roomMemberContexts() { return roomMemberContexts; },
   get routineEffectivePostResults() { return routineEffectivePostResults; },
-  get routineRunThread() { return routineRunThread; },
-  get routineSourceOwner() { return routineSourceOwner; },
-  get routineSourceThread() { return routineSourceThread; },
-  get routines() { return routines; },
-  get ruleProductsOf() { return ruleProductsOf; },
-  get runCommandOf() { return runCommandOf; },
-  get safePoints() { return safePoints; },
-  get safetyOwnEnvironment() { return safetyOwnEnvironment; },
-  get safetyPrincipal() { return safetyPrincipal; },
-  get sagaxInternalSelfAnswers() { return sagaxInternalSelfAnswers; },
-  get sagaxInternalTool() { return sagaxInternalTool; },
-  get sandboxCommandCandidate() { return sandboxCommandCandidate; },
-  get scheduleApprovalExpiry() { return scheduleApprovalExpiry; },
-  get scheduleFinishUntilRound() { return scheduleFinishUntilRound; },
-  get scheduleSoloGoalRound() { return scheduleSoloGoalRound; },
-  get scheduleTurnDigest() { return scheduleTurnDigest; },
-  get scheduleUnfinishedTurn() { return scheduleUnfinishedTurn; },
-  get scheduleVoiceCallWatchdog() { return scheduleVoiceCallWatchdog; },
-  get screenPollers() { return screenPollers; },
-  get sendRecipientsAllowed() { return sendRecipientsAllowed; },
-  get serverApprovalWords() { return serverApprovalWords; },
-  get sessionModelByThread() { return sessionModelByThread; },
-  get settleParallelTask() { return settleParallelTask; },
-  get settleTrackedRequest() { return settleTrackedRequest; },
-  get settleWaitingOnPersonChips() { return settleWaitingOnPersonChips; },
-  get settlingResourceOwners() { return settlingResourceOwners; },
-  get shouldEmptyResponseRetry() { return shouldEmptyResponseRetry; },
-  get shouldIgnoreProviderEvent() { return shouldIgnoreProviderEvent; },
-  get shouldSettleRequestCard() { return shouldSettleRequestCard; },
-  get showWaitingOnPersonChip() { return showWaitingOnPersonChip; },
-  get signInRefusalHeld() { return signInRefusalHeld; },
-  get signInRefusalResent() { return signInRefusalResent; },
-  get soloGoals() { return soloGoals; },
-  get stepFromToolEvent() { return stepFromToolEvent; },
-  get stoppedRowSinceLastPerson() { return stoppedRowSinceLastPerson; },
-  get stoppedTurnText() { return stoppedTurnText; },
-  get stoppedTurns() { return stoppedTurns; },
-  get store() { return store; },
-  get strictRuleOwnerName() { return strictRuleOwnerName; },
-  get strictCardRule() { return strictCardRule; },
-  get subscriptionExpiredCard() { return subscriptionExpiredCard; },
-  get syncRoutineRunToSource() { return syncRoutineRunToSource; },
-  get takeEmailSendPass() { return takeEmailSendPass; },
-  get takeXPostPass() { return (...args: [string, string, string, string | undefined]) => xPostCard().takePass(...args); },
-  get finishXPost() { return (...args: [string, string, boolean, string | undefined, string | undefined, any?]) => xPostCard().finish(...args); },
-  get toolMessageByItem() { return toolMessageByItem; },
-  get toolWorkingStep() { return toolWorkingStep; },
-  get toolsRunning() { return toolsRunning; },
-  get turnAccessByThread() { return turnAccessByThread; },
-  get turnAttachmentKey() { return turnAttachmentKey; },
-  get turnAttachmentsByTurn() { return turnAttachmentsByTurn; },
-  get turnContext() { return turnContext; },
-  get turnContextBuckets() { return turnContextBuckets; },
-  get turnDrivesOrgServer() { return turnDrivesOrgServer; },
-  get turnFailureCause() { return turnFailureCause; },
-  get turnModelSwitches() { return turnModelSwitches; },
-  get turnPromptBytes() { return turnPromptBytes; },
-  get turnReplyRepeats() { return turnReplyRepeats; },
-  get turnResourceOwners() { return turnResourceOwners; },
-  get turnRoutineLineage() { return turnRoutineLineage; },
-  get turnStops() { return turnStops; },
-  get turnRunByThread() { return turnRunByThread; },
-  get turnSelection() { return turnSelection; },
-  get turnSlotFor() { return turnSlotFor; },
-  get turnSpeakerPrincipals() { return turnSpeakerPrincipals; },
-  get turnSpeakers() { return turnSpeakers; },
-  get turnStartFor() { return turnStartFor; },
-  get turnDuration() { return turnDuration; },
-  get turnStartedAt() { return turnStartedAt; },
-  get turnTriggers() { return turnTriggers; },
-  get turnUsage() { return turnUsage; },
-  get unansweredApprovals() { return unansweredApprovals; },
-  get unknownAgentToolRefusal() { return unknownAgentToolRefusal; },
-  get videoMessagesFromTool() { return videoMessagesFromTool; },
-  get voiceCallTurnSettle() { return voiceCallTurnSettle; },
-  get voiceCalls() { return voiceCalls; },
+  get routineSourceThread() { return routineSourceThread; }, get routines() { return routines; },
+  get screenPollers() { return screenPollers; }, get signInRefusalHeld() { return signInRefusalHeld; },
+  get signInRefusalResent() { return signInRefusalResent; }, get voiceCalls() { return voiceCalls; },
   get voiceLatency() { return voiceLatency; },
-  get vpsThreadEnded() { return vpsThreadEnded; },
-  get watchdog() { return watchdog; },
-  get wireBot() { return wireBot; },
-  get withdrawApprovalNotice() { return withdrawApprovalNotice; },
-  get withoutPrivateFields() { return withoutPrivateFields; },
-}));
+});
 
 /** A delegated turn's terminal state belongs in the A⇄B channel:
  * the request was mirrored there when the delegation drained, and a
@@ -17016,16 +16952,10 @@ function samePersonThreads(bot: BotRecord, target: string): (threadId: string) =
     return Boolean(task) && !store.groupByThread(threadId) && pageOwnerFor(task, owner) === whose;
   };
 }
-const peerOutcomeDeps: PeerOutcomeDeps<BotRecord> = {
-  ...personAttentionDeps,
-  takeRecorded: (threadId) => peerOutcomeLedger.take(threadId),
-  language: (bot, target) => personLanguageCode(languageOfPerson(attentionPerson(bot, target))),
-  itemState: (bot, target, key) => {
-    if (askKeyIndex.find(key, samePersonThreads(bot, target), (message) => !message.from || message.from.botId === bot.id)) return "pending";
-    return answeredItemCard(bot, target, key) ? "answered" : null;
-  },
-  log: (line) => console.info(line),
-};
+const peerOutcomeDeps = buildPeerOutcomeDeps({
+  personAttentionDeps, peerOutcomeLedger, personLanguageCode, languageOfPerson, attentionPerson, askKeyIndex,
+  samePersonThreads, answeredItemCard,
+});
 /** #4238: the newest card with `key` in the person's conversation
  * `target` that they answered or put away (person-item-cards.ts
  * answeredItemKeys), with their answer. */
@@ -17232,15 +17162,7 @@ function broadcastVoiceCallEnded(threadId: string, callId: string, by: "person" 
  * (server/voice/voice-latency.ts), and shown in the thread's Events lens. */
 const voiceLatency = new VoiceLatencyLog(undefined, undefined, (threadId, message) => publishVoiceNotice(threadId, message));
 
-const handoffs = new Handoffs({
-  order: (threadId) => store.activePath(threadId).filter(isContextMessage).map((m) => m.id),
-  read: (botId, threadId, instanceId) => store.taskByThread(botId, threadId)?.handedMessages?.[instanceId],
-  write: (botId, threadId, instanceId, state) => store.setHandedMessages(botId, threadId, instanceId, state),
-  replies: (threadId, turnId) => store.activePath(threadId)
-    .filter((m) => m.role === "bot" && m.kind === "text" && !m.from && m.turnId === turnId).map((m) => m.id),
-  // a new session's first record goes to disk like its cursor (#5402)
-  persist: () => store.persistEngineSessions(),
-});
+const handoffs = buildHandoffs({ Handoffs, store, isContextMessage });
 
 /** Whether another bot awaits the result of the turn in flight on this
  * thread, and is handed it when the turn ends: a teammate's coordinated
@@ -17887,39 +17809,11 @@ registerProactiveMetricsRoutesGroup({
 /** 2026-11-05 (visible roles, batch 3): the composer's role picker. The
  * signed-in person's own held roles, live; the principal is the one a turn
  * of theirs would carry (orgSpeakerPrincipal), so a pick matches its turn. */
-// 2026-11-05 (batch 4): the routine editor's "Au nom de" coverage preview.
-const routineCoverageRoute = routineRoleCoverageRoute({
-  routine: (auth, id) => {
-    const routine = routines?.getRoutine(id);
-    if (!routine) return undefined;
-    const viewerId = channelFilterViewerId(auth);
-    if (!routineVisible(routine, visibleTo(viewerFor(auth, "/api/routines"))) || (viewerId && !routineSeenBy(routine, viewerId))) return undefined;
-    return routine;
-  },
-  mayCheck: (auth, routine) => !routineNeedsRun(auth, routine.botId) && mayRunRoutineNow(auth, routine as Routine),
-  runAsOf: (routine) => effectiveRunAs(routine),
-  recipeOf: (prompt) => routineFlowInput(prompt).routine,
-  probe: async (principalId, botId, recipe, signal) => {
-    if (IDENTITY.kind !== "perspicax" || !perspicaxMcp) throw new Error("Perspicax roles are unavailable on this server.");
-    return perspicaxMcp.probeRoutineRoles(principalId, botId, recipe, signal);
-  },
-  refusals: (principalId, botId) => roleJournal.refusalsFor(principalId, botId).map((entry) => ({ role: entry.role.slug, path: entry.permission.path, operation: entry.permission.operation })),
-});
-const heldRolesRoute = createHeldRolesRoute({
-  principal: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot || IDENTITY.kind !== "perspicax") return undefined;
-    return orgSpeakerPrincipal(bot, speakerFor(auth)) || undefined;
-  },
-  thread: (_auth, botId, threadId) => connectorThread(botId, threadId) ? threadId : undefined,
-  mounts: (botId, threadId) => {
-    if (IDENTITY.kind !== "perspicax" || !perspicaxMcp) return false;
-    const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
-    const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
-    return instance?.adapter.capabilities.customMcp === true;
-  },
-  heldRolesFor: (principal, botId, threadId, signal) => perspicaxMcp ? perspicaxMcp.heldRolesFor(principal, botId, threadId, signal) : Promise.resolve(null),
-});
+const routineCoverageRoute = buildRoutineCoverageRoute({
+  routineRoleCoverageRoute, channelFilterViewerId, routineVisible, visibleTo, viewerFor, routineSeenBy,
+  routineNeedsRun, mayRunRoutineNow, effectiveRunAs, routineFlowInput, IDENTITY, roleJournal,
+}, { get routines() { return routines; }, get perspicaxMcp() { return perspicaxMcp; } });
+const heldRolesRoute = buildHeldRolesRoute({ createHeldRolesRoute, store, IDENTITY, orgSpeakerPrincipal, speakerFor, connectorThread, registry }, { get perspicaxMcp() { return perspicaxMcp; } });
 registerPerspicaxRoleRoutes({
   ROUTES, createPerspicaxRoleRoutes, channelViewerId, localPrincipalId, store, channelFilterViewerId,
   authzViewerFromId, canOnBot, botFacts, answerRoleTransition, roleJournal, chainRoleRoutes, heldRolesRoute,
@@ -17935,20 +17829,7 @@ const memoryNotesClient = new PerspicaxMemoryNotesClient({
   linkBearer: () => perspicaxDirectory?.linkBearer() ?? null,
 });
 
-/** #4461: every memory a bot keeps is visible in the organization console's
- * Memory. Solo installs leave this disabled. */
-const consoleMemoryMirror = installConsoleMemoryMirror({
-  client: memoryNotesClient,
-  enabled: () => IDENTITY.kind === "perspicax" && Boolean(perspicaxDirectory?.linkBearer()),
-  ownerOf: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return null;
-    const owner = effectiveBotOwner(bot).trim();
-    return owner || null;
-  },
-  botName: (botId) => store.bot(botId)?.name?.trim() || botId,
-  log: (line) => console.warn(line),
-});
+const consoleMemoryMirror = buildConsoleMemoryMirror({ installConsoleMemoryMirror, memoryNotesClient, IDENTITY, store, effectiveBotOwner }, { get perspicaxDirectory() { return perspicaxDirectory; } });
 
 /** 2026-11-05 (visible roles, batch 5): the person's own Perspicax journal
  * rows, read with their own sign-in bearer (as the memory notes are). */
@@ -18076,74 +17957,18 @@ const driverCapabilitiesFor = (instanceId: string) => {
 function primaryBotSameOwner(from: { ownerUserId?: unknown }, target: { ownerUserId?: unknown }): boolean {
   return IDENTITY.kind !== "perspicax" || effectiveBotOwner(from) === effectiveBotOwner(target);
 }
-/** A Primary Bot may target one section peer; anyone else only itself. Shared by
- * profile and default-model proposals, and re-checked at confirm. */
-const chiefPeerTargetRule = (noun: string) => (proposerBotId: string, targetBotId: string): string | null => {
-  const proposer = store.bot(proposerBotId);
-  const target = store.bot(targetBotId);
-  if (!target) return "that bot no longer exists";
-  if (!proposer?.chiefOfStaff) return "only a Primary Bot can change another bot's " + noun;
-  // 2026-10-20 every bot the person owns is their Primary Bot's to
-  // change; managed teams only widen what it coordinates
-  if (!primaryBotSameOwner(proposer, target)) return "that bot belongs to someone else; a Primary Bot changes only its own person's bots";
-  return null;
-};
-/** Shared model validation for team-setup cards and propose_model: the
- * selection must resolve, and the destination driver must still support the
- * bot's existing approval setup. */
-const validateModelProposal = (selection: ModelSelection, current?: BotRecord): string | null => {
-  // the bot's own selection, as every model switch: its engine is no new choice (D-20261126-018)
-  const checked = checkedModelSelection(selection, current ? { selection: current.modelSelection, busy: false } : undefined, true, current ? effectiveBotOwner(current) : undefined);
-  if (!checked.ok) return checked.error;
-  if (current?.approvalGrant) return "Wait for the approval-level confirmation before changing this bot's model";
-  if (current) {
-    const mode = approvalModeFor(current);
-    // The same rule as every other model switch: Full carries, Custom never crosses engines.
-    if (!supportsApprovalMode(selection, mode) || engineSwitchNeedsAsk(mode, current.modelSelection, selection)) {
-      return `@${current.name}'s existing permissions are incompatible with that provider. Change its permissions in bot settings, then propose the model change again.`;
-    }
-  }
-  return null;
-};
+const chiefPeerTargetRule = buildChiefPeerTargetRule({ store, primaryBotSameOwner });
+const validateModelProposal = buildValidateModelProposal({ checkedModelSelection, effectiveBotOwner, approvalModeFor, supportsApprovalMode, engineSwitchNeedsAsk });
 const teamMemory = new TeamMemory(join(DATA_DIR, "team-memory.json"));
 const outboundRequests = new OutboundRequestService();
 
-/** The team-memory page settled an entry (Accept, an edit, Delete): every
- * open card that proposed it closes with that outcome and its answerer, in
- * the conversation and so in every inbox, and the change goes out on the
- * live stream (message.patch, under each viewer's usual filter). */
-
-
-const profileRequests = new ProfileRequestService({
-  store,
-  autoApply: appliesDirectly,
-  canPersist: proposalPersistence,
-  // A Primary Bot may change a section peer; anyone else only itself. Re-checked at confirm.
-  validateTarget: chiefPeerTargetRule("profile"),
-  checkFolder: workingFolder.forBot
-});
-const modelRequests = new ModelRequestService({
-  store,
-  autoApply: appliesDirectly,
-  canPersist: proposalPersistence,
-  // Same authority rule as profile proposals: a Primary Bot may name one section peer.
-  validateTarget: chiefPeerTargetRule("default model"),
-  validateModel: validateModelProposal,
-  driverCapabilities: driverCapabilitiesFor
+const profileRequests = buildProfileRequests({ ProfileRequestService, store, appliesDirectly, proposalPersistence, chiefPeerTargetRule, workingFolder });
+const modelRequests = buildModelRequests({
+  ModelRequestService, store, appliesDirectly, proposalPersistence, chiefPeerTargetRule, validateModelProposal,
+  driverCapabilitiesFor,
 });
 // bot proposes add/change/remove of a personal
-// Auto-review rule on a Confirm card. Writes custom-approval-rules.json.
-const ruleRequests = new RuleRequestService({
-  store,
-  rules: customRules,
-  ownerOf: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? effectiveBotOwner(bot) : undefined;
-  },
-  // Allow rules never auto-apply here (service blocks widens); ask/deny may.
-  autoApply: appliesDirectly,
-  canPersist: proposalPersistence
-});
+const ruleRequests = buildRuleRequests({ RuleRequestService, store, customRules, effectiveBotOwner, appliesDirectly, proposalPersistence });
 const teamSetupTeams = buildTeamSetupTeams({ sectionChannels, readSections, store, sectionKey });
 const teamSetupRequests = buildTeamSetupRequests({
   TeamSetupRequestService, store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
@@ -19458,55 +19283,22 @@ const workspaceBackupRoutes = createWorkspaceBackupRoutes({
 ROUTES.push(createMcpToolNameRoutes());
 // Internal routes (server/routes/internal-route.ts): run from the internal
 // block after its capability gate, so they are not in ROUTES.
-/** The misuse and safety review of a Perspicax MCP call, for the native
- * Perspicax tools (claims, gateway tools): the refusal, or null. */
-const perspicaxNativeReview = async (text: string, capability: InternalCapabilityView): Promise<string | null> => {
-  const speakerId = capability.sandboxPrincipalId ?? capability.desktopPrincipalId;
-  const misuse = misuseTextRefusal(text, speakerId, "mcp", { botId: capability.botId, threadId: capability.threadId, tool: "perspicax" });
-  if (misuse) return misuse;
-  const who = safetyPrincipal(capability.threadId);
-  // full-access: safety-review
-  return (await safetyToolHold({
-    text,
-    surface: "mcp",
-    tool: "perspicax",
-    known: true,
-    triage: who.triage || misuseActor(speakerId).triage,
-    ...(who.principalId || speakerId ? { principalId: who.principalId ?? speakerId } : {}),
-    threadId: capability.threadId,
-    botId: capability.botId,
-    review: safetyReviewer(capability.botId)
-  })) ?? null;
-};
+const perspicaxNativeReview = buildPerspicaxNativeReview({ misuseTextRefusal, safetyPrincipal, safetyToolHold, misuseActor, safetyReviewer });
 // Meetings (server/meetings): the bot joins a meeting as a notetaker in a
 // private browser of its own, after the person's tap on the consent card.
 // Transcription follows the person's speech to text choice and fallback
-// (same path as dictation: server/voice/voice-mode.ts resolveMeetingTranscriber).
-const meetingService: MeetingService = createMeetingService({
-  store,
-  dataDir: DATA_DIR,
-  enabled: () => meetingNotetakerEnabled(cfg),
-  // #2091: a meeting rule the person kept joins at once, as that person
-  keptRule: (botId, threadId, candidate) => {
-    const bot = store.bot(botId);
-    return bot ? keptCardRule(bot, threadId, candidate) : undefined;
-  },
-  browserRefusal: meetingBrowserRefusal,
-  openBrowser: openMeetingBrowser,
-  transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), voiceModeDeps, deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
-  summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
-  audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
-});
+const meetingService = buildMeetingService({
+  createMeetingService, store, DATA_DIR, meetingNotetakerEnabled, cfg, keptCardRule, meetingBrowserRefusal,
+  openMeetingBrowser, meetingVoiceTranscriber, personLanguageCode, languageOfPerson, startMeetingSummary,
+}, { get voiceModeDeps() { return voiceModeDeps; }, get deviceSettings() { return deviceSettings; } });
 try { meetingService.recoverInterrupted(); } catch (error) {
   console.warn(`meetings: interrupted cards not closed: ${error instanceof Error ? error.message : String(error)}`);
 }
 /** The person's answer on a meeting consent card (join_meeting). */
-/** One-time phone-call acceptable-use consent card (server/routes/phone-call-consent.ts). */
-ROUTES.push(createMeetingRoutes({
-  meetings: () => meetingService,
-  enabled: () => meetingNotetakerEnabled(cfg),
-  refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow")
-}));
+registerMeetingRoutes({
+  ROUTES, createMeetingRoutes, meetingService, meetingNotetakerEnabled, cfg, approvalAnswerRefusal,
+  cardAnswerRefusal,
+});
 /** One Perspicax tool call with nobody there (an artifact's refresh, a
  * routine's watch): in the name of `principalId`, through the routine
  * delegation (speakerOrigin owner-routine). The relay applies the MCP
@@ -19519,16 +19311,7 @@ ROUTES.push(createMeetingRoutes({
 // The dispatch KPI snapshot (server/artifacts/dispatch-kpi.ts): computed by
 // code when its dashboard opens and after each dispatch routine's run, in
 // the artifact owner's name, through a short cache; written back to the
-// bot's docs/dispatch-kpi.md when its numbers change.
-const dispatchKpi = createDispatchKpiService({
-  session: ({ botId, principalId, key }, work) => perspicaxSessionAlone({ botId, principalId, threadId: key, clientName: "Sagax dispatch KPI" }, work),
-  readDoc: (botId, path) => readWorkspaceText(botId, path).text,
-  writeDoc: (botId, path, text) => {
-    const written = updateDoc(botId, { action: "write", path, text }, { actor: "upkeep", via: DISPATCH_KPI_TOOL });
-    if (!written.ok) throw new Error(written.error);
-  },
-  log: (line) => console.warn(line),
-});
+const dispatchKpi = buildDispatchKpi({ createDispatchKpiService, perspicaxSessionAlone, readWorkspaceText, updateDoc, DISPATCH_KPI_TOOL });
 /** Artifacts whose next dispatch_kpi run skips the cache (a dispatch pass
  * just changed the journal). */
 const dispatchKpiForced = new Set<string>();
@@ -19726,20 +19509,7 @@ registerAchievementRoutesGroup({
   join, LOGIN_MARKER, soloClaudeAccountLinked, existsSync, cfg, soloClaudeLinkCache, claudeSignedIn,
   soloClaudeCli, writeFileAtomic, createMediaWidgetRoutes,
 }, { get perspicaxDirectory() { return perspicaxDirectory; } });
-// the person's iPhones (push registrations), online while a stream is open
-const myPhones = (person: string) => {
-  const live = new Set(tokensOfConnectedDevices(sseClients, person));
-  return pushDevices.list(person).map((phone) => {
-    const identity = deviceIdentity(phone.deviceModel, phone.deviceName);
-    return {
-      name: identity.title || "iPhone",
-      ...(identity.subtitle ? { subtitle: identity.subtitle } : {}),
-      platform: phone.platform,
-      lastSeenAt: phone.updatedAt,
-      online: live.has(phone.token),
-    };
-  });
-};
+const myPhones = buildMyPhones({ tokensOfConnectedDevices, sseClients, pushDevices, deviceIdentity });
 registerDesktopBridgeRoutesGroup({
   ROUTES, createDesktopBridgeRoutes, IDENTITY, desktopBridges, desktopTunnels, bridgeAudit, workplacePreference,
   desktopLocalModels, myPhones, createProfileSummaryRoutes, memoryEntriesOf, bridgePerson, listMyDevices,
@@ -19849,35 +19619,8 @@ const backgroundBriefs = new BriefStore(join(DATA_DIR, "background-brief.json"),
 function briefPerson(bot: BotRecord): string {
   return reachMePerson(effectiveBotOwner(bot) || localPrincipalId());
 }
-const briefRoutines = new BriefRoutines({
-  store: backgroundBriefs,
-  routines: () => routines ? {
-    list: () => routines!.listRoutines(),
-    create: (input, runAs) => routines!.create(input, undefined, runAs ? { runAs } : undefined),
-    update: (id, patch) => routines!.update(id, patch)
-  } : null,
-  language: briefLanguage,
-  runAs: (botId) => {
-    const bot = store.bot(botId);
-    const owner = bot && IDENTITY.kind === "perspicax" ? (effectiveBotOwner(bot) || "").trim().toLowerCase() : "";
-    return owner || undefined;
-  }
-});
-/** #4250 (S8): the end of day and weekly reviews, routines of a bot created
- * on the person's yes (server/proactive/review-routines.ts). */
-const reviewRoutines = new ReviewRoutines({
-  routines: () => routines ? {
-    list: () => routines!.listRoutines(),
-    create: (input, runAs) => routines!.create(input, undefined, runAs ? { runAs } : undefined),
-    update: (id, patch) => routines!.update(id, patch)
-  } : null,
-  language: briefLanguage,
-  runAs: (botId) => {
-    const bot = store.bot(botId);
-    const owner = bot && IDENTITY.kind === "perspicax" ? (effectiveBotOwner(bot) || "").trim().toLowerCase() : "";
-    return owner || undefined;
-  }
-});
+const briefRoutines = buildBriefRoutines({ BriefRoutines, backgroundBriefs, briefLanguage, store, IDENTITY, effectiveBotOwner }, { get routines() { return routines; } });
+const reviewRoutines = buildReviewRoutines({ ReviewRoutines, briefLanguage, store, IDENTITY, effectiveBotOwner }, { get routines() { return routines; } });
 /** The apps a bot reads for its brief: its own connected servers, a GitHub
  * one as the bot's owner. */
 function backgroundBriefConnected(botId: string): readonly string[] {
@@ -19925,16 +19668,7 @@ function postDailySuggestions(botId: string, threadId: string, suggestions: read
 // (server/proactive/screen-context.ts). In memory, never on disk.
 const SCREEN_CONTEXT_AVAILABLE = screenContextAvailable({ desktop: DESKTOP_MANAGED, platform: process.platform });
 const screenSampler = SCREEN_CONTEXT_AVAILABLE ? frontMomentSampler(process.platform) : null;
-const screenContext: ScreenContextWatcher | null = screenSampler ? new ScreenContextWatcher({
-  bots: () => backgroundBriefs.screenContextBots().filter((botId) => Boolean(store.bot(botId))),
-  sample: screenSampler,
-  dwell: (botId, moment) => {
-    offerProactive({
-      botId, source: "screen", key: screenMomentKey(moment, Date.now()),
-      label: "Screen", detail: `${moment.app}${moment.title ? ` | ${moment.title}` : ""}`
-    });
-  }
-}) : null;
+const screenContext = buildScreenContext({ screenSampler, ScreenContextWatcher, backgroundBriefs, store, offerProactive, screenMomentKey });
 if (screenContext && !process.env.VITEST) screenContext.start();
 /** #3423 (lot 2 of #3408): the person's proactive choices: which watch
  * domains of the organization's Pulsatrix Flow they turned on, and on which
@@ -21051,24 +20785,7 @@ function groupOwnerCaller(auth: RequestAuth, group: Pick<GroupRecord, "createdBy
 function soloServerRecord(): OrgRecord {
   return { name: environmentLabel(), host: { kind: "this-computer" }, ownerUserId: localPrincipalId() };
 }
-const orgState: OrgState = {
-  get org() {
-    return IDENTITY.kind === "perspicax" ? null : soloServerRecord();
-  },
-  set org(_value) {
-    // Read-only: a solo server's record is derived, never stored.
-  },
-  get invites() {
-    if (!cfg.invites) cfg.invites = [];
-    return cfg.invites;
-  },
-  get signIn() {
-    if (!cfg.signIn) cfg.signIn = { admins: [], members: [] };
-    if (!cfg.signIn.admins) cfg.signIn.admins = [];
-    if (!cfg.signIn.members) cfg.signIn.members = [];
-    return cfg.signIn as { admins: string[]; members: string[] };
-  }
-};
+const orgState = buildOrgState({ IDENTITY, soloServerRecord, cfg });
 /** The operator at this computer, as a principal. The profile email is an
  * attribute of it, never a second person. */
 function localPrincipalId(): string {
@@ -22566,21 +22283,7 @@ const SOLO_PROVIDER_CONFIG: Record<string, { section: keyof AppConfig; field: "k
   groq: { section: "groq", field: "key" }, opencode: { section: "opencodeGo", field: "apiKey" },
   elevenlabs: { section: "tts", field: "key" }, fish: { section: "tts", field: "fishKey" }
 };
-const providerAccounts = new ProviderAccounts({
-  dataDir: DATA_DIR,
-  get directory() { return perspicaxDirectory ?? undefined; },
-  soloKeys: () => Object.fromEntries(Object.entries(SOLO_PROVIDER_CONFIG).flatMap(([provider, { section, field }]) => {
-    const key = (cfg[section] as Record<string, unknown> | undefined)?.[field];
-    return typeof key === "string" && key ? [[provider, key]] : [];
-  })),
-  saveSoloKey: (provider, value) => {
-    const target = SOLO_PROVIDER_CONFIG[provider];
-    if (!target) return false;
-    saveConfig({ [target.section]: { [target.field]: value ?? "" } });
-    Object.assign(cfg, loadConfig());
-    return true;
-  }
-});
+const providerAccounts = buildProviderAccounts({ ProviderAccounts, DATA_DIR, SOLO_PROVIDER_CONFIG, cfg, saveConfig, loadConfig }, { get perspicaxDirectory() { return perspicaxDirectory; } });
 /** #3519: the directory sync runs for every person at each directory poll;
  * a failure is logged by its step and kind of provider, once until it
  * changes or works again (server/engines/provider-accounts.ts). */
@@ -22672,20 +22375,7 @@ ROUTES.push(createPhoneToolRoutes({
   live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id)
 }));
 // #1545 (2026-10-28): the settings kept on the person's device, read and
-// changed by a bot through their open Sagax app (server/device-settings.ts)
-const deviceSettings = createDeviceSettingsBroker({
-  notify: (person) => broadcast({ kind: DEVICE_SETTINGS_FRAME, audience: person }),
-  openApps: (person) => {
-    let count = 0;
-    for (const client of sseClients) {
-      if ((client.viewerId ?? localPrincipalId()) !== person) continue;
-      // a person's own page or app, never a service loopback
-      if (client.approvalUserId === undefined && client.viewerId === undefined && !client.identity) continue;
-      count += 1;
-    }
-    return count;
-  }
-});
+const deviceSettings = buildDeviceSettings({ createDeviceSettingsBroker, broadcast, DEVICE_SETTINGS_FRAME, sseClients, localPrincipalId });
 registerDeviceSettingRoutes({
   ROUTES, createDeviceSettingRoutes, deviceSettings, remoteCallerIsAgent, isBotActSession, actorPrincipalId,
   DEVICE_REQUEST_KEYS, IDENTITY, isSyncedPreference, savePersonPreferences, userPreferenceStore,
@@ -22880,25 +22570,14 @@ const productKeyCardDeps: Parameters<typeof raiseProductKeyCard>[0] = {
   activePath: (threadId) => store.activePath(threadId) as ReturnType<Parameters<typeof raiseProductKeyCard>[0]["activePath"]>,
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch as never),
 };
-/** #4185: the product key card's Save (server/routes/person-products.ts). */
-const saveProductKeyCard = createSaveProductKeyCard({
-  card: (botId, threadId, messageId) => secretMessage(botId, threadId, messageId) ?? null,
-  cardOwner: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? effectiveBotOwner(bot) : null;
-  },
-  person: personProductsOwner,
-  setProductKey,
-  patchCard: (threadId, messageId, secret) => { store.patchMessage(threadId, messageId, { secret }); },
-  resume: (botId, threadId, messageId) => resumeSecretCard(botId, threadId, messageId, "provided"),
-  state: (botId, threadId, messageId) => currentSecretState(botId, threadId, messageId),
+const saveProductKeyCard = buildSaveProductKeyCard({
+  createSaveProductKeyCard, secretMessage, store, effectiveBotOwner, personProductsOwner, setProductKey,
+  resumeSecretCard, currentSecretState,
 });
-ROUTES.push(createPersonProductsRoutes({
-  organization: personProductsLinked, icon: (key) => readProductIcon(perspicaxDirectory && oidcRp?.serverOrigin(), key),
-  person: personProductsOwner,
-  subjectToken: personProductsSubjectToken,
-  client: personProducts,
-}));
+registerPersonProductsRoutes({
+  ROUTES, createPersonProductsRoutes, personProductsLinked, readProductIcon, personProductsOwner,
+  personProductsSubjectToken, personProducts,
+}, { get perspicaxDirectory() { return perspicaxDirectory; }, get oidcRp() { return oidcRp; } });
 // #4507: record links in a bot's words and the card of a record, read as
 // the person (server/perspicax/record-links.ts, server/routes/record-cards.ts)
 const seenRecords = new SeenRecords();
@@ -23334,21 +23013,7 @@ registerCredentialServesRoutes({
 const listeningDir = join(DATA_DIR, "listening");
 // Register the context before opening a session sealed on an earlier run.
 registerAtRestRoot({ id: "listening", dir: listeningDir, context: path => `listening/${path}`, files: () => listeningSessions.files() });
-const listeningSessions = new ListeningSessions({
-  dir: listeningDir,
-  appendRow: (threadId, row) => {
-    const bot = store.botByThread(threadId);
-    return bot && store.taskByThread(bot.id, threadId) ? store.appendMessage(threadId, row) : null;
-  },
-  patchRow: (threadId, messageId, patch) => { store.patchMessage(threadId, messageId, patch); },
-  broadcast: (frame) => broadcast({ ...frame }),
-  // at the person's stop the bot gets the transcript as data, in one turn
-  // that speaks for that person (server/listening/listening-turn.ts)
-  onEnded: listeningEndedTurn({
-    startTurn: ({ botId, threadId, prompt, principalId }) => startMeetingSummary(botId, threadId, prompt, { speaker: personSpeaker(principalId), what: "the answer to the conversation you listened to" }),
-  }),
-  log: (line) => console.warn(line),
-});
+const listeningSessions = buildListeningSessions({ ListeningSessions, listeningDir, store, broadcast, listeningEndedTurn, startMeetingSummary, personSpeaker });
 // the bot's own read of a session of the conversation its turn runs in
 INTERNAL_ROUTES.push(createListeningInternalRoutes({ sessions: listeningSessions }));
 /** #4100: a message the person sends in a conversation they are listening
@@ -23741,23 +23406,9 @@ registerHarnessCommandRoutes({
 
 // Invite links (/join#token=...): public like /api/auth/email/start, and
 // counted against the same per-source lockout as pairing. Security model:
-// server/org/org-routes.ts `joinInviteRoute`.
-const publicInvites = createPublicInviteRoutes({
-  state: orgState,
-  ownerEmail: () => (orgState.org ? principalEmail(orgState.org.ownerUserId) : undefined),
-  limiter: {
-    source: requestSource,
-    allowed: (source) => sessions.attemptAllowed(source),
-    noteFailure: (source) => sessions.noteFailure(source),
-    clearFailures: (source) => sessions.clearFailures(source)
-  },
-  persist: () => persistOrgState(),
-  signIn: ({ req, res, email }) => {
-    const principal = principals.forAccount({ email });
-    const issued = sessions.issue({ label: `Invited: ${email}`, scopes: ["client"], email, principalId: principal.id });
-    const secure = requestOrigin(req)?.startsWith("https://") === true;
-    res.setHeader("set-cookie", serializeSessionCookie(SESSION_COOKIE, issued.token, { secure, maxAgeSeconds: cookieMaxAgeSeconds(issued.session) }));
-  }
+const publicInvites = buildPublicInvites({
+  createPublicInviteRoutes, orgState, principalEmail, requestSource, sessions, persistOrgState, principals,
+  requestOrigin, serializeSessionCookie, SESSION_COOKIE, cookieMaxAgeSeconds,
 });
 
 // "Sign in with Pulsatrix" (server/auth/oidc-login.ts), only on an organization
@@ -23797,23 +23448,7 @@ if (accountReauth) {
  * server ends (server/auth/auth-refusal-log.ts). */
 const authRefusals = createAuthRefusalLogger();
 const headerText = (value: string | string[] | undefined): string | undefined => Array.isArray(value) ? value[0] : value;
-const idpSessions = oidcRp && idpVault
-  ? new IdpSessionManager({
-    vault: idpVault,
-    rp: oidcRp,
-    sessions,
-    principals,
-    refreshAfterMs: refreshAfterMs(process.env.SAGAX_OIDC_REFRESH_AFTER_SECONDS),
-    teamNames: (teams) => { orgTeams.mergeFromClaims(teams); },
-    ...(idpRevocations ? { revocations: idpRevocations } : {}),
-    // 2026-10-08: while the person keeps using Sagax, their routine
-    // delegation is issued or slid with their session.
-    onRenewed: (subject, access) => {
-      const person = principals.bySubject(subject.iss, subject.sub);
-      if (person && person.disabledAt === undefined) void routineConsents?.keepAlive(person.id, access);
-    }
-  })
-  : null;
+const idpSessions = buildIdpSessions({ oidcRp, idpVault, IdpSessionManager, sessions, principals, refreshAfterMs, orgTeams, idpRevocations }, { get routineConsents() { return routineConsents; } });
 if (oidcRp && idpVault) {
   routineConsents = new RoutineConsents({
     vault: idpVault,
@@ -24270,21 +23905,7 @@ const orgRoutinesDeps = buildOrgRoutinesDeps({
   surfaceRecord, isPrincipalId, principals,
 }, { get routines() { return routines; } });
 
-/** The console's routines calendar (server/org/org-admin-runs.ts): every run
- * in a window, past and planned, with the Automations scope rules. */
-const orgRoutineRunsDeps: RoutineRunsDeps = {
-  routines: () => routines?.listRoutines() ?? [],
-  runs: (from, to) => routines?.listRuns(from, to) ?? [],
-  bot: orgRoutinesDeps.bot,
-  runAs: (value) => effectiveRunAs(value) ?? null,
-  person: adminPerson,
-  teams: (value) => routineScopeFacts(value).teamIds.slice(),
-  permissions: (principalId) => {
-    const effective = principalPermissions(principalId);
-    return { viewTeam: can(effective, "routines.viewTeam"), viewAll: can(effective, "routines.viewAll") };
-  },
-  next: (schedule, after) => nextOccurrence(schedule, after)
-};
+const orgRoutineRunsDeps = buildOrgRoutineRunsDeps({ orgRoutinesDeps, effectiveRunAs, adminPerson, routineScopeFacts, principalPermissions, can, nextOccurrence }, { get routines() { return routines; } });
 
 const orgComputersDeps = buildOrgComputersDeps({
   orgConsolePeople, adminPerson, userSandbox, userSandboxTurnRunning, IDENTITY, desktopBridges, principals,
@@ -24410,15 +24031,7 @@ function harnessCatalogFor(auth: RequestAuth): Promise<ProviderCatalog> {
   const owner = providerAccountOwner(sessionPrincipal(auth)) ?? undefined;
   return providerCatalogFor(providerCatalogDeps, providerAccounts, owner, auth);
 }
-const harnessChoice = createHarnessChoice({
-  catalog: (auth) => harnessCatalogFor(auth as RequestAuth),
-  place: () => (IDENTITY.kind === "perspicax" ? "organization" : "solo"),
-  defaultsFor: (principalId) => personHarnessDefaults(principalId),
-  effortAccepted: (instanceId, effort) => {
-    const live = registry.get(instanceId);
-    return Boolean(live) && effortAcceptedByEngine(effort as EffortLevel, live!.adapter.capabilities.effortLevels ?? []);
-  },
-});
+const harnessChoice = buildHarnessChoice({ createHarnessChoice, harnessCatalogFor, IDENTITY, personHarnessDefaults, registry, effortAcceptedByEngine });
 /** A new default for a provider moves the owner's bots that have no engine
  * of their own and use that provider, as a model change does (every thread
  * follows the bot). A default taken off (`cleared`, provider to the engine it
@@ -24563,20 +24176,10 @@ const orgAdmin = buildOrgAdmin({
 /** 2026-10-11: Perspicax asks for an immediate directory fetch after a
  * rights change (server/org/org-link-routes.ts), with the link token only. */
 const directoryRefresh = new DirectoryRefreshScheduler(() => perspicaxDirectory?.refresh("perspicax") ?? Promise.resolve());
-const orgLink = createOrgLinkRoutes({
-  linked: () => IDENTITY.kind === "perspicax" && perspicaxDirectory !== null,
-  linkTokenMatches: (token) => perspicaxDirectory?.linkTokenMatches(token) ?? false,
-  scheduler: directoryRefresh,
-  // #4192: the voice service's live call on the line owner's own Grok
-  // sign-in; the person is the one Perspicax names, by this organization's
-  // issuer, with the same activity rule as bot email and the bot phone
-  person: orgPersonBySub,
-  grokSignIn: (principalId) => grokLiveAccessOf(principalId),
-  // #5200: the organization's own Grok account, for what names no person
-  orgAccount: orgGrokAccountAccess,
-  // a phone line's voice: the app's own keys and chains for the person who owns it
-  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
-});
+const orgLink = buildOrgLink({
+  createOrgLinkRoutes, IDENTITY, directoryRefresh, orgPersonBySub, grokLiveAccessOf, orgGrokAccountAccess,
+  phoneLineVoice, voiceModeDeps, voiceSpeakerOf, getLeafHost,
+}, { get perspicaxDirectory() { return perspicaxDirectory; } });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */
 const memberLiveText = new MemberLiveText();
@@ -25028,23 +24631,9 @@ registerRoutinesHttpRoutesGroup({
 // and filed as GitHub issues with the server's own token
 // (feedback/config.json or SAGAX_FEEDBACK_GITHUB_TOKEN); without one they
 // wait in a local queue. No Feedback bot: one left by an older version is
-// retired here.
-const feedbackService = createFeedbackService({
-  dataDir: DATA_DIR,
-  store,
-  config: () => readFeedbackConfig(DATA_DIR),
-  names: privateNames,
-  engine: (botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return {};
-    const { driver } = engineOfBot(bot);
-    return { ...(driver ? { engine: driver } : {}), ...(bot.modelSelection?.model ? { model: bot.modelSelection.model } : {}) };
-  },
-  serverLines: (person) => feedbackLogLines(serverLog, person, (id, viewer, probe) => roomReadable(getLeafHost(), id, viewer, probe)),
-  spans: () => readToolSpans(DATA_DIR, { from: new Date(Date.now() - 15 * 60_000), to: new Date() })
-    .slice(-20).map((span) => ({ name: span.toolName ? `${span.name} ${span.toolName}` : span.name, ms: span.endMs - span.startMs, ok: span.ok })),
-  serverVersion: () => releaseVersion(),
-  language: (person) => languageOfPerson(person),
+const feedbackService = buildFeedbackService({
+  createFeedbackService, DATA_DIR, store, readFeedbackConfig, privateNames, engineOfBot, feedbackLogLines,
+  serverLog, roomReadable, getLeafHost, readToolSpans, releaseVersion, languageOfPerson,
 });
 try {
   feedbackService.start();
@@ -26133,109 +25722,527 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
   get registeredWorkers() { return registeredWorkers; },
 });
 
-const startTurnRunner = buildStartTurnRunner({
-  createStartTurn, followUpPreference, summaryModelFor, AUTO_COMPUTER_RULES, forgetThreadEngineSessions,
-  proactiveAskForTurn, handoffOpener, personForJoin, BOTMAIL_ENGINE_REFUSAL, BUILT_IN_BROWSER_SYSTEM_PROMPT,
-  BUILT_IN_DATA_SYSTEM_PROMPT, CLAUDE_REUSE_VOLATILE_SECTIONS, COMPACT_VOLATILE_SECTIONS, CREDENTIAL_PROMPT,
-  ComputerWaitParked, DATA_DIR, DEFAULT_REBUILD_BYTES, DESKTOP_BRIDGE_MCP_NAME, EngineAccessLost,
-  HOSTED_WORKSPACE, HOST_COMPUTER_RESOURCE, IDENTITY, LEARN_PROMPT, LOCAL_RECALL_BUDGET, LOCAL_RECENT_WORK_LINES,
-  PlaceUnavailableError, MEME_PROMPT, REACTION_PROMPT, ROUTINE_EXECUTION_PROMPT, ROUTINE_PROMPT,
-  SESSION_SEARCH_SYSTEM_PROMPT, SMALL_TALK_TURN_NOTE, teamMemoryToolPrompt, THREADS_PROMPT,
-  TurnAuthenticationRefusedError, TurnNotStartedError, WEBHOOK_PROMPT, WIDGET_APPROVAL_PROMPT, WIDGET_PROMPT,
-  WITHHELD_HOST_TOOLS_PROMPT, accessCardFor, accountConnectorInput, activeInternalGenerationByThread,
-  activeRoutineRunForThread, activeVpsThreads, agentBrowserFrame, agentsIntegration, aiClientThreadPerson,
-  applyViewerModelOverride, approvalLevelPrompt, approvalModeForTurn, liveApprovalMode, asPlaceFailure,
-  assertModelVariantSupported, assertTurnAdmission, assertWithinBudget, attachCustomMcp, attachTeamBoat,
-  auditFullAccessTurn, autoComputerStateFor, autoLocalVmAttachable, autoModelRecord, autoPayerKey,
-  autoPickForTurn, runHeavyTeam, autoRecallEnabled, autoRecallPrompt, autoStartTarget, autoTurnsByThread,
-  autoVmClaims, autoWorkspaceWanted, availableSkills, beginInternalCapabilityGeneration, beginMemoryTurn,
-  bindInternalCapabilityToProviderTurn, bindTurnComputer, boat, boatLifecycleBusyBots, boatNotConfigured,
-  botCreationOffered, botProfilePrompt, botRecoveryBackups, botMainThread, raiseEngineFallback,
-  refusedAccountOrgBound, autoRefusalsFor, personPaysEngine, botUserName, botUserProfile, botmailConfined,
-  browserIntegration, browserIsThePlace, browserRuntime, buildRecoveryText, buildSystemPrompt, buildTurnContext,
-  builtInBrowserEnabled, bus, callTurnEffort, canWorkOnCloud, cfg, checkSoulDrift, checkedTaskModelSwitch,
-  checkpoints, chiefOfStaffSystemPrompt, claimTurnResource, connectorPlanForTurn, claudeUserMcpEnabled,
-  clearCancelledProviderHandshake, clearDirectTurnDispatch, clearFailedAutoPin, clearInternalTurn,
-  clearTurnDigestState, clearUnattended, cloudEngine, cloudGuestDriven, cloudGuestDrivenHandoff,
-  cloudGuestOpened, cloudOnlyBot, cloudPlaceRefusal, cloudRoutineReadiness, compactConversation,
-  compactPromptFor, compactVolatileOrder, computerPlaceRefusal, computerPrompt, computerSelectionMoves,
-  computerSelectionTurns, computerSkippedNote, computerToolsRefusal, confidentialThreadOwner, confinedWhy,
-  containerComputerFrame, containerComputerMcp, containerComputerStatus, controlIntegration,
-  coordinationSystemInstructions, coordinator, customMcpPrompt, dataIntegration, decideWorkplace,
-  delegationWakeBudget, deliverableNotification, desktopBridges, desktopLocalModels, desktopModelPersonFor,
-  devPodsPrompt, devPodsThreads, directContext, directCoordinationSettlers, directFollowupSettlers,
-  directFollowupTurns, directMachinePlan, directRequestOwners, directTurnBots, directTurnClaimExists,
-  directTurnClaimIsCurrent, directTurnDispatchClaims, directTurnGenerationByThread, docsIndexPrompt,
-  drainComputerResumes, drainDelegationWakes, drainQueuedSends, drainSecretResumes, drainTeamSetupResumes,
-  effectiveBotOwner, effortAcceptedByEngine, effortForModel, endMemoryTurn, engineAccessNotice,
-  engineConnectorsPromptFor, engineDisplayName, engineHasNativeWebSearch, engineIsFresh, engineReference,
-  engineStartGate, engineTurnLevel, registry, ensureTaskWorkspace, ensureWorkspace, expandLearnTurnText,
-  expandNativeSkillCommand, expandSetupTurnText, expandSkillCommandTurnText, listNativeSkillsForTurn,
-  explainPick, extractTurnImages, failedTurnTool, finishUntilPrompt, fitTurnImagesForModel, forgetTurnCheckpoint,
-  gatedLocalComputer, generateThreadTitle, botTitleEngine, githubWithheldPrompt, mcpStartingPrompt, isRelayPart,
-  guardTurnDispatch, guestDrivenTurns, unprovenTurns, guestEngineRefusal, handedStateUsable, handoffs,
-  harnessCommandSource, harnessCommands, hasQueuedSteeredMessages, healBotEngine, healOrgRefusedThreadModel,
-  healThreadModel, holdBootEngineSlot, holdBotMemoryPlain, holdDirectMachineTurn, holdSignInRefusal,
-  holdTurnAttachments, honouredPin, hooksEnabled, hooksIntegration, hostScreenTurns, hostedModels, idleEngines,
-  inheritedTeamComputer, installedPlaybookInstructions, interruptDirectThread, isExternalContextMarker,
-  isLocalModelId, isModelRefusal, isSmallTalk, joinPrewarm, languageOfPerson, latestCompaction,
-  lightenColdPrompt, limitBackupRefusedInThread, limitScopeFor, limitFailover, limitTakeovers, limitResumeText,
-  liveVoiceUtteranceByThread, llmThreadTitlesEnabled, localPrincipalId, localVmActiveThreads, localVmIdleFor,
-  localVmLeaseFor, localVmLifecycleBusy, localVmMode, localVmOwnerBusy, localVmPoolSeatHolder, localVmSeatPool,
-  localVmSeen, localVmTargetForBot, localVmTargetForThread, localVmThreadTargets, longCommandsPrompt,
-  managedPolicy, markDirectTurnDispatching, markInternalTurn, markUnattended, markWorkspaceUse,
-  createDeliverMcpResult, store, threadBusy, startTurn, mcpCallTimeoutMinutes, messageFileRootsForThread,
-  mcpServersAsPerson, prepareMcpServers, mcpServersHost, measureContextBuckets, routineApprovalWaitMs,
-  memoryPromptFor, mentionPrompt, mentionedBots, messagesIntegration, messagesWanted, modelFallbackByPayer,
-  modelFallbackByThread, modelFallbackPayerKey, modelPrompt, modelSwitchRefusal, mountBotBoat, mountBotVps,
-  mountHostComputer, mountPersonalMcp, mountPluginMcp, mountUserSandbox, syncPluginsForTurn, myChromePromptFor,
-  namedTeammates, namesEngine, nextInChain, noEngineError, noteAutoWorkspace, noteBotRead, noteTurnQueued,
-  notify, notifyAccess, officeTurnText, orgEngineRefusal, orgEngineTurnRefusal, orgEngineHidden,
-  orgSpeakerPrincipal, piTurnPerson, principals, releaseVersion, bundledKnowledgeIndex, orgTurnAccess,
-  outstandingAssignmentsPrompt, ownerBotsReadOnly, ownerModelOfflineRefusal, ownerPaysForMember,
-  parseLocalPromptMode, peerContactPrompt, peerHopTurn, peerName, peerOwnerPrincipal, peerReviewRequired,
-  peerRosterSystemPrompt, peerThreadFor, pendingCancelledProviderHandshakes, personAskAt, personalFeatureOn,
-  personalSkillInputs, personalSkills, perspicaxTurnIntegration, perspicaxTurnPrepare, phoneIntegration,
-  phoneToolTaintedThreads, pluginDirsFor, policyModelRefusal, poolLocalVmTarget, prepareSemanticRecall,
-  prewarmNamedTeammates, proactiveModeFor, proactivePrompt, promptSectionPaths, promptWithDataContext,
-  promptWithReply, providerInstancesChanging, providerTransitionForTurn, providerConfigs, quietTurnThreads,
-  reachable, reachablePeers, readCuaConnection, readyLocalVmForTurn, recallQuery, recentWorkFor,
-  recentWorkPrompt, recordedBotOwner, redactSecretsInText, refreshMcpOAuth, refreshStreamDigests,
-  registerComputerResume, accountManagedPlugins, noteAccountPick, startParallelTask, releaseBootEngineSlot,
-  releaseLocalVmThread, releasePlain, releaseTurnComputer, releaseTurnResources, rememberAutoRefusal,
-  remoteComputerForTurn, removedComputerInstanceIds, renderSkillInstructions, renderUnseen, repeatsShownFailure,
-  replaysNatively, reportIncident, requestWorkOrigin, resolveBotSkills, resolveComputerPromptKind,
-  resolveEngineTurnEffort, resolveTurnSpeaker, retireProviderTurn, retryComputerEngineMove,
-  retryDelegationsWaitingOn, revokeEarlierTurnCapabilities, revokeInternalCapabilityGeneration, richOutputPrompt,
-  roomHandoffProblem, routineLineage, routineRunSpeaker, routineEngineForBot, rulesSystemPrompt, runAsBotEngine,
-  runLifecycleEvent, runningTurnEngines, sameOwnerRosterMember, sandboxPrincipalForTurn, savedSteps,
-  scopedSkillsPrompt, screenPollers, sectionContextSystemPrompt, selectBundledSkills, selectReplay,
-  semanticEmbeddingEndpoint, sessionStart, sessions, settleDirectCoordination, settleDirectFollowup,
-  settleInputRequests, answerSignInsInChat, isBotActSend, settleTrackedRequest, settlingResourceOwners,
-  setupModeActive, setupSystemPrompt, sharedBotForViewer, shouldMountLocalComputer, skillAuthoringEnabled,
-  skillCommandInline, skillDiscoveryAvailable, skillsLibraryEnabled, smallTalkTurns, soloGoalSystemPrompt,
-  soloGoals, speakerPayerMode, speakerTurnSelection, noteSignedOutTurn, spokenLineFields, startScreenPoller,
-  stopScreenPoller, streamDigestPrompt, streamTurn, subscriptionExpiredCard, supportsWorkspaceFiles,
-  surfaceOfComputerKind, recordTurnPlace, surfacePrompt, teamAvailabilityPart, teamComputerPrompt,
-  teamMemoryPromptFor, threadPrewarm, toolDefinitionBytes, toolErrorCorrectiveRoundsFor, toolScopeForTurn,
-  turnAccessByThread, turnAnswers, turnCheckpoints, turnClockEnabled, turnCommandEnvironment,
-  turnComputerResources, turnConnectorsFor, turnContext, turnContextBuckets, turnHolder, turnModelRequested,
-  routineModelForTurn, routineSubagentModelForTurn, routineEffortForTurn, turnModelSwitches, turnNetworkProxy,
-  turnOrigin, turnPayer, turnPromptBytes, turnReachPrompt, turnResourceOwners, turnResources, turnRoutineLineage,
-  turnRoutinePayers, turnRoutineTriggers, turnRunByThread, turnRunFor, turnSpeakerPrincipals, turnSpeakers,
-  turnStartLogLine, turnSurfacePlan, turnTrace, turnTriggers, turnUsage, turnWorksOn, turnZoneFor,
-  typedCommandForTurn, uniquePeerName, unseenMessages, userProfileSystemPrompt, userSandbox, usesCompactPrompt,
-  usesStablePrompt, vaultPrincipalForThread, videoFramesWithin, viewerBotOverrideStore, voiceCallSection,
-  voiceCallTurnPrompt, listeningSoFarFor, voiceCalls, voiceLatency, voicePickForTurn, voiceWarmup, vps,
-  vpsThreadEnded, vpsThreadStarted, wants, warmPayerAccountModels, watchdog, webhooks, withDesktopModelPerson,
-  withRecalled, withTurnClock, withUnseenMessages, withWorkplaceNote, withholdHostToolsFor, workplacePreference,
-  workplaceTurnText, workspaceCwdPrompt, workspaceLocationsPrompt, sandboxBotFolder, serverPathView,
-  workspaceMaintenance,
-}, {
-  get DirectTurnSetupCancelled() { return DirectTurnSetupCancelled; }, get enginesRead() { return enginesRead; },
-  get localVmImageBusy() { return localVmImageBusy; }, set localVmImageBusy(value) { localVmImageBusy = value; },
-  get localVmModeChangeBusy() { return localVmModeChangeBusy; }, set localVmModeChangeBusy(value) { localVmModeChangeBusy = value; },
-  get registeredWorkers() { return registeredWorkers; }, get routines() { return routines; },
+const startTurnRunner = createStartTurn({
+  followUpPreference,
+  summaryModelFor,
+  AUTO_COMPUTER_RULES,
+  forgetThreadEngineSessions,
+  proactiveAskForTurn,
+  handoffOpener,
+  personForJoin,
+  BOTMAIL_ENGINE_REFUSAL,
+  BUILT_IN_BROWSER_SYSTEM_PROMPT,
+  BUILT_IN_DATA_SYSTEM_PROMPT,
+  CLAUDE_REUSE_VOLATILE_SECTIONS,
+  COMPACT_VOLATILE_SECTIONS,
+  CREDENTIAL_PROMPT,
+  ComputerWaitParked,
+  DATA_DIR,
+  DEFAULT_REBUILD_BYTES,
+  DESKTOP_BRIDGE_MCP_NAME,
+  DirectTurnSetupCancelled,
+  EngineAccessLost,
+  HOSTED_WORKSPACE,
+  HOST_COMPUTER_RESOURCE,
+  IDENTITY,
+  LEARN_PROMPT,
+  LOCAL_RECALL_BUDGET,
+  LOCAL_RECENT_WORK_LINES,
+  PlaceUnavailableError,
+  MEME_PROMPT,
+  REACTION_PROMPT,
+  ROUTINE_EXECUTION_PROMPT,
+  ROUTINE_PROMPT,
+  SESSION_SEARCH_SYSTEM_PROMPT,
+  SMALL_TALK_TURN_NOTE,
+  teamMemoryToolPrompt,
+  THREADS_PROMPT,
+  TurnAuthenticationRefusedError,
+  TurnNotStartedError,
+  WEBHOOK_PROMPT,
+  WIDGET_APPROVAL_PROMPT,
+  WIDGET_PROMPT,
+  WITHHELD_HOST_TOOLS_PROMPT,
+  accessCardFor,
+  accountConnectorInput,
+  activeInternalGenerationByThread,
+  activeRoutineRunForThread,
+  activeVpsThreads,
+  agentBrowserFrame,
+  agentsIntegration,
+  aiClientThreadPerson,
+  applyViewerModelOverride,
+  approvalLevelPrompt,
+  approvalModeForTurn,
+  liveApprovalMode,
+  asPlaceFailure,
+  assertModelVariantSupported,
+  assertTurnAdmission,
+  assertWithinBudget,
+  attachCustomMcp,
+  attachTeamBoat,
+  auditFullAccessTurn,
+  autoComputerStateFor,
+  autoLocalVmAttachable,
+  autoModelRecord,
+  autoPayerKey,
+  autoPickForTurn,
+  runHeavyTeam,
+  autoRecallEnabled,
+  autoRecallPrompt,
+  autoStartTarget,
+  autoTurnsByThread,
+  autoVmClaims,
+  autoWorkspaceWanted,
+  availableSkills,
+  beginInternalCapabilityGeneration,
+  beginMemoryTurn,
+  bindInternalCapabilityToProviderTurn,
+  bindTurnComputer,
+  boat,
+  boatLifecycleBusyBots,
+  boatNotConfigured,
+  botCreationOffered,
+  botProfilePrompt,
+  botRecoveryBackups,
+  botMainThread,
+  raiseEngineFallback,
+  refusedAccountOrgBound,
+  autoRefusalsFor,
+  personPaysEngine,
+  botUserName,
+  botUserProfile,
+  botmailConfined,
+  browserIntegration,
+  browserIsThePlace,
+  browserRuntime,
+  buildRecoveryText,
+  buildSystemPrompt,
+  buildTurnContext,
+  builtInBrowserEnabled,
+  bus,
+  callTurnEffort,
+  canWorkOnCloud,
+  cfg,
+  checkSoulDrift,
+  checkedTaskModelSwitch,
+  checkpoints,
+  chiefOfStaffSystemPrompt,
+  claimTurnResource,
+  connectorPlanForTurn,
+  claudeUserMcpEnabled,
+  clearCancelledProviderHandshake,
+  clearDirectTurnDispatch,
+  clearFailedAutoPin,
+  clearInternalTurn,
+  clearTurnDigestState,
+  clearUnattended,
+  cloudEngine,
+  cloudGuestDriven,
+  cloudGuestDrivenHandoff,
+  cloudGuestOpened,
+  cloudOnlyBot,
+  cloudPlaceRefusal,
+  cloudRoutineReadiness,
+  compactConversation,
+  compactPromptFor,
+  compactVolatileOrder,
+  computerPlaceRefusal,
+  computerPrompt,
+  computerSelectionMoves,
+  computerSelectionTurns,
+  computerSkippedNote,
+  computerToolsRefusal,
+  confidentialThreadOwner,
+  confinedWhy,
+  containerComputerFrame,
+  containerComputerMcp,
+  containerComputerStatus,
+  controlIntegration,
+  coordinationSystemInstructions,
+  coordinator,
+  customMcpPrompt,
+  dataIntegration,
+  decideWorkplace,
+  delegationWakeBudget,
+  deliverableNotification,
+  desktopBridges,
+  desktopLocalModels,
+  desktopModelPersonFor,
+  devPodsPrompt,
+  devPodsThreads,
+  directContext,
+  directCoordinationSettlers,
+  directFollowupSettlers,
+  directFollowupTurns,
+  directMachinePlan,
+  directRequestOwners,
+  directTurnBots,
+  directTurnClaimExists,
+  directTurnClaimIsCurrent,
+  directTurnDispatchClaims,
+  directTurnGenerationByThread,
+  docsIndexPrompt,
+  drainComputerResumes,
+  drainDelegationWakes,
+  drainQueuedSends,
+  drainSecretResumes,
+  drainTeamSetupResumes,
+  effectiveBotOwner,
+  effortAcceptedByEngine,
+  effortForModel,
+  endMemoryTurn,
+  engineAccessNotice,
+  engineConnectorsPromptFor,
+  engineDisplayName,
+  engineHasNativeWebSearch,
+  engineIsFresh,
+  engineReference,
+  engineStartGate,
+  engineTurnLevel,
+  get enginesRead() { return enginesRead; },
+  engineRead: (instanceId) => registry.engineRead(instanceId),
+  ensureTaskWorkspace,
+  ensureWorkspace,
+  expandLearnTurnText,
+  expandNativeSkillCommand,
+  expandSetupTurnText,
+  expandSkillCommandTurnText,
+  listNativeSkillsForTurn,
+  explainPick,
+  extractTurnImages,
+  failedTurnTool,
+  finishUntilPrompt,
+  fitTurnImagesForModel,
+  forgetTurnCheckpoint,
+  gatedLocalComputer,
+  generateThreadTitle,
+  botTitleEngine,
+  githubWithheldPrompt,
+  mcpStartingPrompt,
+  isRelayPart,
+  guardTurnDispatch,
+  guestDrivenTurns, unprovenTurns,
+  guestEngineRefusal,
+  handedStateUsable,
+  handoffs,
+  harnessCommandSource,
+  harnessCommands,
+  hasQueuedSteeredMessages,
+  healBotEngine,
+  healOrgRefusedThreadModel,
+  healThreadModel,
+  holdBootEngineSlot,
+  holdBotMemoryPlain,
+  holdDirectMachineTurn,
+  holdSignInRefusal,
+  holdTurnAttachments,
+  honouredPin,
+  hooksEnabled,
+  hooksIntegration,
+  hostScreenTurns,
+  hostedModels,
+  idleEngines,
+  inheritedTeamComputer,
+  installedPlaybookInstructions,
+  interruptDirectThread,
+  isExternalContextMarker,
+  isLocalModelId,
+  isModelRefusal,
+  isSmallTalk,
+  joinPrewarm,
+  languageOfPerson,
+  latestCompaction,
+  lightenColdPrompt,
+  limitBackupRefusedInThread,
+  limitScopeFor,
+  limitFailover,
+  limitTakeovers,
+  limitResumeText,
+  liveVoiceUtteranceByThread,
+  llmThreadTitlesEnabled,
+  localPrincipalId,
+  localVmActiveThreads,
+  localVmIdleFor,
+  get localVmImageBusy() { return localVmImageBusy; },
+  set localVmImageBusy(value) { localVmImageBusy = value; },
+  localVmLeaseFor,
+  localVmLifecycleBusy,
+  localVmMode,
+  get localVmModeChangeBusy() { return localVmModeChangeBusy; },
+  set localVmModeChangeBusy(value) { localVmModeChangeBusy = value; },
+  localVmOwnerBusy,
+  localVmPoolSeatHolder,
+  localVmSeatPool,
+  localVmSeen,
+  localVmTargetForBot,
+  localVmTargetForThread,
+  localVmThreadTargets,
+  longCommandsPrompt,
+  managedPolicy,
+  markDirectTurnDispatching,
+  markInternalTurn,
+  markUnattended,
+  markWorkspaceUse,
+  deliverMcpResult: createDeliverMcpResult({
+    exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
+    busy: threadBusy, startTurn, setOff: botmailConfined.setOff,
+  }),
+  mcpCallTimeoutMinutes,
+  messageFileRootsForThread,
+  mcpServersAsPerson,
+  prepareMcpServers,
+  mcpServersOff: (bot: BotRecord) => mcpServersHost.off(bot),
+  measureContextBuckets,
+  routineApprovalWaitMs,
+  memoryPromptFor,
+  mentionPrompt,
+  mentionedBots,
+  messagesIntegration,
+  messagesWanted,
+  modelFallbackByPayer,
+  modelFallbackByThread,
+  modelFallbackPayerKey,
+  modelPrompt,
+  modelSwitchRefusal,
+  mountBotBoat,
+  mountBotVps,
+  mountHostComputer,
+  mountPersonalMcp,
+  mountPluginMcp,
+  mountUserSandbox,
+  syncPluginsForTurn,
+  myChromePromptFor,
+  namedTeammates,
+  namesEngine,
+  nextInChain,
+  noEngineError,
+  noteAutoWorkspace,
+  noteBotRead,
+  noteTurnQueued,
+  notify,
+  notifyAccess,
+  officeTurnText,
+  orgEngineRefusal,
+  orgEngineTurnRefusal,
+  orgEngineHidden,
+  orgSpeakerPrincipal, piTurnPerson,
+  principals,
+  releaseVersion,
+  bundledKnowledgeIndex,
+  orgTurnAccess,
+  outstandingAssignmentsPrompt,
+  ownerBotsReadOnly,
+  ownerModelOfflineRefusal,
+  ownerPaysForMember,
+  parseLocalPromptMode,
+  peerContactPrompt,
+  peerHopTurn,
+  peerName,
+  peerOwnerPrincipal,
+  peerReviewRequired,
+  peerRosterSystemPrompt,
+  peerThreadFor,
+  pendingCancelledProviderHandshakes,
+  personAskAt,
+  personalFeatureOn,
+  personalSkillInputs,
+  personalSkills,
+  perspicaxTurnIntegration,
+  perspicaxTurnPrepare,
+  phoneIntegration,
+  phoneToolTaintedThreads,
+  pluginDirsFor,
+  policyModelRefusal,
+  poolLocalVmTarget,
+  prepareSemanticRecall,
+  prewarmNamedTeammates,
+  proactiveModeFor,
+  proactivePrompt,
+  promptSectionPaths,
+  promptWithDataContext,
+  promptWithReply,
+  providerInstancesChanging,
+  providerTransitionForTurn,
+  // #6405: instance access (a key that bills each use) is not the driver's.
+  providerConfigs,
+  quietTurnThreads,
+  reachable,
+  reachablePeers,
+  readCuaConnection,
+  readyLocalVmForTurn,
+  recallQuery,
+  recentWorkFor,
+  recentWorkPrompt,
+  recordedBotOwner,
+  redactSecretsInText,
+  refreshMcpOAuth,
+  refreshStreamDigests,
+  registerComputerResume,
+  // Reassigned on every registration and pull: read live, never a copy taken at boot (#5968).
+  get registeredWorkers() { return registeredWorkers; },
+  registry,
+  accountManagedPlugins,
+  noteAccountPick, startParallelTask,
+  releaseBootEngineSlot,
+  releaseLocalVmThread,
+  releasePlain,
+  releaseTurnComputer,
+  releaseTurnResources,
+  rememberAutoRefusal,
+  remoteComputerForTurn,
+  removedComputerInstanceIds,
+  renderSkillInstructions,
+  renderUnseen,
+  repeatsShownFailure,
+  replaysNatively,
+  reportIncident,
+  requestWorkOrigin,
+  resolveBotSkills,
+  resolveComputerPromptKind,
+  resolveEngineTurnEffort,
+  resolveTurnSpeaker,
+  retireProviderTurn,
+  retryComputerEngineMove,
+  retryDelegationsWaitingOn,
+  revokeEarlierTurnCapabilities,
+  revokeInternalCapabilityGeneration,
+  richOutputPrompt,
+  roomHandoffProblem,
+  routineLineage,
+  routineRunSpeaker,
+  // #6405: the turn start reads a remembered sign-out through this, the same
+  // account key a completed turn records (engine-refusals).
+  routineEngineForBot,
+  routines,
+  rulesSystemPrompt,
+  runAsBotEngine,
+  runLifecycleEvent,
+  runningTurnEngines,
+  sameOwnerRosterMember,
+  sandboxPrincipalForTurn,
+  savedSteps,
+  scopedSkillsPrompt,
+  screenPollers,
+  sectionContextSystemPrompt,
+  selectBundledSkills,
+  selectReplay,
+  semanticEmbeddingEndpoint,
+  sessionStart,
+  sessions,
+  settleDirectCoordination,
+  settleDirectFollowup,
+  settleInputRequests,
+  answerSignInsInChat,
+  isBotActSend,
+  settleTrackedRequest,
+  settlingResourceOwners,
+  setupModeActive,
+  setupSystemPrompt,
+  sharedBotForViewer,
+  shouldMountLocalComputer,
+  skillAuthoringEnabled,
+  skillCommandInline,
+  skillDiscoveryAvailable,
+  skillsLibraryEnabled,
+  smallTalkTurns,
+  soloGoalSystemPrompt,
+  soloGoals,
+  speakerPayerMode,
+  speakerTurnSelection,
+  noteSignedOutTurn,
+  spokenLineFields,
+  startScreenPoller,
+  stopScreenPoller,
+  store,
+  streamDigestPrompt,
+  streamTurn,
+  subscriptionExpiredCard,
+  supportsWorkspaceFiles,
+  surfaceOfComputerKind,
+  recordTurnPlace,
+  surfacePrompt,
+  teamAvailabilityPart,
+  teamComputerPrompt,
+  teamMemoryPromptFor,
+  threadBusy,
+  threadPrewarm,
+  toolDefinitionBytes,
+  toolErrorCorrectiveRoundsFor,
+  toolScopeForTurn,
+  turnAccessByThread,
+  turnAnswers,
+  turnCheckpoints,
+  turnClockEnabled,
+  turnCommandEnvironment,
+  turnComputerResources,
+  turnConnectorsFor,
+  turnContext,
+  turnContextBuckets,
+  turnHolder,
+  turnModelRequested,
+  routineModelForTurn,
+  routineSubagentModelForTurn,
+  routineEffortForTurn,
+  turnModelSwitches,
+  turnNetworkProxy,
+  turnOrigin,
+  turnPayer,
+  turnPromptBytes,
+  turnReachPrompt,
+  turnResourceOwners,
+  turnResources,
+  turnRoutineLineage,
+  turnRoutinePayers,
+  turnRoutineTriggers,
+  turnRunByThread,
+  turnRunFor,
+  turnSpeakerPrincipals,
+  turnSpeakers,
+  turnStartLogLine,
+  turnSurfacePlan,
+  turnTrace,
+  turnTriggers,
+  turnUsage,
+  turnWorksOn,
+  turnZoneFor,
+  typedCommandForTurn,
+  uniquePeerName,
+  unseenMessages,
+  userProfileSystemPrompt,
+  userSandbox,
+  usesCompactPrompt,
+  usesStablePrompt,
+  vaultPrincipalForThread,
+  videoFramesWithin,
+  viewerBotOverrideStore,
+  voiceCallSection,
+  voiceCallTurnPrompt,
+  listeningSoFarFor,
+  voiceCalls,
+  voiceLatency,
+  voicePickForTurn,
+  voiceWarmup,
+  vps,
+  vpsThreadEnded,
+  vpsThreadStarted,
+  wants,
+  warmPayerAccountModels,
+  watchdog,
+  webhooks,
+  withDesktopModelPerson,
+  withRecalled,
+  withTurnClock,
+  withUnseenMessages,
+  withWorkplaceNote,
+  withholdHostToolsFor,
+  workplacePreference,
+  workplaceTurnText,
+  workspaceCwdPrompt,
+  workspaceLocationsPrompt,
+  sandboxFolderFor: (botId: string) => (userSandbox ? sandboxBotFolder(botId) : null),
+  serverPathView,
+  workspaceMaintenance
 });
 
 

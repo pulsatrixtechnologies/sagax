@@ -499,3 +499,15 @@ export function registerOrgLibraryRoutes({
     projectGroup: (group) => ({ ...publicGroupState(store.group(group.id) ?? group), messages: [] })
   }));
 }
+
+export function registerMeetingRoutes({
+  ROUTES, createMeetingRoutes, meetingService, meetingNotetakerEnabled, cfg, approvalAnswerRefusal,
+  cardAnswerRefusal,
+}: Record<string, any>) {
+  /** One-time phone-call acceptable-use consent card (server/routes/phone-call-consent.ts). */
+  ROUTES.push(createMeetingRoutes({
+    meetings: () => meetingService,
+    enabled: () => meetingNotetakerEnabled(cfg),
+    refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow")
+  }));
+}

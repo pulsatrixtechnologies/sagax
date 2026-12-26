@@ -1,7 +1,77 @@
 // @ts-nocheck
 import type { BotActivityRouteDeps } from "../routes/bot-activity.ts";
 import type { RunEngine } from "../cloud-agents/subscription-access.ts";
+import type { OrgState } from "../org/org-routes.ts";
 import type { OrgPersonConnectionsDeps } from "../org/org-person-connections.ts";
+
+export function buildMyPhones({ tokensOfConnectedDevices, sseClients, pushDevices, deviceIdentity }: Record<string, any>) {
+  // the person's iPhones (push registrations), online while a stream is open
+  const myPhones = (person: string) => {
+    const live = new Set(tokensOfConnectedDevices(sseClients, person));
+    return pushDevices.list(person).map((phone) => {
+      const identity = deviceIdentity(phone.deviceModel, phone.deviceName);
+      return {
+        name: identity.title || "iPhone",
+        ...(identity.subtitle ? { subtitle: identity.subtitle } : {}),
+        platform: phone.platform,
+        lastSeenAt: phone.updatedAt,
+        online: live.has(phone.token),
+      };
+    });
+  };
+  return myPhones;
+}
+
+export function buildBriefRoutines({ BriefRoutines, backgroundBriefs, briefLanguage, store, IDENTITY, effectiveBotOwner }: Record<string, any>, liveDeps: Record<string, any>) {
+  const briefRoutines = new BriefRoutines({
+    store: backgroundBriefs,
+    routines: () => liveDeps.routines ? {
+      list: () => liveDeps.routines!.listRoutines(),
+      create: (input, runAs) => liveDeps.routines!.create(input, undefined, runAs ? { runAs } : undefined),
+      update: (id, patch) => liveDeps.routines!.update(id, patch)
+    } : null,
+    language: briefLanguage,
+    runAs: (botId) => {
+      const bot = store.bot(botId);
+      const owner = bot && IDENTITY.kind === "perspicax" ? (effectiveBotOwner(bot) || "").trim().toLowerCase() : "";
+      return owner || undefined;
+    }
+  });
+  return briefRoutines;
+}
+
+export function buildReviewRoutines({ ReviewRoutines, briefLanguage, store, IDENTITY, effectiveBotOwner }: Record<string, any>, liveDeps: Record<string, any>) {
+  /** #4250 (S8): the end of day and weekly reviews, routines of a bot created
+   * on the person's yes (server/proactive/review-routines.ts). */
+  const reviewRoutines = new ReviewRoutines({
+    routines: () => liveDeps.routines ? {
+      list: () => liveDeps.routines!.listRoutines(),
+      create: (input, runAs) => liveDeps.routines!.create(input, undefined, runAs ? { runAs } : undefined),
+      update: (id, patch) => liveDeps.routines!.update(id, patch)
+    } : null,
+    language: briefLanguage,
+    runAs: (botId) => {
+      const bot = store.bot(botId);
+      const owner = bot && IDENTITY.kind === "perspicax" ? (effectiveBotOwner(bot) || "").trim().toLowerCase() : "";
+      return owner || undefined;
+    }
+  });
+  return reviewRoutines;
+}
+
+export function buildScreenContext({ screenSampler, ScreenContextWatcher, backgroundBriefs, store, offerProactive, screenMomentKey }: Record<string, any>) {
+  const screenContext: ScreenContextWatcher | null = screenSampler ? new ScreenContextWatcher({
+    bots: () => backgroundBriefs.screenContextBots().filter((botId) => Boolean(store.bot(botId))),
+    sample: screenSampler,
+    dwell: (botId, moment) => {
+      offerProactive({
+        botId, source: "screen", key: screenMomentKey(moment, Date.now()),
+        label: "Screen", detail: `${moment.app}${moment.title ? ` | ${moment.title}` : ""}`
+      });
+    }
+  }) : null;
+  return screenContext;
+}
 
 export function buildFlowWatches({
   FlowWatches, proactiveChoices, store, watchCarrierOf, IDENTITY, registry, scopedPluginFolders, heldSkillNames,
@@ -414,6 +484,47 @@ export function buildTeamWorkReader({
   return teamWorkReader;
 }
 
+export function buildOrgState({ IDENTITY, soloServerRecord, cfg }: Record<string, any>) {
+  const orgState: OrgState = {
+    get org() {
+      return IDENTITY.kind === "perspicax" ? null : soloServerRecord();
+    },
+    set org(_value) {
+      // Read-only: a solo server's record is derived, never stored.
+    },
+    get invites() {
+      if (!cfg.invites) cfg.invites = [];
+      return cfg.invites;
+    },
+    get signIn() {
+      if (!cfg.signIn) cfg.signIn = { admins: [], members: [] };
+      if (!cfg.signIn.admins) cfg.signIn.admins = [];
+      if (!cfg.signIn.members) cfg.signIn.members = [];
+      return cfg.signIn as { admins: string[]; members: string[] };
+    }
+  };
+  return orgState;
+}
+
+export function buildProviderAccounts({ ProviderAccounts, DATA_DIR, SOLO_PROVIDER_CONFIG, cfg, saveConfig, loadConfig }: Record<string, any>, liveDeps: Record<string, any>) {
+  const providerAccounts = new ProviderAccounts({
+    dataDir: DATA_DIR,
+    get directory() { return liveDeps.perspicaxDirectory ?? undefined; },
+    soloKeys: () => Object.fromEntries(Object.entries(SOLO_PROVIDER_CONFIG).flatMap(([provider, { section, field }]) => {
+      const key = (cfg[section] as Record<string, unknown> | undefined)?.[field];
+      return typeof key === "string" && key ? [[provider, key]] : [];
+    })),
+    saveSoloKey: (provider, value) => {
+      const target = SOLO_PROVIDER_CONFIG[provider];
+      if (!target) return false;
+      saveConfig({ [target.section]: { [target.field]: value ?? "" } });
+      Object.assign(cfg, loadConfig());
+      return true;
+    }
+  });
+  return providerAccounts;
+}
+
 export function buildOrgPersonConnectionDeps({
   IDENTITY, orgAdminCaller, callerCan, mayActOnPerson, principals, personGithubStatus, personConnections,
   stdioRelay, store, effectiveBotOwner, botPlugins, personOAuth, personGithub, githubConnect,
@@ -471,4 +582,22 @@ export function buildOrgPersonConnectionDeps({
     })
   };
   return orgPersonConnectionDeps;
+}
+
+export function buildDeviceSettings({ createDeviceSettingsBroker, broadcast, DEVICE_SETTINGS_FRAME, sseClients, localPrincipalId }: Record<string, any>) {
+  // changed by a bot through their open Sagax app (server/device-settings.ts)
+  const deviceSettings = createDeviceSettingsBroker({
+    notify: (person) => broadcast({ kind: DEVICE_SETTINGS_FRAME, audience: person }),
+    openApps: (person) => {
+      let count = 0;
+      for (const client of sseClients) {
+        if ((client.viewerId ?? localPrincipalId()) !== person) continue;
+        // a person's own page or app, never a service loopback
+        if (client.approvalUserId === undefined && client.viewerId === undefined && !client.identity) continue;
+        count += 1;
+      }
+      return count;
+    }
+  });
+  return deviceSettings;
 }

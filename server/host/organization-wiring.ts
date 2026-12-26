@@ -4,8 +4,30 @@ import type { ComputersDeps } from "../org/org-admin-computers.ts";
 import type { PeopleDeps } from "../org/org-admin-people.ts";
 import type { BotsDeps } from "../org/org-admin-bots.ts";
 import type { RoutinesDeps } from "../org/org-admin-routines.ts";
+import type { RoutineRunsDeps } from "../org/org-admin-runs.ts";
 import type { ConnectionsView, OpsDeps } from "../org/org-admin-ops.ts";
 import type { EnginesDeps } from "../org/org-admin-engines.ts";
+
+export function buildIdpSessions({ oidcRp, idpVault, IdpSessionManager, sessions, principals, refreshAfterMs, orgTeams, idpRevocations }: Record<string, any>, liveDeps: Record<string, any>) {
+  const idpSessions = oidcRp && idpVault
+    ? new IdpSessionManager({
+      vault: idpVault,
+      rp: oidcRp,
+      sessions,
+      principals,
+      refreshAfterMs: refreshAfterMs(process.env.SAGAX_OIDC_REFRESH_AFTER_SECONDS),
+      teamNames: (teams) => { orgTeams.mergeFromClaims(teams); },
+      ...(idpRevocations ? { revocations: idpRevocations } : {}),
+      // 2026-10-08: while the person keeps using Sagax, their routine
+      // delegation is issued or slid with their session.
+      onRenewed: (subject, access) => {
+        const person = principals.bySubject(subject.iss, subject.sub);
+        if (person && person.disabledAt === undefined) void liveDeps.routineConsents?.keepAlive(person.id, access);
+      }
+    })
+    : null;
+  return idpSessions;
+}
 
 export function buildOidcLogin({
   IDENTITY, oidcRp, idpSessions, createOidcLoginRoutes, accountReauth, idpRevocations, SESSION_COOKIE, orgTeams,
@@ -545,6 +567,25 @@ export function buildOrgRoutinesDeps({
     }
   };
   return orgRoutinesDeps;
+}
+
+export function buildOrgRoutineRunsDeps({ orgRoutinesDeps, effectiveRunAs, adminPerson, routineScopeFacts, principalPermissions, can, nextOccurrence }: Record<string, any>, liveDeps: Record<string, any>) {
+  /** The console's routines calendar (server/org/org-admin-runs.ts): every run
+   * in a window, past and planned, with the Automations scope rules. */
+  const orgRoutineRunsDeps: RoutineRunsDeps = {
+    routines: () => liveDeps.routines?.listRoutines() ?? [],
+    runs: (from, to) => liveDeps.routines?.listRuns(from, to) ?? [],
+    bot: orgRoutinesDeps.bot,
+    runAs: (value) => effectiveRunAs(value) ?? null,
+    person: adminPerson,
+    teams: (value) => routineScopeFacts(value).teamIds.slice(),
+    permissions: (principalId) => {
+      const effective = principalPermissions(principalId);
+      return { viewTeam: can(effective, "routines.viewTeam"), viewAll: can(effective, "routines.viewAll") };
+    },
+    next: (schedule, after) => nextOccurrence(schedule, after)
+  };
+  return orgRoutineRunsDeps;
 }
 
 export function buildOrgComputersDeps({

@@ -1,6 +1,26 @@
 // @ts-nocheck
 import type { VoiceModeDeps } from "../voice/voice-mode.ts";
 
+export function buildSaveProductKeyCard({
+  createSaveProductKeyCard, secretMessage, store, effectiveBotOwner, personProductsOwner, setProductKey,
+  resumeSecretCard, currentSecretState,
+}: Record<string, any>) {
+  /** #4185: the product key card's Save (server/routes/person-products.ts). */
+  const saveProductKeyCard = createSaveProductKeyCard({
+    card: (botId, threadId, messageId) => secretMessage(botId, threadId, messageId) ?? null,
+    cardOwner: (botId) => {
+      const bot = store.bot(botId);
+      return bot ? effectiveBotOwner(bot) : null;
+    },
+    person: personProductsOwner,
+    setProductKey,
+    patchCard: (threadId, messageId, secret) => { store.patchMessage(threadId, messageId, { secret }); },
+    resume: (botId, threadId, messageId) => resumeSecretCard(botId, threadId, messageId, "provided"),
+    state: (botId, threadId, messageId) => currentSecretState(botId, threadId, messageId),
+  });
+  return saveProductKeyCard;
+}
+
 export function buildVideoGenerations({
   VideoGenerations, videoJobsDir, createXaiVideoProvider, videoFixtureUrl, videoScopeValid, VideoJobError,
   providerAccountOwner, videoCredential, IDENTITY, providerAccounts, orgXaiMediaGiven, cfg, readAtRestSync,
@@ -293,4 +313,48 @@ export function buildVoiceModeDeps({
     }
   };
   return voiceModeDeps;
+}
+
+export function buildListeningSessions({ ListeningSessions, listeningDir, store, broadcast, listeningEndedTurn, startMeetingSummary, personSpeaker }: Record<string, any>) {
+  const listeningSessions = new ListeningSessions({
+    dir: listeningDir,
+    appendRow: (threadId, row) => {
+      const bot = store.botByThread(threadId);
+      return bot && store.taskByThread(bot.id, threadId) ? store.appendMessage(threadId, row) : null;
+    },
+    patchRow: (threadId, messageId, patch) => { store.patchMessage(threadId, messageId, patch); },
+    broadcast: (frame) => broadcast({ ...frame }),
+    // at the person's stop the bot gets the transcript as data, in one turn
+    // that speaks for that person (server/listening/listening-turn.ts)
+    onEnded: listeningEndedTurn({
+      startTurn: ({ botId, threadId, prompt, principalId }) => startMeetingSummary(botId, threadId, prompt, { speaker: personSpeaker(principalId), what: "the answer to the conversation you listened to" }),
+    }),
+    log: (line) => console.warn(line),
+  });
+  return listeningSessions;
+}
+
+export function buildPublicInvites({
+  createPublicInviteRoutes, orgState, principalEmail, requestSource, sessions, persistOrgState, principals,
+  requestOrigin, serializeSessionCookie, SESSION_COOKIE, cookieMaxAgeSeconds,
+}: Record<string, any>) {
+  // server/org/org-routes.ts `joinInviteRoute`.
+  const publicInvites = createPublicInviteRoutes({
+    state: orgState,
+    ownerEmail: () => (orgState.org ? principalEmail(orgState.org.ownerUserId) : undefined),
+    limiter: {
+      source: requestSource,
+      allowed: (source) => sessions.attemptAllowed(source),
+      noteFailure: (source) => sessions.noteFailure(source),
+      clearFailures: (source) => sessions.clearFailures(source)
+    },
+    persist: () => persistOrgState(),
+    signIn: ({ req, res, email }) => {
+      const principal = principals.forAccount({ email });
+      const issued = sessions.issue({ label: `Invited: ${email}`, scopes: ["client"], email, principalId: principal.id });
+      const secure = requestOrigin(req)?.startsWith("https://") === true;
+      res.setHeader("set-cookie", serializeSessionCookie(SESSION_COOKIE, issued.token, { secure, maxAgeSeconds: cookieMaxAgeSeconds(issued.session) }));
+    }
+  });
+  return publicInvites;
 }

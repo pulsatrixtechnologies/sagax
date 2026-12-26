@@ -34,7 +34,7 @@ const NAME_MAX = 100;
 const FENCE_REGEX = /^((?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*)(`{3,}(?!.*`)|~{3,})/;
 /** Raw HTML and display math hold fence lines that open no code block. */
 const OPAQUE_REGEX = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(?:<(?!\/?SYSTEM_)[a-z!?/]|\$\$)/i;
-const LIST_ITEM_REGEX = /^[\s>]*(?:[-*+]|\d{1,9}[.)])[ \t]/;
+const LIST_ITEM_REGEX = /^(?: {0,3}> ?)* {0,3}1[.)][ \t]/;
 
 interface Fence { inside: string; delimiter: string }
 
@@ -57,9 +57,11 @@ function openingFence(line: string, previous: string): Fence | "doubt" | null {
   const afterText = previous.trim() !== "";
   // a quote sign with no space takes one of the next lines': their indent lies
   if (/>(?![ \t>])/.test(prefix)) return "doubt";
-  // in the middle of a paragraph neither a deep indent nor a list that does
-  // not start at 1 opens anything, unless it goes on with the list before it
-  if (afterText && /^(?: {4}| {0,3}\t)/.test(prefix)) return "doubt";
+  // A deep indent may be indented code. Trimming the first line can turn
+  // it into a fence without shifting its closing line along with it.
+  if (/^(?: {4}| {0,3}\t)|>(?: {5}| {0,4}\t)/.test(prefix)) return "doubt";
+  // Only a list starting at 1 can interrupt a paragraph. Repeated numbers
+  // in prose do not establish a list on the preceding line.
   if (afterText && /\d/.test(prefix) && !/^\D*1\D*$/.test(prefix) && !continuesList(prefix, previous)) return "doubt";
   return { inside: prefix.replace(/[^>\s]/g, " "), delimiter };
 }

@@ -173,6 +173,9 @@ describe("code blocks around a leak", () => {
   });
 
   it.each([
+    ["a deeply indented fence in a quoted paragraph", `> a\n>     ~~~\n>     ${LEAK}\n>     ~~~`, "> a\n>     ~~~\n>     \n>     ~~~"],
+    ["a first fence shifted by trimming the reply", `    ${F}\n    x\n    ${F}\n${F}\n${LEAK}\n${F}`, `${F}\n    x\n    ${F}\n${F}\n\n${F}`],
+    ["a repeated list number inside a paragraph", `a\n7) b\n7) ~~~\n   ${LEAK}\n   ~~~`, "a\n7) b\n7) ~~~\n   \n   ~~~"],
     ["a block ending with the wrong delimiter", `${F}\n${LEAK}\n~~~`, `${F}\n\n~~~`],
     ["a closing fence indented four spaces", `  ${F}\n  ${LEAK}\n    ${F}`, `${F}\n  \n    ${F}`],
     ["a backtick in the info string", `${F}a\`b\n${LEAK}\n${F}`, `${F}a\`b\n\n${F}`],

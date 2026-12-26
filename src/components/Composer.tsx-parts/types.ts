@@ -3,7 +3,7 @@ import type { RoomMentionPerson } from "@/lib/person-mentions";
 import type { RoomTeam } from "@/lib/room-teams";
 import type { ComposerSendSnapshot } from "@/lib/drafts";
 
-export type MentionChoice = { id: string; name: string; documentId?: string; bot?: Bot; person?: RoomMentionPerson; all?: true; app?: { slug: string }; team?: RoomTeam };
+export type MentionChoice = { id: string; name: string; documentId?: string; documentThreadId?: string; bot?: Bot; person?: RoomMentionPerson; all?: true; app?: { slug: string }; team?: RoomTeam };
 
 export interface ComposerDraftSnapshot extends ComposerSendSnapshot {
   reply: Message | null;

@@ -20,6 +20,15 @@ the Dots layout's detail that `AGENTS.md` points to; the rule lines stay there.
 - Call is in that top bar, so the composer box keeps the mic alone
   (`composer.voice: "bar"`): the voice conversation is the top bar's Call.
 
+## Next layout: Cmd/Ctrl+Shift+B (2026-12-26, #8717)
+
+- In the Dots layout only, Cmd/Ctrl+Shift+B wears the next layout of
+  `INTERFACE_LAYOUT_IDS` (D-20261226-016): the layout alone, never its theme or
+  other settings. The bot's screen keeps its button. From the next layout the
+  chord is that layout's own again; the way back is Settings > Appearance.
+- The press that switched answers once: its repeats, still held, are swallowed
+  (`src/App.tsx-parts/useDotsChords.ts`).
+
 ## Empty conversation (2026-12-20, #8714)
 
 The `meet` slot shows a dated greeting using the conversation's reply style.

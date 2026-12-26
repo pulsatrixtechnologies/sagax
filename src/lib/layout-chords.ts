@@ -64,6 +64,9 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
         added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
         added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
       ];
+    // Cmd/Ctrl+Shift+B cycles the layouts (D-20261226-016); the bot's screen keeps its button
+    case "toggle-screen-panel":
+      return [added("next-layout", "shortcuts.item.nextLayout", chord(["⌘", "⇧", "B"], ["Ctrl", "Shift", "B"]))];
     // Control+Shift+V starts the voice conversation, on macOS only
     case "live-call-mute":
       return [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⇧", "V"], [])), item];
@@ -221,7 +224,7 @@ export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey"
 export const DOTS_RENAME_CHAT = "dots-rename-chat";
 
 export type DotsChord =
-  | "none" | "settings" | "go-to-line" | "private-chat"
+  | "none" | "settings" | "go-to-line" | "next-layout" | "private-chat"
   | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
@@ -240,6 +243,7 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
     return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : letter === "u" ? "work-review" : null;
   }
   if (event.shiftKey) {
+    if (letter === "b") return "next-layout";
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }
   return letter === "l" ? "go-to-line" : event.key === "," ? "settings" : null;

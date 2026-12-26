@@ -292,8 +292,19 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
     expect(ids(dots, "calls")).toEqual(["start-voice", "live-call-mute", "live-call-hang-up"]);
   });
 
+  it("lists Cmd/Ctrl+Shift+B as the next layout; the bot's screen keeps its button and loses the chord", () => {
+    expect(row(dots, "toggle-screen-panel")).toBeUndefined();
+    expect(row(dots, "next-layout")).toMatchObject({ description: "Next layout", macKeys: ["⌘", "⇧", "B"], winKeys: ["Ctrl", "Shift", "B"] });
+    expect(ids(dots, "panels")[0]).toBe("next-layout");
+    for (const chords of ["sagax", "grok"] as const) {
+      const groups = shortcutGroupsForChords("enter", chords);
+      expect(row(groups, "next-layout"), chords).toBeUndefined();
+      expect(row(groups, "toggle-screen-panel"), chords).toBeDefined();
+    }
+  });
+
   it("leaves every other row as Sagax has it, with any send key", () => {
-    const touched = new Set(["command-palette", "new-bot", "search-everything", "settings", "quote-selection", "edit-last-message", "new-group"]);
+    const touched = new Set(["command-palette", "new-bot", "search-everything", "settings", "quote-selection", "edit-last-message", "new-group", "toggle-screen-panel"]);
     expect(row(dots, "find-conversation")).toBe(row(SHORTCUT_GROUPS, "find-conversation"));
     for (const item of SHORTCUT_GROUPS.flatMap((group) => group.items)) {
       if (touched.has(item.id)) continue;
@@ -321,6 +332,13 @@ describe("dotsChordFor", () => {
     expect(dotsChordFor(press("A", { ctrlKey: true, shiftKey: true }), true)).toBeNull();
     expect(dotsChordFor(press("A", { metaKey: true, shiftKey: true }), false)).toBeNull();
     expect(dotsChordFor(press("p", { metaKey: true }), true)).toBeNull();
+  });
+
+  it("reads Cmd/Ctrl+Shift+B as the next layout", () => {
+    expect(dotsChordFor(press("B", { metaKey: true, shiftKey: true }), true)).toBe("next-layout");
+    expect(dotsChordFor(press("B", { ctrlKey: true, shiftKey: true }), false)).toBe("next-layout");
+    expect(dotsChordFor(press("И", { ctrlKey: true, shiftKey: true }, "KeyB"), false)).toBe("next-layout");
+    expect(dotsChordFor(press("b", { metaKey: true }), true)).toBeNull();
   });
 
   it("reads Cmd/Ctrl+L as going to a line and Cmd/Ctrl+Comma as Settings", () => {

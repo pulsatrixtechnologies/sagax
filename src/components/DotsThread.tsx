@@ -4,7 +4,7 @@
 // top bar so it never covers the thread's first line; at the bar's right end
 // "…" (the conversation's own menu) and the profile (the bot's panel) in the
 // header zone's order, then Call (the voice conversation) and the side pane
-// (the bot's screen, ⌘⇧B); an
+// (the bot's screen); an
 // empty conversation starts with a suggestion based on the bot's project or
 // profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.

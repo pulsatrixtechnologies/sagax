@@ -10455,6 +10455,7 @@
   "shortcuts.item.quoteSelection": "Quote selection",
   "shortcuts.item.goToLine": "Go to a line",
   "shortcuts.item.workReview": "Work review",
+  "shortcuts.item.nextLayout": "Next layout",
   "sideThread.openAside": "Open beside",
   "sideThread.openInMain": "Open in the main conversation",
   "sideThread.close": "Close the side thread",

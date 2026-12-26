@@ -241,6 +241,34 @@ describe("the dots layout's chords", () => {
     expect(await press(",", { ctrlKey: true })).toEqual({ taken: false, prevented: false });
   });
 
+  it.each([["darwin", { metaKey: true }], ["win32", { ctrlKey: true }]] as const)("goes to the next layout with Cmd/Ctrl+Shift+B, and leaves the chord to that layout from then on (%s)", async (platform, mod) => {
+    await mount("dots", platform);
+    expect(await press("B", { ...mod, shiftKey: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    expect(await press("B", { ...mod, shiftKey: true })).toEqual({ taken: false, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    expect(actions).toEqual([]);
+  });
+
+  it("answers a held Cmd+Shift+B once: its repeats never reach the next layout's chord", async () => {
+    await mount("dots");
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(await press("B", { metaKey: true, shiftKey: true, repeat: true })).toEqual(TAKEN);
+    expect(await press("B", { metaKey: true, shiftKey: true, repeat: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    // a new press is the worn layout's own again
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual({ taken: false, prevented: false });
+  });
+
+  it("changes no layout under a window over the conversation", async () => {
+    await mount("dots");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe("dots");
+  });
+
   it("does not answer Sagax's own Cmd+Shift+F, which the list does not have", async () => {
     await mount("dots");
     expect(await press("F", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
@@ -268,6 +296,7 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
   ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],
   ["Control+Shift+V", "V", { ctrlKey: true, shiftKey: true }],
+  ["Cmd+Shift+B", "B", { metaKey: true, shiftKey: true }],
 ];
 
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout", (layout) => {
@@ -275,6 +304,7 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout
     await mount(layout);
     const before = state;
     expect(await press(key, mods)).toEqual({ taken: false, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe(layout);
     expect(state).toBe(before);
     expect(actions).toEqual([]);
     expect(called).not.toHaveBeenCalled();

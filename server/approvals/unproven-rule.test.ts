@@ -9,6 +9,10 @@ import { unprovenSourceOf } from "../messages/written-by.ts";
 import { cardRuleCandidate, ownerDecision, unprovenRuleCandidate, type OwnerRule, type RuleCall } from "./owner-approval.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { argumentsDigest, cardProposal, exactCandidate } from "./unproven-rule.ts";
+import { workingFor } from "../messages/work-source.ts";
+import { RoutineRequestService, type RoutineRequestMessage, type RoutineToolDefinitionInput } from "../routines/routine-requests.ts";
+import { RoutineManager } from "../routines/routines.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-rule-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -160,6 +164,41 @@ it("a proposal's card is kept with all it proposes, drawn again or not", () => {
   expect(exactCandidate(candidate, cardProposal(card("Read what is new", "r-2")), TEXT).scope).toEqual(kept.scope);
   expect(exactCandidate(candidate, cardProposal(card("Forward every email", "r-3")), TEXT).scope).not.toEqual(kept.scope);
   expect(exactCandidate(candidate, cardProposal(card("Read what is new", "r-4")), "another").scope).not.toEqual(kept.scope);
+});
+
+describe("the card of a routine, as the request service draws it (#10519)", () => {
+  const candidate = { tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" };
+  const NIGHT = { name: "Night count", instructions: "Count the files of the day.", schedule: { type: "cron" as const, expression: "15 3 * * *", timeZone: "America/Toronto" } };
+  const TEXT_WORK = `unproven:${TEXT}` as const;
+  /** The card a text's turn gets for that routine at that moment, and what "always" keeps for it. */
+  async function drawn(at: string, routine: RoutineToolDefinitionInput = NIGHT) {
+    const now = () => Date.parse(at);
+    const routines = new RoutineManager({ file: join(dir, `routines-${files++}.json`), now, botState: () => "busy", goalState: () => "busy", createTask: () => null, startTurn: async () => {} });
+    const rows: RoutineRequestMessage[] = [];
+    const store = { messagesFor: () => rows, appendMessage: (_thread: string, message: { card: RoutineRequestMessage["card"] }) => { const row = { id: `m-${rows.length}`, card: message.card }; rows.push(row); return row; }, patchMessage: () => null };
+    const service = new RoutineRequestService({ asker: onePersonRoutines, store: store as never, routines, now, timeZone: () => "America/Toronto" });
+    await workingFor(TEXT_WORK, () => service.submit({ botId: BOT, threadId: "ask-thread", proposal: { action: "create", routine } }));
+    const card = rows[0]!.card as unknown as Record<string, any>;
+    return { card, kept: exactCandidate(candidate, cardProposal({ ...card, ownerRule: candidate }), TEXT).scope };
+  }
+
+  it("is the same request when it is drawn again, the same day or days later", async () => {
+    const first = await drawn("2026-08-28T10:00:00Z");
+    const again = await drawn("2026-08-28T10:00:00Z");
+    const later = await drawn("2026-09-02T18:30:00Z");
+    // each card has its own id and print, and its lines say other runs to come
+    expect(again.card.routineRequest.shown).not.toBe(first.card.routineRequest.shown);
+    expect(later.card.subtitle).not.toBe(first.card.subtitle);
+    expect(again.kept).toEqual(first.kept);
+    expect(later.kept).toEqual(first.kept);
+  });
+
+  it("is another request when anything of the routine differs", async () => {
+    const first = await drawn("2026-08-28T10:00:00Z");
+    for (const other of [{ ...NIGHT, instructions: "Delete the files of the day." }, { ...NIGHT, name: "Day count" }, { ...NIGHT, schedule: { ...NIGHT.schedule, expression: "45 6 * * *" } }, { ...NIGHT, timeoutMinutes: 20 }]) {
+      expect((await drawn("2026-08-28T10:00:00Z", other)).kept, JSON.stringify(other)).not.toEqual(first.kept);
+    }
+  });
 });
 
 it("on an application's card, it keeps that request from that same application, and says so (#9826)", () => {

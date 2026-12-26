@@ -70,7 +70,7 @@ it("Ask every time raises one card for the whole return, and writes only after t
   expect(made.asked).toHaveLength(1);
 });
 
-it("a refused card keeps the bundle, says so once, and is not raised again until the setting changes", async () => {
+it("a refused card keeps the bundle, says so once, and stays quiet on a quick reconnect", async () => {
   const made = world();
   const maple = asleep(made, { "one.txt": "1\n" });
   made.bridges.setAccess(ADA, "Maple", "ask");
@@ -513,4 +513,53 @@ it("the return's notes are the server account's own file", async () => {
   const notes = join(bundlesOnServer(made)[0]!.directory, "return.json");
   expect(existsSync(notes)).toBe(true);
   if (process.platform !== "win32") expect(statSync(notes).mode & 0o777).toBe(0o600);
+});
+
+it("a pending card stays single and a no lasts just one accepted wake", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let decline!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>((resolve) => { decline = resolve; });
+  maple.connect();
+  await maple.work();
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  decline(false);
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  maple.sleep(2);
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+  maple.sleep(3);
+  made.state.answer = true;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(3);
+  expect(maple.text("one.txt")).toBe(TEXT);
+});
+
+it("short drops do not accumulate into a new wake, a full offline interval does", async () => {
+  const clock = { home: world().home, now: 1000000 };
+  const made = lidWorld(clock);
+  cleanup.push(made.close);
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  for (let i = 0; i < 5; i++) {
+    maple.quit();
+    clock.now += 10000;
+    maple.connect();
+    await maple.work();
+  }
+  expect(made.asked).toHaveLength(1);
+  maple.quit();
+  clock.now += 40000;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
 });

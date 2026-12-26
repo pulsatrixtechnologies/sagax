@@ -86,6 +86,7 @@ export type LidReturnHost = {
 type Context = { botId: string; threadId: string; answers: Map<string, Promise<boolean>> };
 
 export type LidReturnInput = {
+  wakeId: string;
   handoffRoot: string;
   person: string;
   computerId: string;
@@ -102,7 +103,7 @@ export type LidReturnInput = {
 /** The rule that keeps a file on the server, and the path it judged. */
 type HeldBy = LidRule & { path: string };
 type FileState = { intended?: string; n?: number; at?: string; refused?: string; rule?: HeldBy; told?: true };
-type Journal = { files: Record<string, FileState>; denied?: true; deniedTold?: true };
+type Journal = { files: Record<string, FileState>; denied?: string; deniedTold?: true };
 
 /** The computer could not be reached, or the person's setting refused it. */
 class Unreachable extends Error {
@@ -197,8 +198,8 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
   if (bundle.person !== input.person || bundle.computerId !== input.computerId || bundle.threadId !== basename(dirname(dirname(directory))) || !bundle.botId || !bundle.returns) return;
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
   const journal = loadJournal(directory, atRest);
-  // Their no to the card stands until they change the computer's setting.
-  if (journal.denied && input.access() === "ask") return;
+  // A reconnect while still online belongs to the same wake.
+  if (journal.denied === input.wakeId && input.access() === "ask") return;
   const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers: new Map() };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
@@ -239,7 +240,7 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
       save();
     }
   } catch (error) {
-    if (error instanceof Unreachable && error.code === "access_denied") { journal.denied = true; save(); }
+    if (error instanceof Unreachable && error.code === "access_denied") { journal.denied = input.wakeId; save(); }
     else if (!(error instanceof Unanswered)) throw error;
   } finally {
     if (!closed && open()) tell(journal, bundle.returns, input, where, save);
@@ -339,7 +340,7 @@ function tell(journal: Journal, returns: readonly LidFileReturn[], input: LidRet
     else continue;
     fresh.push(state);
   }
-  const denied = journal.denied === true && !journal.deniedTold;
+  const denied = journal.denied === input.wakeId && !journal.deniedTold;
   const waits = (state: FileState | undefined) => state?.at === undefined && state?.refused === undefined && state?.rule === undefined;
   if (denied) report.denied = returns.filter((file) => waits(journal.files[file.path])).length;
   if (fresh.length === 0 && !denied) return;
@@ -371,7 +372,7 @@ function loadJournal(directory: string, atRest: LidAtRest | undefined): Journal 
         ...(state.told === true ? { told: true as const } : {}),
       };
     }
-    return { files, ...(raw?.denied === true ? { denied: true as const } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
+    return { files, ...(typeof raw?.denied === "string" ? { denied: raw.denied } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
   } catch {
     return { files: {} };
   }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 // The bridge's side of the lid-close handoff (#8850): what a sleeping
 // computer's open jobs become (lid-capture.ts), and their return when that
 // computer reconnects (lid-return.ts). Kept out of desktop-bridge.ts, which
@@ -22,6 +23,23 @@ export class LidHandoffs {
   /** The contexts of a return's own requests: never captured as new work. */
   private readonly returning = new WeakSet<object>();
   /** The sign-in session behind each computer id seen since this start. */
+  private readonly wakes = new Map<string, { person: string; id: string; lastSeen?: number }>();
+
+  offline(person: string, computerId: string, seen: number): void {
+    const wake = this.wakes.get(computerId);
+    if (wake?.person === person) wake.lastSeen = seen;
+  }
+
+  wakeId(person: string, computerId: string, now: number, onlineMs: number): string {
+    const previous = this.wakes.get(computerId);
+    const same = previous?.person === person && (previous.lastSeen === undefined || now - previous.lastSeen < onlineMs);
+    const id = same ? previous.id : randomUUID();
+    this.wakes.delete(computerId);
+    this.wakes.set(computerId, { person, id });
+    while (this.wakes.size > SESSIONS_MAX) this.wakes.delete(this.wakes.keys().next().value!);
+    return id;
+  }
+
   private readonly sessions = new Map<string, string>();
 
   /** `root`: where bundles are kept. Without one nothing is captured. */
@@ -43,6 +61,7 @@ export class LidHandoffs {
 
   /** The server accepted that sleep: its jobs, and only its own, are written. */
   capture(person: string, computerId: string, sequence: number): void {
+    this.wakes.delete(computerId);
     const jobs = this.held.take(person, computerId, sequence);
     if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, atRest: this.host?.atRest });
   }
@@ -97,6 +116,7 @@ export class LidHandoffs {
 
   /** Account deletion: this person's bundles and held work. */
   forgetPerson(person: string): void {
+    for (const [id, wake] of this.wakes) if (wake.person === person) this.wakes.delete(id);
     this.held.forgetPerson(person);
     if (this.root) removeBundles(this.root, person);
   }

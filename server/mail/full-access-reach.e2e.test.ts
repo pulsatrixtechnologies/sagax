@@ -72,8 +72,9 @@ describe.skipIf(process.platform === "win32")("an email's run on a bot at Full a
       expect(run.restricted, "it starts, with no shell").toBe(true);
       const refused = run.call(...writes("Pay this today."));
       const card = await answers(run.threadId, { behavior: "deny" });
-      expect.soft(card, "her card").toMatchObject({ confinedTurn: true, card: { tool: "agents__message_person", ownerRule: { from: "unproven" }, ownerRuleTool: {} } });
-      expect.soft(card.card.subtitle, "which says to whom and what").toContain("Ben: Pay this today.");
+      expect.soft(card, "her card").toMatchObject({ confinedTurn: true, card: { tool: "message_person", heldCode: "approval.held.confined", ownerRule: { from: "unproven" }, ownerRuleTool: {} } });
+      expect.soft(card.card.subtitle, "which says to whom and what").toBe("Ben: Pay this today.");
+      expect.soft(JSON.stringify([card.card.toolInput, card.card.plain]), "and never an id").not.toContain(benId);
       expect((await refused).status, "her no").toBe(403);
       const allowed = run.call(...writes("The invoice is filed."));
       expect.soft(await reads(), "nothing reached Ben before her yes").toEqual([]);
@@ -127,7 +128,7 @@ describe.skipIf(process.platform === "win32")("an email's run on a bot at Full a
     const asked = run.call("attach-file", { path: file });
     await expect.poll(async () => (await s.waiting(run.threadId)).length, { timeout: 30_000 }).toBe(1);
     const [card] = await s.waiting(run.threadId);
-    expect.soft(card, "her card").toMatchObject({ confinedTurn: true, card: { tool: "agents__attach_file", subtitle: expect.stringContaining(file) } });
+    expect.soft(card, "her card").toMatchObject({ confinedTurn: true, card: { tool: "attach_file", subtitle: expect.stringContaining(file) } });
     expect.soft(await attached(s.bot), "nothing before her yes").toBe(0);
     expect((await s.respond(run.threadId, card.card.requestId, "allow")).status).toBe(200);
     expect((await asked).status).toBe(200);
@@ -147,7 +148,7 @@ describe.skipIf(process.platform === "win32")("an email's run on a bot at Full a
     await s.mailTo(codex);
     await expect.poll(async () => (await s.cardsOf(codex)).length, { timeout: 60_000 }).toBe(1);
     const [asks] = await s.cardsOf(codex);
-    expect.soft(asks).toMatchObject({ confinedTurn: true, card: { tool: "agents__attach_file", subtitle: expect.stringContaining(file) } });
+    expect.soft(asks).toMatchObject({ confinedTurn: true, card: { tool: "attach_file", subtitle: expect.stringContaining(file) } });
     expect.soft(await attached(codex)).toBe(0);
     expect((await s.respond(asks.threadId, asks.card.requestId, "allow")).status).toBe(200);
     await expect.poll(() => attached(codex), { timeout: 30_000 }).toBe(1);

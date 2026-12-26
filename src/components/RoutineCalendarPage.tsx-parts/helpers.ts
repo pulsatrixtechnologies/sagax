@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import {
   addDays,
@@ -155,4 +156,20 @@ export function routineConfigSignature(routine: Routine | undefined): string {
   if (!routine) return "";
   const { nextRunAt: _next, updatedAt: _updated, weekRuns: _week, skippedRuns: _skipped, lastSkippedAt: _lastSkipped, awaySkips: _away, autoPaused: _auto, enabled: _enabled, ...config } = routine as Routine & Record<string, unknown>;
   return JSON.stringify(config);
+}
+
+/** The current minute, for the now line and what turns past: one timer per
+ * grid, aligned on the minute (the memoized grid no longer renders on every
+ * store frame, which used to move the line by accident). */
+export function useMinuteNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => { setNow(Date.now()); schedule(); }, 60_000 - (Date.now() % 60_000) + 50);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, []);
+  return now;
 }

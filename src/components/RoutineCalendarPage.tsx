@@ -83,6 +83,7 @@ import {
 } from "./RoutineCalendarPage.tsx-parts/constants";
 import type {
   CalendarEventItem,
+  OpenableEventItem,
   EventKind,
   EventSeed,
   EventEditorProps,
@@ -93,6 +94,7 @@ import {
   routineEditorAt,
   statusState,
   calendarGridColumns,
+  useMinuteNow,
 } from "./RoutineCalendarPage.tsx-parts/helpers";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { AttachmentChips, BotPicker, formatWithAiRequest } from "./RoutineCalendarPage.tsx-parts/editorWidgets";
@@ -102,6 +104,7 @@ import { RoutinesPageView } from "./RoutineCalendarPage.tsx-parts/RoutinesPageVi
 import type { CalendarGridProps } from "./routines/RoutinesProfileCalendar";
 import { RoutinesProfileView } from "./routines/RoutinesProfileView";
 import { RoutineWakeBar } from "./routines/RoutineWake";
+import { CalendarWaitCard, calendarWaitKindLabel } from "./routines/CalendarWaitCard";
 import { useProfileLook } from "./content-page";
 
 export { formatWithAiRequest, routineEditorAt };
@@ -378,7 +381,7 @@ const CalendarEventCard = memo(function CalendarEventCard({
   onOpen,
   onResize,
 }: {
-  item: CalendarEventItem;
+  item: OpenableEventItem;
   bots: Bot[];
   groups: Group[];
   compact: boolean;
@@ -494,22 +497,6 @@ const CalendarEventCard = memo(function CalendarEventCard({
     </button>
   );
 });
-
-/** The current minute, for the now line and what turns past: one timer per
- * grid, aligned on the minute (the memoized grid no longer renders on every
- * store frame, which used to move the line by accident). */
-function useMinuteNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    let timer = 0;
-    const schedule = () => {
-      timer = window.setTimeout(() => { setNow(Date.now()); schedule(); }, 60_000 - (Date.now() % 60_000) + 50);
-    };
-    schedule();
-    return () => window.clearTimeout(timer);
-  }, []);
-  return now;
-}
 
 const HOUR_LABEL_OPTIONS: Intl.DateTimeFormatOptions = { hour: "numeric" };
 const NO_MARKERS: ResetMarker[] = [];
@@ -709,7 +696,9 @@ const CalendarGrid = memo(function CalendarGrid({
               {selected && <div className="pointer-events-none absolute inset-x-1 z-10 rounded-md border border-accent/70 bg-accent/20" style={{ top: ((new Date(selected.start).getHours() * 60 + new Date(selected.start).getMinutes()) / 60) * hourHeight, height: Math.max(16, ((selected.end - selected.start) / 3_600_000) * hourHeight) }} />}
               {!selected && pending && startOfDay(pending.at) === start && <div data-calendar-pending="" className="pointer-events-none absolute inset-x-1 z-10 overflow-hidden rounded-md border border-accent/70 bg-accent/15 px-2 py-1 text-[12px] font-medium text-accent-text" style={{ top: ((new Date(pending.at).getHours() * 60 + new Date(pending.at).getMinutes()) / 60) * hourHeight, height: Math.max(16, (pending.durationMinutes / 60) * hourHeight) }}>{pending.kind === "call" ? t("routineCalendar.newEvent") : t("routineEditor.titleNew")}</div>}
               {preview && <div className="pointer-events-none absolute inset-x-1 z-20 rounded-md border border-accent/80 bg-accent/25 shadow-sm" style={{ top: ((new Date(preview.at).getHours() * 60 + new Date(preview.at).getMinutes()) / 60) * hourHeight, height: hourHeight / 2 }}><div className="px-2 py-1 text-[11px] font-medium text-accent">{niceTime(preview.at)}</div></div>}
-              {dayItems.map((item) => <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7 || (profile && days === 3)} hourHeight={hourHeight} profile={profile} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
+              {dayItems.map((item) => item.kind === "wait"
+                ? <CalendarWaitCard key={item.id} wait={item.wait} at={item.at} botName={bots.find((bot) => bot.id === item.wait.botId)?.name} titleOnly={days === 7 || (profile && days === 3)} hourHeight={hourHeight} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} />
+                : <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7 || (profile && days === 3)} hourHeight={hourHeight} profile={profile} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
               {(markers ?? NO_MARKERS).filter((marker) => startOfDay(marker.at) === start).map((marker) => (
                 <LimitResetMarker
                   key={marker.engine}
@@ -727,9 +716,9 @@ const CalendarGrid = memo(function CalendarGrid({
                     {moreOpen === group.id && (
                       <AnchoredPopover anchorRef={moreButtonRef} role="menu" data-slot-more="" maxHeight={256} onPointerDown={(event) => event.stopPropagation()} className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-64 overflow-y-auto")}>
                         {group.items.map((entry) => (
-                          <button key={entry.id} type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setMoreOpen(null); onOpen(entry); }} className={MENU_ROW}>
+                          <button key={entry.id} type="button" role="menuitem" aria-disabled={entry.kind === "wait" || undefined} onClick={(event) => { event.stopPropagation(); setMoreOpen(null); onOpen(entry); }} className={MENU_ROW}>
                             <span className="shrink-0 text-ink-secondary">{niceTime(entry.at)}</span>
-                            <span className="min-w-0 flex-1 truncate">{entry.kind === "call" ? entry.call.name : entry.routine?.name ?? t("botPanel.coding.kind.routine")}</span>
+                            <span className="min-w-0 flex-1 truncate">{entry.kind === "call" ? entry.call.name : entry.kind === "wait" ? `${entry.wait.label} · ${calendarWaitKindLabel(entry.wait)}` : entry.routine?.name ?? t("botPanel.coding.kind.routine")}</span>
                           </button>
                         ))}
                       </AnchoredPopover>
@@ -754,7 +743,7 @@ export function EventDetails({
   onCallChanged,
   onOpenRoom,
 }: {
-  item: CalendarEventItem;
+  item: OpenableEventItem;
   bots: Bot[];
   onClose: () => void;
   /** 2026-11-03: `view` opens the routine panel read-only first (its summary, a run's configuration link); `edit` (the default) editable. */

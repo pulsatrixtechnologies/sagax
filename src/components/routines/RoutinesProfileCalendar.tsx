@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
 import { CalendarClock, ChevronLeft, ChevronRight, Clock3, FilterX, Hourglass, Video } from "lucide-react";
 
 import { LimitMoveItems, type LimitMoves } from "@/components/automations/LimitMoveMenu";
@@ -14,6 +14,7 @@ import type { Bot, Group } from "@/state/store";
 import type { CalendarEventItem, EventKind, EventSeed } from "../RoutineCalendarPage.tsx-parts/types";
 import type { RoutinesPageModel } from "../RoutineCalendarPage.tsx-parts/useRoutinesPage";
 import { CalendarSidebar } from "./CalendarSidebar";
+import { calendarWaitIcon, calendarWaitKindLabel } from "./CalendarWaitCard";
 import type { ResetDrop } from "./LimitResetMarkers";
 import { RoutineWakeMenuSwitch, useRoutineWake } from "./RoutineWake";
 import { BotFilterField } from "./RoutinesProfileMenus";
@@ -91,6 +92,8 @@ function Agenda({ items, markers, bots, onOpen }: {
               return <CardRow key={marker.engine} rowId={marker.engine} icon={<Hourglass size={15} />} label={t("limits.marker", { engine: marker.name, time: resetTime(marker.at, marker.at) })} />;
             }
             const { item } = entry;
+            if (item.kind === "wait") return <CardRow key={item.id} rowId={item.id} icon={createElement(calendarWaitIcon(item.wait), { size: 15 })} label={item.wait.label}
+              state={[time, calendarWaitKindLabel(item.wait), names.get(item.wait.botId)].filter(Boolean).join(" · ")} />;
             if (item.kind === "call") return <CardRow key={item.id} rowId={item.id} icon={<Video size={15} />} label={item.call.name} state={[time, ...item.call.botIds.map((id) => names.get(id))].filter(Boolean).join(" · ")} onOpen={() => onOpen(item)} />;
             const botName = names.get(item.run?.botId ?? item.routine?.botId ?? "") ?? item.routine?.bot?.name;
             return <CardRow key={item.id} rowId={item.id} icon={<Clock3 size={15} />} label={item.run?.routineName ?? item.routine?.name ?? t("botPanel.coding.kind.routine")}
@@ -112,7 +115,7 @@ export function RoutinesProfileCalendar({ m, CalendarGrid, query, loading, error
   const { state, viewDays, rangeStart, markers, openGridItem, openCreate } = m;
   const search = query.trim().toLocaleLowerCase();
   const items = search ? m.items.filter((item) => {
-    const name = item.kind === "call" ? item.call.name : item.run?.routineName ?? item.routine?.name;
+    const name = item.kind === "call" ? item.call.name : item.kind === "wait" ? item.wait.label : item.run?.routineName ?? item.routine?.name;
     return name?.toLocaleLowerCase().includes(search);
   }) : m.items;
   const upcoming = search ? m.upcoming.filter((routine) => routine.name.toLocaleLowerCase().includes(search)) : m.upcoming;

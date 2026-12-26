@@ -159,6 +159,7 @@ describe("the words of a diagram (#10173)", () => {
     // the branch showed through a commit's name, and a timeline lit its words up
     expect(sheet).toContain(".commit-label-bkg { opacity: 1; }");
     expect(sheet).toContain(".eventWrapper { filter: none; }");
+    expect(sheet).toContain(`text[fill="#444444"] { fill: ${colors.primaryTextColor}; }`);
     const root = /\.section-root circle[^{]*\{ fill: (#\w{6})/.exec(sheet)![1]!;
     expect(contrastRatio(rgb(colors.gitBranchLabel0!), rgb(root))).toBeGreaterThanOrEqual(DIAGRAM_TEXT_CONTRAST);
     for (let at = 0; at < 8; at += 1) {

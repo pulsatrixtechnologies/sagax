@@ -119,7 +119,9 @@ export function spacePieLegend(svg: string): string {
 function labelShapes(colors: DiagramColors): string {
   const worn = (at: number) => `fill: ${colors[`cScale${at}`]}; stroke: ${colors[`git${at}`]};`;
   const root = ["rect", "path", "circle", "polygon"].map((shape) => `.section-root ${shape}`).join(", ");
-  return [".commit-label-bkg { opacity: 1; }", ".eventWrapper { filter: none; }", `${root} { ${worn(0)} stroke-width: 2px; }`, ...Array.from({ length: 8 }, (_, at) => `.branchLabelBkg.label${at} { ${worn(at)} }`)].join(" ");
+  return [".commit-label-bkg { opacity: 1; }", ".eventWrapper { filter: none; }",
+    // the links of a C4 diagram are one dark grey in every theme
+    `text[fill="#444444"] { fill: ${colors.textColor}; }`, `line[stroke="#444444"], path[stroke="#444444"] { stroke: ${colors.lineColor}; }`, `${root} { ${worn(0)} stroke-width: 2px; }`, ...Array.from({ length: 8 }, (_, at) => `.branchLabelBkg.label${at} { ${worn(at)} }`)].join(" ");
 }
 
 /** Whether the source chooses its own colours, in a directive or its front

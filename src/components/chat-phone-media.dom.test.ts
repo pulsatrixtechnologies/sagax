@@ -2,6 +2,8 @@
 // #10173, #10174: what a phone's column changes once the page is laid out:
 // a chart and a diagram that follow the skin and the width, the way to open a
 // small drawing, the row of pictures, and a reply that keeps its size.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -125,6 +127,16 @@ describe("a reply keeps its size when it is done (#10178)", () => {
     expect(bubble.className).not.toMatch(/text-\[13px\]|leading-5/);
     // the blocks' margins fold into one another, as in the settled reply: a flex column added its gap to them
     expect(bubble.querySelector(".chat-md")!.parentElement!.className).not.toMatch(/\bflex\b|\bgap-/);
+  });
+});
+
+describe("a section of a reply being written (#10178)", () => {
+  it("keeps the gap it has once the reply is done, and the first one none", async () => {
+    const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+    const rule = /\n(\[data-live-reply\][^{]*) \{\s*margin-top: 1rem;/.exec(css)![1]!;
+    await act(async () => root.render(createElement(StreamingPreview, { streaming: { t2: "## One\n\nWords.\n\n## Two\n\nMore." } }, createElement(LiveReply, { threadId: "t2", botId: "b1" }))));
+    await flush();
+    expect([...host.querySelectorAll('[role="heading"]')].map((heading) => heading.matches(rule))).toEqual([false, true]);
   });
 });
 

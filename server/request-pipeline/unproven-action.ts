@@ -179,7 +179,7 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
     return await host.confirmHeldCard({
       threadId, botId, tool, toolInput, waitMs: WAIT_MS, proposed: aimed?.proposed ?? { tool, input },
       summary: aimed?.line ?? reach?.said ?? `${plain?.line ?? tool}${typeof said === "string" ? `: ${said}` : ""}`,
-      ...(reach ? { heldCode: "approval.held.confined" } : {}),
+      ...(reach ? { heldCode: "approval.held.confined", source: host.botmailConfined.reachSource?.(threadId) } : {}),
       ...(aimed ? { ruleDescription: aimed.rule, once: aimed.once } : {}),
       ...(plain ? { plain: { title: plain.title, line: aimed?.line ?? reach?.said ?? plain.line, action: plain.action, locale: words.locale ?? "en", ...(plain.risk ? { risk: plain.risk } : {}) } } : {}),
     });

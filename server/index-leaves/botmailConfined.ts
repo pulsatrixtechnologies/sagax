@@ -490,6 +490,8 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
 };
 
 botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
+/** Where that is asked from, as "Always allow" keeps it: a run its owner's grant lifts says it as any other does. */
+botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? MAIL_SOURCE;
 
 /** The source what that conversation's turn draws or hands on is asked by; null, an email or nothing. */
 function drawnBy(threadId: string): string | null {

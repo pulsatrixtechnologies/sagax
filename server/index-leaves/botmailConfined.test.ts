@@ -80,6 +80,7 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   ran: (run: unknown) => boolean;
   asks: (threadId: string) => boolean;
   reachAsks: (threadId: string) => boolean;
+  reachSource: (threadId: string) => string;
   cards: (threadId: string, turn?: Turn, text?: string) => boolean;
   unprovenBy: (threadId: string, turn?: Turn, text?: string) => string | null;
   askedBy: (threadId: string) => string | null;
@@ -2971,6 +2972,7 @@ describe("what an email's run reaches out with asks the person at Full access to
     const { threadId } = h.listed(mail);
     expect(h.confined(threadId!), "the grant lifts the rest").toBe(false);
     expect(h.confined.reachAsks(threadId!)).toBe(true);
+    expect([h.confined.askedBy(threadId!), h.confined.reachSource(threadId!)], "an always given there is an email's").toEqual([null, "email"]);
     // a teammate at work for that run, by the reference the server gave it
     const speakers = h.host.turnSpeakers as Map<string, unknown>;
     speakers.set("teammate", { origin: "peer", routineOwnerAuthorization: { runId: mail } });

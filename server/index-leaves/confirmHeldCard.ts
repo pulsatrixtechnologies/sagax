@@ -11,7 +11,7 @@ export type Host = Record<string, any>;
 export function createConfirmHeldCard(getHost: () => Host): any {
 async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string };
   /** How long the card waits, when not the safety review's own time; all that is asked, for a rule that keeps it exactly; the card's plain words. */
-  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; /** why it is held, when it is not the provider that asks */ heldCode?: keyof typeof HELD_NOTE; plain?: NonNullable<Message["card"]>["plain"] }) {
+  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; /** where it is asked from, when the turn itself does not say it (keptCardRule.ts) */ source?: string; /** why it is held, when it is not the provider that asks */ heldCode?: keyof typeof HELD_NOTE; plain?: NonNullable<Message["card"]>["plain"] }) {
   const host = getHost();
   const { DATA_DIR, appendDecision, deliverableNotification } = host;
 
@@ -27,8 +27,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
   // on a turn nothing proves the sender of, only a rule kept for this very request from that source answers (D-20261222-102)
   const destructive = destructiveKindOf({ tool: request.tool ?? "", ...(request.toolInput ? { input: request.toolInput } : {}) });
   const offered = { tool: `safety:${request.tool ?? "action"}`, scope: { action: fingerprint }, description: request.ruleDescription ?? (summary || "This exact action"), ...(destructive ? { destructive } : {}) };
-  const candidate = host.exactRule?.(threadId, offered, request.proposed ?? { summary, tool: request.tool, input: request.toolInput, fingerprint }) ?? offered;
-  const kept = bot && !request.once ? host.keptCardRule(bot, threadId, candidate, host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary })) : undefined;
+  const candidate = host.exactRule?.(threadId, offered, request.proposed ?? { summary, tool: request.tool, input: request.toolInput, fingerprint }, request.source) ?? offered;
+  const kept = bot && !request.once ? host.keptCardRule(bot, threadId, candidate, host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary }), request.source) : undefined;
   if (bot && kept) {
     appendDecision(DATA_DIR, { threadId, requestId: `safety-rule-${randomUUID()}`, botId: bot.id, botName: bot.name, tool: request.tool ?? "action", summary, decision: "auto-approved", source: "owner-rule", rule: kept.id });
     return "allow";

@@ -51,6 +51,9 @@ export type StartTurnOptions = {
    * The prompt is control-plane context: it reaches the provider without
    * masquerading as another message authored by the user. */
   cardContinuation?: boolean;
+  /** Harness-only: the turn that tells the person about a message left at a
+   * phone line's public reception (server/bots/public-reception.ts). */
+  publicReception?: true;
   /** #4238: the server's own outcome ask in an exchange it already
    * answered: a closed thread stays closed (nobody picked it back up). */
   keepClosed?: boolean;

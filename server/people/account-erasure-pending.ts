@@ -2,16 +2,36 @@
 // settings went (server/index-leaves/erasePersonDataNow.ts), kept until that
 // deletion is complete.
 //
-// A deletion that failed part of the way is tried again (the provider's push,
-// the next start). By then the roster no longer names their bots and
+// A deletion that stopped part of the way is tried again (the provider's
+// push, the next start). By then the roster no longer names their bots and
 // conversations and their settings no longer name their browser profiles, so
-// a place kept under one of those ids would never be found again.
+// what is kept under one of those ids would never be found again, and what a
+// conversation's removal needs (the stored files its lines pointed at, what
+// finds its engine files, the files staged for its sends) can no longer be
+// read from it.
 //
-// Opaque ids only, one entry per person, gone when their deletion finishes.
+// Opaque ids and store names only, one entry per person, gone when their
+// deletion finishes. The file names every person whose deletion started and
+// is not complete: a start goes on with each of them.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+
+/** One conversation of theirs, with what its removal needs. */
+export interface ErasureThread {
+  botId: string;
+  threadId: string;
+  /** On a bot they owned (it goes with the bot), else on someone else's. */
+  own: boolean;
+  confidential: boolean;
+  /** The stored files its lines pointed at, by their names in the store. */
+  attachments: string[];
+  /** What finds its engine files. */
+  engineKeys: string[];
+  /** The files staged for its sends, in the bot's inbox. */
+  staged: string[];
+}
 
 /** The ids one deletion read, or still has to finish with. */
 export interface ErasureIds {
@@ -23,11 +43,35 @@ export interface ErasureIds {
   threadIds: string[];
   /** The browser profiles their settings named. */
   browserProfileIds: string[];
+  /** The same conversations, each with what its removal needs. */
+  threads: ErasureThread[];
 }
 
 const FILE = "account-erasures.json";
 const LISTS = ["ownedBotIds", "botIds", "threadIds", "browserProfileIds"] as const;
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
+
+function threads(value: unknown): ErasureThread[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const row = entry as Partial<ErasureThread> | null;
+    if (!row || typeof row.botId !== "string" || typeof row.threadId !== "string") return [];
+    return [{ botId: row.botId, threadId: row.threadId, own: row.own === true, confidential: row.confidential === true, attachments: strings(row.attachments), engineKeys: strings(row.engineKeys), staged: strings(row.staged) }];
+  });
+}
+
+/** One record per conversation: what a later try reads of one it already knew is added to it. */
+function mergeThreads(kept: readonly ErasureThread[], found: readonly ErasureThread[]): ErasureThread[] {
+  const byId = new Map(kept.map((row) => [row.threadId, row]));
+  for (const row of found) {
+    const earlier = byId.get(row.threadId);
+    byId.set(row.threadId, earlier ? {
+      ...earlier, own: earlier.own || row.own, confidential: earlier.confidential || row.confidential,
+      attachments: [...new Set([...earlier.attachments, ...row.attachments])], engineKeys: [...new Set([...earlier.engineKeys, ...row.engineKeys])], staged: [...new Set([...earlier.staged, ...row.staged])],
+    } : row);
+  }
+  return [...byId.values()];
+}
 
 export class PendingErasures {
   private readonly file: string;
@@ -42,7 +86,7 @@ export class PendingErasures {
     try {
       const people = (JSON.parse(readFileSync(this.file, "utf8")) as { people?: Record<string, Partial<ErasureIds>> }).people ?? {};
       return Object.fromEntries(Object.entries(people).map(([person, ids]) => [person, {
-        ownedBotIds: strings(ids.ownedBotIds), botIds: strings(ids.botIds), threadIds: strings(ids.threadIds), browserProfileIds: strings(ids.browserProfileIds),
+        ownedBotIds: strings(ids.ownedBotIds), botIds: strings(ids.botIds), threadIds: strings(ids.threadIds), browserProfileIds: strings(ids.browserProfileIds), threads: threads(ids.threads),
       }]));
     } catch {
       return {};
@@ -54,13 +98,23 @@ export class PendingErasures {
     else rmSync(this.file, { force: true });
   }
 
-  /** Adds what this try read to what earlier ones kept, and answers both. Nothing is written for a person who has
-   * no bot, conversation or browser profile left to lose track of. */
-  remember(person: string, found: ErasureIds): ErasureIds {
+  /** The people whose deletion started and is not complete. */
+  people(): string[] {
+    return Object.keys(this.all());
+  }
+
+  /** Adds what this try read to what earlier ones kept, and answers both. `erased`: their account was already marked
+   * erased before this try (the pass over erased accounts at a start); nothing is written for such a person who has
+   * no bot, conversation or browser profile left to lose track of. Any other try is written down before it removes
+   * anything, so a start finds it if a stop cuts it. */
+  remember(person: string, found: ErasureIds, erased = false): ErasureIds {
     const people = this.all();
     const kept = people[person];
-    const ids = Object.fromEntries(LISTS.map((list) => [list, [...new Set([...(kept?.[list] ?? []), ...found[list]])]])) as unknown as ErasureIds;
-    if (!kept && !ids.ownedBotIds.length && !ids.threadIds.length && !ids.browserProfileIds.length) return ids;
+    const ids = {
+      ...Object.fromEntries(LISTS.map((list) => [list, [...new Set([...(kept?.[list] ?? []), ...found[list]])]])),
+      threads: mergeThreads(kept?.threads ?? [], found.threads),
+    } as unknown as ErasureIds;
+    if (!kept && erased && !ids.ownedBotIds.length && !ids.threadIds.length && !ids.browserProfileIds.length) return ids;
     if (JSON.stringify(kept) !== JSON.stringify(ids)) this.save({ ...people, [person]: ids });
     return ids;
   }

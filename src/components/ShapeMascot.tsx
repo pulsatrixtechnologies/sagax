@@ -12,7 +12,8 @@
 //   canvas;
 // - the large mascot (LIVE_MIN and up, animated, or asked for in full) is
 //   live: the engine's frames (avatarFrame) on the engine's one shared clock
-//   (subscribeFrames), written straight onto one SVG: it breathes, blinks,
+//   (subscribeFrames), painted onto one canvas for flat sidebar idle and waiting frames,
+//   otherwise written onto one SVG: it breathes, blinks,
 //   turns toward the pointer, takes the bot's mood and rests off screen;
 // - a skin paints the body's face (the largest cross-section, under its own
 //   projection) with its fill, texture, edge and the effects around it
@@ -29,7 +30,8 @@
 //   drawing (the engine's reduced motion: no idle life, but it turns and its
 //   eyes follow), where off a stage it is the still image.
 import "./shape-mascot.css";
-import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { paintBitmap } from "./shape-bitmap";
+import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { avatarFrame, createAnimator, pointerGaze, type AvatarDefinition, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import { requestFrame, subscribeFrames, trackPointer } from "open-bot-avatar/dom";
 import { isHexColor } from "@/lib/mascot";
@@ -43,7 +45,6 @@ import { ShapeStageContext } from "./shape-stage";
 import { mixHex, MOVE_TIMING, ShapeEngine, stillFrame as restFrame, isShapeMove, rainbowStops, type ShapeFrame, type ShapeMove } from "./shape-engine";
 import { loadBakedStill, useBakedStill } from "./shape-stills";
 import { shapeSkinLayers, type ShapeSkinBase, type ShapeSkinLayers } from "./skin-fx/shape-skins";
-import { useShapePointer } from "./shape-pointer";
 import { useAliveSeat } from "./shape-alive";
 import { createSmallCadence } from "./shape-small-cadence";
 import { EquipFx, MoveFx } from "./skin-fx/SkinFx";
@@ -70,7 +71,7 @@ export interface ShapeMascotProps {
   /**
    * Alive at any size, whatever `animated` says (the sidebar's rows and
    * tiles, #5404): the idle life and the six states, as the large mascot,
-   * on CSS at rest and the engine during activity; still under reduced motion, off screen, and while it
+   * on the same loop; still under reduced motion, off screen, and while it
    * waits for one of the page's seats (shape-alive.ts).
    */
   alive?: boolean | undefined;
@@ -214,6 +215,7 @@ function SkinFace({ uid, d, parts, layers, paint }: { uid: string; d: string; pa
  * writes each frame onto the same nodes (refs).
  */
 interface DrawRefs {
+  bitmap: React.RefObject<HTMLCanvasElement | null>;
   paths: React.RefObject<SVGDefsElement | null>;
   move: React.RefObject<SVGGElement | null>;
   back: React.RefObject<SVGGElement | null>;
@@ -258,7 +260,7 @@ function ShapeSvg({ uid, frame, color, ink, layers, paint, faceD, refs, live }: 
             <g ref={refs.face} transform={at} style={at ? undefined : { display: "none" }} data-shape-skin-face="">
               <SkinFace uid={uid} d={faceD} parts={face?.parts ?? []} layers={layers} paint={paint} />
             </g>
-            <g ref={refs.eyes} data-shape-eyes="" dangerouslySetInnerHTML={{ __html: shapesMarkup(skinEyes(frame), ink) }} />
+            <g ref={refs.eyes} dangerouslySetInnerHTML={{ __html: shapesMarkup(skinEyes(frame), ink) }} />
             {layers.around && (
               <g className="skin-fx-around" transform={at} data-skin-around="">
                 {layers.around}
@@ -376,7 +378,7 @@ interface LiveInput {
   reduced: boolean;
 }
 
-/** The live loop of one mascot: the engine's frames on its shared clock, written onto the SVG; off screen it rests. */
+/** The live loop of one mascot: the engine's frames on its shared clock, painted in depth order; off screen it rests. */
 function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawRefs, uid: string, live: boolean, input: LiveInput) {
   const latest = useRef(input);
   latest.current = input;
@@ -466,34 +468,37 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           seenRender = rendered.current;
           drawnPaths = "";
         }
-        const pathKey = frame.paths.map((path) => path[0]).join(",");
-        if (pathKey !== drawnPaths && refs.paths.current) {
-          writeMarkup(refs.paths.current, pathsMarkup(frame.paths, `${uid}-`));
-          drawnPaths = pathKey;
-        }
-        const body = refs.body.current;
-        if (body) {
-          // Keep the pose inside the move. The rings share only the outer
-          // transform, and the eyes share the slices' exact depth order.
-          const poseTransform = matrixAttr(frame.root);
-          if (body.getAttribute("transform") !== poseTransform) body.setAttribute("transform", poseTransform);
-          paintShapes(body, frame.shapes, input.ink, `${uid}-`);
-        }
-        if (input.skinned) {
-          const face = skinFace(frame);
-          for (const node of [refs.face.current, refs.under.current, host.current?.querySelector<SVGGElement>("[data-skin-around]") ?? null]) {
-            if (!node) continue;
-            if (face) node.setAttribute("transform", face.transform);
-            node.style.display = face ? "" : "none";
+        if (refs.bitmap.current) paintBitmap(refs.bitmap.current, frame, input.color, input.ink);
+        else {
+          const pathKey = frame.paths.map((path) => path[0]).join(",");
+          if (pathKey !== drawnPaths && refs.paths.current) {
+            writeMarkup(refs.paths.current, pathsMarkup(frame.paths, `${uid}-`));
+            drawnPaths = pathKey;
           }
-          if (refs.eyes.current) paintShapes(refs.eyes.current, skinEyes(frame), input.ink, "");
+          const body = refs.body.current;
+          if (body) {
+            // Keep the pose inside the move. The rings share only the outer
+            // transform, and the eyes share the slices' exact depth order.
+            const poseTransform = matrixAttr(frame.root);
+            if (body.getAttribute("transform") !== poseTransform) body.setAttribute("transform", poseTransform);
+            paintShapes(body, frame.shapes, input.ink, `${uid}-`);
+          }
+          if (input.skinned) {
+            const face = skinFace(frame);
+            for (const node of [refs.face.current, refs.under.current, host.current?.querySelector<SVGGElement>("[data-skin-around]") ?? null]) {
+              if (!node) continue;
+              if (face) node.setAttribute("transform", face.transform);
+              node.style.display = face ? "" : "none";
+            }
+            if (refs.eyes.current) paintShapes(refs.eyes.current, skinEyes(frame), input.ink, "");
+          }
+          const extras = playing ? moveExtrasMarkup(playing, uid, input.color) : { back: "", front: "" };
+          if (refs.back.current) writeMarkup(refs.back.current, extras.back);
+          if (refs.front.current) writeMarkup(refs.front.current, extras.front);
+          const move = refs.move.current;
+          if (move && playing) move.setAttribute("transform", playing.transform);
+          else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         }
-        const extras = playing ? moveExtrasMarkup(playing, uid, input.color) : { back: "", front: "" };
-        if (refs.back.current) writeMarkup(refs.back.current, extras.back);
-        if (refs.front.current) writeMarkup(refs.front.current, extras.front);
-        const move = refs.move.current;
-        if (move && playing) move.setAttribute("transform", playing.transform);
-        else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
         if (input.size >= SMALL_LIVE || playing) return true;
@@ -611,11 +616,7 @@ export function ShapeMascot({
 
   const live = !reduced && (seated || shapeIsLive(size, animated, detail, reduced) || playing !== null);
   // the loop also runs for a reduced mascot on a stage: it turns and its eyes follow, with no idle life
-  // Keep idle seats off the engine clock, including material canvases.
-  const canRest = seated && !onStage && detail !== "full" && !playing && motion === "idle";
-  const looking = useShapePointer(canRest && followPointer && settings.followPointer);
-  const resting = canRest && !looking;
-  const looping = (live && !resting) || onStage;
+  const looping = live || onStage;
   // the skin's full look (filters, its moving layers) when large or asked for; it moves only while live
   const full = fxDetail(size, animated, detail) === "full";
   const faceD = frame ? skinFace(frame)?.union ?? null : null;
@@ -627,6 +628,7 @@ export function ShapeMascot({
   const burst = useMoveBurst(shapeMove ? null : move, live);
   useReplayMove(root, burst && moveBody ? burst.key : null);
   const refs: DrawRefs = {
+    bitmap: useRef<HTMLCanvasElement>(null),
     paths: useRef<SVGDefsElement>(null),
     move: useRef<SVGGElement>(null),
     back: useRef<SVGGElement>(null),
@@ -636,6 +638,15 @@ export function ShapeMascot({
     eyes: useRef<SVGGElement>(null),
     front: useRef<SVGGElement>(null),
   };
+  // Paint the initial still before the first clock tick and after resizing.
+  const bitmap = refs.bitmap;
+  const initial = useRef({ frame, body, ink });
+  initial.current = { frame, body, ink };
+  const mountBitmap = useMemo(() => (node: HTMLCanvasElement | null) => {
+    bitmap.current = node;
+    const first = initial.current;
+    if (node && first.frame) paintBitmap(node, first.frame, first.body, first.ink);
+  }, [bitmap]);
   useLiveShape(root, refs, uid, looping && frame !== null && !material, {
     definition,
     still,
@@ -653,8 +664,6 @@ export function ShapeMascot({
     reduced,
   });
 
-  // Stagger blinks without a clock or a write to the list.
-  const delay = (parseInt(uid.replace(/[^a-z0-9]/gi, "").slice(-3), 36) * 997) % 4200;
   const palette = fxPalette(paint.fx, hex);
   let drawing: ReactNode = null;
   if (material) {
@@ -663,8 +672,13 @@ export function ShapeMascot({
     drawing = looping
       ? <ShapeCanvas definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} followPointer={followPointer && settings.followPointer} live reduced={reduced} view={view} holdGaze={onStage && stage.holdGaze} />
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
+  } else if (frame && seated && flatSkin && !onStage && !playing && detail !== "full"
+    && (pose.state === "idle" || pose.state === "waiting") && typeof Path2D !== "undefined") {
+    // Keep the engine clock, gaze and depth order. Only the paint target changes.
+    const pixels = Math.ceil((drawSize ?? size) * 1.26 * (window.devicePixelRatio || 1));
+    drawing = <canvas key={pixels} ref={mountBitmap} width={pixels} height={pixels} data-shape-live="" className="pointer-events-none absolute h-[126%] w-[126%] max-w-none" />;
   } else if (frame) {
-    drawing = looping || !flatSkin || resting
+    drawing = looping || !flatSkin
       ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
       : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
@@ -672,7 +686,7 @@ export function ShapeMascot({
     <span
       ref={root}
       className={cn("shape-mascot relative inline-flex shrink-0 items-center justify-center", live && full && "skin-fx-live", burst && moveBody && `fx-body-move fx-body-${burst.move}`, equip && "fx-equip-pop", className)}
-      style={{ width: drawSize ?? size, height: drawSize ?? size, "--shape-delay": `-${delay}ms` } as CSSProperties}
+      style={{ width: drawSize ?? size, height: drawSize ?? size }}
       // a poke winks, on the click and never on the press (#4433): a move
       // turns a still image into the moving drawing, and doing it on
       // pointerdown took the pressed element off the page, so what holds the
@@ -683,7 +697,6 @@ export function ShapeMascot({
       data-skin-tier={paint.tier}
       data-mood={motion ?? pose.mood}
       data-agent-state={pose.state}
-      data-shape-rest={resting ? "" : undefined}
       data-shape-alive={seated ? "" : undefined}
       data-shape-material={settings.material}
       data-fx={full ? "full" : "static"}

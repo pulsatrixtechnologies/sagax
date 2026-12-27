@@ -90,7 +90,7 @@ export function perBotLocalVmScreenAllows<T extends { id: string }>(
   return (auth) => auth.scopes.includes("admin") || (mode() === "per-bot" && Boolean(bot && owns(auth, bot)));
 }
 
-const MEMBER_HIDDEN = ["workspace_path", "workspace_guest_path", "viewer_port", "container_name", "image_id", "commands"] as const;
+const MEMBER_HIDDEN = ["workspace_path", "workspace_guest_path", "shared_folder", "viewer_port", "container_name", "image_id", "commands"] as const;
 const HOST_DETAIL = /[/\\]|chown\b|sudo\b|\bdocker\b|\bpodman\b/;
 
 /** What a signed-in member is shown. An administrator and this computer's

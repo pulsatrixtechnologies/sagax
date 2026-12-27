@@ -96,25 +96,43 @@ export function createTunnelQueue(deps: { run: RunCommand; waitMaxMs?: number })
     });
   };
 
-  /** Run `argv` on the tunnel `key` once its turn comes and `live()` still
-   * holds. A refusal means the call was never sent. `ownWaitMs`: a shorter
-   * wait for its turn than the queue's. */
-  async function submit(key: string, argv: string[], timeoutMs: number, live: () => boolean = () => true, ownWaitMs?: number): Promise<CommandResult | TunnelRefusal> {
+  /** Take the tunnel `key` once its turn comes and `live()` still holds, and
+   * keep it until `release()`: a stream that stays open (a port of that
+   * computer, remote-port-stream.ts). `signal` aborts when the session closes;
+   * whoever holds the tunnel stops then and releases it. */
+  async function hold(key: string, live: () => boolean = () => true, ownWaitMs?: number): Promise<{ signal: AbortSignal; release(): void } | TunnelRefusal> {
     const lane = laneOf(key);
     const got = await turn(lane, ownWaitMs === undefined ? waitMaxMs : Math.min(waitMaxMs, Math.max(0, ownWaitMs)));
     if (got !== "go") return { notSent: got };
     let freed: () => void = () => undefined;
     lane.running = new Promise<void>((resolve) => { freed = resolve; });
-    try {
-      if (!live()) return { notSent: "closed" };
-      const abort = new AbortController();
-      lane.abort = abort;
-      return await deps.run(argv, timeoutMs, { signal: abort.signal });
-    } finally {
+    let held = true;
+    const giveBack = () => {
+      if (!held) return;
+      held = false;
       lane.abort = null;
       lane.running = null;
       freed();
       release(key, lane);
+    };
+    let alive = false;
+    try { alive = live(); } finally { if (!alive) giveBack(); }
+    if (!alive) return { notSent: "closed" };
+    const abort = new AbortController();
+    lane.abort = abort;
+    return { signal: abort.signal, release: giveBack };
+  }
+
+  /** Run `argv` on the tunnel `key` once its turn comes and `live()` still
+   * holds. A refusal means the call was never sent. `ownWaitMs`: a shorter
+   * wait for its turn than the queue's. */
+  async function submit(key: string, argv: string[], timeoutMs: number, live: () => boolean = () => true, ownWaitMs?: number): Promise<CommandResult | TunnelRefusal> {
+    const held = await hold(key, live, ownWaitMs);
+    if ("notSent" in held) return held;
+    try {
+      return await deps.run(argv, timeoutMs, { signal: held.signal });
+    } finally {
+      held.release();
     }
   }
 
@@ -128,5 +146,5 @@ export function createTunnelQueue(deps: { run: RunCommand; waitMaxMs?: number })
     await lane.running;
   }
 
-  return { submit, end };
+  return { submit, hold, end };
 }

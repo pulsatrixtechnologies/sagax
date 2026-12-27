@@ -18,6 +18,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { openBotConversationActions } from "./thread-home";
 import { PersonLabelTag } from "./LabelTag";
 import { botsReadOnlyText } from "@/lib/permissions";
+import { shellCover, useMarkedRef } from "@/lib/shell-facts";
 import { popoverClosesOnPointer } from "@/hooks/use-popover-dismiss";
 
 type ComposeMode = "browse" | "group";
@@ -126,6 +127,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [cursor, setCursor] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const coverRef = useMarkedRef(rootRef, shellCover);
   const activeRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
@@ -270,7 +272,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
       : t("compose.createGroup");
 
   return (
-    <div ref={rootRef} data-compose-to className="pointer-events-none absolute inset-x-0 top-0 z-20 text-ink">
+    <div ref={coverRef} data-compose-to className="pointer-events-none absolute inset-x-0 top-0 z-20 text-ink">
       {/* The phone drawer disc owns x=12..48 (#10001). Same inset as the other headers. */}
       <div className="pointer-events-auto flex min-h-12 items-center gap-3 border-b border-hairline/40 bg-app px-4 py-2 max-drawer:gap-2 max-drawer:pl-13" style={dragStyle}>
         <span className="shrink-0 text-[15px] text-ink-secondary" style={noDragStyle}>{t("compose.to")}</span>

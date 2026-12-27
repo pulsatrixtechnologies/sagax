@@ -73,7 +73,7 @@ describe("a room speaker recorded by the real claim", () => {
     const speakers = new Map<string, RoomSpeaker>();
     const { result, ctx, patched } = claim(speakers);
     expect(result).toBeUndefined();
-    expect(speakers.get(room.threadId)).toEqual({ botId: bot.id, name: "Ada", color: "blue", since: START });
+    expect(speakers.get(room.threadId)).toEqual({ botId: bot.id, name: "Ada", color: "blue", since: START, selection: { instanceId: "engine-1", model: "model-1" } });
     expect(ctx.roomSpeaker).toBe(speakers.get(room.threadId));
     expect(patched).toContainEqual({ busyBotId: bot.id });
   });

@@ -1,3 +1,4 @@
+import { setLocale } from "@/lib/i18n";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,6 +197,15 @@ describe("floating bots: the fly-away setting", () => {
   it("names the hotkey as each system does", () => {
     expect(hotkeyLabel("Control+Alt+Space", true)).toBe("Control+Option+Space");
     expect(hotkeyLabel("Control+Alt+Space", false)).toBe("Ctrl+Alt+Space");
+  });
+
+  it("names the space bar in the interface's language", () => {
+    setLocale("fr");
+    try {
+      expect(hotkeyLabel("Alt+Space", true)).toBe("Option+Espace");
+    } finally {
+      setLocale("en");
+    }
   });
 
   it("draws the desktop owl flat, with no 3D renderer and no three.js", () => {

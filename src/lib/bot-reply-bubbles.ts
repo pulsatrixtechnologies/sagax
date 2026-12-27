@@ -11,6 +11,7 @@
 // Only a bot's reply asks for this class (Bubble, RoomTextMessage,
 // LiveReply). Another person's message in a room and every other surface that
 // shares the grey keep `bg-bubble-bot` alone.
+import { useInterfaceLayout } from "./interface-layout";
 import { localChoice } from "./local-choice";
 
 export const botReplyBubbles = localChoice("sagax.botReplyBubbles.v1", ["on", "off"] as const, "on");
@@ -25,5 +26,7 @@ export function botReplyBubbleClass(bubbles: boolean, accent: boolean): string {
 export function useBotReplyBubbleClass(): string {
   const bubbles = botReplyBubbles.use() === "on";
   const accent = botBubbleAccent.use() === "1";
-  return botReplyBubbleClass(bubbles, accent);
+  // a layout that writes replies on the page (Claude, #10941) has no bubble to draw
+  const onPage = useInterfaceLayout().repliesOnPage === true;
+  return botReplyBubbleClass(bubbles && !onPage, accent);
 }

@@ -10,6 +10,7 @@ import type { SkillRequestCardData } from "../../../shared/skill-request";
 
 export interface OptionCardData {
   mascotProposal?: import("../../../shared/mascot-proposal").MascotProposal;
+  confinedRequest?: import("../../../shared/wire").OptionCardData["confinedRequest"];
   approvalOrigin?: import("../../../shared/wire").OptionCardData["approvalOrigin"];
   approvalDestination?: import("../../../shared/wire").OptionCardData["approvalDestination"];
   /** #4219: a room card addressed to one person of the room. */
@@ -147,6 +148,7 @@ export interface OptionCardData {
   /** A bot action waiting for this person's Allow. The id matches requestId. */
   botActRequest?: { id: string };
   wholeText?: import("../../../shared/wire").OptionCardData["wholeText"];
+  ruleKept?: import("../../../shared/wire").OptionCardData["ruleKept"];
   /** Shell terminal: opened only after the person taps Ouvrir un terminal. */
   terminalRequest?: import("../../../shared/terminal-request").TerminalRequestCardData;
   /** A meeting the bot asks to join as a notetaker (join_meeting). */

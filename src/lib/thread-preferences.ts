@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { personalizeEntry } from "./personalize-preferences";
 
 export const SHOW_THREADS_KEY = "omb-show-threads";
@@ -28,7 +29,8 @@ function storage(): Storage | undefined {
 
 export const SHOW_THREADS_DEFAULT = false;
 
-function showThreads(): boolean {
+/** The person's own choice, as stored. */
+function chosenThreads(): boolean {
   if (sessionChoice !== undefined) return sessionChoice;
   try {
     const stored = storage()?.getItem(SHOW_THREADS_KEY);
@@ -38,6 +40,18 @@ function showThreads(): boolean {
   } catch {
     return SHOW_THREADS_DEFAULT;
   }
+}
+
+/** Whether the worn layout lists the conversations themselves, each opening
+ * on its own (Inspired by Claude, #10941): what is shown there reads as
+ * threads on. Nothing is written: the person's choice is untouched and every
+ * other layout still follows it. */
+function layoutOwnsConversations(): boolean {
+  return INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].ownConversations === true;
+}
+
+function showThreads(): boolean {
+  return layoutOwnsConversations() || chosenThreads();
 }
 
 function notify() {
@@ -95,14 +109,21 @@ export function projectConversationsOpen(): boolean {
 
 /** The person's own choice in Settings > Appearance, whatever the mode. */
 export function useShowThreadsChoice(): boolean {
-  return useSyncExternalStore(subscribe, showThreads, () => SHOW_THREADS_DEFAULT);
+  return useSyncExternalStore(subscribe, chosenThreads, () => SHOW_THREADS_DEFAULT);
+}
+
+/** The worn layout opens each conversation on its own: the choice has no
+ * effect there, and Settings does not offer it. */
+export function useLayoutOwnsConversations(): boolean {
+  return useSyncExternalStore(interfaceLayoutChoice.subscribe, layoutOwnsConversations, () => false);
 }
 
 /** Whether the sidebar shows threads: the person's choice, in Simple and
- * Advanced mode alike. Off by default (docs/code/chat.md, "Single stream is the
+ * Advanced mode alike, or the layout that lists the conversations. Off by default (docs/code/chat.md, "Single stream is the
  * default"): one conversation per bot until the person turns threads on. */
 export function useShowThreads(): boolean {
-  return useShowThreadsChoice();
+  const chosen = useShowThreadsChoice();
+  return useLayoutOwnsConversations() || chosen;
 }
 
 // Where thread mode lists threads and folders. One place at a time, never both:
@@ -188,5 +209,5 @@ export function threadsMode(): ThreadsMode {
 }
 
 export function useThreadsMode(): ThreadsMode {
-  return threadsModeOf(useShowThreadsChoice(), useThreadsLocationChoice());
+  return threadsModeOf(useShowThreads(), useThreadsLocationChoice());
 }

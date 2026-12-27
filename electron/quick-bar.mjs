@@ -27,6 +27,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   const mac = platform === "darwin";
   let panel, owner, roster, card;
   let resume = permissions?.resume;
+  // A pick asked for from outside the bar, held until the bar's page has published its conversation.
+  let held;
   const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
   let view, expanded;
   let folded = false;
@@ -102,6 +104,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       source.removeListener("destroyed", reset);
       guide?.dispose();
       if (panel !== win) return;
+      held = undefined;
       card = null;
       panel = null;
       owner = null;
@@ -110,19 +113,31 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     });
     win.webContents.on("render-process-gone", reset);
     win.once("ready-to-show", () => {
-      if (panel !== win || source !== page()) return;
+      // A pick may already cover the screen: showing the bar now would take the pointer's layer back.
+      if (panel !== win || source !== page() || permissions?.pick?.active?.()) return;
       win.show();
       win.focus();
     });
     win.webContents.once("did-finish-load", () => {
-      if (panel === win && source === page()) source.send("quick:action", { kind: "start" });
+      if (panel === win && source === page()) source.send("quick:action", { kind: "start", ...held?.botId && { botId: held.botId } });
     });
     void win.loadURL(url()).catch(reset);
   }
+  const fromPage = event => {
+    const source = page();
+    return Boolean(source) && source === event.sender && source.mainFrame === event.senderFrame;
+  };
   function current(event, sender) {
     return panel && owner === page() && event.sender === sender && event.senderFrame === sender.mainFrame;
   }
   if (mac) {
+    // The composer's + menu: the key to show (null where pointing cannot start), then the start itself.
+    ipcMain.on("quick:pointing", event => {
+      event.returnValue = fromPage(event) && canPoint() ? { shortcut: pointKey() ?? null } : null;
+    });
+    ipcMain.on("quick:point", (event, botId) => {
+      if (fromPage(event) && typeof botId === "string" && roster?.bots.some(bot => bot.id === botId)) point(botId);
+    });
     ipcMain.on("quick:permissions", event => {
       const source = page();
       if (!permissions || !source || source !== event.sender || source.mainFrame !== event.senderFrame) return;
@@ -142,6 +157,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         return fold(false);
       }
       render();
+      pickHeld();
     });
     ipcMain.on("quick:input", (event, action) => {
       if (!current(event, panel?.webContents)) return;
@@ -169,14 +185,50 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       }
     });
   }
-  let commandLabel;
+  const canPoint = () => Boolean(roster && permissions?.canPick);
+  // The key shown for pointing: none where the Quick bar's key only opens the bar on its quick entry.
+  const pointKey = () => (roster?.quickEntry ? undefined : key.accelerator || undefined);
+  function pickHeld() {
+    if (!held || !view) return;
+    // The composer can ask after the bar loads but before its first snapshot.
+    if (held.botId && view.selected !== held.botId) {
+      if (!held.requested) {
+        held.requested = true;
+        owner.send("quick:action", { kind: "start", botId: held.botId });
+      }
+      return;
+    }
+    held = undefined;
+    card?.act("pick");
+  }
+  // Starting to point from outside the bar (the app menu, or the composer for its own bot): the bar opens
+  // first if it is closed, and picks once its page has published that conversation. A second ask while one
+  // is under way does nothing.
+  function point(botId) {
+    if (!canPoint() || !page() || held || permissions.pick?.active?.()) return;
+    held = { botId };
+    if (!panel) return toggle();
+    fold(false);
+    panel.focus();
+    pickHeld();
+  }
+  let commandLabel, shown;
   function syncKey(enabled) {
     const wanted = Boolean(roster && enabled);
-    const held = key.sync(shortcut, wanted);
-    const label = roster && roster.labels.bar + "…" + (wanted && !held ? " (" + roster.labels.unavailable + ")" : "");
-    if (label === commandLabel) return;
-    commandLabel = label;
+    const holds = key.sync(shortcut, wanted);
+    commandLabel = roster && roster.labels.bar + "…" + (wanted && !holds ? " (" + roster.labels.unavailable + ")" : "");
+    // Everything a menu draws from here: the app menu is rebuilt only when it changes.
+    const next = JSON.stringify([commandLabel, key.accelerator, pointKey(), canPoint() && roster.labels.point]);
+    if (next === shown) return;
+    shown = next;
     menuChanged?.();
+  }
+  function pointItem() {
+    // A page from before this entry sends no words for it.
+    if (!canPoint() || !roster.labels.point) return;
+    // The keys belong to the Quick bar's global shortcut; the entry only shows them.
+    return { label: roster.labels.point + "…", accelerator: pointKey(),
+      registerAccelerator: false, click: () => point() };
   }
   function entry() {
     if (!roster) return;
@@ -184,6 +236,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   }
   return {
     entry,
+    pointItem,
     syncKey,
     sync(data, enabled) {
       const previous = roster;

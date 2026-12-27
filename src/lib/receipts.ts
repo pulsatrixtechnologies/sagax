@@ -28,7 +28,7 @@ function isStoppedNotice(message: { kind: string }): boolean {
  * stored, never drawn, so never the preview (isHiddenStatusActivity in
  * activity-runs.ts). */
 function isHiddenWorkspaceLine(message: { kind: string }): boolean {
-  if ((message.kind === "screen" || message.kind === "video") && !(message as { requested?: boolean }).requested) return true; // a view nobody asked for is not drawn (shared/requested-views.ts)
+  if ((message.kind === "screen" || message.kind === "video") && !(message as { requested?: boolean }).requested) return true; // a view nobody asked for is not drawn, and a session's final row (#9883) is not the bot's words
   if (message.kind !== "activity") return false;
   const name = (message as { tool?: { name?: string } }).tool?.name;
   return isQuietWorkspaceLine(name) || isTechnicalNoticeName(name);

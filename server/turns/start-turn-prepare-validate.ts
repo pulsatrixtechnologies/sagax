@@ -276,6 +276,7 @@ export function createPrepareValidateStartTurn(
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
       ...(held ? { held } : {}),
       ...(state.turnPhotos ? { photos: state.turnPhotos } : {}),
+      ...(voiceCalls.active(state.threadId) ? { onCall: true } : {}),
       ...(taskClass ? { taskClass } : {})
     });
     state.autoTurn = autoPick(firstRole);

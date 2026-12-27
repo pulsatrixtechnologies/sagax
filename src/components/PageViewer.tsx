@@ -71,11 +71,12 @@ import { PageSharePopover } from "./PageShare";
 import { PageModeSide } from "./page-mode-panels/PageModeSide";
 import { designSwatches, MAX_ANNOTATIONS, republishBody, type Annotation, type DesignSystemEntry } from "./page-mode-panels/page-mode-data";
 import { useWidgetTheme } from "./WidgetFrame";
-import { encodeSkinTokens } from "@/lib/page-theme";
+import { usePageSkin } from "@/lib/page-look-sync";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
 import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
+import { shellCover, useMarkedRef } from "@/lib/shell-facts";
 import { PageSourceLine, usePageSource } from "./PageSource";
 import type { PageContextRef } from "../../shared/data-context";
 
@@ -264,6 +265,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const coverRef = useMarkedRef(rootRef, shellCover);
   const selectionRef = useRef<PageReadingPlace["selection"]>(null);
   useLayoutEffect(() => { fadeOwnWindow(rootRef.current); }, []);
   const look = useWidgetTheme(rootRef);
@@ -272,7 +274,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // Fullscreen API; the label follows enter/leave-full-screen.
   const { fullscreen, set: setFullscreen } = useOsFullscreen();
   // the person's skin goes with the theme: the page's default theme takes it
-  const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
+  const skin = usePageSkin(look);
 
   // own desktop window only: always-on-top via the narrow preload (#2046)
   const windowSelf = typeof window !== "undefined" ? window.artifactWindowSelf : undefined;
@@ -517,7 +519,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
-    <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+    <div ref={coverRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
       <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel} lead={lead}
         closeAfterActions focusClose={focusClose} variant={layoutPage.header}

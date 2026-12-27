@@ -783,6 +783,7 @@
   "phone.intro.resume": "आप कभी भी {settings} से आगे बढ़ा सकते हैं।",
   "phone.back": "वापस",
   "phone.signIn.attention": "सुरक्षित एक्सेस पर ध्यान चाहिए",
+  "signIn.rowLabel": "{site} में साइन इन करें",
   "phone.signIn.title": "सुरक्षित रूप से जोड़ने के लिए साइन इन करें",
   "phone.signIn.unavailable": "ऑनलाइन रिमोट एक्सेस अभी उपलब्ध नहीं है। आप फिर भी उसी Wi-Fi पर सीधे जोड़ सकते हैं।",
   "phone.signIn.timedOut": "सुरक्षित एक्सेस में उम्मीद से ज़्यादा समय लग रहा है। दोबारा कोशिश करें या इसी Wi-Fi पर सीधे जोड़ें।",

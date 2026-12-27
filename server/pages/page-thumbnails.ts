@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { encodeSkinTokens } from "../../src/lib/page-theme.ts";
 import { pageFrameSandbox, type PageAppearance, type PageTheme } from "../../shared/published-pages.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { readAtRest } from "../encryption/content-at-rest.ts";
@@ -19,8 +18,8 @@ const VIEW = { width: 1280, height: 800 };
 /** Part of every still's cache key. Raise it when the outer document changes
  * what is drawn: stills made before are then never read again, and the next
  * request draws a new one. 2: the outer document declares utf-8 (accents were
- * drawn as "FermÃ©s" before). */
-const STILL_FORMAT = 2;
+ * drawn as "FermÃ©s" before). 3: the page follows the whole theme (#9949). */
+const STILL_FORMAT = 3;
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
 export class PageThumbnails {
@@ -39,7 +38,7 @@ export class PageThumbnails {
     // Samples ship at /1. Their bundled content identifies revisions across upgrades.
     const sampleRevision = target.content === undefined ? "" : digest(target.content);
     const skin = look.skin;
-    const variant = digest(JSON.stringify([scheme, appearance, encodeSkinTokens(skin), lang, sampleRevision, STILL_FORMAT]));
+    const variant = digest(JSON.stringify([scheme, appearance, skin ?? null, lang, sampleRevision, STILL_FORMAT]));
     const folder = this.folder(page.id, version.n);
     const file = join(folder, `${variant}.jpg`);
     const known = this.pending.get(file);

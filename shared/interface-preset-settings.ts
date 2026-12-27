@@ -27,4 +27,14 @@ export function addInterfacePresetSettings(add: (spec: SettingSpec) => void): vo
     read: () => ({ path: "/api/me/device-settings/apply", device: "sagax.interfacePreset.v1" }),
     write: (_ids, v) => ({ ui: "setPreference", input: { key: "sagax.interfacePreset.v1", value: typeof v === "string" ? v : JSON.stringify(v) } }),
   });
+  // The chord that searches past chats in the Dots layout (#8717): kept on the
+  // device, as Settings' other keyboard choices are.
+  add({
+    key: "appearance.pastChatsChord", family: "appearance", target: "none",
+    value: "string",
+    label: "Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it)",
+    where: "Keyboard shortcuts",
+    read: () => ({ path: "/api/me/preferences", preference: "sagax.pastChatsChord.v1" }),
+    write: (_ids, v) => ({ ui: "setPreference", input: { key: "sagax.pastChatsChord.v1", value: typeof v === "string" ? v : JSON.stringify(v) } }),
+  });
 }

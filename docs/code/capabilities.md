@@ -1066,9 +1066,33 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   mount. A cached answer for an address of their network dies the minute that
   path arrives: the person's node was up the whole time, and the mount would
   otherwise stay out of their turns for the five minutes an answer is kept.
-  `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. The
-  person's own listing says `tailnet: true` or `ownComputer: true`, and My
-  connections names that path
+  `SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1` is for a lab or a test only. Two more paths are
+  the person's saved choice (`via` on the entry, `shared/personal-mcp-via.ts`),
+  never read from the address alone: a private address saved without it stays
+  refused. `{path: "enrolled", hostId}` is a port of a computer they enrolled
+  for remote access, written as that computer's own loopback;
+  `{path: "network"}` is a private IPv4 or IPv6 address of their network, or a
+  `.local`, `.lan`, `.home.arpa` or one-word name. `personalViaState`
+  (`server/index-leaves/personalViaPath.ts`) answers for the person of the turn,
+  afresh at every call, whether each is open: a computer they enrolled
+  themselves and online, never one a colleague shared (`enrolled_off`); their
+  own desktop tunnel (`network_computer_off`), with "Route traffic through this
+  computer" on (`network_routing_off`). The rules a bot meets on those computers
+  apply unchanged: Always, Never, the bots a
+  computer is kept to (`path_not_allowed`), and Ask every time: the turn's first
+  call raises the card, never the mount, and the answer is the turn's
+  (`deviceAskContext`), a refusal included. Both ride the per-person loopback
+  route of the tailnet path (`attachViaRoute`), so every engine gets a local
+  address and a key bound to that person, server, address, path and
+  conversation. A call to an enrolled computer holds the person's remote session
+  for its length (`connectPort`, `remote-port-stream.ts`), audited by port: that
+  path carries one call at a time, answers 405 to a listening stream and refuses
+  the `sse` transport (`sse_on_enrolled`). A network call is opened by the Sagax
+  app on their computer, never by this host. Neither can open a sign-in page
+  (`oauth_on_path`), and a path not ready when the turn's wait ends is listed as
+  starting. The
+  person's own listing says `tailnet: true`, `ownComputer: true` or `via` (with
+  the enrolled computer's name), and My connections names that path
   once, on the row of the server that takes it; while the mount leaves the
   server out, the same row says which of those states it is (`pathState`, read
   from that cache) instead of "connected". A command runs in the person's

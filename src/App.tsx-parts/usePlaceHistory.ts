@@ -69,7 +69,8 @@ function useConsumedUnderWindow(holds: () => boolean): void {
  * alone (src/lib/visit-history.ts). The grok layout keeps the conversations
  * visited, as before (#8697); every other layout keeps each conversation,
  * thread and page (#9858, src/lib/place-history.ts). */
-export function usePlaceHistory({ chords, setDrawerOpen }: {
+export function usePlaceHistory({ chords, arrows, setDrawerOpen }: {
+  arrows: boolean;
   chords: "sagax" | "grok" | "dots";
   setDrawerOpen: (open: boolean) => void;
 }): {
@@ -95,9 +96,9 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
   }, [here]);
 
   // Do not rerender the shell on every message just to enable an arrow.
-  const bots = useStoreSelector((current) => grok ? current.bots : null,
+  const bots = useStoreSelector((current) => arrows ? current.bots : null,
     (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((bot, i) => bot.id === b[i]?.id && bot.hidden === b[i]?.hidden)));
-  const groups = useStoreSelector((current) => grok ? current.groups : null,
+  const groups = useStoreSelector((current) => arrows ? current.groups : null,
     (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((group, i) => group.id === b[i]?.id)));
   const destination = useCallback((delta: -1 | 1) => {
     const current = getState();
@@ -120,9 +121,9 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
     }, delta === 1 ? "forward" : "back");
   }, [dispatch, getState, destination, setDrawerOpen, grok, threads]);
 
-  // the grok layout's pair of arrows at the conversation's head
+  // The desktop header and Places sidebar share the active layout’s history.
   useEffect(() => {
-    if (!grok) return;
+    if (!arrows) return;
     const publish = () => window.dispatchEvent(new CustomEvent("conversation-history", {
       detail: { back: Boolean(destination(-1)), forward: Boolean(destination(1)) },
     }));
@@ -137,7 +138,7 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
       window.removeEventListener("conversation-back", back);
       window.removeEventListener("conversation-forward", forward);
     };
-  }, [grok, move, destination, here, bots, groups]);
+  }, [arrows, move, destination, here, bots, groups]);
 
   // a page's own Cmd/Ctrl+[ gives way to the history (src/lib/place-history.ts)
   useEffect(() => {

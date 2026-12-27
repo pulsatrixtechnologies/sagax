@@ -161,7 +161,7 @@ describe("trust controls in the real renderer", () => {
     await expect.poll(() => evaluate("window.memoryEditRequests"), { timeout: 10_000 }).toBe(1);
     // While the save is in flight the editor stays open and locked, so edits
     // are serialized behind the single pending PATCH.
-    expect(await evaluate("document.querySelector('[data-team-memory-panel] textarea')?.disabled")).toBe(true);
+    expect(await evaluate("document.querySelector('[data-team-memory-panel] fieldset')?.disabled")).toBe(true);
     await evaluate("window.releaseMemoryEdit(); true");
     await expect.poll(memory, { timeout: 10_000 }).toMatchObject([{ name: "MCHQ", detail: "Reviewed HQ" }]);
     // An old dialog's completion must not write its response into the new

@@ -1,19 +1,21 @@
 import XCTest
 
 /// The phone composer spans the screen like the reference chat bar (owner,
-/// 2026-10-18): 12 pt from each edge of the safe area, the field taking
-/// everything after the "+", and the quick-reply row above it scrolling from
+/// 2026-10-18): 12 pt from each edge of the safe area, the "+" inside the
+/// capsule, and the quick-reply row above it scrolling from
 /// edge to edge, its first chip on the bar's leading edge and its last one
 /// whole once scrolled to the end.
 ///
 /// Runs against the bundled StorePreview fleet: no paired computer, and the
 /// preview has no API client, so nothing here can be sent anywhere.
 final class ComposerWidthUITests: XCTestCase {
-    /// Mirrors `Theme.Chat.composerMargin` and the send capsule's inset in
-    /// the field (`ChatComposer`, 9.3 pt).
+    /// Mirrors the margin and the two button insets of the standard capsule.
     private let margin: CGFloat = 12
+    private let plusInset: CGFloat = 6
     private let capsuleInset: CGFloat = 9.3
     private let tolerance: CGFloat = 1
+
+    private var french: Bool { ProcessInfo.processInfo.environment["COMPOSER_LANG"] == "fr" }
 
     @MainActor
     func testPortraitBarAndChipsSpanTheScreen() {
@@ -35,7 +37,7 @@ final class ComposerWidthUITests: XCTestCase {
             XCTAssertFalse(app.scrollViews["composer-chips"].exists)
             recordScreenshot("bar " + state, in: app)
             app.buttons["composer-plus"].tap()
-            let first = app.buttons["Photo Library"].firstMatch
+            let first = app.buttons[french ? "Photothèque" : "Photo Library"].firstMatch
             XCTAssertTrue(first.waitForExistence(timeout: 5))
             let screen = app.windows.firstMatch.frame
             let status = app.statusBars.firstMatch
@@ -45,7 +47,7 @@ final class ComposerWidthUITests: XCTestCase {
 
             // Long system menus scroll on a small phone. Check the final
             // action once it is reachable, including its bottom padding.
-            let last = app.buttons["Customize"].firstMatch
+            let last = app.buttons[french ? "Personnaliser" : "Customize"].firstMatch
             let scroll = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: first.frame.midX, dy: first.frame.midY + 150))
             for _ in 0..<5 {
@@ -103,7 +105,7 @@ final class ComposerWidthUITests: XCTestCase {
 
     // MARK: - Checks
 
-    /// The "+" sits `margin` in from the leading edge, the field ends
+    /// The capsule starts `margin` in from the leading edge, the field ends
     /// `margin` in from the trailing one (symmetric in landscape, where the
     /// sensor housing's inset adds the same amount on both sides).
     @MainActor
@@ -114,7 +116,7 @@ final class ComposerWidthUITests: XCTestCase {
         XCTAssertTrue(voice.waitForExistence(timeout: 5), label)
         recordScreenshot("composer \(label)", in: app)
         let window = app.windows.firstMatch.frame
-        let leading = plus.frame.minX - window.minX
+        let leading = plus.frame.minX - plusInset - window.minX
         let fieldEnd = voice.frame.maxX + capsuleInset
         let trailing = window.maxX - fieldEnd
         let phone = UIDevice.current.userInterfaceIdiom == .phone
@@ -137,7 +139,7 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     /// The row scrolls edge to edge: its scroll view spans the bar's
-    /// container, the first chip lines up with the "+", and the last chip
+    /// container, the first chip lines up with the capsule, and the last chip
     /// ends whole, `margin` from the edge, once scrolled to the end.
     @MainActor
     private func checkChips(in app: XCUIApplication, label: String) {
@@ -147,7 +149,7 @@ final class ComposerWidthUITests: XCTestCase {
         XCTAssertGreaterThan(chips.count, 1, label)
         let plus = app.buttons["composer-plus"]
         let first = chips.element(boundBy: 0)
-        XCTAssertEqual(first.frame.minX, plus.frame.minX, accuracy: tolerance, "\(label): first chip on the bar's edge")
+        XCTAssertEqual(first.frame.minX, plus.frame.minX - plusInset, accuracy: tolerance, "\(label): first chip on the bar's edge")
         let window = app.windows.firstMatch.frame
         if UIDevice.current.userInterfaceIdiom == .phone, window.width < window.height {
             XCTAssertEqual(row.frame.minX, window.minX, accuracy: tolerance, "\(label): row starts at the screen edge")
@@ -183,7 +185,7 @@ final class ComposerWidthUITests: XCTestCase {
         app.terminate()
         app.launchArguments = [
             "-store-preview",
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", french ? "(fr)" : "(en)", "-AppleLocale", french ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
         ] + (chips ? ["-companion.prefs.quickRepliesShown", "<true/>"] : []) + extra
@@ -191,10 +193,18 @@ final class ComposerWidthUITests: XCTestCase {
         // General: nobody working and no approval waiting, so the quick
         // replies show (a bot row can sit under the approval island)
         let conversation = app.buttons[row]
-        if !conversation.waitForExistence(timeout: 10) {
+        let scout = app.buttons["chat-row.preview-scout"]
+        if !scout.waitForExistence(timeout: 10) {
             // a prewarmed scene restored without the preview arguments
             app.terminate()
             app.launch()
+            XCTAssertTrue(scout.waitForExistence(timeout: 10))
+        }
+        // With accessibility text the channel can be below the visible
+        // rows of the lazy list, even when the preview loaded correctly.
+        for _ in 0..<4 {
+            if conversation.exists && conversation.isHittable { break }
+            app.swipeUp()
         }
         XCTAssertTrue(conversation.waitForExistence(timeout: 10))
         // the first tap may only put away the "needs you" island

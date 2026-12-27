@@ -192,16 +192,24 @@ struct PagePublishCardView<Fallback: View>: View {
         if previewUnavailable || previewPath == nil { previewStarted = false }
         previewUnavailable = false
         do {
-            page = try await client.publishedPage(id: ref.pageId)
+            let summary = try await client.publishedPage(id: ref.pageId)
+            guard !Task.isCancelled else { return }
+            page = summary
+            deleted = false
         } catch APIError.status(404, _) {
+            guard !Task.isCancelled else { return }
             deleted = true
             return
         } catch {
+            guard !Task.isCancelled else { return }
             missing = true
             return
         }
-        previewPath = (try? await client.pageVersionPreview(id: ref.pageId, version: version))?.previewPath
-        // only the page's own preview address is ever drawn (PagePreview.src)
-        if previewPath.flatMap(PagePreview.src) == nil { previewUnavailable = true }
+        // The transcript can restart this task while the previous version is in flight.
+        // A cancelled request must never hide the new task's successful preview.
+        let path = (try? await client.pageVersionPreview(id: ref.pageId, version: version))?.previewPath
+        guard !Task.isCancelled else { return }
+        previewPath = path
+        previewUnavailable = previewPath.flatMap(PagePreview.src) == nil
     }
 }

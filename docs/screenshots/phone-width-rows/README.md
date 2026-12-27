@@ -5,12 +5,12 @@ The real pages in their galleries, synthetic data, French, long values, before
 `scripts/capture/phone-width-rows.mjs`. At 1440 px nothing moves; only the
 keyboard focus ring of a tab is now drawn inside the tab.
 
-- Settings > Bot, the voice row: the test button keeps to one line:
+- Settings > Bot, the voice row: at 390 px the test button sits below the selector, so the full default voice name fits. At 1440 px the controls sit side by side.
   `before-voice-light-390.png`, `after-voice-light-390.png`
   `before-voice-dark-390.png`, `after-voice-dark-390.png`
   `before-voice-light-1440.png`, `after-voice-light-1440.png`
   `before-voice-dark-1440.png`, `after-voice-dark-1440.png`
-- Settings > Usage: the breakdown tabs scroll inside the card, the page no longer slides sideways:
+- Settings > Usage: the breakdown tabs use tighter spacing at 390 px and scroll within the card when needed.
   `before-usage-light-390.png`, `after-usage-light-390.png`
   `before-usage-dark-390.png`, `after-usage-dark-390.png`
   `before-usage-light-1440.png`, `after-usage-light-1440.png`
@@ -38,7 +38,8 @@ keyboard focus ring of a tab is now drawn inside the tab.
 
 After review: the keyboard focus ring and the chosen voice, French and
 English, light and dark, at 320, 390 and 1440 px. "Before" is the branch
-before this rework; the voice row also shows `origin/main`.
+before this rework. The 320 and 1440 px voice comparisons also show `origin/main`.
+At 390 px the voice and Usage focus sheets show the current layout only.
 
 - Bot profile tabs, keyboard focus on the first, a middle and the last tab:
   `focus-profile-320.png`
@@ -48,10 +49,17 @@ before this rework; the voice row also shows `origin/main`.
   `focus-usage-320.png`
   `focus-usage-390.png`
   `focus-usage-1440.png`
-- Voice row: at 320 px the test button goes under the list, which keeps the name readable:
+- Voice row: at 320 and 390 px the test button moves below the selector.
   `voice-row-320.png`
   `voice-row-390.png`
   `voice-row-1440.png`
+
+## Profile after a resize
+
+Select Analytics at 1440 px, then narrow the window to 320 px without
+changing tabs. [Before and after](resize-profile-320.png) shows the same
+selection in French and English, in both themes. The row now scrolls far
+enough to show the entire selected tab.
 
 ## Scroll cues and the first frame of selection (#10751)
 

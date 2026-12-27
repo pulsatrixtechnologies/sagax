@@ -281,6 +281,7 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var wholeText: Int? = nil
     public var profileRequest: ProposalRequestMarker? = nil
     public var modelRequest: ProposalRequestMarker? = nil
+    public var rulesChangeRequest: RulesChangeRequest? = nil
     public var ruleRequest: ProposalRequestMarker? = nil
     public var tighteningRequest: ProposalRequestMarker? = nil
     public var teamSetupRequest: ProposalRequestMarker? = nil

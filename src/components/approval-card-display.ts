@@ -245,7 +245,22 @@ export function ruleRequestLines(rule: RuleRequestCardData): string[] {
   return lines.map(redactSecretsInText);
 }
 
+type RulesChange = NonNullable<OptionCardData["rulesChangeRequest"]>;
+
+export function rulesChangeAction(request: RulesChange): string {
+  const words = t(`memberRules.card.${request.action}`, { old: request.oldText ?? "", text: request.text ?? "" });
+  return redactSecretsInText(words);
+}
+
+export function rulesChangeLines(request: RulesChange): string[] {
+  const name = request.requestedBy === "" || !request.requestedByName ? t("memberRules.card.askerUnknown") : request.requestedByName;
+  const lines = [redactSecretsInText(t("approval.askedByBot", { name })), rulesChangeAction(request)];
+  if (request.set) lines.push(redactSecretsInText(t("memberRules.card.set", { set: request.set })));
+  return lines;
+}
+
 export function approvalProposalTitle(card: OptionCardData, name?: string) {
+  if (card.rulesChangeRequest) return t("memberRules.card.title");
   if (card.teamSetupRequest) return card.title;
   if (card.ruleRequest) return ruleRequestTitle(card.ruleRequest);
   const profile = card.profileRequest;

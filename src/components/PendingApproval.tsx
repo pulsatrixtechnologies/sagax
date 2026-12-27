@@ -68,7 +68,7 @@ export function isProfileApproval(pending: Pending): boolean {
 }
 
 export function isRuleApproval(pending: Pending): boolean {
-  return Boolean(pending.message.card?.ruleRequest);
+  return Boolean(pending.message.card?.ruleRequest || pending.message.card?.rulesChangeRequest);
 }
 
 /** Routine cards can carry every instruction the user asked for (up to
@@ -130,6 +130,7 @@ export function spokenApprovalPrompt(pending: Pending, requester: string): strin
 }
 
 function label(pending: Pending): string {
+  if (pending.message.card?.rulesChangeRequest) return approvalProposalTitle(pending.message.card);
   if (pending.message.card?.teamSetupRequest) return pending.message.card.title;
   if (isSkillApproval(pending)) {
     return pending.message.card?.skillRequest?.action === "update"
@@ -317,6 +318,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       reviewPrint={reviewPrintOf(card)}
       startsOpen={card?.wholeText !== undefined}
       ruleRequest={card?.ruleRequest}
+      rulesChangeRequest={card?.rulesChangeRequest}
       ariaLabel={
         isSkillApproval(pending)
           ? t("approval.aria.reviewSkill")
@@ -325,7 +327,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             : isProfileApproval(pending)
               ? t("approval.aria.reviewProfile")
               : isRuleApproval(pending)
-                ? t("approval.aria.reviewRule")
+                ? t(card?.rulesChangeRequest ? "memberRules.card.title" : "approval.aria.reviewRule")
               : t("approval.aria.reviewDetails")
       }
     />
@@ -374,7 +376,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             : isProfileApproval(pending)
               ? t("approval.aria.pendingProfile")
               : isRuleApproval(pending)
-                ? t("approval.aria.pendingRule")
+                ? t(card?.rulesChangeRequest ? "memberRules.card.title" : "approval.aria.pendingRule")
               : t("approval.aria.pending")
       }
       className="px-4 pt-3"

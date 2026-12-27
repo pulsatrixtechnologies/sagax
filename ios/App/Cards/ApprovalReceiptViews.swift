@@ -14,6 +14,7 @@ enum ApprovalWords {
     /// to; else the server's own phrase when it is in the reader's
     /// language (#1089); else the app's phrase for the tool.
     static func wantsTo(_ card: OptionCard, name: String, session: Session) -> String {
+        if let request = card.rulesChangeRequest { return request.title }
         if let ask = TeammateAsk.parse(card) { return teammateTitle(ask, name: name, session: session) }
         if let action = ApprovalReceiptRules.plainAction(card, language: Locale.preferredLanguages.first) {
             return String(localized: "\(name) wants to \(action)")
@@ -34,6 +35,7 @@ enum ApprovalWords {
     /// What was asked, as an action, for the receipt: "Write to 3 bots",
     /// "Run a command".
     static func target(_ card: OptionCard, session: Session) -> String {
+        if let request = card.rulesChangeRequest { return request.change.replacingOccurrences(of: "\n", with: " ") }
         if let ask = TeammateAsk.parse(card) {
             if ask.recipients.count == 1, let only = ask.recipients.first {
                 return String(localized: "Write to \(recipient(only, session: session).name)")

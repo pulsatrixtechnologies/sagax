@@ -133,7 +133,12 @@ struct CardView: View {
                         }
                     }
                 }
-                if !card.subtitle.isEmpty, AllowRuleText.savedRule(card) == nil {
+                if let request = card.rulesChangeRequest {
+                    Text(verbatim: request.detail)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.attentionSecondary)
+                        .textSelection(.enabled)
+                } else if !card.subtitle.isEmpty, AllowRuleText.savedRule(card) == nil {
                     Group {
                         // what a yes covers is drawn as it is written, nothing folded in a mark
                         if card.wholeText != nil { Text(verbatim: card.subtitle) } else { CardMarkdown(source: card.subtitle) }
@@ -277,6 +282,7 @@ struct CardView: View {
     /// A kept Always-allowed card reads as the dock did ("Quasar wants to
     /// run a command", in the app's language); every other card its title.
     private func cardTitle(_ card: OptionCard) -> String {
+        if let request = card.rulesChangeRequest { return request.title }
         guard let rule = AllowRuleText.savedRule(card) else { return card.title }
         let action = AllowRuleText.action(of: rule) ?? .of(tool: card.tool)
         let name = message.from?.name ?? chat.name

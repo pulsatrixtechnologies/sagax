@@ -7475,13 +7475,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       }
     }
     &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
-    /* A filtered table keeps its tools shown: its rows start under them. */
+    /* When tools stay open for filtering or focus, keep the rows clickable. */
+    &:not(:has(.ui-movable))[data-tools-pinned] thead::after,
     &[data-filtered] thead::after {
       content: "";
       display: table-row;
       height: 38px;
     }
-    &:not(:has(.ui-movable)):not([data-filtered]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
+    &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
       /* Copy stays available in the corner of the code. */
       & > [data-block-part],
       & [data-ui-movable] > [data-block-part] {

@@ -224,6 +224,9 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const scroll = useTableScrollFade();
   // The floating tools sit under the column titles, however tall they are.
   const headRow = useRef<HTMLTableRowElement>(null);
+  // Keep rows still between pressing a link and releasing it, even though
+  // the empty filter loses focus on pointer down (#10175).
+  const [toolsPinned, setToolsPinned] = useState(false);
   const [headHeight, setHeadHeight] = useState(0);
   useEffect(() => {
     const row = headRow.current;
@@ -269,10 +272,16 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
     <>
     <div className="chat-table" hidden={fullscreen ? true : undefined}>
     <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined}
+      data-tools-pinned={revealTools && toolsPinned ? "" : undefined}
+      onBlur={revealTools ? (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setToolsPinned(false);
+      } : undefined}
       data-filtered={revealTools && query.trim() ? "" : undefined}
       style={revealTools && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
-      <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
+      <div data-block-tools="" onFocus={revealTools ? (event) => {
+        if (event.target.matches("input, :focus-visible")) setToolsPinned(true);
+      } : undefined} className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
         <Table2 size={12} aria-hidden="true" data-block-part="" data-block-icon="" className="shrink-0" />
         <span data-block-part="" data-block-label="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
           {query && order.length !== model.rows.length

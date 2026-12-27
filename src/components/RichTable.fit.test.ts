@@ -154,6 +154,10 @@ describe("a table in a reply", () => {
     expect(mouse()).toMatch(/\[data-filtered\][^{]*thead::after \{[^}]*display: table-row/);
   });
 
+  it("keeps the first row clickable when an empty filter or keyboard tool holds focus (#10175)", () => {
+    expect(mouse()).toMatch(/\[data-tools-pinned\][^{]*thead::after \{[^}]*display: table-row/);
+  });
+
   it("shrinks the filter, not the row count, in a narrow table (#10175)", () => {
     expect(mouse()).toMatch(/& > \[data-ui-movable\] > \[data-block-filter\] \{\s*flex-shrink: 1;/);
     expect(mouse()).toMatch(/& > \[data-block-label\]\[data-testid\] \{ flex-shrink: 0; \}/);

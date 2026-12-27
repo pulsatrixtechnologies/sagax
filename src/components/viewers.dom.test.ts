@@ -214,6 +214,17 @@ it("marks contextual table tools while a filter is active, even after blur", asy
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.blur();
     });
+    // An empty search field keeps focus even after the mouse leaves it.
+    // Keep the rows still from pointer down through click on a link.
+    const link = table.querySelector("tbody td")!.appendChild(document.createElement("a"));
+    link.href = "#guide";
+    act(() => input.focus());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(true);
+    act(() => link.focus());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(true);
+    act(() => link.blur());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(false);
+    link.remove();
     change("North");
     expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(table.hasAttribute("data-filtered")).toBe(true);

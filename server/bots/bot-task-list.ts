@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { personLanguageCode, personWord } from "../people/person-words.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import {
   BOT_TASK_LIMITS, BOT_TASKS_FRAME, isBotTaskId, nextBotTaskState, parseBotTaskCreate, parseBotTaskNote, sameBotTaskOwner,
@@ -49,9 +50,35 @@ function isTask(value: unknown): value is BotTask {
 
 const NOT_FOUND = { ok: false, status: 404, error: "No task with that id for this bot.", code: "not_found" } as const;
 
+/** Keep titles off the ids-only broadcast. Resolve the owner's main
+ * conversation at the time of the move, even for work started elsewhere. */
+export function createBotTaskReporter<Bot>(host: () => {
+  store: {
+    bot(id: string): Bot | null | undefined;
+    isConfidentialThread(id: string): boolean;
+    appendMessage(thread: string, message: { role: "bot"; kind: "text"; text: string }): void;
+  };
+  privateThreads(): boolean;
+  conversationOrStart(bot: Bot, owner?: string): string | undefined;
+  languageOfPerson(owner?: string): string;
+}) {
+  return (task: Readonly<BotTask>) => {
+    const { store, privateThreads, conversationOrStart, languageOfPerson } = host();
+    if (privateThreads() && !task.ownerId) return;
+    if (task.threadId && store.isConfidentialThread(task.threadId)) return;
+    const bot = store.bot(task.botId);
+    if (!bot) return;
+    const thread = conversationOrStart(bot, task.ownerId);
+    if (!thread) return;
+    const key = task.state === "waiting" ? "chat.parallel.state.waitingAnswer" : "chat.parallel.state.done";
+    const label = personWord(personLanguageCode(languageOfPerson(task.ownerId)), key);
+    store.appendMessage(thread, { role: "bot", kind: "text", text: `${label} · ${task.title}` });
+  };
+}
+
 /** onChange: every add, move, note and removal, so the panel updates live
  * (frame `bot.tasks`, ids only) instead of only when it opens. */
-export function createBotTaskStore(options: { file: string; now?: () => number; onChange?: (frame: BotTasksFrame) => void }): BotTaskStore {
+export function createBotTaskStore(options: { file: string; now?: () => number; onChange?: (frame: BotTasksFrame) => void; onReport?: (task: Readonly<BotTask>) => void }): BotTaskStore {
   const now = options.now ?? Date.now;
   const changed = (botId: string, ownerId: string | undefined) => {
     try { options.onChange?.({ kind: BOT_TASKS_FRAME, botId, ...(ownerId ? { audience: ownerId } : {}) }); } catch { /* a listener never fails a write */ }
@@ -123,6 +150,11 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
         record(task, state, at, by);
         save();
         changed(botId, task.ownerId);
+        // the person's own tick is not news to them: only the bot's moves are told
+        if (by === "bot" && (state === "waiting" || state === "done")) {
+          try { options.onReport?.({ ...task }); }
+          catch { console.warn("Could not post the task update to the conversation."); }
+        }
       }
       return { ok: true, task };
     },

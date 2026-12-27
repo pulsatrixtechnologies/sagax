@@ -36,9 +36,8 @@ const COMMAND = "npm run publish_report_for_the_quarterly_review_of_open_tickets
 const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_site_2026.pdf";
 
 /** The element says `text` and stays inside its card. */
-async function expectInside(card: Locator, text: string) {
-  // The thread writes each value once, in its summary or its facts.
-  const line = card.getByText(text);
+async function expectInside(card: Locator, selector: string, text: string) {
+  const line = card.locator(selector);
   expect(await line.isVisible()).toBe(true);
   expect(await line.textContent()).toContain(text);
   const past = await line.evaluate((node) => ({
@@ -235,7 +234,7 @@ suite("the waiting cards of a chat", () => {
       buttons.map((button) => getComputedStyle(button).borderTopColor));
     expect(borders).toHaveLength(3);
     expect(new Set(borders.slice(0, 2))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
-    await expectInside(card, COMMAND);
+    await expectInside(card, "dl > div > dd", COMMAND);
   }), 180_000);
 
   // With reduced motion the probe read the answers as hidden, so the card was
@@ -257,7 +256,7 @@ suite("the waiting cards of a chat", () => {
     FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__acme_desk__create_report", input: { name: RECORD }, when: "[card]" }]),
   }, "ask", async (chat) => {
     const card = await raise(chat, APPROVAL);
-    await expectInside(card, RECORD);
+    await expectInside(card, "[data-approval-summary] [data-approval-line]", RECORD);
   }), 180_000);
 
   it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {

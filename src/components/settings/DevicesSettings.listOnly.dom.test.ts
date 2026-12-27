@@ -56,12 +56,14 @@ const ACCOUNT: CompanionAccountState = { available: true, status: "ready", email
 
 const f = vi.hoisted(() => ({
   advanced: true,
+  api: vi.fn(), addSession: vi.fn(), copy: vi.fn(),
   phonePairing: 0,
   error: null as string | null,
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => f.advanced, setAdvancedMode: () => {}, INTERFACE_MODE_KEY: "interface-mode" }));
 vi.mock("@/state/store", () => ({
-  useStore: () => ({ state: { config: { profile: { email: "ada@example.com" } }, appSettingsPhonePairing: f.phonePairing }, dispatch: vi.fn() }),
+  api: f.api,
+  useStore: () => ({ state: { sections: ["Editorial"], config: { profile: { email: "ada@example.com" } }, appSettingsPhonePairing: f.phonePairing }, dispatch: vi.fn() }),
 }));
 vi.mock("@/lib/phone-pairing", () => ({ revealPhonePairing: () => true }));
 // DevicesSettings imports usePhoneSetupController from the barrel "../PhoneSetupFlow";
@@ -120,7 +122,7 @@ vi.mock("../usePairingCodeAccess", async (importOriginal) => {
 });
 vi.mock("../remote-session/useMyDeviceRows", () => ({
   useMyDeviceRows: () => ({
-    devices: [PAIRED_PHONE],
+    devices: [PAIRED_PHONE], addSession: f.addSession,
     paired: {
       [PAIRED_PHONE.key]: {
         busy: false,
@@ -179,4 +181,49 @@ describe("the Computer page's inline device list shows a paired phone's failure"
     expect(page.textContent!.split(FAULT)).toHaveLength(2);
     expect(list().textContent).not.toContain(FAULT);
   });
+});
+vi.mock("@/lib/copy-text", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/copy-text")>(), copyText: f.copy,
+}));
+
+it("authorizes only the reviewed actions, retries, copies once shown and keeps only the public row", async () => {
+  const session = { id: "new", label: "Plumier" };
+  f.api.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ session, token: "example-only" });
+  f.copy.mockResolvedValue("copied");
+  const click = async (selector: string) => {
+    const target = page.querySelector<HTMLElement>(selector);
+    expect(target, selector).toBeTruthy();
+    await act(async () => target!.click());
+  };
+  await renderPage(true);
+  expect(page.querySelector("[data-add-application]")).toBeNull();
+  await renderPage(false);
+  await click("[data-add-application]");
+  expect(page.querySelector("[data-review-application]")).toBeNull();
+  const name = page.querySelector<HTMLInputElement>("input")!;
+  const team = page.querySelector("select")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, " Plumier ");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    team.value = "Editorial";
+    team.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click("[data-review-application]");
+  expect(f.api).not.toHaveBeenCalled();
+  await click('[role="switch"][aria-checked="true"]');
+  expect(page.querySelector("[data-authorize]")).toBeNull();
+  await click('[role="switch"]');
+  await click("[data-authorize]");
+  expect(page.querySelector('[role="alert"]')).toBeTruthy();
+  await click("[data-authorize]");
+  expect(f.api).toHaveBeenLastCalledWith("/api/me/applications", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ name: "Plumier", space: "Editorial", actions: ["agents.read"] }),
+  }));
+  expect(f.addSession).toHaveBeenCalledExactlyOnceWith(session);
+  await click("[data-copy-application]");
+  expect(f.copy).toHaveBeenCalledWith("example-only");
+  await click("[data-close-application]");
+  expect(page.textContent).not.toContain("example-only");
+  await click("[data-add-application]");
+  expect(page.textContent).not.toContain("example-only");
 });

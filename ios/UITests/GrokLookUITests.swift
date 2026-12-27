@@ -10,7 +10,7 @@ final class GrokLookUITests: XCTestCase {
         let field = element("message-input", app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.placeholderValue, "Ask Scout")
-        ParityShots.save("grok-phone-prompt", app)
+        ParityShots.save("grok-phone-prompt", app, ready: field)
     }
 
     /// The thread rests at one place [M-20261222-002]: a thread shorter than

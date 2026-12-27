@@ -17,7 +17,7 @@ final class StepsModelMenuUITests: XCTestCase {
         let fixes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'step-group.' AND label CONTAINS '1 échec'")).firstMatch
         XCTAssertTrue(fixes.waitForExistence(timeout: 10), "one line for the second stretch, its failure counted")
         XCTAssertTrue(fixes.label.contains("3 outils"), fixes.label)
-        shot("steps-closed", app)
+        shot("steps-closed", app, ready: reads)
         reads.tap()
         let repeated = app.buttons["step-repeat.step-1"]
         XCTAssertTrue(repeated.waitForExistence(timeout: 5), "the same step three times reads once")
@@ -27,16 +27,16 @@ final class StepsModelMenuUITests: XCTestCase {
         let mcp = app.buttons["step.step-4"]
         XCTAssertTrue(mcp.waitForExistence(timeout: 5), "the second stretch opens on its steps")
         XCTAssertEqual(mcp.label, "A consulté « desk » dans Pulsatrix")
-        shot("steps-open", app)
+        shot("steps-open", app, ready: mcp)
         repeated.tap()
-        shot("steps-repeat-open", app)
+        shot("steps-repeat-open", app, ready: mcp)
     }
 
     @MainActor
     func testModeMenuOpensRunnableProvidersAndStarsEachModel() {
         let app = launchPreview()
         openModelPage(app)
-        shot("model-section", app)
+        shot("model-section", app, ready: app.descendants(matching: .any)["model-menu-open"].firstMatch)
         let open = app.buttons["model-menu-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
@@ -46,11 +46,11 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertTrue(app.buttons["model-mode.fast"].exists)
         // #5338: providers stay inside the All models cascade, not on the root
         XCTAssertFalse(app.buttons["model-provider.Claude"].exists)
-        shot("model-menu-modes", app)
+        shot("model-menu-modes", app, ready: all)
         let reasoning = app.buttons["model-mode-reasoning"]
         XCTAssertTrue(reasoning.label.contains("Effort"), reasoning.label)
         reasoning.tap()
-        shot("model-menu-reasoning", app)
+        shot("model-menu-reasoning", app, ready: app.descendants(matching: .any)["model-reasoning.high"].firstMatch)
         let high = app.descendants(matching: .any)["model-reasoning.high"].firstMatch
         XCTAssertTrue(high.waitForExistence(timeout: 5))
         XCTAssertTrue(high.label.contains("Élevé") || high.label.contains("Elev"), high.label)
@@ -63,7 +63,7 @@ final class StepsModelMenuUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["model-provider.OpenAI"].firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["model-provider.Qwen"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["model-provider.local:this-computer"].firstMatch.exists)
-        shot("model-menu-providers", app)
+        shot("model-menu-providers", app, ready: claude)
         claude.tap()
         // The first levels of the cascade answer to their identifier
         // (`model-reasoning.high`, `model-provider.Claude` above); a model's
@@ -71,16 +71,16 @@ final class StepsModelMenuUITests: XCTestCase {
         // not in a run: they are found by their words (fr).
         let star = app.buttons["Ajouter Claude Opus 4.5 aux favoris"].firstMatch
         XCTAssertTrue(star.waitForExistence(timeout: 5))
-        shot("model-menu-all", app)
+        shot("model-menu-all", app, ready: star)
         star.tap()
-        shot("model-menu-all-starred", app)
+        shot("model-menu-all-starred", app, ready: all)
         // reopen All models: the star puts the model under Favorites at the cascade's first level
         XCTAssertTrue(all.waitForExistence(timeout: 5))
         all.tap()
         let unstar = app.buttons["Retirer Claude Opus 4.5 des favoris"].firstMatch
         XCTAssertTrue(unstar.waitForExistence(timeout: 5), "the star puts it under Favorites")
         XCTAssertTrue(app.buttons["Claude Opus 4.5"].firstMatch.exists, "the favorite row at the cascade's first level")
-        shot("model-menu-favorite", app)
+        shot("model-menu-favorite", app, ready: unstar)
         // Leave the favorite as it was for the next run.
         unstar.tap()
     }
@@ -131,11 +131,11 @@ final class StepsModelMenuUITests: XCTestCase {
     }
 
     @MainActor
-    private func shot(_ name: String, _ app: XCUIApplication) {
+    private func shot(_ name: String, _ app: XCUIApplication, ready: XCUIElement) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        ParityShots.save(name, app)
+        ParityShots.save(name, app, ready: ready)
     }
 }

@@ -2256,6 +2256,19 @@ extension ChatListView {
                 .zIndex(4)
             }
         }
+        #if DEBUG
+        .task(id: [showingSearch, showingNewChat, showingNewGroup, showingCreateBot]) {
+            guard let screen = ParityLaunch.current?.screen else { return }
+            switch screen {
+            case .search where showingSearch, .searchTyped where showingSearch,
+                 .newChat where showingNewChat, .homePlusMenu where showingNewChat,
+                 .newGroupChat where showingNewGroup, .createBot where showingCreateBot,
+                 .createBotImport where showingCreateBot:
+                ParityReady.shared.arrived(screen.rawValue)
+            default: break
+            }
+        }
+        #endif
         // one spring for the overlay sheets, keyed on which one is open
         // (#3017, L09), instead of five animation modifiers on the root
         .animation(

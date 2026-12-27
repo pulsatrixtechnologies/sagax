@@ -172,7 +172,12 @@ struct BotWizardView: View {
         }
         // back from the engines: read them again
         .onChange(of: other) { if $0 == nil { Task { await readInstances() } } }
-        .task { await load() }
+        .task {
+            await load()
+            #if DEBUG
+            ParityReady.shared.arrived(ParityScreen.botWizard.rawValue)
+            #endif
+        }
         .task { await readInstances() }
         .task(id: guidedPollKey) { await pollGuided() }
     }

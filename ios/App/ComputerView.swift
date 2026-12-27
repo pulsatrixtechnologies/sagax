@@ -468,6 +468,7 @@ struct ComputerView: View {
                 controller.pinsToast = screen == .computerTrackpadToast
                 await controller.takeControl()
                 keyboardUp = true
+                ParityReady.shared.arrived(screen.rawValue)
             }
 #endif
         }

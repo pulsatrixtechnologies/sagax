@@ -24,7 +24,7 @@ final class DuetPlacesUITests: XCTestCase {
             app.launch()
             let control = element(pushed ? "chat-name" : "duet-menu", in: app)
             XCTAssertTrue(control.waitForExistence(timeout: 30))
-            ParityShots.save(pushed ? "duet-pushed-header" : "duet-home-header", app)
+            ParityShots.save(pushed ? "duet-pushed-header" : "duet-home-header", app, ready: control)
             XCTAssertLessThan(control.frame.midY - app.frame.minY, 120, "The header must stay in the top safe area and header band")
             app.terminate()
         }

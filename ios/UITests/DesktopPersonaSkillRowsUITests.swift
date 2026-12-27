@@ -56,8 +56,8 @@ final class DesktopPersonaSkillRowsUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    private func shot(_ name: String, _ app: XCUIApplication) {
-        ParityShots.save("ipad-\(skin == nil ? "dark" : "light")-\(language)-\(name)", app)
+    private func shot(_ name: String, _ app: XCUIApplication, ready: XCUIElement) {
+        ParityShots.save("ipad-\(skin == nil ? "dark" : "light")-\(language)-\(name)", app, ready: ready)
     }
 
     @MainActor
@@ -72,7 +72,7 @@ final class DesktopPersonaSkillRowsUITests: XCTestCase {
         XCTAssertTrue(fold.exists, "Show N more")
         XCTAssertEqual(fold.value as? String, "more")
         XCTAssertFalse(element(app, "desktop-skills.row.ticket-triage").exists, "behind the fold")
-        shot("skills-folded", app)
+        shot("skills-folded", app, ready: fold)
         fold.tap()
         XCTAssertTrue(element(app, "desktop-skills.row.ticket-triage").waitForExistence(timeout: 10))
         XCTAssertEqual(fold.value as? String, "less")
@@ -93,14 +93,14 @@ final class DesktopPersonaSkillRowsUITests: XCTestCase {
         XCTAssertFalse(element(app, "desktop-skills.shared.ticket-triage").exists)
         // the engine's own skill: no more menu
         XCTAssertFalse(element(app, "desktop-skills.menu.engine-code-review").exists)
-        shot("skills-rows", app)
+        shot("skills-rows", app, ready: app.descendants(matching: .any)["desktop-skills.row.ticket-triage"].firstMatch)
 
         // the more menu: Review changes and Turn on for a skill changed after its review
         element(app, "desktop-skills.menu.meeting-notes-summarizer").tap()
         XCTAssertTrue(element(app, "desktop-skills.menu-item.review").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "desktop-skills.menu-item.turnOn").exists)
         XCTAssertTrue(element(app, "desktop-skills.menu-item.remove").exists)
-        shot("skills-menu", app)
+        shot("skills-menu", app, ready: app.descendants(matching: .any)["desktop-skills.menu-item.review"].firstMatch)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssertTrue(element(app, "desktop-skills.menu-item.review").waitForNonExistence(timeout: 10))
 
@@ -110,6 +110,6 @@ final class DesktopPersonaSkillRowsUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(element(app, "desktop-skills.details.password-rotation-reminder").waitForExistence(timeout: 15))
         XCTAssertTrue(element(app, "desktop-skills.detail-origin").exists)
-        shot("skills-open", app)
+        shot("skills-open", app, ready: app.descendants(matching: .any)["desktop-skills.detail-origin"].firstMatch)
     }
 }

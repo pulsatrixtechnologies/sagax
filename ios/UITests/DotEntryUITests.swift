@@ -19,7 +19,7 @@ final class DotEntryUITests: XCTestCase {
                 }
                 let pixel = first(["chat-row.demo-pixel", "desktop-row.demo-pixel", "desktop-pinned.demo-pixel"])
                 if !pixel.waitForExistence(timeout: 10) {
-                    ParityShots.save(prefix + "-home", app)
+                    ParityShots.save(prefix + "-home", app, ready: first(["roster-list", "desktop-sidebar-expand", "terms-accept"]))
                     let expand = app.buttons["desktop-sidebar-expand"].firstMatch
                     if expand.exists { expand.tap() }
                 }
@@ -37,12 +37,12 @@ final class DotEntryUITests: XCTestCase {
                 let name = first(["chat-name", "desktop-chat-pill"])
                 if !name.waitForExistence(timeout: 4) { pixel.tap() }
                 XCTAssertTrue(name.waitForExistence(timeout: 12))
-                ParityShots.save(prefix + "-chat", app)
+                ParityShots.save(prefix + "-chat", app, ready: name)
                 name.tap()
                 let elements = app.descendants(matching: .any)
                 let avatar = first(["profile-mascot", "desktop-panel-avatar"])
                 XCTAssertTrue(avatar.waitForExistence(timeout: 10))
-                ParityShots.save(prefix + "-panel", app)
+                ParityShots.save(prefix + "-panel", app, ready: avatar)
                 avatar.press(forDuration: 1)
                 let customize = app.buttons["bot-panel.customize"].firstMatch
                 XCTAssertTrue(customize.waitForExistence(timeout: 5))
@@ -57,7 +57,7 @@ final class DotEntryUITests: XCTestCase {
                 }
                 XCTAssertTrue(watch.exists && watch.isHittable)
                 XCTAssertTrue(widget.exists)
-                ParityShots.save(prefix + "-customize", app)
+                ParityShots.save(prefix + "-customize", app, ready: watch)
                 let dictate = elements["layout.dotWatch.dotDictate"].firstMatch
                 XCTAssertGreaterThan(watch.frame.midY, dictate.frame.midY)
                 watch.buttons.element(boundBy: 0).tap()
@@ -66,7 +66,7 @@ final class DotEntryUITests: XCTestCase {
                 let previous = hide.label
                 hide.tap()
                 XCTAssertNotEqual(hide.label, previous)
-                ParityShots.save(prefix + "-edited", app)
+                ParityShots.save(prefix + "-edited", app, ready: hide)
                 app.terminate()
             }
         }

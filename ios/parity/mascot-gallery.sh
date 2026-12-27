@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Renders the mascot gallery on both sides for a visual comparison:
 #   desktop-<page>.png  from the desktop components (headless Chrome)
 #   ios-<page>.png      from the phone's DEBUG gallery in a simulator
@@ -30,9 +30,11 @@ done
 app=$(find "${DERIVED_DATA:?}/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
 bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
 xcrun simctl install "$udid" "$app"
+source "$here/capture-ready.sh"
+UDID="$udid"
+BUNDLE_ID="$bundle"
 for page in owl shape shape-set shape-skins shape-own trombi group; do
   xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
-  xcrun simctl launch "$udid" "$bundle" -mascotGallery "$page" >/dev/null
-  sleep 3
-  xcrun simctl io "$udid" screenshot "$out/ios-$page.png" >/dev/null 2>&1
+  ARGS=(-mascotGallery "$page")
+  capture_screen "gallery-$page" "$out/ios-$page.png"
 done

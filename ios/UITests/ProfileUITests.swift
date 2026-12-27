@@ -544,9 +544,8 @@ final class ProfileUITests: XCTestCase {
         XCTAssertTrue(element("profile-link.1", in: app).waitForExistence(timeout: 10))
         element("profile-show-more", in: app).tap()
         XCTAssertTrue(element("profile-link.5", in: app).waitForExistence(timeout: 10))
-        sleep(4) // page previews, or their fallback
         scrollTo(element("profile-link.6", in: app), in: app)
-        ParityShots.save("links-list", app)
+        ParityShots.save("links-list", app, ready: app.descendants(matching: .any)["profile-link.5"].firstMatch)
 
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'profile-link.'"))
         let labels = rows.allElementsBoundByIndex.map(\.label)
@@ -566,7 +565,7 @@ final class ProfileUITests: XCTestCase {
         XCTAssertTrue(app.buttons["link-menu.safari"].waitForExistence(timeout: 5) || app.buttons["Open in Safari"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Copy link"].exists || app.buttons["link-menu.copy"].exists)
         XCTAssertTrue(app.buttons["Go to message"].exists || app.buttons["link-menu.message"].exists)
-        ParityShots.save("links-menu", app)
+        ParityShots.save("links-menu", app, ready: app.buttons["link-menu.safari"].exists ? app.buttons["link-menu.safari"] : app.buttons["Open in Safari"].firstMatch)
         // choosing an item closes the menu
         app.buttons["Copy link"].firstMatch.tap()
         let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["Open in Safari"].firstMatch)
@@ -579,8 +578,7 @@ final class ProfileUITests: XCTestCase {
         // covers the list (and its screenshot)
         let covered = expectation(for: NSPredicate(format: "isHittable == false"), evaluatedWith: web)
         wait(for: [covered], timeout: 10)
-        sleep(2)
-        ParityShots.save("links-browser", app)
+        ParityShots.save("links-browser", app, ready: app.webViews.firstMatch)
     }
 
     /// Go to message on a link of another of Ara's conversations switches
@@ -613,7 +611,7 @@ final class ProfileUITests: XCTestCase {
         let reply = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Le lien de l'autre conversation est prêt.")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 15), "the chat shows the link's conversation")
-        ParityShots.save("links-go-to-message", app)
+        ParityShots.save("links-go-to-message", app, ready: reply)
         let back = app.buttons["Back"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()

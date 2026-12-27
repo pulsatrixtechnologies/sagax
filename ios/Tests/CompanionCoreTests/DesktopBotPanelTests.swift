@@ -158,6 +158,20 @@ final class DesktopBotPanelTests: XCTestCase {
         DesktopColumns.at(window: window, sidebar: sidebar, pane: panel, paneMin: DesktopPanelPlacement.minWidth)
     }
 
+    func testAccessibilityPanelFitsFullHalfAndThirdWindows() {
+        for (width, height) in [(1210.0, 834), (1376, 1032), (1032, 1376), (834, 1210)] {
+            for window in [width, width / 2, width / 3] {
+                let layout = DesktopColumns.at(window: window, sidebar: 280, pane: 360, paneMin: 360)
+                XCTAssertEqual(layout.sidebar + layout.content + layout.pane, window, accuracy: 0.001,
+                               "\(width)x\(height) at \(window)")
+                XCTAssertEqual(layout.pane, min(window, 360))
+                XCTAssertGreaterThanOrEqual(layout.content, 0)
+            }
+        }
+        XCTAssertEqual(DesktopColumns.at(window: 1210, sidebar: 280, pane: 360, paneMin: 360).content, 570)
+        XCTAssertTrue(DesktopColumns.at(window: 834, sidebar: 280, pane: 360, paneMin: 360).folded)
+    }
+
     func testTheThreeColumnsAlwaysFillTheWindowAndNeverOverlap() {
         for window in stride(from: 768.0, through: 1376, by: 4) {
             for sidebar in [88.0, 240, 280, 400] {

@@ -9,7 +9,6 @@
 #   ios/parity/desktop/capture-ipad.sh --device iphone my-profile-blocks # iPhone 16 Pro, 402x874 pt
 #   ios/parity/desktop/capture-ipad.sh --device m5           iPad Pro 13/11-inch (M5) instead
 #   ios/parity/desktop/capture-ipad.sh --keep-sims           leave the simulators for the next run
-#   PARITY_WAIT=8 ios/parity/desktop/capture-ipad.sh         seconds per screen
 #   PARITY_SESSION=/tmp/phone.json ...                        a server already running instead
 #                                                             of the fixture (JSON: endpoint,
 #                                                             token, environmentId)
@@ -48,7 +47,6 @@ APPEARANCE="${PARITY_APPEARANCE:-dark}"
 # more launch arguments, e.g. PARITY_EXTRA_ARGS="-AppleLanguages (fr)"
 read -r -a EXTRA_ARGS <<< "${PARITY_EXTRA_ARGS:-}"
 BUNDLE_ID="ca.pulsatrix.sagax"
-WAIT="${PARITY_WAIT:-6}"
 # Simulator names: parity-ipad13 / parity-ipad11, or another prefix so two
 # worktrees can capture at once (PARITY_SIM_PREFIX=i3 -> i3-ipad13).
 SIM_PREFIX="${PARITY_SIM_PREFIX:-parity}"
@@ -243,6 +241,8 @@ log "fixture at $ENDPOINT"
 # from the same server.
 curl -s -m 90 -H "authorization: Bearer $TOKEN" "$ENDPOINT/api/instances" >/dev/null 2>&1 || true
 
+source "$PARITY/capture-ready.sh"
+
 # ── screens ──────────────────────────────────────────────────────────────
 wanted() { # file stem -> 0 when selected
   [ ${#SCREENS[@]} -eq 0 ] && return 0
@@ -277,9 +277,7 @@ for row in "${PLAN[@]}"; do
       if [ -n "$SKIN" ]; then ARGS+=(-paritySkin "$SKIN")
       elif [ "$APPEARANCE" = light ]; then ARGS+=(-paritySkin system); fi
       [ ${#EXTRA_ARGS[@]} -gt 0 ] && ARGS+=("${EXTRA_ARGS[@]}")
-      xcrun simctl launch "$UDID" "$BUNDLE_ID" "${ARGS[@]}" >/dev/null
-      sleep "$WAIT"
-      xcrun simctl io "$UDID" screenshot --type=png "$OUT/ipad-$VIEWPORT-$FILE_STEM.png" >/dev/null 2>&1
+      capture_screen "$ID" "$OUT/ipad-$VIEWPORT-$FILE_STEM.png"
       log "ipad-$VIEWPORT-$FILE_STEM"
     done
   done <<< "$LIST"

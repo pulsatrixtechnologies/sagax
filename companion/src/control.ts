@@ -295,6 +295,9 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
     ...(secretPublicKey ? { secretPublicKey } : {}),
     pairing: pairing ? { code: pairing.code, pairingCode: pairing.pairingCode, token: pairing.token, expiresAt: pairing.expiresAt } : null,
     devices: options.devices.list(),
+    // An empty list from a file that could not be read must not read as
+    // "nothing paired" on the page.
+    devicesUnreadable: options.devices.unreadable,
     connectedDeviceIds: options.connectedDeviceIds?.() ?? [],
     discovery: options.discovery(),
   };
@@ -568,7 +571,9 @@ function render(s) {
           "<button data-browser='" + esc(d.id) + "' data-browser-allowed='" + (d.browserControlAccess ? "1" : "0") + "'>" +
           (d.browserControlAccess ? "Browser control on" : "Allow browser control") + "</button></div>" +
           "<button data-revoke='" + esc(d.id) + "'>Remove</button></li>").join("") + "</ul>"
-      : "<p class=dim>No phones are paired yet.</p>");
+      : s.devicesUnreadable
+        ? "<p class=dim>The list of paired phones could not be read.</p>"
+        : "<p class=dim>No phones are paired yet.</p>");
 
   el("start")?.addEventListener("click", async () => render(await api("/pairing", "POST")));
   el("cancel")?.addEventListener("click", async () => render(await api("/pairing", "DELETE")));

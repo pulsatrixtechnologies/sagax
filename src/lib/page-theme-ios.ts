@@ -4,7 +4,7 @@
 // token values are placeholders the phone fills with its skin's colors
 // (RichBlocks.widgetDocument). One source, so a widget draws the same on the
 // desktop and on the phone. Pure.
-import { contentThemeVars, cssDeclarations, fallbackWidgetTokens, WIDGET_KIT_CSS, WIDGET_THEME_TOKENS, type WidgetThemeTokens } from "./widget-kit.ts";
+import { contentThemeVars, cssDeclarations, fallbackWidgetTokens, WIDGET_CORE_TOKENS, WIDGET_KIT_CSS, WIDGET_THEME_TOKENS, type WidgetThemeTokens } from "./widget-kit.ts";
 
 /** The placeholder of a token in the template: never a prefix of another. */
 export function tokenPlaceholder(name: string): string {
@@ -17,7 +17,8 @@ const FILLED = WIDGET_THEME_TOKENS.filter((name) => name !== "--code-color-schem
 export function themeTemplate(scheme: "light" | "dark"): string {
   const tokens: WidgetThemeTokens = { "--code-color-scheme": scheme };
   for (const name of FILLED) tokens[name] = tokenPlaceholder(name);
-  return cssDeclarations(contentThemeVars(tokens, "chat").vars);
+  // the web resolves the step to px; the phone writes its skin's as it is
+  return cssDeclarations({ ...contentThemeVars(tokens, "chat").vars, "--space-unit": tokenPlaceholder("--spacing") });
 }
 
 function swiftString(value: string): string {
@@ -35,7 +36,7 @@ export function iosWidgetKitSource(): string {
     const base = fallbackWidgetTokens(scheme);
     const out: Record<string, string> = {};
     for (const name of FILLED) {
-      const value = base[name] ?? (name === "--identity-purple" ? base["--color-accent-text"] : undefined);
+      const value = base[name];
       if (value) out[name] = value;
     }
     return out;
@@ -47,6 +48,8 @@ export function iosWidgetKitSource(): string {
 public enum WidgetKitGenerated {
     /// The app tokens a theme is written from, in order.
     public static let tokenNames: [String] = [${FILLED.map((name) => JSON.stringify(name)).join(", ")}]
+    /// The ones a page preview's address always carries.
+    public static let coreTokenNames: Set<String> = [${WIDGET_CORE_TOKENS.map((name) => JSON.stringify(name)).join(", ")}]
 
     /// The kit's stylesheet: reset, typography, components.
     public static let css: String = ${swiftString(WIDGET_KIT_CSS)}

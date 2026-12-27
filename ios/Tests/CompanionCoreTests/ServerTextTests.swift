@@ -9,6 +9,32 @@ final class ServerTextTests: XCTestCase {
         XCTAssertEqual(ServerText.localized("disk is 100% full"), "disk is 100% full")
     }
 
+    // A sentence the app's catalog knows comes back translated; one it does
+    // not know comes back as the server wrote it. The lookup is the app's
+    // catalog read from source (Bundle.main has none under swift test).
+    func testAKnownSentenceIsLookedUpAndAnUnknownOneStays() throws {
+        let data = try Data(contentsOf: sourceRoot.appendingPathComponent("App/Localizable.xcstrings"))
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(catalog["strings"] as? [String: Any])
+        let lookup: ServerText.Lookup = { key in
+            let localizations = (strings[key] as? [String: Any])?["localizations"] as? [String: Any]
+            let fr = (localizations?["fr"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            return fr?["value"] as? String ?? key
+        }
+        for sentence in ["turn interrupted \u{2014} Sagax restarted", "Couldn't deliver that answer \u{2014} the request is no longer open, so the action was not run"] {
+            let value = ServerText.localized(sentence, lookup: lookup)
+            XCTAssertNotEqual(value, sentence, "a catalog-known sentence is looked up under its catalog key")
+            XCTAssertFalse(value.contains("\u{2014}"))
+        }
+        let unknown = "disk is 100% full"
+        XCTAssertNil(strings[unknown])
+        XCTAssertEqual(ServerText.localized(unknown, lookup: lookup), unknown)
+    }
+
+    var sourceRoot: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
     func testALockoutShowsItsEndOnThisDevicesClock() throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let shown = try XCTUnwrap(ServerText.lockedPairing("too many wrong codes from this device — try again at 14:05 UTC", now: now))

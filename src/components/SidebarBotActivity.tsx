@@ -43,7 +43,7 @@ export function threadsWhenTreeHidden(bot: Bot, queued: Record<string, unknown[]
   const pinned = (bot.tasks ?? [])
     // an automatic routine results thread never surfaces here either, even
     // pinned (JC 2026-10-22: routines stay out of the unified conversation)
-    .filter((task) => task.pinned === true && !task.routineRunId && task.routineResults !== true && !seen.has(task.threadId))
+    .filter((task) => task.pinned === true && task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id) && !seen.has(task.threadId))
     .map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }));
   return orderedThreadList([...attention, ...pinned]);
 }
@@ -99,6 +99,13 @@ export function attentionJumpAction(entry: AttentionThread):
   return entry.task.threadId === entry.groupThreadId
     ? { type: "select", id: entry.groupId }
     : { type: "switchGroupTask", groupId: entry.groupId, threadId: entry.task.threadId };
+}
+
+/** Opening one conversation from a list: the bot's own thread on screen is
+ * selected, never switched to again. */
+export function conversationJump(entry: AttentionThread, bots: readonly Pick<Bot, "id" | "threadId">[]): ReturnType<typeof attentionJumpAction> {
+  return entry.kind === "bot" && bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId
+    ? { type: "select", id: entry.botId } : attentionJumpAction(entry);
 }
 
 /** The unpin action for one entry — same dispatch shape as the thread row's
@@ -175,13 +182,13 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
     ...bots
       .filter((bot) => !bot.hidden)
       .flatMap((bot): FlatAttentionEntry[] => (bot.tasks ?? [])
-        .filter((task) => task.pinned === true && !task.routineRunId)
+        .filter((task) => task.pinned === true && task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id))
         .map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length), botId: bot.id, botName: bot.name }))),
     ...groups
       .flatMap((group): FlatAttentionEntry[] => {
         const activity = new Map(sidebarGroupActivityTasks(group, bots, queued).map((task) => [task.threadId, task]));
         return (group.tasks ?? [])
-          .filter((task) => task.pinned === true)
+          .filter((task) => task.pinned === true && task.archivedAt === undefined)
           .map((task) => ({ ...task, ...activity.get(task.threadId), queued: Boolean(queued[task.threadId]?.length), groupId: group.id, groupName: group.name, groupThreadId: group.threadId }));
       }),
   ];
@@ -294,6 +301,7 @@ export function PinnedThreadRows({ entries, now, onJump, onUnpin }: { entries: A
         <button type="button" aria-label={label} title={label}
           onClick={() => onJump(entry)}
           className="flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-ink hover:bg-raised/70">
+          {entry.task.unread && <span data-pin-unread="" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-unread" />}
           <Icon size={15} aria-hidden="true" className={cn("shrink-0", status.active ? status.colorClass : "text-ink-secondary")} />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{entry.task.title}</span>

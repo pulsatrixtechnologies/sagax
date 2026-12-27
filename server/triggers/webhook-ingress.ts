@@ -13,6 +13,9 @@ const serverAddressSchema = z.object({ port: z.number().int().min(1).max(65_535)
 
 export interface WebhookIngress {
   server: Server;
+  /** One request, answered with this receiver's own error boundary. Another
+   * public edge (a tunnel socket) forwards hook deliveries here. */
+  handle: (req: IncomingMessage, res: ServerResponse) => void;
   host: string;
   port: number;
   baseUrl: string;
@@ -380,9 +383,37 @@ export async function listenWebhookIngress(
   }
   return {
     server,
+    handle,
     host,
     port: address.data.port,
     baseUrl: advertised ?? `http://${host}:${address.data.port}`,
+  };
+}
+
+/** A hook delivery path, the one the receiver answers on its own port. Used
+ * by an edge that carries this server's app traffic too, so it can send just
+ * these to the receiver instead of the app. */
+export function isWebhookDeliveryPath(raw: string | undefined): boolean {
+  if (!raw) return false;
+  let url: URL;
+  try {
+    url = new URL(raw, "http://localhost");
+  } catch {
+    return false;
+  }
+  return /^\/hooks\/wh_[A-Za-z0-9_-]+(?:\/[^/]+)?$/u.test(url.pathname);
+}
+
+/** The request handler of an edge that already carries this server's app
+ * traffic: hook deliveries go to the receiver, everything else to the app.
+ * Without a receiver, the edge is the app alone. */
+export function createTunnelRequestHandler(ingress: WebhookIngress | null | undefined, app: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>) {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (ingress && req.method === "POST" && isWebhookDeliveryPath(req.url)) {
+      ingress.handle(req, res);
+      return;
+    }
+    await app(req, res);
   };
 }
 

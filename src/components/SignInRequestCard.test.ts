@@ -65,8 +65,9 @@ describe("SignInRequestCard while it waits", () => {
     const html = view();
     expect(html).toContain("Sign in needed");
     expect(html).toMatch(/data-testid="sign-in-site"[^>]*>example\.com</);
-    expect(html).toContain("“The report is behind a login.”");
-    expect(html).toContain("— Pepper");
+    expect(html).toContain(">The report is behind a login.</bdi>");
+    expect(html).toMatch(/<footer[^>]*>Pepper<\/footer>/);
+    expect(html).not.toMatch(/[“”\u2014]/);
     expect(html).toContain("Pepper’s built-in browser");
     for (const label of ["Open", "Done", "Cancel"]) expect(html).toContain(label);
     expect(html).toMatch(/(Sagax|Sagax) never sees it\./);

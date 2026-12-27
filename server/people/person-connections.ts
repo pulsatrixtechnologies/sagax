@@ -1,5 +1,5 @@
-// A person's own capabilities: plugins, library references, MCP servers and
-// their GitHub account. One encrypted file per person
+// A person's own capabilities: plugins, library references, MCP servers, their
+// GitHub account and their iCloud calendar account. One encrypted file per person
 // (DATA_DIR/principals/<pid>/capabilities.enc, AES-256-GCM with the
 // server's vault key, the one mcp-oauth.enc uses), never shared with another
 // person, never listed with a secret (a token or an env value only reads as
@@ -20,7 +20,9 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { returnAddressSchema, isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
-import { urlOnOwnComputer, urlOnTailnet } from "./personal-mcp-path.ts";
+import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
+import { UNATTENDED_HOST_ID } from "../../shared/remote-unattended-host.ts";
+import { urlFitsVia, urlOnOwnComputer, urlOnTailnet } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 import { principalDir } from "./principal-dir.ts";
 
@@ -38,12 +40,19 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/;
 export const PERSONAL_MCP_AUTH = ["none", "token", "oauth", "github"] as const;
 export type PersonalMcpAuth = (typeof PERSONAL_MCP_AUTH)[number];
 
+/** The path they chose for a server the internet does not reach (#9928). */
+const viaSchema = z.discriminatedUnion("path", [
+  z.object({ path: z.literal("enrolled"), hostId: z.string().regex(UNATTENDED_HOST_ID) }).strict(),
+  z.object({ path: z.literal("network") }).strict(),
+]);
+
 const remoteSchema = z.object({
   callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
   kind: z.literal("remote"),
   redirectUri: returnAddressSchema.optional(),
   type: z.enum(["http", "sse"]),
   url: z.string().min(1).max(2_048),
+  via: viaSchema.optional(),
   auth: z.enum(PERSONAL_MCP_AUTH),
   /** The header a token goes in (auth "token"); Authorization by default. */
   headerName: z.string().regex(HEADER_NAME).optional(),
@@ -86,6 +95,14 @@ const githubSchema = z.object({
   clientId: z.string().min(1).max(200).optional(),
 }).strict();
 
+/** The person's iCloud calendar account (#9803, server/calendar/icloud-connection.ts):
+ * the password is an app-specific one, never their Apple Account's own. */
+const icloudCalendarSchema = z.object({
+  appleId: z.string().min(1).max(320),
+  password: z.string().min(1).max(256),
+  connectedAt: z.number(),
+}).strict();
+
 const legacyDocumentSchema = z.object({
   version: z.literal(1),
   mcpServers: z.record(z.string(), serverSchema),
@@ -96,6 +113,7 @@ const documentSchema = z.object({
   version: z.literal(2),
   mcpServers: z.record(z.string(), serverSchema),
   github: githubSchema.optional(),
+  icloudCalendar: icloudCalendarSchema.optional(),
   plugins: capabilityPluginStateSchema,
   pluginValues: capabilityPluginValuesSchema,
   assignedSkills: z.array(z.string()),
@@ -109,6 +127,7 @@ export type PersonalRemoteMcpServer = z.infer<typeof remoteSchema>;
 export type PersonalStdioMcpServer = z.infer<typeof stdioSchema>;
 export type PersonalMcpServer = z.infer<typeof serverSchema>;
 export type GithubConnection = z.infer<typeof githubSchema>;
+export type IcloudCalendarConnection = z.infer<typeof icloudCalendarSchema>;
 export type PersonCapabilitiesDocument = z.infer<typeof documentSchema>;
 const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServers: {}, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });
 
@@ -116,9 +135,10 @@ const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServer
  * listing carries the path its address takes, named once from the address
  * itself: `tailnet: true` for a Tailscale network (theirs, reached through
  * their own node and nobody else's), `ownComputer: true` for a port on their
- * own computer (reached through their own desktop tunnel). */
+ * own computer (reached through their own desktop tunnel), `via` for the path
+ * they chose. */
 export type PersonalMcpListing =
-  | { callTimeoutMinutes?: number; name: string; kind: "remote"; redirectUri?: string; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
+  | { callTimeoutMinutes?: number; name: string; kind: "remote"; redirectUri?: string; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; via?: PersonalMcpVia; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
   | { callTimeoutMinutes?: number; name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number };
 
 export class PersonConnectionsError extends Error {
@@ -165,11 +185,12 @@ export {
   type PersonalMcpLeftOutReason,
   type PersonalMcpRefusal,
   type PersonalMcpRefusalReason,
+  type PersonalMcpViaRefusal,
 } from "./personal-mcp-address.ts";
 
 /** What is wrong with a saved address's text, with the code a screen words in
  * its own language (`https_required` for the scheme rule), or null. */
-function urlError(value: string, allowPrivate = false): { message: string; code: string } | null {
+function urlError(value: string, allowPrivate = false, via?: PersonalMcpVia): { message: string; code: string } | null {
   let parsed: URL;
   try {
     parsed = new URL(value);
@@ -178,19 +199,36 @@ function urlError(value: string, allowPrivate = false): { message: string; code:
   }
   // A tailnet address already travels inside WireGuard, and a loopback port is
   // only ever dialled on the person's own computer, inside their own tunnel:
-  // `http://` is fine on both paths. Everywhere else a personal server goes
+  // `http://` is fine on both paths, and on the one they chose for an address
+  // that fits it. Everywhere else a personal server goes
   // over https, because the Sagax host would send it in the clear.
-  const httpAllowed = allowPrivate || urlOnTailnet(value) || urlOnOwnComputer(value);
+  const httpAllowed = allowPrivate || urlOnTailnet(value) || urlOnOwnComputer(value) || (via !== undefined && urlFitsVia(value, via));
   if (parsed.protocol !== "https:" && !(httpAllowed && parsed.protocol === "http:")) {
     return { message: "A personal MCP server must use https://, or http:// on your own computer or your Tailscale network.", code: "https_required" };
   }
   // A server on their own computer is reached under the name their desktop
   // tunnel answers, which no certificate names: https cannot work there, so it
   // is said here rather than saved to fail at every call.
-  if (!allowPrivate && urlOnOwnComputer(value) && parsed.protocol !== "http:") {
+  if ((!allowPrivate || via) && urlOnOwnComputer(value) && parsed.protocol !== "http:") {
     return { message: "A server on your own computer is reached with http://: https:// cannot work there.", code: "https_on_computer" };
   }
   if (parsed.username || parsed.password) return { message: "Put credentials in the token, not in the address.", code: "invalid_url" };
+  return null;
+}
+
+/** What is wrong with an address for the path the person chose for it, or null. */
+function viaError(url: string, via: PersonalMcpVia, server: { type?: "http" | "sse"; auth?: PersonalMcpAuth }): { message: string; code: string } | null {
+  const enrolled = via.path === "enrolled";
+  if (!urlFitsVia(url, via)) {
+    return enrolled
+      ? { message: "A server on an enrolled computer is written as that computer's own address, like http://127.0.0.1:3000/mcp.", code: "enrolled_address" }
+      : { message: "That is not an address of a private network, like http://192.168.1.20:3000/mcp or http://nas.local/mcp.", code: "network_address" };
+  }
+  // both sign-in pages and an authorization server would be opened from here
+  if (server.auth === "oauth") return { message: "A server reached through one of your computers signs in with a token or not at all: this server cannot open its sign-in page.", code: "oauth_on_path" };
+  // that computer's tunnel carries one call at a time: a stream that stays
+  // open would hold every other call out
+  if (enrolled && server.type === "sse") return { message: "A server on an enrolled computer uses the http transport: an event stream (SSE) cannot stay open there.", code: "sse_on_enrolled" };
   return null;
 }
 
@@ -214,6 +252,8 @@ export const personalMcpInputSchema = z.union([
     name: z.string(),
     callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
     url: z.string().trim().min(1).max(2_048),
+    /** null: no chosen path (an edit that takes one away) */
+    via: viaSchema.nullable().optional(),
     redirectUri: returnAddressSchema.optional(),
     type: z.enum(["http", "sse"]).optional(),
     auth: z.enum(PERSONAL_MCP_AUTH).optional(),
@@ -277,9 +317,13 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
   const nameError = mcpServerNameError(value.name);
   if (nameError) throw new PersonConnectionsError(nameError, "invalid_name");
   if ("url" in value) {
-    const bad = urlError(value.url, allowPrivate);
-    if (bad) throw new PersonConnectionsError(bad.message, bad.code);
     const auth = value.auth ?? (value.token ? "token" : "none");
+    // a Tailscale address of their private network already has its path, their
+    // own node; it is no address of an enrolled computer (viaError)
+    const via = value.via && !(value.via.path === "network" && urlOnTailnet(value.url)) ? value.via : undefined;
+    const readable = URL.canParse(value.url);
+    const bad = (via && readable ? viaError(value.url, via, { type: value.type, auth }) : null) ?? urlError(value.url, allowPrivate, via);
+    if (bad) throw new PersonConnectionsError(bad.message, bad.code);
     const headerName = value.headerName || undefined;
     if (headerName && !HEADER_NAME.test(headerName)) throw new PersonConnectionsError(`Header “${headerName}” is not a valid header name.`, "invalid_header");
     if (auth === "token" && !value.token) throw new PersonConnectionsError("Paste the token this server expects.", "token_required");
@@ -289,7 +333,7 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
       server: {
         ...wait,
         ...(auth === "oauth" && value.redirectUri ? { redirectUri: value.redirectUri } : {}),
-        kind: "remote", type: value.type ?? "http", url: value.url, auth,
+        kind: "remote", type: value.type ?? "http", url: value.url, ...(via ? { via } : {}), auth,
         ...(auth === "token" && headerName ? { headerName } : {}),
         ...(auth === "token" ? { token: value.token } : {}),
         enabled: true, addedAt: now,
@@ -314,7 +358,7 @@ export function listingOf(name: string, server: PersonalMcpServer): PersonalMcpL
     ...wait,
     ...(server.redirectUri ? { redirectUri: server.redirectUri } : {}),
     name, kind: "remote", type: server.type, url: server.url, domain: new URL(server.url).hostname,
-    tailnet: urlOnTailnet(server.url), ownComputer: urlOnOwnComputer(server.url), auth: server.auth,
+    tailnet: urlOnTailnet(server.url), ownComputer: !server.via && urlOnOwnComputer(server.url), ...(server.via ? { via: server.via } : {}), auth: server.auth,
     ...(server.headerName ? { headerName: server.headerName } : {}),
     tokenConfigured: Boolean(server.token), enabled: server.enabled, addedAt: server.addedAt,
   };
@@ -570,6 +614,21 @@ export class PersonConnections {
     }
     if (connection) document.github = connection;
     else delete document.github;
+    this.write(principalId, document);
+  }
+
+  // ── iCloud calendar (#9803) ────────────────────────────────────────────
+
+  icloudCalendar(principalId: string): IcloudCalendarConnection | undefined {
+    return this.read(principalId).icloudCalendar;
+  }
+
+  /** `undefined` forgets it. */
+  setIcloudCalendar(principalId: string, connection: IcloudCalendarConnection | undefined): void {
+    const document = this.read(principalId);
+    if (!connection && !document.icloudCalendar) return;
+    if (connection) document.icloudCalendar = connection;
+    else delete document.icloudCalendar;
     this.write(principalId, document);
   }
 

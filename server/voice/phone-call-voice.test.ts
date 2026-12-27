@@ -223,7 +223,7 @@ interface World {
  * vendor serves (an account, then a key of his own), owns one on that
  * vendor and one on Auto. The declared server and the computer are two
  * loopback speech servers; `gone` answers nothing. */
-async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (call: SummaryCall, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number; /** every operation of the bot's engine reaches this server before it runs */ shown?: boolean; /** the line of the person a turn answers */ said?: string; /** Cal's own computer is on too */ calComputer?: boolean } = {}): Promise<World> {
+async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (call: SummaryCall, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number; /** every operation of the bot's engine reaches this server before it runs */ shown?: boolean; /** the line of the person a turn answers */ said?: string; /** Cal's own computer is on too */ calComputer?: boolean; /** the bots are another person's, whose default voice this is */ ownerVoice?: string } = {}): Promise<World> {
   const lab = await speechServer("what is on my calendar");
   const computer = await speechServer("read me the last note");
   const vendor = realtimeVendor(options.phrase ?? "call me back at noon");
@@ -243,7 +243,7 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
     organization: true,
     speaker: () => null,
     target: (auth: RequestAuth, botId: string) => (owners[botId] === personOf(auth)
-      ? { botId, botName: `Nimbus ${botId.slice(4)}`, threadId: `thread_${botId}` }
+      ? { botId, botName: `Nimbus ${botId.slice(4)}`, threadId: `thread_${botId}`, ...(options.ownerVoice ? { ownerPrincipalId: "pr_owner" } : {}) }
       : { status: 404, error: "no such bot" }),
     serverKey: () => undefined,
     // The existing fallback scenario represents a person who consented to paid retries.
@@ -259,7 +259,7 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
       return { text: "heard by account" };
     } },
     // each bot's own settings, as Edit bot > Voice saves them for its person
-    preference: (speaker: VoiceSpeaker) => (speaker.principalId === "pr_ada" ? {
+    preference: (speaker: VoiceSpeaker) => (speaker.principalId === "pr_owner" ? { voice: options.ownerVoice } : speaker.principalId === "pr_ada" ? {
       bots: {
         bot_server: { tts: "server:lab", stt: "server:lab", voices: { "server:lab": "warm" } },
         bot_computer: { tts: "computer", voices: { computer: "calm" } },
@@ -382,6 +382,14 @@ describe("a phone call speaks with its bot's own voice", () => {
       call.send({ type: "start", checks: true, bot: "bot_realtime", identifiedBy });
       expect(await call.until((frame) => frame.type === "ready" || frame.type === "refused"), identifiedBy).toMatchObject({ type: "ready" });
     }
+  });
+
+  it("speaks a shared bot with its owner's default voice (#9673)", async () => {
+    const w = await world({ ownerVoice: "rex" });
+    const call = await line(w.port, w.ticket("pr_cal")) as Line;
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_auto" });
+    await call.until((frame) => frame.type === "ready");
+    expect(w.vendor.sessions).toMatchObject([{ voice: "rex" }]);
   });
 
   it("does not retry a refused account on a paid key without consent", async () => {

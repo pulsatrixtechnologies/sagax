@@ -127,7 +127,8 @@ function readNativeSkill(root: string, name: string): NativeSkill | null {
   const frontmatter = readSkillFrontmatter(text);
   if (/^(?:false|no|off|0)$/i.test(frontmatter?.fields["user-invocable"] ?? "")) return null;
   const firstParagraph = (frontmatter?.body ?? text).trim().split(/\r?\n\s*\r?\n/)[0]!.replace(/\s+/g, " ");
-  const description = (frontmatter?.fields.description || firstParagraph).slice(0, DESCRIPTION_MAX);
+  // A block-scalar description keeps its line breaks; a listing shows one line.
+  const description = (frontmatter?.fields.description || firstParagraph).replace(/\s+/g, " ").trim().slice(0, DESCRIPTION_MAX);
   return { name, description, folder, file, source: root, sha256: createHash("sha256").update(text).digest("hex") };
 }
 

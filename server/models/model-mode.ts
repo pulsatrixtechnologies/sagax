@@ -17,6 +17,8 @@
 import type { EffortLevel, ModelSelection } from "../../shared/model-selection.ts";
 import type { ModeModelChoice } from "../../shared/mode-models.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
+import { modelNativeEffortLevels } from "../../shared/model-capabilities.ts";
+import type { AutoTaskClass } from "../../shared/auto-model.ts";
 import {
   FORCED_MODEL_MODES, HEAVY_MAX_AGENTS,
   type ForcedModelMode, type ModeModel, type ModeResolution, type ModelMode,
@@ -43,6 +45,30 @@ const AGENT_EFFORT: readonly EffortLevel[] = ["medium", "high", "low"];
 
 export function effortForMode(wanted: readonly EffortLevel[], levels: readonly EffortLevel[] | undefined): EffortLevel | undefined {
   return wanted.find((level) => effortAcceptedByEngine(level, levels ?? []));
+}
+
+/** The level plain Auto asks for, by the kind of work (#5658). */
+const WORK_EFFORT: Readonly<Record<AutoTaskClass, readonly EffortLevel[]>> = {
+  quick: ["low", "medium"],
+  general: ["medium"],
+  automation: ["medium"],
+  "long-reading": ["medium"],
+  "large-context": ["medium"],
+  vision: ["medium"],
+  coding: ["high", "xhigh", "medium"],
+  reasoning: ["high", "xhigh", "medium"],
+};
+
+/** The effort plain Auto gives one piece of work on the model it picked, among
+ * the levels that model takes. None for a model of the person's own that
+ * announces no level: a strict server refuses a field it does not know. None
+ * on Grok Build either: its level is a launch argument, and one that changed
+ * from turn to turn would relaunch the engine. */
+export function effortForWork(taskClass: AutoTaskClass, engine: AutoEngine, model: string): EffortLevel | undefined {
+  if (engine.driverKind === "grokAgent") return undefined;
+  const row = [...engine.models.options, ...(engine.unranked ?? [])].find((option) => option.id === model);
+  if (!row || (!row.effortLevels && (row.local || row.localNetwork || row.custom))) return undefined;
+  return effortForMode(WORK_EFFORT[taskClass], modelNativeEffortLevels(row, engine.effortLevels));
 }
 
 /** One model a mode may run, with the provider it belongs to. */

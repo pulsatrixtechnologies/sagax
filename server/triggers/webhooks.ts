@@ -26,7 +26,7 @@ import {
   type NormalizedTriggerEvent, type TriggerDelivery,
   type TriggerAutomationStatus,
   type TriggerFilterKey,
-  type TriggerSourceConfig,
+  type TriggerSourceConfig, sourceConfinesRuns,
 } from "../../shared/trigger-sources.ts";
 import {
   handshakeAfterAuth,
@@ -537,8 +537,8 @@ function cleanSource(input: z.input<typeof sourceConfigSchema>): TriggerSourceCo
     type: parsed.data.type, events: Array.from(new Set(parsed.data.events)), filters, catalog: parsed.data.catalog ?? TRIGGER_CATALOG_VERSION,
   };
   if (parsed.data.includeBotComments && config.type === "github") config.includeBotComments = true;
-  // Bot email (S2) and bot phone: the owner's opt-in to the bot's usual tools; off by default.
-  if (parsed.data.allowFullTools && (config.type === "botmail" || config.type === "telephony")) config.allowFullTools = true;
+  // The owner's opt-in to the bot's usual tools, where its runs are confined; off by default.
+  if (parsed.data.allowFullTools && sourceConfinesRuns(config.type)) config.allowFullTools = true;
   if (parsed.data.rateLimitPerMinute !== undefined) config.rateLimitPerMinute = parsed.data.rateLimitPerMinute;
   if (parsed.data.tenantId) config.tenantId = parsed.data.tenantId;
   const { graph, poller } = parsed.data;

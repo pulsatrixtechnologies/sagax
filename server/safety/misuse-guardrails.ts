@@ -53,12 +53,32 @@ interface Bucket { stamps: number[]; lockedUntil: number }
 const buckets = new Map<string, Bucket>();
 
 let dataDirForTests: string | null = null;
+let turnTriageReader: ((threadId: string) => boolean) | null = null;
 let ownPathsResolver: ((who: { principalId?: string; botId?: string; threadId?: string }) => MisuseOwnPaths | undefined) | null = null;
 
 export function misuseGuardrailMode(env: NodeJS.ProcessEnv = process.env): MisuseMode {
   const raw = (env.SAGAX_MISUSE_GUARDRAILS ?? "shadow").trim().toLowerCase();
   if (raw === "off" || raw === "shadow" || raw === "enforce") return raw;
   return "shadow";
+}
+
+/** #10416: the harness registers once how to read `security.triage` for
+ * the person a conversation's current turn acts for (the server's
+ * `safetyPrincipal`, registered beside `misuseTextRefusal`), so the turn's
+ * prompt says what the classifier will decide. */
+export function setMisuseTurnTriage(reader: typeof turnTriageReader): void {
+  turnTriageReader = reader;
+}
+
+/** `security.triage` for the turn of this conversation. False when nothing
+ * is registered or the read fails: the prompt then says the permission is
+ * not carried, which allows nothing more. */
+export function misuseTurnTriage(threadId: string): boolean {
+  try {
+    return turnTriageReader?.(threadId) === true;
+  } catch {
+    return false;
+  }
 }
 
 /** 2026-10-27 (#1098): the harness registers once how to read the
@@ -87,6 +107,7 @@ export function resetMisuseGuardrailsForTests(): void {
   buckets.clear();
   dataDirForTests = null;
   ownPathsResolver = null;
+  turnTriageReader = null;
 }
 
 function bucketKey(context: MisuseContext): string {

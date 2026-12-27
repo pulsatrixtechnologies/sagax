@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { previewLook } from "./published-page-preview-look.ts";
 import type { PublicPageOptions } from "./published-page-types.ts";
+import type { PageViewer } from "../pages/published-page-access.ts";
 import type { PageRecord, PageVersionRecord } from "../pages/published-pages.ts";
 
 /** The caller resolves and authorizes the same target as the live preview. */
@@ -12,12 +13,15 @@ export function servePageThumbnail(
   method: string,
   target: { page: PageRecord; version: PageVersionRecord; content?: string },
   lang: "en" | "fr",
+  viewer: PageViewer,
   stillAllowed: () => boolean,
   notFound: () => true,
 ): true {
   if (!pages || !captureThumbnail) return notFound();
   const source = () => target.content ?? pages.content(target.page.id, target.version.n);
-  void pages.thumbnails.get(target, previewLook(req), lang, source, captureThumbnail).then((result) => {
+  const look = previewLook(req);
+  const skin = pages.skin(viewer?.principalId, look);
+  void pages.thumbnails.get(target, { ...look, ...(skin ? { skin } : {}) }, lang, source, captureThumbnail).then((result) => {
     if (res.destroyed) return;
     if (!result || !stillAllowed()) { notFound(); return; }
     // Each revalidation goes through the preview gate, including cache hits.

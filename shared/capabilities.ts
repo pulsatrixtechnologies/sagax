@@ -75,6 +75,11 @@ export interface EngineReceipt {
  *   computer" is off), computer_outdated (the app on that computer is from
  *   before it could open such a port), computer_engine (a port on the person's
  *   own computer, for an engine that cannot reach that computer: not served)
+ * - enrolled_off (a port of a computer the person enrolled for remote access,
+ *   offline or no longer theirs), path_not_allowed (their rule for that computer
+ *   keeps the bot out), network_computer_off and network_routing_off (an address
+ *   of their private network, while their own computer is not connected or
+ *   routes no traffic)
  * - library_off: a skill of the library while the library is off
  * - not_assigned: a library skill not assigned to this bot
  * - guard_off: the organization's Flow while Perspicax holds it back
@@ -90,6 +95,7 @@ export type CapabilityReason =
   | "name_taken" | "not_selected" | "host_command" | "policy"
   | "needs_github" | "needs_token" | "needs_sign_in" | "no_environment" | "private_address"
   | "tailnet_off" | "route_not_ready" | "computer_off" | "computer_network_off" | "computer_outdated" | "computer_engine"
+  | "enrolled_off" | "path_not_allowed" | "network_computer_off" | "network_routing_off"
   | "library_off" | "not_assigned" | "guard_off" | "not_member" | "not_installed" | "unknown_profile" | "disabled" | "offered" | "needs_runtime";
 
 export interface CapabilityPromptIndex {

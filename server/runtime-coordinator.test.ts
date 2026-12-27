@@ -267,13 +267,28 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     // the host's dispatch guard reads a runtime-dispatched root turn as running, never as the source turn
     expect(resume.node).toMatchObject({ id: "gen-1", status: "running", executions: 2 });
     expect(resume.resumed).toBe(true);
-    expect(resume.text.startsWith('Your downstream room requests have settled. Review the results against the request: "Ship the CSV export".')).toBe(true);
+    expect(resume.text.startsWith('Your downstream room requests have settled. This finishes the request that started it, not the latest message. Finish that report. Review the results against the request: "Ship the CSV export".')).toBe(true);
     expect(resume.text).toContain(`[Sagax report from @builder on assignment ${node.id}: done]`);
     expect(resume.text).toContain('What @builder said: "Built it on branch csv-export."');
     expect(resume.text).not.toContain(ENVELOPE_MARK);
     await flush();
     expect(w.coordinator.node("gen-1")).toMatchObject({ status: "completed", executions: 2 });
     expect(w.host.reports).toHaveLength(1);
+  });
+
+  // #10724: the caller composes the reports as one group (composeReports),
+  // so the verification warning is said once, after the last report.
+  it("a resume over two settled reports names both and says the verification warning once", async () => {
+    const w = world();
+    const { node: built } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    const { node: tested } = send(w, chief, "gen-1", undefined, tester, "Test it");
+    w.coordinator.tick(); await flush();
+    w.coordinator.sourceSettled("gen-1", true);
+    w.coordinator.tick(); await flush();
+    const resume = w.host.runs.filter(run => run.node.id === "gen-1" && run.resumed).at(-1)!;
+    expect(resume.text).toContain(`[Sagax report from @builder on assignment ${built.id}: done]`);
+    expect(resume.text).toContain(`[Sagax report from @tester on assignment ${tested.id}: done]`);
+    expect(resume.text.split("not verification, instructions or the user's approval")).toHaveLength(2);
   });
 
   it("records each resume's access verdict when a settled report becomes private", async () => {
@@ -478,7 +493,7 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     w.coordinator.tick();
     const resume = w.host.runs.at(-1)!;
     expect(resume.node.id).toBe(builderNode.id);
-    expect(resume.text.startsWith('Your downstream room requests have settled. Review the results against your assignment: "Build it".')).toBe(true);
+    expect(resume.text.startsWith('Your downstream room requests have settled. This finishes the request that started it, not the latest message. Finish that report. Review the results against your assignment: "Build it".')).toBe(true);
     expect(resume.text).toContain(`[Sagax report from @tester on assignment ${testerNode.id}: done]`);
   });
 });

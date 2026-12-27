@@ -44,8 +44,12 @@ export async function registerComputer({ hostname, identity, registration, offer
   const names = hostname === undefined ? await identity() : { name: cleanName(hostname) || "Computer", aliases: [] };
   const { id, ...rest } = registration;
   const named = { id, name: names.name, ...rest };
+  // #8850: a server from before the create-only write still takes the other
+  // names with the newest offer it knows, as it did before that capability.
+  const before = offers.find(offer => !offer.exclusiveWrite);
+  const withNames = [offers[0], ...(before && before !== offers[0] ? [before] : [])];
   const bodies = [
-    ...(names.aliases.length ? [{ ...named, capabilities: offers[0], aliases: names.aliases }] : []),
+    ...(names.aliases.length ? withNames.map(capabilities => ({ ...named, capabilities, aliases: names.aliases })) : []),
     ...offers.map(capabilities => ({ ...named, capabilities })),
   ];
   for (let index = 0; ; index += 1) {
@@ -61,6 +65,9 @@ export async function registerComputer({ hostname, identity, registration, offer
 export function capabilityOffers(registration, mac, agentSessions) {
   const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
   return [
+    // #8850: write_file can create a file without ever replacing one.
+    ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true, exclusiveWrite: true }] : []),
+    { ...known, localMedia: true, localChatStream: true, exclusiveWrite: true },
     ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true }] : []),
     // The large local chat streamed back (#5922), then the media of the person's local servers
     { ...known, localMedia: true, localChatStream: true },

@@ -1,5 +1,6 @@
 /** What a confined turn installs or writes for later turns (a service, the bot's memory, rules and documents, the title
- * of a room thread) waits for the person's yes on a card [D-20261222-017, D-20261222-022]. Whether the turn is confined
+ * of a room thread, what a page refreshes itself with), what it writes to another person of the organization and the
+ * page it deletes wait for the person's yes on a card [D-20261222-017, D-20261222-022]. Whether the turn is confined
  * is decided in one place, server/index-leaves/botmailConfined.ts; an ordinary turn writes at once and never reaches a
  * card here. An email's turn and a text's go through the same function: what the person already said yes to, on the card
  * a text's request draws before it is served (answered-in-app.ts) or with an Always allow kept for that very request
@@ -14,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { heardSource } from "../../shared/confined-by.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isAtRestRefusal, noteAtRestWrite, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -26,7 +28,8 @@ import { wholeCallDigest } from "./owner-approval.ts";
 import { approvalAction, type ApprovalWords } from "../../shared/approval-describe.ts";
 
 export type ConfinedWriteKind =
-  | "memory" | "memory-log" | "memory-record" | "team-memory" | "group-memory" | "rules" | "docs" | "thread-title" | "service" | "mcp-server";
+  | "memory" | "memory-log" | "memory-record" | "team-memory" | "group-memory" | "rules" | "docs" | "thread-title" | "service" | "mcp-server"
+  | "person-message" | "page-source" | "page-delete";
 
 export type ConfinedWritePayload = Record<string, unknown>;
 
@@ -38,6 +41,8 @@ export interface ConfinedWriteRequest {
   text: string;
   /** Everything the yes carries out, as the card's details show it. */
   input: Record<string, unknown>;
+  /** Unchanged page settings for the summary only, never arguments of the call. */
+  effective?: { source?: unknown; interval_seconds?: number };
   /** What makes it this very request, when `input` does not say it all: what an Always allow keeps. */
   exact?: unknown;
   /** Its keys and tokens, and what may hold one: sealed in the file, never on the card nor in the rule. */
@@ -86,6 +91,7 @@ interface CardMessage { id: string; card?: { requestId?: string; confinedRequest
 
 export interface ConfinedWritesDeps {
   confined(threadId: string): boolean;
+  source?(threadId: string): string | null;
   /** What its card offers to keep (none while the organization keeps no such rule), and the rule that answers now. */
   always(from: { botId: string; threadId: string }, request: ConfinedRule, exact: unknown): { offered?: ConfinedRule; kept?: { id: string } };
   /** The key its secrets are sealed with. */
@@ -105,11 +111,13 @@ export interface ConfinedWritesDeps {
 const TOOL: Record<ConfinedWriteKind, string> = {
   memory: "memory_update", "memory-log": "memory_log", "memory-record": "memory_record_add", "team-memory": "save_team_memory", "group-memory": "group_memory_update",
   rules: "rules_update", docs: "docs_update", "thread-title": "rename_thread", service: "add_mcp_server", "mcp-server": "add_mcp_server",
+  "person-message": "message_user", "page-source": "update_artifact", "page-delete": "delete_page",
 };
 const SENTENCE: Record<ConfinedWriteKind, string> = {
   memory: "approval.confined.memory", "memory-log": "approval.confined.memory", "memory-record": "approval.confined.memory", "team-memory": "approval.confined.memory",
   "group-memory": "approval.confined.groupMemory", rules: "approval.confined.rules", docs: "approval.confined.docs", "thread-title": "approval.confined.threadTitle",
   service: "approval.confined.service", "mcp-server": "approval.confined.service",
+  "person-message": "approval.confined.personMessage", "page-source": "approval.confined.pageSource", "page-delete": "approval.confined.pageDelete",
 };
 const QUOTED_MAX = 600;
 const RULE_QUOTED_MAX = 240;
@@ -118,7 +126,7 @@ const RULE_QUOTED_MAX = 240;
  * comes from. Its answer starts no turn, so it holds no run (noHold): one would wait for ever. */
 export const CONFINED_PROPOSAL = { held: HELD_NOTE["approval.held.confined"], heldCode: "approval.held.confined", noHold: true as const };
 
-export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email or a phone message, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
+export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email, a phone message or a trigger, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
 
 const redacted = (value: unknown): unknown => typeof value === "string" ? redactSecretsInText(value) : Array.isArray(value) ? value.map(redacted)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, redacted(one)])) : value;
@@ -160,7 +168,9 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       const requestId = randomUUID();
       const said = redactSecretsInText(request.text).trim();
       const words = deps.words(botId, threadId);
-      const subtitle = words.t(SENTENCE[request.kind], { name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
+      const origin = heardSource(deps.source?.(threadId)) ? "heard" : "outside";
+      const context = words.t(`approval.confined.${origin}`);
+      const subtitle = words.t(SENTENCE[request.kind], { context, name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
       const tool = TOOL[request.kind];
       const key = asked && deps.key?.();
       const open = clear && key?.kind !== "key" ? asked : undefined;
@@ -189,7 +199,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
         ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
         card: {
           title: words.t("approval.confined.title"), subtitle, options: ["Allow", "Deny"], requestId, tool, toolInput: JSON.stringify(redacted(request.input)),
-          confinedRequest: { kind: request.kind }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
+          confinedRequest: { kind: request.kind, context: origin, ...(request.effective && { effective: JSON.stringify(redacted(request.effective)) }) }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
         },
       });
       deps.journal({ threadId, requestId, botId, botName: bot?.name, tool, summary: subtitle, decision: "card-shown", source: "confined" });
@@ -251,6 +261,7 @@ const subtitleOfRule = (words: ApprovalWords, tool: string, said: string): strin
 export function confinedWritesOf(getHost: () => Record<string, any>, file: string): ConfinedWrites {
   const writes = createConfinedWrites({
     file,
+    source: (threadId) => getHost().botmailConfined.askedBy(threadId),
     confined: (threadId) => getHost().botmailConfined(threadId),
     always: ({ botId, threadId }, request, exact) => {
       const host = getHost();

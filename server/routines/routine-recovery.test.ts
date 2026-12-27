@@ -184,6 +184,25 @@ describe("an unattended run that fails for a passing reason", () => {
     expect(h.started).toHaveLength(2);
   });
 
+  // #10558: a quiet AI stream is explained, not shown as a raw engine error.
+  it("explains a quiet AI stream when retrying and after the retry fails", async () => {
+    const h = harness();
+    const run = await h.start(h.routine().id);
+    const idle = "Streaming idle timeout elapsed";
+    h.fail("thread-1", idle);
+    expect(h.run(run.id)).toMatchObject({
+      status: "queued",
+      attention: "The AI stopped answering. This run will try again shortly.",
+    });
+    await h.advance(16 * SECOND);
+    h.fail("thread-1", idle);
+    expect(h.run(run.id)).toMatchObject({
+      status: "failed",
+      error: "The AI stopped answering during the automatic retry. Run the automation again to try once more.",
+    });
+    expect(h.started).toHaveLength(2);
+  });
+
   it("retries once after reasoning_only / empty model, then fails on a second empty", async () => {
     const h = harness();
     const run = await h.start(h.routine().id);

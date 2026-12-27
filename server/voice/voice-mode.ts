@@ -80,6 +80,7 @@ import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words
 import { callSpeechKeys, isUnkeyedVoice, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { backupTakesCall, voiceCallRoute } from "../../shared/voice-call-route.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
+import { botListenerPreference } from "./shared-bot-speech.ts";
 import {
   CALL_VOICE_PATH,
   candidateProvider,
@@ -978,7 +979,11 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const keysUrl = deps.keysUrl?.();
   const admin = deps.isAdmin?.(auth) === true;
   const who = speaker.principalId || "operator";
-  const choice = requestedChoice(action, url, body as Record<string, unknown> | null, preference, target.botId);
+  // #9673: a bot speaks its own or its owner's voice, and the listener's
+  // default, which the page sends with each request, is not a pick for it
+  const spoken = botListenerPreference(deps, preference, target);
+  const riding = spoken === preference ? undefined : ridingVoice(preference, target.botId);
+  const choice = requestedChoice(action, url, body as Record<string, unknown> | null, spoken, target.botId, riding);
   if (action === "voices") choice.tts = cleanTtsChoice(url.searchParams.get("provider")) ?? choice.tts;
   const routes = await voiceKeysFor(deps, speaker, action === "realtime" ? { tts: "auto", stt: "auto" } : choice, { threadId: target.threadId || undefined, list: action === "status" });
   const { resolved, byProvider } = routes;
@@ -1031,7 +1036,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       ...(candidate.payerPrincipalId ? { payerPrincipalId: candidate.payerPrincipalId } : {}),
     });
     const xaiKeys = speaker.disabled ? [] : byProvider.get("xai") ?? [];
-    return realtime(req, res, url, json, xaiKeys, refusals, who, usageFor, target, auth, url.searchParams.get("voice") ?? voiceFor("xai"), blocked);
+    return realtime(req, res, url, json, xaiKeys, refusals, who, usageFor, target, auth, voiceFor("xai"), blocked);
   }
   const roleOf = action === "transcribe" || action === "listen" ? "stt" : "tts";
   const picked = choice[roleOf];
@@ -1350,13 +1355,23 @@ export function createVoiceModeRoutes(deps: VoiceModeDeps): VoiceModeRoutes {
   });
 }
 
+/** The voice that rides along with every request of a person who saved none
+ * for this bot: their own default ("" when unset). A provider they did pick
+ * for the bot has none, so their default sent for it is a preview. */
+function ridingVoice(preference: unknown, botId: string): (provider: VoiceTtsProvider) => string | undefined {
+  const mine = cleanVoiceModeSettings(preference);
+  const defaults = effectiveVoiceChoice(mine).voices;
+  const picks = mine.bots?.[botId]?.voices;
+  return (provider) => (picks?.[provider] === undefined ? defaults[provider] ?? "" : undefined);
+}
+
 /** What one request asks for: the providers and the voices. A client that
  * names no provider (an older page, the iPhone) gets the person's synced
  * choice for this bot (`omb.voiceMode.v1`), so every device follows the
  * same setting. `voice` is the voice of the provider asked for (xAI's when
  * none is): an older page's xAI voice keeps working. */
-export function requestedChoice(action: string, url: URL, body: Record<string, unknown> | null, preference: unknown, botId: string): EffectiveVoiceChoice & { badVoice?: true } {
-  const query = action === "status" || action === "speech" || action === "listen" || action === "transcribe" || action === "voices";
+export function requestedChoice(action: string, url: URL, body: Record<string, unknown> | null, preference: unknown, botId: string, riding?: (provider: VoiceTtsProvider) => string | undefined): EffectiveVoiceChoice & { badVoice?: true } {
+  const query = action === "status" || action === "speech" || action === "listen" || action === "transcribe" || action === "voices" || action === "realtime";
   const read = (name: string): unknown => (query ? url.searchParams.get(name) ?? undefined : body?.[name]);
   const saved = effectiveVoiceChoice(preference === undefined || preference === null ? {} : cleanVoiceModeSettings(preference), botId || undefined);
   const tts = cleanTtsChoice(read("tts"));
@@ -1365,17 +1380,20 @@ export function requestedChoice(action: string, url: URL, body: Record<string, u
   const ttsBackup = read("ttsBackup") !== undefined ? cleanTtsBackup(read("ttsBackup")) : saved.ttsBackup;
   const sttBackup = read("sttBackup") !== undefined ? cleanSttBackup(read("sttBackup")) : saved.sttBackup;
   const rawVoices = read("voices");
-  const voices: ProviderVoices = {
-    ...saved.voices,
-    ...(typeof rawVoices === "string" ? decodeProviderVoices(rawVoices) : cleanProviderVoices(rawVoices)),
-  };
-  const voice = read("voice");
+  const sent: ProviderVoices = { ...(typeof rawVoices === "string" ? decodeProviderVoices(rawVoices) : cleanProviderVoices(rawVoices)) };
+  for (const [provider, value] of Object.entries(sent)) {
+    if (riding && value === riding(provider as VoiceTtsProvider)) delete sent[provider as VoiceTtsProvider];
+  }
+  const voices: ProviderVoices = { ...saved.voices, ...sent };
+  // the live voice is xAI's
+  const provider = action === "realtime" ? "xai" : tts && tts !== "auto" ? tts : saved.tts !== "auto" ? saved.tts : "xai";
+  const asked = read("voice");
+  const voice = riding && asked === riding(provider) ? undefined : asked;
   let badVoice = false;
   if (voice !== undefined && voice !== null && voice !== "") {
-    const provider = tts && tts !== "auto" ? tts : saved.tts !== "auto" ? saved.tts : "xai";
     if (typeof voice !== "string" || !isProviderVoiceId(provider, voice)) badVoice = true;
     else voices[provider] = voice;
-  } else if (voice === "" && (!tts || tts === "auto" || tts === "xai")) {
+  } else if (voice === "" && (action === "realtime" || !tts || tts === "auto" || tts === "xai")) {
     // "" is the provider's default voice (xAI's Not set)
     delete voices.xai;
   }

@@ -35,6 +35,9 @@ export interface Status {
   container_name: string;
   workspace_path: string;
   workspace_guest_path: string;
+  /** The folder of this computer this desktop reads, or null. */
+  shared_folder?: string | null;
+  shared_folder_guest_path?: string;
   idle_timeout_ms: number;
   stop_reason?: "idle" | null;
   mode: "shared" | "per-bot" | "pool";
@@ -59,11 +62,13 @@ export interface LocalVmInventoryInstance {
   botId: string;
   name: string;
   destination: "auto" | "cloud" | "vm" | "local" | "browser" | "off";
-  container: "running" | "stopped";
+  /** missing: only its saved shared folder remains. */
+  container: "running" | "stopped" | "missing";
   ready: boolean;
   managed: boolean;
   problem: string | null;
   inUse: boolean;
+  sharedFolder?: string | null;
 }
 
 export interface LocalVmInventoryPayload {
@@ -124,6 +129,7 @@ export interface ComputerActionPlan {
 export type ComputerStateKind =
   | "unmanaged"
   | "in-use"
+  | "not-created"
   | "stopped"
   | "running"
   | "attention"

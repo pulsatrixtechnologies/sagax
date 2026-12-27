@@ -5,9 +5,10 @@ import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
  * launch path can call it without fetching CommandPalette.tsx. */
 export const OPEN_PALETTE_EVENT = "omb:open-palette";
 
-/** What the palette lists: everything, or the bots alone (⌘⇧F in a layout
- * whose two search chords are split, #8696). */
-export type PaletteScope = "all" | "bots";
+/** What the palette lists: everything, the bots alone (⌘⇧F in a layout
+ * whose two search chords are split, #8696), or past messages alone (the
+ * chord the person assigns in the Dots layout, #8717). */
+export type PaletteScope = "all" | "bots" | "chats";
 
 export function openCommandPalette(): void {
   window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
@@ -16,6 +17,11 @@ export function openCommandPalette(): void {
 /** The palette on the bots alone. */
 export function openBotSearch(): void {
   window.dispatchEvent(new CustomEvent<PaletteScope>(OPEN_PALETTE_EVENT, { detail: "bots" }));
+}
+
+/** The palette on past messages alone: no command, no bot. */
+export function openPastChatSearch(): void {
+  window.dispatchEvent(new CustomEvent<PaletteScope>(OPEN_PALETTE_EVENT, { detail: "chats" }));
 }
 
 /** ⌘⇧F: the bots alone where the layout splits the two search chords, the

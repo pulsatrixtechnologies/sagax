@@ -35,7 +35,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 
 import { planMailDelivery, plusTag, type MailTagRoutine } from "../../shared/routine-mail-alias.ts";
-import { TRIGGER_SOURCES, isTriggerSourceType, type NormalizedTriggerEvent, type TriggerSourceConfig } from "../../shared/trigger-sources.ts";
+import { sourceConfinesRuns, type NormalizedTriggerEvent, type TriggerSourceConfig } from "../../shared/trigger-sources.ts";
 import { WAIT_FOLLOW_UP_WEBHOOK_PREFIX } from "../../shared/waits.ts";
 import type { ConsoleAssertion, ConsoleAssertionActor } from "../auth/oidc-rp.ts";
 import { AssertionReplayCache } from "../org/org-admin-routes.ts";
@@ -170,18 +170,20 @@ export function botmailTaggedPrompt(
   ].join("\n");
 }
 
-/** v2 (S2): whether a run is a mail-woken routine run that must stay
+/** v2 (S2): whether a run is one that something from outside woke and that must stay
  * confined: no shell, every write or outbound call behind its own card (no
  * Always-allow, no Full). Its trigger's owner may opt in to the bot's usual
  * tools (`source.allowFullTools`). Confirmed Full on the owner's own routine
  * is that same authorization, checked by the caller against current owners
  * and live routine records; it never changes the email's data provenance.
  * A webhook run whose trigger is gone is
- * confined too: what woke it can no longer be told. Every relayed source
- * whose sender is not the owner is confined the same way: bot email and,
- * since 2026-10-26, bot phone (server/bots/bot-inbound-telephony.ts). A
- * product change (#4250, `perspicax`) comes from the person's own
- * organization server and keeps the bot's usual tools. A wait_until
+ * confined too: what woke it can no longer be told. Every typed source is
+ * confined the same way (D-20261226-006): bot email, bot phone
+ * (server/bots/bot-inbound-telephony.ts), Outlook, the calendar, GitHub and
+ * the others, a source this server does not know included. A product change
+ * (#4250, `perspicax`) comes from the person's own organization server and
+ * keeps the bot's usual tools; so does a plain webhook, whose caller holds
+ * the token its owner made. A wait_until
  * follow-up (#8290) rides the webhook queue under `wait:<id>`, no trigger:
  * only the person's own turn in their own chat books one, never a guest's
  * (server/routes/waits.ts), so it runs as that turn did. */
@@ -195,8 +197,8 @@ export function botmailRunConfined(
   const trigger = triggerOf(run.webhookId);
   if (!trigger) return true;
   if (authorizedFull) return false;
-  const type = trigger.source?.type;
-  return isTriggerSourceType(type) && TRIGGER_SOURCES[type].confinedRuns === true && trigger.source?.allowFullTools !== true;
+  // a plain webhook names no source: its caller holds the token its owner made, and its runs are as before
+  return trigger.source !== undefined && sourceConfinesRuns(trigger.source.type) && trigger.source.allowFullTools !== true;
 }
 
 /** Second review (S2 through delegation, 2026-10-22): the internal routes
@@ -244,11 +246,15 @@ const BOTMAIL_CONFINED_ACTIONS = new Map<string, (action: unknown) => boolean>([
 /** What a confined conversation is and how it stops being one (server/index-leaves/botmailConfined.ts holds the
  * rule). One wording for every refusal: the turn refused can be the owner's own, in a conversation such a run or
  * its card still holds. */
-const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile";
+const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email, a phone message or a trigger works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile";
 const BOTMAIL_CONFINED_LIFT = "Do what you can here. Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual; the owner can also continue from an ordinary conversation, or turn on full tools for this trigger.";
 export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
-export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
-export const BOTMAIL_CONFINED_WHY = "This turn comes from an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
+export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email, a phone message or a trigger without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
+/** The person's own line (their words, an answer to a card) where such an engine's bot holds a card of what came from
+ * outside: what waits, and the way out (server/turns/unproven-turn.ts). In the app's language by its code
+ * (src/lib/server-error-text.ts). */
+export const CONFINED_CARD_ENGINE_REFUSAL = "A card that came from an email, a phone message or an event this bot received waits here, and this bot's engine can't work from it. Skip that card without answering to write here again, or use Claude or Codex for this bot.";
+export const BOTMAIL_CONFINED_WHY = "This turn comes from an email, a phone message or a trigger: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 export const UNPROVEN_LINE_WHY = "This turn answers a text or a call that nothing proves is yours, or an application you authorized: every action asks you in the app.";
 /** The engine can neither ask before each action nor run without its own tools (server/turns/unproven-turn.ts). */
 export const UNPROVEN_ENGINE_REFUSAL = "This bot's engine can't ask you before each action, so it can't answer a text or a call that nothing proves is yours, nor an application. Write to the bot in the app, or choose another engine for it.";

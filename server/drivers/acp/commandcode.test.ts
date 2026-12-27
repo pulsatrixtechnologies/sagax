@@ -16,7 +16,7 @@ import { removeTempDir } from "../../testing/cleanup.ts";
 import { serverInstallFor } from "../../engines/engine-install.ts";
 import { HARNESS_TOOL_NAME } from "../../../shared/harness-matrix.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
-import { COMMAND_CODE_LOGIN_NOTE, CommandCodeAgentDriver, commandCodeSignedIn } from "./commandcode.ts";
+import { COMMAND_CODE_LOGIN_NOTE, CommandCodeAgentDriver, commandCodeCli, commandCodeSignedIn } from "./commandcode.ts";
 import { KiroAgentDriver } from "./kiro.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
@@ -53,12 +53,21 @@ describe("Command Code engine (#5700)", () => {
     expect(install?.command?.darwin).toBe("npm install -g command-code");
     expect(install?.command?.win32).toBe("npm install -g command-code");
     expect(install?.needsNode).toBe(true);
-    expect(install?.signInCommand).toBe("cmd login");
+    expect(install?.signInCommand).toBe("command-code login");
     expect(install?.docsUrl).toBe("https://commandcode.ai/docs/acp");
     // An engine outside engines.lock.json that installs from npm still gets the
     // app's own install path, so a person never has to open a terminal for it.
     expect(serverInstallFor(install, true)).toEqual({ package: "command-code" });
     expect(serverInstallFor(install, false)).toBeNull();
+  });
+
+  it("never runs Windows' own cmd.exe for the engine: there the package's other name is the program (#10692)", () => {
+    expect(commandCodeCli("win32")).toBe("command-code");
+    expect(commandCodeCli("darwin")).toBe("cmd");
+    expect(commandCodeCli("linux")).toBe("cmd");
+    expect(CommandCodeAgentDriver.decodeConfig({})).toMatchObject({ cli: commandCodeCli() });
+    // the words a person reads name a command that opens the engine on every platform
+    expect(COMMAND_CODE_LOGIN_NOTE).toContain("`command-code login`");
   });
 
   it.each([false, true])("keeps the persona out of task text (split %s)", async (split) => {
@@ -127,7 +136,7 @@ describe("Command Code engine (#5700)", () => {
     expect(await commandCodeSignedIn({}, "cmd", answer(1, '{"authenticated":false,"version":"1.93.5"}\n'))).toBe(false);
     expect(calls[0]).toEqual(["cmd", "status", "--json"]);
     expect(await commandCodeSignedIn({}, "", answer(0, '{"authenticated":true,"version":"1.93.5"}\n'))).toBe(true);
-    expect(calls[1]![0], "an unset CLI path is the vendor's binary").toBe("cmd");
+    expect(calls[1]![0], "an unset CLI path is the vendor's binary").toBe(commandCodeCli());
     // an answer that says no is no, whatever the exit code
     expect(await commandCodeSignedIn({}, "cmd", answer(0, '{"authenticated":false}'))).toBe(false);
     // a key the CLI reads is a sign-in already, with no process to start

@@ -6,9 +6,13 @@
 // ...) drawn like the app's own blocks, the ConnectWise widget first
 // (src/components/cw/CwWidgetView.tsx). Nothing here touches the DOM except
 // readWidgetTheme, and every value that reaches the document is sanitized.
+import { SHIPPED_WIDGET_TOKENS, WIDGET_TOKEN_FAMILIES } from "./widget-tokens.generated.ts";
 
-/** The app tokens a widget theme is computed from (src/styles.css). */
-export const WIDGET_THEME_TOKENS = [
+/** The tokens every look carries itself, whatever else a page's address can
+ * leave to the server (src/lib/page-theme.ts encodeSkinTokens): the colors,
+ * which follow a bot's accent and the contrast switch where the content is
+ * drawn, the font and the two corners the app is built on. */
+export const WIDGET_CORE_TOKENS = [
   "--code-color-scheme",
   "--color-ink",
   "--color-ink-secondary",
@@ -29,19 +33,27 @@ export const WIDGET_THEME_TOKENS = [
   "--color-warning",
   "--color-danger",
   "--color-danger-ink",
-  "--identity-purple",
   "--font-sans",
   "--radius-lg",
   "--radius-xl",
 ] as const;
 
-export type WidgetThemeToken = (typeof WIDGET_THEME_TOKENS)[number];
+type FamilyToken = (typeof WIDGET_TOKEN_FAMILIES)[keyof typeof WIDGET_TOKEN_FAMILIES][number];
+export type WidgetThemeToken = (typeof WIDGET_CORE_TOKENS)[number] | FamilyToken;
 export type WidgetThemeTokens = Partial<Record<WidgetThemeToken, string>>;
+
+const { spacing, radius, typography, shadow, motion, identity, background, color } = WIDGET_TOKEN_FAMILIES;
+/** The app tokens a widget or a page is themed with: every family of the
+ * app's stylesheets (widget-tokens.generated.ts), what shows most first. */
+export const WIDGET_THEME_TOKENS: readonly WidgetThemeToken[] = [
+  ...new Set<WidgetThemeToken>([...WIDGET_CORE_TOKENS, ...spacing, ...radius, ...typography, ...shadow, ...identity, ...background, ...motion, ...color]),
+];
 
 /** The Midnight and Pulsatrix Light values, used when a token cannot be read
  * (a test, a server render) so a widget never draws unthemed. */
-const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--code-color-scheme" | "--identity-purple">, string>> = {
+const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--code-color-scheme">, string>> = {
   dark: {
+    ...SHIPPED_WIDGET_TOKENS.dark,
     "--color-ink": "#f5f5f5",
     "--color-ink-secondary": "#f5f5f5a8",
     "--color-ink-tertiary": "#f5f5f58a",
@@ -64,8 +76,11 @@ const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--cod
     "--font-sans": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif",
     "--radius-lg": "0.5rem",
     "--radius-xl": "0.75rem",
+    // the fallback ground is plain
+    "--app-glow": "none",
   },
   light: {
+    ...SHIPPED_WIDGET_TOKENS.light,
     "--color-ink": "#161616",
     "--color-ink-secondary": "#161616a8",
     "--color-ink-tertiary": "#1616168a",
@@ -88,6 +103,8 @@ const FALLBACK: Record<"light" | "dark", Record<Exclude<WidgetThemeToken, "--cod
     "--font-sans": "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", system-ui, sans-serif",
     "--radius-lg": "0.5rem",
     "--radius-xl": "0.75rem",
+    // the fallback ground is plain
+    "--app-glow": "none",
   },
 };
 
@@ -96,12 +113,15 @@ export function fallbackWidgetTokens(scheme: "light" | "dark"): WidgetThemeToken
   return { "--code-color-scheme": scheme, ...FALLBACK[scheme] };
 }
 
+/** The longest token value taken: a glow of several layers is the longest. */
+const TOKEN_VALUE_MAX = 800;
+
 /** A token value safe to write inside a <style> declaration: colors,
- * color-mix(), numbers and font lists. Anything that could close the rule,
+ * color-mix(), gradients, shadows, numbers and font lists. Anything that could close the rule,
  * open a tag or name a resource (url(), @import, image-set) is refused. */
 export function safeTokenValue(value: string | undefined): string | undefined {
   const text = (value ?? "").trim();
-  if (!text || text.length > 300) return undefined;
+  if (!text || text.length > TOKEN_VALUE_MAX) return undefined;
   if (!/^[\w\s#%().,'"+\-/]*$/.test(text)) return undefined;
   if (/url\s*\(|image-set|image\s*\(|expression|@import|\\/i.test(text)) return undefined;
   // quotes must pair, or a font name could swallow the rest of the rule
@@ -122,6 +142,19 @@ export interface WidgetTheme {
  * widget). page: a whole page, on the skin's panel, with cards raised. */
 export type ContentSurface = "chat" | "page";
 
+/** A length token in px (a frame's rem is 16px); undefined for anything but
+ * a plain px or rem length, 0 included. */
+function lengthPx(value: string): number | undefined {
+  const match = /^(\d*\.?\d+)(px|rem)?$/.exec(value.trim());
+  if (!match || (!match[2] && Number(match[1]) !== 0)) return undefined;
+  return Number((Number(match[1]) * (match[2] === "rem" ? 16 : 1)).toFixed(3));
+}
+
+/** The step of the skin's spacing scale, in px: 4 on every shipped skin. */
+export function spacingUnitPx(tokens: WidgetThemeTokens): number {
+  return lengthPx(safeTokenValue(tokens["--spacing"]) ?? "") || 4;
+}
+
 const mix = (color: string, percent: number, other = "transparent") => `color-mix(in srgb, ${color} ${percent}%, ${other})`;
 
 /** The shadcn variables for a set of Sagax tokens, as a map. Missing or
@@ -138,7 +171,8 @@ export function contentThemeVars(tokens: WidgetThemeTokens, surface: ContentSurf
   const success = token("--color-success");
   const warning = token("--color-warning");
   const danger = token("--color-danger");
-  const purple = safeTokenValue(tokens["--identity-purple"]) ?? token("--color-accent-text");
+  // a skin with square corners (its --radius-xl is 0) has square pills too
+  const square = lengthPx(token("--radius-xl")) === 0;
   const page = surface === "page";
   const vars: Record<string, string> = {
     "color-scheme": scheme,
@@ -167,14 +201,18 @@ export function contentThemeVars(tokens: WidgetThemeTokens, surface: ContentSurf
     "--border": mix(hairline, 50),
     "--input": mix(hairline, 60),
     "--ring": token("--color-focus"),
-    "--radius": "12px",
+    // the skin's own scales, by the app's names, so a page can draw with them
+    ...Object.fromEntries([...radius, ...typography, ...shadow, ...motion, ...identity].map((name) => [name, token(name)])),
+    "--radius": token("--radius-xl"),
+    "--radius-card": `calc(${token("--radius-xl")}*4/3)`,
+    "--radius-pill": square ? "0px" : "999px",
+    "--space-unit": `${spacingUnitPx(tokens)}px`,
+    "--page-glow": page ? token("--app-glow") : "none",
     "--chart-1": token("--color-unread"),
-    "--chart-2": success,
-    "--chart-3": warning,
-    "--chart-4": purple,
-    "--chart-5": danger,
-    "--font-sans": token("--font-sans"),
-    "--font-mono": "ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace",
+    "--chart-2": token("--identity-green"),
+    "--chart-3": token("--identity-orange"),
+    "--chart-4": token("--identity-purple"),
+    "--chart-5": token("--identity-red"),
     // the names older widgets were told about
     "--omb-bg": page ? panel : "transparent",
     "--omb-fg": ink,
@@ -244,16 +282,25 @@ const tint = (color: string, percent: number) => `color-mix(in srgb,var(${color}
 const toward = (color: string, percent: number) => `color-mix(in srgb,var(${color}) ${percent}%,var(--foreground))`;
 const FOCUS = "outline:none;box-shadow:0 0 0 2px " + tint("--ring", 60);
 
+/** Puts a stylesheet's paddings, margins and gaps on the skin's spacing
+ * scale: `12px` becomes three steps of `--space-unit`, the same 12px on a
+ * shipped skin. A nudge under 4px is not spacing, nor is a length written
+ * `PX` (the room an icon needs). Pure. */
+export function onSpacingScale(css: string): string {
+  return css.replace(/(?<![\w-])((?:padding|margin)(?:-[a-z-]+)?|(?:row-|column-)?gap):([^;}]+)/g, (_, property: string, value: string) =>
+    `${property}:${value.replace(/(?<![\w.-])(\d+)px/g, (length, px: string) => Number(px) < 4 ? length : `calc(var(--space-unit)*${Number(px) / 4})`)}`);
+}
+
 /** Plain content and the components added for pages (2026-10-28): what a
  * bot writes without a class (lists, quotes, code blocks, tables, images)
  * takes the theme at zero specificity (:where), so any rule of the bot's
  * own wins; then statistics, a simple bar chart, SVG chart colors, divided
  * lists and a lead paragraph. Shared by widgets and pages
  * (src/lib/page-theme.ts). */
-export const CONTENT_KIT_CSS = [
+export const CONTENT_KIT_CSS = onSpacingScale([
   ":where(ul,ol){margin:0 0 8px;padding-inline-start:1.4em}:where(li){margin:2px 0}:where(li)::marker{color:var(--subtle-foreground)}",
   ":where(blockquote){margin:0 0 8px;padding:2px 0 2px 12px;border-inline-start:3px solid var(--border);color:var(--muted-foreground)}",
-  ":where(pre){margin:0 0 8px;padding:10px 12px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--muted);font-family:var(--font-mono);font-size:12px;line-height:18px}:where(pre code){padding:0;border-radius:0;background:none;font-size:inherit}",
+  ":where(pre){margin:0 0 8px;padding:10px 12px;overflow:auto;border:1px solid var(--border);border-radius:calc(var(--radius-lg)*1.25);background:var(--muted);font-family:var(--font-mono);font-size:12px;line-height:18px}:where(pre code){padding:0;border-radius:0;background:none;font-size:inherit}",
   ":where(code){font-family:var(--font-mono)}:where(strong,b){font-weight:600}:where(img,video,canvas){max-width:100%;height:auto}",
   ":where(table:not(.table)){width:100%;margin:0 0 12px;border-collapse:collapse;font-variant-numeric:tabular-nums}",
   ":where(table:not(.table) th){padding:8px 12px;text-align:start;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.04em;color:var(--muted-foreground);border-bottom:1px solid var(--border);white-space:nowrap}",
@@ -267,7 +314,7 @@ export const CONTENT_KIT_CSS = [
   ".bar-chart{display:flex;flex-direction:column;gap:8px}",
   ".bar-row{display:grid;grid-template-columns:minmax(0,8rem) minmax(0,1fr) auto;align-items:center;gap:10px;font-size:12px;line-height:16px}",
   ".bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}.bar-value{min-width:2ch;text-align:end;font-variant-numeric:tabular-nums}",
-  ".bar{position:relative;display:block;height:8px;overflow:hidden;border-radius:999px;background:var(--muted)}.bar::before{content:\"\";position:absolute;inset-block:0;inset-inline-start:0;width:var(--value,0%);border-radius:inherit;background:var(--bar-color,var(--chart-1))}",
+  ".bar{position:relative;display:block;height:8px;overflow:hidden;border-radius:var(--radius-pill);background:var(--muted)}.bar::before{content:\"\";position:absolute;inset-block:0;inset-inline-start:0;width:var(--value,0%);border-radius:inherit;background:var(--bar-color,var(--chart-1))}",
   ".bar-2{--bar-color:var(--chart-2)}.bar-3{--bar-color:var(--chart-3)}.bar-4{--bar-color:var(--chart-4)}.bar-5{--bar-color:var(--chart-5)}",
   // an inline SVG chart: series colors by class, quiet axes and labels
   "svg.chart{display:block;width:100%;height:auto;overflow:visible}svg.chart text{fill:var(--muted-foreground);font-family:var(--font-sans);font-size:11px}svg.chart .axis,svg.chart .gridline{stroke:var(--border);stroke-width:1;fill:none}",
@@ -275,11 +322,11 @@ export const CONTENT_KIT_CSS = [
   ".stroke-1{stroke:var(--chart-1)}.stroke-2{stroke:var(--chart-2)}.stroke-3{stroke:var(--chart-3)}.stroke-4{stroke:var(--chart-4)}.stroke-5{stroke:var(--chart-5)}",
   // a divided list of rows: text on the left, a badge or a number on the right
   `.list{margin:0 0 8px;padding:0;list-style:none}.list>li{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:10px 0;border-top:1px solid ${mixVar("--border", 60)}}.list>li:first-child{border-top:0}.card .list{margin:0}.card .list>li{padding-inline:14px}`,
-].join("");
+].join(""));
 
 /** Reset, typography and the component classes. Static: every color is a
  * variable of the theme rule, so a skin change never rebuilds it. */
-export const WIDGET_KIT_CSS = [
+export const WIDGET_KIT_CSS = onSpacingScale([
   // reset and ground: transparent, no margin around the widget
   "*,*::before,*::after{box-sizing:border-box}",
   "html,body{margin:0;padding:0;background:transparent}",
@@ -289,7 +336,7 @@ export const WIDGET_KIT_CSS = [
   "h1,h2,h3,h4{margin:0 0 6px;font-weight:600;color:var(--foreground)}h1{font-size:18px;line-height:26px;letter-spacing:-.01em}h2{font-size:16px;line-height:22px;letter-spacing:-.01em}h3{font-size:14px;line-height:20px}h4{font-size:13px;line-height:18px}",
   "p{margin:0 0 8px}small,.text-xs{font-size:12px;line-height:16px}.text-sm{font-size:13px}.text-base{font-size:14px;line-height:20px}",
   "a{color:var(--info);text-underline-offset:2px}",
-  "code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:1px 5px;border-radius:6px;background:var(--muted)}",
+  "code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:calc(var(--radius-lg)*.75);background:var(--muted)}",
   ".muted,.text-muted{color:var(--muted-foreground)}.subtle{color:var(--subtle-foreground)}.tabular,.num{font-variant-numeric:tabular-nums}",
   ".truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
   ".eyebrow{font-size:10px;line-height:14px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:var(--subtle-foreground)}",
@@ -297,8 +344,8 @@ export const WIDGET_KIT_CSS = [
   ".row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.stack{display:flex;flex-direction:column;gap:12px}.spacer{flex:1}",
   ".grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.grid-2{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}.grid-3{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}",
   // card: one surface, the ConnectWise widget's
-  ".card{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);background:var(--card);color:var(--card-foreground);box-shadow:0 1px 2px rgb(0 0 0 / .05)}",
-  `.card+.card{margin-top:8px}.card-rail{box-shadow:inset 4px 0 0 var(--primary),0 1px 2px rgb(0 0 0 / .05)}.card-rail>*{margin-inline-start:4px}`,
+  ".card{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-xs)}",
+  `.card+.card{margin-top:8px}.card-rail{box-shadow:inset 4px 0 0 var(--primary),var(--shadow-xs)}.card-rail>*{margin-inline-start:4px}`,
   `.card-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid ${mixVar("--border", 80)};background:${tint("--secondary", 40)}}`,
   ".card-header>.grow,.card-header>div:not([class]){min-width:0}",
   ".card-title{margin:0;font-size:14px;line-height:20px;font-weight:600;color:var(--card-foreground)}",
@@ -306,10 +353,10 @@ export const WIDGET_KIT_CSS = [
   ".card-action{margin-inline-start:auto;display:flex;flex:1 1 12rem;max-width:20rem;align-items:center;justify-content:flex-end;gap:8px;min-width:12rem}.card-action>.search{flex:1}.card-action>.btn{flex-shrink:0}",
   ".card-content{padding:12px 14px}.card-content.flush{padding:0}",
   `.card-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid ${mixVar("--border", 80)};background:${tint("--muted", 40)}}`,
-  ".icon-tile{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--muted);color:var(--foreground)}.icon-tile svg{width:15px;height:15px}",
+  ".icon-tile{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--radius-lg);background:var(--muted);color:var(--foreground)}.icon-tile svg{width:15px;height:15px}",
   ".count{font-size:12px;color:var(--subtle-foreground)}",
   // buttons: the app's pills
-  ".btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;user-select:none;transition:background-color .15s,opacity .15s}",
+  ".btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius-pill);background:var(--primary);color:var(--primary-foreground);font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;user-select:none;transition:background-color var(--transition-duration-micro) var(--ease-standard),opacity var(--transition-duration-micro) var(--ease-standard)}",
   `.btn:hover{opacity:.9}.btn:focus-visible{${FOCUS}}.btn:disabled,.btn[aria-disabled=true]{opacity:.5;pointer-events:none}.btn svg{width:14px;height:14px;flex-shrink:0}`,
   ".btn-default{background:var(--primary);color:var(--primary-foreground)}",
   ".btn-secondary{background:var(--secondary);color:var(--secondary-foreground);font-weight:500}.btn-secondary:hover{opacity:1;background:var(--accent)}",
@@ -320,7 +367,7 @@ export const WIDGET_KIT_CSS = [
   ".btn-link{background:transparent;color:var(--info);padding:0;height:auto;font-weight:500}.btn-link:hover{text-decoration:underline}",
   ".btn-sm{height:28px;padding:0 10px;font-size:11.5px}.btn-lg{height:40px;padding:0 18px;font-size:14px}.btn-icon{width:32px;padding:0}.btn-sm.btn-icon{width:28px}",
   // badges: soft tints, as the ticket statuses
-  ".badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid transparent;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-size:11px;line-height:16px;font-weight:500;white-space:nowrap}",
+  ".badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid transparent;border-radius:var(--radius-pill);background:var(--primary);color:var(--primary-foreground);font-size:11px;line-height:16px;font-weight:500;white-space:nowrap}",
   ".badge-default{background:var(--primary);color:var(--primary-foreground)}",
   ".badge-secondary{background:var(--muted);color:var(--muted-foreground)}",
   ".badge-outline{background:transparent;border-color:var(--input);color:var(--muted-foreground)}",
@@ -329,22 +376,22 @@ export const WIDGET_KIT_CSS = [
   `.badge-warning{background:${tint("--warning", 15)};color:${toward("--warning", 70)}}`,
   `.badge-info{background:${tint("--info", 15)};color:var(--info)}`,
   // fields
-  `.input,.select,.textarea{display:block;width:100%;min-width:0;height:32px;padding:0 12px;border:1px solid var(--input);border-radius:999px;background:var(--card);color:var(--foreground);font-size:13px;outline:none}`,
+  `.input,.select,.textarea{display:block;width:100%;min-width:0;height:32px;padding:0 12px;border:1px solid var(--input);border-radius:var(--radius-pill);background:var(--card);color:var(--foreground);font-size:13px;outline:none}`,
   ".input::placeholder,.textarea::placeholder{color:var(--subtle-foreground)}",
   `.input:focus-visible,.select:focus-visible,.textarea:focus-visible{${FOCUS}}.input:disabled,.select:disabled,.textarea:disabled{opacity:.5}`,
-  ".textarea{height:auto;min-height:72px;padding:8px 12px;border-radius:12px;line-height:20px;resize:vertical}",
-  `.select{appearance:none;-webkit-appearance:none;padding-inline-end:30px;background-image:none;cursor:pointer}`,
+  ".textarea{height:auto;min-height:72px;padding:8px 12px;border-radius:var(--radius-xl);line-height:20px;resize:vertical}",
+  `.select{appearance:none;-webkit-appearance:none;padding-inline-end:30PX;background-image:none;cursor:pointer}`,
   `.select-wrap{position:relative;display:block}.select-wrap::after{content:"";position:absolute;inset-inline-end:11px;top:50%;width:13px;height:13px;margin-top:-6.5px;background:var(--subtle-foreground);-webkit-mask:${CHEVRON_MASK} center/contain no-repeat;mask:${CHEVRON_MASK} center/contain no-repeat;pointer-events:none}`,
-  `.search{position:relative;display:block;min-width:0}.search::before{content:"";position:absolute;inset-inline-start:10px;top:50%;width:13px;height:13px;margin-top:-6.5px;background:var(--subtle-foreground);-webkit-mask:${SEARCH_MASK} center/contain no-repeat;mask:${SEARCH_MASK} center/contain no-repeat;pointer-events:none}.search .input{padding-inline-start:32px;font-size:12px}`,
+  `.search{position:relative;display:block;min-width:0}.search::before{content:"";position:absolute;inset-inline-start:10px;top:50%;width:13px;height:13px;margin-top:-6.5px;background:var(--subtle-foreground);-webkit-mask:${SEARCH_MASK} center/contain no-repeat;mask:${SEARCH_MASK} center/contain no-repeat;pointer-events:none}.search .input{padding-inline-start:32PX;font-size:12px}`,
   ".label{display:block;margin-bottom:4px;font-size:12px;font-weight:500;color:var(--muted-foreground)}",
   ".field{display:flex;flex-direction:column;gap:4px;min-width:0}",
-  `input.checkbox{appearance:none;-webkit-appearance:none;flex-shrink:0;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:5px;background:var(--card);cursor:pointer;display:inline-grid;place-content:center;vertical-align:middle}`,
-  `input.checkbox::before{content:"";width:11px;height:11px;background:var(--primary-foreground);-webkit-mask:${CHECK_MASK} center/contain no-repeat;mask:${CHECK_MASK} center/contain no-repeat;transform:scale(0);transition:transform .12s}`,
+  `input.checkbox{appearance:none;-webkit-appearance:none;flex-shrink:0;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:calc(var(--radius-lg)*.625);background:var(--card);cursor:pointer;display:inline-grid;place-content:center;vertical-align:middle}`,
+  `input.checkbox::before{content:"";width:11px;height:11px;background:var(--primary-foreground);-webkit-mask:${CHECK_MASK} center/contain no-repeat;mask:${CHECK_MASK} center/contain no-repeat;transform:scale(0);transition:transform var(--transition-duration-micro) var(--ease-standard)}`,
   "input.checkbox:checked{background:var(--primary);border-color:var(--primary)}input.checkbox:checked::before{transform:scale(1)}",
   `input.checkbox:focus-visible,input.switch:focus-visible,input.radio:focus-visible{${FOCUS}}`,
   "input.radio{appearance:none;-webkit-appearance:none;flex-shrink:0;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:50%;background:var(--card);cursor:pointer;vertical-align:middle}input.radio:checked{border:5px solid var(--primary)}",
-  "input.switch{appearance:none;-webkit-appearance:none;position:relative;flex-shrink:0;width:32px;height:18px;margin:0;border-radius:999px;background:var(--input);cursor:pointer;transition:background-color .15s;vertical-align:middle}",
-  "input.switch::before{content:\"\";position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;background:var(--card);box-shadow:0 1px 2px rgb(0 0 0 / .25);transition:transform .15s}",
+  "input.switch{appearance:none;-webkit-appearance:none;position:relative;flex-shrink:0;width:32px;height:18px;margin:0;border-radius:var(--radius-pill);background:var(--input);cursor:pointer;transition:background-color var(--transition-duration-micro) var(--ease-standard);vertical-align:middle}",
+  "input.switch::before{content:\"\";position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:min(50%,var(--radius-pill));background:var(--card);box-shadow:0 1px 2px rgb(0 0 0 / .25);transition:transform var(--transition-duration-micro) var(--ease-standard)}",
   "input.switch:checked{background:var(--primary)}input.switch:checked::before{transform:translateX(14px);background:var(--primary-foreground)}",
   "input[type=range]{width:100%;accent-color:var(--primary);touch-action:pan-y}",
   // form rows: a label that wraps (or sits beside) a checkbox, radio or switch is
@@ -357,10 +404,10 @@ export const WIDGET_KIT_CSS = [
   "label,button,summary,input[type=range],input[type=checkbox],input[type=radio]{-webkit-user-select:none;user-select:none}body:has(input[type=range]:active){-webkit-user-select:none;user-select:none}",
   // tabs
   ".tabs{display:flex;flex-direction:column;gap:10px}",
-  ".tabs-list{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;background:var(--muted);width:fit-content;max-width:100%;overflow-x:auto}",
-  ".tabs-trigger{height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--muted-foreground);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}",
+  ".tabs-list{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:var(--radius-pill);background:var(--muted);width:fit-content;max-width:100%;overflow-x:auto}",
+  ".tabs-trigger{height:28px;padding:0 12px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted-foreground);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}",
   `.tabs-trigger:hover{color:var(--foreground)}.tabs-trigger:focus-visible{${FOCUS}}`,
-  ".tabs-trigger[aria-selected=true],.tabs-trigger.active{background:var(--card);color:var(--foreground);box-shadow:0 1px 2px rgb(0 0 0 / .12)}",
+  ".tabs-trigger[aria-selected=true],.tabs-trigger.active{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-sm)}",
   ".tabs-content[hidden]{display:none}",
   // table: the ConnectWise list
   ".table-wrap{overflow-x:auto}",
@@ -375,9 +422,9 @@ export const WIDGET_KIT_CSS = [
   ".table td.muted{max-width:9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
   // separator, progress, alert, avatar, skeleton, kbd
   ".separator,hr{height:1px;margin:12px 0;border:0;background:var(--border)}.separator-vertical{width:1px;height:auto;align-self:stretch;margin:0 8px}",
-  ".progress{position:relative;width:100%;height:6px;overflow:hidden;border-radius:999px;background:var(--muted)}",
-  ".progress>span,.progress>div,.progress-indicator{display:block;height:100%;border-radius:inherit;background:var(--primary);transition:width .2s}",
-  "progress.progress{appearance:none;-webkit-appearance:none;border:0}progress.progress::-webkit-progress-bar{background:var(--muted);border-radius:999px}progress.progress::-webkit-progress-value{background:var(--primary);border-radius:999px}progress.progress::-moz-progress-bar{background:var(--primary);border-radius:999px}",
+  ".progress{position:relative;width:100%;height:6px;overflow:hidden;border-radius:var(--radius-pill);background:var(--muted)}",
+  ".progress>span,.progress>div,.progress-indicator{display:block;height:100%;border-radius:inherit;background:var(--primary);transition:width var(--transition-duration-ui) var(--ease-standard)}",
+  "progress.progress{appearance:none;-webkit-appearance:none;border:0}progress.progress::-webkit-progress-bar{background:var(--muted);border-radius:var(--radius-pill)}progress.progress::-webkit-progress-value{background:var(--primary);border-radius:var(--radius-pill)}progress.progress::-moz-progress-bar{background:var(--primary);border-radius:var(--radius-pill)}",
   ".alert{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:2px;align-items:start;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--card-foreground);font-size:13px}",
   ".alert>:not(svg):not(.alert-icon){grid-column:2}.alert>svg,.alert-icon{grid-row:span 2;width:16px;height:16px;margin-top:2px}",
   ".alert-title{font-weight:600;line-height:20px}.alert-description{color:var(--muted-foreground);line-height:18px}",
@@ -385,8 +432,8 @@ export const WIDGET_KIT_CSS = [
   `.alert-warning{border-color:${tint("--warning", 40)};color:${toward("--warning", 70)}}`,
   `.alert-success{border-color:${tint("--success", 40)};color:${toward("--success", 70)}}`,
   ".avatar{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;width:32px;height:32px;overflow:hidden;border-radius:50%;background:var(--muted);color:var(--muted-foreground);font-size:12px;font-weight:600}.avatar img{width:100%;height:100%;object-fit:cover}.avatar-sm{width:24px;height:24px;font-size:10px}",
-  ".skeleton{border-radius:8px;background:var(--secondary);animation:sx-pulse 2s ease-in-out infinite}@keyframes sx-pulse{50%{opacity:.5}}",
-  ".kbd{display:inline-flex;align-items:center;height:20px;min-width:20px;padding:0 5px;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;background:var(--muted);color:var(--muted-foreground);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}",
+  ".skeleton{border-radius:var(--radius-lg);background:var(--secondary);animation:sx-pulse 2s ease-in-out infinite}@keyframes sx-pulse{50%{opacity:.5}}",
+  ".kbd{display:inline-flex;align-items:center;height:20px;min-width:20px;padding:0 5px;border:1px solid var(--border);border-bottom-width:2px;border-radius:calc(var(--radius-lg)*.625);background:var(--muted);color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px}",
   ".stat{font-size:28px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}",
   CONTENT_KIT_CSS,
   // Composed pieces. A group title stays flush; the body starts one step in.
@@ -473,7 +520,7 @@ export const WIDGET_KIT_CSS = [
   ".snapshot{display:flex;flex-direction:column;gap:8px;min-width:0}",
   ".snapshot-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--radius);background:var(--muted);color:var(--foreground)}",
   "@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}",
-].join("");
+].join(""));
 
 function mixVar(name: string, percent: number): string {
   return `color-mix(in srgb,var(${name}) ${percent}%,transparent)`;

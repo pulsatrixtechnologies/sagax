@@ -8,9 +8,9 @@ import Foundation
 
 public enum ContentTheme {
     /// A token value safe inside a style declaration (`safeTokenValue`):
-    /// colors, numbers and font lists; nil for anything else.
+    /// colors, lengths, shadows, durations and font lists; nil for anything else.
     public static func safeTokenValue(_ value: String?) -> String? {
-        guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text.count <= 300 else { return nil }
+        guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text.count <= 800 else { return nil }
         guard text.range(of: #"^[\w\s#%().,'"+\-/]*$"#, options: .regularExpression) != nil else { return nil }
         let lower = text.lowercased()
         for banned in ["url(", "image-set", "image(", "expression", "@import", "\\"] where lower.replacingOccurrences(of: " ", with: "").contains(banned) {
@@ -39,18 +39,29 @@ public enum ContentTheme {
     }
 
     /// The `skin=` value of a page preview: base64url of the JSON object of
-    /// the known tokens with safe values; nil when there is none.
+    /// the known tokens with safe values, without those the fallback skin of
+    /// the scheme gives anyway (`encodeSkinTokens`); nil when there is none.
+    /// What does not fit is given up from the end of the list.
     public static func skinParam(_ tokens: [String: String]) -> String? {
-        var safe: [String: String] = [:]
-        for name in WidgetKitGenerated.tokenNames + ["--code-color-scheme"] {
-            if let value = safeTokenValue(tokens[name]) { safe[name] = value }
+        let scheme = tokens["--code-color-scheme"]
+        let fallback = scheme == "dark" ? WidgetKitGenerated.darkFallback : scheme == "light" ? WidgetKitGenerated.lightFallback : [:]
+        var kept: [(String, String)] = []
+        for name in ["--code-color-scheme"] + WidgetKitGenerated.tokenNames {
+            guard let value = safeTokenValue(tokens[name]) else { continue }
+            if WidgetKitGenerated.coreTokenNames.contains(name) || value != fallback[name] { kept.append((name, value)) }
         }
-        guard !safe.isEmpty, let data = try? JSONSerialization.data(withJSONObject: safe, options: [.sortedKeys]) else { return nil }
-        let value = data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        return value.count <= 4096 ? value : nil
+        while !kept.isEmpty {
+            let object = Dictionary(uniqueKeysWithValues: kept)
+            guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return nil }
+            let value = data.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            // Match the web budget for the origin, frame path, ticket and options.
+            if value.count <= 4096 - 512 { return value }
+            kept.removeLast()
+        }
+        return nil
     }
 
     /// The @font-face rule of Geist from the font file's bytes (a data: URL:
@@ -72,9 +83,11 @@ public extension SkinColor {
 
 public extension SkinPalette {
     /// The desktop's app tokens (`WIDGET_THEME_TOKENS`) from this skin: what
-    /// a widget is themed with and what a page preview sends as `skin=`.
+    /// a widget is themed with and what a page preview sends as `skin=`. The
+    /// families the phone has no scale of its own for (spacing, shadows,
+    /// durations, the identity palette) keep the fallback skin's.
     var contentTokens: [String: String] {
-        var tokens: [String: String] = [
+        let own: [String: String] = [
             "--code-color-scheme": isDark ? "dark" : "light",
             "--color-ink": textPrimary.cssValue,
             "--color-ink-secondary": textSecondary.cssValue,
@@ -98,6 +111,8 @@ public extension SkinPalette {
             "--radius-lg": "0.5rem",
             "--radius-xl": "0.75rem",
         ]
+        var tokens = (isDark ? WidgetKitGenerated.darkFallback : WidgetKitGenerated.lightFallback)
+            .merging(own) { _, mine in mine }
         switch typeface {
         case .system: tokens["--font-sans"] = "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
         case .native: tokens["--font-sans"] = "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"

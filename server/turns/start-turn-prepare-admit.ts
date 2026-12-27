@@ -14,6 +14,7 @@ import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
+import { extractTurnAudio } from "./turn-images.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { openingChanges } from "../index-leaves/botmailConfined.ts";
 import { unprovenLineText } from "../messages/written-by.ts";
@@ -144,6 +145,9 @@ export function createPrepareAdmitStartTurn(
   // path-free prompt and bounded inputs instead of needing a Read tool;
   // path-reading drivers retain the attachment tag as their compatibility route.
   state.resolvedImages = extractTurnImages(state.text);
+  // A recording for a model that listens; its tag always stays in the text,
+  // so every other engine keeps what it had.
+  state.resolvedAudio = state.instance.adapter.capabilities.nativeAudioInput === true ? extractTurnAudio(state.text) : [];
   // Files sealed at rest go plain in place for the engine (server/encryption/content-at-rest.ts):
   // this message's attachments before anything reads them; the bot's memory
   // files in parallel with the rest of the setup, awaited before the engine

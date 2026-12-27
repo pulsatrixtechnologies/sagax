@@ -142,6 +142,8 @@ const LINES: Record<string, number> = {
   // The client route table crossed 1,000 lines when the routine adoption
   // routes were classed here, with the reason beside the row.
   "server/auth/client-allow.ts": 1006,
+  // written by a script, one line per route
+  "server/tool-policy.generated.ts": 1200,
 };
 
 function sourceFiles(): string[] {

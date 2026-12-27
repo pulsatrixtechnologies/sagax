@@ -12,7 +12,7 @@ import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import { ENGLISH_WORDS, parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
 import { heardSource } from "../../shared/confined-by.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
-import { coversWholeTool, MAIL_SOURCE } from "./mail-rule.ts";
+import { coversWholeTool, fromEvent, MAIL_SOURCE } from "./mail-rule.ts";
 
 /** The scope keys of such a rule. A rule that lacks one of them answers nothing. */
 export const EXACT_CALL_KEY = "call";
@@ -114,7 +114,7 @@ export const cardState = (card: Record<string, unknown>): string => digest(whole
 /** How such a rule reads, on the card and where rules are listed. */
 export function exactWords(action: string, words?: ApprovalWords, source?: string): string {
   const named = action.slice(0, 380);
-  const [key, english] = source === MAIL_SOURCE ? ["approval.rule.confined", "asked while the bot handles an email"]
+  const [key, english] = fromEvent(source) ? ["approval.rule.event", "asked while the bot handles an event of the same kind"] : source === MAIL_SOURCE ? ["approval.rule.confined", "asked while the bot handles an email"]
     : heardSource(source) ? ["approval.rule.heard", "asked about the same meeting or conversation"] : ["approval.rule.unproven", "from the same number by text or phone, or from the same application"];
   const said = words?.t(key, { action: named });
   return said && said !== key ? said : `${named}: this exact request only, ${english}`;

@@ -59,13 +59,13 @@ function isSilentRunReceipt(message: PreviewableRun, counted: ReadonlySet<string
 /** What a bot's conversation reads as the bot's last words, for a preview
  * line: past receipts, stopped notices, hidden workspace lines and silent
  * run receipts. */
-export function lastSpokenLine<T extends PreviewableRun>(messages: readonly T[] | undefined): T | undefined {
+export function lastSpokenLine<T extends PreviewableRun>(messages: readonly T[] | undefined, skip?: (message: T) => boolean): T | undefined {
   if (!messages) return undefined;
   // #4201: the first run a stored count names leaves with the count
   const counted = routineRunsCounted(messages);
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i]!;
-    if (isReceipt(message) || isStoppedNotice(message) || isHiddenWorkspaceLine(message) || isSilentRunReceipt(message, counted)) continue;
+    if (isReceipt(message) || isStoppedNotice(message) || isHiddenWorkspaceLine(message) || isSilentRunReceipt(message, counted) || skip?.(message)) continue;
     return message;
   }
   return undefined;

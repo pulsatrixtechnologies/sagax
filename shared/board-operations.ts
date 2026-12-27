@@ -1,8 +1,10 @@
+import type { Art, Point } from "./board-art.ts";
 type Position = { x: number; y: number };
-type BoardShape = Position & { version: number };
+export type BoardShape = Position & { art?: Art; version: number };
 
 export type BoardOperation = { id: string; shapeId: string } & (
-  | ({ kind: "create"; baseVersion: 0 } & Position)
+  | ({ kind: "create"; baseVersion: 0; art?: Art } & Position)
+  | { kind: "reshape"; baseVersion: number; points: Point[] }
   | { kind: "move"; baseVersion: number; dx: number; dy: number }
   | { kind: "delete"; baseVersion: number }
 );
@@ -17,7 +19,8 @@ export interface BoardState {
 function sameOperation(a: BoardOperation, b: BoardOperation): boolean {
   if (a.shapeId !== b.shapeId || a.baseVersion !== b.baseVersion) return false;
   switch (a.kind) {
-    case "create": return b.kind === "create" && a.x === b.x && a.y === b.y;
+    case "create": return b.kind === "create" && a.x === b.x && a.y === b.y && JSON.stringify(a.art) === JSON.stringify(b.art);
+    case "reshape": return b.kind === "reshape" && JSON.stringify(a.points) === JSON.stringify(b.points);
     case "move": return b.kind === "move" && a.dx === b.dx && a.dy === b.dy;
     case "delete": return b.kind === "delete";
   }
@@ -54,10 +57,13 @@ function apply(board: BoardState, op: BoardOperation, initial: BoardState): Oper
   let next: BoardShape | null;
   if (op.kind === "create") {
     if (current !== undefined) return { status: "conflict", board };
-    next = { version: 1, x: op.x, y: op.y };
+    next = { version: 1, x: op.x, y: op.y, ...(op.art && { art: op.art }) };
   } else {
     if (!current || current.version !== op.baseVersion) return { status: "conflict", board };
-    next = op.kind === "delete" ? null : {
+    if (op.kind === "reshape") {
+      if (current.art?.type !== "stroke") return { status: "conflict", board };
+      next = { ...current, version: current.version + 1, art: { ...current.art, points: op.points } };
+    } else next = op.kind === "delete" ? null : {
       ...current,
       version: current.version + 1,
       x: current.x + op.dx,

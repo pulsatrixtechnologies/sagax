@@ -21,6 +21,7 @@ export const ZONE_AREAS = {
   creationRow: "work.creationRow",
   appAccess: "settings.apps",
   appConnections: "windows.connections",
+  drawing: "surfaces.page",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
   inbox: "shell.inbox",

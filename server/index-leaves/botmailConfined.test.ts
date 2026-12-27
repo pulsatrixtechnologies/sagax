@@ -1147,7 +1147,7 @@ describe("what a confined turn starts is confined", () => {
     expect(h.confined(threadId, looks, "Go on.")).toBe(true);
     expect(h.sends(threadId, undefined, "Thanks.", true)).toBe(false);
     expect(h.confined(opened({}), looks, "Look into it.")).toBe(false);
-    h.hooks.push({ id: "hook-1", source: { type: "botmail" } }, { id: "hook-2", source: { type: "github" } });
+    h.hooks.push({ id: "hook-1", source: { type: "botmail" } }, { id: "hook-2" });
     expect([{ webhookId: "hook-1" }, { webhookId: "hook-2" }, {}].map((run) => h.confined.ran({ id: "run", triggerSource: "webhook", botId: bot.id, threadId, ...run }))).toEqual([true, false, false]);
   });
 
@@ -2046,7 +2046,7 @@ describe("a turn of a room", () => {
 describe("what the person is told", () => {
   it("says in the one refusal what holds the conversation and how to lift it", () => {
     for (const refusal of [BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_PEER_REFUSED]) {
-      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile: /);
+      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email, a phone message or a trigger works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile: /);
       expect(refusal).toMatch(/Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual/);
       expect(refusal).not.toMatch(/[–—]/);
     }
@@ -2480,7 +2480,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     expect(task(own).hidden, "the person sees it").toBeUndefined();
     expect(h.confined(own)).toBe(true);
     expect(ask(mail, { named: main }), "never the one it names").toBe(own);
-    expect(ask(chat(), { confined: true }), "the verdict the sender had when it asked is enough").toBe(own);
+    expect(ask(chat(), { confined: true })).not.toBe(own);
     expect(ask(chat()), "ordinary requests go on where they went").toBe(main);
     expect(h.confined(main)).toBe(false);
 
@@ -3026,5 +3026,124 @@ describe("what an email's run reaches out with asks the person at Full access to
     (h.hooks[0] as { source?: unknown }).source = { type: "botmail", allowFullTools: true };
     h.host.turnSpeakers = { get: () => { throw new Error("unreadable"); } };
     expect(h.confined.reachAsks(threadId!)).toBe(true);
+  });
+});
+
+it("an always kept on an event's card is that kind's: never an email's, nor another kind's [D-20261226-006]", async () => {
+  const h = harness();
+  h.hooks.push({ id: "hook-1", source: { type: "github" } });
+  h.wake("hook-1", "issue-1");
+  await h.routines.tick();
+  const { threadId } = h.routines.listRuns().find((run) => run.webhookId === "hook-1")!;
+  expect(h.confined(threadId!)).toBe(true);
+  expect(h.confined.askedBy(threadId!)).toBe("event:github");
+  // its turn is over, its card waits: what answers it is still that kind's
+  h.draws(threadId!, "File it?", true);
+  h.ends(threadId!);
+  expect(h.confined(threadId!)).toBe(true);
+  expect(h.confined.askedBy(threadId!)).toBe("event:github");
+  const other = harness();
+  const mail = other.wake(`mail-tag:${other.routine.id}`, "mail-1");
+  await other.routines.tick();
+  expect(other.confined.askedBy(other.listed(mail).threadId!)).toBe("email");
+});
+
+describe("the kind of event that work is attributed to [D-20261226-006]", () => {
+  const UNKNOWN = (threadId: string) => `event:unknown:${threadId}`;
+
+  it("a trigger that is gone is none: its card is never an email's, and what is kept there answers there only", async () => {
+    const h = harness();
+    h.hooks.push({ id: "hook-1", source: { type: "github" } });
+    const issue = h.wake("hook-1", "issue-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(issue);
+    h.hooks.length = 0;
+    expect(h.confined(threadId!)).toBe(true);
+    expect(h.confined.askedBy(threadId!)).toBe(UNKNOWN(threadId!));
+  });
+
+  it("a card of an issue answered after an email came to the same conversation is of both kinds, until she opens a new request there", async () => {
+    const h = harness();
+    h.hooks.push({ id: "hook-1", source: { type: "github" } });
+    const issue = h.wake("hook-1", "issue-1");
+    await h.routines.tick();
+    const threadId = h.listed(issue).threadId!;
+    h.draws(threadId, "Close the issue?", true);
+    h.ends(threadId);
+    h.later();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    expect(h.listed(mail).threadId).toBe(threadId);
+    expect(h.confined.askedBy(threadId), "the email's run is at work").toBe("email");
+    h.says(threadId, "Read.");
+    h.ends(threadId);
+    expect(h.confined(threadId), "the issue's card waits").toBe(true);
+    expect(h.confined.askedBy(threadId)).toBe("event:botmail+github");
+    h.cancels(threadId);
+    h.later();
+    h.sends(threadId, undefined, "What else?", true);
+    expect(h.confined(threadId)).toBe(false);
+    h.says(threadId, "Nothing.");
+    h.ends(threadId);
+    h.later();
+    const again = h.wake(`mail-tag:${h.routine.id}`, "mail-2");
+    await h.routines.tick();
+    h.draws(h.listed(again).threadId!, "File it?", true);
+    h.ends(threadId);
+    expect(h.confined.askedBy(threadId), "the issue is over").toBe("email");
+  });
+
+  it("work handed on keeps the kind of the run that handed it, its owner's grant or not", async () => {
+    const h = harness("full");
+    h.hooks.push({ id: "hook-1", routineId: h.routine.id, source: { type: "github" } });
+    const issue = h.wake("hook-1", "issue-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(issue);
+    expect(h.confined(threadId!), "the grant lifts the rest").toBe(false);
+    expect(h.confined.reachSource(threadId!)).toBe("event:github");
+    const teammate = store.createTask(bot.id, "Teammate", false)!.threadId;
+    (h.host.turnSpeakers as Map<string, unknown>).set(teammate, { origin: "peer", routineOwnerAuthorization: { runId: issue } });
+    expect(h.confined.reachAsks(teammate)).toBe(true);
+    expect(h.confined.reachSource(teammate)).toBe("event:github");
+  });
+
+  it("a new conversation and a parallel task keep their source", async () => {
+    const h = harness();
+    h.hooks.push({ id: "hook-1", source: { type: "calendar" } });
+    const event = h.wake("hook-1", "event-1");
+    await h.routines.tick();
+    const { threadId, startedAt } = h.listed(event);
+    const opened = store.createTask(bot.id, "Look into it", false, undefined, { botId: bot.id, name: "Nimbus", at: startedAt!, confined: true })!.threadId;
+    expect(h.confined(opened)).toBe(true);
+    expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
+    const parallel = store.createTask(bot.id, "Beside", false)!;
+    store.setTaskParallelOf(bot.id, parallel.threadId, { threadId: threadId!, messageId: "m", at: startedAt!, confined: true });
+    expect(h.confined.askedBy(parallel.threadId)).toBe("event:calendar");
+    const target = store.createBot({ name: "Atlas" });
+    const ask = createBotRequestConversation(() => ({ ...h.host, openedThreadOwner: () => undefined }));
+    const send = (sourceThreadId: string) => ask({ sourceThreadId, confined: true } as never, bot, target)!;
+    const first = send(threadId!);
+    expect(h.confined.askedBy(first)).toBe("event:calendar");
+    expect(send(threadId!)).toBe(first);
+    h.ends(threadId!);
+    h.later();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const next = send(h.listed(mail).threadId!);
+    expect(next).not.toBe(first);
+    expect(h.confined.askedBy(next)).toBe("email");
+    expect(h.confined.askedBy(first)).toBe("event:calendar");
+    // opened when nothing of that bot was at work: it cannot be told
+    const lost = store.createTask(bot.id, "Lost", false, undefined, { botId: bot.id, name: "Nimbus", at: startedAt! - HALF_HOUR, confined: true })!.threadId;
+    expect(h.confined.askedBy(lost)).toBe(UNKNOWN(lost));
+  });
+
+  it("an older conversation keeps its own scope", async () => {
+    const h = harness();
+    h.hooks.push({ id: "hook-1", source: { type: "botmail" } });
+    const opened = store.createTask(bot.id, "Look into it", false, undefined, { botId: bot.id, name: "Nimbus", at: 1, confined: true })!.threadId;
+    expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
+    h.hooks.push({ id: "hook-2", source: { type: "slack" } });
+    expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
   });
 });

@@ -7650,3 +7650,4 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
 @import "./styles/skins/dots.css";
+@import "./styles/focus-pins.css";

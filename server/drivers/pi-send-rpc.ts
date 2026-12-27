@@ -120,6 +120,7 @@ export function attachPiRpc(ctx: PiPrepared): PiSendCtx {
     emit({
       ...base(ctx.threadId, ctx.turnId),
       type: "turn.completed",
+      ...(ok && ctx.endStopReason === "length" ? { answerFailure: "cut" as const } : {}),
       ok,
       stopReason: stopReason ?? (ok ? "end_turn" : "failed"),
       ...(usage ? { usage: { input: usage.input ?? 0, output: usage.output ?? 0 } } : {}),

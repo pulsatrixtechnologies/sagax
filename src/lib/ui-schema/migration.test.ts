@@ -12,6 +12,7 @@ const prefixes = {
   creationRow: "work.creationRow",
   appAccess: "settings.apps",
   appConnections: "windows.connections",
+  drawing: "surfaces.page",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   inbox: "shell.inbox",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",

@@ -75,6 +75,7 @@ import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { shellPanel, shellTopbar, useMarkedRef } from "@/lib/shell-facts";
 import { PanelHeadBand } from "./PanelHeadBand";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
@@ -112,6 +113,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dialogRef = useRef<HTMLElement | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
   const asideRef = useCallback((node: HTMLElement | null) => { dialogRef.current = node; setPanelHost(node); }, []);
+  const panelRef = useMarkedRef(asideRef, shellPanel);
   // The opening (#6319): a spring slide, then the head, the tabs and each
   // card rise in turn; never replayed when the open panel changes bot (#5228).
   const openMotion = useOpenMotion(dialogRef, "sheet", entrance);
@@ -294,7 +296,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     <>
       <PanelPageHostProvider value={panelHost}>
       <aside
-        ref={asideRef}
+        ref={panelRef}
         role="dialog"
         aria-labelledby="bot-settings-title"
         tabIndex={-1}
@@ -312,6 +314,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             is the chat header's pill. The mascot opens the appearance
             picker [D-20261130-046]. */}
         <div
+          ref={shellTopbar}
           {...dragProps}
           className={cn(
             "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",

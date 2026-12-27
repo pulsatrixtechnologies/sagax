@@ -38,6 +38,7 @@ import { openThread, type Bot, type Message, type useStore } from "@/state/store
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import { groupWaitingCards, type ServedWaitingItem } from "../../../shared/waiting-items";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
+import { dockPinned } from "@/lib/shell-facts";
 import { WaitingCardFold } from "../WaitingCardFold";
 import { FoldedPinnedCard } from "./FoldedPinnedCard";
 import { PendingApprovalActions, PendingApprovalPanel, readOnlyApprovals, Stepper, type Pending } from "../PendingApproval";
@@ -253,6 +254,7 @@ export function PinnedWaitingCard({
     return (
       <section
         aria-label={t("pinned.aria", { name })}
+        ref={dockPinned}
         data-pinned-waiting="collapsed"
         className={cn(frame, "@container/pinrow flex items-center gap-2 py-1.5 pe-1.5 ps-3")}
       >
@@ -276,6 +278,7 @@ export function PinnedWaitingCard({
   return (
     <section
       aria-label={t("pinned.aria", { name })}
+      ref={dockPinned}
       data-pinned-waiting="open"
       className={openFrame}
     >

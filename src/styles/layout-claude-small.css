@@ -212,7 +212,7 @@
       width: 44px;
       height: 44px;
     }
-    & .group\/thread:has(> [data-sidebar-thread-row]) > span {
+    & .group\/thread:has(> [data-sidebar-thread-row]) > [data-thread-trailing] {
       padding-inline-end: 44px;
     }
     & .group\/thread [data-thread-unread] {

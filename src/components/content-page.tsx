@@ -23,6 +23,7 @@ import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { showFocusedTab, TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
+import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider } from "./menu-look";
@@ -186,6 +187,7 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
   return (
     <header
       {...rest}
+      ref={topbar ? shellTopbar : undefined}
       {...{ [`data-${name}-header`]: "" }}
       data-page-header=""
       className={cn(topbar && "content-topbar", "@container/page-header shrink-0 border-b border-hairline/40 bg-app py-4 pr-6", inset ? "pl-[86px]" : "relative pl-6 max-sm:px-4 max-sm:pb-3 max-sm:pt-12", rest.className)}

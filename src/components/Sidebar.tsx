@@ -17,6 +17,7 @@ import {
   Archive,
   Check,
   ChevronRight,
+  ListFilter,
   Loader2,
   MoreHorizontal,
   Pin,
@@ -109,6 +110,7 @@ import { useSidebarWidth } from "./Sidebar.tsx-parts/useSidebarWidth";
 import { useSidebarSections, orgViewerId } from "./Sidebar.tsx-parts/useSidebarSections";
 import { useSidebarSectionDnD } from "./Sidebar.tsx-parts/useSidebarSectionDnD";
 import { useSidebarBotActions } from "./Sidebar.tsx-parts/useSidebarBotActions";
+import { sidebarUnreadRows } from "./Sidebar.tsx-parts/sidebarUnreadRows";
 import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
@@ -922,8 +924,34 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   );
   const presentation = projectRosterPresentation(layout.id, projectPresentation.use(), density);
   const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const unreadRows = sidebarUnreadRows(roster, sidebarZone.hidden, places);
+  const count = unreadRows.bots.length + unreadRows.groups.length;
+  const showFilter = count > 0 && !sidebarComponentHidden(sidebarZone, "unreadFilter");
+  const filtering = unreadOnly && showFilter && !uiCustomize.active;
+  if (unreadOnly && !filtering) setUnreadOnly(false);
+  const filterLabel = t("ui.customize.item.unreadFilter");
+  const unreadFilter = showFilter ? (
+    <button type="button" data-sidebar-unread-filter={count} aria-pressed={filtering}
+      title={filtering ? t("sidebar.places.showAll") : filterLabel}
+      onClick={() => setUnreadOnly(!filtering)}
+      className={cn("my-1 flex min-h-9 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium text-sidebar-ink hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus",
+        density !== "icons" && "px-2", filtering && "bg-sidebar-selected")}>
+      <ListFilter size={16} aria-hidden="true" />
+      <span className={density === "icons" ? "sr-only" : "flex-1 truncate text-start"}>{filterLabel}</span>
+      <span className="text-xs tabular-nums">{count}</span>
+    </button>
+  ) : null;
+  const filteredRows = filtering ? <>
+    {unreadFilter}
+    {unreadRows.bots.map(bot => <VirtualBotListItem key={`bot:${bot.id}`} bot={bot} density={places && density !== "icons" ? "tight" : density}
+      quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id}
+      onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />)}
+    {unreadRows.groups.map(group => <VirtualGroupListItem key={`group:${group.id}`} group={group}
+      density={places && density !== "icons" ? "tight" : density} quiet={quietRows} query={roster.q} onMenu={actions.setRoomMenu} />)}
+  </> : null;
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
-    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work", "dots-roster"] : []), ...roster.sectionIds,
+    "pinnedTiles", ...(showFilter ? ["unreadFilter"] : []), ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work", "dots-roster"] : []), ...roster.sectionIds,
   ]);
   // #4588: the Primary Bot as an ordinary row (same avatar, name and status
   // line), first in the list, its star on the avatar. Beside the Dots work it
@@ -983,7 +1011,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           (Settings > Appearance, off by default) or no title bar, the brand
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
-      {places ? <PlacesSidebar rail={density === "icons"} onNavigate={open ? onClose : undefined} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
+      {places ? <PlacesSidebar unreadFilter={unreadFilter} filteredRows={filteredRows} rail={density === "icons"} onNavigate={open ? onClose : undefined} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
         renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
       <div data-sidebar-head className="window-drag shrink-0">
         {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
@@ -1033,9 +1061,11 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         onKeyDown={density === "icons" ? moveRailFocus : undefined}
         onContextMenu={sections.orgMode ? (event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset?.sidebarEmpty !== undefined) sections.openOrgMenu(event, null, null); } : undefined}>
         {railLayout && viewport === "phone" && <DotsDrawerPlaces onCompose={() => onCompose?.()} onNavigate={onClose} />}
+        {filteredRows ?? <>
         {!workBot && primaryRowNode}
         <ProjectRosterViewer.Provider value={presentation && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
         <SidebarSectionList
+          unreadFilter={unreadFilter}
           work={workBot && <DotsWorkList bot={workBot} organization={sections.orgMode} />}
           rosterLead={workBot && primaryRowNode}
           pinnedTiles={pinnedRows ? (
@@ -1104,6 +1134,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         />
         </ProjectRosterViewer.Provider>
         {railList && <DotsListFolds />}
+        </>}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
       </>}

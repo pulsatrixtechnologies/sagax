@@ -18111,6 +18111,7 @@
   "ui.customize.item.collapse": "Réduire la barre latérale",
   "ui.customize.item.search": "Recherche",
   "ui.customize.item.new": "Nouveau",
+  "ui.customize.item.unreadFilter": "Non lus",
   "ui.customize.item.pinnedTiles": "Bots épinglés",
   "ui.customize.item.accountUsage": "Utilisation du menu du compte",
   "ui.customize.item.section": "Section",

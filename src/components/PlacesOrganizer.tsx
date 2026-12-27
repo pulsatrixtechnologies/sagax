@@ -185,17 +185,20 @@ export function PlaceItem(props: { item: Shortcut } | { id: string; children: Re
 
 const sectionId = (name: string) => userSectionId("places:" + name);
 
-export function PlacesSections({ pinned, recents, renderThread }: { pinned: ReactNode; recents: ReactNode; renderThread: (entry: AttentionThread) => ReactNode }) {
+export function PlacesSections({ unreadFilter, pinned, recents, renderThread }: { unreadFilter?: ReactNode; pinned: ReactNode; recents: ReactNode; renderThread: (entry: AttentionThread) => ReactNode }) {
   const { names } = useOrganizer();
   const layout = useUiLayout();
   const customize = useUiCustomize();
   const zone = (customize.active ? customize.draft : layout).zones.sidebar;
-  const ids = orderedOf(zone, ["placesPinned", ...names.map(sectionId), "placesRecents"]);
+  const ids = orderedOf(zone, ["placesPinned", ...(unreadFilter ? ["unreadFilter"] : []), ...names.map(sectionId), "placesRecents"]);
   const { active, ensureSidebarSections } = customize;
   useEffect(() => {
     if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents", "placesMore", "placesAll"]);
   }, [active, ensureSidebarSections, names]);
   const builtIn = (id: string) => {
+    if (id === "unreadFilter") return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={t("ui.customize.item.unreadFilter")}>
+      {unreadFilter}
+    </UiMovableBlock>;
     const pins = id === "placesPinned";
     return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} nestedControls={!pins} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
       {pins ? pinned : recents}
@@ -217,7 +220,7 @@ function SectionRows({ ids, renderThread, builtIn }: {
   const recent = useRecentDays();
   const threads = [...crossBotPinnedThreads(bots, groups, queued), ...recent.flatMap(day => day.entries)];
   return ids.map(id => {
-    if (id === "placesPinned" || id === "placesRecents") return builtIn(id);
+    if (id === "unreadFilter" || id === "placesPinned" || id === "placesRecents") return builtIn(id);
     const name = names.find(value => sectionId(value) === id)!;
     return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={name}>
       <section data-places-section="" aria-label={name} className="mb-2"

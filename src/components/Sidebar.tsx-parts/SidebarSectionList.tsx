@@ -51,6 +51,7 @@ export function SidebarSectionList({
   state,
   sectionIds,
   pinnedTiles,
+  unreadFilter,
   projects,
   work,
   rosterLead,
@@ -89,6 +90,7 @@ export function SidebarSectionList({
   state: SidebarState;
   sectionIds: string[];
   pinnedTiles: ReactNode;
+  unreadFilter?: ReactNode;
   projects: ReactNode;
   work?: ReactNode;
   /** The row drawn above the sections, when the roster waits folded under `work`. */
@@ -155,7 +157,7 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
-  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
+  const isBlock = (id: string) => id === "unreadFilter" || id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
   const teams = sectionIds.filter((id) => !isBlock(id));
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
@@ -169,8 +171,8 @@ export function SidebarSectionList({
   const [rosterOpen, setRosterOpen] = useState(false);
   const block = (id: string): ReactNode => (
     <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster" || id === "dots-work"}
-      label={id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
-      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
+      label={id === "unreadFilter" ? t("ui.customize.item.unreadFilter") : id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "unreadFilter" ? unreadFilter : id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
     </UiMovableBlock>
   );
   const rosterFold = () => {

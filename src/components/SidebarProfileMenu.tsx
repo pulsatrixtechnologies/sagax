@@ -590,6 +590,12 @@ function FootAvatar({ url, initials, size }: { url?: string | null; initials: st
   );
 }
 
+function footerPoints(points: number | undefined, trophy: boolean) {
+  if (points === undefined) return null;
+  const formatted = formatPoints(points);
+  return trophy ? formatted : t("achievements.panel.points", { points: formatted });
+}
+
 export function SidebarProfileMenu({ avatarOnly = false, withName = false, line = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
@@ -635,7 +641,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   // switch is on. Nothing under the name when both are off.
   const snapshot = memberLine && achievements.status === "ready" ? achievements.snapshot : undefined;
   const titleName = snapshot && snapshot.settings.showTitle !== false ? achievementTitleName(snapshot.settings.title) : null;
-  const pointsText = snapshot && snapshot.settings.showPoints !== false ? formatPoints(snapshot.points) : null;
+  const interfaceLayout = useInterfaceLayout();
+  const trophy = interfaceLayout.footerPoints !== "words";
+  const pointsText = footerPoints(snapshot?.settings.showPoints === false ? undefined : snapshot?.points, trophy);
   const showLine = Boolean(titleName || pointsText);
   const [gamertagSlot, setGamertagSlot] = useState<HTMLElement | null>(null);
   const [footRoot, setFootRoot] = useState<HTMLElement | null>(null);
@@ -707,7 +715,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   const updateWaits = !noticesInStack && update?.phase === "downloaded";
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
-  const interfaceLayout = useInterfaceLayout();
   const placeHandlers = usePlaceHandlers();
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
@@ -848,7 +855,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
             )}
           </span>
           <WhenOpen open={open} onChange={onMenuOpenChange} />
-          {line ? <AccountLine name={name} points={showLine ? pointsText : null} slotRef={setGamertagSlot} /> : showLine ? (
+          {line ? <AccountLine trophy={trophy} name={name} points={showLine ? pointsText : null} slotRef={setGamertagSlot} /> : showLine ? (
             // name on top, then the viewer's title and points (the same line
             // as the account row); the row's custom property grows both foot
             // tiles to fit it (styles.css, --foot-tile-h)
@@ -857,7 +864,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
               <span data-member-line="" className="flex min-w-0 items-center gap-1.5 text-[12px] leading-[16px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} />
+                  <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             </span>
@@ -917,7 +924,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
               <span data-member-line="" className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={pointsText} size={13} slotRef={setGamertagSlot} />
+                  <GamertagSlot points={pointsText} size={13} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             )}
@@ -969,7 +976,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   return (
     <div ref={setFootRoot} className={cn("relative", avatarOnly && withName && "min-w-[3.5rem] flex-1")} data-foot-profile={avatarOnly && withName ? "" : undefined}>
       {pointsText && gamertagSlot && (
-        <GamertagButton points={pointsText} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} />
+        <GamertagButton points={pointsText} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} trophy={trophy} />
       )}
       {avatarOnly && approvalsBadge}
       {avatarOnly ? <div className="relative">{accountRow}{approvalsDot}</div> : (
@@ -1012,7 +1019,7 @@ export function AccountMenuUpdateBanner({ onInstall }: { onInstall: () => void }
 }
 
 /** Opens Achievements; its own tab stop, name and tooltip. */
-export function GamertagButton({ points, label, size, slot, root, onOpen }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void }) {
+export function GamertagButton({ points, label, size, slot, root, onOpen, trophy = true }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void; trophy?: boolean }) {
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     if (!slot || !root) { setBox(null); return; }
@@ -1043,7 +1050,7 @@ export function GamertagButton({ points, label, size, slot, root, onOpen }: { po
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
       className="achievement-gamertag absolute z-10 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />
+      {trophy && <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />}
       <span>{points}</span>
     </button>
   );

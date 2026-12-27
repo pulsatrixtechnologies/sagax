@@ -71,3 +71,30 @@ describe("the reference design's family", () => {
     expect(selectors).toEqual(['[data-skin="reference-light"]', '[data-skin="reference-dark"]']);
   });
 });
+
+// #9901: the Settings window's groups stand clear of its
+// ground, and the secondary text on them keeps its contrast.
+describe("the reference skins' settings groups", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+  const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const mix = (top: string, ground: string, share: number) => rgb(top).map((value, i) => value * share + rgb(ground)[i]! * (1 - share));
+  const luminance = (channels: number[]) => {
+    const [r, g, b] = channels.map((value) => value / 255).map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: number[], b: number[]) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+
+  it.each(["reference-light", "reference-dark"])("%s: a group is 1.18:1 or more from the window, its secondary text 4.5:1 or more", (id) => {
+    const block = /\[data-skin="reference-light"\]:root,\s*\[data-skin="reference-dark"\]:root\s*\{([^}]*)\}/.exec(styles)?.[1] ?? "";
+    const share = Number(/--settings-card:\s*color-mix\(in srgb, var\(--color-ink\) ([\d.]+)%, var\(--color-app\)\)/.exec(block)?.[1]) / 100;
+    const { "--color-app": app, "--color-ink": ink, "--color-ink-secondary": secondary } = tokens(id) as Record<string, string>;
+    const card = mix(ink!, app!, share);
+    expect(ratio(card, rgb(app!))).toBeGreaterThanOrEqual(1.18);
+    const alpha = secondary!.length === 9 ? parseInt(secondary!.slice(7), 16) / 255 : 1;
+    const text = rgb(secondary!.slice(0, 7)).map((value, i) => value * alpha + card[i]! * (1 - alpha));
+    expect(ratio(text, card)).toBeGreaterThanOrEqual(4.5);
+  });
+});

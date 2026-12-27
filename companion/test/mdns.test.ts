@@ -2,6 +2,7 @@
 // "close enough" — a browser either parses the packet or the service is
 // invisible — so it is tested byte by byte, against packets built by hand
 // rather than by the encoder under test.
+import { createHmac } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { EventEmitter } from "node:events";
 import type { NetworkInterfaceInfoIPv4 } from "node:os";
@@ -842,7 +843,7 @@ describe("Sagax LAN discovery", () => {
 
   async function start(key: number, interfaces = { en0: [lan], utun1: [tunnel], wg0: [tunnel] }) {
     const socket = new FakeSocket();
-    const peer = new MdnsResponder({ socketFactory: () => socket, interfaces: () => interfaces });
+    const peer = new MdnsResponder({ socketFactory: () => socket, interfaces: () => interfaces, platform: "darwin" });
     active.push(peer);
     const found = vi.fn();
     const started = await peer.discover({
@@ -918,5 +919,264 @@ describe("Sagax LAN discovery", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(socket.packets).toHaveLength(0);
     expect(listen).not.toHaveBeenCalled();
+  });
+
+  type Options = Parameters<MdnsResponder["discover"]>[0];
+  type Table = Record<string, NetworkInterfaceInfoIPv4[]>;
+  const PEER_TYPE = "_sagax-peer._udp";
+  const EPOCH_MS = 15 * 60_000;
+  const key = (fill: number) => Buffer.alloc(32, fill);
+  const idFor = (fill: number, epoch = 0) =>
+    createHmac("sha256", key(fill)).update("sagax-peer:" + epoch).digest("hex").slice(0, 32);
+  const records = (id: string, name: string) => announcement({
+    name: id, type: PEER_TYPE, host: id + ".local", port: 5353, addresses: [], txt: ["name=" + name, "id=" + id],
+  });
+  const announced = (id: string, name: string) => encodeResponse(records(id, name));
+  const browseQuery = () => query(PEER_TYPE + ".local", TYPE.PTR);
+
+  function rig(table: Table = { en0: [lan] }, platform: NodeJS.Platform = "darwin") {
+    const sockets: FakeSocket[] = [];
+    const current = { table };
+    const responder = new MdnsResponder({
+      platform,
+      interfaces: () => current.table,
+      socketFactory: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    active.push(responder);
+    const found = vi.fn();
+    const discover = (options: Partial<Options> = {}) => responder.discover({
+      displayName: "Grace H.", discoveryKey: key(1),
+      contacts: [{ contactId: "friend", displayName: "Ada R.", discoveryKey: key(2) }],
+      onPeer: found, ...options,
+    });
+    return { sockets, current, found, discover, responder };
+  }
+
+  it("reports a contact under its stored name, with the sender's address", async () => {
+    const { sockets, found, discover } = rig();
+    await discover();
+    sockets[0].emit("message", announced(idFor(2), "Someone else"), local);
+    expect(found).toHaveBeenCalledExactlyOnceWith({
+      displayName: "Ada R.", address: local.address, rotatingId: idFor(2), contactId: "friend", namesakeOf: null,
+    });
+  });
+
+  it("on Windows, keeps only private LAN addresses whatever the adapter is called", async () => {
+    const { sockets, found, discover } = rig({
+      "Ethernet 2": [nic("198.51.100.1")],
+      "Ethernet 3": [{ ...nic("10.64.0.9"), netmask: "255.255.255.255", cidr: "10.64.0.9/32" }],
+      "Ethernet 4": [nic("100.64.0.9")],
+      "Wi-Fi": [nic("192.168.50.4")],
+    }, "win32");
+    expect(await discover()).toBe(true);
+    expect(sockets[0].memberships).toEqual(["192.168.50.4"]);
+    sockets[0].emit("message", announced(idFor(2), "Ada R."), vpn);
+    expect(found).not.toHaveBeenCalled();
+    sockets[0].emit("message", announced(idFor(2), "Ada R."), { address: "192.168.50.5", port: 5353 });
+    expect(found).toHaveBeenCalledOnce();
+  });
+
+  it("derives the contacts' ids once per epoch, not once per packet", async () => {
+    const { sockets, discover } = rig();
+    let reads = 0;
+    const contact = {
+      contactId: "friend", displayName: "Ada R.",
+      get discoveryKey() {
+        reads++;
+        return key(2);
+      },
+    };
+    await discover({ contacts: [contact] });
+    const receive = () => sockets[0].emit("message", announced(idFor(9), "Visitor"), local);
+    receive();
+    const once = reads;
+    for (let i = 0; i < 50; i++) receive();
+    expect(reads).toBe(once);
+    vi.setSystemTime(EPOCH_MS);
+    receive();
+    expect(reads).toBeGreaterThan(once);
+  });
+
+  it("drops a datagram over 9000 bytes", async () => {
+    const { sockets, found, discover } = rig();
+    await discover();
+    const packet = announced(idFor(9), "Visitor");
+    const padded = (size: number) => Buffer.concat([packet, Buffer.alloc(size - packet.length)]);
+    sockets[0].emit("message", padded(9001), local);
+    expect(found).not.toHaveBeenCalled();
+    sockets[0].emit("message", padded(9000), local);
+    expect(found).toHaveBeenCalledOnce();
+  });
+
+  it("reads at most eight peers from one datagram", async () => {
+    const { sockets, found, discover } = rig();
+    await discover();
+    const crowd = Array.from({ length: 12 }, (_, i) => records(idFor(20 + i), "Visitor " + i)).flat();
+    sockets[0].emit("message", encodeResponse(crowd), local);
+    expect(found).toHaveBeenCalledTimes(8);
+  });
+
+  it("survives a callback that throws or rejects, and still reports the next peer", async () => {
+    const { sockets, discover } = rig();
+    const onPeer = vi.fn()
+      .mockImplementationOnce(() => { throw new Error("callback"); })
+      .mockImplementationOnce(async () => { throw new Error("async callback"); });
+    await discover({ onPeer });
+    const packet = encodeResponse([7, 8, 9].flatMap(fill => records(idFor(fill), "Visitor " + fill)));
+    expect(() => sockets[0].emit("message", packet, local)).not.toThrow();
+    expect(onPeer).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops reporting when a callback stops discovery", async () => {
+    const { sockets, discover, responder } = rig();
+    const onPeer = vi.fn(() => void responder.stop());
+    await discover({ onPeer });
+    const packet = encodeResponse([7, 8].flatMap(fill => records(idFor(fill), "Visitor " + fill)));
+    expect(() => sockets[0].emit("message", packet, local)).not.toThrow();
+    expect(onPeer).toHaveBeenCalledOnce();
+  });
+
+  it("recognizes a contact, and itself, one epoch either side of its own clock", async () => {
+    vi.setSystemTime(5 * EPOCH_MS);
+    const { sockets, found, discover } = rig();
+    await discover();
+    for (const epoch of [3, 4, 5, 6, 7]) {
+      sockets[0].emit("message", announced(idFor(2, epoch), "Ada R."), local);
+    }
+    expect(found.mock.calls.map(([peer]) => peer.contactId)).toEqual([null, "friend", "friend", "friend", null]);
+    found.mockClear();
+    for (const epoch of [4, 5, 6]) sockets[0].emit("message", announced(idFor(1, epoch), "Grace H."), local);
+    expect(found).not.toHaveBeenCalled();
+  });
+
+  it("names the contact a stranger shares a display name with", async () => {
+    const { sockets, found, discover } = rig();
+    await discover();
+    sockets[0].emit("message", announced(idFor(9), "ada r."), local);
+    expect(found).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: null, namesakeOf: "friend" }));
+    sockets[0].emit("message", announced(idFor(9), "Visitor"), local);
+    expect(found).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: null, namesakeOf: null }));
+  });
+
+  it("refuses a discovery key shorter than 32 bytes", async () => {
+    const { sockets, found, discover, responder } = rig();
+    expect(await discover({ discoveryKey: Buffer.alloc(31, 1) })).toBe(false);
+    expect(responder.advertising).toBe(false);
+    expect(sockets).toHaveLength(0);
+    // a contact without a full key is never recognized by it
+    await discover({ contacts: [{ contactId: "friend", displayName: "Ada R.", discoveryKey: new Uint8Array(0) }] });
+    const id = createHmac("sha256", "").update("sagax-peer:0").digest("hex").slice(0, 32);
+    sockets[0].emit("message", announced(id, "Visitor"), local);
+    expect(found).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ contactId: null }));
+  });
+
+  it("cleans and caps a received display name", async () => {
+    const { sockets, found, discover } = rig();
+    await discover();
+    sockets[0].emit("message", announced(idFor(9), "\u202eVi\u0000si\u2066t\u0085or\u200f\n"), local);
+    expect(found.mock.lastCall?.[0].displayName).toBe("Visitor");
+    sockets[0].emit("message", announced(idFor(9), "\u6f22".repeat(80)), local);
+    expect(found.mock.lastCall?.[0].displayName).toBe("\u6f22".repeat(40));
+    found.mockClear();
+    sockets[0].emit("message", announced(idFor(9), "\u202e\u0007"), local);
+    expect(found).not.toHaveBeenCalled();
+  });
+
+  it("tells each interface only its own address", async () => {
+    const second = nic("203.0.113.1");
+    const { sockets, discover, responder } = rig({ en0: [lan], en1: [second] });
+    await discover();
+    await vi.advanceTimersByTimeAsync(1);
+    const socket = sockets[0];
+    const carries = (packet: Buffer, address: string) => packet.includes(Buffer.from(address.split(".").map(Number)));
+    const check = () => {
+      const pins = socket.ops.filter(op => op.op === "pin").map(op => op.address);
+      const seen = new Set<string>();
+      socket.packets.forEach((packet, i) => {
+        if (!decodeMessage(packet)?.response) return;
+        for (const nicAddress of [lan.address, second.address]) {
+          expect(carries(packet, nicAddress)).toBe(nicAddress === pins[i]);
+        }
+        seen.add(pins[i]);
+      });
+      expect(seen.size).toBe(2);
+      socket.ops.length = 0;
+      socket.packets.length = 0;
+    };
+    check();
+    socket.emit("message", browseQuery(), local);
+    await vi.advanceTimersByTimeAsync(1);
+    check();
+    // a direct reply carries the address on the asker's network
+    socket.emit("message", browseQuery(), { address: "203.0.113.9", port: 40000 });
+    expect(carries(socket.packets[0], second.address)).toBe(true);
+    expect(carries(socket.packets[0], lan.address)).toBe(false);
+    socket.ops.length = 0;
+    socket.packets.length = 0;
+    await responder.stop();
+    check();
+  });
+
+  it("announces the addresses of the moment it restarts", async () => {
+    const { sockets, current, discover } = rig();
+    await discover();
+    const restarted = discover();
+    // the network settles while the first run is still saying goodbye
+    current.table = { en0: [nic("203.0.113.1")] };
+    expect(await restarted).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+    expect(sockets[1].memberships).toEqual(["203.0.113.1"]);
+  });
+
+  it("leaves one socket and one timer when two starts overlap", async () => {
+    const { sockets, discover, responder } = rig();
+    expect(await Promise.all([discover(), discover()])).toEqual([false, true]);
+    expect(sockets.filter(socket => !socket.closed)).toHaveLength(1);
+    expect(responder.advertising).toBe(true);
+    await responder.stop();
+    expect(sockets.every(socket => socket.closed)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not start after a stop that overtook it", async () => {
+    const { sockets, discover, responder } = rig();
+    const starting = discover();
+    await responder.stop();
+    expect(await starting).toBe(false);
+    expect(responder.advertising).toBe(false);
+    expect(sockets.every(socket => socket.closed)).toBe(true);
+  });
+
+  it("limits how many queries it answers per second", async () => {
+    const { sockets, discover } = rig();
+    await discover();
+    await vi.advanceTimersByTimeAsync(5000);
+    const socket = sockets[0];
+    const ask = () => socket.emit("message", browseQuery(), { ...local, port: 40000 });
+    socket.packets.length = 0;
+    for (let i = 0; i < 100; i++) ask();
+    expect(socket.packets).toHaveLength(10);
+    await vi.advanceTimersByTimeAsync(1000);
+    ask();
+    expect(socket.packets).toHaveLength(11);
+  });
+
+  it("does not answer its own query when multicast loops it back", async () => {
+    const { sockets, discover } = rig();
+    await discover();
+    await vi.advanceTimersByTimeAsync(1);
+    const socket = sockets[0];
+    const own = socket.packets.find(packet => !decodeMessage(packet)?.response)!;
+    socket.packets.length = 0;
+    socket.emit("message", own, { address: lan.address, port: 5353 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.packets).toHaveLength(0);
+    socket.emit("message", own, local);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.packets).toHaveLength(1);
   });
 });

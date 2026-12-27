@@ -31,13 +31,13 @@ final class PadDemoLaunchUITests: XCTestCase {
         }
 
         for attempt in 1...10 {
-            device.orientation = .landscapeLeft
+            device.orientation = .portrait
             app.launch()
             XCTAssertTrue(app.buttons["desktop-sidebar-account"].waitForExistence(timeout: 30),
                           "Launch \(attempt) did not reach the iPad shell")
-            checkConversation(app, report: report, landscape: true, attempt: attempt)
-            device.orientation = .portrait
             checkConversation(app, report: report, landscape: false, attempt: attempt)
+            device.orientation = .landscapeLeft
+            checkConversation(app, report: report, landscape: true, attempt: attempt)
             app.terminate()
         }
         #endif

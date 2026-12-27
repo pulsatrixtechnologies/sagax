@@ -37,6 +37,7 @@ function world() {
   const live = new PageLive();
   const routes = createPublishedPageRoutes({
     pages, boards, live,
+    boardBot: () => ({ name: "Pico", ask: async () => JSON.stringify([[[0,0],[10,0],[20,20]],[[0,0],[10,0],[20,20]]]) }),
     owner: (who) => who.kind === "session" ? who.session.principalId : undefined,
     isPerson: () => true,
     origin: () => "http://127.0.0.1",
@@ -167,4 +168,26 @@ describe("who reaches a drawing, and what is kept", () => {
     expect(await w.edit("pr_ada", create("new", 1))).toMatchObject({ status: 409, body: { code: "board_unreadable" } });
     expect(readFileSync(file, "utf8")).toBe("{ cut");
   });
+});
+
+it("previews without writing, accepts only selected strokes and refuses a stale batch", async () => {
+  const { edit, call } = world();
+  const stroke = { type: "stroke", points: [[0, 0], [20, 20]] };
+  const ids = ["first", "second", "other"];
+  await edit("pr_ada", ...ids.map(id => ({ ...create(id, 0), art: stroke })));
+  const selection = ["first", "second"];
+  const post = (body: unknown) => call("pr_ada", "POST", "board", body);
+  const proposal = await post({ selection, request: "Bend both lines" });
+  expect(proposal.status).toBe(200);
+  expect(proposal.body.operations).toHaveLength(2);
+  // Refusal discards the preview without a write.
+  expect((await call("pr_bo", "GET")).body.revision).toBe(3);
+  const again = await post({ selection, request: "Bend both lines" });
+  await edit("pr_bo", move("m", "second", 5));
+  expect((await post({ selection, operations: again.body.operations })).body.revision).toBe(4);
+  const fresh = await post({ selection, request: "Bend both lines" });
+  const accepted = await post({ selection, operations: [...fresh.body.operations, move("bad", "other", 8)] });
+  expect(accepted.body.shapes.other.x).toBe(0);
+  expect(accepted.body.shapes.first.art.points[1]).toEqual([10, 0]);
+  expect(accepted.body.revision).toBe(6);
 });

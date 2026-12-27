@@ -13089,6 +13089,15 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
   live: pageLive, sessions: pageSessions, boards: pageBoards,
+  boardBot(viewer) {
+    const bot = pageReaderBot(viewer);
+    if (!bot) return;
+    return { name: bot.name, async ask(prompt) {
+      const engine = botTextEngine(bot.id, "page-model");
+      if (!engine) throw new Error("No drawing model");
+      return engine.generateText(prompt, { noThinking: true, signal: AbortSignal.timeout(60000) });
+    } };
+  },
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);

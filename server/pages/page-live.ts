@@ -134,6 +134,10 @@ export class PageLive {
   }
 
   /** The page's drawing changed: every open editor reads it again. */
+  point(room: string, id: string, point: [number, number]): void {
+    this.send(room, sseEvent("cursor", { id, point }));
+  }
+
   boardChanged(pageId: string): void {
     this.send(pageId, sseEvent("board", {}));
   }

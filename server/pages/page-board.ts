@@ -1,3 +1,4 @@
+import { validArt, validPoints } from "../../shared/board-art.ts";
 // The drawing several people and a bot share on one Page: the operations of
 // shared/board-operations.ts, kept on disk and applied one request at a time.
 //
@@ -40,9 +41,12 @@ function parseOperation(value: unknown): BoardOperation | null {
   if (!isRecord(value) || !isId(value.id) || !isId(value.shapeId)) return null;
   const { id, shapeId, kind, baseVersion } = value;
   if (kind === "create") {
-    return baseVersion === 0 && isCoordinate(value.x) && isCoordinate(value.y) ? { id, shapeId, kind, baseVersion, x: value.x, y: value.y } : null;
+    const art = value.art;
+    if (art !== undefined && !validArt(art)) return null;
+    return baseVersion === 0 && isCoordinate(value.x) && isCoordinate(value.y) ? { id, shapeId, kind, baseVersion, x: value.x, y: value.y, ...(art && { art }) } : null;
   }
   if (typeof baseVersion !== "number" || !Number.isSafeInteger(baseVersion) || baseVersion < 1) return null;
+  if (kind === "reshape" && validPoints(value.points)) return { id, shapeId, kind, baseVersion, points: value.points };
   if (kind === "delete") return { id, shapeId, kind, baseVersion };
   return kind === "move" && isCoordinate(value.dx) && isCoordinate(value.dy) ? { id, shapeId, kind, baseVersion, dx: value.dx, dy: value.dy } : null;
 }
@@ -104,7 +108,14 @@ export class PageBoards {
    * from the person's request, never from the bot. */
   editSelection(pageId: string, selection: readonly string[], operations: readonly BoardOperation[]): BoardEdit | PageError {
     const selected = new Set(selection);
-    const result = this.edit(pageId, operations.filter((operation) => selected.has(operation.shapeId)));
+    const insideOps = operations.filter(operation => selected.has(operation.shapeId));
+    const current = this.read(pageId);
+    if (!current.ok) return current;
+    // A review is one decision. A stale stroke invalidates the whole preview.
+    if (applyBoardOperations(current.board, insideOps).statuses.includes("conflict")) {
+      return { ...current, changed: false, statuses: operations.map(op => selected.has(op.shapeId) ? "conflict" : "outside") };
+    }
+    const result = this.edit(pageId, insideOps);
     if (!result.ok) return result;
     const inside = result.statuses.values();
     return { ...result, statuses: operations.map((operation) => selected.has(operation.shapeId) ? inside.next().value! : "outside") };

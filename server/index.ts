@@ -1297,6 +1297,7 @@ import { CloudAgentManager } from "./cloud-agents/manager.ts";
 import { createProviderRegistry } from "./cloud-agents/providers/registry.ts";
 import { createCloudAgentRoutes } from "./routes/cloud-agents.ts";
 import { createCodeRoutes } from "./routes/code.ts";
+import { roomInbox } from "./approvals/room-inbox.ts";
 import { createInboxRoute } from "./host/approvals-inbox.ts";
 import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
 import { type InboxBulkRefusal, type InboxKind, type InboxLostAccess } from "../shared/approvals-inbox.ts";
@@ -15823,10 +15824,6 @@ function adminPerson(principalId: string): AdminPerson {
   return { principalId, sub, name };
 }
 
-/** Slice 7: the pending cards a console person may see: owner cards of the
- * bots they own (approvalOwnerId), and for an organization admin every
- * admin card. Never an owner card to an admin who does not own the bot. */
-
 // ── the Approvals screen (server/routes/approvals-inbox.ts, 2026-10-19) ──
 /** The person the screen is for: never a bot acting as them, an AI
  * client or a local service (they answer nothing here). */
@@ -15842,10 +15839,6 @@ function managedTeamIds(principalId: string): Set<string> {
   if (IDENTITY.kind !== "perspicax" || !isPrincipalId(principalId)) return new Set();
   return new Set((principals.byId(principalId)?.teams ?? []).filter((team) => team.manager === true).map((team) => team.id));
 }
-
-/** Every open card of every conversation, questions included. */
-
-/** Where an Allow would run, in the screen's plain words. */
 
 /** Why a card cannot be in a bulk answer, or true. */
 function inboxBulkVerdict(threadId: string, card: NonNullable<Message["card"]>, kind: InboxKind, needsKey: boolean): true | InboxBulkRefusal {
@@ -24389,6 +24382,11 @@ ROUTES.push(createInboxRoute({
   openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
   recheckRoutineCards: () => routineNeedsWatch.pass(),
   viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+  messages: (auth, viewer, open) => roomInbox({
+    store, reader: viewer.principalId, senderId: messageSender(auth)?.id,
+    visible: room => groupVisible(room, channelFilterViewerId(auth)),
+    project: (threadId, lines) => projectMessages(threadId, lines, viewerForApproval(auth)),
+  }, open),
   lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
   journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
   scopes: (_auth, viewer) => ({

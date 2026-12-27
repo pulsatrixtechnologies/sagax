@@ -65,6 +65,7 @@ export interface ApprovalsInboxDeps {
   viewer(auth: RequestAuth): InboxViewer | null;
   /** Every open card this person may answer. */
   pending(auth: RequestAuth, viewer: InboxViewer): InboxApproval[];
+  messages?(auth: RequestAuth, viewer: InboxViewer, open: InboxApproval[]): InboxPayload["messages"];
   /** #4438: the server's own cards read their facts again before they are
    * listed (a routine's fix card whose problem is over closes itself), so
    * the chat, its pinned card or Today never shows a settled one. `opened`:
@@ -163,7 +164,8 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       if (!countOnly) {
         try { deps.recheck?.(viewer, url.searchParams.get("opened") === "1", listBot && ID.test(listBot) ? listBot : undefined); } catch { /* a re-check never fails the list */ }
       }
-      const open = deps.pending(auth, viewer);
+      const open = [...new Map(deps.pending(auth, viewer).map(row => [row.key, row])).values()];
+      const messages = url.searchParams.get("waiting") === "1" ? [] : deps.messages?.(auth, viewer, open) ?? [];
       deps.pruneIgnored?.(viewer, open.map((row) => row.key));
       const ignored = new Set(deps.ignored?.(viewer));
       const active: InboxApproval[] = [];
@@ -173,11 +175,12 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       }
       // [D-20261211-016] with the count the bell polls, so the notice needs no request of its own
       const lostAccess = deps.lostAccess?.(auth, viewer) ?? [];
-      if (countOnly) return json(res, 200, { count: active.length, ...(lostAccess.length ? { lostAccess } : {}) });
+      if (countOnly) return json(res, 200, { count: active.length + messages.length, ...(lostAccess.length ? { lostAccess } : {}) });
       const pending = active.slice(0, 500);
       const payload: InboxPayload = {
         pending,
-        count: active.length,
+        count: active.length + messages.length,
+        ...(messages.length ? { messages } : {}),
         ...(url.searchParams.get("ignored") === "1" ? { ignored: hidden } : {}),
         // the answered cards are read from the log only when asked for
         history: url.searchParams.get("history") === "1" ? deps.history(auth, viewer) : [],

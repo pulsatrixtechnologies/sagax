@@ -26,7 +26,11 @@ it.skipIf(process.platform === "win32")("lists unread team messages only while t
     expect((await server.api("GET", "/api/approvals?count=1", reader)).body.count).toBe(2);
     expect((await server.api("GET", "/api/approvals", writer)).body.count).toBe(0);
     expect((await server.api("POST", `/api/groups/${rooms[0]}/leave`, reader, {})).status).toBe(200);
-    expect((await inbox()).messages).toMatchObject([{ text: "South" }]);
+    const remaining = (await inbox()).messages;
+    expect(remaining).toMatchObject([{ text: "South" }]);
+    const { threadId, messageId } = remaining[0];
+    expect((await server.api("POST", `/api/threads/${threadId}/read`, reader, { messageId })).status).toBe(200);
+    expect((await inbox()).count).toBe(0);
   } finally {
     await server.close();
   }

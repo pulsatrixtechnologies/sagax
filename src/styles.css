@@ -4761,6 +4761,11 @@ html[data-morph]::view-transition-new(.morph-resting) {
     min-height: 44px;
   }
   .tool-call-line [data-step-source] { display: none; }
+  /* #9901: a counted row whose calls share no target has no second line */
+  [data-testid="activity-run-repeat"] > .tool-call-line:not(:has([data-step-target])) {
+    grid-template-areas: "icon label time chevron";
+    align-content: center;
+  }
 }
 .thinking-shimmer {
   position: relative;

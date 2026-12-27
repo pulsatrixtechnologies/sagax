@@ -3,10 +3,13 @@
 // layouts left as they were: a conversation row is its name and date, calls
 // repeated back to back read once with a count, a room's bot mascot stands
 // beside its bubble, and the sidebar footer has no trophy.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toolClockDuration } from "@/hooks/use-tool-clock";
 import { resetAchievementsForTests } from "@/lib/achievements";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
@@ -244,6 +247,65 @@ describe("repeated calls of the live tool card", () => {
     card();
     expect(host.textContent).not.toContain("×3");
     expect(host.querySelectorAll("li")).toHaveLength(3);
+  });
+});
+
+// the counted row says what a single call's row says (screen reader, error, time)
+describe("a counted row of the live tool card", () => {
+  const call = (id: string, ok: boolean, target: string): Message =>
+    ({ id, at: NOON, role: "bot", kind: "activity", turnId: "turn", tool: { name: "Read", input: JSON.stringify({ file_path: target }), ok, output: ok ? undefined : `No such file: ${target}`, durationMs: 100 } }) as unknown as Message;
+  const card = (ok: boolean) => {
+    wear("grok");
+    const messages = [call("a", ok, "/tmp/a.md"), call("b", ok, "/tmp/b.md")];
+    act(() => root.render(createElement(ActivityRun, {
+      messages, toolCard: true, live: true,
+      renderStep: (message: Message) => createElement("span", { "data-step": message.id }, message.tool!.output ?? "one call"),
+    })));
+    return host.querySelector<HTMLButtonElement>('[data-testid="activity-run-repeat"] > button')!;
+  };
+
+  it("is named with its count and status for a screen reader", () => {
+    expect(card(true).getAttribute("aria-label")).toMatch(/×2.*Completed/);
+    expect(card(false).getAttribute("aria-label")).toMatch(/×2.*Failed/);
+  });
+
+  it("opens by itself when its calls failed, so each error shows", () => {
+    const row = card(false);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(host.textContent).toContain("No such file: /tmp/a.md");
+    expect(host.textContent).toContain("No such file: /tmp/b.md");
+  });
+
+  it("stays closed when they went well", () => {
+    expect(card(true).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("writes its time as a single call's row does", () => {
+    expect(card(true).querySelector("[data-step-duration]")!.textContent).toBe(toolClockDuration(200));
+  });
+
+  // on a narrow card a row without a target keeps one line, centred
+  it("centres the label when the calls share no target", () => {
+    const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+    expect(styles).toMatch(/\[data-testid="activity-run-repeat"\] > \.tool-call-line:not\(:has\(\[data-step-target\]\)\) \{[^}]*grid-template-areas: "icon label time chevron";[^}]*align-content: center;/);
+  });
+});
+
+describe("the unread dot of a busy row", () => {
+  const dot = () => {
+    const busy = bot({ unread: true, busy: true, tasks: [{ threadId: "thread-atlas", title: "Chat", createdAt: 1, busy: true, unread: true }] as Bot["tasks"] });
+    bare(createElement(BotListItem, { bot: busy, density: "comfortable", onMenu: vi.fn() }));
+    return host.querySelector("[data-sidebar-unread-dot]")!.className;
+  };
+
+  it("sits on the name's line, beside the date, in the grok layout", () => {
+    wear("grok");
+    expect(dot()).toContain("top-[17px]");
+  });
+
+  it.each(OTHERS)("stays centred on the row in %s", (layout) => {
+    wear(layout);
+    expect(dot()).not.toContain("top-[17px]");
   });
 });
 

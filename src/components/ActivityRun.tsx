@@ -99,15 +99,21 @@ function RepeatedStep({ entry, focusedId, renderStep, card = false }: {
   /** a row of the live tool card, in that card's own look */
   card?: boolean;
 }) {
+  const label = `${entry.label} ×${entry.messages.length}`;
+  // in the card the row is named, timed and opened as a single call's row is
+  // (ToolActivity); a failed group opens so each call's error shows
+  const status = t(entry.phase === "failed" ? "toolDetail.failed" : entry.phase === "unverified" ? "toolDetail.unverified" : entry.phase === "running" ? "toolDetail.running" : "toolDetail.completed");
   return (
     <StepRow
       testId="activity-run-repeat"
-      label={`${entry.label} ×${entry.messages.length}`}
+      label={label}
+      ariaLabel={card ? t("toolDetail.label", { name: [label, entry.target].filter(Boolean).join(" · "), status }) : undefined}
+      autoOpen={card && entry.phase === "failed"}
       target={entry.target}
       phase={entry.phase}
       tone={card ? "tool-call" : undefined}
       icon={card ? <ToolStateIcon phase={entry.phase} /> : undefined}
-      duration={stepDuration(entry.durationMs)}
+      duration={card ? toolClockDuration(entry.durationMs) : stepDuration(entry.durationMs)}
       forceOpen={Boolean(focusedId) && entry.messages.some((message) => message.id === focusedId)}
     >
       {() => (

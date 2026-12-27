@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 // @ts-expect-error the electron app is plain JS without declarations
 import { createDesktopBridge } from "../../electron/desktop-bridge.mjs";
+import { readLidHandoff } from "../lid-handoff.ts";
 import { DesktopBridges } from "./desktop-bridge.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
 import { desktopToolOperation } from "./desktop-bridge-tools.ts";
@@ -90,11 +91,36 @@ it("a system suspend writes the open work, and a quit does not", async () => {
   await rejected;
   const [bundle] = bundlesOnServer(made);
   expect(bundle).toMatchObject({ person: "1", threadId: THREAD, botId: BOT });
+  expect(readLidHandoff(bundle!.directory)?.bundle.returns).toMatchObject([{ to: file, workingDirectory: dirname(file) }]);
   expect(serverText(made)).toContain(TEXT);
   expect(serverText(made)).toContain(JSON.stringify(file).slice(1, -1));
   bridge.close();
   await vi.waitFor(() => expect(bridge.state().connected).toBe(false));
   expect(bundlesOnServer(made).map((entry) => entry.directory)).toEqual([bundle!.directory]);
+});
+
+it("records Windows working folders using the sleeping computer's separators", () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple", "win32");
+  maple.connect();
+  void maple.write("C:\\work\\notes\\weekly.txt", TEXT);
+  maple.sleep(1);
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([{ workingDirectory: "C:\\work\\notes" }]);
+});
+
+it("keeps both desktop home prefixes without resolving them on the server", () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple", "linux");
+  maple.connect();
+  void maple.write("~\\weekly.txt", TEXT);
+  void maple.write("~/notes/daily.txt", TEXT);
+  maple.sleep(1);
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([
+    { to: "~\\weekly.txt", workingDirectory: "~" },
+    { to: "~/notes/daily.txt", workingDirectory: "~/notes" },
+  ]);
 });
 
 it("a plain disconnect with open work writes nothing", async () => {

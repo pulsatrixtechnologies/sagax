@@ -23,7 +23,6 @@ import { atLocalTime } from "@/lib/routine-calendar";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import type { RunsPeriod } from "@/lib/routine-figures";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { routineListGroupBy, saveRoutineListGroupBy, type RoutineListGroupBy } from "@/lib/routine-grouping";
@@ -63,6 +62,9 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   const sidePanelOpen = useStoreSelector((current) => current.settingsOpen || current.computerOpen);
   const logs = section === "logs";
   const calendar = m.calendarGrid;
+  useEffect(() => {
+    if (!m.calendarEnabled && view === "routines-calendar") dispatch({ type: "showProfile", view: "routines" });
+  }, [dispatch, m.calendarEnabled, view]);
   const webhooksBack = useRef<(() => boolean) | null>(null);
   const [query, setQuery] = useState("");
   const [calendarQuery, setCalendarQuery] = useState("");
@@ -166,7 +168,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
         primary={<>
           <PageSegment<Tab> label={t("routines.view.label")} value={logs ? "logs" : calendar ? "calendar" : "list"} onChange={selectTab} data-routines-tabs="" options={[
             { value: "list", label: t("routinesProfile.tab.list"), data: { "data-page-tab": "list" } },
-            ...(ROUTINES_CALENDAR_ENABLED ? [{ value: "calendar" as const, label: t("connectApps.capabilities.calendar"), data: { "data-page-tab": "calendar" } }] : []),
+            ...(m.calendarEnabled ? [{ value: "calendar" as const, label: t("connectApps.capabilities.calendar"), data: { "data-page-tab": "calendar" } }] : []),
             { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
           ]} />
           {logs

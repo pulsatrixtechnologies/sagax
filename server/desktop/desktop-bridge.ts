@@ -877,7 +877,7 @@ export class DesktopBridges {
     // next poll would have ended it, and nothing is written for it later.
     if (sleepSequence !== undefined) {
       this.handoffs.hold(entry.person, appTag(session), sleepSequence, [...entry.jobs.values()].filter(job => job.active() && !this.handoffs.isReturn(job.context))
-        .map(job => ({ id: job.id, operation: job.operation, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
+        .map(job => ({ id: job.id, operation: job.operation, platform: entry.registration.platform, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
     }
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
     return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);

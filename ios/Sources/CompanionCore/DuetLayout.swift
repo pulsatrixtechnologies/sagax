@@ -143,6 +143,50 @@ private struct StoredLook: Codable {
     var tint, depth, texture, computerTint: String?
 }
 
+// MARK: - The drawer
+
+/// One pull on Duet's drawer, from the finger down to the drawer wholly open
+/// or shut. Places go from 0 (shut) to 1 (open).
+public struct DuetDrawerPull: Equatable, Sendable {
+    private var start: Double?
+    public init() {}
+
+    public var active: Bool { start != nil }
+
+    /// Where the drawer stands under the finger.
+    public mutating func moved(by distance: Double, from place: Double) -> Double {
+        let from = start ?? place
+        start = from
+        return from + distance
+    }
+
+    /// The finger let go, on its way to `distance`: whether the drawer opens.
+    /// Nil when the pull is already over.
+    public mutating func ended(by distance: Double) -> Bool? {
+        guard let from = start else { return nil }
+        start = nil
+        return from + distance > 0.5
+    }
+
+    /// The system took the gesture: the drawer goes to the nearer end.
+    public mutating func interrupted(at place: Double) -> Bool? {
+        guard start != nil else { return nil }
+        start = nil
+        return place > 0.5
+    }
+}
+
+// MARK: - The turn's Stop
+
+public extension DuetRules {
+    /// Whether the message bar's round is the turn's Stop. When it is not
+    /// drawn as one (words to send, a call, a voice note, the bar tucked away
+    /// for an answer in a card), the working line in the thread holds the Stop.
+    static func stopsInBar(typed: Bool, onCall: Bool, recording: Bool, tucked: Bool) -> Bool {
+        !typed && !onCall && !recording && !tucked
+    }
+}
+
 // MARK: - The call page
 
 public extension DuetRules {

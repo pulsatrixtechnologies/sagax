@@ -148,12 +148,13 @@ struct DuetHead: View {
     var empty = false
 
     static let restingFace: CGFloat = 50
+    static func faceSize(live: Bool) -> CGFloat { live ? 42 : restingFace }
     private var live: Bool { mood != .idle }
 
     var body: some View {
         ZStack {
             if let bot, !empty {
-                DuetFace(bot: bot, size: live ? 42 : Self.restingFace, mood: mood, animated: true)
+                DuetFace(bot: bot, size: Self.faceSize(live: live), mood: mood, animated: true)
                     .duetProbe("bot face", kind: .inner)
                 if live {
                     DuetLive { DuetRing(mood: mood, phase: $0, radius: 26.4, reach: 3.2) }

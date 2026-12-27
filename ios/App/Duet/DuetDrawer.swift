@@ -117,7 +117,9 @@ struct DuetTopics: View {
 
     var body: some View {
         let live = session.state.bot(bot.id) ?? bot
-        let threads = live.threadGroups(queuedThreadIds: session.state.queuedThreadIds).flatMap(\.tasks)
+        let main = live.mainThreadId ?? live.threadId
+        let grouped = live.threadGroups(queuedThreadIds: session.state.queuedThreadIds).flatMap(\.tasks)
+        let threads = grouped.filter { $0.threadId == main } + grouped.filter { $0.threadId != main }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(all ? threads : Array(threads.prefix(Self.few)), id: \.threadId) { thread in
                 let on = thread.threadId == gate.openThread
@@ -125,7 +127,7 @@ struct DuetTopics: View {
                     Haptics.selection()
                     open(thread.threadId)
                 } label: {
-                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle == "New thread" ? String(localized: "New topic") : thread.displayTitle),
+                    row(on ? "square.stack.3d.up.fill" : "bubble.left", topicTitle(thread, main: main),
                         second: thread.busy == true ? Text("working") : Text(verbatim: RelativeStamp.separator(Date(timeIntervalSince1970: thread.createdAt / 1000))),
                         dot: thread.unread == true)
                         .background { if on { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.textPrimary.color.opacity(palette.isDark ? 0.2 : 0.09)) } }
@@ -150,6 +152,17 @@ struct DuetTopics: View {
         .padding(.bottom, 14)
     }
 
+    private func topicTitle(_ thread: BotTask, main: String) -> Text {
+        // Compare the stored title before ThreadTitle translates it.
+        let title = thread.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let unnamed = title.isEmpty || title == "New thread" || title == "New task"
+        if thread.threadId == main {
+            let heading = Text("Everything, your main thread")
+            return unnamed ? heading : heading + Text(verbatim: "\n" + thread.displayTitle)
+        }
+        return unnamed ? Text("New topic") : Text(verbatim: thread.displayTitle)
+    }
+
     private func start(_ bot: Bot) {
         guard !starting else { return }
         Haptics.selection()
@@ -169,7 +182,9 @@ struct DuetTopics: View {
                 title.font(Theme.font(16, .medium))
                 if let second { second.font(Theme.font(12)).foregroundStyle(palette.textSecondary.color) }
             }
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 5)
             Spacer(minLength: 8)
             if dot { Circle().fill(palette.unreadDot.color).frame(width: 8, height: 8).padding(.trailing, 14).accessibilityLabel(Text("Unread")) }
         }

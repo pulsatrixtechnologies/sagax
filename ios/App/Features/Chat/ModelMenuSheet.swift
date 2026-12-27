@@ -163,6 +163,7 @@ struct ModelMenuSheet: View {
                     }
                 }
             }
+            .disabled(choose == nil && current.busy == true)
             .listStyle(.insetGrouped)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search models"))
             .navigationTitle(Text("Model"))
@@ -174,7 +175,7 @@ struct ModelMenuSheet: View {
                     }
                 }
             }
-            .disabled(saving || (choose == nil && current.busy == true))
+            .disabled(saving)
             .overlay { if saving { ProgressView() } }
         .task {
             config = await session.configStatus()

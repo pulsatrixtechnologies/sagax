@@ -129,7 +129,7 @@ struct DuetPrimaryPage: View {
                 .offset(x: duetMix(start.minX, 0, p), y: duetMix(start.minY, 0, p))
             if going > 0, let bot = picked {
                 let way = reduceMotion ? 1 : duetSpan(g, 0.18, 1)
-                DuetFace(bot: bot, size: duetMix(Self.faceSize, DuetHead.restingFace, way))
+                DuetFace(bot: bot, size: duetMix(Self.faceSize * stage.width / Self.ringSize, DuetHead.faceSize(live: bot.busy == true), way))
                     .position(x: duetMix(stage.midX, full.width / 2, way),
                               y: duetMix(stage.midY, insets.top + Duet.headerTop + Duet.round / 2 + 2, way))
                     .opacity(reduceMotion ? Double(g) : 1)
@@ -168,6 +168,7 @@ struct DuetPrimaryPage: View {
     /// `room`: how much taller than the 874 pt reference the screen is; the
     /// gaps give or take it, never the parts.
     private func content(room: CGFloat) -> some View {
+        let compact = room < -150 && palette.textScale > 1.2
         let k = max(0.12, 1 + room / 274)
         // the last space gives way first: the bot does not move when a line comes under it
         func gap(_ height: CGFloat) -> some View { Color.clear.frame(minHeight: 6, maxHeight: height * k).layoutPriority(1) }
@@ -197,6 +198,8 @@ struct DuetPrimaryPage: View {
             } else {
                 gap(43)
                 face
+                    .scaleEffect(compact ? 0.64 : 1)
+                    .frame(height: compact ? Self.ringSize * 0.64 : Self.ringSize)
                 gap(32)
                 words
                 if bots.count > 1 {
@@ -289,8 +292,7 @@ struct DuetPrimaryPage: View {
                     .font(palette.duetFont(15)).lineSpacing(1.5)
                     .foregroundStyle(palette.textSecondary.color)
                     .multilineTextAlignment(.center)
-                    // large words take a third line where the screen has room for it
-                    .lineLimit(palette.textScale > 1.2 && UIScreen.main.bounds.height > 800 ? 3 : 2, reservesSpace: true)
+                    .lineLimit(2...)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 300)
             }

@@ -74,6 +74,7 @@ extension ApprovalDock {
                 .font(Theme.font(15, .semibold))
                 .foregroundStyle(Theme.attentionText)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: proposal ? 0 : 44, alignment: .leading)
                 // a permission ask opens its whole detail, as in every other look
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -135,7 +136,7 @@ extension ApprovalDock {
                 } label: {
                     Text("Allow all read-only (\(readOnly.count))")
                         .font(Theme.font(13.5, .medium)).foregroundStyle(Theme.attentionSecondary)
-                        .frame(minHeight: 36).contentShape(Rectangle())
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(answering)
@@ -267,7 +268,7 @@ private struct DuetApprovalRequest: View {
         VStack(alignment: .leading, spacing: 6) {
             ApprovalTextScroll(maxHeight: 120, ink: Theme.attentionSecondary) {
                 Text(verbatim: text)
-                    .font(Theme.mono(12.5))
+                    .font(Theme.mono(12.5 * CGFloat(Theme.palette.textScale)))
                     .foregroundStyle(Theme.attentionText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -318,7 +319,7 @@ private struct DuetApprovalDetails: View {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .font(Theme.font(13.5)).foregroundStyle(Theme.attentionSecondary)
-                .frame(minHeight: 36).contentShape(Rectangle())
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Approval details to review"))
@@ -604,7 +605,7 @@ struct DuetGreeting: View {
     private var about: String {
         let duty = (bot.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let me = String(localized: "I'm \(bot.name).")
-        return [me, duty, String(localized: "You can start with:")].filter { !$0.isEmpty }.joined(separator: " ")
+        return [me, duty, String(localized: "You can start with:")].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     var body: some View {

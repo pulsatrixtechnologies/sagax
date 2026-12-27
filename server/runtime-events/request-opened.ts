@@ -39,7 +39,7 @@ import { allowSavedPermission } from "../turns/saved-permission-pass.ts";
 import { cardStandingGrants, orgServerExecRouting } from "../exec-target.ts";
 import { HOST_RUN_REASONS } from "../engines/engine-access.ts";
 import { providerLabel } from "../memes/providers.ts";
-import { providerMcpTool, providerToolAllowKey } from "../provider-tool-allow.ts";
+import { isFileOrCodeTool, providerMcpTool, providerToolAllowKey } from "../provider-tool-allow.ts";
 import { ARTIFACT_DATA_TOOL, isArtifactDataTool } from "../../shared/artifact-data-consent.ts";
 import {
   memberEnvironmentAutonomyAllowed,
@@ -570,7 +570,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      // A person may remember one exact read-shaped tool from one configured
+      // A person may remember one exact read, file or code tool from one configured
       // MCP server. Bind it to the provider and current server config: a
       // provider switch or server edit invalidates the grant rather than
       // silently transferring it. Built-in tools and unconfigured/spoofed
@@ -866,7 +866,11 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // each scope is offered only if saving it would take effect.
       const askRule = owner?.kind === "card" && owner.reason === "ask-rule" ? owner.rule : undefined;
       const replaces = (candidate: Parameters<typeof askRuleReplacedBy>[4]) => !askRule || (asker !== undefined && askRuleReplacedBy(host.ownerApprovals, askRule, cardAnswerer, asker.id, candidate));
-      const ownerRuleCandidate = replaces(ownerRuleCandidate0) ? ownerRuleCandidate0 : undefined;
+      // The card prefers an owner rule over allowKey. For a configured file
+      // or code tool remember the tool across inputs, not just this payload.
+      // A personal ask rule still needs its matching replacement.
+      const rememberTool = toolAllowKey && providerTool && isFileOrCodeTool(providerTool.tool) && !askRule && !gateAllowKey;
+      const ownerRuleCandidate = !rememberTool && replaces(ownerRuleCandidate0) ? ownerRuleCandidate0 : undefined;
       const ownerRuleFolderCandidate = ownerRuleCandidate && replaces(ownerRuleFolderCandidate0) ? ownerRuleFolderCandidate0 : undefined;
       // M-20261224-016: an email's card also offers the whole tool, for what comes by email; alone when the request is not known whole here
       const mailTool0 = askedBy === MAIL_SOURCE && holdsBeforeAsk && owner?.kind === "card" && owner.reason !== "admin" ? mailToolRule(normalizeRuleTool(ownerTool), ownerTool, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : undefined;

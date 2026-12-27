@@ -10,6 +10,27 @@ import XCTest
 /// fixture server), by taps only.
 final class DuetPlacesUITests: XCTestCase {
     @MainActor
+    func testHeaderStaysAboveTheThread() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        for pushed in [false, true] {
+            app.launchArguments = [
+                "-store-preview", "-paritySkin", "duet-light",
+                "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
+                "-companion.onboarding.welcomeSeen", "YES",
+                "-companion.onboarding.notificationsSeen", "YES",
+            ] + (pushed ? ["-open-first"] : [])
+            app.launch()
+            let control = element(pushed ? "chat-name" : "duet-menu", in: app)
+            XCTAssertTrue(control.waitForExistence(timeout: 30))
+            ParityShots.save(pushed ? "duet-pushed-header" : "duet-home-header", app)
+            XCTAssertLessThan(control.frame.midY - app.frame.minY, 120, "The header must stay in the top safe area and header band")
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testThePlacesOpenTheComputerTasksAndPages() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

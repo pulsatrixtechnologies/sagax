@@ -1152,7 +1152,10 @@ struct ChatView: View {
                     // One top layer keeps the same drawing order without
                     // sizing the transcript through three more overlays.
                     pinnedBanner
+                    // The full-height Duet fade shares this overlay. Keep the
+                    // controls at its top even when the thread is short.
                     chatHeaderSlot
+                        .frame(maxHeight: desktopChat == nil && Theme.isDuet ? .infinity : nil, alignment: .top)
                     VStack(spacing: 6) {
                         // #2013: server updating or unreachable, Perspicax
                         // unreachable, Reconnected; at the top, never over the composer

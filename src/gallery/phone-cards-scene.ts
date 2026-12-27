@@ -8,7 +8,7 @@ import { PHONE_CALL_CONSENT_VERSION } from "../../shared/phone-call-consent";
 import { postedPost, quotePost, samplePost } from "../lib/x-post-fixtures";
 import type { Message } from "../state/store";
 
-export const PHONE_CARD_SETS = ["charts", "diagrams", "consent", "settled", "x", "email", "purchase", "calls", "images", "records", "photos", "kinds"] as const;
+export const PHONE_CARD_SETS = ["axes", "charts", "diagrams", "consent", "settled", "x", "email", "purchase", "calls", "images", "records", "photos", "kinds"] as const;
 export type PhoneCardSet = (typeof PHONE_CARD_SETS)[number];
 
 /** The diagram types whose words sit on a full colour, one that colours its own
@@ -31,6 +31,20 @@ const fence = (language: string, body: string) => `\`\`\`${language}\n${body}\n\
 export function phoneCards(set: string, fr: boolean, at: number): Partial<Message>[] {
   const text = (body: string): Partial<Message> => ({ kind: "text", text: body });
   switch (set as PhoneCardSet) {
+    case "axes": {
+      const month = fr ? "Mois de l'exercice financier, tous les clients sous contrat" : "Fiscal month for all customers under contract";
+      const hours = fr ? "Heures facturables par technicien et par semaine" : "Weekly billable hours per technician";
+      const response = fr ? "Temps de première réponse (minutes)" : "First response time (minutes)";
+      return [hours, response, hours.repeat(4)].map((yLabel, index) => text(fence("chart", JSON.stringify({
+        type: "bar", title: index === 1 ? response : hours,
+        xLabel: index === 2 ? month.repeat(3) : month, yLabel,
+        labels: fr ? ["Janv.", "Févr.", "Mars"] : ["Jan", "Feb", "Mar"],
+        series: [
+          { name: index === 2 ? "W".repeat(60) : fr ? "Équipe A" : "Team A", values: [12, 18, 14] },
+          { name: fr ? "Équipe B" : "Team B", values: [8, 13, 16] },
+        ],
+      }))));
+    }
     case "charts": {
       const months = fr
         ? ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]

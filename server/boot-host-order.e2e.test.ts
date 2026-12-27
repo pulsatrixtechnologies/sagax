@@ -6,7 +6,8 @@
 // server/index.ts, after that boot code had already run. A fresh data dir has
 // no run to recover, so every other boot test passed. This one starts the
 // real server on a data dir that holds such a run and waits for health 200.
-import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { fork, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,4 +138,27 @@ it("closes a teammate's stranded request and restores a person's one-way questio
   db.close();
   expect.soft(cards).toEqual([{ thread_id: receiver.threadId }]);
   expect(closed).toEqual({ expired: 1 });
+}, 60_000);
+
+it("resolves the live turn dependencies after the server boots", async () => {
+  const port = await freePortBlock([0, 1]);
+  const home = mkdtempSync(join(tmpdir(), "runtime-host-"));
+  homes.push(home);
+  const child = fork(new URL("./testing/runtime-host.mjs", import.meta.url), [], {
+    env: verificationServerEnvironment({}, home, port),
+    execArgv: ["--experimental-strip-types"],
+    silent: true,
+  });
+  children.push(child);
+  child.stdout?.resume();
+  child.stderr?.resume();
+  const [result] = await Promise.race([once(child, "message"), once(child, "exit")]);
+  expect(result).toEqual({
+    generation: true, pending: true, paid: true, account: true, audience: true,
+    cards: true, replay: true, timing: true, routineCards: true, sandbox: true,
+    approval: {
+      changed: false, accepted: true, otherCommand: false, otherThread: false,
+      first: true, second: false, repeated: false, denied: false, afterDenial: false,
+    },
+  });
 }, 60_000);

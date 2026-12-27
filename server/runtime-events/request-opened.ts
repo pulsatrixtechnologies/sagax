@@ -35,8 +35,7 @@ import {
 } from "../approvals/owner-approval.ts";
 import { answersOutside, fileDeletion, MAIL_SOURCE, mailToolRule, wordRulesOutside } from "../approvals/mail-rule.ts";
 import { appendDecision, decisionCall } from "../decision-log.ts";
-import { previewIsPartial } from "../tools/tool-summary.ts";
-import { allowSavedPermission } from "../turns/saved-permission-pass.ts";
+import { allowSavedPermission, permissionStep } from "../turns/saved-permission-pass.ts";
 import { cardStandingGrants, orgServerExecRouting } from "../exec-target.ts";
 import { HOST_RUN_REASONS } from "../engines/engine-access.ts";
 import { providerLabel } from "../memes/providers.ts";
@@ -901,20 +900,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // or hold does not spend that allow. A call something else already
       // approved spends it so a later identical call still asks.
       const answeringInstance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : asker ? host.registry.get(asker.modelSelection.instanceId) : undefined;
-      const permissionPass = permission && event.requestId
-        ? allowSavedPermission(host, {
-          threadId: event.threadId,
-          tools: [event.tool, event.mcpTool],
-          // a text's: the same call to the letter, not the same line on the card; none when it is not known whole
-          summary: `${typeof event.summary === "string" ? event.summary : ""}${unprovenBy === null ? "" : `\0${event.input && !previewIsPartial(event.input) ? event.input : `?${event.requestId}`}`}`,
-          safety: safetyEffect?.kind === "stop" ? "stop" : safetyEffect?.kind === "hold" ? "hold" : "ok",
-          alreadyApproved: Boolean(verdict?.approve),
-          canRespond: typeof answeringInstance?.adapter?.respondToRequest === "function",
-        })
-        : "keep";
-      if (permissionPass === "allow" && asker && event.requestId) {
-        void answeringInstance.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "allow" }).catch(host.reportBackgroundError);
-        if (event.requiresExplicitApproval) host.grantRemoteExecApproval?.(event.threadId, event.requestId);
+      if (permission && asker && event.requestId && replayPermission(host, event, answeringInstance?.adapter, safetyEffect, verdict, unprovenBy)) {
         appendDecision(host.DATA_DIR, {
           threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
           tool: event.tool, summary: event.summary, decision: "user-approved", source: "saved-permission",
@@ -922,4 +908,22 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         return;
       }
       presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some(answersOutside) ? { outsideWordRules: wordRules } : {}) });
+}
+
+/** A resumed permission goes through the same one-use route check as a live answer. */
+export function replayPermission(host, event, adapter, safetyEffect, verdict, unprovenBy): boolean {
+  const summary = permissionStep(event.mcpTool ?? event.tool, event.summary, event.input, unprovenBy != null);
+  if (summary === null || allowSavedPermission(host, {
+    threadId: event.threadId,
+    tools: [event.tool, event.mcpTool],
+    summary,
+    safety: safetyEffect?.kind === "stop" ? "stop" : safetyEffect?.kind === "hold" ? "hold" : "ok",
+    alreadyApproved: Boolean(verdict?.approve),
+    canRespond: typeof adapter?.respondToRequest === "function",
+  }) !== "allow") return false;
+  const { threadId, requestId, requiresExplicitApproval } = event;
+  void adapter.respondToRequest(threadId, requestId, { behavior: "allow" }).then((outcome) => {
+    if (requiresExplicitApproval && outcome === "allowed-once") host.grantRemoteExecApproval(threadId, requestId);
+  }).catch(host.reportBackgroundError);
+  return true;
 }

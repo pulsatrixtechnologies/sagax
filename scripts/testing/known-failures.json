@@ -22,56 +22,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/rooms/section-link.test.ts",
-      "test": "Store membership by section id (#2045) > two people with the same team name keep their bots after a rename",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/rooms/section-link.test.ts",
-      "test": "Store membership by section id (#2045) > migrates legacy name links onto section ids",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/rooms/section-link.test.ts",
-      "test": "Store membership by section id (#2045) > creates the owner's section when a legacy name is unknown",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/rooms/section-link.test.ts",
-      "test": "Store membership by section id (#2045) > setBotsSection stamps sectionId and clear removes it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/rooms/section-link.test.ts",
-      "test": "Store membership by section id (#2045) > renames keep each person's team computer on their section id",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/sandbox/browse-script.test.ts",
       "test": "BROWSE_SCRIPT in a real shell (QA 0.8.67 G4) > ends with 124 on TERM (a time limit) and removes the profile",
       "platforms": [
@@ -79,26 +29,6 @@
       ],
       "owner": "unassigned",
       "reason": "Windows process termination returned no shell exit status. Verify TERM delivery, exit 124 and profile cleanup on Windows.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/run-dev-cache.test.ts",
-      "test": "px-cache-init > points cargo, sccache, rustup and pnpm at the cache disk, one target per environment",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The shell and Node see different cache paths on Windows. Verify the shell environment and drive translation.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/run-dev-cache.test.ts",
-      "test": "px-cache-init > falls back to the workspace without a cache disk and refuses an odd environment id",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The shell and Node see different cache paths on Windows. Verify the shell environment and drive translation.",
       "since": "2026-11-11"
     },
     {
@@ -129,26 +59,6 @@
       ],
       "owner": "unassigned",
       "reason": "Windows denied deletion of the warm process working directory. Verify the process releases its directory after disposal.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/sandbox/sandbox-bot-folder.test.ts",
-      "test": "inBotFolder > really runs there with TMPDIR in its tmp/",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The Windows shell returned different working and temporary paths. Check both directory identities across shell and Node.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/sandbox/sandbox-bot-folder.test.ts",
-      "test": "inBotFolder > gives each conversation its own TMPDIR under tmp/",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The Windows shell returned different working and temporary paths. Check both directory identities across shell and Node.",
       "since": "2026-11-11"
     },
     {

@@ -4,7 +4,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { shellDirectory } from "../server/testing/temp-dirs.ts";
+import { join, posix, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "..");
@@ -33,19 +34,20 @@ function envOf(output: string): Record<string, string> {
 describe("px-cache-init", () => {
   it("points cargo, sccache, rustup and pnpm at the cache disk, one target per environment", () => {
     const root = scratch();
+    const shell = shellDirectory(root);
     const seed = join(root, "seed");
     mkdirSync(join(seed, "toolchains/1.99.1-x86_64-unknown-linux-gnu"), { recursive: true });
     writeFileSync(join(seed, "settings.toml"), "default_toolchain = \"1.99.1\"\n");
     const out = execFileSync("sh", [INIT, "env"], {
-      env: { PATH: process.env.PATH!, HOME: join(root, "home"), PX_CACHE_DIR: join(root, "cache"), PX_ENV_ID: "envabc123", PX_RUSTUP_SEED: seed, PX_CACHE_GC: "0" },
+      env: { PATH: process.env.PATH!, HOME: posix.join(shell, "home"), PX_CACHE_DIR: posix.join(shell, "cache"), PX_ENV_ID: "envabc123", PX_RUSTUP_SEED: posix.join(shell, "seed"), PX_CACHE_GC: "0" },
       encoding: "utf8",
     });
     const env = envOf(out);
     const cache = join(root, "cache");
-    expect(env.CARGO_TARGET_DIR).toBe(join(cache, "target/envabc123"));
-    expect(env.CARGO_HOME).toBe(join(cache, "cargo-home"));
-    expect(env.SCCACHE_DIR).toBe(join(cache, "sccache"));
-    expect(env.PNPM_STORE_DIR).toBe(join(cache, "pnpm-store"));
+    expect(env.CARGO_TARGET_DIR).toBe(posix.join(shell, "cache", "target/envabc123"));
+    expect(env.CARGO_HOME).toBe(posix.join(shell, "cache", "cargo-home"));
+    expect(env.SCCACHE_DIR).toBe(posix.join(shell, "cache", "sccache"));
+    expect(env.PNPM_STORE_DIR).toBe(posix.join(shell, "cache", "pnpm-store"));
     expect(env.SCCACHE_CACHE_SIZE).toMatch(/^\d+G$/);
     expect(existsSync(join(cache, "target/envabc123/.px-used"))).toBe(true);
     expect(existsSync(join(cache, "rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu"))).toBe(true);
@@ -54,13 +56,14 @@ describe("px-cache-init", () => {
 
   it("falls back to the workspace without a cache disk and refuses an odd environment id", () => {
     const root = scratch();
+    const shell = shellDirectory(root);
     const out = execFileSync("sh", [INIT, "env"], {
-      env: { PATH: process.env.PATH!, HOME: join(root, "home"), PX_ENV_ID: "../escape", PX_RUSTUP_SEED: join(root, "none"), PX_CACHE_GC: "0" },
+      env: { PATH: process.env.PATH!, HOME: posix.join(shell, "home"), PX_ENV_ID: "../escape", PX_RUSTUP_SEED: posix.join(shell, "none"), PX_CACHE_GC: "0" },
       encoding: "utf8",
     });
     const env = envOf(out);
-    expect(env.PX_CACHE_DIR).toBe(join(root, "home/.px-cache"));
-    expect(env.CARGO_TARGET_DIR).toBe(join(root, "home/.px-cache/target/default"));
+    expect(env.PX_CACHE_DIR).toBe(posix.join(shell, "home/.px-cache"));
+    expect(env.CARGO_TARGET_DIR).toBe(posix.join(shell, "home/.px-cache/target/default"));
   });
 });
 

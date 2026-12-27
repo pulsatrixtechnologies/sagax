@@ -119,6 +119,8 @@ export interface LidFileReturn {
   path: string;
   /** Its full path on the computer, as the bot's write named it. */
   to: string;
+  /** This write’s desktop folder. Older bundles only have the full destination. */
+  workingDirectory?: string;
   /** The stored text is the file's bytes in base64. */
   encoding?: "base64";
   /** The computer had taken the write before it slept: it may be on its disk. */
@@ -659,10 +661,11 @@ function cleanReturns(value: readonly unknown[], paths: readonly string[]): LidF
   for (const item of value) {
     const entry = asRecord(item);
     if (!entry || typeof entry.path !== "string" || !left.delete(entry.path) || !cleanDestination(entry.to)) return null;
+    if (entry.workingDirectory !== undefined && !cleanDestination(entry.workingDirectory)) return null;
     if (entry.encoding !== undefined && entry.encoding !== "base64") return null;
     if (entry.sent !== undefined && entry.sent !== true) return null;
     if (entry.startedBy !== undefined && !isTurnStart(entry.startedBy)) return null;
-    out.push({ path: entry.path, to: entry.to, ...(entry.startedBy ? { startedBy: entry.startedBy } : {}), ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
+    out.push({ path: entry.path, to: entry.to, ...(entry.workingDirectory ? { workingDirectory: entry.workingDirectory } : {}), ...(entry.startedBy ? { startedBy: entry.startedBy } : {}), ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
   }
   return left.size === 0 ? out : null;
 }

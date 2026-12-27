@@ -38,13 +38,18 @@ private struct PinnedWidgetContentView: View {
     private var accessory: some View {
         Group {
             if let pin = entry.pin {
+                let rows = PinnedListView.visibleRows(pin: pin, failed: entry.failed, order: entry.order)
                 VStack(alignment: .leading) {
-                    Label(pin.name, systemImage: "pin")
-                    if entry.failed {
-                        Text("Update failed")
-                    } else if let first = pin.items.first {
-                        Text(verbatim: first.label + " " + first.value).font(.caption)
+                    ForEach(rows.prefix(2), id: \.self) { key in
+                        switch key {
+                        case "pinHeader": Label(pin.name, systemImage: "pin")
+                        case "pinRetry": Text("Update failed")
+                        default:
+                            let item = pin.items[key == "pinFirst" ? 0 : 1]
+                            Text(verbatim: item.label + " " + item.value).font(.caption)
+                        }
                     }
+                    if rows.isEmpty { Image(systemName: "pin") }
                 }
                 .lineLimit(1)
                 .privacySensitive()
@@ -145,15 +150,20 @@ struct PinnedListView: View {
     let failed: Bool
     let order: [String]
 
-    private var rows: [String] {
+    static func visibleRows(pin: PinnedWidgetContent, failed: Bool, order: [String]) -> [String] {
         order.filter { key in
             switch key {
-            case "pinHeader", "pinFirst": true
+            case "pinHeader": true
+            case "pinFirst": !pin.items.isEmpty
             case "pinSecond": pin.items.count > 1
             case "pinRetry": failed
             default: false
             }
         }
+    }
+
+    private var rows: [String] {
+        Self.visibleRows(pin: pin, failed: failed, order: order)
     }
 
     var body: some View {

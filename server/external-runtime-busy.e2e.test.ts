@@ -55,11 +55,14 @@ it.each(["already busy", "became busy during approval"])(
         await api("PATCH", `/api/bots/${source.id}`, { peers: [peer.id], acknowledgePeerScope: true });
       };
       // Lot 3: the ask is a runtime consultation on the caller's poll root.
-      const waiting = (id: string) => readHandoffs(session.info.dataDir).find((node) => node.id === id)?.status === "queued";
+      const handoff = (id: string) => readHandoffs(session.info.dataDir).find(node => node.id === id);
       // A new bot starts at Full access (#2111), which pre-approves peer
       // contact: this case is about the card, so the gateway runs at Ask.
       await api("PATCH", `/api/bots/${source.id}`, { approvePeerComms: true, approvalMode: "ask" });
       writeFileSync(join(session.info.dataDir, "external-runtimes.json"), JSON.stringify({ [source.id]: { token: TOKEN, threadId: sourceThread } }), { mode: 0o600 });
+      // The consultation runs on its own thread. The unrelated turn must
+      // occupy the peer's only slot, even if new bots allow parallel turns.
+      await api("PATCH", `/api/bots/${peer.id}/runtime-settings`, { maxConcurrentThreads: 1 });
       const requestText = `Only this queued request: ${scenario}`;
       const occupy = async () => {
         await control("send", "--bot", peer.id, "--task", peerThread, "--text", "Keep this unrelated turn running until the fixture gate opens.");
@@ -80,8 +83,10 @@ it.each(["already busy", "became busy during approval"])(
       expect(await peerRequests(peerThread)).toHaveLength(0);
       if (scenario === "became busy during approval") await occupy();
       await approve(card);
-      // Allowed, but the peer is busy: it waits queued, nothing is lost.
-      await expect.poll(() => waiting(queued.taskId), { timeout: 5_000 }).toBe(true);
+      // The row is already queued while the card is unanswered. Only an
+      // approved row with no executions proves it is waiting for capacity.
+      await expect.poll(() => handoff(queued.taskId), { timeout: 5_000 })
+        .toMatchObject({ approvalGranted: true, status: "queued", executions: 0 });
       expect(await peerRequests(peerThread)).toHaveLength(0);
       expect((await sourceState()).busy).toBeFalsy();
       expect((await messages(sourceThread)).filter(message => message.role === "user")).toHaveLength(0);
@@ -96,7 +101,7 @@ it.each(["already busy", "became busy during approval"])(
       expect((await messages(sourceThread)).filter(message => message.role === "bot" && message.turnId && !message.from)).toEqual([]);
       // Delivered once, where the runtime ran it (the peer's work thread).
       expect(await peerRequests(peerThread)).toHaveLength(0);
-      const workThread = readHandoffs(session.info.dataDir).find((node) => node.id === queued.taskId)!.threadId;
+      const workThread = handoff(queued.taskId)!.threadId;
       const requests = (await messages(workThread)).filter(message => message.roomRequest?.phase === "request");
       expect(requests).toHaveLength(1);
       expect(requests[0].text).toContain(requestText);

@@ -82,4 +82,27 @@ final class DuetLayoutTests: XCTestCase {
         picked.computerTint = nil
         XCTAssertEqual(picked.wearing(try XCTUnwrap(ThemeSelection(encodedLook: XCTUnwrap(computer.encodedLook)))), computer)
     }
+
+    /// The way out of a call is the way in, read from the clock: it starts in
+    /// the middle of the screen, only goes up, and ends in the header.
+    func testTheCallPageLeavesStepByStep() {
+        for still in [false, true] {
+            let whole = DuetRules.callReturnDuration(still: still)
+            XCTAssertEqual(DuetRules.callReturn(elapsed: 0, still: still), 1)
+            XCTAssertEqual(DuetRules.callReturn(elapsed: -1, still: still), 1)
+            XCTAssertEqual(DuetRules.callReturn(elapsed: whole, still: still), 0)
+            XCTAssertEqual(DuetRules.callReturn(elapsed: 5, still: still), 0)
+            var last = 1.0
+            for step in 1...60 {
+                let now = DuetRules.callReturn(elapsed: whole * Double(step) / 60, still: still)
+                XCTAssertLessThanOrEqual(now, last + 1e-9, "never back down, at step \(step)")
+                XCTAssertGreaterThanOrEqual(now, 0)
+                last = now
+            }
+            // no jump when the page is taken away
+            XCTAssertLessThan(DuetRules.callReturn(elapsed: whole - 0.001, still: still), 0.02)
+        }
+        XCTAssertEqual(DuetRules.callReturn(elapsed: 0.15, still: false), 0.5, accuracy: 0.2, "half way in about a sixth of a second")
+        XCTAssertLessThan(DuetRules.callReturnDuration(still: true), DuetRules.callReturnDuration(still: false))
+    }
 }

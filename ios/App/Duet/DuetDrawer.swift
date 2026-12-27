@@ -5,13 +5,17 @@
 import CompanionCore
 import SwiftUI
 
-struct DuetDrawer<Rows: View, Foot: View>: View {
+struct DuetDrawer<Rows: View, Topics: View, Foot: View>: View {
     @Environment(\.themePalette) private var palette
+    /// Its sections follow the person's order, and each part can be hidden (Customize).
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let bot: Bot?
     let search: () -> Void
     let create: () -> Void
     let settings: () -> Void
     @ViewBuilder let rows: () -> Rows
+    /// The Primary Bot's threads, for a person who turned them on.
+    @ViewBuilder let topics: () -> Topics
     /// Takes the settings' place while rows are being selected.
     @ViewBuilder let foot: () -> Foot
 
@@ -31,44 +35,52 @@ struct DuetDrawer<Rows: View, Foot: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
-                button("magnifyingglass", label: "Search", id: "home-search", action: search)
+                if prefs.uiLayout.shows("drawerSearch") { button("magnifyingglass", label: "Search", id: "home-search", action: search) }
             }
             .padding(.leading, 8)
             .frame(minHeight: 44)
             Rectangle().fill(palette.hairline.color).frame(height: 0.7).padding(.top, 9).padding(.leading, 4)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 0) {
-                        Text("Bots and groups")
-                            .font(Theme.font(13, .medium))
-                            .foregroundStyle(palette.textTertiary.color)
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 0)
-                        button("plus", label: "Create", id: "home-plus", action: create)
+                    ForEach(prefs.uiLayout.visible(.duetDrawer), id: \.self) { section in
+                        if section == "topics" {
+                            topics()
+                        } else {
+                            HStack(spacing: 0) {
+                                Text("Bots and groups")
+                                    .font(Theme.font(13, .medium))
+                                    .foregroundStyle(palette.textTertiary.color)
+                                    .accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 0)
+                                button("plus", label: "Create", id: "home-plus", action: create)
+                            }
+                            .padding(.leading, 14)
+                            rows()
+                        }
                     }
-                    .padding(.leading, 14)
-                    rows()
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 16)
             }
             .accessibilityIdentifier("roster-list")
             foot()
-            Button {
-                Haptics.selection()
-                settings()
-            } label: {
-                HStack(spacing: 0) {
-                    Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 52)
-                    Text("Settings").font(Theme.font(16, .medium))
-                    Spacer(minLength: 0)
+            if prefs.uiLayout.shows("drawerSettings") {
+                Button {
+                    Haptics.selection()
+                    settings()
+                } label: {
+                    HStack(spacing: 0) {
+                        Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 52)
+                        Text("Settings").font(Theme.font(16, .medium))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(palette.textPrimary.color)
+                    .frame(minHeight: 50)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(palette.textPrimary.color)
-                .frame(minHeight: 50)
-                .contentShape(Rectangle())
+                .buttonStyle(DuetPress())
+                .accessibilityIdentifier("duet-drawer-settings")
             }
-            .buttonStyle(DuetPress())
-            .accessibilityIdentifier("duet-drawer-settings")
         }
         .padding(.leading, 16)
         .padding(.top, 22)
@@ -85,6 +97,86 @@ struct DuetDrawer<Rows: View, Foot: View>: View {
         .buttonStyle(DuetPress())
         .accessibilityLabel(Text(label))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The Primary Bot's topics: the newest threads, the one on screen marked,
+/// and a new one.
+struct DuetTopics: View {
+    @Environment(\.themePalette) private var palette
+    @EnvironmentObject private var session: Session
+    @ObservedObject private var gate = DuetGate.shared
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    @State private var starting = false
+    @State private var all = false
+    let bot: Bot
+    /// The thread to show; nil once a new one could not be made.
+    let open: (String?) -> Void
+
+    private static let few = 5
+
+    var body: some View {
+        let live = session.state.bot(bot.id) ?? bot
+        let threads = live.threadGroups(queuedThreadIds: session.state.queuedThreadIds).flatMap(\.tasks)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(all ? threads : Array(threads.prefix(Self.few)), id: \.threadId) { thread in
+                let on = thread.threadId == gate.openThread
+                Button {
+                    Haptics.selection()
+                    open(thread.threadId)
+                } label: {
+                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle == "New thread" ? String(localized: "New topic") : thread.displayTitle),
+                        second: thread.busy == true ? Text("working") : Text(verbatim: RelativeStamp.separator(Date(timeIntervalSince1970: thread.createdAt / 1000))),
+                        dot: thread.unread == true)
+                        .background { if on { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.textPrimary.color.opacity(palette.isDark ? 0.2 : 0.09)) } }
+                }
+                .buttonStyle(DuetPress())
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("duet-topic.\(thread.threadId)")
+            }
+            if !all, threads.count > Self.few {
+                Button { withAnimation(.snappy(duration: 0.25)) { all = true } } label: { row("ellipsis", Text("All topics")) }
+                    .buttonStyle(DuetPress())
+                    .accessibilityIdentifier("duet-topics-all")
+            }
+            if prefs.threads.allows(.newThread) {
+                Button { start(live) } label: { row("plus", Text("New topic")).opacity(starting ? 0.5 : 1) }
+                    .buttonStyle(DuetPress())
+                    .disabled(starting)
+                    .accessibilityIdentifier("duet-topic-new")
+            }
+        }
+        .padding(.trailing, 2)
+        .padding(.bottom, 14)
+    }
+
+    private func start(_ bot: Bot) {
+        guard !starting else { return }
+        Haptics.selection()
+        starting = true
+        Task {
+            let confidential = NewThreadChoice.ordinary(orgDefaultConfidential: session.confidentialThreadsByDefault).confidential
+            let made = await session.createTask(for: bot, title: nil, confidential: confidential)
+            starting = false
+            if let made { open(made.threadId) }
+        }
+    }
+
+    private func row(_ symbol: String, _ title: Text, second: Text? = nil, dot: Bool = false) -> some View {
+        HStack(spacing: 0) {
+            Image(systemName: symbol).font(.system(size: 17)).frame(width: 52)
+            VStack(alignment: .leading, spacing: 1) {
+                title.font(Theme.font(16, .medium))
+                if let second { second.font(Theme.font(12)).foregroundStyle(palette.textSecondary.color) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            if dot { Circle().fill(palette.unreadDot.color).frame(width: 8, height: 8).padding(.trailing, 14).accessibilityLabel(Text("Unread")) }
+        }
+        .foregroundStyle(palette.textPrimary.color)
+        .frame(maxWidth: .infinity, minHeight: 51, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

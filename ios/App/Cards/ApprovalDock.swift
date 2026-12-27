@@ -24,11 +24,12 @@ struct ApprovalDock: View {
     /// The asks "Allow all read-only" may cover: every approval waiting.
     var readOnlyPool: [PendingApproval]? = nil
     var inline = false
-    @EnvironmentObject private var session: Session
+    // the parts Duet places its own way (App/Duet/DuetCards.swift) are not private
+    @EnvironmentObject var session: Session
     @State private var requestId: String?
-    @State private var answering = false
+    @State var answering = false
     /// The ask whose whole detail is open (`ApprovalDetailSheet`).
-    @State private var detail: PendingApproval?
+    @State var detail: PendingApproval?
     /// Taps on Allow and on Deny, for their haptics (`feedback`).
     @State private var allowed = 0
     @State private var refused = 0
@@ -43,11 +44,13 @@ struct ApprovalDock: View {
     }
 
     /// How many items the stepper counts.
-    private var stepCount: Int { pager?.count ?? approvals.count }
+    var stepCount: Int { pager?.count ?? approvals.count }
 
     var body: some View {
         if let desktop, !approvals.isEmpty {
             desktopBody(desktop)
+        } else if themePalette.id.isDuet, !approvals.isEmpty {
+            duetBody(approvals[currentIndex], index: currentIndex)
         } else if !approvals.isEmpty {
             let index = currentIndex
             let pending = approvals[index]
@@ -208,7 +211,7 @@ struct ApprovalDock: View {
         return DesktopApprovalLine.fallback(risk)
     }
 
-    private func detailBlock(_ text: String) -> some View {
+    func detailBlock(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.vertical) {
                 // M-20261210-001: what is decided is shown whole, character for character
@@ -487,7 +490,7 @@ struct ApprovalDock: View {
         }
     }
 
-    private func heading(_ pending: PendingApproval) -> String {
+    func heading(_ pending: PendingApproval) -> String {
         switch ApprovalHeading.of(pending.card) {
         case .wantsTo:
             // a teammate ask names who it writes to (#426); the server's
@@ -527,7 +530,7 @@ struct ApprovalDock: View {
     }
 
     @ViewBuilder
-    private func stepper(index: Int) -> some View {
+    func stepper(index: Int) -> some View {
         if let pager {
             PinnedStepper(pager: pager, ink: Theme.attentionSecondary)
         } else {
@@ -642,7 +645,7 @@ struct ApprovalDock: View {
         }
     }
 
-    private func primaryLabel(_ primary: ApprovalPrimary, _ pending: PendingApproval) -> String {
+    func primaryLabel(_ primary: ApprovalPrimary, _ pending: PendingApproval) -> String {
         switch primary {
         case .allowOnce: String(localized: "Allow once")
         case .confirm: String(localized: "Confirm")
@@ -699,7 +702,7 @@ struct ApprovalDock: View {
         .accessibilityIdentifier(id)
     }
 
-    private func run(_ action: @escaping () async -> Void) {
+    func run(_ action: @escaping () async -> Void) {
         answering = true
         Task {
             await action()

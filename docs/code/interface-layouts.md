@@ -111,6 +111,45 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   (`duetPlusButton`, `duetPlusSheet`, `DuetBar.swift`), drawn in the overlay
   the conversation's screen already has, never one more level above a row.
   The model's button stands in Duet's message bar as in the others.
+- What waits wears one calm card (`DuetCards.swift`): an approval says what the
+  bot wants and writes the request itself under it, whole and in view (the
+  command, the path, the address, the card's own text: `DuetApprovalRules.request`,
+  the same text the dock of every other look prints; a long one scrolls in its
+  block, it is never folded). Details only keeps the tool, the expiry, the full
+  request and the "Always allow" choices. A yes says the card's text was shown
+  (`OptionCard.wholeText`) only when the card drew all of it
+  (`DuetApprovalRules.showsWhole`). A question lists its answers without letters
+  and folds into one line once answered. The decisions are `ApprovalDockRules`'
+  and `AskQuestionAnswer`'s, never copied.
+- An empty conversation opens with the bot speaking first (`DuetGreeting`); its
+  lines send themselves as the person's message.
+- A call with the Primary Bot is a page (`DuetCallStage`), drawn from one
+  progress; a room keeps the call bar. The way in is a spring; the way out is
+  the same spring read from the clock (`DuetRules.callReturn`), because a
+  hang-up is the conversation's busiest moment. `DuetCallScene` keeps the
+  header, the message bar and the places in their call state until the bot
+  leaves the middle of the screen; they come back while it travels up and the
+  header's round stays empty until it lands. The drawer lists the bot's
+  threads for a person who turned them on (`DuetTopics`).
+- Customize lists every part of Duet in zones of the shared layout document,
+  which the other clients keep as stored: the top (`UILayout.Zone.duetHeader`:
+  menu, topics and development buttons, bot, apps, account, each drawn at its
+  own place, `UILayout.duetRuns`), the places (`.duetPlaces`), the call's
+  rounds (`.duetCall`), the drawer's sections (`.duetDrawer`) and the parts
+  that are only shown or hidden (`.duetParts`: dictation, working pill, AI
+  note, empty conversation card, call menu, the drawer's search and settings).
+  Every round of the call page can be hidden, the one that hangs up included (`duetCallButtons`).
+- Every part hides, except the last way back to Customize that is still on
+  screen [D-20261225-004, #10681]: the + and the places (touch and hold), the
+  apps, the account and the drawer's Settings (Settings > Appearance), listed
+  in `UILayout.duetWays`. The model's button is not one of them: it is drawn
+  only for a person who may change the model. In Duet's editor the switch of
+  the last one is off and one line says why (`UILayout.isLastDuetWay`,
+  `toggle(_:_:keepingDuetWay:)`, `UILayoutEditor`). The other looks keep their
+  home and its account button: their editor hides the + as before. A stored
+  layout with every way hidden (saved under another look, or by another
+  client) is drawn in Duet with its + (`UILayout.drawnInDuet`,
+  `SidebarPrefsModel.uiLayout`).
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - The first screen's conversation stands in a hosting controller of its own
   (`DuetDetached`, #5159): a row is laid out no deeper than in a pushed
@@ -123,5 +162,8 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   to another bot (`DuetRules.leftFirstScreen`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`; by taps,
   `ios/UITests/DuetSettingsUITests.swift` (Settings keep their page when Duet
-  is picked or left in Appearance) and `ios/UITests/DuetPlacesUITests.swift`
-  (the places open the computer, the tasks and the pages, and come back).
+  is picked or left in Appearance), `ios/UITests/DuetPlacesUITests.swift`
+  (the places open the computer, the tasks and the pages, and come back) and
+  `ios/UITests/DuetCustomizeUITests.swift` (every part asked to hide, saved,
+  read back after the app starts again: one way to Customize is left). The
+  rule of the last way: `ios/Tests/CompanionCoreTests/UILayoutDuetWayTests.swift`.

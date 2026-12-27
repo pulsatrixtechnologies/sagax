@@ -142,3 +142,30 @@ private struct StoredLook: Codable {
     var computer: SkinID?
     var tint, depth, texture, computerTint: String?
 }
+
+// MARK: - The call page
+
+public extension DuetRules {
+    /// How long the bot takes from the middle of the screen back to the header.
+    static func callReturnDuration(still: Bool) -> Double { still ? 0.22 : 0.5 }
+
+    /// How far the call page still stands once the call is over: 1 the bot in
+    /// the middle of the screen, 0 back in the header, `elapsed` seconds after
+    /// the hang-up. The way in is a spring (response 0.55, damping 0.84); this
+    /// is the same spring read from the clock, so the way out is drawn step
+    /// by step even while the conversation under it is busy with the end of
+    /// the call. `still`: Reduce Motion, a short ease.
+    static func callReturn(elapsed: Double, still: Bool) -> Double {
+        guard elapsed > 0 else { return 1 }
+        guard elapsed < callReturnDuration(still: still) else { return 0 }
+        if still {
+            let step = elapsed / 0.2
+            guard step < 1 else { return 0 }
+            return 1 - step * step * (3 - 2 * step)
+        }
+        let omega = 2 * Double.pi / 0.55, damping = 0.84
+        let decay = damping * omega, swing = omega * (1 - damping * damping).squareRoot()
+        let left = exp(-decay * elapsed) * (cos(swing * elapsed) + decay / swing * sin(swing * elapsed))
+        return min(1, max(0, left))
+    }
+}

@@ -109,7 +109,7 @@ struct QuestionCardView: View {
             // #3471: the one quiet × skips it, never a refusal
             onDismiss: WaitingCardSkip.waits(card) && !answering ? { skip() } : nil,
             dismissLabel: WaitingCardWords.skip, dismissId: "card-skip-\(message.id)",
-            markdownTitle: single
+            markdownTitle: single, hasOther: !current.options.isEmpty
         ) {
             if card.questionRequest?.origin == "output" {
                 Text("Agent-composed question")
@@ -147,7 +147,7 @@ struct QuestionCardView: View {
                 if !current.options.isEmpty {
                     QuestionSheetRow(
                         colors: colors, index: current.options.count, label: String(localized: "Other answer"),
-                        multi: current.allowsMultiple, on: other.contains(index), disabled: answering
+                        multi: current.allowsMultiple, on: other.contains(index), disabled: answering, other: true
                     ) { toggleOther(current) }
                 }
             }
@@ -220,7 +220,31 @@ struct QuestionCardView: View {
 
     /// The answered card: each question with what was chosen marked and the
     /// rest dimmed, an answer in words under its rows.
-    private func settledCard(_ card: OptionCard) -> some View {
+    @ViewBuilder private func settledCard(_ card: OptionCard) -> some View {
+        if colors.duet { duetSettled(card) } else { sheetSettled(card) }
+    }
+
+    /// Duet: a line per question, what was asked and what was said.
+    private func duetSettled(_ card: OptionCard) -> some View {
+        let answer = card.answeredText ?? sent
+        let fold = WaitingCardSkip.fold(card)
+        let closed = fold != nil || (answer == nil && card.answered != nil && card.answered != "answer")
+        let words = answer.map(AskQuestionAnswer.withoutPreamble) ?? ""
+        let said = closed || card.pageTargetChoice != nil ? [:] : answer.map { AskQuestionAnswer.byQuestion($0, questions: questions) } ?? [:]
+        return VStack(spacing: 6) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+                let target = question.options.first { optionKey($0) == words }?.label
+                let own = said[question.question] ?? target ?? (questions.count == 1 ? words : "")
+                DuetAnsweredLine(
+                    question: question.question,
+                    answer: closed ? fold.map(WaitingCardWords.fold) ?? String(localized: "Closed without an answer") : own.isEmpty ? String(localized: "Answered") : own,
+                    closed: closed)
+            }
+        }
+        .accessibilityIdentifier("question-card-\(message.id)")
+    }
+
+    private func sheetSettled(_ card: OptionCard) -> some View {
         let answer = card.answeredText ?? sent
         let fold = WaitingCardSkip.fold(card)
         let closed = fold != nil || (answer == nil && card.answered != nil && card.answered != "answer")

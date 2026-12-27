@@ -1325,10 +1325,52 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// SwiftUI copies Bot through the chat view hierarchy. Even an absent
+/// inline Message made those copies overflow the phone's main stack.
+/// Keep value semantics and allocate only when there is a pin.
+@propertyWrapper
+public enum PinnedWidgetStorage: Codable, Hashable, Sendable {
+    case empty
+    indirect case message(Message)
+
+    public init(wrappedValue: Message?) {
+        self = wrappedValue.map(Self.message) ?? .empty
+    }
+
+    public var wrappedValue: Message? {
+        get {
+            if case let .message(value) = self { return value }
+            return nil
+        }
+        set { self = Self(wrappedValue: newValue) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(wrappedValue: try Optional<Message>(from: decoder))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try wrappedValue.encode(to: encoder)
+    }
+}
+
+// Synthesis sees the wrapper as nonoptional. Preserve the optional wire key.
+private extension KeyedDecodingContainer {
+    func decode(_ type: PinnedWidgetStorage.Type, forKey key: Key) throws -> PinnedWidgetStorage {
+        try decodeIfPresent(type, forKey: key) ?? .empty
+    }
+}
+
+private extension KeyedEncodingContainer {
+    mutating func encode(_ value: PinnedWidgetStorage, forKey key: Key) throws {
+        try encodeIfPresent(value.wrappedValue, forKey: key)
+    }
+}
+
 public struct Bot: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var threadId: String
-    public var pinnedWidget: Message? = nil
+    @PinnedWidgetStorage public var pinnedWidget: Message? = nil
     public var installedPackage: BotPackageOrigin? = nil
     /// The bot's main thread (`WireBot.mainThreadId`): where a bot-to-bot
     /// line is drawn. Absent on an older computer; the selected thread is

@@ -139,7 +139,7 @@ export function registerToolGrantRoutesGroup({
 }
 
 export function registerRemoteSessionRoutesGroup({
-  ROUTES, createRemoteSessionRoutes, remoteSessions, terminalPrincipalId, unattendedHosts, reopenHost,
+  ROUTES, createRemoteSessionRoutes, remoteSessions, publicUrl, terminalPrincipalId, unattendedHosts, reopenHost,
   remoteBotHosts, store, createRemoteControlRoutes, sessions, isPrincipalId, principals, personDisplayName,
   desktopViewer, createRemoteSessionFileRoutes, createRemoteSessionsAdminRoutes, remoteSessionsAdmin,
   orgAdminCaller, remoteHostAccess, remoteHostSharing, IDENTITY, effectiveBotOwner, orgTeams,
@@ -148,7 +148,7 @@ export function registerRemoteSessionRoutesGroup({
   localPrincipalId, resourceUsage,
 }: Record<string, any>) {
   ROUTES.push(createRemoteSessionRoutes({
-    sessions: remoteSessions,
+    sessions: remoteSessions, links: { openPairing: (input) => sessions.openPairing(input), isLive: (id) => sessions.isLive(id), publicUrl },
     principalId: terminalPrincipalId,
     resumeStatus: unattendedHosts.resumeStatus,
     renew: async (principalId, botId, options) => {

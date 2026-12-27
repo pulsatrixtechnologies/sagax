@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import type { VoiceModeRefusalCause, VoiceModeVia } from "../../shared/voice-mode.ts";
+import type { BotOwnVoice, VoiceModeRefusalCause, VoiceModeVia } from "../../shared/voice-mode.ts";
 import type { SpeechStream, SpeechStreamHandlers, SynthesizeOptions, TranscriptionHandlers, TranscriptionStream } from "../tts/grok.ts";
 import type { CredentialDecision, CredentialPolicy } from "../../shared/credential-resolver.ts";
 import type { RealtimeVoiceMode } from "./realtime-call-host.ts";
@@ -27,6 +27,8 @@ export interface VoiceTarget {
   threadId: string;
   /** The bot's owner (organization server), for the access card's audience. */
   ownerPrincipalId?: string;
+  /** The voice set on the bot's record, when there is one (#9673). */
+  ownVoice?: BotOwnVoice;
   /** #2125: the bot's own voice chat speed and language (bot panel > Voice chat).
    * When set they win over what the device sends. */
   speed?: number;

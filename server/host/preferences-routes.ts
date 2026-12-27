@@ -268,8 +268,8 @@ export function registerPresenceRoutesGroup({
   listedRoutine, effectiveRunAs, routineOnWire, createRoutineBulkRoutes, visibleTo, viewerFor,
   hiddenRoutineTarget, routineNeedsRun, patchRoutineAs, deleteRoutineAs, createRoutineFolderRoutes,
   createRoutineOutcomeRoutes, createWebSearchRoutes, webSearchStore, webSearchScope, sessionPrincipal,
-  webSearchAddressRefusal, createMemesRoutes, memeStore, memeScope, localPrincipalId, createWebBotAuthRoutes,
-  webBotAuthStore, webBotAuthScope, personSearchRoutes, createGrokBridgeRoutes, grokBridgeService,
+  webSearchAddressRefusal, createMemesRoutes, memeStore, memeScope, localPrincipalId,
+  personSearchRoutes, createGrokBridgeRoutes, grokBridgeService,
   grokBridgeStore,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   ROUTES.push(createPresenceRoutes({
@@ -382,10 +382,6 @@ export function registerPresenceRoutesGroup({
     scope: (auth) => memeScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
     owner: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
   }));
-  ROUTES.push(createWebBotAuthRoutes({
-    store: webBotAuthStore,
-    scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-  }));
   // The person's own research runs (server/routes/research.ts): theirs, no admin right.
   ROUTES.push(personSearchRoutes.person);
   // Linked Grok (#2193): the person's own webhook URL and sealed key.
@@ -398,7 +394,8 @@ export function registerPresenceRoutesGroup({
 
 export function registerBotTailscaleRoutesGroup({
   ROUTES, createBotTailscaleRoutes, botTailscaleService, botTailscaleScopeFor, IDENTITY, sessionPrincipal,
-  ownIntegrationsRefusal, createOpenApiRoutes, openApiStore, openApiScope, createWorkflowRoutes, workflowStore,
+  ownIntegrationsRefusal, createPersonOwnRoutes, webBotAuthStore, openApiStore, personConnections, cloudAgentPrincipal, principals,
+  createWorkflowRoutes, workflowStore,
   workflowCallerScope, workflowOwned, store,
 }: Record<string, any>) {
   // private tailnet. No admin for a personal connection.
@@ -407,9 +404,9 @@ export function registerBotTailscaleRoutesGroup({
     scope: (auth) => botTailscaleScopeFor(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
     ownIntegrationsRefusal,
   }));
-  ROUTES.push(createOpenApiRoutes({
-    store: openApiStore,
-    scope: (auth) => openApiScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
+  ROUTES.push(...createPersonOwnRoutes({
+    organization: IDENTITY.kind === "perspicax", webBotAuthStore, openApiStore, personConnections, person: cloudAgentPrincipal,
+    active: (principalId) => principals.byId(principalId)?.erasedAt === undefined,
   }));
   ROUTES.push(createWorkflowRoutes({
     store: workflowStore,

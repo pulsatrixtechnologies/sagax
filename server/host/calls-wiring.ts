@@ -17,7 +17,7 @@ export function buildHarnessChoice({ createHarnessChoice, harnessCatalogFor, IDE
 }
 
 export function buildOrgAdmin({
-  createOrgAdminRoutes, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,
+  createOrgAdminRoutes, teamPeopleOf, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,
   DATA_DIR, pendingApprovalsFor, answerCardFromConsole, registeredCustomRuleStore, readOrgAuditPage,
   surfaceRecord, ADMIN_ACTIVITY_CATEGORIES, releaseVersion, orgAdminEngines, appendAdminAction, overviewRoutes,
   orgOverviewDeps, peopleRoutes, orgPeopleDeps, botsRoutes, orgBotsDeps, routineRunsRoutes, orgRoutineRunsDeps,
@@ -41,10 +41,7 @@ export function buildOrgAdmin({
       return person ? { id: person.id, name: adminPerson(person.id).name, disabled: person.disabledAt !== undefined || Boolean(person.consoleDisabled) } : null;
     },
     person: adminPerson,
-    teamPeople: (teamIds) => {
-      const wanted = new Set(teamIds);
-      return principals.list().filter((person) => (person.teams ?? []).some((team) => wanted.has(team.id))).map((person) => person.id);
-    },
+    teamPeople: (teamIds) => teamPeopleOf(principals.list(), teamIds),
     bots: orgAdminBots,
     usageRows: (range) => surfaceLedger(readUsage(DATA_DIR, range), range, null, (months) => readUsage(DATA_DIR, months)),
     approvalsFor: (viewer) => pendingApprovalsFor(viewer),

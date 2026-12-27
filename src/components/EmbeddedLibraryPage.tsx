@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { cn } from "@/lib/cn";
+import { shellCover, useMarkedRef } from "@/lib/shell-facts";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
 import { PageGlyph } from "./PageUnavailable";
@@ -20,6 +21,7 @@ export function EmbeddedLibraryPage({ title, onClose, children, footer, actions,
   endInset?: number;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const coverRef = useMarkedRef(root, shellCover);
   const { fullscreen, toggle } = useOsFullscreen();
   const bar = usePageBar(false);
   useEffect(() => {
@@ -31,7 +33,7 @@ export function EmbeddedLibraryPage({ title, onClose, children, footer, actions,
   }, [fullscreen, onClose]);
 
   return (
-    <div ref={root} data-page-surface="" className={cn("window-no-drag relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+    <div ref={coverRef} data-page-surface="" className={cn("window-no-drag relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       <PageHeader className={bar.header} fade={bar.fade} onClose={onClose} focusClose
         title={<h2 dir="auto" title={title} className="flex h-9 min-w-0 items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm">
           <PageGlyph size={18} /><span className="truncate">{title}</span>

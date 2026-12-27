@@ -276,7 +276,7 @@ export function buildOrgPeopleDeps({
 
 export function buildOrgBotsDeps({
   orgAdminBots, consoleBotCapabilities, store, readBotAvatar, ATTACHMENTS_DIR, botThreadIds, approvalModeFor,
-  instructionsLead, listBotSkills, routineScheduleLabel, voiceModeDeps, voiceModeRoutes, voiceSpeakerOf,
+  instructionsLead, listBotSkills, routineScheduleLabel, voiceModeDeps, voiceModeRoutes, voiceSpeakerOf, botOwnVoice, cfg,
   consoleOwner, IDENTITY, principals, ConsoleRefusal, singleBotPackage, importPackageFor, memberAutoRefused,
   orgEngineHidden, storedTeamMemorySharing, listSkills, setSkillEnabled, broadcast, publicBot, consoleCreateAs,
   deleteBotWithLifecycle, botFacts, contentOwnerChanged, botMailResync, settleMemberAutoLevels, audienceChanged,
@@ -312,6 +312,7 @@ export function buildOrgBotsDeps({
       language: (botId) => store.bot(botId)?.voiceLanguage,
       // #4231: the bot's speed and persona, and the provider its owner's Auto speaks with
       speed: (botId) => store.bot(botId)?.voiceSpeed,
+      ownVoice: (botId) => botOwnVoice(store.bot(botId) ?? {}, cfg),
       persona: (botId) => store.bot(botId)?.soul,
       autoProvider: (principalId) => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(principalId)),
     },

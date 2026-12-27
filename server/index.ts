@@ -442,6 +442,7 @@ import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-inter
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
 import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
+import { botOwnVoice, botVoiceChat } from "./voice/shared-bot-speech.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
@@ -459,7 +460,6 @@ import { createTelemetryRoutes } from "./routes/telemetry.ts";
 import { createTracer } from "./telemetry/otel.ts";
 import { createAgentSpans } from "./telemetry/agent-spans.ts";
 import { createTelemetrySettingsStore } from "./telemetry/settings-store.ts";
-import { createWebBotAuthRoutes } from "./routes/web-bot-auth.ts";
 import { createGrokBridgeRoutes } from "./routes/grok-bridge.ts";
 import { createGrokBridgeInboundRoutes } from "./routes/grok-bridge-inbound.ts";
 import { askInputDetail } from "./tools/tool-summary.ts";
@@ -471,7 +471,7 @@ import { createBotTailscaleRoutes, botTailscaleScopeFor } from "./routes/bot-tai
 import { BotTailscaleService } from "./bots/bot-tailscale.ts";
 import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
-import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
+import { createPersonOwnRoutes } from "./host/person-own-routes.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
 import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
@@ -1542,7 +1542,7 @@ import { parseHideList, planHiddenAgentThreads, planHiddenBotThreads } from "./t
 import { backgroundIdleMs, planBackgroundSweep, RESERVED_RUN_PREFIX } from "./threads/background-sweep.ts";
 import { MemberLiveText } from "./people/member-live-text.ts";
 import { computersRoutes } from "./org/org-admin-computers.ts";
-import { createOrgAdminRoutes, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
+import { createOrgAdminRoutes, teamPeopleOf, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
 import { RevocationQueue } from "./auth/idp-revocations.ts";
 import { IDP_SWEEP_INTERVAL_MS, IdpGrantVault, IdpSessionManager, refreshAfterMs, resolveIdpVaultKey, settledWithin } from "./auth/idp-session.ts";
 import { acceptOpenInvitesForEmail, createPublicInviteRoutes, createSoloOrgRoutes, inviteMailMessage } from "./org/org-routes.ts";
@@ -4434,7 +4434,6 @@ bindLeafHost({
   get createOpenAiStt() { return createOpenAiStt; },
   get createOpenAiVoice() { return createOpenAiVoice; },
   get createOpenApiInternalRoutes() { return createOpenApiInternalRoutes; },
-  get createOpenApiRoutes() { return createOpenApiRoutes; },
   get createOpenApiToolsEnv() { return createOpenApiToolsEnv; },
   get createOpenMeetingBrowser() { return createOpenMeetingBrowser; },
   get createOpenPersonCard() { return createOpenPersonCard; },
@@ -4990,7 +4989,6 @@ bindLeafHost({
   get createWakeDelegationSource() { return createWakeDelegationSource; },
   get createWakeFromCloudAgentCompletion() { return createWakeFromCloudAgentCompletion; },
   get createWarmPayerAccountModels() { return createWarmPayerAccountModels; },
-  get createWebBotAuthRoutes() { return createWebBotAuthRoutes; },
   get createWebSearchAddressRefusal() { return createWebSearchAddressRefusal; },
   get createWebSearchInternalRoutes() { return createWebSearchInternalRoutes; },
   get createWebSearchRoutes() { return createWebSearchRoutes; },
@@ -14159,7 +14157,7 @@ const REMOTE_SUPPORT_DIR = join(DATA_DIR, "remote-support");
 // audit. The admin Remote Sessions page reads both for its logs view.
 const remoteSessionActionsAudit = createRemoteSessionActionsAudit(DATA_DIR);
 const remoteSessions = buildRemoteSessions({
-  createRemoteSessionService, DATA_DIR, REMOTE_SUPPORT_DIR, store, terminalFeature, remoteSessionActionsAudit,
+  createRemoteSessionService, DATA_DIR, REMOTE_SUPPORT_DIR, store, terminalFeature, remoteSessionActionsAudit, sessions,
   terminalAccessFor, effectiveBotOwner, randomUUID, reportBackgroundError,
 }, { get perspicaxMcp() { return perspicaxMcp; } });
 /** The person speaking in this turn: whose Perspicax credentials a
@@ -22455,8 +22453,8 @@ registerPresenceRoutesGroup({
   listedRoutine, effectiveRunAs, routineOnWire, createRoutineBulkRoutes, visibleTo, viewerFor,
   hiddenRoutineTarget, routineNeedsRun, patchRoutineAs, deleteRoutineAs, createRoutineFolderRoutes,
   createRoutineOutcomeRoutes, createWebSearchRoutes, webSearchStore, webSearchScope, sessionPrincipal,
-  webSearchAddressRefusal, createMemesRoutes, memeStore, memeScope, localPrincipalId, createWebBotAuthRoutes,
-  webBotAuthStore, webBotAuthScope, personSearchRoutes, createGrokBridgeRoutes, grokBridgeService,
+  webSearchAddressRefusal, createMemesRoutes, memeStore, memeScope, localPrincipalId,
+  personSearchRoutes, createGrokBridgeRoutes, grokBridgeService,
   grokBridgeStore,
 }, { get perspicaxDirectory() { return perspicaxDirectory; }, get routines() { return routines; } });
 INTERNAL_ROUTES.push(createGrokBridgeInternalRoutes({
@@ -22475,7 +22473,8 @@ INTERNAL_ROUTES.push(createGrokBridgeInternalRoutes({
 // Connect apps > Tailscale: the person's own bot computer joins their
 registerBotTailscaleRoutesGroup({
   ROUTES, createBotTailscaleRoutes, botTailscaleService, botTailscaleScopeFor, IDENTITY, sessionPrincipal,
-  ownIntegrationsRefusal, createOpenApiRoutes, openApiStore, openApiScope, createWorkflowRoutes, workflowStore,
+  ownIntegrationsRefusal, createPersonOwnRoutes, webBotAuthStore, openApiStore, personConnections, cloudAgentPrincipal, principals,
+  createWorkflowRoutes, workflowStore,
   workflowCallerScope, workflowOwned, store,
 });
 if (!process.env.VITEST) {
@@ -22888,13 +22887,6 @@ const videoGenerations = buildVideoGenerations({
 // else the server's xAI key (Settings > Models and voice, xai.key; since
 // 2026-10-14 Grok voice has no key of its own). The key never leaves the
 // server; the spoken turn itself goes through the normal send route.
-// #2125: the bot's voice chat speed and language (bot panel), applied to its speech.
-function botVoiceChat(bot: { voiceSpeed?: number; voiceLanguage?: string }): { speed?: number; language?: string } {
-  return {
-    ...(bot.voiceSpeed !== undefined ? { speed: bot.voiceSpeed } : {}),
-    ...(bot.voiceLanguage !== undefined ? { language: bot.voiceLanguage } : {}),
-  };
-}
 /** The person voice mode serves as `principalId` (#4231: also a bot's owner,
  * whose Auto a bot's console page resolves). */
 function voiceSpeakerOf(principalId: string): VoiceSpeaker {
@@ -23874,7 +23866,7 @@ async function consoleCreateAs(principalId: string, path: "/api/bots" | "/api/ro
 
 const orgBotsDeps = buildOrgBotsDeps({
   orgAdminBots, consoleBotCapabilities, store, readBotAvatar, ATTACHMENTS_DIR, botThreadIds, approvalModeFor,
-  instructionsLead, listBotSkills, routineScheduleLabel, voiceModeDeps, voiceModeRoutes, voiceSpeakerOf,
+  instructionsLead, listBotSkills, routineScheduleLabel, voiceModeDeps, voiceModeRoutes, voiceSpeakerOf, botOwnVoice, cfg,
   consoleOwner, IDENTITY, principals, ConsoleRefusal, singleBotPackage, importPackageFor, memberAutoRefused,
   orgEngineHidden, storedTeamMemorySharing, listSkills, setSkillEnabled, broadcast, publicBot, consoleCreateAs,
   deleteBotWithLifecycle, botFacts, contentOwnerChanged, botMailResync, settleMemberAutoLevels, audienceChanged,
@@ -24172,7 +24164,7 @@ function insideDataDir(...args: any[]) {
 /** The uploads and attach_file outputs of every conversation of a bot. */
 
 const orgAdmin = buildOrgAdmin({
-  createOrgAdminRoutes, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,
+  createOrgAdminRoutes, teamPeopleOf, IDENTITY, oidcRp, principals, adminPerson, orgAdminBots, surfaceLedger, readUsage,
   DATA_DIR, pendingApprovalsFor, answerCardFromConsole, registeredCustomRuleStore, readOrgAuditPage,
   surfaceRecord, ADMIN_ACTIVITY_CATEGORIES, releaseVersion, orgAdminEngines, appendAdminAction, overviewRoutes,
   orgOverviewDeps, peopleRoutes, orgPeopleDeps, botsRoutes, orgBotsDeps, routineRunsRoutes, orgRoutineRunsDeps,
@@ -24530,7 +24522,7 @@ terminalFeature.wire(ROUTES, {
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
 registerRemoteSessionRoutesGroup({
-  ROUTES, createRemoteSessionRoutes, remoteSessions, terminalPrincipalId, unattendedHosts, reopenHost,
+  ROUTES, createRemoteSessionRoutes, remoteSessions, publicUrl, terminalPrincipalId, unattendedHosts, reopenHost,
   remoteBotHosts, store, createRemoteControlRoutes, sessions, isPrincipalId, principals, personDisplayName,
   desktopViewer, createRemoteSessionFileRoutes, createRemoteSessionsAdminRoutes, remoteSessionsAdmin,
   orgAdminCaller, remoteHostAccess, remoteHostSharing, IDENTITY, effectiveBotOwner, orgTeams,

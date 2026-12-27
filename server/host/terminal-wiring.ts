@@ -125,7 +125,7 @@ export function buildTerminalFeature({
 }
 
 export function buildRemoteSessions({
-  createRemoteSessionService, DATA_DIR, REMOTE_SUPPORT_DIR, store, terminalFeature, remoteSessionActionsAudit,
+  createRemoteSessionService, DATA_DIR, REMOTE_SUPPORT_DIR, store, terminalFeature, remoteSessionActionsAudit, sessions,
   terminalAccessFor, effectiveBotOwner, randomUUID, reportBackgroundError,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   const remoteSessions = createRemoteSessionService({
@@ -133,7 +133,7 @@ export function buildRemoteSessions({
     supportDir: () => REMOTE_SUPPORT_DIR,
     store,
     registry: terminalFeature.registry,
-    sessions: terminalFeature.sessions,
+    sessions: terminalFeature.sessions, onEnded: (id) => sessions.endRemoteSession(id),
     actionsAudit: remoteSessionActionsAudit,
     access: terminalAccessFor,
     owner: (botId, threadId) => {

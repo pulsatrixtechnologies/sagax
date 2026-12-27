@@ -91,6 +91,22 @@ async function fixtureSession(
   } finally { await session.close(); }
 }
 
+it.each(["swarm", "burst"])("shares a /%s request between two teammates and returns one report", name => fixture(async f => {
+  f.plan[f.chief.id] = { steps: [{ arguments: { bot_ids: [f.lead.id, f.specialist.id], message: "Compare the two plans" } }], reply: "Split in two", resumeReply: "One report on both plans" };
+  f.plan[f.lead.id] = { reply: "First plan reviewed" };
+  f.plan[f.specialist.id] = { reply: "Second plan reviewed" };
+  f.save();
+  await f.cli("send", "--bot", f.chief.id, "--task", f.chief.activeTaskId, "--text", `/${name} compare the two plans`);
+  await expect.poll(async () => (await f.messages(f.chief.activeTaskId)).filter((message: any) => message.text === "One report on both plans").length, { timeout: 30_000 }).toBe(1);
+  expect((await f.wait()).status).toBe("settled");
+  const asked = told(f.evidence().find((turn: any) => turn.botId === f.chief.id));
+  expect(asked).toContain("hand them to several of your teammates at once with coordinate_bots");
+  expect(asked).toContain("Request: compare the two plans");
+  for (const teammate of [f.lead, f.specialist]) expect(f.evidence().filter((turn: any) => turn.botId === teammate.id)).toHaveLength(1);
+  // The conversation keeps what the person typed, either way.
+  expect((await f.messages(f.chief.activeTaskId)).find((message: any) => message.role === "user")?.text).toBe(`/${name} compare the two plans`);
+}), 60_000);
+
 it("sends cross-bot work onward without resuming either sender", () => fixture(async f => {
   const gate = join(f.session.info.dataDir, "sent-work-ready");
   // A one-way notice in a fresh thread: coordinate_bots with thread "new"

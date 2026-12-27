@@ -27,6 +27,10 @@ export const boxes = {
     sound: [182, 0, 120, 34], pip: [304, 0, 34, 34], popout: [340, 0, 34, 34], more: [404, 0, 34, 34],
     expand: [440, 0, 34, 34], fullscreen: [476, 0, 34, 34], transcript: [300, 0, 210, 36],
   },
+  keptParts: { heading: [0, 0, 620, 24], why: [0, 26, 620, 38], files: [0, 74, 620, 280], all: [0, 354, 620, 44] },
+  keptTools: { resend: [0, 0, 78, 28], download: [82, 0, 28, 28], remove: [114, 0, 62, 28] },
+  keptBulk: { choose: [0, 0, 62, 28], download: [70, 0, 126, 28], resend: [204, 0, 100, 28] },
+  keptRow: { name: [0, 0, 430, 20], cause: [0, 20, 430, 18] },
   diagramTools: { expand: [0, 0, 70, 20], source: [74, 0, 98, 20], save: [176, 0, 88, 20], copy: [268, 0, 50, 20] },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
@@ -64,6 +68,9 @@ export const boxes = {
     "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
     "memory:toggle": [0, 0, 512, 44], "memory:choice": [0, 64, 512, 184], "memory:team": [0, 268, 512, 100],
     "memory:builtin": [0, 96, 512, 64], "memory:external": [0, 160, 512, 64], "memory:retry": [0, 224, 512, 48],
+    "note:kind": [0, 0, 448, 68], "note:name": [0, 68, 448, 76], "note:text": [0, 144, 448, 240],
+    "note:draft": [0, 0, 448, 416], "note:version": [0, 436, 448, 136],
+    "note:cancel": [272, 584, 80, 44], "note:save": [360, 584, 88, 44],
     "memory:pressure": [0, 0, 512, 18], "memory:meters": [0, 26, 512, 44],
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
@@ -82,6 +89,7 @@ export const boxes = {
   },
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+    interfacePresets: [0, 281, 638, 280], classicPalette: [0, 561, 638, 56],
   },
   projectTabs: { conversations: [0, 0, 97, 44], creations: [113, 0, 89, 44] },
   creationTools: { search: [0, 0, 748, 44], filters: [0, 54, 280, 44], results: [0, 108, 748, 315] },

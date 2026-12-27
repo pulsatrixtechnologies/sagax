@@ -821,6 +821,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"PUT","kind":"pattern","route":"^\\/api\\/me\\/engines\\/([\\w.-]+)\\/name$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/engines\\/([\\w.-]+)\\/restore$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/me\\/engines\\/([\\w.-]+)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true,"destructive":true},
+  {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/kept-files\\/([a-zA-Z0-9._-]+)(?:\\/([a-f0-9]{64}))?$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/mcp\\/servers\\/([a-z][a-z0-9_-]{0,31})(?:\\/oauth\\/(start|disconnect))?$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/me\\/org-capabilities\\/([^/]{1,200})\\/files$","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/me\\/perspicax\\/products\\/([^/]{1,256})\\/key$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true,"destructive":true},

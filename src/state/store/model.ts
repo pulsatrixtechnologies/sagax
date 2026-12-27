@@ -1757,7 +1757,7 @@ export type Action =
       rule?: "allow" | "deny";
       /** 2026-10-26 (#1065): "folder" keeps the card's folder rule (every
        * file of the folder and its subfolders) instead of the exact path.
-       * "tool" keeps the whole tool for what comes by email (ownerRuleTool). */
+       * "tool" keeps the separate tool choice (ownerRuleTool). */
       ruleScope?: "folder" | "tool";
       /** Local UI recovery hook for voice flows. Never sent to the server.
        * `settled` is true when the request was already settled elsewhere

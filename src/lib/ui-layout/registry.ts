@@ -239,6 +239,8 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+      { id: "interfacePresets", labelKey: "settings.group.themeColors", fixed: false, hideable: true },
+      { id: "classicPalette", labelKey: "settings.presets.classic", fixed: false, hideable: true },
     ],
   },
   projectTabs: {
@@ -476,6 +478,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "fullscreen", labelKey: "video.fullscreen" },
       { id: "transcript", labelKey: "youtube.transcriptPanel" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  keptParts: {
+    id: "keptParts", labelKey: "kept.keptParts",
+    components: ["heading", "why", "files", "all"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptTools: {
+    id: "keptTools", labelKey: "kept.keptTools",
+    components: ["resend", "download", "remove"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptBulk: {
+    id: "keptBulk", labelKey: "kept.keptBulk",
+    components: ["choose", "download", "resend"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptRow: {
+    id: "keptRow", labelKey: "kept.keptRow",
+    components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
   },
   diagramTools: {
     id: "diagramTools",

@@ -3,10 +3,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { focusPins } from "@/lib/focus-pins";
 import { botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { personalizeEntry } from "@/lib/personalize-preferences";
-import { getUiLayout } from "@/lib/ui-layout/preference";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
 import { findFamily, placeOfSkin } from "@/lib/skin-families";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { InterfacePresets } from "./InterfacePresets";
@@ -62,6 +64,42 @@ describe("Appearance", () => {
     ]);
     expect(container.querySelector("[data-pill-select]")).toBeNull();
     expect(checked()).toBe("sagax");
+  });
+
+  it.each(["sagax", "claude", "grok", "dots"] as const)("keeps the %s layout and focus setting across classic palette changes", async (id) => {
+    await act(async () => {
+      applyInterfacePreset(id);
+      chooseSkin("midnight", true, "red");
+    });
+    const layout = getUiLayout();
+    const radio = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Classic palettes (Studio)"] [role="radio"]')]
+      .find((button) => button.textContent === label);
+    expect(radio("Light")?.getAttribute("aria-checked")).toBe("false");
+    for (const focus of ["off", "on"] as const) {
+      focusPins.set(focus);
+      for (const [label, skin] of [["Light", "daylight"], ["Dark", "midnight"]] as const) {
+        await act(async () => radio(label)!.click());
+        renderAt(390);
+        expect([readSkin(), readSkinTint()]).toEqual([skin, null]);
+        expect(radio(label)?.getAttribute("aria-checked")).toBe("true");
+        expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe(id);
+        expect(getUiLayout()).toEqual(layout);
+        expect(focusPins.get()).toBe(focus);
+      }
+    }
+  });
+
+  it("lets Customize move and hide the palette without hiding presets", () => {
+    const saved = getUiLayout();
+    try {
+      act(() => setUiLayout(moveInZone(saved, "appearanceChoices", "classicPalette", 0)));
+      expect(container.querySelector("[data-ui-movable]")?.getAttribute("data-ui-movable")).toBe("classicPalette");
+      act(() => setUiLayout(hideInZone(saved, "appearanceChoices", "classicPalette")));
+      expect(container.querySelector('[data-settings-row="classicPalette"]')).toBeNull();
+      expect(tile("studio")).toBeTruthy();
+    } finally {
+      act(() => setUiLayout(saved));
+    }
   });
 
   it("draws the shared layout in each family colour and the distinct preset shapes", () => {

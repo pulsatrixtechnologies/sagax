@@ -31,7 +31,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
       return { status: 409, error: "This approval cannot be remembered for the whole folder." };
     }
   }
-  // "tool": every request of that tool that comes by email, only where the card said it apart (approvals/mail-rule.ts)
+  // Only the tool scope offered separately on the stored card can be saved.
   const wholeTool = ruleScope === "tool";
   if (wholeTool && (rule !== "allow" || !card.ownerRuleTool)) return { status: 409, error: "This approval cannot be remembered for the whole tool." };
   const offered = wholeTool ? card.ownerRuleTool : card.ownerRule;

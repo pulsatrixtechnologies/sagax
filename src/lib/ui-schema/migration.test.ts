@@ -20,6 +20,10 @@ const prefixes = {
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
+  keptParts: "chat.keptParts",
+  keptTools: "chat.keptTools",
+  keptBulk: "chat.keptBulk",
+  keptRow: "chat.keptRow",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
   composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
@@ -95,4 +99,16 @@ it("restores the application controls in the person's order and keeps hidden con
   expect(zone.order).not.toContain("launch");
   expect(zone.order).not.toContain("copy");
   expect(zone.hidden).toEqual(["launch", "copy"]);
+});
+
+it("keeps the recovery card order and hidden actions across reloads", () => {
+  expect(ZONE_IDS).toContain("keptParts");
+  expect(ZONE_REGISTRY.keptTools.components.every(item => item.hideable && !item.fixed)).toBe(true);
+  const layout = load({ version: 1, zones: {
+    keptParts: { order: ["files", "why"], hidden: ["all"] },
+    keptTools: { order: ["download", "resend"], hidden: ["remove"] },
+  } });
+  expect(layout.zones.keptParts.hidden).toContain("all");
+  expect(layout.zones.keptTools.order.slice(0, 2)).toEqual(["download", "resend"]);
+  expect(layout.zones.keptTools.hidden).toContain("remove");
 });

@@ -7183,6 +7183,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     align-items: center;
   }
 }
+/* The time a finished run keeps in sight (#9862) starts the row, under its
+   bubble, wherever the actions before it are hidden at rest: the hidden
+   buttons still hold their width. A finger's chat shows its actions. */
+@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) {
+  [data-transcript-viewport] [data-message-bar][data-time-at-rest] [data-message-time] {
+    order: -1;
+  }
+}
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] [data-room-message-bar].time-at-rest [data-room-time] {
+    order: -1;
+  }
+}
 /* A 44px row takes back the empty edge of its icons, so messages stay close. */
 @media (hover: none), (pointer: coarse) {
   [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
@@ -7207,7 +7220,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    no longer fit beside it. */
 [data-ui-customize="1"] [data-transcript-viewport] {
   & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
-  & [data-testid="message-actions"], & [data-room-time] { opacity: 1; pointer-events: auto; }
+  & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
   & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 

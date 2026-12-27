@@ -122,7 +122,7 @@ describe("sidebar head row height", () => {
     const callPad = styles.match(/--call-header-pad: calc\(([\d.]+) \* var\(--spacing\)\);/);
     expect(Number(callPad?.[1]) * 4).toBe(px(pad));
     const header = "[data-chat-header-bar]:has([data-voice-pill])";
-    const buttons = '.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button)';
+    const buttons = '.app-shell-row[data-shell-call-header] [data-sidebar-head] > [data-sidebar-head-row]:has(button)';
     expect(styles).toContain(`${header},\n${buttons} {\n  min-height: calc(${px(row)}px + 2 * var(--call-header-pad));`);
     const detached = styles.split(`.bot-chat-window ${header} {`)[1]?.split("}")[0];
     expect(detached).toContain("padding-block: var(--call-header-pad)");
@@ -133,7 +133,7 @@ describe("sidebar head row height", () => {
     expect(head).toMatch(/\(macInset \|\| browser\) && \(density === "icons" \|\| showLogo\) && \(\s*<div className=\{cn\("flex h-9 items-center"/);
     expect(chatView).toContain('{(macInset || browser) && <div className="content-topbar-strip" />}');
     // the chat strip is 36px when the sidebar logo is on, and on Pulsatrix Light (#5379)
-    expect(styles).toMatch(/\.app-shell-row:has\(\[data-sidebar-logo\]\) \.content-topbar-strip,\s*\[data-skin="pulsatrix-light"\] \.content-topbar-strip \{[^}]*height: 36px;/);
+    expect(styles).toMatch(/\.app-shell-row\[data-shell-logo\] \.content-topbar-strip,\s*\[data-skin="pulsatrix-light"\] \.content-topbar-strip \{[^}]*height: 36px;/);
     expect(sidebar).toContain('data-sidebar-logo={showLogo ? "" : undefined}');
     expect(styles).toMatch(/\[data-skin="pulsatrix-light"\] \[data-sidebar-title-row\] \{[^}]*margin-top: 36px;/);
   });

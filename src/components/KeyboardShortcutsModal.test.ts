@@ -264,3 +264,18 @@ describe("KeyboardShortcutsModal", () => {
     });
   });
 });
+
+describe("searching past chats in the Dots layout (#8717)", () => {
+  it("has a row that says it is not assigned, with an Assign button, and no other layout has it", () => {
+    fixture.layout = "dots";
+    const row = render().split('data-shortcut="search-past-chats"')[1]!.split("</li>")[0]!;
+    expect(row).toContain("Search past chats");
+    expect(row).toContain("Not assigned");
+    expect(row).toContain(">Assign</button>");
+    for (const layout of ["sagax", "claude", "grok"] as const) {
+      fixture.layout = layout;
+      expect(render(), layout).not.toContain('data-shortcut="search-past-chats"');
+    }
+    fixture.layout = "sagax";
+  });
+});

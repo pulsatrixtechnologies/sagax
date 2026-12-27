@@ -27,12 +27,12 @@ export function createKeptCardRule(getHost: () => Host) {
    * that source (or for its whole tool, by email), and such a rule answers nothing else. A card already drawn there carries
    * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside): then what an
    * application the person authorized asked (#9826) as much as an email or a text [D-20261225-002]. */
-  function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
+  function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = [], from?: string): OwnerRule | undefined {
     const host = getHost();
     const answerer = host.approvalOwnerId(bot, threadId);
     if (!answerer) return undefined;
     if (classes.length && host.securityKeys.required(answerer, [...classes], answerer).length) return undefined;
-    const source: string | null = host.botmailConfined.askedBy(threadId);
+    const source: string | null = from ?? host.botmailConfined.askedBy(threadId);
     const rules: OwnerRule[] = host.ownerApprovals.rulesOf(answerer, bot.id).filter((rule: OwnerRule) => rule.botId === bot.id);
     if (source === null) return keptRuleFor(rules, candidate, null);
     const asked = candidate.from === "unproven" ? candidate : saysAll(candidate) ? exactCandidate({ description: "", ...candidate }, null, source) : openCard(host, threadId, candidate.tool);
@@ -44,9 +44,9 @@ export function createKeptCardRule(getHost: () => Host) {
     .findLast(({ card }: any) => card?.ownerRule?.from === "unproven" && card.ownerRule.tool === tool && !card.answered && !card.dismissed && !card.expired)?.card.ownerRule;
 
   /** What a card offers to keep: the candidate itself, or, on a text's turn or an email's, all that the card proposes and
-   * where it was asked from. */
-  function exactRule<T extends { tool: string; scope: Record<string, string>; description: string }>(threadId: string, candidate: T, proposed: unknown): T & { from?: "unproven" } {
-    const source: string | null = getHost().botmailConfined.askedBy(threadId);
+   * where it was asked from. `from`: that, when the card is asked where the turn itself is not confined. */
+  function exactRule<T extends { tool: string; scope: Record<string, string>; description: string }>(threadId: string, candidate: T, proposed: unknown, from?: string): T & { from?: "unproven" } {
+    const source: string | null = from ?? getHost().botmailConfined.askedBy(threadId);
     return source === null ? candidate : exactCandidate(candidate, proposed, source, ruleWordsFor(threadId));
   }
 

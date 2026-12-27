@@ -94,6 +94,14 @@ describe("createCalendarCallsRoutes", () => {
     expect(await route(call(route, { path: "/api/bots" }).ctx)).toBe(PASS);
   });
 
+  it("GET /api/calendar-calls carries the waits the person may see", async () => {
+    const waits = [{ id: "w1", botId: "b1", label: "the export", kind: "wait" as const, at: 5 }];
+    const route = createCalendarCallsRoutes(deps({ waits: (auth) => auth === member ? waits : [] }));
+    const { sent, run } = call(route, { path: "/api/calendar-calls" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ waits });
+  });
+
   it("GET /api/calendar-calls lists visible calls", async () => {
     const route = createCalendarCallsRoutes(deps());
     const { sent, run } = call(route, { path: "/api/calendar-calls" });

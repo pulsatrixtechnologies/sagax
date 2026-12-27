@@ -1375,7 +1375,10 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
     expired?: boolean; defaulted?: boolean;
     /** #3471: the person skipped it (`expired` is set too, so it reads
      * closed everywhere): the waiting work was told there is no answer. */
-    skipped?: boolean };
+    skipped?: boolean;
+    /** #9817: the person marked it handled (`answered` is set too): nothing
+     * was sent in words. */
+    handled?: boolean };
   /** A bot's page proposal (shared/published-pages.ts): the card the person
    * reviews and publishes it from. `text` is the fallback line. */
   pagePublish?: { pageId: string; version: number; title: string };
@@ -1603,7 +1606,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** A person undid that change. */
   undone?: boolean;
   /** A durable chat-created routine proposal. */
-  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number;
+  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number; /** on such a card, answered with Always allow: whether a rule was kept (D-20261226-002) */ ruleKept?: boolean;
   /** A durable profile-change proposal (propose_profile). */
   profileRequest?: ProfileRequestCardData;
   /** A durable default-model proposal (propose_model). */

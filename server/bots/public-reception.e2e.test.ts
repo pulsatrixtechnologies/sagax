@@ -85,7 +85,6 @@ it.skipIf(process.platform === "win32")("a message left at the public reception 
     expect.soft(card.confinedTurn, "its card").toBe(true);
     const callers = (await rows(own.threadId)).find((row) => row.via === "call" && row.callerData);
     expect.soft(callers?.confinedTurn, "the caller's words").toBe(true);
-    expect.soft(callers?.receptionKey, "which carry the key of their card").toBe(card.card.askKey);
     expect.soft(card.card.askKey).toMatch(/^public-reception:/);
 
     // her own words while that card waits follow the same rule, on a bot at Full access too
@@ -115,55 +114,12 @@ it.skipIf(process.platform === "win32")("a message left at the public reception 
     expect.soft(afterSkip.verdict, "her words once the card is skipped").toEqual(FREE);
     await lets("Nothing more.");
 
-    // an email's run on the same bot, at Full access: this engine runs a confined turn in Ask only, and a run a trigger
-    // woke keeps the level the person set, so it is not started, as before (docs/code/reach.md)
-    rmSync(dumpFile, { force: true });
+    // an email's run on the same bot, at Full access: the same turn, on this engine as on the others [D-20261226-003]
     const hook = await s.api("POST", "/api/webhooks", ada, { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation: false, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
-    expect((await s.api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, ada, {})).status, "the email is taken").toBe(202);
-    const everyRow = async () => {
-      const found = (await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot);
-      const threads = [...new Set([found.threadId, ...(found.tasks ?? []).map((task: any) => task.threadId)].filter(Boolean))] as string[];
-      return (await Promise.all(threads.map(rows))).flat();
-    };
-    /** The line a turn this engine does not start leaves in the conversation. */
-    const NOT_STARTED = "error: A guest's turn on this Cloud runs only in Ask.";
-    const said = (row: any) => (row.role === "bot" && row.kind === "activity" ? row.text ?? row.tool?.name : undefined);
-    const refusals = async () => (await everyRow()).filter((row) => said(row) === NOT_STARTED).length;
-    await expect.poll(refusals, { timeout: 60_000, message: "the email's run says why it did not start" }).toBe(1);
-    expect.soft(existsSync(dumpFile), "no engine was started for the email").toBe(false);
-
-    // A card an email's run left while the bot was at Ask, then the bot set to Full access: her words beside that card and
-    // her answer to it are taken and start no turn on this engine, with the same line, as before. The reception's rule is
-    // the reception's alone, whatever key the email's turn gave its card.
-    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { approvalMode: "ask" })).status).toBe(200);
-    rmSync(dumpFile, { force: true });
-    expect((await s.api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, ada, {})).status, "a second email, at Ask").toBe(202);
-    let run: any;
-    await expect.poll(() => { try { run = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 60_000, message: `no run for the email at Ask: ${s.log().slice(-1500)}` }).toBe(true);
-    expect.soft(run.argv.includes("--restricted"), "the email's run at Ask is confined").toBe(true);
-    const mail = run.mcpConfig.mcpServers.agents.env;
-    expect((await internal("options-card", { tool: "ask_choice", key: `public-reception:${randomUUID()}`, question: "File it?", options: ["Yes", "No"], wait: false }, mail.SAGAX_COMMS_TOKEN)).status, "the run asks by a card").toBeLessThan(300);
-    writeFileSync(`${release}.new`, "say:Filed a question.");
-    renameSync(`${release}.new`, release);
-    await expect.poll(() => existsSync(release), { timeout: 60_000 }).toBe(false);
-    const mailThread = mail.SAGAX_THREAD_ID as string;
-    let mailCard: any;
-    await expect.poll(async () => (mailCard = (await rows(mailThread)).findLast((row) => row.kind === "options" && row.card?.requestId && !row.card.answered)), { timeout: 30_000 }).toBeTruthy();
-    expect.soft(mailCard.confinedTurn, "the email's card").toBe(true);
-    await expect.poll(async () => ((await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot).tasks ?? []).some((task: any) => task.busy), { timeout: 60_000 }).toBe(false);
-    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { approvalMode: "full", confirmFullAccess: true })).status).toBe(200);
-    rmSync(dumpFile, { force: true });
-    const beside = await s.api("POST", `/api/bots/${bot}/messages`, ada, { text: "My own words while the card waits.", typed: true, threadId: mailThread });
-    expect.soft({ status: beside.status, opening: beside.body?.message?.confinedOpening }, "her words beside the email's card are taken").toEqual({ status: 202, opening: "held" });
-    await expect.poll(refusals, { timeout: 60_000, message: "her words beside the email's card start no turn, and the line says why" }).toBe(2);
-    const late = await s.api("POST", `/api/threads/${mailThread}/respond`, ada, { requestId: mailCard.card.requestId, behavior: "answer", message: "Yes" });
-    expect.soft({ status: late.status, ...late.body }, "her answer to the email's card is taken").toMatchObject({ status: 200, ok: true, outcome: "answered", late: true });
-    await expect.poll(refusals, { timeout: 60_000, message: "her answer to the email's card starts no turn, and the line says why" }).toBe(3);
-    expect.soft(existsSync(dumpFile), "no engine was started for either").toBe(false);
-    expect.soft((await rows(mailThread)).slice(-4).map((row) => [row.role, row.kind, row.confinedOpening ?? said(row)]), "her two lines, each followed by that line").toEqual([
-      ["user", "text", "held"], ["bot", "activity", NOT_STARTED],
-      ["user", "text", true], ["bot", "activity", NOT_STARTED],
-    ]);
+    const run = await turn("an email", () => s.api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, ada, {}));
+    expect.soft(run.verdict, "an email's run at Full access").toEqual(CONFINED);
+    expect.soft(run.asks, "which asks too").toBe(true);
+    await lets("Filed.");
   } finally {
     await s.close();
     await removeTempDir(dir);

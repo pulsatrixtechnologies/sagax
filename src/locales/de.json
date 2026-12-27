@@ -792,6 +792,7 @@
   "phone.intro.resume": "Du kannst jederzeit unter {settings} weitermachen.",
   "phone.back": "Zurück",
   "phone.signIn.attention": "Der sichere Zugang braucht Aufmerksamkeit",
+  "signIn.rowLabel": "Bei {site} anmelden",
   "phone.signIn.title": "Anmelden, um sicher zu koppeln",
   "phone.signIn.unavailable": "Der Online-Fernzugriff ist gerade nicht verfügbar. Du kannst trotzdem direkt im selben WLAN koppeln.",
   "phone.signIn.timedOut": "Der sichere Zugang dauert länger als erwartet. Versuch es erneut oder koppel direkt in diesem WLAN.",

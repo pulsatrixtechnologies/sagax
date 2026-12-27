@@ -1089,6 +1089,7 @@
   "phone.intro.resume": "你隨時可以從{settings}繼續進行。",
   "phone.back": "返回",
   "phone.signIn.attention": "安全存取需要處理",
+  "signIn.rowLabel": "登入 {site}",
   "phone.signIn.title": "登入以進行安全配對",
   "phone.signIn.unavailable": "線上遠端存取目前無法使用。你仍可在同一個 Wi-Fi 上直接配對。",
   "phone.signIn.timedOut": "安全存取所需的時間比預期長。你可以重試，或直接在此 Wi-Fi 上配對。",

@@ -93,10 +93,11 @@ describe("mermaid diagram fits the column", () => {
       sequence: { useMaxWidth: true },
       gantt: { useMaxWidth: true },
     }));
+    // the 600 px frame less its 12 px of padding on each side: the whole drawing is in view (#10173)
     const fit = host.querySelector<HTMLElement>("[data-mermaid-fit]")!;
     expect(fit.dataset.mermaidFit).toBe("cramped");
-    expect(fit.style.width).toBe("600px");
-    expect(fit.style.height).toBe("100px");
+    expect(fit.style.width).toBe("576px");
+    expect(fit.style.height).toBe("96px");
 
     await act(async () => button("Open the diagram in full screen")!.click());
     await flush();
@@ -183,7 +184,11 @@ it("reveals tools only for inline tables and untitled code when switching to a l
       createElement(CodeBlock, { code: "42", lang: "text" }),
       createElement(CodeBlock, { code: "42", lang: "text", title: "answer.txt" }),
     )));
-    expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+    for (const layout of ["sagax", "claude", "dots"] as const) {
+      act(() => interfaceLayoutChoice.set(layout));
+      expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+      expect(host.querySelectorAll("[data-block-tools]")).toHaveLength(3);
+    }
     act(() => interfaceLayoutChoice.set("grok"));
     expect(host.querySelector('[data-reveal-tools="table"] [data-block-tools]')).not.toBeNull();
     expect(host.querySelector('[data-reveal-tools="code"] [data-code-copy]')).not.toBeNull();
@@ -210,6 +215,17 @@ it("marks contextual table tools while a filter is active, even after blur", asy
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.blur();
     });
+    // An empty search field keeps focus even after the mouse leaves it.
+    // Keep the rows still from pointer down through click on a link.
+    const link = table.querySelector("tbody td")!.appendChild(document.createElement("a"));
+    link.href = "#guide";
+    act(() => input.focus());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(true);
+    act(() => link.focus());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(true);
+    act(() => link.blur());
+    expect(table.hasAttribute("data-tools-pinned")).toBe(false);
+    link.remove();
     change("North");
     expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(table.hasAttribute("data-filtered")).toBe(true);

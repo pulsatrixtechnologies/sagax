@@ -544,6 +544,13 @@ const bridge = {
   ...(process.platform === "darwin" ? { quickBar: {
     ...(!process.mas ? { permissions: () => ipcRenderer.send("quick:permissions") } : {}),
     snapshot: data => ipcRenderer.send("quick:snapshot", data),
+    // Starting to point from the composer, and the key to show beside it (null: pointing cannot start).
+    ...(!process.mas ? {
+      point: botId => ipcRenderer.send("quick:point", botId),
+      pointing: () => {
+        try { return ipcRenderer.sendSync("quick:pointing") ?? null; } catch { return null; }
+      },
+    } : {}),
     subscribe(cb) {
       const listener = (_, action) => cb(action);
       ipcRenderer.on("quick:action", listener);

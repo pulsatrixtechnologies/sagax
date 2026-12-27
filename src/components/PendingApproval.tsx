@@ -17,7 +17,7 @@ import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
 import { redactSecretsInText } from "../../shared/redact";
-import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
+import { answersRefOf, answerWhenCounted, reviewPrintOf, useRequestReview, useWholeTextRef, wholeTextShown } from "@/lib/request-review";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -39,6 +39,7 @@ import { CustomRuleNoticeLine, riskList } from "./CustomRuleNotice";
 import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 import { AlwaysAllowCandidate, AlwaysAllowRecipients } from "./PendingApproval.tsx-parts/AlwaysAllowRules";
+import { KeepsNoRule } from "./PendingApproval.tsx-parts/KeepsNoRule";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
@@ -254,6 +255,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // rule) say why this waits.
   const heldNote = pending.heldCode && HELD_SILENT.has(pending.heldCode) ? undefined : tFromServer(pending.heldCode, pending.held);
   const card = pending.message.card;
+  // the words a yes covers are watched wherever this card writes them (lib/request-review.ts)
+  const wholeRef = useWholeTextRef(pending.message);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const proposal = isSkillApproval(pending) || isRoutineApproval(pending) || isProfileApproval(pending) || isRuleApproval(pending) || Boolean(card?.teamSetupRequest);
   // #4451: an organization approval in an admin's chat is named by the
@@ -327,7 +330,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   if (line) {
     return (
       <CardRecordWords copies={card?.recordTexts}>
-        <div role="region" aria-label={t("approval.aria.pending")}>
+        <div ref={wholeRef} role="region" aria-label={t("approval.aria.pending")}>
           <ApprovalLineHead
             title={<span aria-live="polite"><CardRecordText text={title} /></span>}
             who={identity && !title.includes(identity) ? identity : undefined}
@@ -358,6 +361,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div
+      ref={wholeRef}
       role="region"
       aria-label={
         isSkillApproval(pending)
@@ -512,7 +516,8 @@ export function PendingApprovalActions({
   /** phone-width floating card (#10228): Allow once shown first */
   allowFirst?: boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
-  onDecided?: (behavior: "allow" | "deny") => boolean | void;
+  /** `ruleKept`: what becomes of "Always allow" on a card whose yes covers its words (D-20261226-002) */
+  onDecided?: (behavior: "allow" | "deny", ruleKept?: boolean) => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
   answerAddress?: { threadId: string; requestId: string };
@@ -551,6 +556,8 @@ export function PendingApprovalActions({
   // confirmed only once its whole request was on screen
   const reviewPrint = reviewPrintOf(pending.message.card);
   const review = useRequestReview(reviewPrint);
+  // the answers are drawn beside the card's words: reaching them wakes the watch of those words too
+  const answersRef = answersRefOf(pending.message);
   const unread = Boolean(review && !(review.open && review.seen));
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
@@ -558,9 +565,16 @@ export function PendingApprovalActions({
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
+  const whole = pending.message.card?.wholeText;
+  /** Whether "Always allow" keeps its rule, on a card whose yes covers its words: for its receipt, as the server notes it. */
+  const keeps = (rule?: "allow" | "deny") => (rule === "allow" && whole !== undefined ? wholeTextShown(pending.message) : undefined);
   const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
+    // a card whose yes covers its words: the answer says it showed them only once all of them were in view, a card
+    // read whole first once it was (lib/request-review.ts wholeTextShown); else it is taken once and no "always" is
+    // kept from it (server cardNotRead)
+    const shown = whole !== undefined && wholeTextShown(pending.message);
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
     // confirmed, Declined) stays in the thread at the click and the pin
     // drops it; the waiting turn shows working again (a durable request
@@ -572,8 +586,7 @@ export function PendingApprovalActions({
       behavior,
       message: behavior === "deny" ? DENIED_BY_THE_USER : undefined,
       reviewedSha256: behavior === "allow" ? reviewedSha256 : undefined,
-      // this card has its whole text in view (PendingApprovalPanel)
-      ...(behavior === "allow" && pending.message.card?.wholeText !== undefined ? { shown: pending.message.card.wholeText } : {}),
+      ...(behavior === "allow" && shown ? { shown: whole } : {}),
       // a harness-native card (peer comms) remembers a grant on the bot; a
       // provider's card hands the allow to the provider for its session
       alwaysAllow: always && bot && pending.allowKey ? { botId: bot.id, key: pending.allowKey } : undefined,
@@ -587,7 +600,8 @@ export function PendingApprovalActions({
         answered: behavior,
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
-        ...(rule && savedRule(ruleScope) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
+        ...(rule && savedRule(ruleScope) && (shown || whole === undefined) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
+        ...(keeps(rule) === undefined ? {} : { ruleKept: keeps(rule) }),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
@@ -599,13 +613,21 @@ export function PendingApprovalActions({
     if (click.byKeyboard) returnFocusToComposer();
   };
 
+  // what an answer may say it showed is measured before it leaves: a yes that comes as the words come in sight waits
+  // for their count, two frames (lib/request-review.ts answerWhenCounted)
   const decide: typeof sendDecision = (...args) => {
-    if (onDecided?.(args[0]) !== false) sendDecision(...args);
+    answerWhenCounted(pending.message, args[0] === "allow", () => {
+      if (onDecided?.(args[0], keeps(args[3])) !== false) sendDecision(...args);
+    });
   };
   const afterRuleSave = () => {
     if (!ruleDecision) return decide("allow");
-    ruleDecision.settle();
-    sendDecision("allow");
+    const send = () => {
+      ruleDecision.settle();
+      sendDecision("allow");
+    };
+    // the rule is saved and the card is held for this answer: it is never dropped
+    if (!answerWhenCounted(pending.message, true, send)) send();
   };
 
   // #3414: the answers are the chat's ask controls (AskCard), the same
@@ -778,15 +800,19 @@ export function PendingApprovalActions({
       {t("approval.action.alwaysAllowMailToolCovers")}
     </span>
   ) : null;
+  // D-20261226-002: the rule comes with the answer, and is kept only from a card whose words were all on screen
+  const ruleComesWithAnswer = widening && (orgPolicy.alwaysAllow || durableRequest) && (mailTool || (ownerRule && !(recipientKeys && bot)));
+  const keepsNoRule = ruleComesWithAnswer && pending.message.card?.wholeText !== undefined ? <KeepsNoRule messageId={pending.message.id} /> : null;
   const ruleSaveError = pending.message.card?.ruleSaveError;
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
+    <div ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
       {mailToolCovers}
+      {keepsNoRule}
       {/* #10228: a phone-width floating card lists the answers one per row,
       Allow once on top; the DOM order never changes, only the column does. */}
       <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst

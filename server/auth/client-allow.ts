@@ -428,14 +428,15 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-posts\/[\w-]{1,80}\/[\w-]{1,64}$/ },
   // #4894: the X account a draft card shows the bot posting as
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-account$/ },
-  // published pages: a person's own pages only (server/routes/published-pages.ts
-  // checks the owner on every call; a bot's shell never publishes)
+  // published-pages.ts checks page ownership. A bot's shell never publishes.
   { methods: ["GET"], path: /^\/api\/pages$/ },
   // page-session checks edit access on upgrade and ownership on reset.
   { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "POST"], path: /^\/api\/pages\/[\w-]+\/board$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
-  { methods: ["PUT"], path: /^\/api\/pages\/look$/, feature: "orgDirectory" }, // #9949: the look of the person signed in, theirs alone
+  { methods: ["PUT"], path: /^\/api\/pages\/(?:look|sync)$/, feature: "orgDirectory" },
+  { methods: ["PATCH"], path: /^\/api\/pages\/sync\/[\w-]+$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/pages\/sync\/(?:all|[\w-]+\/resolve)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
@@ -446,8 +447,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/(?:capabilities|viewer|data\/[\w-]+)$/ },
   // #6378: Refresh now on the person's own app (the handler: its person only, never a bot's act copy)
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-refresh$/ },
-  // the reader's own answer to an Ask first card of a data read (never a
-  // bot's act copy: the handler refuses it)
+  // Only the reader may answer a data read card. The handler refuses a bot's act copy.
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-approvals\/[\w-]+$/ },
   // "Always allow this site" on a page's link card: the reader's own (the
   // handler refuses a bot's act copy), read, kept or forgotten

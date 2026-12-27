@@ -47,9 +47,17 @@ export function useTabRow(row: RefObject<HTMLElement | null>, chosen: string | n
 
   useLayoutEffect(() => {
     const box = row.current;
-    const tab = box?.querySelector('[aria-selected="true"], [aria-pressed="true"]');
-    if (box && tab) bringTabInView(box, tab);
-  }, [row, chosen]);
+    if (!box) return;
+    const revealChosen = () => {
+      const tab = box.querySelector('[aria-selected="true"], [aria-pressed="true"]');
+      if (tab) bringTabInView(box, tab);
+    };
+    revealChosen();
+    if (!scrollable || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealChosen);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [row, chosen, scrollable]);
 }
 
 /** The tab the keyboard reaches is shown whole: a browser leaves one it

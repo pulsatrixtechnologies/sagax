@@ -79,6 +79,9 @@ final class AppIconUITests: XCTestCase {
             "-companion.onboarding.notificationsSeen", "YES",
         ] + (pad ? ["-parityIPadScreen", "settings-appearance"]
                  : ["-parityScreen", "12-settings-top", "-paritySettingsRoute", "appearance"])
+        if let environment = env["PARITY_ENVIRONMENT"], !environment.isEmpty {
+            app.launchArguments += ["-parityEnvironment", environment]
+        }
         app.launch()
         return app
     }

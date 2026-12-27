@@ -478,8 +478,11 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
             </div>
             <SettingsChoiceBlocks zoneId="usageBreakdown" items={{
               segments: <div data-usage-segments={active} className={cn(
-                "shrink-0 max-w-full touch:[&_button]:h-11",
+                "shrink-0 max-w-full touch:my-2.5",
                 "[&>div]:h-auto [&>div]:flex-wrap [&>div]:gap-y-1 [&>div]:rounded-xl",
+                // Keep each 20px pill, with 12px of transparent hit area above and below.
+                "touch:[&>div]:gap-y-6 touch:[&_button]:relative touch:[&_button]:after:absolute touch:[&_button]:after:inset-x-0 touch:[&_button]:after:-inset-y-3",
+                "touch:@max-[350px]:[&>div]:bg-transparent touch:@max-[350px]:[&_button]:flex-[1_0_45%] touch:@max-[350px]:[&_button[aria-pressed=false]]:bg-ink/[0.06]",
               )}>
                 <PageSegment<UsageSegment>
                   compact
@@ -526,12 +529,14 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                       {showAll && (
                         <ul className="m-0 mt-2 max-h-[264px] list-none overflow-y-auto rounded-xl border-[0.5px] border-border p-0" data-usage-all-list="">
                           {groups.map((group, index) => (
-                            <li key={group.key} className="flex min-w-0 items-center gap-3 px-3 py-1.5 text-[13px] leading-[18px] tabular-nums [&+li]:border-t-[0.5px] [&+li]:border-border">
+                            <li key={group.key} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-3 py-1.5 text-[13px] leading-[18px] tabular-nums @[400px]:flex [&+li]:border-t-[0.5px] [&+li]:border-border">
                               <span className="w-5 shrink-0 text-right text-ink-tertiary">{index + 1}</span>
                               <span className="min-w-0 flex-1 truncate text-ink" title={group.label}>{group.label}</span>
-                              <span className="shrink-0 text-ink">{t("usage.personal.turns", { turns: group.turns })}</span>
-                              <span className="w-12 shrink-0 text-right text-ink-secondary">{sum > 0 ? formatTileShare(group.turns / sum) : ""}</span>
-                              <span className="w-20 shrink-0 text-right text-ink-secondary">{groupCost(group) > 0 ? formatCost(groupCost(group)) : ""}</span>
+                              <span className="col-span-2 flex flex-wrap items-center justify-end gap-x-3 @[400px]:contents">
+                                <span className="shrink-0 text-ink">{t("usage.personal.turns", { turns: group.turns })}</span>
+                                <span className="@[400px]:w-12 shrink-0 text-right text-ink-secondary">{sum > 0 ? formatTileShare(group.turns / sum) : ""}</span>
+                                <span className="@[400px]:w-20 shrink-0 text-right text-ink-secondary">{groupCost(group) > 0 ? formatCost(groupCost(group)) : ""}</span>
+                              </span>
                             </li>
                           ))}
                         </ul>

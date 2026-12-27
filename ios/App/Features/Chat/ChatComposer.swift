@@ -227,40 +227,10 @@ extension ChatView {
 
                     composerButtons(beforeField: false)
 
-                    // Tap: dictation, as before. Hold: a voice note that a
-                    // release sends (slide left to cancel). Kept in place
-                    // while recording so the press that started it can end it.
-                    // a call holds the microphone: Duet draws its own round for it
-                    // and Duet lets a person hide it (Customize)
-                    if !(voiceNote.isActive && voiceNote.mode == .toggle), !showsDuetCall, showsDictation {
-                        let recording = voiceNote.isActive
-                        Group {
-                            if Theme.isDuet {
-                                Image(systemName: "mic").font(.system(size: 19)).foregroundStyle(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
-                            } else {
-                                MicGlyph()
-                                    .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
-                                    .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
-                            }
-                        }
-                            .scaleEffect(recording ? 1.25 : 1)
-                            .modifier(GrokRound(on: Theme.isGrok))
-                            .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
-                            .contentShape(Rectangle())
-                            .pulseCompat(isActive: dictation.isListening || recording)
-                            .gesture(micPress, including: micDisabled ? .subviews : .all)
-                            .opacity(micDisabled ? 0.45 : 1)
-                            .padding(.trailing, Theme.isDuet ? 0 : Theme.isGrok ? GrokLook.gap : 6.3)
-                            .accessibilityElement()
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
-                            .accessibilityHint(Text("Touch and hold to record a voice note."))
-                            .accessibilityAction { if !micDisabled { tapMic() } }
-                            .accessibilityAction(named: Text("Record a voice note")) {
-                                if !micDisabled { startVoiceNote(mode: .toggle) }
-                            }
-                            .accessibilityIdentifier("composer-mic")
-                    }
+                    // Duet draws its own round for a call and lets a person
+                    // hide the microphone; the reference layout has it among
+                    // the bar's movable buttons
+                    if !Theme.isGrok, !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") { composerMic }
 
                     if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice) && !showsDuetCall) {
                         composerVoiceSendButton
@@ -297,8 +267,12 @@ extension ChatView {
         .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
     }
 
+    private func barItems(beforeField: Bool) -> [String] {
+        sidebarPrefs.uiLayout.composerItems(beforeField: beforeField, in: UILayout.composerZone)
+    }
+
     private var trailingVoice: Bool {
-        sidebarPrefs.uiLayout.composerItems(beforeField: false).last == "voice"
+        barItems(beforeField: false).last == "voice"
     }
 
     private var composerVoiceSendButton: some View {
@@ -320,10 +294,40 @@ extension ChatView {
     /// The message row's height at one line.
     private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.isGrok ? GrokLook.field : Theme.Metric.glassLarge }
 
-    /// The microphone hides in the layouts whose Customize lists it.
-    private var showsDictation: Bool {
-        if Theme.isDuet { return sidebarPrefs.uiLayout.shows("dictation") }
-        return !Theme.isGrok || sidebarPrefs.uiLayout.shows("dictation", in: .grokParts)
+    /// Tap: dictation. Hold: a voice note that a release sends (slide left to
+    /// cancel). Kept in place while recording so the press that started it can
+    /// end it.
+    @ViewBuilder
+    private var composerMic: some View {
+        if !(voiceNote.isActive && voiceNote.mode == .toggle) {
+            let recording = voiceNote.isActive
+            Group {
+                if Theme.isDuet {
+                    Image(systemName: "mic").font(.system(size: 19)).foregroundStyle(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                } else {
+                    MicGlyph()
+                        .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                        .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
+                }
+            }
+                .scaleEffect(recording ? 1.25 : 1)
+                .modifier(GrokRound(on: Theme.isGrok))
+                .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
+                .contentShape(Rectangle())
+                .pulseCompat(isActive: dictation.isListening || recording)
+                .gesture(micPress, including: micDisabled ? .subviews : .all)
+                .opacity(micDisabled ? 0.45 : 1)
+                .padding(.trailing, Theme.isDuet ? 0 : Theme.isGrok ? GrokLook.gap : 6.3)
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
+                .accessibilityHint(Text("Touch and hold to record a voice note."))
+                .accessibilityAction { if !micDisabled { tapMic() } }
+                .accessibilityAction(named: Text("Record a voice note")) {
+                    if !micDisabled { startVoiceNote(mode: .toggle) }
+                }
+                .accessibilityIdentifier("composer-mic")
+        }
     }
 
     /// Duet's round is the Stop while the bot works and nothing is typed.
@@ -333,15 +337,17 @@ extension ChatView {
     }
 
     private func composerButtons(beforeField: Bool) -> some View {
-        ForEach(sidebarPrefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
+        ForEach(barItems(beforeField: beforeField), id: \.self) { id in
             switch id {
             case "plus":
                 composerPlusButton
                     .padding(.leading, Theme.isDuet ? 4 : Theme.isGrok ? GrokLook.inset : 6)
             case "model":
                 // centred in Duet's taller row
-                // the reference layout keeps the model in the + menu
-                if !Theme.isGrok { composerModelButton.frame(height: composerRow) }
+                composerModelButton.frame(height: composerRow)
+            case "dictation":
+                // the reference layout alone: a button like the others
+                composerMic.padding(.leading, beforeField ? GrokLook.inset : 0)
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton
@@ -382,7 +388,7 @@ extension ChatView {
 
     var composerLayoutEditor: some View {
         NavigationStack {
-            UILayoutEditor(zones: desktopChat == nil ? UILayout.Zone.conversation : [.composerBar]) { customizingComposer = false }
+            UILayoutEditor(zones: desktopChat == nil ? UILayout.Zone.conversation : [UILayout.composerZone]) { customizingComposer = false }
         }
     }
 

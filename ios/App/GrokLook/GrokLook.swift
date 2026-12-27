@@ -47,14 +47,25 @@ struct GrokRound: ViewModifier {
     }
 }
 
+extension View {
+    /// The round buttons of the home take the conversation's edge in this
+    /// look: on its near-white page the glass alone has none above and below.
+    @ViewBuilder
+    func grokRim<S: InsettableShape>(_ shape: S) -> some View {
+        if Theme.isGrok { chatGlassRim(shape) } else { self }
+    }
+}
+
 extension ChatView {
+    func toggleGrokPlus() {
+        dictation.stop()
+        composerFocused = false
+        withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
+    }
+
     /// The + on its disc: opens the card (`grokPlusSheet`).
     var grokPlusButton: some View {
-        Button {
-            dictation.stop()
-            composerFocused = false
-            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
-        } label: {
+        Button(action: toggleGrokPlus) {
             Image(systemName: "plus")
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(Theme.composerMic)
@@ -64,13 +75,6 @@ extension ChatView {
                 .contentShape(Rectangle())
         }
         .contextMenu { customizeComposerButton }
-        .themedFullScreenCover(isPresented: $showingScanner) {
-            CardCamera(pages: AttachmentPolicy.maximumItems) { pages in
-                showingScanner = false
-                pages.forEach(importCameraPhoto)
-            }
-            .ignoresSafeArea()
-        }
     }
 
     /// The + card, over the message bar it grows from: what goes with a
@@ -78,7 +82,19 @@ extension ChatView {
     /// other action of the +.
     @ViewBuilder
     var grokPlusSheet: some View {
-        if showingPlus, Theme.isGrok, desktopChat == nil {
+        // the scanner opens once the card is gone: it hangs beside it
+        if Theme.isGrok {
+            Color.clear
+                .frame(width: 0, height: 0)
+                .themedFullScreenCover(isPresented: $showingScanner) {
+                    CardCamera(pages: AttachmentPolicy.maximumItems) { pages in
+                        showingScanner = false
+                        pages.forEach(importCameraPhoto)
+                    }
+                    .ignoresSafeArea()
+                }
+        }
+        if showingPlus, Theme.isGrok {
             ZStack(alignment: .bottomLeading) {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea()
@@ -92,17 +108,20 @@ extension ChatView {
                 }
                 .frame(width: GrokLook.cardWidth)
                 .background(Theme.menuGlass.opacity(0.82), in: RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
-                .themeGlass(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous), interactive: false)
+                // the edge is in the glass: the system's menu takes the card's
+                // glass as it opens, and an edge drawn over it stayed behind
                 .chatGlassRim(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
+                .themeGlass(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous), interactive: false)
                 .padding(.top, 70)
-                .padding(.leading, composerSide)
-                .padding(.bottom, composerBottomSpace)
+                .padding(.leading, desktopChat == nil ? composerSide : 16)
+                .padding(.bottom, desktopChat == nil ? composerBottomSpace : DesktopChatMetrics.composerBottomSpace)
                 .transition(.scale(scale: 0.3, anchor: .bottomLeading).combined(with: .opacity))
             }
-            .frame(maxWidth: CompanionLayout.composerMaxWidth)
+            .frame(maxWidth: desktopChat == nil ? CompanionLayout.composerMaxWidth : DesktopShellRules.chatColumn + 32)
             .frame(maxWidth: .infinity)
             // the message bar is measured from the screen's edge, not from the safe area
             .ignoresSafeArea(.container, edges: .bottom)
+            .onAppear { refreshPasteAvailability() }
         }
     }
 
@@ -122,8 +141,7 @@ extension ChatView {
     }
 
     private var grokPlusList: some View {
-        let actions = plusActions
-        let full = actions.first { $0.id == "photos" }?.disabled ?? true
+        let full = plusActions.first { $0.id == "photos" }?.disabled ?? true
         return VStack(alignment: .leading, spacing: 0) {
             grokPlusRow("photo.fill", Color(hex: 0x3F9A48), "Photo or video", id: "plus-photos", disabled: full) { showingPhotoPicker = true }
             if grokHasCamera {

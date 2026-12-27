@@ -100,16 +100,18 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
-        if zones.contains(.duetHeader) || zones.contains(.grokParts) { return "Customize" }
-        return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
+        if zones.contains(.duetHeader) { return "Customize" }
+        return zones == [.composerBar] || zones == [.grokBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
-    /// The reference layout draws no model button in the bar (the + menu has it): no dead switch.
-    private func skips(_ id: String) -> Bool { zones.contains(.grokParts) && id == "model" }
+    /// The phone draws no usage pill in the reference layout's bar: no dead switch.
+    private func skips(_ id: String) -> Bool {
+        zones.contains(.grokBar) && id == "usage" && UIDevice.current.userInterfaceIdiom == .phone
+    }
 
     private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {
-        let listed = zone == .composerBar
-            ? layout.composerItems(beforeField: true) + ["field"] + layout.composerItems(beforeField: false)
+        let listed = zone.hasField
+            ? layout.composerItems(beforeField: true, in: zone) + ["field"] + layout.composerItems(beforeField: false, in: zone)
             : layout.visible(zone)
         let shown = listed.filter { !skips($0) }
         let hidden = layout.hidden(zone).filter { !skips($0) }
@@ -133,7 +135,7 @@ struct UILayoutEditor: View {
                 row(zone, id: id, order: shown)
             }
         } header: {
-            if zone != .composerBar || zones.count > 1 { Text(zone.title) }
+            if !zone.hasField || zones.count > 1 { Text(zone.title) }
         }
     }
 
@@ -207,7 +209,7 @@ struct UILayoutEditor: View {
     }
 
     private func move(_ zone: UILayout.Zone, _ id: String, beside target: String, in order: [String]) {
-        guard zone == .composerBar, let field = order.firstIndex(of: "field"),
+        guard zone.hasField, let field = order.firstIndex(of: "field"),
               let from = order.firstIndex(of: id), let to = order.firstIndex(of: target) else {
             apply(.move(zone, id, target))
             return
@@ -318,21 +320,26 @@ private extension UILayout.Zone {
         case .botPage: "Tabs"
         case .botPanelSections: "Sections"
         case .botPanelButtons: "Buttons"
-        case .composerBar: "Message bar buttons"
+        case .composerBar, .grokBar: "Message bar buttons"
         case .duetHeader: "Top of the screen"
         case .duetPlaces: "Bottom bar"
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
-        case .duetParts, .grokParts: "Other parts"
+        case .duetParts: "Other parts"
         }
     }
 
 }
 
+extension UILayout {
+    /// The message bar of the look worn.
+    static var composerZone: Zone { Theme.isGrok ? .grokBar : .composerBar }
+}
+
 extension UILayout.Zone {
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? [.composerBar, .grokParts] : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : [UILayout.composerZone]
     }
 }
 
@@ -356,7 +363,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : desktop ? [.composerBar] : UILayout.Zone.conversation)
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : desktop ? [UILayout.composerZone] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

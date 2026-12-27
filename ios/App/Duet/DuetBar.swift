@@ -350,7 +350,7 @@ extension ChatView {
         return composerFocused || duetTyping ? 8 : Duet.edge
     }
 
-    /// The room the thread has in Duet: what the scroll view takes on screen
+    /// The room the thread has in Duet and in the reference layout: what the scroll view takes on screen
     /// (`approvalViewport`), less what the top keeps of it (the header, a
     /// confidential band, the pinned banner, the call bar).
     ///
@@ -364,7 +364,7 @@ extension ChatView {
     /// scrolled to the end again: at launch, when the + card opened, after a
     /// sheet [M-20261222-002].
     var duetThreadRoom: CGFloat? {
-        guard Theme.isDuet, desktopChat == nil, approvalViewport.height > 0 else { return nil }
+        guard Theme.isDuet || Theme.isGrok, desktopChat == nil, approvalViewport.height > 0 else { return nil }
         return max(0, approvalViewport.height - barHeight - confidentialBandInset - roomUnderHeader)
     }
 

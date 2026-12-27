@@ -944,6 +944,7 @@ struct ChatListView: View {
         GlassCircleButton(systemImage: "plus", accessibilityLabel: "Create") {
             showingNewChat = true
         }
+        .grokRim(Circle())
         .accessibilityFocused($chromeFocus, equals: .plus)
         .accessibilityIdentifier("home-plus")
     }
@@ -1804,6 +1805,7 @@ extension ChatListView {
                         GlassCircleButton(systemImage: "magnifyingglass", accessibilityLabel: "Search") {
                             showingSearch = true
                         }
+                        .grokRim(Circle())
                         .accessibilityFocused($chromeFocus, equals: .search)
                         .accessibilityIdentifier("home-search")
                     }

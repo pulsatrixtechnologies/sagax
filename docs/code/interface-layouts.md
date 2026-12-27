@@ -160,6 +160,12 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
 - The message bar is one row: +, field, microphone, then the call or Send, in
   the bot's colour. The + opens a card of four rows (photo, camera, scan,
   file); its last, quiet row holds every other action, the model included.
-- Customize moves and hides the bar's buttons (`.composerBar`) and hides the
-  microphone (`.grokParts`).
-- Tests: `ios/Tests/CompanionCoreTests/GrokLookTests.swift`.
+- The iPad's pill holds the same buttons and opens the same card; its model
+  chip is in that card's last row.
+- Customize moves and hides every button of the bar, the microphone included
+  (`UILayout.Zone.grokBar`). Until it is edited, that bar follows the shared
+  `composerBar`.
+- A thread shorter than its room is laid out as tall as it (`duetThreadRoom`,
+  as in Duet): the scroll view no longer moves it when the screen redraws.
+- Tests: `ios/Tests/CompanionCoreTests/GrokLookTests.swift`,
+  `ios/UITests/GrokLookUITests.swift`.

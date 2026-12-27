@@ -42,11 +42,37 @@ final class GrokLookTests: XCTestCase {
 
     func testTheMicrophoneHidesAndComesBack() {
         var layout = UILayout()
-        XCTAssertTrue(layout.shows("dictation", in: .grokParts))
-        layout.toggle(.grokParts, "dictation")
-        XCTAssertFalse(UILayout(layout.encoded).shows("dictation", in: .grokParts))
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "dictation", "voice"])
+        layout.toggle(.grokBar, "dictation")
+        XCTAssertEqual(UILayout(layout.encoded).composerItems(beforeField: false, in: .grokBar), ["usage", "voice"])
         XCTAssertTrue(UILayout(layout.encoded).shows("dictation"), "Duet keeps its own choice")
-        layout.toggle(.grokParts, "dictation")
-        XCTAssertTrue(layout.shows("dictation", in: .grokParts))
+        layout.toggle(.grokBar, "dictation")
+        XCTAssertTrue(layout.composerItems(beforeField: false, in: .grokBar).contains("dictation"))
+    }
+
+    func testTheMicrophoneMovesAndCrossesTheField() {
+        var layout = UILayout()
+        layout.move(.grokBar, "voice", beside: "dictation")
+        XCTAssertEqual(UILayout(layout.encoded).composerItems(beforeField: false, in: .grokBar), ["usage", "voice", "dictation"])
+        layout.move(.grokBar, "dictation", beside: "voice")
+        layout.move(.grokBar, "dictation", beside: "usage")
+        layout.move(.grokBar, "dictation", beside: "field")
+        layout = UILayout(layout.encoded)
+        XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["plus", "dictation"])
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "voice"])
+        XCTAssertEqual(layout.composerItems(beforeField: false), ["model", "usage", "voice"], "the shared bar is as it was")
+        layout.reset(.grokBar)
+        XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["plus"])
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "dictation", "voice"])
+    }
+
+    /// Until it is edited, the bar follows the one of the other looks.
+    func testTheBarStartsFromTheSharedOne() {
+        var layout = UILayout()
+        layout.move(.composerBar, "voice", beside: "plus")
+        layout.toggle(.composerBar, "usage")
+        XCTAssertEqual(layout.composerItems(beforeField: true), ["voice", "plus"])
+        XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["voice", "plus"])
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["dictation"])
     }
 }

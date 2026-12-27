@@ -216,7 +216,7 @@ struct HomeAccountButton: View {
 
 private struct HomeAccountGlass: ViewModifier {
     let on: Bool
-    func body(content: Content) -> some View { if on { content.themeGlass(Circle()) } else { content } }
+    func body(content: Content) -> some View { if on { content.themeGlass(Circle()).grokRim(Circle()) } else { content } }
 }
 
 // MARK: - Pinned

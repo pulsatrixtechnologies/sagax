@@ -57,6 +57,7 @@ export function ModelPickerTrigger({
   composerLabel,
   composerLine,
   chipGlyph: ChipGlyph,
+  chipEffort,
   followLine,
   summary,
   selection,
@@ -91,6 +92,8 @@ export function ModelPickerTrigger({
   composerLine?: string;
   /** The chat bar's chip: the icon of the mode in use, or Custom's (M-20261126-104). */
   chipGlyph?: LucideIcon;
+  /** The effort in words, beside the model's name, where the layout writes both under the box. */
+  chipEffort?: string;
   followLine: string;
   summary: string;
   selection: ModelSelection;
@@ -140,6 +143,8 @@ export function ModelPickerTrigger({
       ? <ChipGlyph size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-glyph="" className="shrink-0" />
       : <Brain size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-icon="" className="hidden shrink-0" />}
     <span className="truncate">{composerLabel}</span>
+    {/* Claude's layout writes the effort after the name (skins and other layouts keep it in the tooltip) */}
+    {chipEffort && <span data-composer-model-effort="" className="shrink-0 text-ink-secondary">{chipEffort}</span>}
     <ChevronDown size={14} data-composer-model-chevron="" className={cn("shrink-0 transition-transform", menu && "rotate-180")} />
   </button>
 ) : listChip ? (

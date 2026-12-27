@@ -275,7 +275,7 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     }
   });
 
-  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("keeps the two-line message result of the %s layout", async (layout) => {
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "claude"))("keeps the two-line message result of the %s layout", async (layout) => {
     await mount(layout);
     await act(async () => { openCommandPalette(); });
     await settle();
@@ -402,7 +402,7 @@ describe("keyboard focus stays in the search (grok layout, #10096)", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("leaves Tab to the browser in the %s layout", async (layout) => {
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "claude"))("leaves Tab to the browser in the %s layout", async (layout) => {
     await mount(layout);
     await act(async () => { openCommandPalette(); });
     await settle();
@@ -411,8 +411,25 @@ describe("keyboard focus stays in the search (grok layout, #10096)", () => {
   });
 });
 
+// Claude's window lists the kinds of things as tabs (#10941): CommandPalette.tsx-parts/TypedSearch.dom.test.ts
 describe("every other layout keeps the one palette", () => {
-  for (const layout of INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok")) {
+  it("claude: its own window on the same chord, messages under Conversations, the palette's commands while typing", async () => {
+    await mount("claude");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect(dialog()!.hasAttribute("data-palette-typed")).toBe(true);
+    await type("hello");
+    expect(rows("msg:t-scout")).toHaveLength(5);
+    await act(async () => { dialog()!.querySelector<HTMLElement>("[data-search-type='conversations']")!.click(); });
+    expect(rows("msg:t-scout")).toHaveLength(12);
+    await act(async () => { dialog()!.querySelector<HTMLElement>("[data-search-type='all']")!.click(); });
+    await type("settings");
+    expect(rows("cmd:")).toContain("cmd:settings");
+    await act(async () => { dialog()!.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(dialog()).toBeNull();
+  });
+
+  for (const layout of INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "claude")) {
     it(`${layout}: same rows as before, one request, no older row, favorites alone`, async () => {
       await mount(layout);
       await act(async () => { openCommandPalette(); });

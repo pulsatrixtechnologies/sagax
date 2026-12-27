@@ -7,7 +7,6 @@ import { useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import type { Bot, ConfigStatus } from "@/state/store";
-import { BotAvatar } from "../Avatar";
 import { ChatSharePill, chatShareOffered, chatShareState } from "../bot-profile/ShareBotButton";
 import type { ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
 
@@ -40,8 +39,7 @@ export function BreadcrumbTitle({ bot, config, menu, panelOpen = false, onToggle
   const access = chatShareState(bot);
   const share = menu && chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
   return (
-    <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
-      <BotAvatar bot={bot} size={18} />
+    <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14px]">
       {onTogglePanel && !remoteClient ? (
         <button type="button" data-crumb-name="" aria-expanded={panelOpen}
           aria-label={t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name })}

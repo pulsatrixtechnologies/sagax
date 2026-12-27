@@ -251,6 +251,63 @@ describe("Plugins in the Claude layout (#10941)", () => {
 });
 
 describe("Plugins, driven like the owner does", () => {
+  it("assigns a local library skill without replacing a bot's other skills", async () => {
+    const original = API["/api/skills-library"];
+    const skill = { name: "proofread", source: "local-import", description: "Review prose", enabled: true, warnings: [], assignedBots: [] };
+    API["/api/skills-library"] = { skills: [skill] };
+    API["/api/skills-library/proofread"] = { text: "Review prose" };
+    API["/api/bots/bot-a/skills"] = { assignedSkills: ["notes"] };
+    API["/api/bots/bot-a/skills-library"] = {};
+    try {
+      await open();
+      await click($("[data-plugin-skill]"));
+      await click($("[data-bots-for] [role=switch]"));
+      expect((await import("@/state/store")).api).toHaveBeenCalledWith("/api/bots/bot-a/skills-library", {
+        method: "PUT", body: JSON.stringify({ skills: ["notes", "proofread"] }),
+      });
+    } finally {
+      API["/api/skills-library"] = original;
+      delete API["/api/skills-library/proofread"];
+      delete API["/api/bots/bot-a/skills"];
+      delete API["/api/bots/bot-a/skills-library"];
+    }
+  });
+
+  it("links just the chosen bots from a personal skill and can take it back from one", async () => {
+    owner = false;
+    const original = API["/api/me/skills-library"];
+    const detail = "/api/me/skills-library/my-writing";
+    API[detail] = { text: "---\nname: my-writing\ndescription: Write my notes\n---\nNotes" };
+    const extra = ["b", "c", "d"].map(id => ({ ...state.bots[0]!, id: "bot-" + id, name: id, ownerUserId: id === "d" ? "p-2" : "p-1" }));
+    state.bots.push(...extra);
+    try {
+      await open(true);
+      await go("installed");
+      await click(section("skills")!.querySelector("[data-plugin-skill]"));
+      const switches = () => [...host.querySelectorAll("[data-bots-for] [role=switch]")].map(el => el.getAttribute("aria-checked"));
+      expect(switches()).toEqual(["false", "false", "false"]);
+      const choose = async (id: string, assignedBots: typeof state.bots) => {
+        const path = "/api/bots/" + id + "/skills/my-writing";
+        API[path] = { ok: true };
+        API["/api/me/skills-library"] = { skills: [{ name: "my-writing", description: "Write my notes", source: "local-import", enabled: true, warnings: [], assignedBots }] };
+        await click($(`[data-bots-for="${id}"] [role=switch]`));
+        expect((await import("@/state/store")).api).toHaveBeenCalledWith(path, {
+          method: "PATCH", body: JSON.stringify({ personalLink: assignedBots.some(bot => bot.id === id) ? "attach" : "me" }),
+        });
+      };
+      await choose("bot-a", state.bots.slice(0, 1));
+      await choose("bot-b", state.bots.slice(0, 2));
+      expect(switches()).toEqual(["true", "true", "false"]);
+      await choose("bot-a", state.bots.slice(1, 2));
+      expect(switches()).toEqual(["false", "true", "false"]);
+    } finally {
+      state.bots.splice(1);
+      API["/api/me/skills-library"] = original;
+      delete API[detail];
+      for (const id of ["bot-a", "bot-b"]) delete API["/api/bots/" + id + "/skills/my-writing"];
+    }
+  });
+
   it("opens on Me without an organization permission and keeps its installs separate", async () => {
     owner = false;
     await open(true);

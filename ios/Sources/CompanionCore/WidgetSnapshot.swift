@@ -95,6 +95,29 @@ extension WidgetSnapshot {
         return card
     }
 
+    /// Pins a desktop widget may show for `account`.
+    ///
+    /// `current` is that account's content now. `previous` is the file the
+    /// desktop already has. A live session (`trustCurrent`) publishes
+    /// `current` even over another account's file. While the session is not
+    /// live, an update of the same account still replaces the file, and a
+    /// file that belongs to someone else contributes nothing, so the
+    /// previous account's pins never become the new account's. A cleared
+    /// file (`previous == nil`) takes `current`: a switch that already
+    /// removed the old file delivers the new account. Empty `current`
+    /// clears the desktop.
+    public static func pinsShownOnDesktop(
+        account: String,
+        current: [PinnedWidgetContent],
+        previous: WidgetSnapshot?,
+        trustCurrent: Bool
+    ) -> [PinnedWidgetContent]? {
+        if trustCurrent || previous == nil || previous?.connectionID == account {
+            return current.isEmpty ? nil : current
+        }
+        return nil
+    }
+
     /// The snapshot with one answered ask gone, for the moment a widget
     /// answer lands: the row leaves the home screen immediately, even
     /// when the network refresh behind it cannot reach the computer.

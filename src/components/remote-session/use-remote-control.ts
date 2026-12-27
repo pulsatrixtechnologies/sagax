@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { parseViewerBinary, type ControlEvent } from "../../../shared/remote-control";
+import type { RemoteSessionOs } from "../../../shared/remote-session";
 import { t } from "@/lib/i18n";
 import {
-  charVk,
   controlMessage,
   grantMessage,
-  isForwardedKey,
-  keyToVk,
   mouseButton,
   normalizedPoint,
   releaseMessage,
+  translateHostKey,
   wheelDelta,
 } from "@/lib/remote-control-input";
 
@@ -29,12 +28,13 @@ const UI_CAPS = ["typed"] as const;
  * `live`: the take-over window (SandboxDesktopModal): the socket opens at
  * once and `granted` follows the window's Take / Release control, so the
  * frames keep coming while the person only watches. */
-export function useRemoteControl(botId: string, sessionId: string | undefined, options: { live?: boolean; granted?: boolean; interceptKeys?: (event: KeyboardEvent) => boolean } = {}) {
+export function useRemoteControl(botId: string, sessionId: string | undefined, options: { live?: boolean; granted?: boolean; os?: RemoteSessionOs; interceptKeys?: (event: KeyboardEvent) => boolean } = {}) {
   const live = options.live === true;
   const granted = options.granted !== false;
   const grantedRef = useRef(granted);
   grantedRef.current = granted;
   const interceptKeys = options.interceptKeys;
+  const hostOs = options.os;
   const [phase, setPhase] = useState<Phase>("idle");
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<string | null>(null);
@@ -308,48 +308,42 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     if (phase !== "active" || !granted) return;
     const owns = () => surfaceRef.current && document.activeElement === surfaceRef.current;
     const tapped = new Set<string>();
+    let commandHeld = false;
+    const apply = (event: KeyboardEvent, action: "down" | "up") => {
+      const step = translateHostKey({
+        action,
+        code: event.code,
+        key: event.key,
+        ctrl: event.ctrlKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+        shift: event.shiftKey,
+        repeat: event.repeat,
+        os: hostOs,
+        commandAsControlHeld: commandHeld,
+      });
+      commandHeld = step.commandAsControlHeld;
+      if (action === "down" && step.swallowUp) tapped.add(event.code);
+      if (!step.handled) return;
+      event.preventDefault();
+      for (const item of step.events) queue(item);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!owns()) return;
       if (!event.repeat) tapped.delete(event.code);
       // The one interception point (Ctrl+V for the clipboard lot takes it).
       if (interceptKeys?.(event)) { event.preventDefault(); return; }
-      const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
-      if (isForwardedKey(event.code, mods)) {
-        event.preventDefault();
-        const vk = keyToVk(event.code) ?? charVk(event.key);
-        // macOS can omit letter keyup while Command is held. Complete
-        // select-all and copy here so the host cannot auto-repeat them.
-        if (mods.meta && !mods.ctrl && !mods.alt && !event.shiftKey && (vk === 0x41 || vk === 0x43)) {
-          if (!event.repeat) {
-            tapped.add(event.code);
-            queue({ t: "k", k: vk, d: 1 });
-            queue({ t: "k", k: vk, d: 0 });
-          }
-          return;
-        }
-        if (vk !== null) queue({ t: "k", k: vk, d: 1 });
-        return;
-      }
-      // A printable character with no modifier: type it as text so the host's
-      // own keyboard layout turns it into the right key (accents included).
-      if (event.key.length === 1) {
-        event.preventDefault();
-        queue({ t: "x", s: event.key });
-      }
+      apply(event, "down");
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (!owns()) return;
-      const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
       if (tapped.delete(event.code)) { event.preventDefault(); return; }
-      if (!isForwardedKey(event.code, mods)) return;
-      event.preventDefault();
-      const vk = keyToVk(event.code) ?? charVk(event.key);
-      if (vk !== null) queue({ t: "k", k: vk, d: 0 });
+      apply(event, "up");
     };
     // Losing focus or hiding the tab can swallow the keyup/pointerup, so ask
     // the server to lift everything held: nothing stays stuck on the host.
-    const onBlur = () => sendRelease();
-    const onVisibility = () => { if (document.hidden) sendRelease(); };
+    const onBlur = () => { commandHeld = false; sendRelease(); };
+    const onVisibility = () => { if (document.hidden) { commandHeld = false; sendRelease(); } };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("blur", onBlur);
@@ -360,7 +354,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [phase, granted, queue, sendRelease, interceptKeys]);
+  }, [phase, granted, queue, sendRelease, interceptKeys, hostOs]);
 
   return {
     phase,

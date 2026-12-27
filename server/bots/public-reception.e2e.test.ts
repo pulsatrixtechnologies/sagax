@@ -24,7 +24,7 @@ const appSkips = (requestId: string) => ({ requestId, behavior: "answer", skip: 
 const memberDeclines = (requestId: string) => ({ requestId, behavior: "answer", declined: true, message: "No answer." });
 /** The sentence a person's own line is refused with beside a card of a confined turn, where the bot's engine can run no
  * such turn, and its code (server/turns/unproven-turn.ts). */
-const HELD = { code: "confined_card_engine", error: expect.stringMatching(/^A card that came from an email or a phone message this bot received waits here.*Skip that card without answering to write here again/) };
+const HELD = { code: "confined_card_engine", error: expect.stringMatching(/^A card that came from an email, a phone message or an event this bot received waits here.*Skip that card without answering to write here again/) };
 
 /** What the phone service posts for a message left at the reception by a caller who is on no list. */
 const receptionEvent = (text: string, extra: Record<string, unknown> = {}) => ({

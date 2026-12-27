@@ -631,7 +631,7 @@ it.each([
 it.each(["person-message", "page-source", "page-delete"])("keeps the meeting context for %s", (kind) => {
   setLocale("fr");
   const view = toolApprovalView({
-    title: "Approval", options: [], tool: kind === "person-message" ? "message_user" : "update_artifact",
+    title: "Approval", subtitle: "Review this request", options: [], tool: kind === "person-message" ? "message_user" : "update_artifact",
     confinedRequest: { kind, context: "heard" },
     toolInput: JSON.stringify({ user: "Ada", text: "Vendredi", title: "Colis", source }),
   }, "Nimbus");

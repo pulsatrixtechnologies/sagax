@@ -6,7 +6,4 @@ export interface CallerRowFields {
    * words inside the untrusted markers (server/bots/bot-inbound-telephony.ts
    * callRowContext). */
   callerData?: boolean;
-  /** On the row of a message left at a phone line's public reception, the key of that message's card
-   * (server/bots/public-reception.ts receptionHolds). The server alone writes it. */
-  receptionKey?: string;
 }

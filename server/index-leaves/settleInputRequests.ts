@@ -27,12 +27,12 @@ function settleInputRequests(threadId: string, how: "answered" | "handled" | "ex
     const candidate = pairs.get(row.threadId).get(row.messageId);
     const attention = candidate?.attention;
     if (attention && !attention.handledAt) host.store.patchMessage(row.threadId, candidate.id, {
-      attention: { ...attention, handledAt: now, ...(how === "skipped" || how === "expired" ? { closed: how } : {}) },
+      attention: { ...attention, handledAt: now, ...(how === "skipped" || how === "expired" || how === "handled" ? { closed: how } : {}) },
     });
     const message = path.find((candidate) => candidate.id === row.messageId);
     if (!message?.inputRequest || message.inputRequest.answered || message.inputRequest.expired) continue;
     // #3543: one the person marked handled reads settled, as answered
-    const settled = how === "answered" || how === "handled" ? { answered: true } : { expired: true, ...(how === "defaulted" ? { defaulted: true } : how === "skipped" ? { skipped: true } : {}) };
+    const settled = how === "answered" || how === "handled" ? { answered: true, ...(how === "handled" ? { handled: true } : {}) } : { expired: true, ...(how === "defaulted" ? { defaulted: true } : how === "skipped" ? { skipped: true } : {}) };
     host.store.patchMessage(row.threadId, row.messageId, { inputRequest: { ...message.inputRequest, ...settled } });
   }
 

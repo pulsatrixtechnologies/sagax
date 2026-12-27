@@ -15,6 +15,7 @@ import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { useSideTranscript } from "@/lib/use-side-transcript";
+import { shellTopbar } from "@/lib/shell-facts";
 import { BotAvatar } from "../Avatar";
 import { ChatView } from "../ChatView";
 
@@ -41,7 +42,7 @@ export default function ActivityConversation({ botId, threadId, title, onOpenInM
   } : null, [bot, threadId, transcript.messages, transcript.activeLeafId, transcript.hasMore]);
 
   const header = (
-    <div data-activity-conversation-header className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center gap-2 px-3 py-2.5">
+    <div ref={shellTopbar} data-activity-conversation-header className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center gap-2 px-3 py-2.5">
       {bot && <BotAvatar bot={bot} state="idle" size={24} animated={false} />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span dir="auto" className="truncate text-[13.5px] font-medium leading-5 text-ink">{title}</span>

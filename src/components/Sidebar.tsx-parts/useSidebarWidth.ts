@@ -14,7 +14,7 @@ import {
   SIDEBAR_MAX_WIDTH,
 } from "./helpers";
 
-const COLLAPSE_CONTROL = "[data-sidebar-compact-toggle], [data-places-collapse]";
+const COLLAPSE_CONTROL = "[data-sidebar-compact-toggle]";
 
 /** Chosen in Settings > Appearance or by dragging the edge; one store.
  * Between the phone drawer and 768px the window draws the rail instead

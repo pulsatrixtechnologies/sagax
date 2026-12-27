@@ -434,10 +434,31 @@ random id (`x-sagax-reader`), shown as Anonyme. The page's person clears it
 (`src/page-reader/ReaderState.tsx`). Captures:
 `scripts/capture/page-reader.ts`.
 
+## A page and a widget follow the whole theme (#9949)
+
+The tokens a frame receives are generated from the app's stylesheet
+(`pnpm gen:widget-tokens`, src/lib/widget-tokens.generated.ts), by family:
+color, typography, radius, spacing, shadow, motion, identity, background.
+The kit draws with them: `--radius-card` and `--radius-pill` (0 for a skin
+with square corners), `--space-unit` under every padding, margin and gap of
+4px or more, the skin's shadows, and `--chart-2` to `--chart-5` from the
+identity palette. The Sagax design system of a canvas reads the same names.
+
+`s=` (`encodeSkinTokens`, src/lib/page-theme.ts) stays under
+`SKIN_PARAM_MAX` whatever the theme: it names the revision of the theme the
+server keeps, plus the few values that fit. The server
+(server/pages/page-themes.ts) keeps the last 8 revisions of a person's theme
+beside their look, and draws an unknown revision from the address alone over
+the fallback skins. A page's own unlayered styles still win
+(`PAGE_THEME_LAYER`), and print stays the light fallback. A font is named,
+not embedded: a frame shows it when the device has it, except Geist.
+
 ## The reader's bar in its person's look (2026-10-29)
 
-A reading link's bar (and its page frame) wears the Sagax theme of the
-page's person, never a generic grey. Their app sends its look
+A reading link's bar wears the Sagax theme of the page's person, never a
+generic grey. The page under it wears the reader's own look when this server
+keeps one for them, else the look of the page's person, else the fallback
+skins (#9949). Their app sends its look
 (`PUT /api/pages/look`, src/lib/page-look-sync.ts `usePageLookSync`, at start
 and on each skin or bot-accent change, only when it changed): the tokens of
 the skin worn, read from a hidden probe wearing its light and its dark

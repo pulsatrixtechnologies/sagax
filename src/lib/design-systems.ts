@@ -25,11 +25,14 @@ export interface DesignSystem {
 
 export const DESIGN_SYSTEM_LIMITS = { tokens: 160, name: 60, systemsPerOwner: 20 } as const;
 
+const space = (steps: number) => `calc(var(--space-unit, 4px) * ${steps})`;
+const radius = (scale: string) => `calc(var(--radius, 12px) ${scale})`;
+
 /** The person's Sagax look, mapped onto the shared schema. */
 const SAGAX_SYSTEM: DesignSystem = {
   id: "sagax",
   name: "Sagax",
-  summary: "your own Sagax look: its colors, light and dark, and the Geist face.",
+  summary: "your own Sagax look: its colors, light and dark, its font, corners, spacing and shadows.",
   tokens: {
     // the page frame's theme (widget-kit), resolved from the person's skin
     // light or dark: the app's --color-* names are not defined in the frame,
@@ -47,14 +50,15 @@ const SAGAX_SYSTEM: DesignSystem = {
     "--accent-on": "var(--primary-foreground, #fff)",
     "--warn": "var(--warning, #b45309)",
     "--danger": "var(--destructive, #dc2626)",
-    "--font-display": "Geist, system-ui, sans-serif",
-    "--font-body": "Geist, system-ui, sans-serif",
+    "--font-display": "var(--font-sans, Geist, system-ui, sans-serif)",
+    "--font-body": "var(--font-sans, Geist, system-ui, sans-serif)",
     "--text-xs": "12px", "--text-sm": "14px", "--text-base": "16px", "--text-lg": "18px",
     "--text-xl": "22px", "--text-2xl": "30px", "--text-3xl": "40px",
-    "--space-1": "4px", "--space-2": "8px", "--space-3": "12px", "--space-4": "16px",
-    "--space-6": "24px", "--space-8": "32px", "--space-12": "48px",
-    "--radius-sm": "6px", "--radius-md": "10px", "--radius-lg": "16px", "--radius-pill": "9999px",
-    "--elev-raised": "0 10px 30px rgba(0, 0, 0, 0.12)",
+    "--space-1": space(1), "--space-2": space(2), "--space-3": space(3), "--space-4": space(4),
+    "--space-6": space(6), "--space-8": space(8), "--space-12": space(12),
+    // a skin with square corners (its radius is 0) has no pill either
+    "--radius-sm": radius("/ 2"), "--radius-md": radius("* 5 / 6"), "--radius-lg": radius("* 4 / 3"), "--radius-pill": radius("* 999"),
+    "--elev-raised": "var(--float-shadow, 0 10px 30px rgba(0, 0, 0, 0.12))",
   },
 };
 

@@ -29,11 +29,11 @@ final class DuetCallUITests: XCTestCase {
             let review = element("duet-call-approval", in: app)
             XCTAssertTrue(review.waitForExistence(timeout: 10), "the way to the approval the page covers")
             RunLoop.current.run(until: Date().addingTimeInterval(2))
-            ParityShots.save("duet-call-\(mode)", app)
+            ParityShots.save("duet-call-\(mode)", app, ready: review)
             review.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(element("approval-dock-title", in: app).waitForExistence(timeout: 10), "the whole card")
             RunLoop.current.run(until: Date().addingTimeInterval(1))
-            ParityShots.save("duet-call-approval-\(mode)", app)
+            ParityShots.save("duet-call-approval-\(mode)", app, ready: element("approval-dock-title", in: app))
             app.terminate()
         }
     }
@@ -54,13 +54,13 @@ final class DuetCallUITests: XCTestCase {
         let stop = element("composer-stop", in: app)
         XCTAssertTrue(stop.waitForExistence(timeout: 60), "the Stop, with the voice button hidden")
         XCTAssertTrue(stop.isEnabled)
-        ParityShots.save("duet-stop-voice-hidden", app)
+        ParityShots.save("duet-stop-voice-hidden", app, ready: stop)
         let field = element("message-input", in: app)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         field.typeText("Bonjour")
         XCTAssertTrue(element("composer-send", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(element("chat-working-stop", in: app).waitForExistence(timeout: 5), "words typed: the Stop stands in the thread")
-        ParityShots.save("duet-stop-while-typing", app)
+        ParityShots.save("duet-stop-while-typing", app, ready: element("chat-working-stop", in: app))
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

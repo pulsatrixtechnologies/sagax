@@ -241,3 +241,19 @@ describe("changing it", () => {
     expect(act).toHaveBeenCalledWith("remove");
   });
 });
+
+it("changes only the selected mount and rejects a stale writable desktop after removal", async () => {
+  const deps = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  const second = join(root, "Notes");
+  mkdirSync(second);
+  await changeSharedFolder(chosen, folder, deps, "read");
+  await changeSharedFolder(chosen, second, deps, "edit");
+  const mounts = [workspaceMount(chosen), folderMount(folder), { ...folderMount(second, true), Destination: SHARED_FOLDER_GUEST + "-2" }];
+  const inspect = () => containerComputerStatus(docker(chosen, { mounts }).run, "linux", chosen);
+  expect((await inspect()).persistence).toBe("durable");
+  await changeSharedFolder(chosen, second, deps, "read");
+  expect((await inspect()).persistence).toBe("unsafe");
+  await changeSharedFolder(chosen, second, deps, "remove");
+  expect(desktopSharedFolder(chosen.key)).toBe(folder);
+  expect((await inspect()).persistence).toBe("unsafe");
+});

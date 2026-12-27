@@ -137,7 +137,7 @@ private struct BotPanelContent: View {
         }
         .overlay {
             if customizing {
-                UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+                UILayoutEditor(zones: UILayout.Zone.panel) { customizing = false }
             }
         }
         .overlay {

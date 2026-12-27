@@ -10,6 +10,21 @@ public enum DotAction: String, CaseIterable, Sendable {
         self = match
     }
 
+    /// Adjacent shortcuts share a row. Moving the identity or thread
+    /// between shortcuts splits that row at the chosen position.
+    public static func rows(_ order: [String]) -> [[String]] {
+        var rows: [[String]] = []
+        let fullWidth = ["dotIdentity", "dotRead"]
+        for item in order {
+            if let previous = rows.last?.last, !fullWidth.contains(previous), !fullWidth.contains(item) {
+                rows[rows.count - 1].append(item)
+            } else {
+                rows.append([item])
+            }
+        }
+        return rows
+    }
+
     public var symbol: String {
         switch self {
         case .read: "message"

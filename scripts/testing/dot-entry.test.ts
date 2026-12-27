@@ -21,3 +21,15 @@ it("registers all three watch complications and keeps calls and replies in the w
   expect(source("WatchApp/SagaxWatchApp.swift")).toContain("DotAction");
   expect(source("WatchApp/WatchChat.swift")).toContain("dotActions");
 });
+
+it("uses the same Dot layout controls in both bot panels and settings", () => {
+  for (const file of ["App/Profile/BotPanelPhone.swift", "App/Desktop/BotPanel.swift"]) {
+    expect(source(file)).toContain("UILayoutEditor(zones: UILayout.Zone.panel)");
+  }
+  expect(source("App/UILayoutEditor.swift")).toContain("panel ? UILayout.Zone.panel");
+});
+
+it("renders the configured row order on both Dot surfaces", () => {
+  expect(source("Shared/DotWidgetCard.swift")).toContain("DotAction.rows(dot.order)");
+  expect(source("WatchApp/WatchChat.swift")).toContain("DotAction.rows(dotOrder)");
+});

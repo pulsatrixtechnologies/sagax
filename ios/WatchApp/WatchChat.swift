@@ -133,9 +133,18 @@ struct WatchChat: View {
         }
     }
 
+    private var dotIdentity: some View {
+        Button { readingDot = false } label: {
+            HStack(spacing: 4) {
+                MascotCharacterView(bot: bot, size: 22)
+                Text(verbatim: bot.name).font(.caption.bold()).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }.buttonStyle(.plain)
+    }
+
     private var dotActions: some View {
         VStack(spacing: 8) {
-            Spacer(minLength: 0)
             if let unsent {
                 ScrollView { Text(verbatim: unsent.text) }
                 Text("Send failed").foregroundStyle(.red).font(.caption)
@@ -143,19 +152,25 @@ struct WatchChat: View {
             } else if sending {
                 ProgressView()
             } else {
-                if dotOrder.contains("dotRead") {
-                    Button("Read thread", systemImage: "message") { readingDot = true }
-                }
-                Spacer(minLength: 0)
-                HStack {
-                    ForEach(dotOrder, id: \.self) { item in
-                        if item == "dotDictate" && !call.isActive {
-                            Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
-                        } else if item == "dotCall" && (call.offered || call.isActive) {
-                            Button("Call", systemImage: "phone") { navigate?(.call) }
-                                .labelStyle(.iconOnly).frame(width: 44)
+                let rows = DotAction.rows(dotOrder)
+                ForEach(rows, id: \.self) { row in
+                    if row == ["dotIdentity"] {
+                        dotIdentity
+                    } else if row == ["dotRead"] {
+                        Button("Read thread", systemImage: "message") { readingDot = true }
+                    } else {
+                        HStack {
+                            ForEach(row, id: \.self) { item in
+                                if item == "dotDictate" && !call.isActive {
+                                    Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
+                                } else if item == "dotCall" && (call.offered || call.isActive) {
+                                    Button("Call", systemImage: "phone") { navigate?(.call) }
+                                        .labelStyle(.iconOnly).frame(width: 44)
+                                }
+                            }
                         }
                     }
+                    if row != rows.last { Spacer(minLength: 0) }
                 }
             }
         }
@@ -172,16 +187,10 @@ struct WatchChat: View {
         Group {
             if dotAction != nil {
                 VStack(spacing: 4) {
-                    if dotOrder.contains("dotIdentity") {
-                        Button { readingDot = false } label: {
-                            HStack(spacing: 4) {
-                                MascotCharacterView(bot: bot, size: 22)
-                                Text(verbatim: bot.name).font(.caption.bold()).lineLimit(1)
-                                Spacer(minLength: 0)
-                            }
-                        }.buttonStyle(.plain)
-                    }
-                    if readingDot { conversation } else { dotActions }
+                    if readingDot {
+                        if dotOrder.contains("dotIdentity") { dotIdentity }
+                        conversation
+                    } else { dotActions }
                 }
             } else { conversation }
         }

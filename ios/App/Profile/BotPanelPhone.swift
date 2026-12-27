@@ -355,7 +355,7 @@ private struct PhoneBotPanelContent: View {
     }
 
     private var panelLayoutEditor: some View {
-        UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+        UILayoutEditor(zones: UILayout.Zone.panel) { customizing = false }
     }
 
     @ViewBuilder

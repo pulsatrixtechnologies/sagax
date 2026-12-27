@@ -1,0 +1,49 @@
+import XCTest
+
+final class DotEntryUITests: XCTestCase {
+    @MainActor
+    func testDotControlsFromChat() throws {
+        continueAfterFailure = false
+        for language in ["en", "fr"] {
+            for theme in ["black", "daylight"] {
+                let app = XCUIApplication()
+                app.launchArguments = [
+                    "-reset-pairings", "-demo", "-demo-clock", "1791000000", "-demo-skip-terms",
+                    "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
+                    "-companion.prefs.theme.mode", "fixed", "-companion.prefs.theme.fixed", theme
+                ]
+                app.launch()
+                let prefix = "dot-\(language)-\(theme)"
+                let pixel = app.buttons["chat-row.demo-pixel"].firstMatch
+                XCTAssertTrue(pixel.waitForExistence(timeout: 25))
+                pixel.tap()
+                let name = app.buttons["chat-name"].firstMatch
+                if !name.waitForExistence(timeout: 4) { pixel.tap() }
+                XCTAssertTrue(name.waitForExistence(timeout: 12))
+                ParityShots.save(prefix + "-chat", app)
+                name.tap()
+                let elements = app.descendants(matching: .any)
+                let avatar = elements.matching(NSPredicate(format: "identifier IN %@",
+                    ["profile-mascot", "desktop-panel-avatar"])).firstMatch
+                XCTAssertTrue(avatar.waitForExistence(timeout: 10))
+                ParityShots.save(prefix + "-panel", app)
+                avatar.press(forDuration: 1)
+                let customize = app.buttons["bot-panel.customize"].firstMatch
+                XCTAssertTrue(customize.waitForExistence(timeout: 5))
+                customize.tap()
+                let watch = elements["layout.dotWatch.dotCall"].firstMatch
+                let widget = elements["layout.dotWidget.dotWrite"].firstMatch
+                let list = app.collectionViews.firstMatch
+                XCTAssertTrue(list.waitForExistence(timeout: 5))
+                for _ in 0..<20 {
+                    if watch.exists && watch.isHittable { break }
+                    list.swipeUp()
+                }
+                XCTAssertTrue(watch.exists && watch.isHittable)
+                XCTAssertTrue(widget.exists)
+                ParityShots.save(prefix + "-customize", app)
+                app.terminate()
+            }
+        }
+    }
+}

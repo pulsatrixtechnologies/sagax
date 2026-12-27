@@ -377,6 +377,8 @@ extension UILayout {
 }
 
 extension UILayout.Zone {
+    static var panel: [UILayout.Zone] { [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget, .dotWidget, .dotWatch] }
+
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
         Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
@@ -407,7 +409,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget, .dotWidget, .dotWatch] : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
+                UILayoutEditor(zones: panel ? UILayout.Zone.panel : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

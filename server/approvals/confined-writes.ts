@@ -15,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { heardSource } from "../../shared/confined-by.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isAtRestRefusal, noteAtRestWrite, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -88,6 +89,7 @@ interface CardMessage { id: string; card?: { requestId?: string; confinedRequest
 
 export interface ConfinedWritesDeps {
   confined(threadId: string): boolean;
+  source?(threadId: string): string | null;
   /** What its card offers to keep (none while the organization keeps no such rule), and the rule that answers now. */
   always(from: { botId: string; threadId: string }, request: ConfinedRule, exact: unknown): { offered?: ConfinedRule; kept?: { id: string } };
   /** The key its secrets are sealed with. */
@@ -164,7 +166,8 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       const requestId = randomUUID();
       const said = redactSecretsInText(request.text).trim();
       const words = deps.words(botId, threadId);
-      const subtitle = words.t(SENTENCE[request.kind], { name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
+      const context = words.t(heardSource(deps.source?.(threadId)) ? "approval.confined.heard" : "approval.confined.received");
+      const subtitle = words.t(SENTENCE[request.kind], { context, name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
       const tool = TOOL[request.kind];
       const key = asked && deps.key?.();
       const open = clear && key?.kind !== "key" ? asked : undefined;
@@ -255,6 +258,7 @@ const subtitleOfRule = (words: ApprovalWords, tool: string, said: string): strin
 export function confinedWritesOf(getHost: () => Record<string, any>, file: string): ConfinedWrites {
   const writes = createConfinedWrites({
     file,
+    source: (threadId) => getHost().botmailConfined.askedBy(threadId),
     confined: (threadId) => getHost().botmailConfined(threadId),
     always: ({ botId, threadId }, request, exact) => {
       const host = getHost();

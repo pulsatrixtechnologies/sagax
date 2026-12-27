@@ -50,7 +50,8 @@ import { listedRun } from "../routines/routine-lookup.ts";
 import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
-import type { ConfinedBy } from "../../shared/confined-by.ts";
+import { HELD_NOTE } from "../approvals/auto-approve.ts";
+import { heardSource, type ConfinedBy } from "../../shared/confined-by.ts";
 import type { LineProvenance, WorkSource } from "../../shared/line-provenance.ts";
 export type Host = Record<string, any>;
 
@@ -655,7 +656,7 @@ function keptBy(threadId: string, before?: any): string | null | undefined {
   return source === MAIL_SOURCE && before && !before.confinedTurn ? null : source;
 }
 function marked<T extends Record<string, any>>(threadId: string, written: T, before?: any): T {
-  const message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
+  let message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
   const redrawn = !before || REDRAWN.some((field) => before[field] !== message[field]);
   const kept = before?.confinedTurn ?? message.confinedTurn;
   const shown = Boolean(showing?.confined && showing.from !== threadId);
@@ -663,6 +664,10 @@ function marked<T extends Record<string, any>>(threadId: string, written: T, bef
   if (!mark) return message;
   // which of them drew it, taken once with the mark
   const source = before?.confinedTurn ? before.unprovenBy : message.confinedTurn === mark ? message.unprovenBy : (shown ? showing!.unprovenBy : drawnBy(threadId)) ?? undefined;
+  if (heardSource(source) && message.card?.heldCode === "approval.held.confined") {
+    const heldCode = "approval.held.heard";
+    message = { ...message, card: { ...message.card, heldCode, held: HELD_NOTE[heldCode] } };
+  }
   const asks = message.kind === "options" || message.kind === "signin";
   // the server carries out that card's yes by itself (server/approvals/confined-writes.ts): no turn answers it
   if (asks && message.card?.confinedRequest) return message.confinedTurn === mark ? message : { ...message, confinedTurn: mark };

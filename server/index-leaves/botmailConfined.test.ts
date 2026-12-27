@@ -2538,6 +2538,14 @@ describe("what a confined turn starts for later is confined as well", () => {
     }
   });
 
+  it("labels a proposal during a summary", async () => {
+    const { h, chat } = await beside();
+    const home = chat();
+    h.confined.setOff({ confined: "unproven:a9910119123456789012345678901234" }, home);
+    const row = store.appendMessage(home, { role: "bot", kind: "options", card: { title: "Update", requestId: "request", options: ["Allow", "Deny"], heldCode: "approval.held.confined" } });
+    expect(row.card?.heldCode).toBe("approval.held.heard");
+  });
+
   it("a call or a purchase of a confined turn that wakes the bot late, in a conversation or a room", async () => {
     const { h, chat } = await beside();
     for (const confined of [true, undefined]) for (const room of [false, true]) {

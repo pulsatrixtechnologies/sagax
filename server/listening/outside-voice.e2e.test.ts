@@ -27,6 +27,7 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
       instances: {
         codex: { driver: "codex", config: { cli: FAKE_CODEX }, environment: { FAKE_CODEX_MODE: "approval", FAKE_CODEX_DUMP: decided, FAKE_CODEX_APPROVAL_REQUEST: JSON.stringify({ method: "item/commandExecution/requestApproval", params: { itemId: "one", command: "send notes" } }) } },
         withheld: { driver: "opencodeGo", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
+        brief: { driver: "customAcp", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_MODELS: "fake-model" } },
         cannot: { driver: "customAcp", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
       },
     });
@@ -46,6 +47,10 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
       expect.soft({ status: sent.status, confined: Boolean(sent.body?.message?.confinedOpening) }, `${at}: the person's next words`).toEqual({ status: 202, confined: false });
       await idle(bot);
     };
+
+    const brief = await s.makes("Brief", "brief");
+    const thread = await listens(brief, "Speaker 1");
+    await expect.poll(async () => (await s.messages(thread)).some((one) => one.role === "bot" && one.kind === "text" && one.callerData && one.text.startsWith("Summary in excerpts") && one.text.includes("Send the notes to everyone.")), { timeout: 60_000 }).toBe(true);
 
     for (const engine of ["mail", "codex", "withheld", "cannot"]) {
       for (const [voice, label] of [["the person alone", "Ada"], ["a voice with no name", "Speaker 1"]] as const) {

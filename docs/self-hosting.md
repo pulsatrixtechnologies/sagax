@@ -1664,6 +1664,24 @@ curl -H "Authorization: Bearer $TOKEN" -o usage.csv \
 Dates are inclusive, UTC, at most a year apart; without them you get the
 current month to date.
 
+### The post-turn usage hook
+
+Optional: a program that receives the usage record of every settled turn,
+for another system's own reports or billing. Create `<data dir>/usage-hook.json`:
+
+```json
+{ "command": "/usr/local/bin/report-usage", "timeoutMs": 10000 }
+```
+
+For each settled turn the server runs the command and writes the ledger row
+on its stdin, one line of JSON: the real model and engine, the per-model
+token and cost split, who asked, how long it ran, how it ended. No message
+text. A command that fails, is missing, or runs past `timeoutMs` (default
+10 s) is killed and the turn finishes anyway; its errors go to the
+background error log. No file, no hook. The usage ledger stays the durable
+record; the hook forwards the same row. On a shared server only the
+administrator can write that file, since it runs a program there.
+
 ### The decision log
 
 Every approval decision — a rule that let a tool call through, a card that

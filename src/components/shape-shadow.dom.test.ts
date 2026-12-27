@@ -5,6 +5,7 @@ import { engineFrame, runtimeStill, moodFrame, shapeDefinition, type StillFrame 
 import { inheritCustomProperties } from "./mascot-shadow.fixture";
 import { SHADOW_LAYERS } from "./mascot-shadow";
 import { bodyPlace, paintShadow } from "./shape-shadow";
+import { MASCOT_SHAPES, type MascotShape } from "../../shared/mascot-look";
 import { skinFace, skinRims } from "./ShapeMascot";
 import { shapeSkinBase, shapeSkinLayers } from "./skin-fx/shape-skins";
 
@@ -43,10 +44,12 @@ afterEach(() => {
 });
 
 const definition = shapeDefinition("squircle");
-const breath = (time: number) => {
-  const flat = engineFrame(definition, "idle", { time, reducedMotion: false });
+const breath = (time: number, body = definition) => {
+  const flat = engineFrame(body, "idle", { time, reducedMotion: false });
   return { paths: flat.paths.map((path) => [path.id, path.d, path.evenOdd, path.box.w * path.box.h]), root: flat.root, shapes: flat.shapes } as StillFrame;
 };
+/** A minute of a shape at rest. */
+const breaths = (shape: MascotShape) => Array.from({ length: 300 }, (_, i) => breath(i / 5, shapeDefinition(shape)));
 function mascot(filter: string) {
   const host = document.body.appendChild(document.createElement("div"));
   host.style.setProperty("--mascot-filter", filter);
@@ -78,6 +81,19 @@ it("blurs once for a body that breathes, and moves that picture with it", () => 
   for (const frame of frames) paintShadow(canvas, "breath", frame, BOX, 2);
   expect(blurs).toHaveLength(before);
 });
+
+it("casts nothing again for a page of twenty different shapes that breathe", () => {
+  // the twenty that turn the most: those of several parts, then the others
+  const turns = (shape: MascotShape) => new Set(breaths(shape).map((frame) => bodyPlace(frame)!.turn)).size;
+  const shapes = MASCOT_SHAPES.map((shape) => ({ shape, turns: turns(shape) })).sort((a, b) => b.turns - a.turns).slice(0, 20).map(({ shape }) => shape);
+  const page = shapes.map((shape) => ({ shape, canvas: mascot("drop-shadow(0 0 1px black)"), frames: breaths(shape) }));
+  const play = () => { for (let i = 0; i < page[0]!.frames.length; i++) for (const { shape, canvas, frames } of page) paintShadow(canvas, `page ${shape}`, frames[i]!, BOX, 2); };
+  play();
+  const first = blurs.length;
+  expect(first).toBeGreaterThan(0);
+  play();
+  expect(blurs).toHaveLength(first);
+}, 60_000);
 
 it("tells the place of a still as of a frame", () => {
   expect(bodyPlace(moodFrame(runtimeStill(definition), "idle"))).toBeTruthy();

@@ -25,8 +25,11 @@ interface Shadow {
   from: Matrix;
 }
 
-/** One shadow per outline, size and skin: a sidebar of bots shares a handful. */
-const SHADOWS_MAX = 48;
+/** What the shelf of shadows may hold, in pixels (four bytes each: 64 MB). A breath shows a shape under about seven
+ * turns, up to thirty for one of several parts: this is room for every turn of a page's twenty living mascots, all of
+ * different shapes, so none is cast twice. Mascots of the same shape share theirs. */
+const SHELF_PIXELS = 16_000_000;
+let shelved = 0;
 const shadows = new Map<string, Shadow>();
 
 const mul = (m: Matrix, n: Matrix): Matrix => [
@@ -71,7 +74,7 @@ function strokeOutline(canvas: HTMLCanvasElement, { d, matrix, rims }: Outline) 
 
 /** How far apart, in the 0..100 box, the body's ends may slide before the turn shows another outline: about half a
  * pixel on a sidebar's mascot. */
-const TURN_STEP = 1.2;
+const TURN_STEP = 1.8;
 
 /** Where a frame puts the body in the 0..100 box, and which way it is turned. The place is the middle of its
  * cross-sections, each weighing its area, since the outline that casts the shadow runs from the front ones to the back
@@ -129,10 +132,15 @@ export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: Stil
     const cast = surface(box.size + 2 * box.edge);
     cast.getContext("2d")?.drawImage(body, box.edge, box.edge);
     shadow = { picture: castShadows(cast, ratio, colors), from: place.at };
+    shelved += cast.width * cast.height;
   }
-  // the most recent last: the oldest goes first when the shelf is full
+  // the most recent last: the oldest go first when the shelf is full
   shadows.set(key, shadow);
-  if (shadows.size > SHADOWS_MAX) shadows.delete(shadows.keys().next().value as string);
+  for (const [old, { picture }] of shadows) {
+    if (shelved <= SHELF_PIXELS || old === key) break;
+    shadows.delete(old);
+    shelved -= picture.width * picture.height;
+  }
   const back = inverse(shadow.from);
   if (!back) return;
   const base = onto(box);

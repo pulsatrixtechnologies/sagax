@@ -287,7 +287,7 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
         aria-label={t("rich.chart.aria", { title, count })}
         onKeyDown={(event) => { if (move(event.key)) event.preventDefault(); }}
         onBlur={() => setActive(null)}
-        className="block h-auto w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="block h-auto min-h-[200px] w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         {pie
           ? <DonutChart spec={spec} size={size} colors={colors} active={active} setActive={setActive} />

@@ -7,6 +7,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChartColumn, Code, Table2 } from "lucide-react";
 
+import { textWidth } from "@/lib/diagram-words";
 import { t } from "@/lib/i18n";
 import { formatTick, niceTicks, parseChartSpec, type ChartSpec } from "@/lib/rich-blocks";
 import { BlockFrame, BlockHeader, ToolButton, skinScheme, useSkinScheme } from "./rich-ui";
@@ -48,15 +49,54 @@ export function axisLabels(labels: readonly string[], plotWidth: number, narrow:
   return every === 2 ? { every: 1, rows: 2 } : { every, rows: 1 };
 }
 
+/** Balance two lines at a word boundary. If even that cannot fit, keep
+ * the full title available on the SVG and in the chart source. */
+function titleLines(label: string | undefined, room: number): string[] {
+  if (!label) return [];
+  const width = (text: string) => textWidth(text, 11);
+  if (width(label) <= room) return [label];
+  let best = Infinity;
+  let lines: string[] = [];
+  for (const match of label.matchAll(/\s+/g)) {
+    const pair = [label.slice(0, match.index), label.slice(match.index + match[0].length)];
+    const longest = Math.max(...pair.map(width));
+    if (longest < best) {
+      best = longest;
+      lines = pair;
+    }
+  }
+  if (best <= room) return lines;
+  const chars = Array.from(label);
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (width(chars.slice(0, mid).join("") + "…") <= room) low = mid;
+    else high = mid - 1;
+  }
+  return [chars.slice(0, low).join("").trimEnd() + "…"];
+}
+
+function AxisTitle({ label, lines, transform }: { label: string; lines: string[]; transform: string }) {
+  return (
+    <text transform={transform} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6} aria-label={label}>
+      <title>{label}</title>
+      {lines.map((line, index) => <tspan key={index} x={0} y={index * 13}>{line}</tspan>)}
+    </text>
+  );
+}
+
 /** The plot's inner box, its words' room taken off. */
 function plotFrame(spec: ChartSpec, size: PlotSize) {
   const narrow = size.width < W;
-  const left = narrow && !spec.yLabel ? 40 : 52;
+  const yTitle = titleLines(spec.yLabel, size.height - 16);
+  const left = narrow && !spec.yLabel ? 40 : yTitle.length === 2 ? 65 : 52;
   const right = narrow ? 8 : 16;
   const width = size.width - left - right;
   const axis = axisLabels(spec.labels, width, narrow);
-  const bottom = (narrow && !spec.xLabel ? 24 : 44) + (axis.rows - 1) * 13;
-  return { left, right, top: 14, bottom, width, height: size.height - 14 - bottom, axis };
+  const xTitle = titleLines(spec.xLabel, width);
+  const bottom = (xTitle.length === 2 ? 13 : 0) + (narrow && !spec.xLabel ? 24 : 44) + (axis.rows - 1) * 13;
+  return { left, right, top: 14, bottom, width, height: size.height - 14 - bottom, axis, xTitle, yTitle };
 }
 
 export function chartTableModel(spec: ChartSpec): TableModel {
@@ -76,14 +116,14 @@ function formatValue(value: number | null): string {
   return Math.abs(value) >= 1e4 ? value.toLocaleString() : String(Number(value.toPrecision(8)));
 }
 
-function CartesianChart({ spec, size, colors, active, setActive }: {
+function CartesianChart({ spec, size, frame: M, colors, active, setActive }: {
   spec: ChartSpec;
   size: PlotSize;
+  frame: ReturnType<typeof plotFrame>;
   colors: readonly string[];
   active: number | null;
   setActive: (index: number | null) => void;
 }) {
-  const M = plotFrame(spec, size);
   const { width: PLOT_W, height: PLOT_H, axis } = M;
   const { width: W, height: H } = size;
   const values = spec.series.flatMap((series) => series.values.filter((value): value is number => value !== null));
@@ -112,8 +152,8 @@ function CartesianChart({ spec, size, colors, active, setActive }: {
           {shortLabel(label)}
         </text>
       ))}
-      {spec.xLabel && <text x={M.left + PLOT_W / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6}>{spec.xLabel}</text>}
-      {spec.yLabel && <text transform={`translate(12 ${M.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6}>{spec.yLabel}</text>}
+      {spec.xLabel && <AxisTitle label={spec.xLabel} lines={M.xTitle} transform={`translate(${M.left + PLOT_W / 2} ${H - 6 - (M.xTitle.length - 1) * 13})`} />}
+      {spec.yLabel && <AxisTitle label={spec.yLabel} lines={M.yTitle} transform={`translate(12 ${H / 2}) rotate(-90)`} />}
       {active !== null && !bars && <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + PLOT_H} stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} />}
       {spec.series.map((series, seriesIndex) => {
         const color = colors[seriesIndex % colors.length]!;
@@ -224,7 +264,7 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const plot = plotFrame(spec, size);
+  const plot = useMemo(() => plotFrame(spec, size), [spec, size]);
 
   const move = (key: string) => {
     if (!count) return false;
@@ -251,7 +291,7 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
       >
         {pie
           ? <DonutChart spec={spec} size={size} colors={colors} active={active} setActive={setActive} />
-          : <CartesianChart spec={spec} size={size} colors={colors} active={active} setActive={setActive} />}
+          : <CartesianChart frame={plot} spec={spec} size={size} colors={colors} active={active} setActive={setActive} />}
       </svg>
       {active !== null && spec.labels[active] !== undefined && (
         <div
@@ -280,8 +320,8 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
       {(legend.length > 1) && (
         <ul className="flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1.5 text-[11.5px] text-ink-secondary" aria-label={t("rich.chart.legend")}>
           {legend.slice(0, pie ? 24 : 8).map((name, index) => (
-            <li key={index} className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm" style={{ background: colors[index % colors.length] }} aria-hidden="true" />
+            <li key={index} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
+              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: colors[index % colors.length] }} aria-hidden="true" />
               {name}
             </li>
           ))}

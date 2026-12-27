@@ -144,7 +144,7 @@ import { ProactiveEngine, proactiveDryRunSummary } from "./proactive/proactive.t
 import { domainLabel, FLOW_WATCH_CHECK, FlowWatches, WatchMemory } from "./proactive/flow-watches.ts";
 import { ProactiveChoices, watchMovedLine, watchPauseLine } from "./proactive/proactive-choices.ts";
 import { askTurnRefusal, BRIEF_ASK_DOMAIN, PROACTIVE_ASK_WAIT_MS, ProactiveAsk, withinWait, type AskBot, type AskTurnFacts } from "./proactive/proactive-ask.ts";
-import { personLanguageCode, personWord } from "./people/person-words.ts";
+import { personLanguageCode } from "./people/person-words.ts";
 import { createProactiveChoicesRoutes } from "./routes/proactive-choices.ts";
 import { flowHelperIn } from "./proactive/flow-watch-helper.ts";
 import { heldSkillNames } from "./proactive/held-skills.ts";
@@ -1351,7 +1351,7 @@ import { TrackedArtifactStore } from "./claude-artifacts/tracked.ts";
 import { CLAUDE_ARTIFACT_COMMENTS_ROUTINE, claudeArtifactCommentsNote } from "./claude-artifacts/comments-routine.ts";
 import { claudeArtifactCopyPrompt, claudeArtifactSagaxCopyPrompt } from "../shared/claude-chat-blocks.ts";
 import { createBotTaskInternalRoutes, createBotTaskRoutes } from "./routes/bot-task-list.ts";
-import { createBotTaskStore } from "./bots/bot-task-list.ts";
+import { createBotTaskReporter, createBotTaskStore } from "./bots/bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner } from "../shared/bot-task-list.ts";
 import { createArtifactRefresher } from "./pages/page-source-refresh.ts";
 import { createPageSourceStore, joinArtifactStores } from "./pages/page-source-store.ts";
@@ -9302,20 +9302,8 @@ const artifactStore = joinArtifactStores(
   createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }), onPageChanged: (frame) => { broadcast({ ...frame }); pageLive.link(frame); } }),
   storedArtifacts);
 const preferenceStore = createPreferenceStore({ file: join(DATA_DIR, "bot-preferences.json") });
-// Ids only (frame `bot.tasks`): the bot's panel reads the list again live.
-const botTaskStore = createBotTaskStore({
-  file: join(DATA_DIR, "bot-tasks.json"),
-  onChange: (frame) => broadcast({ ...frame }),
-  onReport: (task) => {
-    const bot = store.bot(task.botId);
-    if (!bot || (privateThreads() && !task.ownerId)) return;
-    if (task.threadId && store.isConfidentialThread(task.threadId)) return;
-    const thread = conversationOrStart(bot, task.ownerId);
-    if (!thread) return;
-    const label = personWord(personLanguageCode(languageOfPerson(task.ownerId)), `botTasks.${task.state}`);
-    store.appendMessage(thread, { role: "bot", kind: "text", text: `${label} · ${task.title}` });
-  },
-});
+const reportTask = createBotTaskReporter(() => ({ store, privateThreads, conversationOrStart, languageOfPerson }));
+const botTaskStore = createBotTaskStore({ file: join(DATA_DIR, "bot-tasks.json"), onChange: (frame) => broadcast({ ...frame }), onReport: reportTask });
 // The files pinned in a conversation's Library tab (server/threads/thread-file-pins.ts).
 const threadFilePins = createThreadFilePins({ file: join(DATA_DIR, "thread-file-pins.json") });
 // 2026-10-16: people's custom auto-review rules, in their own words

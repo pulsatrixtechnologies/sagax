@@ -79,6 +79,8 @@ struct ChatView: View {
     @State private var duetKeyboardUp = false
     @State private var duetAnswerFocused = false
     var duetTyping: Bool { duetKeyboardUp || duetAnswerFocused }
+    /// Duet: the message field holds words (`workingLineStop`).
+    @State var duetTyped = false
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -1479,6 +1481,9 @@ struct ChatView: View {
     func workingLineStop(_ chat: Chat) -> WorkingLineStop? {
         guard session.account?.canWrite(in: threadId) != false else { return nil }
         // Duet: the message bar's round is this Stop, until something is typed
+        // Read here so the thread, which does not observe the draft, is drawn
+        // again when the round turns from Stop to send and back.
+        _ = duetTyped
         guard duetStop == nil else { return nil }
         let thread = threadId
         switch chat {

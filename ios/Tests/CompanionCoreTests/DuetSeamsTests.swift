@@ -50,4 +50,23 @@ final class DuetSeamsTests: XCTestCase {
         XCTAssertTrue(notes.contains("ApprovalDock(chat: chat, approvals: approvals, inline: true)"), "the whole card, with its answers")
         XCTAssertTrue(voice.contains("approvals: duetCallApprovals"))
     }
+
+    // MARK: - The turn's Stop
+
+    func testTheStopIsInTheBarOnlyWhileItsRoundIsDrawn() {
+        XCTAssertTrue(DuetRules.stopsInBar(typed: false, onCall: false, recording: false, tucked: false))
+        XCTAssertFalse(DuetRules.stopsInBar(typed: true, onCall: false, recording: false, tucked: false), "the round sends")
+        XCTAssertFalse(DuetRules.stopsInBar(typed: false, onCall: true, recording: false, tucked: false), "the round hangs up")
+        XCTAssertFalse(DuetRules.stopsInBar(typed: false, onCall: false, recording: true, tucked: false), "a voice note takes the bar")
+        XCTAssertFalse(DuetRules.stopsInBar(typed: false, onCall: false, recording: false, tucked: true), "an answer is written in a card")
+    }
+
+    func testAStopStandsThroughoutATurn() throws {
+        let composer = try source("App/Features/Chat/ChatComposer.swift")
+        XCTAssertTrue(composer.contains("trailingVoice || stopWithoutVoice) && !showsDuetCall"), "the voice button hidden, the round comes for the turn")
+        let screen = try source("App/ChatView.swift")
+        XCTAssertTrue(screen.contains("_ = duetTyped\n        guard duetStop == nil else { return nil }"), "words typed: the thread takes the Stop at once")
+        let chrome = try source("App/ChatChrome.swift")
+        XCTAssertTrue(chrome.contains("blocked && (canSend || !(onCall || stop != nil))"), "a blocked bot can still be stopped")
+    }
 }

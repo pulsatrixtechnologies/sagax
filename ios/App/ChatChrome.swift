@@ -160,7 +160,9 @@ struct ComposerVoiceSendButton: View {
     private var duet: Bool { themePalette.id.isDuet }
     private var grok: Bool { themePalette.id.isGrok }
 
-    private var held: Bool { blocked && !(onCall && !canSend) }
+    /// A block holds a send and a call that starts, never what ends something:
+    /// hanging up, or the turn's Stop.
+    private var held: Bool { blocked && (canSend || !(onCall || stop != nil)) }
 
     var body: some View {
         Button {

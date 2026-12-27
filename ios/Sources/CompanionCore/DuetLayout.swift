@@ -143,6 +143,17 @@ private struct StoredLook: Codable {
     var tint, depth, texture, computerTint: String?
 }
 
+// MARK: - The turn's Stop
+
+public extension DuetRules {
+    /// Whether the message bar's round is the turn's Stop. When it is not
+    /// drawn as one (words to send, a call, a voice note, the bar tucked away
+    /// for an answer in a card), the working line in the thread holds the Stop.
+    static func stopsInBar(typed: Bool, onCall: Bool, recording: Bool, tucked: Bool) -> Bool {
+        !typed && !onCall && !recording && !tucked
+    }
+}
+
 // MARK: - The call page
 
 public extension DuetRules {

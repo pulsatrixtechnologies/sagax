@@ -231,6 +231,9 @@ extension ChatView {
                         // strips it shows or hides animate themselves.
                         .onValueChangePair(of: draft) { old, new in
                             draftChanged(from: old, to: new)
+                            // the thread hears when its Stop comes and goes
+                            let typed = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            if Theme.isDuet, duetTyped != typed { duetTyped = typed }
                         }
                         // The software keyboard's Return inserts a newline,
                         // like Messages; only the send button sends. A
@@ -247,7 +250,7 @@ extension ChatView {
                     // the bar's movable buttons
                     if !Theme.isGrok, !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") { composerMic }
 
-                    if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice) && !showsDuetCall) {
+                    if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice || stopWithoutVoice) && !showsDuetCall) {
                         composerVoiceSendButton
                     }
                 }
@@ -345,10 +348,19 @@ extension ChatView {
         }
     }
 
-    /// Duet's round is the Stop while the bot works and nothing is typed.
+    /// Duet's round is the Stop while the bot works and nothing is typed;
+    /// nil whenever that round is not on screen, and the working line has it.
     var duetStop: (() -> Void)? {
-        guard Theme.isDuet, canStopComposerTurn, !canSend, !call.isOnCall(current) else { return nil }
+        guard Theme.isDuet, canStopComposerTurn,
+              DuetRules.stopsInBar(typed: canSend, onCall: call.isOnCall(current), recording: voiceNote.isActive, tucked: duetTyping && !composerFocused)
+        else { return nil }
         return { stopComposerTurn() }
+    }
+
+    /// The person hid the voice button (Customize): the Stop still takes its
+    /// place for the length of a turn.
+    private var stopWithoutVoice: Bool {
+        duetStop != nil && !(barItems(beforeField: true) + barItems(beforeField: false)).contains("voice")
     }
 
     private func composerButtons(beforeField: Bool) -> some View {

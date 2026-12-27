@@ -36,7 +36,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return {
     ...original,
     useStore: () => ({
-      state: { ...original.initialState, bots: [{ id: "b1", name: "Nova", color: "green", tasks: [] }, { id: "b2", name: "Pixel", color: "orange", tasks: [] }], groups: [] },
+      state: { ...original.initialState, bots: [{ id: "b1", name: "Nova", color: "green", tasks: [] }, { id: "b2", name: "Pixel", color: "orange", tasks: [] }], groups: [{ id: "room", threadId: "thread" }] },
       dispatch: (action: unknown) => { fixture.dispatch.push(action); },
     }),
     api: async (path: string, init?: RequestInit) => {
@@ -678,4 +678,21 @@ it("shows the site without repeating the bot in a folded sign-in row", async () 
   expect(row.textContent!.split(botName)).toHaveLength(2);
   await click(row);
   expect(tray()?.textContent).toContain(`${botName} needs you to sign in to example.com`);
+});
+
+it("opens the first approval once above room messages and handed work, then goes to the message", async () => {
+  const ask = question("q");
+  const work: InboxApproval = { ...ask, key: "t-h:handoff:m-h", threadId: "t-h", requestId: "handoff:m-h",
+    kind: "handoff", messageId: "m-h", at: 1, bulk: "special", message: { id: "m-h", kind: "signin", signIn: { site: "example.com" } } };
+  fixture.payload = { ...fixture.payload, pending: [work, ask, ask],
+    messages: [{ groupId: "room", threadId: "thread", messageId: "line", name: "Ada", text: "Which room?", at: Date.now() }] };
+  await open();
+  expect(opened()?.getAttribute("data-key")).toBe(ask.key);
+  expect(all("[data-key='t-q:req-q']")).toHaveLength(1);
+  expect(tabCount()).toBe("Waiting3");
+  expect(all("[data-inbox-item]").map(row => row.dataset.inboxItem)).toEqual(["message", "handoff"]);
+  expect(tray()?.textContent).toContain("Message and handed-over work");
+  await click(q("[data-inbox-item=message]"));
+  expect(fixture.dispatch).toContainEqual({ type: "select", id: "room" });
+  expect(fixture.dispatch).toContainEqual(expect.objectContaining({ type: "focusMessage", messageId: "line" }));
 });

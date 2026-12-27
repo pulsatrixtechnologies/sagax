@@ -13876,7 +13876,6 @@
   "serverError.adminRoute.moderationReports": "Only an administrator can do this: reports are about other people's messages.",
   "serverError.adminRoute.fleet": "Only an administrator can do this: the fleet is every installation this one manages.",
   "serverError.adminRoute.decisions": "Only an administrator can do this: the decision log covers every person's requests on this server.",
-  "serverError.adminRoute.insights": "Only an administrator can do this: usage totals include activity from everyone on this server.",
   "serverError.adminRoute.toolGrants": "Only an administrator can do this: these tool grants apply across the whole server (your own are under your settings).",
   "serverError.adminRoute.insights": "Only an administrator can do this: the usage figures count what everyone does on this server.",
   "serverError.adminRoute.instances": "Only an administrator can do this: the server's engines are shared by everyone on it (your own accounts are under your settings).",

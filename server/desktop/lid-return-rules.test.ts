@@ -514,3 +514,29 @@ it.each(["ask", "deny"] as const)("a different %s rule still guards the sibling 
   if (behavior === "ask") expect(JSON.parse(cards[1]!.toolInput)).toEqual({ path: beside });
   expect(maple.files()).toEqual(["guarded/plan.txt"]);
 });
+
+it("applies the original turn's rule even after the conversation moves on", async () => {
+  const { made, leaf, customRules, rows } = world();
+  let start = "routine";
+  Object.assign(leaf, { turnStartFor: () => start });
+  const maple = asleep(made);
+  start = "person";
+  customRules.add({ ownerId: ADA, botId: null, startedBy: "routine", when: `writing files in ${maple.path("guarded")}`, behavior: "deny" });
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(rows[0]?.ok).toBe(false);
+});
+
+it("recognizes a completed write before reporting a new write refusal", async () => {
+  const { made, customRules, rows } = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("guarded/plan.txt"), PLAN);
+  await maple.run((await maple.take())!.operation);
+  maple.sleep(1);
+  customRules.add({ ownerId: ADA, botId: null, when: `writing files in ${maple.path("guarded")}`, behavior: "deny" });
+  maple.connect();
+  expect((await maple.work()).some(job => job.action === "write_file")).toBe(false);
+  expect(rows[0]?.ok).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});

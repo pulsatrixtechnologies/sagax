@@ -1,3 +1,4 @@
+import type { TurnStart } from "../../shared/custom-rules.ts";
 import type { LidAtRest } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 
@@ -16,6 +17,7 @@ export type LidReturnReport = {
   ruled?: Array<{ path: string; id: string; rule: string; org?: true; own?: true; asked?: true }>;
   /** Files that wait on the server because the person answered no to the card. */
   denied?: number;
+  updateRequired?: true;
 };
 
 /** A rule that holds a write: Refuse, or Ask first. `words`: the rule as
@@ -24,10 +26,11 @@ export type LidReturnReport = {
 export type LidRule = { id: string; behavior: "deny" | "ask"; words: string; org?: true; own?: true };
 
 /** One write a return is about to make, as a rule reads it. */
-export type LidWrite = { person: string; botId: string; threadId: string; path: string; content: string; encoding?: "base64" };
+export type LidWrite = { startedBy?: TurnStart; person: string; botId: string; threadId: string; path: string; content: string; encoding?: "base64" };
 
 /** The conversation side of a return, given by the server (lid-return-host.ts). */
 export type LidReturnHost = {
+  turnStartFor?(threadId: string): TurnStart;
   /** Whether this conversation is still there and still this person's to read. */
   threadOpen(input: { person: string; botId: string; threadId: string }): boolean;
   /** One line in the conversation. */
@@ -48,6 +51,7 @@ export type Context = { botId: string; threadId: string; answers: Map<string, Pr
 
 export type LidReturnInput = {
   wakeId: string;
+  updateRequired?: boolean;
   person: string;
   computerId: string;
   /** The computer's name and platform, from its live registration. */

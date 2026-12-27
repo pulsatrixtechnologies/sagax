@@ -407,8 +407,8 @@ export class DesktopBridges {
   private returnSleepWork(bridge: Bridge, computerId: string): void {
     const person = bridge.person;
     this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
-    if (bridge.registration.capabilities.exclusiveWrite !== true) return;
     this.handoffs.deliver({
+      updateRequired: bridge.registration.capabilities.exclusiveWrite !== true,
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),

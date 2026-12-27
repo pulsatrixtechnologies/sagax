@@ -520,7 +520,15 @@ export async function executeBridgeOperation(operation, deps, signal) {
       if (data.length > WRITE_MAX) throw new Error("Files are limited to 1 MiB per write");
       await fs.mkdir(path.dirname(target), { recursive: true });
       await assertOutsideProtected(protectedRoots, target);
-      await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" }); // wx: fails on a name that exists, a link included
+      try {
+        await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+      } catch (error) {
+        // An exclusive open reports EEXIST for folders too. Only files and links get siblings.
+        if (operation.exclusive && error.code === "EEXIST" && (await fs.lstat(target)).isDirectory()) {
+          return failure("The destination is a folder.");
+        }
+        throw error;
+      }
       return text(`wrote ${data.length} bytes to ${target}`);
     }
     case "list_files": {

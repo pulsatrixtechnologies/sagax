@@ -46,7 +46,7 @@ const MISMATCH = "the copy on the computer does not read back as sent";
 /** The rule that keeps a file on the server, and the path it judged. */
 type HeldBy = LidRule & { path: string };
 type FileState = { intended?: string; n?: number; at?: string; refused?: string; rule?: HeldBy; told?: true };
-type Journal = { files: Record<string, FileState>; denied?: string; deniedTold?: true };
+type Journal = { files: Record<string, FileState>; denied?: string; deniedTold?: true; updateTold?: true };
 
 /** The computer could not be reached, or the person's setting refused it. */
 class Unreachable extends Error {
@@ -127,7 +127,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
   const journal = loadJournal(directory, atRest);
   // A reconnect while still online belongs to the same wake.
-  if (journal.denied === input.wakeId && input.access() === "ask") return;
+
   const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
@@ -138,10 +138,22 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   };
   const open = () => !input.host || input.host.threadOpen(where);
   if (!open()) { removeBundle(directory); return; }
+  if (input.updateRequired) {
+    if (!journal.updateTold && bundle.returns.some(file => !journal.files[file.path]?.at)) {
+      input.host?.announce({ ...where, report: { computer: input.computer, returned: [], keptBoth: [], refused: [], updateRequired: true } });
+      journal.updateTold = true;
+      save();
+    }
+    return;
+  }
+  if (journal.denied === input.wakeId && input.access() === "ask") {
+    tell(journal, bundle.returns, input, where, save);
+    return;
+  }
   const candidates = bundle.returns.flatMap(file => {
     const state = journal.files[file.path];
     if (state?.at !== undefined || state?.refused !== undefined) return [];
-    const write: LidWrite = { ...where, path: state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
+    const write: LidWrite = { ...where, startedBy: file.startedBy, path: state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
     return [{ file, write, before: state?.rule }];
   });
   // Record a no for the whole list before another write can lose its connection.
@@ -216,7 +228,10 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
     // The rules judge the path about to be written, the name beside a taken one too.
     const held = await run.review(candidate);
     if (held === "timeout" || !run.open()) return;
-    if (held) return { rule: held };
+    if (held) {
+      if (held.behavior === "deny" && own && await sameOnComputer(run.send, candidate, bytes)) return { at: candidate };
+      return { rule: held };
+    }
     run.note({ intended: candidate, n });
     const result = desktopToolResult(await run.send({ action: "write_file", path: candidate, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));
     if (!result.isError) return (await sameOnComputer(run.send, candidate, bytes)) ? { at: candidate } : { refused: MISMATCH };
@@ -244,6 +259,7 @@ async function sameOnComputer(send: FileRun["send"], path: string, bytes: Buffer
 
 /** Why a path is not sent to this computer at all, or null. */
 function destinationRefusal(to: string, platform: string): string | null {
+  if (to.endsWith("/") || (platform === "win32" && to.endsWith("\\"))) return "The destination is a folder.";
   if (platform !== "win32") return null;
   const reserved = to.split(/[/\\]/).find((part) => isWindowsReservedName(part));
   return reserved ? `"${plain(reserved)}" is a reserved device name on Windows` : null;
@@ -275,7 +291,7 @@ function tell(journal: Journal, returns: readonly LidFileReturn[], input: LidRet
   const waits = (state: FileState | undefined) => state?.at === undefined && state?.refused === undefined && state?.rule === undefined;
   if (denied) report.denied = returns.filter((file) => waits(journal.files[file.path])).length;
   if (fresh.length === 0 && !denied) return;
-  try { input.host?.announce({ ...where, report }); } catch { /* the files are back either way */ }
+  input.host?.announce({ ...where, report });
   for (const state of fresh) state.told = true;
   if (denied) journal.deniedTold = true;
   try { save(); } catch { /* the bundle is gone, or goes next */ }
@@ -303,7 +319,7 @@ function loadJournal(directory: string, atRest: LidAtRest | undefined): Journal 
         ...(state.told === true ? { told: true as const } : {}),
       };
     }
-    return { files, ...(typeof raw?.denied === "string" ? { denied: raw.denied } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
+    return { files, ...(raw?.updateTold === true ? { updateTold: true as const } : {}), ...(typeof raw?.denied === "string" ? { denied: raw.denied } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
   } catch {
     return { files: {} };
   }

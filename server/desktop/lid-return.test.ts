@@ -115,6 +115,7 @@ it("a desktop app that cannot create a file without replacing one is sent nothin
   expect(await maple.work()).toEqual([]);
   expect(maple.files()).toEqual([]);
   expect(bundlesOnServer(made)).toHaveLength(1);
+  expect(made.said.map(row => row.report)).toMatchObject([{ updateRequired: true }]);
   maple.older = false;
   maple.connect();
   await maple.work();
@@ -381,6 +382,7 @@ it("a second sleep with new work keeps both bundles and returns both", async () 
   void maple.write(maple.path("second.txt"), "2\n");
   expect(maple.sleep(2).sleepSequence).toBe(2);
   expect(bundlesOnServer(made)).toHaveLength(2);
+  expect(made.said.map(row => row.report)).toMatchObject([{ updateRequired: true }]);
   maple.older = false;
   maple.connect();
   await maple.work();
@@ -631,5 +633,33 @@ it("waits for a bridge slot when ordinary jobs fill the queue on wake", async ()
   await maple.work();
   await Promise.all(jobs);
   expect(maple.has("saved.txt")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("never invents a file for a folder destination or trailing separator", async () => {
+  const made = world();
+  const maple = desk(made);
+  mkdirSync(maple.path("folder"));
+  maple.connect();
+  void maple.write(maple.path("folder"), TEXT);
+  void maple.write(maple.path("other") + "/", TEXT);
+  maple.sleep(1);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual([]);
+  expect(made.said[0]?.report.refused).toHaveLength(2);
+});
+
+it("retries a failed announcement without sending the file again", async () => {
+  const made = world();
+  const maple = asleep(made, { "plan.txt": TEXT });
+  const push = made.said.push.bind(made.said);
+  made.said.push = () => { throw new Error("busy"); };
+  maple.connect();
+  await maple.work();
+  made.said.push = push;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.said[0]?.report.returned).toEqual([maple.path("plan.txt")]);
   expect(bundlesOnServer(made)).toEqual([]);
 });

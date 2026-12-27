@@ -17,6 +17,7 @@
 // folder is what a workspace backup leaves out for a confidential one
 // (server/workspace-backup.ts) and what the conversation's deletion removes
 // (removeThreadBundles).
+import type { TurnStart } from "../../shared/custom-rules.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -33,6 +34,7 @@ export type SleepJob = {
   operation: DesktopBridgeOperation;
   /** The computer had taken it: it may have run. */
   sent: boolean;
+  startedBy?: TurnStart;
   threadId?: string;
   botId?: string;
 };
@@ -191,23 +193,23 @@ export function captureSleepWork(input: {
 /** The open writes of one turn, each under a name of the server's own. The
  * last write to a path is the one kept, as on the computer. */
 function heldWrites(jobs: readonly SleepJob[]): { files: WorkspaceFile[]; returns: LidFileReturn[] } {
-  const byPath = new Map<string, { text: string; encoding?: "base64"; sent: boolean }>();
+  const byPath = new Map<string, { text: string; encoding?: "base64"; sent: boolean; startedBy?: TurnStart }>();
   for (const job of jobs) {
     const { action, path, content, encoding } = job.operation;
     if (action !== "write_file" || typeof content !== "string" || !path || path.length > 4096 || path.includes("\0")) continue;
     const sent = job.sent || byPath.get(path)?.sent === true;
     byPath.delete(path);
     // Text is kept as text. Bytes, and text that holds a null byte, as base64.
-    if (encoding === "base64") byPath.set(path, { text: content, encoding: "base64", sent });
-    else if (content.includes("\0")) byPath.set(path, { text: Buffer.from(content, "utf8").toString("base64"), encoding: "base64", sent });
-    else byPath.set(path, { text: content, sent });
+    if (encoding === "base64") byPath.set(path, { text: content, encoding: "base64", sent, startedBy: job.startedBy });
+    else if (content.includes("\0")) byPath.set(path, { text: Buffer.from(content, "utf8").toString("base64"), encoding: "base64", sent, startedBy: job.startedBy });
+    else byPath.set(path, { text: content, sent, startedBy: job.startedBy });
   }
   const files: WorkspaceFile[] = [];
   const returns: LidFileReturn[] = [];
   for (const [to, held] of byPath) {
     const path = `f${files.length + 1}`;
     files.push({ path, text: held.text });
-    returns.push({ path, to, ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });
+    returns.push({ path, to, ...(held.startedBy ? { startedBy: held.startedBy } : {}), ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });
   }
   return { files, returns };
 }

@@ -60,7 +60,8 @@ export class LidHandoffs {
    * of: a command, its variables or a model request are never held. */
   hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
     if (!this.root) return;
-    this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined));
+    this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined)
+      .map(job => ({ ...job, startedBy: this.host?.turnStartFor?.(job.threadId!) })));
   }
 
   /** The server accepted that sleep: its jobs, and only its own, are written. */

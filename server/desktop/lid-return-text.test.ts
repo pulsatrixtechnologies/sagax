@@ -88,7 +88,7 @@ function server(options: { language?: string; readable?: boolean; room?: boolean
   const rows: Array<{ threadId: string; message: unknown }> = [];
   const host = createLidReturnHost(() => ({
     store: {
-      bot: (id: string) => (options.bot === false ? undefined : { id }),
+      bot: (id: string) => (options.bot === false ? undefined : { id, name: "Scribe" }),
       taskByThread: () => (options.task === false ? undefined : { threadId: "t" }),
       groupByThread: () => (options.room ? { id: "room" } : undefined),
       appendMessage: (threadId: string, message: unknown) => { rows.push({ threadId, message }); },
@@ -126,4 +126,10 @@ it("says nothing in a conversation that is gone or no longer this person's", () 
   expect(room.host.threadOpen(input)).toBe(true);
   room.host.announce(input);
   expect(room.rows).toHaveLength(1);
+});
+
+it("names the bot in room activity and explains why an update is required", () => {
+  const { host, rows } = server({ room: true });
+  host.announce({ person: "ada", botId: "bot-1", threadId: "t", report: report({ updateRequired: true }) });
+  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, tool: { name: expect.stringMatching(/update.*Maple/i) } });
 });

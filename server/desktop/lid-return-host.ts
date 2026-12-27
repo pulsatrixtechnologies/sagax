@@ -27,8 +27,9 @@ import { lidReturnAskSummary, lidReturnLines } from "./lid-return-text.ts";
 /** The tool a bot writes a file on a person's computer with, as rules name it. */
 const DESKTOP_WRITE = "mcp__sagax-desktop__write_file";
 
-type Bot = { id: string; name?: string; modelSelection?: { instanceId?: string } };
+type Bot = { id: string; color?: string; name?: string; modelSelection?: { instanceId?: string } };
 type Host = {
+  turnStartFor?: LidReturnHost["turnStartFor"];
   store: {
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
@@ -71,7 +72,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     if (!bot) return null;
     const input = callInput(write);
     const call: CustomRuleCall = { tool: DESKTOP_WRITE, input, summary: `Write ${write.path}`, ...(bot.modelSelection?.instanceId ? { providerInstanceId: bot.modelSelection.instanceId } : {}) };
-    const words = reviewCustomRules(customRules.rulesOf(write.person, bot.id), call, bot.id, serverHome(), ruleProductsOf(bot.id)).decision;
+    const words = reviewCustomRules(customRules.rulesOf(write.person, bot.id), call, bot.id, serverHome(), { ...ruleProductsOf(bot.id), startedBy: write.startedBy }).decision;
     const inWords = (behavior: "deny" | "ask"): LidRule | null => (words.kind === behavior ? { id: words.rule.id, behavior, words: words.rule.when, ...(words.rule.org ? { org: true as const } : {}) } : null);
     // The strongest rule that covers the call: Refuse, then Ask first, then an allow, which holds nothing.
     const own = matchOwnerRule(ownerApprovals.rulesOf(write.person, bot.id), { ownerId: write.person, botOwnerId: effectiveBotOwner(bot), botId: bot.id, tool: DESKTOP_WRITE, input });
@@ -79,6 +80,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };
   return {
+    turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",
     threadOpen,
     rule,
     atRest: {
@@ -101,8 +103,10 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     announce(input) {
       if (!threadOpen(input)) return;
       const { store, languageOfPerson, appendDecision, DATA_DIR } = host();
+      const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
+      const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
       for (const line of lidReturnLines(input.report, languageOfPerson(input.person))) {
-        store.appendMessage(input.threadId, { role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
+        store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
       }
       // A rule's refusal goes to the decision journal, as it does for a write of an awake computer.
       const botName = store.bot(input.botId)?.name;

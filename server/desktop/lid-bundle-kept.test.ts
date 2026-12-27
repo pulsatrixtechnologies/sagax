@@ -51,6 +51,7 @@ describe("a bundle at rest", () => {
     // The server's own place for bundles (DATA_DIR/lid-handoff, beside the
     // devices file) and its own conversation side, with the server's at-rest
     // reader, note and root registration, as server/index.ts gives them.
+    const noted: string[] = [];
     const rows: string[] = [];
     const made = lidWorld({ home: DATA_DIR, now: 1_000_000 }, createLidReturnHost(() => ({
       store: { bot: (id: string) => ({ id }), taskByThread: () => ({}), groupByThread: () => undefined, appendMessage: (_threadId: string, message: { tool: { name: string } }) => { rows.push(message.tool.name); } },
@@ -62,7 +63,10 @@ describe("a bundle at rest", () => {
       ruleProductsOf: () => ({}),
       effectiveBotOwner: () => ADA,
       readAtRestSync,
-      noteAtRestWrite,
+      noteAtRestWrite(path: string, scope: { thread: string }) {
+        if (scope.thread === THREAD) noted.push(path);
+        noteAtRestWrite(path, scope);
+      },
       registerAtRestRoot,
     })));
     cleanup.push(() => made.bridges.close());
@@ -74,6 +78,7 @@ describe("a bundle at rest", () => {
     void maple.write(maple.path("second.txt"), "second file\n");
     expect(maple.sleep(1).sleepSequence).toBe(1);
     const files = everyFile(made.root);
+    expect(noted.slice().sort()).toEqual(files.slice().sort());
     expect(files.map((file) => basename(file)).sort()).toEqual(["bundle.json", "f1", "f2", "resume.json"]);
 
     await runAtRestMigration({ sliceMs: Infinity });
@@ -97,6 +102,7 @@ describe("a bundle at rest", () => {
     await new Promise((resolve) => setImmediate(resolve));
     const notes = everyFile(made.root).find((file) => basename(file) === "return.json")!;
     expect(notes).toBeDefined();
+    expect(noted).toContain(notes);
     await runAtRestMigration({ sliceMs: Infinity });
     expect(atRestInfoSync(notes)?.sealed).toBe(true);
     expect(raw(notes)).not.toContain("secret-plan.txt");

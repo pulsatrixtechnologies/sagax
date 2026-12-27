@@ -48,6 +48,11 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
     return more > 0 ? `${shown}${separator}${french ? `et ${more} de plus` : `and ${more} more`}` : shown;
   };
   const lines: Array<{ text: string; ok: boolean }> = [];
+  if (report.updateRequired) {
+    lines.push({ ok: false, text: french
+      ? `Mets à jour l’application sur ${computer} pour récupérer tes fichiers. Ils attendent sur le serveur.`
+      : `Update the app on ${computer} to get your files back. They are waiting on the server.` });
+  }
   if (report.returned.length) {
     const files = list(report.returned.map(clean), ", ");
     lines.push({ ok: true, text: french ? `De retour sur ${computer} après sa mise en veille : ${files}.` : `Back on ${computer} after its sleep: ${files}.` });

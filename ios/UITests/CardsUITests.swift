@@ -22,7 +22,7 @@ final class CardsUITests: XCTestCase {
     private struct Lab: Decodable {
         let bots: [String: LabBot]
         let answers: [String: EngineAnswer]
-        let broker: Broker
+        let broker: Broker?
     }
 
     private struct Card: Decodable {
@@ -381,7 +381,7 @@ final class CardsUITests: XCTestCase {
         let cancel = springboard.buttons["Cancel"]
         if cancel.waitForExistence(timeout: 10) { cancel.tap() }
         try eventually("the card authorizing on the server") { try message("lab-connector-gmail", in: connect.threadId)?.connector?.status == "authorizing" }
-        try eventually("the broker asked for the sign-in link") { try lab().broker.authorizes.contains("gmail") }
+        try eventually("the broker asked for the sign-in link") { try XCTUnwrap(lab().broker).authorizes.contains("gmail") }
 
         _ = try request("POST", "/__parity/cards/connect", body: ["slug": "gmail"])
         try eventually("connected and resumed through the card's own check", timeout: 30) {

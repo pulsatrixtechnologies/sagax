@@ -77,7 +77,8 @@ async function openChat(browser: Browser, engine: Record<string, string>, approv
   });
   const close = async () => { await page.close(); await ui.close(); await fixture.close(); };
   try {
-    await page.goto(ui.previewUrl);
+    // Let the chat readiness check below cover a cold preview build.
+    await page.goto(ui.previewUrl, { waitUntil: "commit" });
     await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
     const skip = page.getByText("Skip tour");
     if (await skip.isVisible().catch(() => false)) await skip.click();
@@ -279,7 +280,7 @@ suite("the waiting cards of a chat", () => {
     await raise(chat, APPROVAL);
     for (const layout of ["sagax", "grok", "claude", "dots"]) {
       await page.evaluate((id) => localStorage.setItem("sagax.interfaceLayout.v1", id), layout);
-      await page.reload();
+      await page.reload({ waitUntil: "commit" });
       await page.locator("[data-inline-approval] [data-approval-buttons] button").first().waitFor({ state: "attached", timeout: 60_000 });
       await settle(page);
       await toEnd(page);

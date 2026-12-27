@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
-import type { CommandRunner } from "./container-computer.ts";
+import type { CommandRunner } from "./command-runner.ts";
 import { RUNTIMES, type Runtime } from "./local-vm-target.ts";
 
 class ContainerAbsent extends Error {}

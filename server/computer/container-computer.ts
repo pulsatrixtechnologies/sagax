@@ -82,11 +82,8 @@ import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsA
 const run = execChildAsync;
 const SCREENSHOT_STATUS_TTL_MS = 10_000;
 
-export type CommandRunner = (
-  command: string,
-  args: string[],
-  timeout?: number,
-) => Promise<{ stdout: string }>;
+import type { CommandRunner } from "./command-runner.ts";
+export type { CommandRunner };
 
 export const CUA_DRIVER_VERSION = "0.58.1";
 export const BASE_IMAGE_REPOSITORY = "docker.io/trycua/xfce-cua";

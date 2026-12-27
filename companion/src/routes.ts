@@ -115,6 +115,17 @@ export function isMessageFileDownload(method: string, path: string): boolean {
   return method === MESSAGE_FILE_ROUTE.method && MESSAGE_FILE_ROUTE.path.test(path);
 }
 
+// Remote support shares the paired device's computer permission. The
+// control socket is upgrade-only. Shell and file routes stay separate.
+export const REMOTE_CONTROL_SOCKET = /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/control$/;
+const REMOTE_ROUTES = [
+  { method: "GET", path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12})?$/ },
+  { method: "POST", path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:focus|close|resume)$/ },
+  { method: "GET", path: /^\/api\/bots\/[\w-]{1,80}\/remote-hosts$/ },
+  { method: "POST", path: /^\/api\/bots\/[\w-]{1,80}\/remote-hosts(?:\/h_[a-f0-9]{32}\/open)?$/ },
+  { method: "DELETE", path: /^\/api\/bots\/[\w-]{1,80}\/remote-hosts\/h_[a-f0-9]{32}$/ },
+];
+
 /** Every route that shows or drives a bot's computer — cloud or Local VM —
  * and so needs the device's computer-access capability, not just a token. */
 export function isSandboxViewerAccess(method: string, path: string): boolean {
@@ -124,6 +135,7 @@ export function isSandboxViewerAccess(method: string, path: string): boolean {
 export function isCloudDesktopAccess(method: string, path: string): boolean {
   return isCloudDesktopJoin(method, path)
     || (method === CLOUD_DESKTOP_CONTROL_ROUTE.method && CLOUD_DESKTOP_CONTROL_ROUTE.path.test(path))
+    || REMOTE_ROUTES.some((route) => route.method === method && route.path.test(path))
     || CLOUD_DESKTOP_INPUT_ROUTES.some((route) => route.method === method && route.path.test(path))
     || (method === LOCAL_VM_SCREENSHOT_ROUTE.method && LOCAL_VM_SCREENSHOT_ROUTE.path.test(path))
     || (method === LOCAL_VM_JOIN_ROUTE.method && LOCAL_VM_JOIN_ROUTE.path.test(path))
@@ -253,6 +265,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
 
   CLOUD_DESKTOP_CONTROL_ROUTE,
   ...CLOUD_DESKTOP_INPUT_ROUTES,
+  ...REMOTE_ROUTES,
 
   // iOS visual parity (docs/ios-companion.md). Who is signed in (on a
   // personal computer: its owner's name, never an address).

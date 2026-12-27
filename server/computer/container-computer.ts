@@ -49,9 +49,20 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
-import type { LocalVmTarget } from "./local-vm-target.ts";
+import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
+import {
+  appleFolderNeedsQuoting,
+  assertSharedFolderAvailable,
+  desktopSharedFolder,
+  SHARED_FOLDER_GUEST,
+  sharedFolderIsSealed,
+  sharedFolderMountArgs,
+  sharedFolderProblem,
+  sharedFolderWritable,
+} from "./desktop-shared-folder.ts";
+import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
-export type { LocalVmTarget } from "./local-vm-target.ts";
+export type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
 import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsAreLocal, dockerViewerPort } from "./local-vm-viewer-ports.ts";
 
@@ -98,14 +109,10 @@ export const BASE_IMAGE_LABEL = "com.openmausbot.cua-base";
 export const WORKSPACE_LABEL = "com.openmausbot.workspace";
 export const TARGET_LABEL = "com.openmausbot.local-vm-target";
 export const VM_WORKSPACE_DIR = join(DATA_DIR, "vm-home");
-export const VM_WORKSPACE_GUEST = "/home/cua/workspace";
+export { VM_WORKSPACE_GUEST };
 export const DISPLAY = ":1";
 export const CUA_SOCKET = "/run/user/1000/openmausbot-cua.sock";
 export const CUA_EXECUTABLE = "/usr/local/libexec/openmausbot/cua-driver";
-
-const RUNTIMES = ["docker", "podman", "container"] as const;
-export type Runtime = (typeof RUNTIMES)[number];
-export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
 const HOST_VIEWER_PORT = 6080;
 
@@ -372,41 +379,6 @@ export async function containerRuntimeStatus(
   };
 }
 
-export interface ContainerComputerStatus {
-  platform: NodeJS.Platform;
-  runtime: Runtime | null;
-  available: Runtime[];
-  daemonUp: boolean;
-  image: boolean;
-  imageMatches: boolean;
-  managed: boolean;
-  container: "running" | "stopped" | "missing";
-  network: "loopback" | "unsafe" | "unknown";
-  security: "hardened" | "unsafe" | "unknown";
-  persistence: "durable" | "unsafe" | "unknown";
-  desktopReady: boolean;
-  desktop_error: string | null;
-  /** Runtime timestamp used to match an idle-stop record, never an inferred cause. */
-  stopped_at?: string | null;
-  /** The running desktop's boot (local-vm-boot.ts). */
-  started_at?: string | null;
-  /** A stopped desktop whose only problem is that it is stopped. */
-  resumable: boolean;
-  create_supported: boolean;
-  ready: boolean;
-  problem: string | null;
-  image_ref: string;
-  image_id: string | null;
-  base_image_ref: string;
-  driver_version: string;
-  container_name: string;
-  target_key: string;
-  workspace_path: string;
-  workspace_guest_path: string;
-  viewer_port: number | null;
-  viewer_url: string;
-}
-
 function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): ContainerComputerStatus {
   return {
     platform,
@@ -434,6 +406,8 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     target_key: target.key,
     workspace_path: target.workspaceDir,
     workspace_guest_path: VM_WORKSPACE_GUEST,
+    shared_folder: desktopSharedFolder(target.key),
+    shared_folder_guest_path: SHARED_FOLDER_GUEST,
     viewer_port: target.viewerPort,
     viewer_url: target.viewerPort ? `http://127.0.0.1:${target.viewerPort}/vnc.html` : "",
   };
@@ -458,7 +432,7 @@ export function localVmResumable(
   status: ContainerComputerStatus,
 ): status is ContainerComputerStatus & { runtime: Runtime } {
   return Boolean(status.runtime) && status.daemonUp && status.image && status.container === "stopped"
-    && existingContainerProblem(status) === null
+    && existingContainerProblem(status) === null && sharedFolderProblem(status.shared_folder) === null
     && status.network === "loopback" && status.security === "hardened" && status.persistence === "durable";
 }
 
@@ -484,6 +458,8 @@ function statusProblem(status: ContainerComputerStatus): string | null {
   if (status.container === "missing" && !status.create_supported) {
     return "Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port";
   }
+  const shared = status.container === "running" ? null : sharedFolderProblem(status.shared_folder);
+  if (shared) return shared;
   if (status.container === "missing") return "Create the Local VM";
   const existing = existingContainerProblem(status);
   if (existing) return existing;
@@ -662,7 +638,7 @@ export async function containerComputerStatus(
       status.imageMatches =
         appleImage === IMAGE && status.image_id !== null && appleImageId === status.image_id;
       status.managed = containerOwnershipLabelsMatch(detail?.configuration?.labels, target);
-      status.persistence = appleWorkspaceMountIsSafe(detail?.configuration?.mounts, platform, target.workspaceDir)
+      status.persistence = appleMountsAreSafe(detail?.configuration?.mounts, platform, target.workspaceDir, status.shared_folder)
         ? "durable"
         : "unsafe";
       const resources = detail?.configuration?.resources;
@@ -700,10 +676,11 @@ export async function containerComputerStatus(
         status.image_id !== null &&
         normalizeImageId(detail?.Image) === status.image_id;
       status.managed = containerOwnershipLabelsMatch(detail?.Config?.Labels, target);
-      status.persistence = dockerWorkspaceMountIsSafe(
+      status.persistence = dockerMountsAreSafe(
         detail?.Mounts,
         platform,
         target.workspaceDir,
+        status.shared_folder,
         status.runtime,
       ) ? "durable" : "unsafe";
       status.security = (
@@ -796,67 +773,12 @@ export async function containerComputerStatus(
   return status;
 }
 
-function sameWorkspaceSource(
-  source: string | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-): boolean {
-  if (!source) return false;
-  const actual = resolve(source);
-  const expected = resolve(expectedWorkspace);
-  return platform === "win32" ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
-}
-
-/** Podman Machine exposes a Windows bind source through its WSL mount path.
- * Accept only the exact drive/path translation; no parent or prefix match. */
-function samePodmanWindowsWorkspaceSource(source: string | undefined, expectedWorkspace: string): boolean {
-  if (!source) return false;
-  const match = expectedWorkspace.match(/^([A-Za-z]):[\\/](.+)$/);
-  if (!match) return false;
-  const expected = `/mnt/${match[1].toLowerCase()}/${match[2].replaceAll("\\", "/")}`;
-  const actual = source.replaceAll("\\", "/");
-  return actual.toLowerCase() === expected.toLowerCase();
-}
-
-function dockerWorkspaceMountIsSafe(
-  mounts:
-    | Array<{ Type?: string; Source?: string; Destination?: string; RW?: boolean }>
-    | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-  runtime: Runtime = "docker",
-): boolean {
-  const sourceMatches = sameWorkspaceSource(mounts?.[0]?.Source, platform, expectedWorkspace) ||
-    (runtime === "podman" &&
-      platform === "win32" &&
-      samePodmanWindowsWorkspaceSource(mounts?.[0]?.Source, expectedWorkspace));
-  return Boolean(
-    mounts?.length === 1 &&
-      mounts[0]?.Type === "bind" &&
-      sourceMatches &&
-      mounts[0]?.Destination === VM_WORKSPACE_GUEST &&
-      mounts[0]?.RW !== false,
-  );
-}
-
-function appleWorkspaceMountIsSafe(
-  mounts: Array<{ source?: string; destination?: string; options?: string[] }> | undefined,
-  platform: NodeJS.Platform,
-  expectedWorkspace: string,
-): boolean {
-  const options = mounts?.[0]?.options ?? [];
-  return Boolean(
-    mounts?.length === 1 &&
-      sameWorkspaceSource(mounts[0]?.source, platform, expectedWorkspace) &&
-      mounts[0]?.destination === VM_WORKSPACE_GUEST &&
-      !options.some((option) => option === "ro" || option === "readonly"),
-  );
-}
-
 export interface DesktopRunOptions {
   platform: NodeJS.Platform;
   resources: DesktopResources;
   hostUser: HostUser | null;
+  /** Mounted read-only at SHARED_FOLDER_GUEST (desktop-shared-folder.ts). */
+  sharedFolder?: string | null;
 }
 
 export function containerRunArgs(
@@ -925,6 +847,7 @@ export function containerRunArgs(
     runtime === "podman"
       ? `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST},relabel=private`
       : `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST}`,
+    ...sharedFolderMountArgs(runtime, desktop.sharedFolder),
     "-e",
     `VNC_PW=${password}`,
     "-p",
@@ -1005,6 +928,8 @@ export async function containerComputerAction(
   const folderRefusal = action === "run" ? localVmFolderRefusal(target) : null;
   if (folderRefusal) throw Object.assign(new Error(folderRefusal), { status: 409 });
 
+  if (action === "run") assertSharedFolderAvailable(before.shared_folder);
+
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
   } else {
@@ -1018,11 +943,19 @@ export async function containerComputerAction(
           platform,
           resources,
           hostUser: currentHostUser(platform),
+          sharedFolder: before.shared_folder,
         })
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
     await runner(runtime, args, 2 * 60_000);
+    if (before.shared_folder && runtime !== "container" && (action === "run" || action === "start")) {
+      const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
+      if (!seen || !sharedFolderIsSealed(seen.stdout)) {
+        await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
+        throw sharedFolderWritable();
+      }
+    }
   }
   return containerComputerStatus(runner, platform, target);
 }
@@ -1315,6 +1248,7 @@ export function setupCommands(
       view: target.viewerPort ? `http://127.0.0.1:${target.viewerPort}/vnc.html` : "",
     };
   }
+  const sharedFolder = desktopSharedFolder(target.key);
   const command = (args: string[]) => [runtime, ...args].join(" ");
   return {
     install,
@@ -1323,9 +1257,11 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
-      runtime === "container" && target.key !== SHARED_LOCAL_VM_TARGET.key
+      runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || appleFolderNeedsQuoting(sharedFolder))
         ? null
-        : command(containerRunArgs(runtime, "CHANGE_ME", target)),
+        : command(containerRunArgs(runtime, "CHANGE_ME", target, {
+          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolder,
+        })),
     start: command(["start", target.containerName]),
     stop: command(["stop", target.containerName]),
     remove: command(["rm", runtime === "container" ? "--force" : "-f", target.containerName]),

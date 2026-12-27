@@ -4,6 +4,7 @@
 // character, its balloon, the desktop windows' brain) lives behind a dynamic
 // import in src/components/floating-bots, fetched only once a bot floats.
 import { reportAchievement } from "./achievements";
+import { t } from "./i18n";
 
 export interface FloatingBotEntry {
   id: string;
@@ -171,11 +172,11 @@ export const HOTKEY_CHOICES = ["Control+Alt+Space", "Control+Shift+Space", "Alt+
 export type HotkeyChoice = (typeof HOTKEY_CHOICES)[number];
 export const DEFAULT_HOTKEY: HotkeyChoice = HOTKEY_CHOICES[0];
 
-/** An accelerator as the person reads it: Control+Option+Space on a Mac, Ctrl+Alt+Space elsewhere. */
+/** An accelerator as the person reads it: Control+Option+Space on a Mac, Ctrl+Alt+Space elsewhere, the space bar named in the interface's language. */
 export function hotkeyLabel(accelerator: string, mac: boolean): string {
   return accelerator
     .split("+")
-    .map((part) => (part === "Alt" ? (mac ? "Option" : "Alt") : part === "Control" ? (mac ? "Control" : "Ctrl") : part))
+    .map((part) => (part === "Alt" ? (mac ? "Option" : "Alt") : part === "Control" ? (mac ? "Control" : "Ctrl") : part === "Space" ? t("shortcuts.key.space") : part))
     .join("+");
 }
 export const FLOATING_LIVELINESS: readonly FloatingLiveliness[] = ["calm", "normal", "lively"];

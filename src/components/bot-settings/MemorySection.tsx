@@ -16,6 +16,7 @@ import { discardConfirmRequest, useConfirm } from "@/components/ConfirmProvider"
 import { cn } from "@/lib/cn";
 import { imeComposing } from "@/lib/ime-composing";
 import { t } from "@/lib/i18n";
+import { MemoryChoice, MemoryBlocks } from "./MemoryChoice";
 import { PanelPage } from "./PanelPage";
 import {
   MEMORY_INDEX,
@@ -81,6 +82,7 @@ export function MemoryToggleCard({ enabled, busy, onToggle }: { enabled: boolean
   return (
     <PaneSection>
       <SwitchRow
+        className="max-sm:min-h-11"
         label={t("botPanel.memory.let")}
         help={t("botPanel.memory.off")}
         description={busy ? t("botPanel.memory.busy").trim() : undefined}
@@ -112,6 +114,22 @@ export function TeamMemorySharingCard({ value, disabled, onChange }: { value: "s
         />
       </SettingRow>
     </PaneSection>
+  );
+}
+
+export function MemorySettings({ bot, active, onToggle }: { bot: Bot; active: boolean; onToggle: (enabled: boolean) => void }) {
+  const { config } = useStoreFields("config");
+  const dispatch = useStoreDispatch();
+  return (
+    <MemoryBlocks
+      toggle={<MemoryToggleCard enabled={bot.memoryEnabled !== false} busy={Boolean(bot.busy)} onToggle={onToggle} />}
+      choice={active && <MemoryChoice bot={bot} />}
+      team={<TeamMemorySharingCard
+        value={teamMemorySharingOf(bot)}
+        disabled={!canEditBotField(config, bot, "teamMemorySharing")}
+        onChange={(next) => dispatch({ type: "updateBot", botId: bot.id, patch: { teamMemorySharing: next } })}
+      />}
+    />
   );
 }
 
@@ -622,12 +640,7 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
 
   return (
     <div className="flex flex-col gap-5">
-      <MemoryToggleCard enabled={bot.memoryEnabled !== false} busy={Boolean(bot.busy)} onToggle={onToggle} />
-      <TeamMemorySharingCard
-        value={teamMemorySharingOf(bot)}
-        disabled={!canEditBotField(state.config, bot, "teamMemorySharing")}
-        onChange={(next) => dispatch({ type: "updateBot", botId: bot.id, patch: { teamMemorySharing: next } })}
-      />
+      <MemorySettings key={bot.id} bot={bot} active={active} onToggle={onToggle} />
 
       {lendingReview && (
         <LendingReviewNotice

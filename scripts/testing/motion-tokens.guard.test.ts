@@ -14,6 +14,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { WIDGET_TOKENS_TS, widgetTokensSource } from "../gen-widget-tokens.mjs";
 import { MOTION_MS } from "../../src/lib/motion";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -209,7 +210,16 @@ describe("one motion language: tokens only", () => {
 
   it("the components use the duration and curve utilities of the tokens", () => {
     const sources = files(SRC, (path) => /\.(ts|tsx)$/.test(path) && !/\.test\.(ts|tsx)$/.test(path) && !OUT_OF_SCOPE.test(sourceName(path)) && !sourceName(path).endsWith("/lib/motion.ts"));
-    const offenders = sources.flatMap((path) => classOffenders(readFileSync(path, "utf8"), sourceName(path)));
+    // Widget fallbacks copy the stylesheet's curves. Only accept the exact
+    // generated table here, so a hand-written curve still fails the guard.
+    const offenders = sources.flatMap((path) => {
+      const source = readFileSync(path, "utf8");
+      if (path === WIDGET_TOKENS_TS) {
+        expect(source).toBe(widgetTokensSource());
+        return [];
+      }
+      return classOffenders(source, sourceName(path));
+    });
     expect(offenders).toEqual([]);
   });
 

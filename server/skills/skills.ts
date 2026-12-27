@@ -1268,10 +1268,10 @@ function installPreparedSkill(
   const target = join(root, name);
   if (entryExistsWithoutFollowing(target)) {
     if (directoryEntryState(target) !== "directory") {
-      return { error: `skill path must be a real directory, not a symlink or file: ${name}` };
+      return { error: `skill path must be a real directory, not a symlink or file: ${name}. In Skills, choose Archive to free the name.` };
     }
     if (!options.appliedStageId || !installedLearnedSkillMatches(botId, name, { ...entry })) {
-      return { error: `skill directory already exists without a matching manifest entry: ${name}` };
+      return { error: `skill directory already exists without a matching manifest entry: ${name}. In Skills, choose Import again or Archive to free the name.` };
     }
     try {
       manifest[name] = entry;

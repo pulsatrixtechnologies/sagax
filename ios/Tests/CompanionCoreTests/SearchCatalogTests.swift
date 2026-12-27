@@ -37,6 +37,34 @@ final class SearchCatalogTests: XCTestCase {
                   matchStart: start, matchLength: length, botId: "a", groupId: nil, name: "Aurora", task: nil, onActivePath: true)
     }
 
+    func testFilesKeepTheirMessageAndNeverReadHiddenBots() {
+        var message = Message(id: "m", role: .bot, kind: .text, at: 1)
+        message.attachments = ["Résumé.pdf", "Resume.txt", "Other"].map {
+            MessageImageAttachment(kind: "file", name: $0)
+        }
+        let rows = SearchCatalog.library(query: "resume", scopes: [.files],
+            bots: [bot("a", name: "Ada"), bot("b", name: "Hidden", hidden: true)],
+            rooms: [], routines: [], transcript: { thread in
+                XCTAssertEqual(thread, "t-a")
+                return [message]
+            }, schedule: { _ in "" })
+        XCTAssertEqual(rows.map(\.id), ["file.t-a:m.0", "file.t-a:m.1"])
+        XCTAssertEqual(rows.map(\.scope), [.files, .files])
+        XCTAssertFalse(SearchCatalog.scopes(mode: .newChat, organization: true, includeLibrary: true).contains(.files))
+    }
+
+    func testRoutineMatchesPromptOwnerAndScheduleWithoutReadingTranscripts() {
+        let routine = Routine(id: "r", name: "Morning", prompt: "Prepare **budget**", botId: "a",
+                              runOn: "local", enabled: true, schedule: .daily(time: "09:30", weekdays: [1]),
+                              durationMinutes: 10, createdAt: 1, updatedAt: 1)
+        for query in ["morning", "BUDGET", "Ada", "Monday", "absent"] {
+            let rows = SearchCatalog.library(query: query, scopes: [.routines], bots: [bot("a", name: "Ada")],
+                rooms: [], routines: [routine], transcript: { _ in XCTFail("Files were not requested"); return [] },
+                schedule: { _ in "Monday" })
+            XCTAssertEqual(rows.map(\.id), query == "absent" ? [] : ["routine.r"])
+        }
+    }
+
     private func ids(_ entries: [SearchEntry]) -> [String] { entries.map(\.id) }
 
     func testEmptySearchListsBotsThenGroupChatsThenPeoplePinnedFirstThenRecent() {
@@ -93,7 +121,7 @@ final class SearchCatalogTests: XCTestCase {
 
     func testFilterMenuOffersMembersOnlyOnAnOrganizationServer() {
         XCTAssertEqual(SearchCatalog.scopes(mode: .search, organization: false), [.bots, .groups, .threads, .messages])
-        XCTAssertEqual(SearchCatalog.scopes(mode: .search, organization: true), SearchScope.allCases)
+        XCTAssertEqual(SearchCatalog.scopes(mode: .search, organization: true, includeLibrary: true), SearchScope.allCases)
         XCTAssertEqual(SearchCatalog.scopes(mode: .newChat, organization: false), [.bots])
         XCTAssertEqual(SearchCatalog.scopes(mode: .newChat, organization: true), [.bots, .people])
     }

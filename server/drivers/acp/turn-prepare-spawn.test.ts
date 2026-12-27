@@ -27,6 +27,21 @@ function deps(sessions: Map<string, AcpSession>, overrides: Partial<AcpSpawnDeps
 afterEach(() => { takeEngineClosed("thread-1"); vi.restoreAllMocks(); });
 
 describe("why a turn starts an engine (#4394)", () => {
+  it.skipIf(process.platform !== "darwin")("keeps the settings profile across retries and never crosses the confinement boundary", () => {
+    vi.spyOn(warmResources, "register").mockReturnValue({ active: () => true, retiring: () => {} } as never);
+    const sessions = new Map<string, AcpSession>();
+    const openSession = vi.fn(deps(sessions).openSession);
+    const launch = { openSession, threadId: "settings-thread" };
+    const own = prepareAcpSpawn(deps(sessions, launch));
+    const outside = prepareAcpSpawn(deps(sessions, { ...launch, turn: { botId: "bot", asksEach: true } }));
+    expect(outside.session).not.toBe(own.session);
+    expect(openSession.mock.calls.at(-1)?.[6]).toContain("deny file-write*");
+    outside.launchSession();
+    expect(openSession.mock.calls.at(-1)?.[6]).toContain("deny file-write*");
+    expect(prepareAcpSpawn(deps(sessions, launch)).session).not.toBe(outside.session);
+    expect(openSession.mock.calls.at(-1)?.[6]).toBeUndefined();
+  });
+
   it("says nothing when the warm engine takes the turn", () => {
     vi.spyOn(warmResources, "register").mockReturnValue({ active: () => true, retiring: () => {} } as never);
     const sessions = new Map<string, AcpSession>();

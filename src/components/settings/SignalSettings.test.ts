@@ -19,7 +19,7 @@ describe("quiet hours setting (#2695)", () => {
 describe("channels per level (#4250 S2: one page for the one attention policy)", () => {
   it("turns a channel on or off for one level, in the channels' own order", () => {
     const off = toggleLevelChannel(DEFAULT_LEVEL_CHANNELS, "card", "sms", false);
-    expect(off.card).toEqual(["push", "teams", "telegram", "whatsapp"]);
+    expect(off.card).toEqual(["push", "teams", "teamschannel", "telegram", "whatsapp"]);
     expect(off.urgent).toEqual(DEFAULT_LEVEL_CHANNELS.urgent);
     const back = toggleLevelChannel({ card: ["telegram"], urgent: ["push"] }, "card", "push", true);
     expect(back.card).toEqual(["push", "telegram"]);
@@ -33,7 +33,7 @@ describe("channels per level (#4250 S2: one page for the one attention policy)",
     expect(html).toContain('data-settings-row="signalBudget"');
     expect(html).toContain('data-signal-channels="urgent"');
     expect(html).toContain('data-signal-channels="card"');
-    expect((html.match(/data-signal-channel="/g) ?? []).length).toBe(10);
+    expect((html.match(/data-signal-channel="/g) ?? []).length).toBe(12);
     expect(html).toContain("Urgent, reach me by");
   });
 

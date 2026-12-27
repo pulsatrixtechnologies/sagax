@@ -4,7 +4,7 @@
  * the verdict. A second answer does not start a second turn. */
 import { createHash } from "node:crypto";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
-import { savePermissionPass, takeMatchingPermissionPass } from "../turns/saved-permission-pass.ts";
+import { permissionStep, savePermissionPass, takeMatchingPermissionPass } from "../turns/saved-permission-pass.ts";
 
 export type Host = Record<string, any>;
 
@@ -43,11 +43,10 @@ export async function deliverLatePermission(host: Host, input: {
   const text = host.store.groupByThread?.(threadId) ? `@${owner.name}: ${verdict}` : verdict;
   const sendId = `late-permission-${createHash("sha256").update(`${threadId}:${requestId}`).digest("hex").slice(0, 32)}`;
 
-  // what a text asked passes once to the letter, not by the line its card shows (runtime-events/request-opened.ts)
-  const exact = (cardMessage as { unprovenBy?: string }).unprovenBy ? `\0${card.toolInput ?? ""}` : "";
-  // the pass is there before the turn it starts asks again
-  const pass = behavior === "allow" && namedTool
-    ? { threadId, tool: namedTool, summary: `${typeof card.subtitle === "string" ? card.subtitle : ""}${exact}` }
+  const summary = permissionStep(card.mcpTool ?? namedTool, card.subtitle, card.toolInput, Boolean(cardMessage.unprovenBy));
+  // The pass is there before the turn it starts asks again.
+  const pass = behavior === "allow" && namedTool && summary !== null
+    ? { threadId, tool: namedTool, summary }
     : null;
   if (pass) savePermissionPass(host, pass);
   try {

@@ -18,7 +18,8 @@ final class BubbleColorsTests: XCTestCase {
                     }
                     // cut from the accent: white text on a coloured one (#4096);
                     // Black, the Grok look, keeps its neutral grey (2026-11-01)
-                    if !BubbleColors.keepsNeutralBubbles(p.id), p.bubbleUser != BubbleColors.user(accent: p.accent, buttonInk: p.accentInk).fill {
+                    // the reference layout names its own room bubble (a 1:1 wears the bot's colour)
+                    if !BubbleColors.keepsNeutralBubbles(p.id), !p.id.isGrok, p.bubbleUser != BubbleColors.user(accent: p.accent, buttonInk: p.accentInk).fill {
                         failures.append("\(family.id.rawValue)/\(variant.id) \(scheme.rawValue): bubble is not cut from the accent")
                     }
                     if !BubbleColors.keepsNeutralBubbles(p.id), !BubbleColors.isNeutral(p.accent), p.bubbleUserText != SkinColor(0xFFFFFF) {
@@ -34,8 +35,8 @@ final class BubbleColorsTests: XCTestCase {
         for id in SkinID.allCases {
             let p = id.palette
             let bot = p.bubbleAssistant
-            // Sagax names its bot's bubble itself, a warm tone (--skin-bot-bubble)
-            if id != .sagaxDark, id != .sagaxLight {
+            // Sagax names its bot's bubble itself, a warm tone (--skin-bot-bubble); Duet's greys are warm too
+            if id != .sagaxDark, id != .sagaxLight, !id.isDuet {
                 XCTAssertEqual(bot.red, bot.green, accuracy: 0.005, id.rawValue)
                 XCTAssertEqual(bot.green, bot.blue, accuracy: 0.005, id.rawValue)
             }

@@ -70,7 +70,7 @@ function references(): Array<{ id: string; full: string; brief: string }> {
     if (kind === "local") continue;
     rows.push({ id: `computer-${kind}`, full: computerPrompt(kind), brief:
       (kind.startsWith("vm-")
-        ? ` You have ${kind === "vm-private" ? "your own" : "a shared"} isolated Cua sandbox. Only /home/cua/workspace is durable; no other host folder is mounted. Use vm_exec for commands and files, computer tools for desktop actions; host file tools cannot reach it. Hand files back with attach_file, never VM path links. Inspect state first, prefer accessibility targets.`
+        ? ` You have ${kind === "vm-private" ? "your own" : "a shared"} isolated Cua sandbox. Only /home/cua/workspace is durable; no other host folder is mounted, except one the person may share read-only at /mnt/shared. Use vm_exec for commands and files, computer tools for desktop actions; host file tools cannot reach it. Hand files back with attach_file, never VM path links. Inspect state first, prefer accessibility targets.`
         : kind === "vps" ? " Your assigned computer is the user's self-hosted Linux VPS, no Boat key needed. Its filesystem is disposable; keep durable work elsewhere or hand it back in chat."
         : " Use your assigned cloud computer's advertised tools. Inspect screenshots before coordinate actions.")
       + read(`computer-${kind}`) + SIGN_IN_PROMPT });

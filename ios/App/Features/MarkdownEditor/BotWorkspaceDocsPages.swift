@@ -136,10 +136,9 @@ struct BotDocsList: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { if let entry = renaming { Task { await rename(entry) } } }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             deleteTitle,
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button("Delete", role: .destructive) {
                 if let deleting { Task { await confirmDelete(deleting) } }

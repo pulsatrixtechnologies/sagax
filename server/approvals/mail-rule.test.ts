@@ -177,6 +177,10 @@ it("an admin's rule on a member's bot answers there only when it says so, while 
 it("the second choice is on an email's open card only", () => {
   const card = (source: string, more = {}) => ({ kind: "options", card: { tool: "update_profile", ownerRule: { tool: "sagax:profile", scope: { call: "x", source }, from: "unproven" }, ...more } });
   expect(withMailTool(card(MAIL_SOURCE), () => undefined).card).toMatchObject({ ownerRuleTool: { tool: "sagax:profile", scope: { call: "*", source: MAIL_SOURCE }, from: "unproven" } });
+  for (const tool of [DELETE, "mcp__parcels__remove_file"]) {
+    const deletion = card(MAIL_SOURCE, { tool });
+    expect(withMailTool(deletion, () => undefined)).toBe(deletion);
+  }
   for (const other of [card(TEXT), card(MAIL_SOURCE, { answered: "allow" }), { kind: "text" }]) expect(withMailTool(other, () => undefined)).toBe(other);
 });
 

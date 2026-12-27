@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { PAGE_CAP_LIMITS, PAGE_STORE_DOC_ID, type PageStoreQuery, type PageStoreScope } from "../../shared/page-capabilities.ts";
+import { PAGE_CAP_LIMITS, PAGE_STORE_NAME, PAGE_STORE_DOC_ID, type PageStoreQuery, type PageStoreScope } from "../../shared/page-capabilities.ts";
 
 export interface StoredDoc {
   id: string;
@@ -173,6 +173,43 @@ export class PageStore {
     if (input.room !== undefined && grew > 0 && grew > input.room) return { ok: false, status: 409, code: "too_large", error: "The page's person has no room left for their pages." };
     this.save(pageId, data);
     return { ok: true, doc: copy(doc), grew };
+  }
+
+  /** Only the page's shared rows travel. Reader keys and writer identities stay here. */
+  sharedRows(pageId: string) {
+    const rows: Record<string, Record<string, unknown>> = Object.create(null);
+    for (const [name, docs] of Object.entries(this.load(pageId))) {
+      for (const [key, doc] of Object.entries(docs)) {
+        if (scopeOf(key, doc) === "shared") (rows[name] ??= Object.create(null))[doc.id] = doc.value;
+      }
+    }
+    return rows;
+  }
+
+  /** Stage the entire import before replacing anything, retaining reader rows
+   * and the original attribution of unchanged documents. */
+  replaceSharedRows(pageId: string, rows: unknown, by: string, room: number): void {
+    const object = (value: unknown): value is Record<string, unknown> =>
+      !!value && typeof value === "object" && !Array.isArray(value);
+    const invalid = new Error("Invalid page records");
+    if (!object(rows) || Object.keys(rows).length > PAGE_CAP_LIMITS.storeCollections) throw invalid;
+    const data = structuredClone(this.load(pageId));
+    for (const docs of Object.values(data)) {
+      for (const [key, doc] of Object.entries(docs)) if (scopeOf(key, doc) === "shared") delete docs[key];
+    }
+    for (const [name, values] of Object.entries(rows)) {
+      if (!PAGE_STORE_NAME.test(name) || name in Object.prototype || !object(values)) throw invalid;
+      const docs = data[name] ??= {};
+      for (const [id, value] of Object.entries(values)) {
+        if (!PAGE_STORE_DOC_ID.test(id) || id in Object.prototype || Buffer.byteLength(JSON.stringify(value)) > PAGE_CAP_LIMITS.storeDocumentBytes) throw invalid;
+        const old = this.load(pageId)[name]?.[id];
+        docs[id] = old && JSON.stringify(old.value) === JSON.stringify(value) ? old : { id, value, by, at: this.now(), scope: "shared" };
+      }
+      if (Object.keys(docs).length > PAGE_CAP_LIMITS.storeDocuments) throw invalid;
+    }
+    const bytes = Buffer.byteLength(JSON.stringify(data));
+    if (bytes > PAGE_CAP_LIMITS.storePageBytes || bytes - this.bytes(pageId) > room) throw invalid;
+    this.save(pageId, data);
   }
 
   /** Remove one document this reader sees; false when there is none. */

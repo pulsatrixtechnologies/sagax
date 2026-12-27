@@ -37,10 +37,9 @@ struct OtherComputersSection: View {
             Button(String(localized: "Save")) { Task { await rename() } }
             Button(String(localized: "Cancel"), role: .cancel) {}
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Remove \(removing?.name ?? "")?"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button(String(localized: "Remove"), role: .destructive) { Task { await remove() } }
             Button(String(localized: "Cancel"), role: .cancel) {}

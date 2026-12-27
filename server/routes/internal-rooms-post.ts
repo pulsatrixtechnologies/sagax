@@ -11,6 +11,10 @@ import { keepBounded } from "../keep-bounded.ts";
  * budget again, as it does after a restart. */
 const ROOM_BUDGETS_KEPT = 1_000;
 
+/** Someone else than the person the bot works for reads that room. */
+const othersRead = (room: InternalRoomsGroup, owner: string): boolean =>
+  (room.humanIds ?? []).some((id) => id.trim().toLowerCase() !== owner.trim().toLowerCase());
+
 export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof PASS | void> {
   // post_to_room: a bot puts ONE message into a room it belongs to,
   // without a turn being started for anyone. Everything about it is a
@@ -46,6 +50,8 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
     lastHumanRoomMessageAt,
     notifyRoomPost,
     peerReviewRequired,
+    effectiveBotOwner,
+    reachOut,
     isUnattended,
     turnAttachmentKey,
     offerRoomPostToBots,
@@ -131,7 +137,11 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
     return json(res, 429, { error: preflight.message });
   }
   let poster = from;
-  if (peerReviewRequired(from, fromThreadId)) {
+  // in a turn something from outside woke, words other people read ask the person first, at Full access too [D-20261226-003]
+  const asked = othersRead(room, effectiveBotOwner(from)) ? await reachOut?.({ room: room.name, message, group_id: room.id }) : null;
+  if (asked && asked !== "allowed") return json(res, asked.status, asked.body);
+  const reviewed = !asked && peerReviewRequired(from, fromThreadId);
+  if (reviewed) {
     // Same gate ask_bot carries, aimed at the room instead of a peer:
     // a bot the user asked to be consulted about must be consulted here
     // too, or the newest way to reach other bots is the one way round it.
@@ -146,6 +156,8 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
     );
     requireActiveInternalCapability();
     if (verdict !== "allow") return json(res, 200, peerApprovalFailure(verdict));
+  }
+  if (asked || reviewed) {
     // The card may have been open for minutes. Re-read both records so a
     // roster change, a section move, or a deletion during that window
     // cannot be posted through on a stale decision.

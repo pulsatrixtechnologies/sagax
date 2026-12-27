@@ -6,12 +6,26 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
-  routineNotice: "chat.routineNotice",
+  projectTabs: "work.projectTabs",
+  creationTools: "work.creationTools",
+  creationFilters: "work.creationFilters",
+  creationRow: "work.creationRow",
+  applicationGrant: "settings.applicationGrant",
+  appAccess: "settings.apps",
+  appConnections: "windows.connections",
+  drawing: "surfaces.page",
+  accountEmail: "settings.account", usageBreakdown: "settings.usage",
+  inbox: "shell.inbox",
+  routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
+  keptParts: "chat.keptParts",
+  keptTools: "chat.keptTools",
+  keptBulk: "chat.keptBulk",
+  keptRow: "chat.keptRow",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
-  composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
+  composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
 };
 
@@ -70,4 +84,31 @@ it("accepts qualified v1 and page ids without double prefixes or loss of synced 
   expect(layout[PAGE_ELEMENTS]?.composerBar.order).toEqual(["chat.composer.plus", "chat.composer.voice", "chat.composer.model"]);
   expect(layout[PAGE_ELEMENTS]?.botPage.hidden).toEqual(["bot.page.tab:general"]);
   expect(JSON.parse(serializeUiLayout(layout)).elements).toEqual({ future: true });
+});
+
+it("restores the application controls in the person's order and keeps hidden controls out", () => {
+  const layout = load({ version: 1, zones: {
+    applicationGrant: {
+      order: ["settings.applicationGrant.team", "settings.applicationGrant.name", "settings.applicationGrant.send", "settings.applicationGrant.read"],
+      hidden: ["settings.applicationGrant.launch", "settings.applicationGrant.copy"],
+    },
+  } });
+  const zone = layout.zones.applicationGrant;
+  expect(zone.order.indexOf("team")).toBeLessThan(zone.order.indexOf("name"));
+  expect(zone.order.indexOf("send")).toBeLessThan(zone.order.indexOf("read"));
+  expect(zone.order).not.toContain("launch");
+  expect(zone.order).not.toContain("copy");
+  expect(zone.hidden).toEqual(["launch", "copy"]);
+});
+
+it("keeps the recovery card order and hidden actions across reloads", () => {
+  expect(ZONE_IDS).toContain("keptParts");
+  expect(ZONE_REGISTRY.keptTools.components.every(item => item.hideable && !item.fixed)).toBe(true);
+  const layout = load({ version: 1, zones: {
+    keptParts: { order: ["files", "why"], hidden: ["all"] },
+    keptTools: { order: ["download", "resend"], hidden: ["remove"] },
+  } });
+  expect(layout.zones.keptParts.hidden).toContain("all");
+  expect(layout.zones.keptTools.order.slice(0, 2)).toEqual(["download", "resend"]);
+  expect(layout.zones.keptTools.hidden).toContain("remove");
 });

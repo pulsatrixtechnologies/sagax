@@ -18,7 +18,7 @@ import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 // phases at the top of the bubble (LiveWritingPhases); they go with the turn.
 import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "react";
 import { cn } from "@/lib/cn";
-import { chatLiveFitClass, chatLiveRoomFitClass, chatLiveWideClass } from "@/lib/chat-bubble-width";
+import { CHAT_BUBBLE_TEXT_CLASS, chatLiveFitClass, chatLiveRoomFitClass, chatLiveWideClass } from "@/lib/chat-bubble-width";
 import { useChatWidth } from "@/lib/chat-width-preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
@@ -139,13 +139,16 @@ export function LiveReply({
         data-chat-bubble
         aria-busy="true"
         className={cn(
-          "rounded-[18px] text-[13px] leading-5 text-ink", botReplyClass,
+          // the settled bubble's type: nothing changes size when the reply is done (#10173)
+          CHAT_BUBBLE_TEXT_CLASS, "rounded-[18px] text-ink", botReplyClass,
           room && !wide ? roomFit : wide ? liveWide : liveFit,
         )}
       >
         {writing && <LiveWritingPhases writing={writing} words={words} alone={!visible} />}
         {visible && (
-          <div className="flex min-w-0 flex-col gap-2">
+          // the settled reply's spacing: a block's margins fold into the one
+          // before it, and a new section takes twice the gap (.chat-md in styles.css)
+          <div className="min-w-0 [&>:not(:first-child)]:mt-2">
             {blocks.map((block, index) => (
               // a block's index is its identity: finished blocks never change
               <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} streaming />

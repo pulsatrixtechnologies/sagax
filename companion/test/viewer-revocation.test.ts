@@ -14,11 +14,11 @@ const close = (server: Server) => new Promise<void>((resolve) => {
 });
 
 /** Opens the viewer through the sidecar and resolves once it is upgraded. */
-const openViewer = (port: number) => new Promise<Duplex>((resolve, reject) => {
+const openViewer = (port: number, path: string) => new Promise<Duplex>((resolve, reject) => {
   const req = request({
     hostname: "127.0.0.1",
     port,
-    path: "/api/desktop-viewer/sandbox/me/websockify",
+    path,
     headers: {
       authorization: "Bearer fixture-token",
       connection: "Upgrade",
@@ -44,7 +44,7 @@ const hungUp = (socket: Duplex) => new Promise<void>((resolve) => {
   socket.once("close", () => resolve());
 });
 
-describe("sandbox viewer and device access", () => {
+describe.each(["/api/desktop-viewer/sandbox/me/websockify", "/api/bots/demo/remote-sessions/123456abcdef/control"])("%s and device access", (path) => {
   for (const revoke of ["device", "cloud desktop access"] as const) {
     it(`closes an open viewer when the ${revoke} is revoked`, async () => {
       let valid = true;
@@ -67,7 +67,7 @@ describe("sandbox viewer and device access", () => {
       relay.on("upgrade", (req, socket, head) => handler.upgrade(req, socket, head));
       const relayPort = await listen(relay);
       try {
-        const viewer = await openViewer(relayPort);
+        const viewer = await openViewer(relayPort, path);
         expect(viewer.destroyed).toBe(false);
         expect(harnessSides).toHaveLength(1);
         const harnessClosed = hungUp(harnessSides[0]!);
@@ -82,7 +82,7 @@ describe("sandbox viewer and device access", () => {
         // Another device's revocation leaves a fresh viewer open.
         valid = true;
         allowed = true;
-        const fresh = await openViewer(relayPort);
+        const fresh = await openViewer(relayPort, path);
         handler.disconnectDevice("another-phone");
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(fresh.destroyed).toBe(false);

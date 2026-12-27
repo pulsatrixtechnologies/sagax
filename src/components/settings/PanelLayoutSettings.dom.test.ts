@@ -66,7 +66,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
   it("lists the panel's tabs, sections and buttons and the bar's buttons in today's order", () => {
     mount();
     expect(names("tabs")).toEqual(["panel:activity", "panel:library", "panel:coding"]);
-    expect(names("sections")).toEqual(["routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance"]);
+    expect(names("sections")).toEqual(["routines", "suggestions", "computer", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance"]);
     expect(names("buttons")).toEqual(["gear", "share", "close"]);
     // the message bar as one line: + left of the field, the rest right of it
     // no Stop: the activity line above the bar holds it (D-20261204-015)

@@ -127,6 +127,8 @@ export interface ModelChoose {
   model?: (option: { images?: boolean }) => boolean;
   /** A model typed in the search, outside the catalog, can be picked too. */
   custom?: { label: (text: string) => string };
+  /** `value` is a saved setting: only a pick changes it, never opening the menu. */
+  pickedOnly?: boolean;
 }
 
 /** The bot the menu leans on when it only chooses (no bot is touched). */
@@ -353,7 +355,7 @@ export function ModelPicker({
     acceptModel: choose?.model,
   });
   const movedLine = useTurnedOffModelRepair({
-    menu, locked, excluded, selectedOff, follows, botModelOff, replacement, selectable,
+    menu, locked, excluded: excluded && !choose?.pickedOnly, selectedOff, follows, botModelOff, replacement, selectable,
     onChoose: choose?.onPick, viewerLocal, dispatch, bot, threadId, savedSelection, active, profile,
   });
   const onRow = (row: ModelMenuRow) => {
@@ -460,6 +462,8 @@ export function ModelPicker({
     ? () => { closeAll(); openModelWindow(bot.id); }
     : undefined;
 
+  // Claude's layout writes the name, then the effort in grey (#10941)
+  const chipEffort = modelsOnly && !choose && !modeChip && !autoOn && !selectedVariantLabel && selection.effort ? effortLabel(selection.effort) : undefined;
   const trigger = ModelPickerTrigger({
     plain: contained && surface === "plain",
     windowOnly,
@@ -473,10 +477,11 @@ export function ModelPicker({
     triggerRef,
     menu,
     toggleMenu: () => toggleMenu(),
-    composerLabel,
+    composerLabel: chipEffort ? modelPickerComposerLabel({ ...pickedChip, selection: { ...selection, effort: undefined } }) : composerLabel,
     composerLine: heldReason ? `${composerLine}\n${heldReason}` : composerLine,
     accountHeld: heldReason,
-    chipGlyph: modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
+    chipEffort,
+    chipGlyph: modelsOnly ? undefined : modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
     followLine: followLine + servedLine,
     summary,
     selection,
@@ -514,6 +519,7 @@ export function ModelPicker({
       limitEngine={autoInstance?.instanceId ?? selection.instanceId}
       busyUpdatesBotDefault={busyUpdatesBotDefault}
       menuSections={menuSections}
+      homeInstanceId={choose?.pickedOnly ? selection.instanceId : undefined}
       onRow={onRow}
       favoriteKeys={favoriteKeys}
       openProviders={openProviders}
@@ -584,6 +590,7 @@ function ModelPickerShell({
   contextSize,
   customModel,
   modeMenu,
+  homeInstanceId,
   note,
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
@@ -629,6 +636,7 @@ function ModelPickerShell({
   customModel?: { label: (text: string) => string; onPick: (text: string) => void };
   /** #4900, #5088: the chat bar's mode menu, the model panel's short view. */
   modeMenu?: ModelPanelProps["modes"];
+  homeInstanceId?: string;
   /** What opening the menu just changed (a turned-off model). */
   note?: string | null;
 }) {
@@ -730,6 +738,7 @@ function ModelPickerShell({
         contextSize,
         customModel,
         modeMenu,
+        homeInstanceId,
         note,
       }))}
     </div>

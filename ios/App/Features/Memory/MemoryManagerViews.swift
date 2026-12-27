@@ -306,10 +306,9 @@ struct MemoryBrowsePage: View {
                 .accessibilityIdentifier("memory-notice")
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(model.selected.count) notes? They can be undone for a moment."),
-            isPresented: $confirmDelete,
-            titleVisibility: .visible
+            isPresented: $confirmDelete
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 Task { await model.deleteSelected(session, source: source, folder: folder) }

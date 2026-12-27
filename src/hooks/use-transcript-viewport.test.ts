@@ -77,6 +77,7 @@ const react = vi.hoisted(() => {
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), ...react.hooks }));
 
 const store = vi.hoisted(() => ({
+  selectStream: undefined as undefined | ((state: { streaming: Record<string, string> }) => unknown),
   state: {
     focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
@@ -95,7 +96,7 @@ vi.mock("@/state/store-selector", async () => {
     useStoreDispatch: () => useStore().dispatch,
     // Empty on purpose: this suite checks the instant jump. A glide starts
     // only while a reply is being written, and none of these cases is one.
-    useStreamSelector: () => "",
+    useStreamSelector: (select: NonNullable<typeof store.selectStream>) => { store.selectStream = select; return select({ streaming: {} }); },
   };
 });
 
@@ -126,16 +127,19 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
-  private scrollListeners = new Set<() => void>();
-  addEventListener(_: "scroll", listener: () => void) {
-    this.scrollListeners.add(listener);
+  private listeners = new Map<string, Set<() => void>>();
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
   }
-  removeEventListener(_: "scroll", listener: () => void) {
-    this.scrollListeners.delete(listener);
+  removeEventListener(type: string, listener: () => void) {
+    this.listeners.get(type)?.delete(listener);
+  }
+  fire(type: string) {
+    for (const listener of this.listeners.get(type) ?? []) listener();
   }
   /** The browser's scroll event, after a move. */
   scrolled() {
-    for (const listener of this.scrollListeners) listener();
+    this.fire("scroll");
   }
   scrollTo(options: ScrollToOptions) {
     this.calls.push(options);
@@ -345,6 +349,15 @@ describe("transcript viewport", () => {
     view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));
     expect(view.current.following).toBe(false);
     const reading = scroller.scrollTop;
+    view.rerender({ messages: rows(12) });
+    expect(scroller.scrollTop).toBe(reading);
+  });
+
+  it("stays where the reader opens something in a row, as it grows (#10173)", () => {
+    const view = mount({ messages: rows(10) });
+    const reading = scroller.scrollTop;
+    view.act(() => scroller.fire("sagax:reader-opens"));
+    expect(view.current.following).toBe(false);
     view.rerender({ messages: rows(12) });
     expect(scroller.scrollTop).toBe(reading);
   });
@@ -1101,4 +1114,12 @@ describe("transcript viewport", () => {
     expect(onLoadOlder).toHaveBeenCalledTimes(1);
     expect(dispatched).toEqual([]);
   });
+});
+
+it("keeps the shell, header, composer and edge fades subscribed only to reply presence", () => {
+  mount();
+  const select = (thread: string) => store.selectStream!({ streaming: { thread, other: "busy" } });
+  expect(select("")).toBe(false);
+  expect(select("a")).toBe(true);
+  expect(select("a second piece")).toBe(select("a"));
 });

@@ -5,6 +5,7 @@
 // opened again once it ended, and closes when idle. The host's own access rule (Always allow /
 // Ask / Never) holds. When the person chose "Isolated environment", the calls
 // go to a VM the bot provisioned on that host, enrolled as a host of its own.
+import type { Duplex } from "node:stream";
 import {
   hostOnline,
   modeLabel,
@@ -215,6 +216,8 @@ interface SessionDeps {
   /** `botId` owns the session row; `actor` is the bot that asked for the
    * command (the audit names it). */
   exec(input: { principalId: string; botId: string; threadId: string; id?: string; command: string; timeoutMs?: number; actor?: string }): Promise<RemoteExecResult | { error: string }>;
+  /** One byte stream to a port of that computer's loopback (#9928). */
+  connectPort?(input: { principalId: string; botId: string; id: string; port: number; actor?: string }): Promise<Duplex | { error: string }>;
   screen(principalId: string, botId: string, id: string): Promise<Buffer | null>;
   close(principalId: string, botId: string, id: string, options?: { gatewayFirst?: boolean; stale?: boolean; onGatewayFailed?: () => void }): Promise<unknown>;
   markQuiet(id: string): void;
@@ -626,6 +629,38 @@ export function createHostComputerRouter(deps: {
     return (await run()).out;
   };
 
+  /** Whether the person has a session open there now: nothing to wait for. */
+  function hasSession(principalId: string, hostId: string): boolean {
+    const known = open.get(key(principalId, hostId));
+    if (!known) return false;
+    const live = deps.sessions.target({ principalId, botId: known.botId, threadId: "", id: known.sessionId });
+    return Boolean(live) && timeLeft(known, live!.endAt) > 0;
+  }
+
+  /** A byte stream to one port of that computer, on the person's session there
+   * (#9928). It counts as a command that runs for as long as it is open. A
+   * session that refused it before anything was sent is replaced once. */
+  async function connectPort(principalId: string, botId: string, hostId: string, port: number): Promise<Duplex | { error: string }> {
+    for (let tries = 0; ; tries += 1) {
+      const session = await sessionOn(principalId, botId, hostId, HOST_COMMAND_TIME_MAX_MS);
+      if ("error" in session) return session;
+      const k = key(principalId, hostId);
+      let opened: (stream: Duplex | { error: string }) => void = () => undefined;
+      const answer = new Promise<Duplex | { error: string }>((resolve) => { opened = resolve; });
+      void onSession(k, session.sessionId, async () => {
+        const out = await (deps.sessions.connectPort?.({ principalId, botId: session.botId, id: session.sessionId, port, actor: botId }) ?? { error: "This server cannot open a path to that computer." });
+        opened(out);
+        if ("error" in out) return;
+        const known = open.get(k);
+        if (known && known.sessionId === session.sessionId) known.answeredAt = now();
+        if (!out.closed) await new Promise<void>((resolve) => out.once("close", () => resolve()));
+      }).catch((error: unknown) => opened({ error: error instanceof Error ? error.message : "That computer did not answer." }));
+      const out = await answer;
+      if (!("error" in out) || tries > 0 || !session.reused || !NOT_SENT.test(out.error)) return out;
+      await drop(principalId, hostId, session.sessionId);
+    }
+  }
+
   /** Close the sessions nobody used for a while, and the ones that ended. */
   async function sweep(): Promise<number> {
     let closed = 0;
@@ -949,7 +984,7 @@ export function createHostComputerRouter(deps: {
     return `The person shared these hosts with you as bot computers: ${list}.${hint} ${how} select_computer with host makes one your computer.`;
   }
 
-  return { views, choices, botHosts, select, selectByBot, answer, ask, call, needsCard, turnNote, provision, refreshVm, sweep, closeAll, promptPart, sessionOn };
+  return { views, choices, botHosts, select, selectByBot, answer, ask, call, needsCard, turnNote, provision, refreshVm, sweep, closeAll, promptPart, sessionOn, hasSession, connectPort };
 }
 
 function engineLabel(engine: BotComputerVmEngine): string {

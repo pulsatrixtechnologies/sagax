@@ -15,6 +15,7 @@
 import "./grump-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { GRUMP_SKIN_TIER, type GrumpSkin } from "../../shared/mascot-look";
@@ -479,6 +480,7 @@ export function GrumpMascot({ skin = "plain", color, size = 44, mood = "idle", e
   const shown = (running && live ? discrete : null) ?? stillFace ?? heldFace;
   const face = shown?.expression ?? expression ?? grumpExpressionForMood(mood);
   const palette = fxPalette(paint.fx, hex);
+  useStillShadow(root, ".grump-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

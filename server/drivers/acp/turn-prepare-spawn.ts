@@ -1,4 +1,5 @@
 /** ACP spawn contract, launch, and pooled-session adopt (#1383). */
+import { settingsSandbox } from "../../workspace/engine-settings-sandbox.ts";
 import { networkProxyEnvironment } from "../network-proxy.ts";
 import { createHash } from "node:crypto";
 import { MiB, warmResourcePerson, warmResources } from "../../resources/warm-resources.ts";
@@ -83,13 +84,14 @@ export function prepareAcpSpawn(deps: AcpSpawnDeps): AcpSpawnResult {
   // A support that applies the approval mode to the session on every
   // turn gets the same process whatever the mode: an approval change
   // is one RPC, not a cold start.
+  const settingsProfile = settingsSandbox(turn, spawnEnv);
   const contractKey = JSON.stringify([
     warmResourcePerson(turn), turn.botId ?? null,
     launch.command, launch.args ?? [], spawnArgs, cwd,
     support.sessionScopedApproval ? null : turnConfig.fullAuto === true, envFingerprint,
     support.spawnFingerprint?.(spawnEnv, turnConfig) ?? null,
     turn.toolScope ?? null,
-    inheritedScopeFingerprint,
+    inheritedScopeFingerprint, settingsProfile,
   ]);
   // The new-session default model rides the spawn env but stays out of
   // the fingerprint above: only session/new reads it, and a pooled
@@ -103,7 +105,7 @@ export function prepareAcpSpawn(deps: AcpSpawnDeps): AcpSpawnResult {
   // list is then current, not a pooled process's older one
   let launchedThisTurn = false;
   const launchSession = () => {
-    const opened = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], launchEnv, cwd, contractKey);
+    const opened = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], launchEnv, cwd, contractKey, settingsProfile);
     opened.launchModel = launchModel;
     opened.budget = warmResources.register({
       person: warmResourcePerson(turn), kind: "acp", bytes: 256 * MiB,

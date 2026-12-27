@@ -26,6 +26,7 @@ import { isComparisonWidget } from "../../../shared/widget-comparison";
 import { WidgetComparison } from "./WidgetComparison";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetSuggestions } from "./WidgetSuggestions";
+import { RoutineRuleReceipt } from "../ApprovalCard.tsx-parts/RuleReceipt";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
 import { RoutineScheduleWidget } from "./RoutineScheduleWidget";
 import { SURFACE, WIDTH } from "./widget-frame-style";
@@ -72,7 +73,8 @@ function isEmpty(field: WidgetField, values: WidgetValues): boolean {
 
 export function WidgetMessage({ botId, threadId, message }: { botId: string; threadId?: string; message: Message }) {
   const payload = message.widget;
-  if (payload?.routineScheduleId) return <RoutineScheduleWidget key={payload.routineScheduleId} routineId={payload.routineScheduleId} fallbackText={message.text ?? ""} />;
+  if (payload?.routineScheduleId) return <RoutineScheduleWidget key={payload.routineScheduleId} routineId={payload.routineScheduleId} fallbackText={message.text ?? ""}
+    receipt={<RoutineRuleReceipt card={message.card} />} />;
   // a row with no tree to draw still says what it said
   if (!payload?.root || typeof payload.root !== "object" || typeof payload.root.type !== "string") {
     return message.text

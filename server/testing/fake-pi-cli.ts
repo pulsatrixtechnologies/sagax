@@ -35,6 +35,7 @@
 
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { probeSettingsWrite } from "./settings-probe.ts";
 import { callMcp, scriptedCalls } from "./fake-mcp-stdio-client.ts";
 
 const mode = process.env.FAKE_PI_MODE ?? "happy";
@@ -579,6 +580,7 @@ function handle(cmd: any) {
       send({ type: "response", command: "set_thinking_level", success: true });
       return;
     case "prompt":
+      probeSettingsWrite();
       if (mode === "prompt-reject") {
         // mirrors pi rejecting a prompt submitted while a compaction runs
         send({ type: "response", command: "prompt", success: false, error: "fake pi: compaction in progress" });

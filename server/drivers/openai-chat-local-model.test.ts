@@ -603,3 +603,84 @@ describe("a background call on a local server (#5928)", () => {
     expect(turn?.headers["x-gate-priority"]).toBeUndefined();
   });
 });
+
+describe("a local model that only announces the next step", () => {
+  // A colon line is the flag's announcement. The last-sentence check does not
+  // catch it, so a local model whose driver left the flag unset used to stop.
+  const READY = "The report is ready:";
+
+  async function bare(replies: readonly string[], localModel: boolean) {
+    const requests: ChatRequest[] = [];
+    const server = createServer(async (request, response) => {
+      let data = "";
+      for await (const part of request) data += part.toString();
+      const body = JSON.parse(data) as ChatRequest;
+      requests.push(body);
+      say(response, replies[Math.min(requests.length, replies.length) - 1] ?? replies.at(-1)!);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("announcement fixture did not bind TCP");
+    const instance = createOpenAIChatRuntime({
+      input: { instanceId: randomUUID(), displayName: "Demo server", enabled: true, config: {}, environment: {} },
+      driverKind: "openai-compat",
+      apiKey: "fixture-key",
+      apiUrl: `http://127.0.0.1:${address.port}/v1`,
+      models: () => ({ default: "demo-fast", options: [{ id: "demo-fast", label: "Demo fast" }] }),
+      requestBody: (model, messages, stream) => ({ model, messages, stream }),
+      httpErrorLabel: "upstream",
+      missingKeyError: "fixture key",
+      unavailableReason: "fixture key",
+      timeoutMs: 5_000,
+      ...(localModel ? { localModel: true as const } : {}),
+      nativeLog: { source: "fixture.chat.completions", outgoing: () => ({}), incoming: () => ({}) },
+    });
+    const recorder = recordEvents(instance.adapter);
+    const threadId = randomUUID();
+    cleanups.push(async () => {
+      recorder.stop();
+      await instance.dispose();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    return {
+      requests,
+      completed: () => recorder.until((event: RuntimeEvent) => event.type === "turn.completed"),
+      start: (text: string) => instance.adapter.sendTurn({ threadId, text, model: "demo-fast" }),
+    };
+  }
+
+  it("retries that line once when its driver left the flag unset", async () => {
+    const turn = await bare([READY, READY], true);
+    await turn.start("Open the report.");
+    expect(await turn.completed()).toMatchObject({ ok: true, actionNudged: true });
+    expect(turn.requests).toHaveLength(2);
+    expect(turn.requests[1]!.messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("called no tool") });
+  });
+
+  it("leaves a question as the answer", async () => {
+    const turn = await bare(["Which report?"], true);
+    await turn.start("Open the report.");
+    const done = await turn.completed();
+    expect(done).toMatchObject({ ok: true });
+    expect(done).not.toMatchObject({ actionNudged: true });
+    expect(turn.requests).toHaveLength(1);
+  });
+
+  it("does not retry that line on a hosted runtime", async () => {
+    const turn = await bare([READY], false);
+    await turn.start("Open the report.");
+    const done = await turn.completed();
+    expect(done).toMatchObject({ ok: true });
+    expect(done).not.toMatchObject({ actionNudged: true });
+    expect(turn.requests).toHaveLength(1);
+  });
+
+  it("retries once through the compatible local driver, and not a third time", async () => {
+    const f = await fixture((_body, response) => say(response, READY));
+    await f.start({ integrations: {} });
+    expect(await f.completed()).toMatchObject({ ok: true, actionNudged: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[1]!.messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("called no tool") });
+  });
+});

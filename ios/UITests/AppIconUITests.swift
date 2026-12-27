@@ -41,7 +41,8 @@ final class AppIconUITests: XCTestCase {
             bring(tile, in: app)
             tile.tap()
             acknowledge(app, keep: index == 0 ? "01-system-alert" : nil)
-            XCTAssertTrue(tile.waitForSelected(), "\(id) is not selected")
+            restorePickerIfDismissed(&app, identifier: "appIcon.tile.\(id)")
+            XCTAssertTrue(app.buttons["appIcon.tile.\(id)"].waitForSelected(), "\(id) is not selected")
             shot("picker-\(id.replacingOccurrences(of: ":", with: "-"))")
             shotHome(app, "home-\(id.replacingOccurrences(of: ":", with: "-"))")
         }
@@ -61,9 +62,21 @@ final class AppIconUITests: XCTestCase {
         shot("before-reset")
         reset.tap()
         acknowledge(app, keep: nil)
-        XCTAssertTrue(reset.waitForDisabled(), "Reset left an alternate icon")
+        restorePickerIfDismissed(&app, identifier: "appIcon.reset")
+        XCTAssertTrue(app.buttons["appIcon.reset"].waitForDisabled(), "Reset left an alternate icon")
         shot("after-reset")
         shotHome(app, "home-after-reset")
+    }
+
+    /// On iPad the system confirmation can dismiss the settings window.
+    /// Return to Appearance and check the persisted state without tapping
+    /// the choice again.
+    @MainActor
+    private func restorePickerIfDismissed(_ app: inout XCUIApplication, identifier: String) {
+        guard pad, !app.buttons[identifier].exists, !app.buttons["settings.appIcon"].exists else { return }
+        app = launch()
+        open(app)
+        bring(app.buttons[identifier], in: app)
     }
 
     @MainActor

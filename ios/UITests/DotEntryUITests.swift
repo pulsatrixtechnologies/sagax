@@ -24,6 +24,15 @@ final class DotEntryUITests: XCTestCase {
                     if expand.exists { expand.tap() }
                 }
                 XCTAssertTrue(pixel.waitForExistence(timeout: 25))
+                // The tablet demo has its own first-run dialog over the sidebar.
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    let accept = app.buttons["terms-accept"].firstMatch
+                    if accept.waitForExistence(timeout: 5) {
+                        accept.tap()
+                        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: accept)
+                        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed)
+                    }
+                }
                 pixel.tap()
                 let name = first(["chat-name", "desktop-chat-pill"])
                 if !name.waitForExistence(timeout: 4) { pixel.tap() }

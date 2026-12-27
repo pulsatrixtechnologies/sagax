@@ -54,6 +54,9 @@ export function reachMeFrom(response: unknown): ReachMeView | null {
   return { saved: saved === true, settings: settings as ReachMeSettings, channels: views };
 }
 
+// Every mounted reader of a bot (the profile row, the Reach me window).
+const readers = new Map<string, Set<(view: ReachMeView) => void>>();
+
 export function useReachMe(botId: string | null | undefined): [ReachMeView | null, (view: ReachMeView) => void] {
   const [loaded, setLoaded] = useState<{ botId: string; view: ReachMeView | null } | null>(null);
   useEffect(() => {
@@ -64,7 +67,14 @@ export function useReachMe(botId: string | null | undefined): [ReachMeView | nul
       .catch(() => { if (!controller.signal.aborted) setLoaded({ botId, view: null }); });
     return () => controller.abort();
   }, [botId]);
-  const set = (view: ReachMeView) => { if (botId) setLoaded({ botId, view }); };
+  useEffect(() => {
+    if (!botId) return;
+    const reader = (view: ReachMeView) => setLoaded({ botId, view });
+    const all = readers.get(botId) ?? new Set();
+    readers.set(botId, all.add(reader));
+    return () => { all.delete(reader); if (!all.size) readers.delete(botId); };
+  }, [botId]);
+  const set = (view: ReachMeView) => { for (const reader of readers.get(botId ?? "") ?? []) reader(view); };
   return [botId && loaded?.botId === botId ? loaded.view : null, set];
 }
 

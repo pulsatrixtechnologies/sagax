@@ -12,4 +12,15 @@ final class PageThumbnailTests: XCTestCase {
         delegate.webView?(view, didCommit: nil)
         XCTAssertEqual(view.alpha, 1)
     }
+
+    func testFailureUsesTheFallbackButReplacingTheLoadDoesNot() {
+        var failed = false
+        let view = WKWebView()
+        let coordinator = PageWebView(source: .html("", place: 0), apiBase: nil,
+                                      onPreviewFailure: { failed = true }).makeCoordinator()
+        coordinator.webView(view, didFailProvisionalNavigation: nil, withError: URLError(.cancelled))
+        XCTAssertFalse(failed)
+        coordinator.webView(view, didFailProvisionalNavigation: nil, withError: URLError(.timedOut))
+        XCTAssertTrue(failed)
+    }
 }

@@ -9,6 +9,12 @@ import Foundation
 import XCTest
 
 final class PhoneLayoutTests: XCTestCase {
+    func testPhoneDrawsOneFileListAlongsideTheSeparateTabletGallery() throws {
+        let bubble = try source("App/Features/Chat/TextBubble.swift")
+        XCTAssertEqual(bubble.components(separatedBy: "ForEach(message.fileAttachments,").count - 1, 1)
+        XCTAssertTrue(bubble.contains("DesktopAttachmentGallery(images: message.generatedImages, files: message.fileAttachments"))
+    }
+
     private func source(_ path: String) throws -> String {
         let ios = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -104,14 +104,15 @@ struct PagePublishCardView<Fallback: View>: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 Theme.bg
-                if let previewPath,
+                if !previewUnavailable, let previewPath,
                    let source = session.pageWebSource(pageId: ref.pageId, previewPath: previewPath, theme: theme, y: 0) {
-                    PageWebView(source: source, apiBase: session.pageApiBase, interactive: false, dark: theme == .dark)
+                    PageWebView(source: source, apiBase: session.pageApiBase, interactive: false, dark: theme == .dark,
+                                onPreviewFailure: { previewUnavailable = true })
                         .frame(width: proxy.size.width * 2, height: Self.thumbHeight * 2)
                         .scaleEffect(0.5, anchor: .topLeading)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                } else if deleted || previewUnavailable {
+                } else if deleted || previewUnavailable || previewPath != nil {
                     Text(deleted ? String(localized: "Page deleted") : String(localized: "Preview unavailable"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
@@ -177,7 +178,11 @@ struct PagePublishCardView<Fallback: View>: View {
     }
 
     private func load() async {
-        guard let client = session.settingsClient else { return }
+        guard let client = session.settingsClient else {
+            previewUnavailable = true
+            return
+        }
+        previewUnavailable = false
         do {
             page = try await client.publishedPage(id: ref.pageId)
         } catch APIError.status(404, _) {

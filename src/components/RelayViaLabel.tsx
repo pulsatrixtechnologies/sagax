@@ -34,8 +34,8 @@ export function RelayViaLabel({ message }: { message: Pick<Message, "relayVia" |
   return (
     <div className="mb-1 flex min-w-0 max-w-full items-center gap-1.5 pl-0.5 text-[11px] text-ink-secondary" data-relay-via={via} data-relay-trace={trace} title={t("chat.relayVia.label", { via: name })}>
       <Icon size={11} aria-hidden="true" className="shrink-0" />
-      <span className="shrink-0">{by ? t("chat.relayVia.by", { via: name, by }) : name}</span>
-      {trace && <span className="min-w-0 truncate">· {t(`chat.askLine.trace.${trace}` as LocaleKey)}</span>}
+      <span className="min-w-0 wrap-anywhere">{by ? t("chat.relayVia.by", { via: name, by }) : name}</span>
+      {trace && <span className="min-w-0 wrap-anywhere">· {t(`chat.askLine.trace.${trace}` as LocaleKey)}</span>}
     </div>
   );
 }

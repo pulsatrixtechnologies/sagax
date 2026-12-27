@@ -19,6 +19,34 @@ final class DuetThreadRestUITests: XCTestCase {
         ("the first screen of the demo", []),
     ]
 
+    /// Pull through a quarter of the screen. On a tall phone the short
+    /// thread used to stay above its resting position by its spare height.
+    @MainActor
+    func testShortThreadReturnsAfterPull() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-store-preview", "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
+            "-companion.onboarding.welcomeSeen", "YES",
+            "-companion.onboarding.notificationsSeen", "YES",
+            "-paritySkin", "duet-dark",
+        ]
+        app.launch()
+        let first = element("message-scout-user", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 60))
+        pause(3)
+        let rest = first.frame.minY
+        try XCTSkipIf(rest < app.frame.height * 0.2, "This phone needs to scroll to show the whole thread")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        for speed in [XCUIGestureVelocity(400), XCUIGestureVelocity(950), XCUIGestureVelocity(2000)] {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: speed, thenHoldForDuration: 0)
+            pause(3)
+            XCTAssertEqual(first.frame.minY, rest, accuracy: 0.5, "The short thread stayed displaced after a pull")
+        }
+    }
+
     @MainActor
     func testTheThreadRestsAtOnePlace() throws {
         continueAfterFailure = false

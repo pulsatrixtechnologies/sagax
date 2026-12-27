@@ -56,6 +56,7 @@ export const boxes = {
     "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
     placesPinned: [8, 302, 304, 66], placesRecents: [8, 386, 304, 168],
+    placesMore: [8, 556, 304, 32], placesAll: [8, 590, 304, 32],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],

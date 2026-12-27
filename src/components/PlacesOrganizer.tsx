@@ -193,11 +193,11 @@ export function PlacesSections({ pinned, recents, renderThread }: { pinned: Reac
   const ids = orderedOf(zone, ["placesPinned", ...names.map(sectionId), "placesRecents"]);
   const { active, ensureSidebarSections } = customize;
   useEffect(() => {
-    if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents"]);
+    if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents", "placesMore", "placesAll"]);
   }, [active, ensureSidebarSections, names]);
   const builtIn = (id: string) => {
     const pins = id === "placesPinned";
-    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
+    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} nestedControls={!pins} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
       {pins ? pinned : recents}
     </UiMovableBlock>;
   };

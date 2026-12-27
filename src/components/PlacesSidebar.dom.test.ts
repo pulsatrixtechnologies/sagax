@@ -365,7 +365,7 @@ describe("the Claude layout's left column", () => {
   it("moves Recents above Pinned and hides either section independently", async () => {
     await draw();
     act(() => customize.begin());
-    const up = q('[data-ui-movable="placesRecents"] [data-ui-movable-step="up"]');
+    const up = q('[data-ui-movable="placesRecents"] > [data-ui-movable-bar] > [data-ui-movable-step="up"]');
     expect(up).not.toBeNull();
     act(() => up!.click());
     expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-recent-threads]"));
@@ -374,6 +374,18 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-recent-threads]")).not.toBeNull();
     act(() => q('[data-ui-movable-hide="placesRecents"]')!.click());
     expect(q("[data-recent-threads]")).toBeNull();
+  });
+
+  it("orders and hides the history actions in Customize even with a short history", async () => {
+    await draw();
+    act(() => customize.begin());
+    const actions = () => all("[data-show-more], [data-show-library]");
+    expect(actions()).toHaveLength(2);
+    act(() => q('[data-ui-movable="placesAll"] [data-ui-movable-step="up"]')!.click());
+    expect(actions()[0]).toBe(q("[data-show-library]"));
+    act(() => q('[data-ui-movable-hide="placesMore"]')!.click());
+    expect(q("[data-show-more]")).toBeNull();
+    expect(q("[data-recent-threads]")).not.toBeNull();
   });
 
   it("expands recent conversations in place before opening the full history", async () => {

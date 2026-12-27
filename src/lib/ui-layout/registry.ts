@@ -44,6 +44,8 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "create-presentation" ? "pages.kind.presentation"
     : id === "create-design" ? "pages.kind.design"
     : id === "placesPinned" ? "sidebar.section.pinned"
+    : id === "placesMore" ? "sidebar.places.more"
+    : id === "placesAll" ? "sidebar.places.showAll"
     : id === "placesRecents" ? "sidebar.recents.title"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));

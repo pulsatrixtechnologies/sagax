@@ -72,6 +72,8 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "placesInbox",
   "placesPinned",
   "placesRecents",
+  "placesMore",
+  "placesAll",
   "create-project",
   "create-markdown",
   "create-presentation",

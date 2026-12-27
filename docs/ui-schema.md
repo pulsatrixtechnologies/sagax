@@ -116,6 +116,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.placesInbox` | `sidebar.placesInbox` | `sidebar.account.inbox` | no | yes | 12, 852, 32, 32 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.placesPinned` | `sidebar.placesPinned` | `sidebar.section.pinned` | no | yes | 8, 302, 304, 66 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.placesRecents` | `sidebar.placesRecents` | `sidebar.recents.title` | no | yes | 8, 386, 304, 168 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.placesMore` | `sidebar.placesMore` | `sidebar.places.more` | no | yes | 8, 556, 304, 32 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.placesAll` | `sidebar.placesAll` | `sidebar.places.showAll` | no | yes | 8, 590, 304, 32 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-project` | `sidebar.create-project` | `sidebar.places.project` | no | yes | 37, 130, 234, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-markdown` | `sidebar.create-markdown` | `botPanel.library.kind.document` | no | yes | 37, 168, 234, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-presentation` | `sidebar.create-presentation` | `pages.kind.presentation` | no | yes | 37, 206, 234, 36 | 28 x 28 | 1440 x 900 |

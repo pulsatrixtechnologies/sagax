@@ -1680,7 +1680,9 @@ text. A command that fails, is missing, or runs past `timeoutMs` (default
 10 s) is killed and the turn finishes anyway; its errors go to the
 background error log. No file, no hook. The usage ledger stays the durable
 record; the hook forwards the same row. On a shared server only the
-administrator can write that file, since it runs a program there.
+administrator can write that file, since it runs a program there. The data
+directory is the server's own and is created for its owner alone, so no other
+account on the machine can reach the file.
 
 ### The decision log
 

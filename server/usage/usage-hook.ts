@@ -46,21 +46,46 @@ export function readUsageHook(dataDir: string): UsageHookConfig | null {
 export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
   const config = readUsageHook(dataDir);
   if (!config) return Promise.resolve();
+  let payload: string;
+  try {
+    payload = JSON.stringify(record) + "\n";
+  } catch (error) {
+    // A record that will not serialise stays the hook's problem: the caller
+    // fires this with void, so a rejection here would reach the process.
+    reportBackgroundError(error);
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
     let child;
+    let pid;
     try {
-      child = spawn(config.command, { shell: true, stdio: ["pipe", "ignore", "ignore"] });
+      // Its own process group, so the timeout reaps the program the command
+      // started and not only the shell (server/procs.ts does the same).
+      child = spawn(config.command, {
+        shell: true,
+        stdio: ["pipe", "ignore", "ignore"],
+        ...(process.platform === "win32" ? {} : { detached: true }),
+      });
+      pid = child.pid;
     } catch (error) {
       reportBackgroundError(error);
       resolve();
       return;
     }
     const finish = () => { clearTimeout(timer); resolve(); };
-    const timer = setTimeout(() => child.kill("SIGKILL"), config.timeoutMs);
+    // The shell may be gone while its program is not: the timer settles the
+    // promise either way, so nothing here can hold the turn.
+    const timer = setTimeout(() => {
+      try {
+        if (pid === undefined || process.platform === "win32") child.kill("SIGKILL");
+        else process.kill(-pid, "SIGKILL");
+      } catch { /* already gone */ }
+      resolve();
+    }, config.timeoutMs);
     child.on("error", (error) => { reportBackgroundError(error); finish(); });
     child.on("close", finish);
     // A killed hook closes its pipe mid-write: not a failure of the turn.
     child.stdin.on("error", () => {});
-    child.stdin.end(JSON.stringify(record) + "\n");
+    child.stdin.end(payload);
   });
 }

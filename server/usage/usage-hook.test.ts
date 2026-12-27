@@ -42,6 +42,8 @@ function hookCommand(dir: string, { exitCode = 0, sleepMs = 0 }: { exitCode?: nu
   return `${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`;
 }
 
+const nap = () => new Promise((done) => setTimeout(done, 50));
+
 describe("usage hook", () => {
   let dir: string;
 
@@ -100,6 +102,42 @@ describe("usage hook", () => {
     const started = Date.now();
     await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  // The command runs under a shell: the timeout has to reap the program it
+  // started too, or a slow command outlives the hook meant to kill it.
+  it.skipIf(process.platform === "win32")("the timeout kills the program the command started, not only the shell", async () => {
+    const fork = [
+      "const { spawn } = require('child_process');",
+      "const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });",
+      `require('fs').writeFileSync(${JSON.stringify(join(dir, "child.pid"))}, String(child.pid));`,
+      "child.unref();",
+      "setTimeout(() => {}, 30000);",
+    ].join("");
+    // Long enough that the command has started its program before the timer
+    // fires, on a busy machine as much as on an idle one.
+    config(`${JSON.stringify(process.execPath)} -e ${JSON.stringify(fork)}`, { timeoutMs: 1500 });
+    await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
+    const pidFile = join(dir, "child.pid");
+    const started = Date.now() + 5000;
+    let pid = 0;
+    while (!pid && Date.now() < started) {
+      try { pid = Number(readFileSync(pidFile, "utf8")); } catch { await nap(); }
+    }
+    expect(pid).toBeGreaterThan(0);
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      try { process.kill(pid, 0); } catch { break; }
+      await nap();
+    }
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it("a record that will not serialise does not reject the hook", async () => {
+    config(hookCommand(dir));
+    const unserialisable = { toJSON() { throw new Error("no record today"); } };
+    await expect(fireUsageHook(dir, unserialisable)).resolves.toBeUndefined();
+    expect(existsSync(join(dir, "record.json"))).toBe(false);
   });
 
   it("the timeout default keeps a long record off the turn", async () => {

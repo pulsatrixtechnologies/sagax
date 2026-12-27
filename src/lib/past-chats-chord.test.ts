@@ -57,6 +57,16 @@ describe("a chord another row already uses", () => {
     expect(used("ctrl+shift+v", true)).toBe("start-voice");
   });
 
+  it("names commands that also accept Control on macOS", () => {
+    expect(used("ctrl+k", true)).toBe("command-palette");
+    expect(used("ctrl+meta+k", true)).toBe("command-palette");
+    expect(used("ctrl+/", true)).toBe("shortcuts-cheat-sheet");
+    expect(used("ctrl+n", true)).toBe("new-bot");
+    expect(used("ctrl+3", true)).toBe("jump-bot");
+    expect(used("ctrl+shift+]", true)).toBe("switch-bot");
+    expect(used("ctrl+shift+f", true)).toBeNull();
+  });
+
   it("leaves a free chord free", () => {
     expect(used("meta+shift+f", true)).toBeNull();
     expect(used("ctrl+shift+f", false)).toBeNull();

@@ -87,8 +87,12 @@ function chordsOfCaps(caps: readonly string[]): string[] {
 
 /** The row of the sheet that already uses this chord, or null. */
 export function chordUsedBy(chord: string, groups: readonly ShortcutGroup[], isMac: boolean): ShortcutItem | null {
+  // The palette, shortcut sheet and shell navigation accept either modifier
+  // on macOS even though the sheet shows only Command for these keys.
+  const displayed = isMac && /^ctrl\+(?:meta\+)?(?:[kn/1-9]|shift\+[[\]])$/.test(chord)
+    ? chord.replace(/^ctrl\+(?:meta\+)?/, "meta+") : chord;
   return groups.flatMap((group) => group.items).find((item) =>
-    [item, item.alt].some((keys) => keys && chordsOfCaps(shortcutKeysForPlatform(keys, isMac)).includes(chord))) ?? null;
+    [item, item.alt].some((keys) => keys && chordsOfCaps(shortcutKeysForPlatform(keys, isMac)).includes(displayed))) ?? null;
 }
 
 let session: string | null | undefined;

@@ -104,7 +104,7 @@ export function bodyPlace(frame: StillFrame): { at: Matrix; turn: string } | nul
 }
 
 /** The bitmaps that hold a shadow, so one left in a skin that casts none is wiped once. */
-const shaded = new WeakSet<HTMLCanvasElement>();
+const shaded = new WeakMap<HTMLCanvasElement, { key: string; at: Matrix }>();
 
 /** Draws the body's shadow where the body is in this frame, or nothing in a skin that casts none. `name` tells the
  * body, its pose and its skin from every other; `outline` is what the skin draws along the face, asked for only when a
@@ -112,16 +112,21 @@ const shaded = new WeakSet<HTMLCanvasElement>();
 export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: StillFrame, box: ShadowBox, ratio: number, outline?: () => Outline | null) {
   const colors = shadowInk(canvas);
   const place = colors && bodyPlace(frame);
-  if (!place && !shaded.has(canvas)) return;
-  const ctx = canvas.getContext("2d");
+  const previous = shaded.get(canvas);
+  if (!place && !previous) return;
+  const key = place && colors ? `${name}|${place.turn}|${box.size}|${ratio}|${colors.join("|")}` : "";
+  // The eyes can change without moving the body. Keep the exact previous pixels in that case.
+  if (place && previous?.key === key && place.at.every((value, i) => value === previous.at[i])) return;
+  // Chromium can spend more submitting these small copies than sampling the
+  // cached picture in software. Prefer a CPU surface for the shadow alone.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return;
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!place) {
+  if (!place || !colors) {
     shaded.delete(canvas);
     return;
   }
-  const key = `${name}|${place.turn}|${box.size}|${ratio}|${colors.join("|")}`;
   let shadow = shadows.get(key);
   if (shadow) shadows.delete(key);
   else {
@@ -142,9 +147,12 @@ export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: Stil
     shelved -= picture.width * picture.height;
   }
   const back = inverse(shadow.from);
-  if (!back) return;
+  if (!back) {
+    shaded.delete(canvas);
+    return;
+  }
   const base = onto(box);
   ctx.setTransform(...mul(mul(base, mul(place.at, back)), inverse(base)!));
   ctx.drawImage(shadow.picture, 0, 0);
-  shaded.add(canvas);
+  shaded.set(canvas, { key, at: place.at });
 }

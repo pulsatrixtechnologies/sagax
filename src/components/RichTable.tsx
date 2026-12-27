@@ -353,7 +353,8 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
         >
         <table dir={dir} className={cn("border-collapse text-[12.5px] text-ink", fit ? "w-full table-auto" : "w-max min-w-full")}>
-          <thead>
+          {/* The head wears a name so rules after :has() end on a named element (#11017). */}
+          <thead data-block-head>
             <tr ref={headRow}>
               {model.header.map((cell, column) => {
                 const active = sort?.column === column ? sort.direction : null;

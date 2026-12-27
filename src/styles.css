@@ -7522,8 +7522,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     }
     &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
     /* When tools stay open for filtering or focus, keep the rows clickable. */
-    &:not(:has(.ui-movable))[data-tools-pinned] thead::after,
-    &[data-filtered] thead::after {
+    &:not(:has(.ui-movable))[data-tools-pinned] [data-block-head]::after,
+    &[data-filtered] [data-block-head]::after {
       content: "";
       display: table-row;
       height: 38px;

@@ -36,6 +36,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   routineCalendarView: "connectApps.capabilities.calendar",
   calendarWaits: "settings.calendarWaits",
   calendarCheckBacks: "settings.calendarCheckBacks",
+  dockQuestions: "settings.dockQuestions.title",
   approvalLine: "settings.approvalLine",
   jumpLatest: "settings.jumpLatest",
   followUpSuggestions: "widget.aria.suggestions",
@@ -49,10 +50,10 @@ function PiecePosition({ id }: { id: Piece }) {
     {t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
-      <option value="start">{visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      <option value="start">{id === "dockQuestions" ? t("settings.dockQuestions.docked") : visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
       {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
       {!visibilityOnly(id) && <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>}
-      <option value="hidden">{t("ui.customize.hidden")}</option>
+      <option value="hidden">{id === "dockQuestions" ? t("settings.dockQuestions.inline") : t("ui.customize.hidden")}</option>
     </select>
   </label>;
 }

@@ -1,3 +1,4 @@
+import { DOCK_QUESTIONS_KEY } from "../../shared/user-preferences";
 import { approvalLine } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
@@ -5,17 +6,18 @@ import { localChoice } from "./local-choice";
 import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions };
+export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "on");
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions, dockQuestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
-// Calendar entries have a fixed position at their scheduled time.
+// The dock and scheduled entries can only be switched on or off.
 export function visibilityOnly(id: Piece) {
-  return id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
+  return id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks"];
+  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions"];
 }
 
 export function defaultPosition(id: Piece) {
@@ -37,6 +39,7 @@ export const positions = {
   calendarWaits: positionChoice("calendarWaits"),
   calendarCheckBacks: positionChoice("calendarCheckBacks"),
   approvalLine: positionChoice("approvalLine"),
+  dockQuestions: positionChoice("dockQuestions"),
   jumpLatest: positionChoice("jumpLatest"),
   followUpSuggestions: positionChoice("followUpSuggestions"),
 };

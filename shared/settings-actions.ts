@@ -26,7 +26,7 @@ import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
 import { engineRow, type EngineRow } from "./settings-engine-row.ts";
-import { FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
+import { DOCK_QUESTIONS_KEY, FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
 import { vaultListing } from "./settings-vault-listing.ts";
@@ -812,6 +812,7 @@ pref("appearance.hideSettledThreads", "appearance", "sagax.hideSettledThreads.v1
 pref("appearance.primaryBotStyle", "appearance", "sagax.primaryBotStyle.v1", "enum:tile|row", "Primary Bot in the sidebar (tile, the large tile; row, a regular row)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.routinesBadge", "appearance", "sagax-show-routines-badge", "boolean", "Routines badge", "Settings > General > Appearance");
 pref("appearance.sidebarDensity", "appearance", "openmausbot.sidebarDensity", "string", "Sidebar density", "Settings > General > Appearance");
+pref("appearance.dockQuestions", "appearance", DOCK_QUESTIONS_KEY, "enum:on|off", "Dock waiting questions above the message bar (on by default), or show them in the conversation", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.followUpSuggestions", "appearance", FOLLOW_UP_SUGGESTIONS_KEY, "enum:on|off", "Show follow-up suggestions after bot replies (on by default)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.keepAvatarOnFailure", "appearance", "sagax.keepAvatarOnFailure.v1", "enum:on|off", "Keep the avatar when a step fails", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.freshTopicAfter", "appearance", "sagax.freshTopicAfter.v1", "string", "Fresh topic after", "Settings > General > Appearance");

@@ -87,14 +87,15 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Chat and the one conversation
 
 - Unified chat: a bot is one continuous conversation. Never Open thread, a side thread panel, Open beside, Go to conversation, or a routine thread of its own (2026-10-28, 2026-11-05, #2098).
-- The one conversation is `shared/single-stream.ts` and nowhere else; never add a thread chooser of your own, call `conversationThreadFor` (2026-10-28).
+- Only `shared/single-stream.ts` chooses threads. Call `conversationThreadFor`, never add a chooser (2026-10-28).
 - Thread mode is off by default; never seed the key at first run or in onboarding (2026-10-17).
-- A click on a routine run (list, View run, notification) opens the main chat area at the run, never a side panel; Stop sits on the run's card (2026-11-05, #2096, #2098).
+- Open runs (list, View run, notification) at the run in main chat, never a side panel. Keep Stop on its card (2026-11-05, #2096, #2098).
 - The person can always write: a pending approval never disables the composer, and a send to a working bot is steered, routed or queued, never a 409 (2026-10-29).
-- A bot's reply always reads as a reply, its Markdown whole; never an error row for a reply (2026-10-29).
+- Show bot replies as replies with full Markdown, never as errors (2026-10-29).
 - A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
-- A busy send is never an error and never a chooser: the bot or the server routes it (2026-10-18).
+- The bot or server routes busy sends without error or chooser (2026-10-18).
 - Chat views and widgets are on request, but for reply follow-ups and a final capture (2026-10-20, #876, D-20261208-094, #9883).
+- Show each question once, docked by default or inline. A covering page takes it temporarily (2026-12-27, #11162).
 - A result that needs the person reaches them once, as one card in their conversation with that bot, never guessed from words (2026-11-05, #2014).
 - An AI client's turns go to its own hidden conversation with the bot and notify nobody, except an approval or a question (2026-10-29, #291).
 - Context compaction is Sagax's own and invisible (2026-10-08).

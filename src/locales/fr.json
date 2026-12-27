@@ -13958,7 +13958,7 @@
   "botPanel.reachMe.teamschannel.label": "Canal Teams",
   "botPanel.reachMe.teamschannel.help": "Publie dans un canal de ton choix. Tu réponds dans Sagax.",
   "botPanel.reachMe.teamschannel.notReady": "Ajoute l'adresse webhook de ton canal Teams.",
-  "botPanel.reachMe.teamschannel.steps": "Dans Teams, ajoute au canal un webhook Workflows (« Post to a channel when a webhook request is received »), puis colle son adresse. Sagax envoie une confirmation au canal.",
+  "botPanel.reachMe.teamschannel.steps": "Dans Teams, ajoute au canal un webhook Workflows (« Post to a channel when a webhook request is received »), puis colle son adresse. Sagax envoie une confirmation au canal.",
   "botPanel.reachMe.teamschannel.address": "Adresse webhook du canal Teams",
   "botPanel.reachMe.teamschannel.placeholder": "Adresse webhook",
   "botPanel.reachMe.teamschannel.connect": "Connecter",

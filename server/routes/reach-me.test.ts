@@ -99,6 +99,15 @@ describe("Reach me routes", () => {
     expect((await call("DELETE", path)).status).toBe(200);
     expect(channels).toEqual([["connect", "pr_member", "bot_abc", address, "Sagax"], ["connect", "pr_member", "bot_abc", "https://example.com", "Sagax"], ["disconnect", "pr_member", "bot_abc"]]);
   });
+  it("a Teams channel that connects is on for this bot at once, no Save needed; a refused one changes nothing", async () => {
+    const { call, settings } = await serve();
+    const path = "/api/bots/bot_abc/reach-me/teams-channel";
+    await call("POST", path, { address: "https://example.com" });
+    expect(settings.get("pr_member", "bot_abc")).toBeNull();
+    const connected = await call("POST", path, { address: "https://prod-1.westus.logic.azure.com/workflows/a?sig=FAKE" });
+    expect(connected).toMatchObject({ body: { saved: true, settings: { channels: ["push", "teamschannel"] } } });
+    expect(settings.get("pr_member", "bot_abc")?.channels).toEqual(["push", "teamschannel"]);
+  });
   it("Telegram: the token goes in, never comes back", async () => {
     const { call, tokens } = await serve();
     const linked = await call("POST", "/api/bots/bot_abc/reach-me/telegram", { token: TOKEN });

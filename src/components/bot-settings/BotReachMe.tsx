@@ -74,6 +74,14 @@ export function BotReachMeCard({ view, actions, initialTelegramLink }: { view: R
     setBusy(false);
     if (result.ok) { setToken(""); setTelegramLink(result.link); } else setTelegramError(result.error);
   };
+  // The server turns a connected Teams channel on by itself: a draft that only
+  // did that has nothing left to save.
+  const connectTeamsChannel = async (address: string) => {
+    const rest = (settings: ReachMeSettings) => JSON.stringify({ ...settings, channels: settings.channels.filter((c) => c !== "teamschannel").sort() });
+    const result = await actions.onTeamsChannelConnect(address);
+    if (result.ok) setDraft((kept) => kept && rest(kept) === rest(view.settings) ? null : kept);
+    return result;
+  };
   const telegram = view.channels.telegram;
   return (
     <div data-bot-reach-me="">
@@ -96,7 +104,7 @@ export function BotReachMeCard({ view, actions, initialTelegramLink }: { view: R
               )}
               {on && id === "whatsapp" && <ReachWhatsAppSetup status={status} busy={busy} {...(actions.onWhatsApp ? { act: actions.onWhatsApp } : {})} />}
               {on && id === "teamschannel" && (
-                <ReachTeamsChannelSetup connected={Boolean(status.connected)} busy={busy} onConnect={actions.onTeamsChannelConnect} onDisconnect={actions.onTeamsChannelDisconnect} />
+                <ReachTeamsChannelSetup connected={Boolean(status.connected)} busy={busy} onConnect={connectTeamsChannel} onDisconnect={actions.onTeamsChannelDisconnect} />
               )}
               {on && id === "sms" && (
                 <input className={inputCls} value={phone} inputMode="tel" autoComplete="tel" placeholder="+1 514 555 0123" aria-label={t("botPanel.reachMe.sms.number")} onChange={(event) => { setNumber(event.target.value); setError(undefined); }} />

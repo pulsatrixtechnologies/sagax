@@ -42,7 +42,8 @@ conversation never shows its content.
 1. In Teams, add a Workflows webhook to the channel ("Post to a channel when a
    webhook request is received") and copy its address.
 2. On the bot page, turn Teams channel on, paste the address, Connect. Sagax
-   posts a confirmation in the channel.
+   posts a confirmation in the channel and turns it on for this bot at once:
+   there is nothing left to save.
 
 The accepted list is `https` addresses on `logic.azure.com` or
 `environment.api.powerplatform.com`, under `/workflows/`, with their `sig`.

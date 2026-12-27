@@ -25,7 +25,8 @@
 //   POST   /api/bots/:id/reach-me/teams-channel  { address }  a Teams channel's
 //                                            Workflows webhook: checked against
 //                                            the accepted list, sent a
-//                                            confirmation, sealed
+//                                            confirmation, sealed; the channel
+//                                            is then on for this bot
 //   DELETE /api/bots/:id/reach-me/teams-channel  forget that address
 //   DELETE /api/bots/:id/reach-me/whatsapp  forget the token, app secret, number
 //   POST   /api/bots/:id/reach-me/whatsapp/link  {} a fresh wa.me code;
@@ -81,6 +82,9 @@ export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
         const body = await readBody(req) as Record<string, unknown> | null;
         const result = await deps.teamsChannel.connect(person, bot.id, text(body?.address) ?? "", bot.name?.trim() || "Sagax");
         if (!result.ok) return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}) });
+        // "Connected" means it posts: the channel is on for this bot, without a Save
+        const current = deps.settings.effective(person, bot.id);
+        if (!current.channels.includes("teamschannel")) deps.settings.set(person, bot.id, { ...current, channels: [...current.channels, "teamschannel"] });
         return json(res, 200, { ok: true, ...view(person, bot.id) });
       }
       if (method === "DELETE") {

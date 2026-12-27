@@ -2973,7 +2973,7 @@
 /* The absolute call center cannot size the row. Keep the header's inset
    around CallBarRow and align the sidebar buttons with its center. */
 [data-chat-header-bar]:has([data-voice-pill]),
-.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
+.app-shell-row[data-shell-call-header] [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
   min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {
@@ -3041,7 +3041,7 @@
 .content-topbar-strip {
   flex: none;
 }
-.app-shell-row:has([data-sidebar-logo]) .content-topbar-strip,
+.app-shell-row[data-shell-logo] .content-topbar-strip,
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   height: 36px;
 }
@@ -3062,7 +3062,7 @@
    the band, so the strip takes a header's height and holds the whole disc
    (#10001). */
 @media (max-width: 419.98px) {
-  .app-shell-row:has([data-sidebar-logo]) :not(:has(.content-topbar)) > .content-topbar-strip,
+  .app-shell-row[data-shell-logo] :not(:has(.content-topbar)) > .content-topbar-strip,
   [data-skin="pulsatrix-light"] .app-shell-row :not(:has(.content-topbar)) > .content-topbar-strip {
     height: var(--app-topbar-height);
   }
@@ -3113,7 +3113,7 @@
    ones a subtree can repaint.
    New message and an open page lay a light header over that band, so the
    button keeps the page's circle set there. */
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar):not(:has([data-compose-to], [data-page-surface])) > [data-drawer-button] {
+[data-skin="pulsatrix-light"] .app-shell-row[data-shell-topbar]:not([data-shell-cover]) > [data-drawer-button] {
   --circle-fill: var(--sidebar-circle-fill);
   --circle-ring: var(--sidebar-circle-ring);
   --circle-glyph: var(--sidebar-circle-glyph);
@@ -3898,14 +3898,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
 /* Replace the bottom fade while a question floats over the dock. The blur
    samples only the strip above the card and the gap before the composer. */
-[data-chat-bottom-edge]:has(> [data-composer-dock] > [data-composer-waiting-overlay] [data-pinned-waiting]),
-[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+[data-chat-bottom-edge][data-dock-pinned],
+[data-composer-dock][data-dock-pinned] {
   > [data-chat-edge-fade="bottom"] {
     display: none;
   }
 }
 
-[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+[data-composer-dock][data-dock-pinned] {
   > [data-composer-waiting-overlay]::before,
   > [data-composer-waiting-gap]::before {
     @apply pointer-events-none absolute inset-x-0 bg-app/75 backdrop-blur;
@@ -3966,12 +3966,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* While the request is open the pill would stand on its lines or on its
    answers: covered answers send the card to its floating copy, and the
    reading begins again there. */
-[data-approval-column]:has([data-request-text]) [data-jump-pill] {
+[data-approval-column][data-request-open] [data-jump-pill] {
   visibility: hidden;
 }
 
 @supports not (backdrop-filter: blur(1px)) {
-  [data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+  [data-composer-dock][data-dock-pinned] {
     > [data-composer-waiting-overlay]::before,
     > [data-composer-waiting-gap]::before {
       @apply bg-app/95;
@@ -7192,6 +7192,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     align-items: center;
   }
 }
+/* The time a finished run keeps in sight (#9862) starts the row, under its
+   bubble, wherever the actions before it are hidden at rest: the hidden
+   buttons still hold their width. A finger's chat shows its actions. */
+@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) {
+  [data-transcript-viewport] [data-message-bar][data-time-at-rest] [data-message-time] {
+    order: -1;
+  }
+}
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] [data-room-message-bar].time-at-rest [data-room-time] {
+    order: -1;
+  }
+}
 /* A 44px row takes back the empty edge of its icons, so messages stay close. */
 @media (hover: none), (pointer: coarse) {
   [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
@@ -7216,7 +7229,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    no longer fit beside it. */
 [data-ui-customize="1"] [data-transcript-viewport] {
   & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
-  & [data-testid="message-actions"], & [data-room-time] { opacity: 1; pointer-events: auto; }
+  & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
   & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 
@@ -7261,8 +7274,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* The folded toggle extends past the rail into the first header. The
    library background wraps the content frame in the main window. */
 [data-desktop-strip="mac-inset"] ~ .app-shell-row {
-  &:has(> [data-sidebar-density="icons"]),
-  &:is([data-layout-left="rail"], [data-layout-left="places"]):not(:has(> [data-sidebar-surface])) {
+  &[data-shell-sidebar-icons],
+  &:is([data-layout-left="rail"], [data-layout-left="places"]):not([data-shell-sidebar]) {
     &[data-layout-left="rail"] { --mac-header-inset: 52px; }
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
     /* Customize widens the window's sidebar button. */
@@ -7292,7 +7305,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 /* A floating web profile would cover the active call even in its own row. */
 [data-desktop-strip] ~ .app-shell-row [data-panel-card],
-.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
+.app-shell-row[data-shell-call] > [data-panel-card] {
   position: relative;
   top: auto !important;
   align-self: flex-start;
@@ -7308,13 +7321,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @media (width < 1024px) {
 /* Below two usable columns, keep the sidebar alongside both rows.
    A folded rail leaves room for side-by-side panes down to 740px. */
-  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
-  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
+  [data-desktop-strip] ~ .app-shell-row[data-shell-panel],
+  .app-shell-row[data-shell-call][data-shell-panel-card] {
     @media (width < 740px) {
       --desktop-pane-layout: grid;
       --desktop-pane-width: 100%;
     }
-    &:has(> [data-sidebar-density]:not([data-sidebar-density="icons"])) {
+    &[data-shell-sidebar]:not([data-shell-sidebar-icons]) {
       --desktop-pane-layout: grid;
       --desktop-pane-width: 100%;
     }

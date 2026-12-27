@@ -21,6 +21,7 @@ import { useStoreOptional } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
+import { shellTopbar } from "@/lib/shell-facts";
 import { DockedPanelResizeHandle, useDockedPanelWidth, type DockedPanelBounds } from "./DockedPanelResize";
 import { usePanelSlot } from "./panel-slot";
 
@@ -134,7 +135,7 @@ export function DetailPanel({
  * draws the same rows as a detail panel. */
 export function DetailPanelContent({ title, leading, actions, footer, onClose, closeLabel, bodyClassName, children }: Pick<DetailPanelProps, "title" | "leading" | "actions" | "footer" | "onClose" | "closeLabel" | "bodyClassName" | "children">) {
   return <>
-    <div data-detail-panel-header="" className="content-topbar flex h-12 shrink-0 items-center gap-2 border-b border-hairline/40 pl-4 pr-2">
+    <div ref={shellTopbar} data-detail-panel-header="" className="content-topbar flex h-12 shrink-0 items-center gap-2 border-b border-hairline/40 pl-4 pr-2">
       {leading}
       <div className="min-w-0 flex-1">{typeof title === "string" ? <h2 className="truncate text-[16px] font-medium text-ink">{title}</h2> : title}</div>
       {actions}

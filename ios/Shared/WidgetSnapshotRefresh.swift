@@ -84,26 +84,37 @@ enum WidgetRouteRequest {
 /// answered row locally, so a refresh that fails anywhere simply leaves
 /// that truthfully-older snapshot standing.
 enum WidgetSnapshotRefresh {
-    static func refresh(connection: Connection, token: String, store: WidgetSnapshotStore?) async {
-        guard let store else { return }
+    static func refresh(connection: Connection, token: String, store: WidgetSnapshotStore?, reload: Bool = true) async {
+        guard let store, let original = store.read(), original.connectionID == connection.id else { return }
+        func stillCurrent() -> Bool {
+            SagaxSharedConnectionStore.loadRegistry().activeConnectionID == connection.id && store.read() == original
+        }
         guard
             let pulled = try? await WidgetRouteRequest.perform(
                 connection: connection,
                 token: token,
                 operation: { client in try await client.fleetForHydration(messages: 50) }
             )
-        else { return }
+        else {
+            if stillCurrent(), let failed = original.failedRefresh(for: connection.id) {
+                try? store.write(failed)
+                if reload { WidgetCenter.shared.reloadAllTimelines() }
+            }
+            return
+        }
         var state = CompanionState()
         state.hydrate(pulled.fleet, waitingThreads: pulled.waitingThreads)
         // Seed the elapsed clock from the snapshot being replaced, so a
         // refresh never resets a working bot's timer to now.
         var sinceClock = WidgetSinceClock(seed: store.read())
-        let snapshot = state.widgetSnapshot(connectionID: connection.id) { chat in
+        var snapshot = state.widgetSnapshot(connectionID: connection.id) { chat in
             MausState.forChat(chat, in: state).rawValue
         } since: { update in
             sinceClock.stamp(for: update.chat, kind: update.kind)
         }
+        guard stillCurrent() else { return }
+        snapshot.pinOrder = original.pinOrder
         try? store.write(snapshot)
-        WidgetCenter.shared.reloadAllTimelines()
+        if reload { WidgetCenter.shared.reloadAllTimelines() }
     }
 }

@@ -249,7 +249,7 @@ struct MessageRow: View {
         if case let .bot(bot) = chat, gate.allows(.regenerate), context.regenerableMessageId == message.id {
             set.regenerate = { Task { await session.regenerate(for: bot) } }
         }
-        if quotable, gate.allows(.messagePin) {
+        if quotable || (chat.isBot && MessageActionRules.canPinList(message)), gate.allows(.messagePin) {
             let pinned = context.pinnedMessageId == message.id
             set.pinned = pinned
             let target = chat

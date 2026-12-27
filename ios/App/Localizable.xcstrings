@@ -488,20 +488,50 @@
     },
     "My plans": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "My plans" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Mes forfaits" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My plans"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes forfaits"
+          }
+        }
       }
     },
     "Show all %@ accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show all %@ accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir les %@ comptes" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %@ accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir les %@ comptes"
+          }
+        }
       }
     },
     "Show the first account only": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show the first account only" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir seulement le premier compte" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the first account only"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir seulement le premier compte"
+          }
+        }
       }
     },
     "The colours of the Pulsatrix website: warm charcoal and amber, linen and ochre by day.": {
@@ -528,38 +558,98 @@
     },
     "used": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "used" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "utilisé" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "utilisé"
+          }
+        }
       }
     },
     "%@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %"
+          }
+        }
       }
     },
     "%@-hour session": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@-hour session" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Session de %@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-hour session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session de %@ h"
+          }
+        }
       }
     },
     "Resets in %@ days": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ days" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ jours" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ days"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ jours"
+          }
+        }
       }
     },
     "Resets in %@ hours": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ hours" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ heures" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ hours"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ heures"
+          }
+        }
       }
     },
     "Resets in %@ min": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ min" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ min" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ min"
+          }
+        }
       }
     },
     "Warm charcoal lit in amber, the colours of the Pulsatrix website.": {
@@ -634,98 +724,258 @@
     },
     "Your bots' usage": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Your bots' usage" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Utilisation de tes bots" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots' usage"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisation de tes bots"
+          }
+        }
       }
     },
     "%@ billed through API keys": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ billed through API keys" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ facturés par des clés API" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ billed through API keys"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ facturés par des clés API"
+          }
+        }
       }
     },
     "By provider": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "By provider" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Par fournisseur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By provider"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par fournisseur"
+          }
+        }
       }
     },
     "wk %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "wk %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "sem. %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wk %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sem. %@ %"
+          }
+        }
       }
     },
     "%@h %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h %@ %"
+          }
+        }
       }
     },
     "Available accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Available accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Comptes disponibles" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes disponibles"
+          }
+        }
       }
     },
     "Week": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Week" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Semaine" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semaine"
+          }
+        }
       }
     },
     "%@h": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h"
+          }
+        }
       }
     },
     "Resets %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro à %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro à %@"
+          }
+        }
       }
     },
     "This engine": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "This engine" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Ce moteur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This engine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce moteur"
+          }
+        }
       }
     },
     "You have used %@% of your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have used %@% of your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint %@ % de ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have used %@% of your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint %@ % de ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "You have reached your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have reached your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have reached your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "Plan usage history": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Plan usage history" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Historique d'utilisation du forfait" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan usage history"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique d'utilisation du forfait"
+          }
+        }
       }
     },
     "Share of each plan limit used, period by period": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Share of each plan limit used, period by period" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Part de chaque limite du forfait utilisée, période par période" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share of each plan limit used, period by period"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part de chaque limite du forfait utilisée, période par période"
+          }
+        }
       }
     },
     "Time and cost of each job this month.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Time and cost of each job this month." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Temps et coût de chaque job ce mois-ci." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time and cost of each job this month."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temps et coût de chaque job ce mois-ci."
+          }
+        }
       }
     },
     "%@ to %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ to %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ au %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ au %@"
+          }
+        }
       }
     },
     "Timer": {
@@ -86516,9 +86766,24 @@
     },
     "Text continues below": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Text continues below" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Le texte continue plus bas" } },
-        "pt-BR": { "stringUnit": { "state": "translated", "value": "O texto continua abaixo" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text continues below"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le texte continue plus bas"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O texto continua abaixo"
+          }
+        }
       }
     },
     "Text fade threshold": {
@@ -133533,54 +133798,6 @@
         }
       }
     },
-    "waitingGroup.showOne": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 similar question"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 question semblable"
-          }
-        }
-      }
-    },
-    "waitingGroup.showMany": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld similar questions"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld questions semblables"
-          }
-        }
-      }
-    },
-    "waitingGroup.hide": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide the similar questions"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masquer les questions semblables"
-          }
-        }
-      }
-    },
     "in %@": {
       "localizations": {
         "fr": {
@@ -133627,16 +133844,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micro de l'appel"
-          }
-        }
-      }
-    },
-    "Topics": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sujets"
           }
         }
       }
@@ -133817,6 +134024,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tous les sujets"
+          }
+        }
+      }
+    },
+    "Bot and time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot and time"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot et heure"
+          }
+        }
+      }
+    },
+    "First item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premier élément"
+          }
+        }
+      }
+    },
+    "Second item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuxième élément"
+          }
+        }
+      }
+    },
+    "Refresh error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh error"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erreur de mise à jour"
+          }
+        }
+      }
+    },
+    "Pinned widget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned widget"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget épinglé"
           }
         }
       }

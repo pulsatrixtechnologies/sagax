@@ -47,9 +47,15 @@ extension ChatView {
     }
 
     var pinnedPreview: PinnedPreview? {
-        PinnedPreview.resolve(
+        let pinned: [Message]
+        if case let .bot(bot) = current, let pin = bot.pinnedWidget, pin.id == pinnedMessageId {
+            pinned = messages.first(where: { $0.id == pin.id }).map { [$0] } ?? [pin]
+        } else {
+            pinned = messages
+        }
+        return PinnedPreview.resolve(
             pinnedMessageId,
-            in: messages,
+            in: pinned,
             fallbackName: current.isBot ? current.name : String(localized: "A bot")
         )
     }

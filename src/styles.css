@@ -7544,7 +7544,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
        from them, so no row ever passes under the tools. */
     &:not(:has(.ui-movable))[data-tools-pinned],
     &[data-filtered] {
-      & thead th::after {
+      & [data-block-title]::after {
         content: "";
         position: absolute;
         top: 100%;

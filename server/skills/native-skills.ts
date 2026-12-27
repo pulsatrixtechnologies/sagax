@@ -182,14 +182,19 @@ export function readNativeSkillFile(skill: NativeSkill): string | null {
 }
 
 /** `/name` for a skill the engine loads by itself. */
-export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[], botId?: string): string {
-  if (!text.trimStart().startsWith("/")) return text;
-  const command = parseSkillCommand(text, skills.map((skill) => skill.name));
+export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[], botId?: string, line = text): string {
+  // A queued command can sit under a clock or workplace note. Never
+  // interpret a slash in the notes themselves as the person's command.
+  if (!line.trimStart().startsWith("/")) return text;
+  const at = text.lastIndexOf(line);
+  if (at < 0) return text;
+  const command = parseSkillCommand(line, skills.map((skill) => skill.name));
   const skill = command && skills.find((candidate) => candidate.name === command.name);
   if (!command || !skill?.file.trim()) return text;
   if (botId) recordUses(botId, [command.name], () => "native");
   const lead = `The user ran your ${command.name} skill with /${command.name}. Read ${JSON.stringify(skill.file)} with your file tools and follow it for this turn.`;
-  return command.request
+  const expanded = command.request
     ? `${lead} Where the skill says {input}, use the request.\n\nRequest: ${command.request}`
     : `${lead} There is no further request, so run it as the skill describes.`;
+  return text.slice(0, at) + expanded + text.slice(at + line.length);
 }

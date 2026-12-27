@@ -39,3 +39,27 @@ it("draws nothing while there is no page", async () => {
   await draw();
   expect(host.querySelector<HTMLElement>("[data-home-pages]")!.hidden).toBe(true);
 });
+
+it("omits View all while the Pages tab is hidden and keeps the cards", async () => {
+  const { getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+  const { hideInZone } = await import("@/lib/ui-layout/draft");
+  const saved = getUiLayout();
+  try {
+    setUiLayout(hideInZone(saved, "library", "pages"));
+    fixture.pages = [page("one", 1)];
+    await draw();
+    expect(host.querySelector("[data-home-page]")).toBeTruthy();
+    expect(host.querySelector("[data-home-pages-all]")).toBeNull();
+  } finally {
+    act(() => setUiLayout(saved));
+  }
+});
+
+it("selects Pages even when the last library visit ended on Chats", async () => {
+  const { libraryTab } = await import("../LibraryView");
+  libraryTab.set("chats");
+  fixture.pages = [page("one", 1)];
+  await draw();
+  act(() => host.querySelector<HTMLElement>("[data-home-pages-all]")!.click());
+  expect(libraryTab.get()).toBe("pages");
+});

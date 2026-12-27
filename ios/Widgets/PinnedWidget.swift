@@ -14,7 +14,7 @@ struct PinnedWidget: Widget {
                     Placeholder(icon: "pin", message: "No pinned widget")
                 }
             }
-            .widgetContainerBackground()
+            .widgetContainerBackground(card: true)
         }
         .configurationDisplayName("Pinned widget")
         .description("Compare items from a pinned list.")
@@ -106,6 +106,7 @@ struct RetryPin: AppIntent {
 
 @available(iOS 17.0, *)
 struct PinnedListView: View {
+    @Environment(\.locale) private var locale
     let pin: PinnedWidgetContent
     let failed: Bool
     let order: [String]
@@ -131,13 +132,13 @@ struct PinnedListView: View {
                         MascotStill(color: pin.color, size: 28)
                         Text(pin.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Spacer()
-                        Text(pin.date, style: .time).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(pin.date, format: .dateTime.hour().minute().locale(locale)).font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     .frame(height: 36)
                 case "pinRetry":
                     Button(intent: RetryPin()) {
                         HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+                            Image(systemName: "exclamationmark.circle").font(.system(size: 16)).frame(width: 18).foregroundStyle(.red)
                             Text("Update failed")
                             Spacer(minLength: 2)
                             Text("Retry").fontWeight(.semibold)
@@ -172,8 +173,9 @@ struct PinnedListView: View {
             ])) {
                 HStack(spacing: 8) {
                     Image(systemName: failed ? "clock" : item.warning ? "exclamationmark.circle" : "doc.text")
+                        .font(.system(size: 16)).frame(width: 18)
                         .foregroundStyle(item.warning ? Color.red : Color.secondary)
-                    Text(item.label).lineLimit(2)
+                    Text(item.label).multilineTextAlignment(.leading).lineLimit(2)
                     Spacer(minLength: 0)
                     Text(item.value).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                     arrow
@@ -182,7 +184,7 @@ struct PinnedListView: View {
             }
         } else {
             HStack {
-                Image(systemName: "checkmark").foregroundStyle(.secondary)
+                Image(systemName: "checkmark").frame(width: 18).foregroundStyle(.secondary)
                 if let caption = pin.caption { Text(caption) } else { Text("No items") }
             }
         }

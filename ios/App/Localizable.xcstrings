@@ -36987,7 +36987,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans le menu « ... », choisis Relâcher le contrôle pour que le bot puisse réutiliser son ordinateur."
+            "value": "Dans le menu « ... », choisis Rendre le contrôle pour que le bot puisse réutiliser son ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No menu \"...\", escolha Liberar o controle para que o bot possa usar o computador novamente."
           }
         }
       }
@@ -39142,6 +39148,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rendre la main"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolver"
           }
         }
       }
@@ -66580,6 +66592,28 @@
         }
       }
     },
+    "Previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Précédent"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anterior"
+          }
+        }
+      }
+    },
     "Previous bot": {
       "localizations": {
         "en": {
@@ -70480,10 +70514,22 @@
     },
     "Remote sessions": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote sessions"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Sessions à distance"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessões remotas"
           }
         }
       }
@@ -85659,6 +85705,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prends le contrôle depuis le menu « ... » pour le trackpad ou le clavier. Rends la main quand tu as fini."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assuma o controle no menu \"...\" quando precisar do trackpad ou do teclado. Libere-o quando terminar."
           }
         }
       }
@@ -130781,20 +130833,44 @@
     },
     "End": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Terminer"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerrar"
           }
         }
       }
     },
     "Ends at %@": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends at %@"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Se termine à %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina às %@"
           }
         }
       }

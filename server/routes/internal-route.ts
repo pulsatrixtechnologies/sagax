@@ -75,6 +75,9 @@ export interface InternalRouteContext {
   /** Request headers (I5 ask-bot / delegate-bot idempotency-key). */
   headers?: Record<string, string | string[] | undefined>;
   json: typeof json;
+  /** Asks the person about what this request takes on Full access alone, in a turn something from outside woke: "allowed",
+   * the refusal to answer with, or null when nothing is asked (request-pipeline/unproven-action.ts reachOutAnswer). */
+  reachOut?(body: Record<string, unknown>): Promise<{ status: number; body: { error: string; code: string } } | "allowed" | null>;
   capability: InternalCapabilityView;
   /** The internal block's body reader: it re-checks that the turn is live. */
   readBody(): Promise<Record<string, unknown>>;

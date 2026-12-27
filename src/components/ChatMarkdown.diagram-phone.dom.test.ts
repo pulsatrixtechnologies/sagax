@@ -67,6 +67,16 @@ describe("a diagram on a phone (#10754)", () => {
     expect(under()).toBeNull();
   });
 
+  it("uses SVG labels so a many-branch flowchart keeps its leaves inside the drawing", async () => {
+    const branches = Array.from({ length: 10 }, (_, i) => "Start-->Step" + i).join("\n");
+    await show("flowchart TD\n" + branches);
+    expect(draw.mock.calls.at(-1)![1].htmlLabels).toBe(false);
+    width = 760;
+    await act(async () => resized.forEach((measure) => measure()));
+    await flush();
+    expect(draw.mock.calls.at(-1)![1].htmlLabels).toBeUndefined();
+  });
+
   it("keeps a wide timeline clickable while it pans", async () => {
     await show("timeline\n  2024 : Open");
     const target = drawing().querySelector("button");

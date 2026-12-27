@@ -1187,6 +1187,13 @@ struct ChatView: View {
                         DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
                             .padding(.bottom, 16)
                     }
+                    // The reminder follows inline visibility. Keep it out of
+                    // the composer so it cannot resize the viewport that
+                    // determines that visibility during bottom anchoring.
+                    if session.account?.canWrite(in: threadId) != false {
+                        approvalReminder
+                            .padding(.bottom, showsJump ? 64 : 8)
+                    }
                 }
                 .animation(.snappy(duration: 0.2), value: follow.following)
                 // A conversation grows from the bottom: a transcript shorter

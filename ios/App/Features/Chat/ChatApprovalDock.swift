@@ -21,12 +21,15 @@ extension ChatView {
         }
     }
 
-    @ViewBuilder
-    var approvalDock: some View {
-        let entries = pinnedEntries
-        let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
+    private var approvalTargets: Set<String> {
         let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { "\(threadId):\($0.requestId)" })
-        let targets = currentTargets.union(earlierApprovals.map(\.id))
+        return currentTargets.union(earlierApprovals.map(\.id))
+    }
+
+    @ViewBuilder
+    var approvalReminder: some View {
+        let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
+        let targets = approvalTargets
         let pending = PinnedWaiting.reachable(approvals)
         if let next = pending.first(where: { targets.contains($0.id) && !visibleApprovalIds.contains($0.id) }) {
             Button {
@@ -38,8 +41,16 @@ extension ChatView {
                     .font(.system(size: 12))
             }
             .buttonStyle(.bordered)
+            .background(.regularMaterial, in: Capsule())
             .accessibilityIdentifier("approval-reminder")
         }
+    }
+
+    @ViewBuilder
+    var approvalDock: some View {
+        let entries = pinnedEntries
+        let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
+        let targets = approvalTargets
         let fallback = PinnedWaiting.stillWaiting(approvals, shown: targets.union(visibleApprovalIds))
         if !fallback.isEmpty {
             PinnedFoldedApprovals(chat: current, entries: fallback)

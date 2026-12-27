@@ -82,7 +82,7 @@ afterEach(() => {
 
 describe("a picture for a text-only model", () => {
   it.each([false, true])("respects Auto's picture answer even when the catalog disagrees (%s)", async (reads) => {
-    const auto = { ...bot, modelSelection: { ...bot.modelSelection, auto: true }, autoPictures: reads };
+    const auto = { ...bot, modelSelection: { ...bot.modelSelection, auto: true as const }, autoPictures: reads };
     fixture.bots = [auto];
     fixture.instances = [engine(!reads)];
     flushSync(() => root.render(createElement(Composer, { bot: auto })));

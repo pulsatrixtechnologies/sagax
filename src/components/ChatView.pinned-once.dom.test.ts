@@ -180,7 +180,7 @@ describe.each(["on", "off"])("waiting questions with docking %s (#11162)", (sett
     expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
   });
 
-  it("folds the answered question in Grok Bot", async () => {
+  it("folds the answered question in the bubble layout", async () => {
     interfaceLayoutChoice.set("grok");
     await render([person, question({ answered: "answer", answeredText: "Alerts" })]);
     expect(pinned()).toBeNull();

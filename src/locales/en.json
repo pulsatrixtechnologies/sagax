@@ -13133,6 +13133,8 @@
   "routineCalendar.editEvent": "Edit event",
   "routineCalendar.newEvent": "New event",
   "routineCalendar.kindCall": "Call",
+  "routineCalendar.waiting": "Waiting, at the latest",
+  "routineCalendar.checkBack": "Check-back",
   "routineCalendar.routineType": "Routine type",
   "routineCalendar.botTask": "Bot task",
   "routineCalendar.botTaskHelp": "One bot owns and completes each run.",

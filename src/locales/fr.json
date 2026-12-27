@@ -13150,6 +13150,8 @@
   "routineCalendar.editEvent": "Modifier l'événement",
   "routineCalendar.newEvent": "Nouvel événement",
   "routineCalendar.kindCall": "Appel",
+  "routineCalendar.waiting": "En attente, au plus tard",
+  "routineCalendar.checkBack": "Retour promis",
   "routineCalendar.routineType": "Type de routine",
   "routineCalendar.botTask": "Tâche de bot",
   "routineCalendar.botTaskHelp": "Un bot prend en charge chaque exécution et la mène à terme.",

@@ -25,6 +25,41 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlusMenuKeepsItsEdgesInsideTheScreen() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone menu")
+        for keyboard in [false, true] {
+            let app = openChat(chips: false)
+            continueAfterFailure = false
+            if keyboard { openKeyboard(in: app) }
+            let state = keyboard ? "keyboard open" : "keyboard closed"
+            XCTAssertFalse(app.scrollViews["composer-chips"].exists)
+            recordScreenshot("bar " + state, in: app)
+            app.buttons["composer-plus"].tap()
+            let first = app.buttons["Photo Library"].firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 5))
+            let screen = app.windows.firstMatch.frame
+            let status = app.statusBars.firstMatch
+            let top = status.exists ? status.frame.maxY : screen.minY + 20
+            XCTAssertGreaterThanOrEqual(first.frame.minY, top)
+            recordScreenshot("menu top " + state, in: app)
+
+            // Long system menus scroll on a small phone. Check the final
+            // action once it is reachable, including its bottom padding.
+            let last = app.buttons["Customize"].firstMatch
+            let scroll = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .withOffset(CGVector(dx: 0, dy: 150))
+            for _ in 0..<5 {
+                if last.exists && last.isHittable && last.frame.maxY < screen.maxY { break }
+                scroll.swipeUp()
+            }
+            XCTAssertTrue(last.isHittable)
+            XCTAssertLessThan(last.frame.maxY, screen.maxY)
+            recordScreenshot("menu bottom " + state, in: app)
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testLandscapeBarSpansTheSafeArea() throws {
         // A landscape iPad is 768 pt or wider: the desktop shell and its
         // pill, not this composer.
@@ -141,7 +176,7 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     @MainActor
-    private func openChat(extra: [String] = []) -> XCUIApplication {
+    private func openChat(extra: [String] = [], chips: Bool = true) -> XCUIApplication {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -151,9 +186,7 @@ final class ComposerWidthUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
-            // the quick-reply row is off until the person turns it on
-            "-companion.prefs.quickRepliesShown", "<true/>",
-        ] + extra
+        ] + (chips ? ["-companion.prefs.quickRepliesShown", "<true/>"] : []) + extra
         app.launch()
         // General: nobody working and no approval waiting, so the quick
         // replies show (a bot row can sit under the approval island)

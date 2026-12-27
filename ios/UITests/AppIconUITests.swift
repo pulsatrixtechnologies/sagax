@@ -54,6 +54,7 @@ final class AppIconUITests: XCTestCase {
         bring(kept, in: app)
         XCTAssertTrue(kept.isSelected, "\(last) is not kept after a relaunch")
         shot("kept-after-relaunch")
+        shotHome(app, "home-after-relaunch")
 
         let reset = app.buttons["appIcon.reset"]
         bring(reset, in: app)

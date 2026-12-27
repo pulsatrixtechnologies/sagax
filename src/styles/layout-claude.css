@@ -581,6 +581,30 @@
     font-size: 14px;
   }
 
+  & [data-projects-page] [data-page-empty]:has([data-projects-new]) {
+    border: 0;
+    margin-inline: auto;
+    max-width: 310px;
+    padding: clamp(24px, 6vh, 64px) 16px;
+    font-size: 14px;
+  }
+  & [data-projects-page] [data-page-empty] > svg {
+    width: 48px;
+    height: 48px;
+    stroke-width: 1;
+    margin-bottom: 16px;
+  }
+  & [data-projects-page] [data-page-empty-title] {
+    margin-bottom: 6px;
+  }
+  & [data-projects-page] [data-page-empty] [data-projects-new] {
+    background: color-mix(in srgb, var(--color-ink) 16%, var(--color-app));
+    color: var(--color-ink);
+  }
+  & [data-projects-page] [data-page-empty] [data-projects-new]:hover {
+    background: color-mix(in srgb, var(--color-ink) 23%, var(--color-app));
+  }
+
   /* a project: a quiet card */
   & [data-project-card] {
     border: 1px solid transparent;

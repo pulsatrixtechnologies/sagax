@@ -9,7 +9,7 @@ import { projectList } from "@/lib/projects";
 import { useProjectsOn } from "@/lib/project-view";
 import { userSectionId } from "@/lib/sidebar-layout";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useRecentDays } from "./RecentThreads";
@@ -185,17 +185,31 @@ export function PlaceItem(props: { item: Shortcut } | { id: string; children: Re
 
 const sectionId = (name: string) => userSectionId("places:" + name);
 
-export function PlacesSections({ renderThread }: { renderThread: (entry: AttentionThread) => ReactNode }) {
+export function PlacesSections({ pinned, recents, renderThread }: { pinned: ReactNode; recents: ReactNode; renderThread: (entry: AttentionThread) => ReactNode }) {
   const { names } = useOrganizer();
   const layout = useUiLayout();
   const customize = useUiCustomize();
   const zone = (customize.active ? customize.draft : layout).zones.sidebar;
-  const ids = orderedSidebarSections(zone, names.map(sectionId));
-  if (!ids.length) return null;
-  return <SectionRows ids={ids} renderThread={renderThread} />;
+  const ids = orderedOf(zone, ["placesPinned", ...names.map(sectionId), "placesRecents"]);
+  const { active, ensureSidebarSections } = customize;
+  useEffect(() => {
+    if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents"]);
+  }, [active, ensureSidebarSections, names]);
+  const builtIn = (id: string) => {
+    const pins = id === "placesPinned";
+    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
+      {pins ? pinned : recents}
+    </UiMovableBlock>;
+  };
+  if (!names.length) return ids.map(builtIn);
+  return <SectionRows ids={ids} renderThread={renderThread} builtIn={builtIn} />;
 }
 
-function SectionRows({ ids, renderThread }: { ids: string[]; renderThread: (entry: AttentionThread) => ReactNode }) {
+function SectionRows({ ids, renderThread, builtIn }: {
+  ids: string[];
+  renderThread: (entry: AttentionThread) => ReactNode;
+  builtIn: (id: string) => ReactNode;
+}) {
   const { names, shortcuts, assigned, move, remove } = useOrganizer();
   const bots = useStoreSelector(state => state.bots);
   const groups = useStoreSelector(state => state.groups);
@@ -203,6 +217,7 @@ function SectionRows({ ids, renderThread }: { ids: string[]; renderThread: (entr
   const recent = useRecentDays();
   const threads = [...crossBotPinnedThreads(bots, groups, queued), ...recent.flatMap(day => day.entries)];
   return ids.map(id => {
+    if (id === "placesPinned" || id === "placesRecents") return builtIn(id);
     const name = names.find(value => sectionId(value) === id)!;
     return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={name}>
       <section data-places-section="" aria-label={name} className="mb-2"

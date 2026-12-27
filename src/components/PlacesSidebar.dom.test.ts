@@ -351,6 +351,52 @@ describe("the Claude layout's left column", () => {
     expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune", "Atlas"]);
   });
 
+  it("moves and hides More among the Claude destinations", async () => {
+    await draw();
+    act(() => customize.begin());
+    const more = q('[data-places-list] [data-ui-movable="more"]');
+    expect(more).not.toBeNull();
+    act(() => { more!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(all("[data-places-list] [data-ui-zone=places]").map(el => el.dataset.uiMovable).slice(-2)).toEqual(["more", "capabilities"]);
+    act(() => q('[data-places-list] [data-ui-movable-hide="more"]')!.click());
+    expect(q("[data-places-more]")).toBeNull();
+  });
+
+  it("moves Recents above Pinned and hides either section independently", async () => {
+    await draw();
+    act(() => customize.begin());
+    const up = q('[data-ui-movable="placesRecents"] [data-ui-movable-step="up"]');
+    expect(up).not.toBeNull();
+    act(() => up!.click());
+    expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-recent-threads]"));
+    act(() => q('[data-ui-movable-hide="placesPinned"]')!.click());
+    expect(q("[data-places-pinned]")).toBeNull();
+    expect(q("[data-recent-threads]")).not.toBeNull();
+    act(() => q('[data-ui-movable-hide="placesRecents"]')!.click());
+    expect(q("[data-recent-threads]")).toBeNull();
+  });
+
+  it("expands recent conversations in place before opening the full history", async () => {
+    state.bots = [bot("atlas", "Atlas", { tasks: Array.from({ length: 75 }, (_, i) => ({
+      threadId: "item-" + i, createdAt: at(17) - i * 60000, title: "Report " + i,
+    })) as Bot["tasks"] })];
+    state.groups = [];
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+    const drawer = vi.fn();
+    await draw("claude", false, drawer);
+    const count = () => all("[data-recent-threads] [data-virtual-row]").length;
+    expect(count()).toBe(30);
+    expect(q("[data-show-more]")?.textContent).toContain(t("sidebar.places.more"));
+    await act(async () => q("[data-show-more]")!.click());
+    expect(count()).toBe(60);
+    expect(q("[data-show-library]")).not.toBeNull();
+    await act(async () => q("[data-show-more]")!.click());
+    expect(count()).toBe(30);
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => q("[data-show-library]")!.click());
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
   it("opens an older conversation in chat from another page, and leaves the rest to the library's Conversations tab (#10941)", async () => {
     state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 40 }, (_, i) => ({
       threadId: "report-" + i, createdAt: at(14) - i * 60_000, title: "Weekly report",

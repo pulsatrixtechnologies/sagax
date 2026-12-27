@@ -106,3 +106,8 @@ it("keeps the display face, compact controls and danger button exception", () =>
   expect(sheet).toMatch(/\[data-dialog-footer\]\) \.ui-button \{\s*height: 28px/);
   expect(sheet).toContain('[role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"])');
 });
+
+it("centres the empty Projects prompt without a frame and leaves one primary action", () => {
+  expect(sheet).toMatch(/\[data-projects-page\] \[data-page-empty\]:has\(\[data-projects-new\]\) \{[^}]*border: 0;[^}]*margin-inline: auto;/);
+  expect(sheet).toMatch(/\[data-projects-page\] \[data-page-empty\] \[data-projects-new\] \{[^}]*background: color-mix/);
+});

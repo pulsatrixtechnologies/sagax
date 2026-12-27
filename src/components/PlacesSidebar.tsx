@@ -51,7 +51,7 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
 }) {
   const startNew = useNewConversation(onCompose);
   const dispatch = useStoreDispatch();
-  const showAll = () => { libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
+  const showAll = () => { onNavigate?.(); libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
   const nav = <PlacesNav rail={rail} startNew={startNew} onNavigate={onNavigate} />;
   if (rail) {
     return <>
@@ -65,9 +65,10 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
     <PlacesTitleBar onCollapse={onCollapse} />
     <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
       {nav}
-      <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
-      <PlacesSections renderThread={entry => <SectionThread entry={entry} />} />
-      <ConversationHistory showAll={showAll} />
+      <PlacesSections
+        pinned={<PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />}
+        recents={<ConversationHistory showAll={showAll} />}
+        renderThread={entry => <SectionThread entry={entry} />} />
     </div>
   </>;
 }
@@ -162,6 +163,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
+  const [expanded, setExpanded] = useState(false);
   const folded = recentsFold.use() === "folded";
   const names = threadOwnerNames.use() === "on";
   const labels = { latest: t("sidebar.recents.title"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
@@ -172,7 +174,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const matches = range === "all" || range === "latest" ? entries
     : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
   const full = range === "all";
-  const visible = folded ? [] : full ? matches : matches.slice(0, LATEST);
+  const visible = folded ? [] : full ? matches : matches.slice(0, expanded ? 2 * LATEST : LATEST);
 
   return <section data-recent-threads="" aria-label={title} className="group/recents mt-[18px] flex flex-col gap-0.5"
     onDragOver={event => { if (event.dataTransfer.types.includes("application/x-sagax-place")) event.preventDefault(); }}
@@ -189,7 +191,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
       <span data-recents-filter="" className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover/recents:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100">
         <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
           items={[
-            ...ranges.map((key) => ({ key, label: key === "latest" ? t("sidebar.places.latest") : labels[key], active: range === key, onSelect: () => setRange(key) })),
+            ...ranges.map((key) => ({ key, label: key === "latest" ? t("sidebar.places.latest") : labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } })),
             { key: "owner-names", label: t("sidebar.places.ownerNames"), active: names, separatorBefore: true, onSelect: () => threadOwnerNames.set(names ? "off" : "on") },
           ]}
           renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover hover:text-sidebar-ink"><ListFilter size={16} strokeWidth={1.6} /></span>} />
@@ -203,6 +205,10 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
     })}
     {!folded && !visible.length && !hydrated && <p data-places-loading="" className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
     {!folded && !visible.length && hydrated && <p className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    {!folded && !full && matches.length > LATEST && <button type="button" data-show-more="" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+      className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[14px] text-sidebar-ink-secondary outline-none hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
+      {t(expanded ? "sidebar.places.less" : "sidebar.places.more")}
+    </button>}
     {!folded && matches.length > visible.length && <button type="button" data-show-library="" onClick={showAll}
       className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[14px] text-sidebar-ink-secondary outline-none hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
       {t("sidebar.places.showAll")}

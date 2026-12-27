@@ -46,6 +46,7 @@ export const boxes = {
     "create-presentation": [37, 206, 234, 36], "create-design": [37, 244, 234, 36],
     "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
+    placesPinned: [8, 302, 304, 66], placesRecents: [8, 386, 304, 168],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],
@@ -122,6 +123,6 @@ export const boxes = {
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],
     pages: [8, 174, 263, 36], routines: [8, 212, 263, 36], capabilities: [8, 250, 263, 36],
-    projects: [8, 118, 304, 32], library: [8, 152, 304, 32],
+    projects: [8, 118, 304, 32], library: [8, 152, 304, 32], more: [8, 254, 304, 32],
   },
 } as const satisfies Record<string, Record<string, Box>>;

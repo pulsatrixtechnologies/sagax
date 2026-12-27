@@ -96,6 +96,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.placesInbox` | `sidebar.placesInbox` | `sidebar.account.inbox` | no | yes | 12, 852, 32, 32 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.placesPinned` | `sidebar.placesPinned` | `sidebar.section.pinned` | no | yes | 8, 302, 304, 66 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.placesRecents` | `sidebar.placesRecents` | `sidebar.recents.title` | no | yes | 8, 386, 304, 168 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-project` | `sidebar.create-project` | `sidebar.places.project` | no | yes | 37, 130, 234, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-markdown` | `sidebar.create-markdown` | `botPanel.library.kind.document` | no | yes | 37, 168, 234, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.create-presentation` | `sidebar.create-presentation` | `pages.kind.presentation` | no | yes | 37, 206, 234, 36 | 28 x 28 | 1440 x 900 |
@@ -113,6 +115,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.places.pages` | `places.pages` | `settings.section.pages` | no | yes | 8, 174, 263, 36 | 28 x 28 | 1440 x 900 |
 | `shell.places.routines` | `places.routines` | `routines.title` | no | yes | 8, 212, 263, 36 | 28 x 28 | 1440 x 900 |
 | `shell.places.capabilities` | `places.capabilities` | `capabilities.panel.title` | no | yes | 8, 250, 263, 36 | 28 x 28 | 1440 x 900 |
+| `shell.places.more` | `places.more` | `chat.more` | no | yes | 8, 254, 304, 32 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountMenu` | - | `model.account` | yes | no | 10, 844, 175, 40 | 175 x 40 | 175 x 40 |
 
 ### bot

@@ -473,7 +473,7 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain(">Pi<");
     expect(html).toContain("OpenAI-compatible");
     expect.soft(html).toMatch(/class="whitespace-nowrap">5 turns · 10%<\/span>/);
-    expect.soft(html).toMatch(/class="whitespace-nowrap text-ink-secondary">\$30\.00<\/span>/);
+    expect.soft(html).toMatch(/class="whitespace-nowrap text-ink-secondary"> · \$30\.00<\/span>/);
     expect(html).toContain("$30.00");
     expect(html).not.toContain("$25.00");
     expect(html).toContain("38 turns");

@@ -90,7 +90,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.vitest.name).toBe(`vitest (\${{ matrix.os }}, shard \${{ matrix.shard }}/${count})`);
     const run = workflow.jobs.vitest.steps.find((step: { name?: string }) => step.name === "Run tests").run as string;
     expect(run).toContain(`--shard=\${{ matrix.shard }}/${count} `);
-    const verdict = workflow.jobs["known-failures"].steps.find((step: { name?: string }) => step.name === "Every failure is a known failure").run as string;
+    const verdict = workflow.jobs["known-failures"].steps.find((step: { name?: string }) => step.name === "Require all Vitest tests to pass").run as string;
     expect(verdict).toContain(`JSON.parse(process.env.VITEST_OS).length * ${count})`);
   });
 
@@ -400,8 +400,8 @@ describe("known failures after each merge (#3482)", () => {
     expect(job.needs).toEqual(["static", "vitest", "vitest-macos", "swift-package", "ios"]);
     expect(job.if).toBe("${{ !cancelled() && needs.static.outputs.runtime == 'true' }}");
     expect(job["runs-on"]).toBe("ubuntu-latest");
-    const verdict = job.steps.find((step) => step.name === "Every failure is a known failure")!;
-    expect(verdict.run).toContain("known-failures.mjs report");
+    const verdict = job.steps.find((step) => step.name === "Require all Vitest tests to pass")!;
+    expect(verdict.run).toContain("known-failures.mjs report --strict");
     expect(verdict.run).toContain('--expect "$expected"');
     // A job with no runner is told apart from a crash (#3672).
     expect(verdict.run).toContain('--jobs "$RUNNER_TEMP/vitest-jobs.jsonl"');

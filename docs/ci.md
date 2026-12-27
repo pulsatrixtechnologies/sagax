@@ -205,10 +205,9 @@ reserves failed with `listen EACCES 127.0.0.1:497xx`.
 `scripts/testing/known-failures.json` lists the tests that fail on main
 today, in the shape of `ci-retry-list.json` (file, full test name with
 describe blocks joined by ` > `, owner, reason, date), plus `platforms`: the
-runners the test fails on, taken from the run that saw it (#3569). A run is
-green when every failure it sees is in that list for the runner it failed
-on: a test listed because it fails on Windows that breaks on Linux is a new
-failure. No test of `server/safety/` and no file of the guard tests list is
+runners the test fails on, taken from the run that saw it (#3569). CI uses `report --strict` so every failing test makes the run red.
+The list tracks recovery and identifies new regressions. A test listed for
+Windows that breaks on Linux is a new failure. No test of `server/safety/` and no file of the guard tests list is
 ever listed (`listedGuardTests`): a safety test passes where its case exists
 and skips, naming the reason, where it cannot (a Windows host for the Linux
 environment's link and hard link cases).
@@ -224,7 +223,7 @@ How a run decides (`scripts/testing/known-failures.mjs`):
    that never got a runner.
 2. The `known failures` job (`report`) reads every job's results and the
    run's job list (`--jobs`, from the Actions API). The run is red when a
-   failure is not in the list, or when a job ran and sent no results (it
+   test fails or when a job ran and sent no results (it
    crashed or timed out). A test job with no started step and no results
    got no runner (the release gate's own rule, `neverStarted`): the summary says, per platform, how many jobs and which shards
    did not run, and that this is not a test failure. The `CI` gate still
@@ -325,7 +324,7 @@ its test results and verdict are there to read. The other runtime jobs
 
 The first fill: the list starts empty. One manual run with
 `fill_known_failures` writes every failure of that run to the
-`known-failures` artifact with a `seeded` field and stays green; commit that
+`known-failures` artifact with a `seeded` field. Failures still make CI red. Commit that
 file as is. That is the only time the list may grow.
 
 ```sh

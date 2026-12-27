@@ -367,6 +367,7 @@ struct DesktopRoutinePanel: View {
                         .accessibilityIdentifier("desktop-routine-panel.edit")
                     pill(routine.enabled ? Text("Disable") : Text("Enable"), icon: routine.enabled ? "pause" : "play.circle") { Task { await toggle() } }
                         .disabled(!routine.canToggle())
+                        .accessibilityIdentifier("desktop-routine-panel.toggle")
                 }
             }
             if routine.mayEdit {

@@ -54,5 +54,10 @@ test("routine bounds coverage exercises the French and English action labels", (
   const bounds = suite.split("func testRoutineActionsStayInsideTheWindow()")[1].split("func testRoutinePanelViewEditAndDisable")[0];
   expect(bounds).toContain('"fr"');
   expect(bounds).toContain('"en"');
-  expect(bounds).toContain(french("Delete"));
+  for (const label of ["Run now", "Edit", "Disable", "Enable", "Delete"]) {
+    expect(bounds).toContain(french(label));
+  }
+  expect(bounds).toContain('"toggle"');
+  expect(bounds).toContain('"sagax-light"');
+  expect(bounds).toContain('"black"');
 });

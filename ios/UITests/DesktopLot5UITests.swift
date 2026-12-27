@@ -25,7 +25,7 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft, language: String = "en") -> XCUIApplication {
+    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft, language: String = "en", skin: String? = nil) -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.terminate()
@@ -36,6 +36,7 @@ final class DesktopLot5UITests: XCTestCase {
             "-companion.onboarding.notificationsSeen", "YES",
             "-companion.sidebarPrefs.parity-harness", "{}",
         ]
+        if let skin { arguments += ["-paritySkin", skin] }
         if let environment { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
@@ -77,26 +78,29 @@ final class DesktopLot5UITests: XCTestCase {
     func testRoutineActionsStayInsideTheWindow() {
         for language in ["en", "fr"] {
             for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
-                let app = launch("routine-edit", orientation: orientation, language: language)
-                let panel = element(app, "desktop-routine-panel")
-                XCTAssertTrue(panel.waitForExistence(timeout: 30))
-                let window = app.frame.insetBy(dx: -1, dy: -1)
-                XCTAssertTrue(window.contains(panel.frame), "Panel outside window: \(panel.frame)")
-                for action in ["run", "edit", "delete"] {
-                    let button = element(app, "desktop-routine-panel.\(action)")
-                    XCTAssertTrue(button.waitForExistence(timeout: 5), action)
-                    XCTAssertTrue(button.isHittable, action)
-                    XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(button.frame), action)
-                    if action == "delete" {
-                        XCTAssertEqual(button.label, language == "fr" ? "Supprimer" : "Delete")
+                for skin in ["sagax-light", "black"] {
+                    let app = launch("routine-edit", orientation: orientation, language: language, skin: skin)
+                    let panel = element(app, "desktop-routine-panel")
+                    XCTAssertTrue(panel.waitForExistence(timeout: 30))
+                    let window = app.frame.insetBy(dx: -1, dy: -1)
+                    XCTAssertTrue(window.contains(panel.frame), "Panel outside window: \(panel.frame)")
+                    let labels = language == "fr"
+                        ? ["run": ["Exécuter maintenant"], "edit": ["Modifier"], "toggle": ["Désactiver", "Activer"], "delete": ["Supprimer"]]
+                        : ["run": ["Run now"], "edit": ["Edit"], "toggle": ["Disable", "Enable"], "delete": ["Delete"]]
+                    for (action, expected) in labels {
+                        let button = element(app, "desktop-routine-panel.\(action)")
+                        XCTAssertTrue(button.waitForExistence(timeout: 5), action)
+                        XCTAssertTrue(button.isHittable, action)
+                        XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(button.frame), action)
+                        XCTAssertTrue(expected.contains(button.label), "\(action): \(button.label)")
                     }
+                    let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                    let direction = orientation == .portrait ? "portrait" : "landscape"
+                    image.name = "routine-\(skin)-\(language)-\(direction)"
+                    image.lifetime = .keepAlways
+                    add(image)
+                    app.terminate()
                 }
-                let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                let direction = orientation == .portrait ? "portrait" : "landscape"
-                image.name = "routine-\(language)-\(direction)"
-                image.lifetime = .keepAlways
-                add(image)
-                app.terminate()
             }
         }
     }

@@ -42,7 +42,7 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   const dotsChord = useDotsChords();
 
   return useCallback((event: KeyboardEvent): boolean => {
-    if (chords === "dots" && dotsChord(event)) return true;
+    if (dotsChord(event, chords === "dots")) return true;
     if (chords !== "grok") return historyChord(event);
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
     if (isOwnSwitchBotChord(event)) return true;

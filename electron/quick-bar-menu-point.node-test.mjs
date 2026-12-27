@@ -89,7 +89,7 @@ function setup(t, { conflict = false, enabled = true, permissions = true, truste
     emit("quick:snapshot", source, snapshot(botId));
     if (order !== "show-first") panel.emit("ready-to-show");
   };
-  return { bar, keys, changes, windows, overlays, panels, load, emit, source };
+  return { bar, keys, changes, windows, overlays, panels, load, emit, source, ipcMain };
 }
 
 test("the menu entry reads the key the bar really holds, shown and never registered again", t => {
@@ -181,6 +181,62 @@ test("without the Mac permission the entry shows the bar's guide, not a selector
   assert.equal(panels()[0].webContents.sent.at(-1)[1].permission.state, "before");
 });
 
+// The composer's + menu (#9689) asks the same starter, for its own bot.
+test("the app's page reads the key held, and no other sender learns anything", t => {
+  const { bar, emit, source } = setup(t);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: "Alt+Space" });
+  assert.equal(emit("quick:pointing", { mainFrame: {} }).returnValue, null);
+  bar.syncKey(false);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: null });
+  bar.sync(null);
+  assert.equal(emit("quick:pointing", source).returnValue, null);
+});
+
+const two = { ...roster, bots: [{ id: "wren", name: "Wren" }, { id: "finch", name: "Finch" }] };
+
+test("asked for a bot, the closed bar opens on it and the selector picks for it", t => {
+  const { bar, overlays, panels, load, emit, source } = setup(t);
+  bar.sync(two, true);
+  emit("quick:point", source, "finch");
+  panels()[0].webContents.emit("did-finish-load");
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  load("finch");
+  assert.equal(overlays().length, 1);
+});
+
+test("a composer request between bar load and its first snapshot still selects the requested bot", t => {
+  const { bar, keys, panels, overlays, emit, source } = setup(t);
+  bar.sync(two, true);
+  keys.get("Alt+Space")();
+  panels()[0].webContents.emit("did-finish-load");
+  emit("quick:point", source, "finch");
+  emit("quick:snapshot", source, snapshot("wren"));
+  assert.equal(overlays().length, 0);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  emit("quick:snapshot", source, snapshot("finch"));
+  assert.equal(overlays().length, 1);
+});
+
+test("asked for another bot than the open bar's, the pick waits for the bar to turn to it", t => {
+  const { bar, keys, overlays, load, emit, source } = setup(t);
+  bar.sync(two, true);
+  keys.get("Alt+Space")();
+  load("wren");
+  emit("quick:point", source, "finch");
+  assert.equal(overlays().length, 0);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  emit("quick:snapshot", source, snapshot("finch"));
+  assert.equal(overlays().length, 1);
+});
+
+test("a page that is not the app's, or a bot the bar does not list, starts nothing", t => {
+  const { emit, source, panels } = setup(t);
+  emit("quick:point", { mainFrame: {} }, "wren");
+  emit("quick:point", source, "stranger");
+  emit("quick:point", source, { id: "wren" });
+  assert.equal(panels().length, 0);
+});
+
 test("a page that sends no words for the entry adds none", t => {
   const { bar } = setup(t);
   bar.sync({ ...roster, labels: { bar: "Quick bar" } }, true);
@@ -230,4 +286,49 @@ test("a change to the entry rebuilds the menu, with the menu bar icon shown too"
   });
   options.menuChanged();
   assert.equal(rebuilt, 1);
+});
+
+test("the composer row is given no key where it only opens the bar", t => {
+  const { bar, emit, source } = setup(t);
+  bar.sync({ ...roster, quickEntry: true }, true);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: null });
+  bar.sync(roster, true);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: "Alt+Space" });
+});
+
+// The page's side of the two methods, loaded as written and wired to the real Quick bar.
+const preload = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
+function bridge(ipcMain, source, { mas = false } = {}) {
+  let api;
+  const event = () => ({ sender: source, senderFrame: source.mainFrame });
+  vm.runInNewContext(preload, {
+    process: { platform: "darwin", mas, argv: ["--omb-local-origin=http://127.0.0.1:1"] },
+    location: { origin: "http://127.0.0.1:1" }, navigator: {},
+    require: () => ({
+      ipcRenderer: {
+        on() {}, removeListener() {}, invoke: async () => {},
+        send: (channel, data) => { ipcMain.emit(channel, event(), data); },
+        sendSync: channel => { const sent = event(); ipcMain.emit(channel, sent); return sent.returnValue; },
+      },
+      contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+      webUtils: { getPathForFile: () => "" },
+    }),
+  });
+  return api.quickBar;
+}
+
+test("the page's bridge reads the pointing key and starts pointing for its bot", t => {
+  const { ipcMain, source, overlays, load } = setup(t);
+  const page = bridge(ipcMain, source);
+  assert.equal(page.pointing()?.shortcut, "Alt+Space");
+  page.point("wren");
+  load();
+  assert.equal(overlays().length, 1);
+});
+
+test("the Mac App Store build's bridge offers neither", t => {
+  const { ipcMain, source } = setup(t);
+  const page = bridge(ipcMain, source, { mas: true });
+  assert.equal(page.pointing, undefined);
+  assert.equal(page.point, undefined);
 });

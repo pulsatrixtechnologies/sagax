@@ -97,7 +97,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
           <div className="flex min-w-0 flex-col gap-4">
             <form data-project-start="" className={COMPOSER} onSubmit={(event) => { event.preventDefault(); void start(); }}>
               <input value={draft} disabled={sending} onChange={(event) => setDraft(event.target.value)} placeholder={t("projects.start", { name: project.name })} aria-label={t("projects.start", { name: project.name })}
-                className="min-h-9 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-secondary" />
+                className="min-h-9 min-w-0 flex-1 text-ellipsis bg-transparent text-ink outline-none placeholder:text-ink-secondary" />
               <button type="submit" disabled={sending || !draft.trim()} aria-label={t("projects.startSend")} title={t("projects.startSend")}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink disabled:opacity-40"><Send size={15} aria-hidden="true" /></button>
             </form>

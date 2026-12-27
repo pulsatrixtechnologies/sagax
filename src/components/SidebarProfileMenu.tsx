@@ -52,6 +52,7 @@ import {
   ShieldCheck,
   Trophy,
 } from "lucide-react";
+import { AccountLine, GamertagSlot } from "./SidebarAccountLine";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -595,7 +596,7 @@ function footerPoints(points: number | undefined, trophy: boolean) {
   return trophy ? formatted : t("achievements.panel.points", { points: formatted });
 }
 
-export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
+export function SidebarProfileMenu({ avatarOnly = false, withName = false, line = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
   avatarOnly?: boolean;
@@ -603,6 +604,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   /** with avatarOnly: the wide foot's rounded pill, the avatar then the
    * name (the foot's own update and routines buttons stay beside it) */
   withName?: boolean;
+  line?: boolean; // with withName: one quiet line under a small avatar (AccountLine, #10941)
   /** Items listed before the profile items (Archived bots). */
   places?: SidebarMenuItem[];
   /** the title and points line under the name; false while the sidebar
@@ -796,7 +798,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // sibling laid over the account button (never nested in it), so a click
   // never opens the account menu. Placed from the avatar's box in each
   // variant: its left edge, its size, centred vertically in the trigger.
-  const dotAt = avatarOnly && withName ? { left: 2, size: 36 } : avatarOnly ? { left: 0, size: 36 } : { left: 0, size: 40 };
+  const dotAt = avatarOnly && withName ? { left: 2, size: line ? 20 : 36 } : avatarOnly ? { left: 0, size: 36 } : { left: 0, size: 40 };
   const approvalsDotLabel = t("sidebar.profile.openApprovals", { count: approvalsWaiting });
   const approvalsDot = approvalsWaiting > 0 && !noticesInStack ? (
     <button
@@ -840,7 +842,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
           )}
         >
           <span className="relative flex shrink-0">
-            {avatar(36)}
+            {avatar(line ? 20 : 36)}
             {noteworthy && (
               <span
                 title={noteworthy.label}
@@ -853,7 +855,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
             )}
           </span>
           <WhenOpen open={open} onChange={onMenuOpenChange} />
-          {showLine ? (
+          {line ? <AccountLine trophy={trophy} name={name} points={showLine ? pointsText : null} slotRef={setGamertagSlot} /> : showLine ? (
             // name on top, then the viewer's title and points (the same line
             // as the account row); the row's custom property grows both foot
             // tiles to fit it (styles.css, --foot-tile-h)
@@ -1016,19 +1018,6 @@ export function AccountMenuUpdateBanner({ onInstall }: { onInstall: () => void }
   );
 }
 
-/** The trophy and the points under the person's name (#4586). The account
- * button cannot hold a second button, so inside it this is only the
- * invisible slot that keeps the room; the real control is `GamertagButton`,
- * a native button laid over the slot outside the account button. */
-export function GamertagSlot({ points, size, slotRef, trophy = true }: { points: string; size: number; slotRef: (node: HTMLSpanElement | null) => void; trophy?: boolean }) {
-  return (
-    <span ref={slotRef} data-gamertag-slot="" aria-hidden="true" className="achievement-gamertag invisible shrink-0 hover:!bg-transparent" data-footer="">
-      {trophy && <Trophy size={size} strokeWidth={2.4} />}
-      <span>{points}</span>
-    </span>
-  );
-}
-
 /** Opens Achievements; its own tab stop, name and tooltip. */
 export function GamertagButton({ points, label, size, slot, root, onOpen, trophy = true }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void; trophy?: boolean }) {
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
@@ -1044,6 +1033,8 @@ export function GamertagButton({ points, label, size, slot, root, onOpen, trophy
     const observer = new ResizeObserver(measure);
     observer.observe(slot);
     observer.observe(root);
+    // on one line the name beside it moves it
+    for (const beside of slot.parentElement?.children ?? []) if (beside !== slot) observer.observe(beside);
     return () => observer.disconnect();
   }, [slot, root, points]);
   if (!box) return null;

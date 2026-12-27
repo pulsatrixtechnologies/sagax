@@ -1078,7 +1078,7 @@ export function DialogFrame({
       aria-modal="true"
       aria-labelledby={titleId}
       tabIndex={-1}
-      {...frameProps}
+      data-dialog-frame="" {...frameProps}
       className={cn(DIALOG.frame, DIALOG.width[width], className)}
     >
       {closeLabel && onClose && <DialogCloseButton label={closeLabel} onClick={onClose} buttonRef={closeRef} disabled={closeDisabled} />}

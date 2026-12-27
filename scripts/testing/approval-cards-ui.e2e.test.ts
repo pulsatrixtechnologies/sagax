@@ -36,8 +36,10 @@ const COMMAND = "npm run publish_report_for_the_quarterly_review_of_open_tickets
 const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_site_2026.pdf";
 
 /** The element says `text` and stays inside its card. */
-async function expectInside(card: Locator, selector: string, text: string) {
-  const line = card.locator(selector);
+async function expectInside(card: Locator, text: string) {
+  // The compact card writes each value once, in its summary or its facts.
+  const line = card.locator("[data-approval-line-content]").getByText(text);
+  expect(await line.isVisible()).toBe(true);
   expect(await line.textContent()).toContain(text);
   const past = await line.evaluate((node) => ({
     scrolls: node.scrollWidth - node.clientWidth,
@@ -73,14 +75,21 @@ async function openChat(browser: Browser, engine: Record<string, string>, approv
     localStorage.setItem("omb-show-threads", "0");
     localStorage.setItem("omb-language", "en");
   });
-  await page.goto(ui.previewUrl);
-  await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
-  const skip = page.getByText("Skip tour");
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+  const close = async () => { await page.close(); await ui.close(); await fixture.close(); };
+  try {
+    await page.goto(ui.previewUrl);
+    await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
+    const skip = page.getByText("Skip tour");
+    if (await skip.isVisible().catch(() => false)) await skip.click();
+  } catch (error) {
+    // A preview timeout happens before withChat can take over cleanup.
+    await close();
+    throw error;
+  }
   return {
     page,
     ask: async () => { await say("[card] please do it"); },
-    close: async () => { await page.close(); await ui.close(); await fixture.close(); },
+    close,
   };
 }
 
@@ -214,12 +223,18 @@ suite("the waiting cards of a chat", () => {
 
   it("shows a week-long approval in days, one resting style, its command inside the card", () => withApproval(async (chat) => {
     const card = await raise(chat, APPROVAL);
-    expect(await card.locator("time").textContent()).toBe("Expires in 7 days");
+    // The broker now sets a 15-minute deadline (#10228). Check that clock,
+    // then view the same deadline from a week earlier for the days display.
+    const time = card.locator("time");
+    expect(await time.textContent()).toMatch(/^Expires in (15:00|14:[0-5][0-9])$/);
+    const deadline = await time.evaluate((node: HTMLTimeElement) => Date.parse(node.dateTime));
+    await chat.page.clock.setFixedTime(deadline - 7 * 86_400_000);
+    await expect.poll(() => time.textContent(), { timeout: 5_000 }).toBe("Expires in 7 days");
     const borders = await card.locator("[data-approval-actions] button").evaluateAll((buttons) =>
       buttons.map((button) => getComputedStyle(button).borderTopColor));
     expect(borders).toHaveLength(3);
     expect(new Set(borders.slice(0, 2))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
-    await expectInside(card, "dl > div > dd", COMMAND);
+    await expectInside(card, COMMAND);
   }), 180_000);
 
   // With reduced motion the probe read the answers as hidden, so the card was
@@ -241,7 +256,7 @@ suite("the waiting cards of a chat", () => {
     FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__acme_desk__create_report", input: { name: RECORD }, when: "[card]" }]),
   }, "ask", async (chat) => {
     const card = await raise(chat, APPROVAL);
-    await expectInside(card, "[data-approval-summary] > span:last-child", RECORD);
+    await expectInside(card, RECORD);
   }), 180_000);
 
   it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {

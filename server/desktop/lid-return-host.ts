@@ -34,7 +34,7 @@ type Host = {
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
     groupByThread(threadId: string): unknown;
-    appendMessage(threadId: string, message: { role: "bot"; kind: "activity"; tool: { name: string; ok: boolean } }): unknown;
+    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string })): unknown;
   };
   languageOfPerson(person: string): string;
   botThreadReadable(bot: Bot, threadId: string, viewerId: string): boolean;
@@ -106,7 +106,14 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
       const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
       for (const line of lidReturnLines(input.report, languageOfPerson(input.person))) {
-        store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: input.report.updateRequired ? `notice: ${line.text}` : line.text, ok: line.ok } });
+        // The person needs to act even with tool calls hidden. Technical
+        // notices are filtered out of the chat (shared/chat-notices.ts).
+        if (input.report.updateRequired) {
+          const text = line.text.replace(/[\\`*_{}\[\]()<>~|]/g, "\\$&");
+          store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "text", text });
+        } else {
+          store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
+        }
       }
       // A rule's refusal goes to the decision journal, as it does for a write of an awake computer.
       const botName = store.bot(input.botId)?.name;

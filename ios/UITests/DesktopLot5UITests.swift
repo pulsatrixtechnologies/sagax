@@ -184,10 +184,16 @@ final class DesktopLot5UITests: XCTestCase {
     func testMemoryViewsAndTheRightRail() throws {
         let app = launch("memory-page")
         let rail = element(app, "desktop-memory.rail")
+        let strip = element(app, "desktop-memory.rail-show")
+        // DesktopShellRules opens the rail by default only on wide windows.
+        if app.frame.width < 1280 {
+            XCTAssertTrue(strip.waitForExistence(timeout: 30), "the rail starts folded")
+            strip.tap()
+        }
         XCTAssertTrue(rail.waitForExistence(timeout: 30), "the right rail")
         element(app, "desktop-memory.rail-hide").tap()
-        XCTAssertTrue(element(app, "desktop-memory.rail-show").waitForExistence(timeout: 5), "the folded strip")
-        element(app, "desktop-memory.rail-show").tap()
+        XCTAssertTrue(strip.waitForExistence(timeout: 5), "the folded strip")
+        strip.tap()
         XCTAssertTrue(rail.waitForExistence(timeout: 5), "the rail again")
 
         element(app, "desktop-memory.tab.map").tap()

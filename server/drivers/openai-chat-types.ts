@@ -124,7 +124,8 @@ export interface RuntimeOptions<Config> {
    * ending the turn on it, end its reply on its chat template's end markers
    * (CHAT_STOP_SEQUENCES), and watch its wait from the first byte of the
    * answer, inside `localFirstByteTimeoutMs` before that byte (#5915). Hosted
-   * models stay unchanged. */
+   * models stay unchanged. Such a model also gets the one announced-action
+   * retry (`nudgeAnnouncedAction`), even when its driver left that flag unset. */
   localModel?: boolean;
   /** How long a local server may take to start its answer: its own queue and a
    * cold prompt run inside this bound, while `timeoutMs` only watches the

@@ -140,3 +140,34 @@ it.each([
   choose("voiceProviders.voice", "");
   expect(voiceSettingsForBot(readVoiceModeSettings(), "b-2").voices[provider]).toBe("");
 });
+
+it("changes only the bot without its own voice after the Settings default changes", async () => {
+  localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify({ voice: "eve", speed: 1, language: "auto" }));
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://fixture.test");
+    if (url.pathname.endsWith("/status")) return Response.json({
+      provider: "xai", available: true, tts: "xai", stt: "xai", providers: { tts: ["xai"], stt: ["xai"] },
+    });
+    if (url.pathname.endsWith("/voices")) return Response.json({ voices: [
+      { id: "eve", label: "Eve" }, { id: "ara", label: "Ara" }, { id: "sal", label: "Sal" },
+    ] });
+    throw new Error(`Unexpected fixture route ${url.pathname}`);
+  }));
+  const own = { id: "b-own", name: "Keeper", voice: "sal" };
+  const plain = { id: "b-plain", name: "Follower" };
+  const open = async (bot?: typeof plain) => {
+    act(() => root.render(createElement(VoiceProviderSettings, { key: bot?.id ?? "settings", bot })));
+    await flush();
+    return select("voiceProviders.voice").value;
+  };
+
+  expect(await open(plain)).toBe("eve");
+  expect(await open(own)).toBe("sal");
+  expect(await open()).toBe("eve");
+  choose("voiceProviders.voice", "ara");
+  expect(readVoiceModeSettings().voice).toBe("ara");
+
+  expect(await open(own)).toBe("sal");
+  expect(await open(plain)).toBe("ara");
+  expect(readVoiceModeSettings().bots).toBeUndefined();
+});

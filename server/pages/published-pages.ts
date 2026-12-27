@@ -1040,7 +1040,10 @@ export class PublishedPages {
       }
       return page;
     });
-    if (!("ok" in result)) this.live?.refreshAccess(id);
+    if (!("ok" in result)) {
+      this.live?.refreshAccess(id);
+      this.tell(this.editorListeners, id, result);
+    }
     return result;
   }
 
@@ -1126,6 +1129,11 @@ export class PublishedPages {
     // what is kept beside the page goes too (#3413: its link approvals)
     if (!("ok" in result)) this.tell(this.revokedListeners, id);
     return result;
+  }
+
+  private readonly editorListeners: Array<(id: string, page: PageRecord) => void> = [];
+  onEditorsChanged(listener: (page: PageRecord) => void): void {
+    this.editorListeners.push((_id, page) => listener(page));
   }
 
   private readonly revokedListeners: Array<(pageId: string) => void> = [];

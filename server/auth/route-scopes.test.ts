@@ -54,6 +54,16 @@ describe("a member's own secret request card (#4471)", () => {
     expect(requiredScope(method, path, {})).toBe("client");
   });
 
+  it.each([
+    ["GET", "/api/pages/sync"],
+    ["PUT", "/api/pages/sync"],
+    ["POST", "/api/pages/sync/all"],
+    ["PATCH", "/api/pages/sync/page-a"],
+    ["POST", "/api/pages/sync/page-a/resolve"],
+  ])("lets a member manage their own page sync with %s %s", (method, path) => {
+    expect(requiredScope(method, path, ORG)).toBe("client");
+  });
+
   // #9949: PUT /api/pages/look had no class and fell to admin, so on an
   // organization server a member's pages never wore their theme. The handler
   // writes the look of the person signed in, and nobody else's. A server of

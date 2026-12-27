@@ -132920,6 +132920,12 @@
             "state": "translated",
             "value": "Un seul fil, avec ton bot principal."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma só conversa com seu bot principal."
+          }
         }
       }
     },
@@ -132929,6 +132935,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Son visage est en haut, dans Duet"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O rosto dele aparece no topo no Duet"
           }
         }
       }
@@ -132940,6 +132952,12 @@
             "state": "translated",
             "value": "Choisis ton bot principal"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha seu bot principal"
+          }
         }
       }
     },
@@ -132949,6 +132967,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ sera ton bot principal"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ será seu bot principal"
           }
         }
       }
@@ -132960,6 +132984,12 @@
             "state": "translated",
             "value": "Qui remplace %@?"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem vai substituir %@?"
+          }
         }
       }
     },
@@ -132969,6 +132999,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Duet commence par un bot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Duet começa com um bot"
           }
         }
       }
@@ -132980,6 +133016,12 @@
             "state": "translated",
             "value": "Duet est une conversation avec ton bot principal. Crée-le, et Duet s'ouvrira avec lui."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Duet é uma conversa com seu bot principal. Crie o bot para abrir o Duet com ele."
+          }
         }
       }
     },
@@ -132989,6 +133031,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ton ancien bot principal a été supprimé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu antigo bot principal foi excluído."
           }
         }
       }
@@ -133000,6 +133048,12 @@
             "state": "translated",
             "value": "Ton ancien bot principal est aux archives.\nSes messages sont gardés."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu antigo bot principal está arquivado.\nAs mensagens dele foram mantidas."
+          }
         }
       }
     },
@@ -133009,6 +133063,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ton fil principal sera avec ce bot,\net son visage en haut de l'écran."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conversa principal será com este bot.\nO rosto dele aparecerá no topo da tela."
           }
         }
       }
@@ -133020,6 +133080,12 @@
             "state": "translated",
             "value": "Ton fil principal sera avec ce bot.\nIl coordonne tes autres bots."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conversa principal será com este bot.\nEle coordena seus outros bots."
+          }
         }
       }
     },
@@ -133029,6 +133095,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chercher un bot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar um bot"
           }
         }
       }
@@ -133040,6 +133112,12 @@
             "state": "translated",
             "value": "Ton choix n'a pas été enregistré, et ton thème n'a pas changé. Vérifie ta connexion."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua escolha não foi salva e a aparência não mudou. Verifique sua conexão."
+          }
         }
       }
     },
@@ -133050,6 +133128,12 @@
             "state": "translated",
             "value": "Ton choix n'a pas été enregistré. Vérifie ta connexion."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua escolha não foi salva. Verifique sua conexão."
+          }
         }
       }
     },
@@ -133059,6 +133143,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucun bot ne porte ce nom."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum bot tem esse nome."
           }
         }
       }
@@ -133526,6 +133616,12 @@
             "state": "translated",
             "value": "%@ est une IA et peut se tromper."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ é uma IA e pode cometer erros."
+          }
         }
       }
     },
@@ -133535,6 +133631,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer Duet avec %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar o Duet com %@"
           }
         }
       }
@@ -133546,6 +133648,12 @@
             "state": "translated",
             "value": "Choisir %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher %@"
+          }
         }
       }
     },
@@ -133555,6 +133663,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Créer mon bot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar meu bot"
           }
         }
       }
@@ -133566,6 +133680,12 @@
             "state": "translated",
             "value": "Désarchiver %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desarquivar %@"
+          }
         }
       }
     },
@@ -133575,6 +133695,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitter Duet"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair do Duet"
           }
         }
       }
@@ -133586,6 +133712,12 @@
             "state": "translated",
             "value": "Pas maintenant"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agora não"
+          }
         }
       }
     },
@@ -133595,6 +133727,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bots et salons"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots e grupos"
           }
         }
       }
@@ -133606,6 +133744,12 @@
             "state": "translated",
             "value": "%@, ton bot principal"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, seu bot principal"
+          }
         }
       }
     },
@@ -133615,6 +133759,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvre le profil. Garde le doigt dessus pour plus d'options."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre o perfil. Toque e segure para ver mais opções."
           }
         }
       }
@@ -133626,6 +133776,12 @@
             "state": "translated",
             "value": "Retour à la conversation"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltar à conversa"
+          }
         }
       }
     },
@@ -133635,6 +133791,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "a besoin de toi"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precisa de você"
           }
         }
       }
@@ -133646,6 +133808,12 @@
             "state": "translated",
             "value": "au travail"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trabalhando"
+          }
         }
       }
     },
@@ -133655,6 +133823,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Demande"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitação"
           }
         }
       }
@@ -133666,6 +133840,12 @@
             "state": "translated",
             "value": "Bonjour"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olá"
+          }
         }
       }
     },
@@ -133675,6 +133855,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bonjour, %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olá, %@"
           }
         }
       }
@@ -133686,6 +133872,12 @@
             "state": "translated",
             "value": "Montre-moi ce que tu peux faire"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostre o que você pode fazer"
+          }
         }
       }
     },
@@ -133695,6 +133887,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aide-moi à planifier ma journée"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajude a planejar meu dia"
           }
         }
       }
@@ -133706,6 +133904,12 @@
             "state": "translated",
             "value": "On commence un projet"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vamos começar um projeto"
+          }
         }
       }
     },
@@ -133715,6 +133919,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je suis %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sou %@."
           }
         }
       }
@@ -133726,6 +133936,12 @@
             "state": "translated",
             "value": "Tu peux commencer par :"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você pode começar com:"
+          }
         }
       }
     },
@@ -133735,6 +133951,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Envoie ce message"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envia esta mensagem"
           }
         }
       }
@@ -133746,6 +133968,12 @@
             "state": "translated",
             "value": "Autre réponse…"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outra resposta…"
+          }
         }
       }
     },
@@ -133755,6 +133983,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "dans %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "em %@"
           }
         }
       }
@@ -133766,6 +134000,12 @@
             "state": "translated",
             "value": "Mon compte"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minha conta"
+          }
         }
       }
     },
@@ -133775,6 +134015,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bouton des sujets"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botão de tópicos"
           }
         }
       }
@@ -133786,6 +134032,12 @@
             "state": "translated",
             "value": "Bouton de développement"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botão de desenvolvimento"
+          }
         }
       }
     },
@@ -133795,6 +134047,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micro de l'appel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microfone da chamada"
           }
         }
       }
@@ -133806,6 +134064,12 @@
             "state": "translated",
             "value": "Liste des bots et des salons"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de bots e grupos"
+          }
         }
       }
     },
@@ -133815,6 +134079,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pastille de travail"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indicador de atividade"
           }
         }
       }
@@ -133826,6 +134096,12 @@
             "state": "translated",
             "value": "Note sur l'IA"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso sobre IA"
+          }
         }
       }
     },
@@ -133835,6 +134111,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Carte du fil vide"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartão de conversa vazia"
           }
         }
       }
@@ -133846,6 +134128,12 @@
             "state": "translated",
             "value": "Menu de l'appel"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu da chamada"
+          }
         }
       }
     },
@@ -133855,6 +134143,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recherche du tiroir"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca no menu lateral"
           }
         }
       }
@@ -133866,6 +134160,12 @@
             "state": "translated",
             "value": "Réglages du tiroir"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes no menu lateral"
+          }
         }
       }
     },
@@ -133875,6 +134175,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Affiché quand la conversation en a."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparece quando a conversa tem tópicos."
           }
         }
       }
@@ -133886,6 +134192,12 @@
             "state": "translated",
             "value": "Masqué, le menu de l'appel permet encore de raccrocher."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você ocultar este botão, ainda poderá encerrar a chamada pelo menu da chamada."
+          }
         }
       }
     },
@@ -133895,6 +134207,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Masqué avec le menu de l'appel, ouvrir une autre conversation raccroche encore."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você ocultar este botão e o menu da chamada, abra outra conversa para encerrar a chamada."
           }
         }
       }
@@ -133906,6 +134224,12 @@
             "state": "translated",
             "value": "Le dernier accès à Personnaliser ne peut pas être masqué."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível ocultar o último acesso a Personalizar."
+          }
         }
       }
     },
@@ -133915,6 +134239,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Boutons de l'appel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botões da chamada"
           }
         }
       }
@@ -133926,6 +134256,12 @@
             "state": "translated",
             "value": "Sections du tiroir"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seções do menu lateral"
+          }
         }
       }
     },
@@ -133935,6 +134271,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autres éléments"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outros elementos"
           }
         }
       }
@@ -133946,6 +134288,12 @@
             "state": "translated",
             "value": "En haut"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topo da tela"
+          }
         }
       }
     },
@@ -133955,6 +134303,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Barre du bas"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barra inferior"
           }
         }
       }
@@ -133966,6 +134320,12 @@
             "state": "translated",
             "value": "Masqué, il s'ouvre encore en tirant depuis le bord gauche."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você ocultar este botão, ainda poderá abrir o menu deslizando a partir da borda esquerda."
+          }
         }
       }
     },
@@ -133975,6 +134335,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tous les sujets"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os tópicos"
           }
         }
       }

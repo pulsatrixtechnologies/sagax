@@ -184,7 +184,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).
-- The bot panel has only the Activity and Library tabs, plus Coding while a coding chat is open: no Roles, Computer or Capabilities tab (2026-11-05, 2026-11-06, #2085, #2125).
+- Bot tabs are Activity, Library and Coding during coding chats. Resume retries the stopped step. Only Restart repeats all (2026-11-05, 2026-11-06, 2026-12-26, #2085, #2125, #9821).
 - An orchestrator names a piece of work, its step and its plan only through the optional fields of its hand-over tools: no form, second tool or status to keep up (2026-11-10, #3463).
 - Every bot of a person may create bots; a new bot belongs to the creator's owner, never to a bot or another person, and starts locked down (2026-10-17).
 - A floating window holds no session and calls no API; the desktop mascot is never branded after another product.

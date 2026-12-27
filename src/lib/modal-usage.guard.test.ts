@@ -14,6 +14,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Production files that may still import DialogFrame (definition + exceptions
  * and surfaces owned by later lots that have not emptied the frame yet). */
 const DIALOG_FRAME_ALLOW = new Set([
+  "components/plugins/CopyAppAccess.tsx", // App access picker, option A selected in #9785 for #9786
   "components/SettingsPrimitives.tsx", // definition + Settings chrome
   "components/TermsGate.tsx", // barrier (GARDER)
   "components/ReleaseNotesPrompt.tsx", // What's new / Release notes window (AB exception)
@@ -37,6 +38,7 @@ const DIALOG_FRAME_ALLOW = new Set([
 
 /** Production files that may call useModalDialog. */
 const USE_MODAL_DIALOG_ALLOW = new Set([
+  "components/plugins/CopyAppAccess.tsx", // App access picker, option A selected in #9785 for #9786
   "hooks/use-modal-dialog.ts", // definition
   "components/remote-session/RemoteFileBrowser.tsx", // remote file catalog window
   "components/RoutineCalendarPage.tsx", // EventEditor window path until panel-only

@@ -17,6 +17,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
 import { BotPanelHeadButtons, BotPanelSections, usePanelButtonDetails } from "./bot-settings/BotPanelLayout";
 import { CallButton } from "./CallView";
+import { BotWorkSection } from "./bot-settings/UnfinishedWork";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { ComputerCard } from "./bot-settings/ComputerCard";
 import { LibraryTab } from "./bot-settings/LibraryTab";
@@ -143,6 +144,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
           </div>
         ) } : {}),
         taskList: <BotTaskSection botId={bot.id} />,
+        unfinishedWork: <BotWorkSection key={bot.id} bot={bot} />,
         dotsLibrary: (
           <div className="border-t border-hairline pt-3">
             <button type="button" data-dots-card-library="" aria-expanded={library} onClick={() => setLibrary((open) => !open)}

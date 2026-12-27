@@ -6,9 +6,16 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
+  projectTabs: "work.projectTabs",
+  creationTools: "work.creationTools",
+  creationFilters: "work.creationFilters",
+  creationRow: "work.creationRow",
+  appAccess: "settings.apps",
+  appConnections: "windows.connections",
   drawing: "surfaces.page",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
-  routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions",
+  inbox: "shell.inbox",
+  routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",

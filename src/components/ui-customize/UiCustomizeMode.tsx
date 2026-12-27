@@ -1,5 +1,6 @@
 // Whole-app customize mode context (D-20261127-004, #5443).
 // Draft edits until Save; Escape / Cancel discard; Reset confirms in-page.
+import { fillMissingAtDefault } from "@/lib/ui-layout/ordered-of";
 import {
   createContext,
   useCallback,
@@ -72,6 +73,7 @@ export type UiCustomizeApi = {
   setSide: (id: string, side: "left" | "right") => void;
   setPlacement: (placement: UsagePlacement) => void;
   /** Merge live sidebar section ids into the draft order while customizing. */
+  ensureAppFields?: (ids: string[]) => void;
   ensureSidebarSections: (sectionIds: string[]) => void;
   /** Give Research its place in the draft while the message bar offers it. */
   ensureComposerResearch: () => void;
@@ -227,6 +229,15 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const ensureAppFields = useCallback((ids: string[]) => {
+    setDraft(current => {
+      const zone = current.zones.appForm;
+      const order = fillMissingAtDefault(zone.order, zone.hidden, ids);
+      if (order.length === zone.order.length) return current;
+      return { ...current, zones: { ...current.zones, appForm: { ...zone, order } } };
+    });
+  }, []);
+
   const ensureComposerResearch = useCallback(() => setDraft(placeComposerResearch), []);
 
   const api = useMemo<UiCustomizeApi>(() => ({
@@ -248,13 +259,14 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     step,
     setSide,
     setPlacement,
+    ensureAppFields,
     ensureSidebarSections,
     ensureComposerResearch,
     dragging,
     setDragging,
   }), [
     active, changes, position, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
-    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, ensureComposerResearch, dragging,
+    hide, restore, move, nudge, step, setSide, setPlacement, ensureAppFields, ensureSidebarSections, ensureComposerResearch, dragging,
   ]);
 
   return (

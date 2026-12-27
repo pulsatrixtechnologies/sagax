@@ -1,3 +1,4 @@
+import { AppConnections } from "../plugins/AppConnections";
 import { useRef, useState, type ReactNode } from "react";
 import { PersonalSkillImport } from "../plugins/PersonalSkillImport";
 import { BookOpen, ChevronRight, ClipboardPaste, Compass, KeyRound, Link2, Loader2, Power, Puzzle, Store, Trash2, X } from "lucide-react";
@@ -238,7 +239,10 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
   // Only pass a page node when one is open: ConnectAppsView treats any
   // defined page as a subpage and hides the open tab's list.
-  const subpage: ReactNode = page.page === "main" ? null : (
+  const team = state.groups?.find(group => group.id === state.selectedId && !group.dm && !group.peopleDm);
+  const subpage: ReactNode = page.page === "main" ? null : page.page === "connections" ? (
+    <AppConnections key={team?.id} team={team} summary={page.summary} back={() => popTo(0)} />
+  ) : (
     <PluginsPanelSubpage
       s={s}
       a={a}
@@ -312,6 +316,10 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       ...(scope === "me" ? [{ id: "import-skills", label: t("connectApps.skill.importMany"), icon: <BookOpen size={14} />, onPick: () => importSkillsRef.current?.() }] : []),
     ] : [],
     connectors: [
+      ...(scope === "bot" ? [] : [
+        { id: "connections", label: t("appConnections.add"), icon: <Link2 size={14} />, onPick: () => push({ page: "connections", summary: false }) },
+        { id: "my-connections", label: t("appConnections.mine"), icon: <Link2 size={14} />, onPick: () => push({ page: "connections", summary: true }) },
+      ]),
       ...(scope !== "bot" ? [{ id: "catalog", label: t("connectApps.add.fromCatalog"), icon: <Compass size={14} />, onPick: () => chooseTab("discover") }] : []),
       ...(personalHere ? [
         { id: "server", label: t("connectApps.manage.addServer"), icon: <KeyRound size={14} />, onPick: personal.startAdd, disabled: personal.busy },
@@ -783,7 +791,7 @@ function PluginsPanelFrame({
         aria-labelledby="plugins-title"
         tabIndex={-1}
         data-plugins-as-page={asPage ? "" : undefined}
-        className={asPage ? "flex min-w-0 flex-1 overflow-hidden outline-none" : cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame)}
+        className={asPage ? "flex min-w-0 flex-1 overflow-hidden outline-none" : cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame, page.page === "connections" && "max-sm:fixed max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 sm:h-auto sm:max-h-[calc(100dvh-96px)]")}
       >
         <div className={CATEGORY_MODAL.content}>
           <button

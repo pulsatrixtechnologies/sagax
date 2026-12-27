@@ -53,7 +53,7 @@ describe("a connected server's form under Full access", () => {
     expect(h.respondToRequest).not.toHaveBeenCalled();
     expect(h.written).toEqual([]);
     expect(h.cards()).toHaveLength(1);
-    expect(h.cards()[0].card).toMatchObject({ requestId: "elicitation:f1", requestType: "question", personOnly: true });
+    expect(h.cards()[0].card).toMatchObject({ title: "demo", subtitle: "One thing before I go on", requestId: "elicitation:f1", requestType: "question", personOnly: true });
     expect(h.cards()[0].card.answered).toBeUndefined();
   });
 

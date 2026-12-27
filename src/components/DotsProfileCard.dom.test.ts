@@ -71,6 +71,7 @@ beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
+    if (url.pathname.endsWith("/task-list") && url.searchParams.has("work")) return Promise.resolve(json({ work: [] }));
     if (url.pathname.endsWith("/task-list")) return Promise.resolve(json({ tasks: [{ id: "task-1", botId: fixture.bot.id, title: "Weekly tickets", state: "doing", createdAt: 1, updatedAt: 2 }] }));
     return Promise.resolve(fixture.answer(url.pathname) ?? json({ error: "not in this gallery" }, 404));
   });
@@ -193,13 +194,25 @@ describe("the Dots profile card", () => {
     expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
   });
 
+  it("moves and hides unfinished work separately from tasks", async () => {
+    const layout = moveInZone(defaultUiLayout(), "botPanelSections", "unfinishedWork", 0);
+    setUiLayout(layout);
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.querySelector('[data-ui-zone="botPanelSections"][data-ui-movable]')?.getAttribute("data-ui-movable")).toBe("unfinishedWork");
+    expect(card()!.querySelector('[data-bot-settings-section="unfinished-work"]')).not.toBeNull();
+    await act(async () => setUiLayout(hideInZone(layout, "botPanelSections", "unfinishedWork")));
+    expect(card()!.querySelector('[data-bot-settings-section="unfinished-work"]')).toBeNull();
+    expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
+  });
+
   it("draws its sections in the person's order, each a block of the panel's zone", async () => {
     setUiLayout(moveInZone(defaultUiLayout(), "botPanelSections", "taskList", 0));
     expect(getUiLayout().zones.botPanelSections.order[0]).toBe("taskList");
     interfaceLayoutChoice.set("dots");
     await render();
     const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
-    expect(blocks).toEqual(["taskList", "dotsProfile", "dotsContact", "computer", "dotsLibrary", "dotsDelete"]);
+    expect(blocks).toEqual(["taskList", "dotsProfile", "dotsContact", "computer", "unfinishedWork", "dotsLibrary", "dotsDelete"]);
     const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
     expect(parts).toEqual(["task-list", "computer"]);
   });

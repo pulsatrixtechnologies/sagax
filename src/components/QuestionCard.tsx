@@ -37,6 +37,7 @@ import { TechnicalDetails } from "./ApprovalParts";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
 import { CardRecordWords } from "./CardRecordText";
 import { ExpandableText } from "./ExpandableText";
+import { AppQuestionForm } from "./AppQuestionForm";
 import { QuestionForm } from "./QuestionForm";
 import {
   picksInAnswer,
@@ -258,7 +259,7 @@ function QuestionBody({
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
     [card],
   );
-  const form = isFormCard(questions);
+  const form = card?.personOnly || isFormCard(questions);
   const { draftKey, kept, drafts, setDrafts, active, setActive } = useKeptDrafts(threadId, card, form);
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
@@ -304,7 +305,16 @@ function QuestionBody({
   const problemTitle = card.askKey?.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) ? card.title?.trim() : undefined;
 
   // #4490: a form or a checklist: rows with their controls, then the actions
-  if (isFormCard(questions)) {
+  if (card.personOnly && !settled) {
+    return <AppQuestionForm title={card.title} context={card.subtitle} questions={questions}
+      embedded={embedded} draftKey={draftKey} failed={Boolean(failed)} readOnly={forOther || !card.requestId}
+      onSend={deliver} onDecline={() => {
+        if (!card.requestId || forOther) return;
+        dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "deny",
+          settle: { answered: "deny" }, onError: () => setFailed(true) });
+      }} />;
+  }
+  if (form) {
     const answer = skipped ? null : card.answeredText ?? sent;
     const closed = skipped || (!answer && card.expired === true) || (!answer && Boolean(card.answered) && card.answered !== "answer");
     return (

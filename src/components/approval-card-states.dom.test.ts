@@ -5,6 +5,7 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { loadLocale } from "@/lib/i18n";
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { ruleCardCopy, type RuleRequestCardData } from "../../shared/rule-request";
@@ -227,4 +228,28 @@ it("keeps the focus on the quiz after an answer from the keyboard", async () => 
   await act(async () => { first.click(); });
   show(quiz({ answers: [{ choice: 0, right: 1, correct: false }] }));
   expect(document.activeElement).toBe(host.querySelector("[data-quiz-next]"));
+});
+
+describe("conversation approval line (#9890)", () => {
+  beforeEach(() => { interfaceLayoutChoice.set("grok"); });
+  afterEach(() => { interfaceLayoutChoice.set("sagax"); });
+
+  it.each([{}, { answered: "allow" }, { answered: "deny" }, { expired: true }])("opens the request in a sheet, %j", (state) => {
+    show(approval(card({ tool: "Bash", subtitle: COMMAND, toolInput: JSON.stringify({ command: COMMAND }), ...state })));
+    const trigger = host.querySelector<HTMLButtonElement>("[data-approval-detail]");
+    expect(trigger).toBeTruthy();
+    act(() => { trigger!.focus(); trigger!.click(); });
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(sheet.textContent).toContain(COMMAND);
+    expect(Boolean(sheet.querySelector("[data-decision=allow]"))).toBe(!Object.keys(state).length);
+    act(() => { sheet.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("opens the whole request before a review can be answered", () => {
+    show(approval(card({ tool: "Bash", subtitle: COMMAND, wholeText: COMMAND, reviewFirst: true, shown: "request-print" })));
+    expect(host.querySelector("[data-approval-detail]")).toBeTruthy();
+    expect(host.querySelector("[data-decision=allow]")).toBeNull();
+  });
 });

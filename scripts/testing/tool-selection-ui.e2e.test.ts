@@ -86,6 +86,17 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
         input.dispatchEvent(new Event('input', { bubbles: true })); return true;
       })()`);
     };
+    // The server can still show the previous scope after the click, or
+    // expose the new one before the editor unlocks. A successful PATCH
+    // clears the draft (and its button). A rejection keeps both.
+    const saveSelection = async () => {
+      await click("Save tool selection");
+      await expect.poll(() => evaluate(`(() => {
+        const fields = document.querySelector('[data-tool-advanced] fieldset');
+        return fields?.disabled === false && ![...document.querySelectorAll('button')].some(button =>
+          ['Save tool selection', 'Saving tool selection…'].includes(button.textContent.trim()));
+      })()`), { timeout: 30_000 }).toBe(true);
+    };
     const scope = async (id = first.id) => (await bots()).find(bot => bot.id === id)?.toolScope;
     await selectBot(first.name); await openTools(first.name);
     await evaluate("document.querySelectorAll('details[data-advanced-fold]').forEach(d => { d.open = true; }); true");
@@ -93,9 +104,9 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await mode("custom");
     await fill("Allow (one per line)", "native:*\nmcp:mail:read_notes");
     await fill("Exclude (one per line)", "mcp:mail:send");
-    await click("Save tool selection");
+    await saveSelection();
     const selected = { allow: ["native:*", "mcp:mail:read_notes"], deny: ["mcp:mail:send"] };
-    await expect.poll(() => scope()).toEqual(selected);
+    expect(await scope()).toEqual(selected);
     expect(await evaluate("document.querySelector('textarea[aria-label=\"Allow (one per line)\"]').value")).toBe("native:*\nmcp:mail:read_notes");
 
     await fill("Allow (one per line)", "native:read*");
@@ -104,16 +115,16 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await fill("Allow (one per line)", "");
     expect(await snapshot()).toContain("An empty Allow list selects no tools");
     expect(await snapshot()).toContain("This engine cannot limit native tools");
-    await click("Save tool selection");
-    await expect.poll(() => scope()).toEqual({ allow: [], deny: ["mcp:mail:send"] });
+    await saveSelection();
+    expect(await scope()).toEqual({ allow: [], deny: ["mcp:mail:send"] });
     // The empty-list readout is drawn from the bot held in the renderer's
     // store, and that copy lands on the server's own refresh, some time after
     // the PATCH response. Reading the page once here raced that refresh: the
     // save was still shown in flight while the server already answered with
     // the new lists. Poll it, as every other page read here does.
     await expect.poll(snapshot, { timeout: 30_000 }).toContain("No tools selected");
-    await mode("all"); await click("Save tool selection");
-    await expect.poll(() => scope()).toBeUndefined();
+    await mode("all"); await saveSelection();
+    expect(await scope()).toBeUndefined();
 
     // A rejected save must leave the server and saved status unrestricted,
     // while keeping the edit available for a successful retry.
@@ -130,8 +141,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await click("Save tool selection");
     await expect.poll(snapshot).toContain("Fixture selection rejected");
     expect(await scope()).toBeUndefined();
-    await click("Save tool selection");
-    await expect.poll(() => scope()).toEqual({ allow: ["native:*"], deny: [] });
+    await saveSelection();
+    expect(await scope()).toEqual({ allow: ["native:*"], deny: [] });
 
     // Hold a failure across a real bot switch. Its late error and draft
     // cannot populate the second bot's editor or write to that bot.

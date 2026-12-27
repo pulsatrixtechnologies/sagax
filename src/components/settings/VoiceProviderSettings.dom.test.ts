@@ -27,6 +27,7 @@ import { VoiceProviderSettings } from "./VoiceProviderSettings";
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   setLocale("en");
   container = document.createElement("div");
@@ -65,7 +66,7 @@ it.each([false, true])("switches OpenAI to Auto's resolved xAI voice without wai
     throw new Error(`Unexpected fixture route ${url.pathname}`);
   });
   vi.stubGlobal("fetch", fetch);
-  act(() => root.render(createElement(VoiceProviderSettings, forBot ? { bot: { id: "b-1", name: "Example" } } : {})));
+  act(() => root.render(createElement(VoiceProviderSettings, forBot ? { bot: { id: "b-1", name: "Example", voice: "sal" } } : {})));
   await flush();
   expect(container.querySelector("[data-voice-provider-voice]")?.getAttribute("data-voice-provider-voice")).toBe("openai");
   expect(select("voiceProviders.voice").value).toBe("cedar");
@@ -76,6 +77,7 @@ it.each([false, true])("switches OpenAI to Auto's resolved xAI voice without wai
   await act(async () => finishAuto!());
   await flush();
   expect(container.querySelector("[data-voice-provider-voice]")?.getAttribute("data-voice-provider-voice")).toBe("xai");
+  expect(select("voiceProviders.voice").value).toBe(forBot ? "sal" : "ara");
   // #2080 (L1): Auto names the provider it picked
   expect(container.querySelector('[data-row-id="voiceProviders.tts"] [data-voice-effective]')?.textContent).toBe("Auto · xAI");
   expect(container.querySelector('[data-row-id="voiceProviders.stt"] [data-voice-effective]')?.textContent).toBe("Auto · xAI");
@@ -159,7 +161,7 @@ it("changes only the bot without its own voice after the Settings default change
   }));
   const own = { id: "b-own", name: "Keeper", voice: "sal" };
   const plain = { id: "b-plain", name: "Follower" };
-  const open = async (bot?: typeof plain) => {
+  const open = async (bot?: typeof plain | typeof own) => {
     act(() => root.render(createElement(VoiceProviderSettings, { key: bot?.id ?? "settings", bot })));
     await flush();
     return select("voiceProviders.voice").value;

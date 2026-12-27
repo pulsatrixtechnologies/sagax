@@ -301,3 +301,47 @@ it("keeps the Reopen gesture across a status ask that fails on its own", async (
   act(() => { sockets[1]!.open(); sockets[1]!.frame(); });
   expect(live.phase).toBe("active");
 });
+
+function dispatchKey(type: "keydown" | "keyup", key: string, code: string, options: KeyboardEventInit) {
+  const event = new KeyboardEvent(type, { key, code, cancelable: true, ...options });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+}
+
+function sentEvents() {
+  return sockets[0]!.sent.flatMap(message => {
+    const batch = message as { t: string; e: unknown[] };
+    return batch.t === "ev" ? batch.e : [];
+  });
+}
+
+it.each([false, true])("sends Cmd+A and Cmd+C once with letter keyup present: %s", (keyup) => {
+  const cmd = { metaKey: true };
+  dispatchKey("keydown", "Meta", "MetaLeft", cmd);
+  for (const key of ["a", "c"]) {
+    const code = "Key" + key.toUpperCase();
+    dispatchKey("keydown", key, code, cmd);
+    dispatchKey("keydown", key, code, { ...cmd, repeat: true });
+    if (keyup) dispatchKey("keyup", key, code, cmd);
+  }
+  dispatchKey("keyup", "Meta", "MetaLeft", {});
+  expect(sentEvents()).toEqual([
+    { t: "k", k: 17, d: 1 },
+    { t: "k", k: 65, d: 1 }, { t: "k", k: 65, d: 0 },
+    { t: "k", k: 67, d: 1 }, { t: "k", k: 67, d: 0 },
+    { t: "k", k: 17, d: 0 },
+  ]);
+});
+
+it.each([
+  ["v", { metaKey: true }],
+  ["c", { metaKey: true, shiftKey: true }],
+  ["a", { ctrlKey: true }],
+] as const)("keeps normal press and release for %s with %j", (key, mods) => {
+  const code = "Key" + key.toUpperCase();
+  const k = code.charCodeAt(3);
+  dispatchKey("keydown", key, code, mods);
+  expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }]);
+  dispatchKey("keyup", key, code, mods);
+  expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }, { t: "k", k, d: 0 }]);
+});

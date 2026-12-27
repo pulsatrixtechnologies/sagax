@@ -70,7 +70,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const customize = useUiCustomize();
   const focused = focus && chat && !customize.active;
   // Keep the sections window available from the library even when folded.
-  const sidebar = folded ? <PlacesOrganizer key={viewer} viewer={viewer}><ExpandPlaces /></PlacesOrganizer> : (
+  if (folded) return <>
+    {focused && <FocusRail />}
+    <PlacesOrganizer key={viewer} viewer={viewer}>{!focused && <ExpandPlaces />}</PlacesOrganizer>
+  </>;
+  const sidebar = (
     <>
       <button
         type="button"

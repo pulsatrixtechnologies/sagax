@@ -75,4 +75,14 @@ final class GrokLookTests: XCTestCase {
         XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["voice", "plus"])
         XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["dictation"])
     }
+
+    /// A reply with a table: a bubble before it, one after it, none where
+    /// there are no words (#9894).
+    func testTheBubbleOpensAroundATable() {
+        func table(_ y: CGFloat, _ height: CGFloat) -> CGRect { CGRect(x: 0, y: y, width: 300, height: height) }
+        XCTAssertEqual(GrokBubblePieces.around([], height: 90), [0...90])
+        XCTAssertEqual(GrokBubblePieces.around([table(70, 100)], height: 240), [0...62, 178...240])
+        XCTAssertEqual(GrokBubblePieces.around([table(0, 100)], height: 100), [])
+        XCTAssertEqual(GrokBubblePieces.around([table(170, 100), table(50, 100)], height: 270), [0...42])
+    }
 }

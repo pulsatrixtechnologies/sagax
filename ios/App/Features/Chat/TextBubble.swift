@@ -232,10 +232,10 @@ struct TextBubble: View {
                         attachmentScope: (chat.threadId, message.id),
                         cwAsk: cwAsk,
                         cwThreadId: chat.threadId,
-                        cwBotId: message.from?.botId
-                    ) { url in
-                        openLink(url, message)
-                    }
+                        cwBotId: message.from?.botId,
+                        openLink: { url in openLink(url, message) },
+                        tableBleed: tableBleed
+                    )
                         .modifier(CardZoomSource(
                             sourceID: markdown.localizedCaseInsensitiveContains(RecordLinks.prefix) ? message.id : nil,
                             namespace: recordZoom
@@ -283,14 +283,12 @@ struct TextBubble: View {
             .padding(.vertical, customCard ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.top : duet?.vertical ?? Theme.Chat.bubblePaddingV))
             // No tail (reference 02): your message is a bubble in the accent,
             // the bot's reply one in a quiet grey (2026-10-28).
-            .background(
-                Group {
-                    if !customCard {
-                        RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius, style: .continuous)
-                            .fill(bubbleFill(mine: mine))
-                    }
+            .backgroundPreferenceValue(GrokTableFrames.self) { tables in
+                if !customCard {
+                    GrokBubbleGround(tables: tables, radius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius,
+                                     fill: bubbleFill(mine: mine))
                 }
-            )
+            }
 
             // the landed find hit: `ring-2 ring-accent/70 rounded-2xl`
             // outside the bubble, and its words highlighted in the text
@@ -332,6 +330,14 @@ struct TextBubble: View {
             if !mine { Spacer(minLength: desktop == nil && duet?.fills != true ? Theme.Chat.bubbleTrailingGap : 0) }
         }
         .onHover { hovering = $0 }
+    }
+
+    /// The reference layout's tables reach the bubble's edges (`GrokBlocks`).
+    private var tableBleed: GrokTableBleed? {
+        guard Theme.isGrok, desktop == nil, bubblePrefs.botReplyBubbles else { return nil }
+        let above = message.from != nil || message.replyToId != nil || !message.voiceNotes.isEmpty || !message.generatedImages.isEmpty
+        return GrokTableBleed(side: Theme.Chat.bubblePaddingH, top: above ? nil : Theme.Chat.bubblePaddingV,
+                              bottom: message.fileAttachments.isEmpty ? Theme.Chat.bubblePaddingV : nil)
     }
 
     private func findHighlighted(_ text: AttributedString) -> AttributedString {

@@ -12744,6 +12744,8 @@
   "pinned.collapse": "Replier la carte épinglée",
   "pinned.expand": "Déplier la carte épinglée",
   "pinned.aria": "Ce que {name} attend de toi",
+  "question.app.failed": "Échec de l’envoi. Tes réponses sont encore ici.",
+  "question.app.example": "Ex. {value}",
   "question.answerFailed": "Ta réponse n'est pas passée. Vérifie ta connexion et réessaie.",
   "notifications.invite.title": "Laisse tes Bots te prévenir lorsqu'un élément requiert ton attention",
   "notifications.invite.enable": "Activer",

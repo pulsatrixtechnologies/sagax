@@ -1,7 +1,7 @@
 import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
 
 export const PAGE_MAP = {
-  chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"],
+  chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "appForm", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"],
   shell: ["sidebar", "places", "inbox"],
   bot: ["page", "sections", "buttons"],
   settings: ["rail", "general", "header", "security", "account", "usage", "apps"],
@@ -23,7 +23,7 @@ export const ZONE_AREAS = {
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
   inbox: "shell.inbox",
-  waitingActions: "chat.waitingActions",
+  waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",

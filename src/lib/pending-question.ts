@@ -202,7 +202,7 @@ export function pinnedFreeTextQuestion(item: PinnedItem | undefined) {
   if (item?.kind !== "question") return null;
   const card = item.message.card;
   const questions = card?.questionRequest?.questions;
-  if (!card?.requestId || card.pageTargetChoice || questions?.length !== 1 || questions[0]?.custom === false) return null;
+  if (!card?.requestId || card.personOnly || card.pageTargetChoice || questions?.length !== 1 || questions[0]?.custom === false) return null;
   return { requestId: card.requestId, questions, threadId: item.threadId };
 }
 

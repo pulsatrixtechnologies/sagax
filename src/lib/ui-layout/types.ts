@@ -19,7 +19,7 @@ export const ZONE_IDS = [
   "botPanelButtons",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
-  "waitingActions", "inbox",
+  "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",

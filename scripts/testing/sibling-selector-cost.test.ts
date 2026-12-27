@@ -31,9 +31,13 @@ const keyedEnd = (compound: string) => keyed(compound) || /^[a-zA-Z]|&/.test(com
 /** A selector with a sibling combinator whose part before it names no class, id or attribute, and whose last part
  * names nothing at all. */
 export function unkeyedSiblingRule(selector: string): boolean {
-  // an escaped character is part of a name; what a pseudo-class holds in brackets keys nothing
+  // an escaped character is part of a name; :not(...) holds nothing that keys (:not([hidden]) is every unhidden row),
+  // but a positive pseudo-class does: :is([data-x]) keys like [data-x], so its content is kept as a marker.
   let flat = selector.trim().replace(/\\./g, "_");
-  while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, "");
+  while (/\([^()]*\)/.test(flat)) {
+    flat = flat.replace(/\(([^()]*)\)/g, (_m, inner: string, off: number, source: string) =>
+      /(:is|:where|:has)$/.test(source.slice(0, off).trimEnd()) && /[.#[]/.test(inner) ? "[key]" : "");
+  }
   const parts = flat.split(/\s*([>~+])\s*|\s+/).filter(Boolean);
   const last = parts.at(-1) ?? "";
   if (keyedEnd(last)) return false;
@@ -65,7 +69,8 @@ describe("sibling selectors", () => {
       expect(unkeyedSiblingRule(rule), rule).toBe(true);
     }
     for (const rule of [".tab + .tab::before", "li + li", ".dialog > nav + div > div.body > h2", ".rows > :nth-child(n + 2 of :where(:not([hidden]))):not(.contents)", ".chat-md > * + .md-heading",
-      ".self>:where(:not(:first-child))", ".self>[data-products]+*", "[data-strip] ~ * :is(button, a[href])", ".peer-checked\\:bg-accent:is(:where(.peer):checked ~ *)",
+      ".self>:where(:not(:first-child))", ".self>[data-products]+*", "[data-strip] ~ * :is(button, a[href])",
+      "& :is([data-projects-header], [data-automations-header]):not([data-page-look]) + .content-card-body > * > *", ".peer-checked\\:bg-accent:is(:where(.peer):checked ~ *)",
       ".w-\\[calc\\(100\\%\\+1rem\\)\\]"]) {
       expect(unkeyedSiblingRule(rule), rule).toBe(false);
     }

@@ -446,7 +446,9 @@ describe("the reference's Usage page (#4095)", () => {
     expect.soft(html).toContain("[&amp;&gt;[data-ui-movable-block]]:basis-full");
     // #10776: a narrow card cannot fit two indented turn counts and shares.
     expect.soft(html.match(/data-usage-list="provider" class="([^"]*)"/)?.[1]).toContain("grid-cols-1 @[280px]:grid-cols-2 gap-x-3");
-    expect.soft(segments).toContain("touch:[&amp;_button]:h-11");
+    expect.soft(segments).not.toContain("touch:[&amp;_button]:h-11");
+    expect.soft(segments).toContain("touch:[&amp;_button]:after:-inset-y-3");
+    expect.soft(segments).toContain("touch:[&amp;&gt;div]:gap-y-6");
     expect(html).toMatch(/data-usage-list="provider" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
     expect(html).toMatch(/data-usage-swatch="" class="[^"]*rounded-\[2px\]/);
     // the period's chart is an area on the shared chart's grid, with day labels; no bars

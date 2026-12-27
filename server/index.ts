@@ -1000,7 +1000,7 @@ import { routeTurnModel } from "./turns/turn-model-routing.ts";
 import { effortAcceptedByModel, effortForModel } from "../shared/model-capabilities.ts";
 import { isAutoOptimize } from "../shared/model-auto-optimize.ts";
 import { VoiceLatencyLog } from "./voice/voice-latency.ts";
-import { clearTurnArrival, noteTurnArrival, noteTurnQueued, setTurnTimingWriter, turnTrace, type TurnTiming } from "./turns/turn-trace.ts";
+import { clearTurnArrival, noteTurnArrival, noteTurnQueued, setTurnTimingWriter, turnCounters, turnTrace, type TurnTiming } from "./turns/turn-trace.ts";
 import { unansweredCallMessage, VOICE_CALL_WATCHDOG_MS, voiceCallRecoveryPrompt } from "./voice/voice-call-watchdog.ts";
 import * as grokVoice from "./tts/grok.ts";
 import { realtimeUrl, WORK_TIMEOUT_MS as REALTIME_WORK_TIMEOUT_MS } from "./voice/realtime-call.ts";
@@ -18631,6 +18631,18 @@ function appendFinishUntilRow(threadId: string, line: FinishUntilLine, turnId?: 
 const soloGoalReceipts = new Map<string, Message>();
 
 installMainRuntimeEventSubscriber(bus, () => ({
+  get activeInternalGenerationByThread() { return activeInternalGenerationByThread; },
+  get agentPendingApproval() { return agentPendingApproval; },
+  get billsEachUse() { return billsEachUse; },
+  get grantRemoteExecApproval() { return grantRemoteExecApproval; },
+  get limitFailoverConfig() { return limitFailoverConfig; },
+  get postedCardTurns() { return postedCardTurns; },
+  get roomAskAudienceFor() { return roomAskAudienceFor; },
+  get savedSteps() { return savedSteps; },
+  get turnCounters() { return turnCounters; },
+  // The leaf saves passes. A fresh host per event must spend the same map.
+  get savedPermissionPasses() { return leafHostBindings.savedPermissionPasses; },
+  set savedPermissionPasses(value) { leafHostBindings.savedPermissionPasses = value; },
   get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get reportBackgroundError() { return reportBackgroundError; },
   get EXEC_USE_BOT_COMPUTER() { return EXEC_USE_BOT_COMPUTER; },

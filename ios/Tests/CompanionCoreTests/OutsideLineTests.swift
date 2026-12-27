@@ -105,6 +105,19 @@ final class OutsideLineTests: XCTestCase {
         XCTAssertTrue(label.contains(#"case "webhook": return ("Webhook","#))
     }
 
+    func testLegacyWebhookProvenance() throws {
+        var row: [String: Any] = ["id": "m", "kind": "text", "role": "bot", "at": 1, "text": "Done", "webhookPost": true]
+        XCTAssertEqual(try read(row).provenanceMark, "webhook")
+        row["relayVia"] = "routine"
+        XCTAssertEqual(try read(row).provenanceMark, "routine")
+        row["relayVia"] = nil
+        row["role"] = "user"
+        XCTAssertNil(try read(row).provenanceMark)
+        row["role"] = "bot"
+        row["webhookPost"] = false
+        XCTAssertNil(try read(row).provenanceMark)
+    }
+
     func testAnOutsideLineHasNoPersonToOpenOrBlock() throws {
         XCTAssertNil(Moderation.personAuthor(of: try line("Sam Taylor", outside: true), viewer: viewer, inRoom: true, isBot: { _ in false }))
     }

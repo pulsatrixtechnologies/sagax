@@ -830,6 +830,8 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// #2901: a line or card copied into the bot's chat from a background
     /// conversation ("mcp", "routine", "proactive", "teammate").
     public var relayVia: String? = nil
+    /// Older webhook posts carry only this flag.
+    public var webhookPost: Bool? = nil
     /// #2915: what the AI client or the teammate asked, on a stored copy.
     /// #3581: read only behind the name of the "Asked by" line.
     public var relayAsk: RelayAsk? = nil

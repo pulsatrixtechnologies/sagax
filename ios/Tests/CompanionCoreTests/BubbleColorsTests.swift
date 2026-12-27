@@ -34,8 +34,8 @@ final class BubbleColorsTests: XCTestCase {
         for id in SkinID.allCases {
             let p = id.palette
             let bot = p.bubbleAssistant
-            // Sagax names its bot's bubble itself, a warm tone (--skin-bot-bubble)
-            if id != .sagaxDark, id != .sagaxLight {
+            // Sagax names its bot's bubble itself, a warm tone (--skin-bot-bubble); Duet's greys are warm too
+            if id != .sagaxDark, id != .sagaxLight, !id.isDuet {
                 XCTAssertEqual(bot.red, bot.green, accuracy: 0.005, id.rawValue)
                 XCTAssertEqual(bot.green, bot.blue, accuracy: 0.005, id.rawValue)
             }

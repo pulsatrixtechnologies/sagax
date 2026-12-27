@@ -149,15 +149,18 @@ struct ComposerVoiceSendButton: View {
     /// The bot cannot answer now (SendState.swift): send and voice mode
     /// wait, hanging up a call still works.
     var blocked = false
+    /// Duet: the turn's Stop, while nothing is typed; nil everywhere else.
+    var stop: (() -> Void)?
     let send: () -> Void
     let voice: () -> Void
+    private var duet: Bool { themePalette.id.isDuet }
 
     private var held: Bool { blocked && !(onCall && !canSend) }
 
     var body: some View {
         Button {
             Haptics.selection()
-            canSend ? send() : voice()
+            canSend ? send() : (stop ?? voice)()
         } label: {
             ZStack {
                 if onCall && !canSend {
@@ -167,7 +170,15 @@ struct ComposerVoiceSendButton: View {
                         .transition(.scale.combined(with: .opacity))
                 } else if canSend {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: duet ? 17 : 15, weight: duet ? .medium : .bold))
+                        .transition(.scale.combined(with: .opacity))
+                } else if stop != nil {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 13, weight: .medium))
+                        .transition(.scale.combined(with: .opacity))
+                } else if duet {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 17, weight: .medium))
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     VoiceWaveformGlyph()
@@ -175,7 +186,7 @@ struct ComposerVoiceSendButton: View {
                 }
             }
             .foregroundStyle(Theme.primaryInk)
-            .frame(width: Theme.Chat.voiceCapsule.width, height: Theme.Chat.voiceCapsule.height)
+            .frame(width: duet ? 37 : Theme.Chat.voiceCapsule.width, height: duet ? 37 : Theme.Chat.voiceCapsule.height)
             .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
             .contentShape(Capsule())
@@ -184,8 +195,8 @@ struct ComposerVoiceSendButton: View {
         .disabled(busy || held)
         .animation(.snappy(duration: 0.2), value: canSend)
         .animation(.snappy(duration: 0.2), value: onCall)
-        .accessibilityLabel(canSend ? Text(String(localized: "Send")) : onCall ? Text(String(localized: "End call")) : Text(String(localized: "Start voice mode")))
-        .accessibilityIdentifier(canSend ? "composer-send" : onCall ? "composer-end-call" : "composer-voice")
+        .accessibilityLabel(canSend ? Text(String(localized: "Send")) : onCall ? Text(String(localized: "End call")) : stop != nil ? Text("Stop this turn") : Text(String(localized: "Start voice mode")))
+        .accessibilityIdentifier(canSend ? "composer-send" : onCall ? "composer-end-call" : stop != nil ? "composer-stop" : "composer-voice")
     }
 }
 

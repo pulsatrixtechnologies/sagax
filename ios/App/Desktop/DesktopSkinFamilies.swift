@@ -147,6 +147,8 @@ struct DesktopSkinFamilies: View {
         let scheme = current.place.scheme
         return SkinFamily.all.filter { family in
             if family.id == .phone { return worn == .phone }
+            // the iPhone's own layout
+            if family.id == .duet { return false }
             if family.id != worn && family.variants(for: scheme).isEmpty { return false }
             return family.id != .retro98 || worn == .retro98 || themes.retroUnlocked
         }

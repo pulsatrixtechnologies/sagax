@@ -269,6 +269,7 @@ targets:
         UIAppFonts:
           - Geist-Variable.ttf
           - GeistMono-Variable.ttf
+          - SchibstedGrotesk-Variable.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

@@ -90,6 +90,13 @@ const panelScroll = new Map<string, number>();
  */
 export const BOT_PANEL_AVATAR_SIZE = 64;
 
+// A covering panel hides the header control that would otherwise close it.
+function useShowPanelClose() {
+  const strip = useDesktopStrip();
+  const covering = useCoveringPanel();
+  return !strip || covering;
+}
+
 export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   bot: Bot;
   onOpenVmWorkspace?: (botId: string) => void;
@@ -103,8 +110,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
   const runs = useStoreSelector((current) => botRoutineRuns(current, bot.id), shallowEqual);
-  const strip = useDesktopStrip();
-  const covering = useCoveringPanel();
+  const showClose = useShowPanelClose();
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
@@ -340,7 +346,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 <Settings size={18} strokeWidth={1.75} />
               </button>
             ),
-            close: strip && !covering ? null : (
+            close: !showClose ? null : (
               <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
                 <X size={18} strokeWidth={1.75} />
               </button>

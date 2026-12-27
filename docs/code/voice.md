@@ -327,7 +327,9 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   arguments on the Perspicax relay (`server/perspicax/perspicax-mcp.ts`,
   `voiceToolCall` in `server/telephony-guard.ts`, `placeArgsFromVoiceCall`
   in `shared/outbound-call.ts`): the same card, AI disclosure, pilot and
-  do-not-call list. A dry run and the harness's own call go as they are.
+  do-not-call list. In a turn that something from outside woke, a call that
+  would leave with no card of its own asks first, once whichever tool asked
+  (`docs/code/reach.md`). A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
   `business/server/outbound/outbound-voice-call-parity.test.ts`.

@@ -73,6 +73,7 @@ import { PERSON_LABEL_MAX } from "../../shared/person-label";
 import { DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
 import { PILL } from "./SettingsPrimitives";
 import { personLabel } from "@/lib/human-label";
+import { shellTopbar } from "@/lib/shell-facts";
 
 type PersonTab = "profile" | "library" | "achievements";
 const TABS: readonly PersonTab[] = ["profile", "library", "achievements"];
@@ -239,6 +240,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
       {(macInset || browser) && <div className={cn("content-topbar-strip", compact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
       {/* The round buttons over the colour band, as the bot panel's: the gear, then Close. */}
       <div
+        ref={shellTopbar}
         {...dragProps}
         className={cn(
           "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",

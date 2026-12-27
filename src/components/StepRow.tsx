@@ -36,7 +36,7 @@ export function StepRow({
   shimmer = phase === "running",
 }: {
   label: string;
-  /** the label is a status the person must read whole: only the target is cut */
+  /** the label is a status the person must read whole: the target alone is cut, after two lines */
   keepLabel?: boolean;
   /** what the step acted on, after the label in paler grey */
   target?: string;
@@ -93,7 +93,7 @@ export function StepRow({
   const details = (
     <>
       {(target || (tone === "tool-call" && extra)) && (
-        <span data-step-target className="min-w-0 shrink-[2] truncate text-ink-tertiary" title={title ?? target}>{target}{tone === "tool-call" && extra}</span>
+        <span data-step-target className={cn("min-w-0 shrink-[2] text-ink-tertiary", keepLabel ? "line-clamp-2 break-words" : "truncate")} title={title ?? target}>{target}{tone === "tool-call" && extra}</span>
       )}
       {source && <span data-step-source className="truncate rounded bg-hover px-1.5 text-[11px] leading-4 text-ink-secondary" title={source}>{source}</span>}
       {tone !== "tool-call" && extra}
@@ -133,9 +133,10 @@ export function StepRow({
       </span>
     </>
   ) : label;
-  const words = (
+  const mark = icon && <span className="flex shrink-0 items-center opacity-80" data-step-icon>{icon}</span>;
+  const text = (
     <>
-      {icon && <span className="flex shrink-0 items-center opacity-80" data-step-icon>{icon}</span>}
+      {!keepLabel && mark}
       <span
         data-step-label
         className={cn(
@@ -161,8 +162,17 @@ export function StepRow({
       ) : tailWithWord ? null : tail}
     </>
   );
+  // A status read whole keeps its mark beside it: what it was about, on up to
+  // two lines, starts under the words and never under the mark (#10174).
+  const words = keepLabel ? (
+    <>
+      {mark && <span className="flex h-5 shrink-0 items-center">{mark}</span>}
+      <span className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5">{text}</span>
+    </>
+  ) : text;
   const rowClass = cn(
-    "group/step flex w-full max-w-full min-w-0 flex-wrap items-start gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
+    "group/step flex w-full max-w-full min-w-0 items-start gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
+    !keepLabel && "flex-wrap",
     tone && "w-full gap-2 px-3 focus-visible:-outline-offset-2",
     tone === "tool-call" && "tool-call-line hover:bg-hover",
     tone === "tool-group" && "min-h-9 [&_[data-step-label]]:font-medium [&>svg]:ms-auto",

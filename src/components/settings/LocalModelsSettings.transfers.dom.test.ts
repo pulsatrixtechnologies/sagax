@@ -38,6 +38,37 @@ it("shows a running download under its server and a pull form on Ollama", async 
   }
 });
 
+it("closing the page cancels nothing and only stops asking", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(`${init?.method ?? "GET"} ${String(input)}`);
+    if (String(input) === "/api/me/local-models/pull") return Response.json({ transfers: [transferring] });
+    return Response.json({
+      expose: true, share: false, shareWith: { people: [], teams: [] },
+      endpoints: [{ id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434" }],
+      published: [], probes: [], connected: true, transport: "server",
+    });
+  }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(LocalModelsSettings, {})));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    act(() => root.unmount());
+    const atClose = sent.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(sent).toHaveLength(atClose);
+    expect(sent.every((request) => request.startsWith("GET "))).toBe(true);
+  } finally {
+    host.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("never reads a lost or failed download as ready or cancelled", () => {
   expect(transferLine({ ...transferring, phase: "unobserved" })).toBe(t("localModels.transfer.transferring", { model: "demo-chat" }));
   expect(transferLine({ ...transferring, phase: "failed", reason: "diskFull" })).toBe(t("localModels.transfer.diskFull", { model: "demo-chat" }));

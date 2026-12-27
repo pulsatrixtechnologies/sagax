@@ -134,7 +134,7 @@ export function useComposerKeyDown({
         return;
       }
     }
-    if (mentionPickerOpen) {
+    if (mentionPickerOpen && (candidates.length || e.key === "Escape")) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const delta = e.key === "ArrowDown" ? 1 : -1;
@@ -143,7 +143,7 @@ export function useComposerKeyDown({
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        pickMention(candidates[highlight]);
+        pickMention(candidates[highlight] ?? candidates[0]);
         return;
       }
       if (e.key === "Escape") {

@@ -29,7 +29,7 @@ import { ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { countThreadRowsUpTo, deleteThreadRows, deleteThreadRowsInRange } from "./thread-rows-delete.ts";
 import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
-import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
+import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_HANDED_CARD, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
 export { describeMissingFts5 } from "./message-db-sealed-schema.ts";
 
 export const probeMessageDb = () => probeDatabase(db());
@@ -1375,6 +1375,15 @@ export function openRequestCardRows(): Array<{ threadId: string; message: Messag
     // still a walk of the partial index (its keys are thread_id, rowid).
     "ORDER BY thread_id, rowid",
   ).all() as unknown as Array<StoredRow & { thread_id: string }>;
+  return openableWithThread(rows);
+}
+
+/** #9864: every sign-in or key card that may still wait on its person,
+ * through the messages_open_handed_cards index. A superset: the caller
+ * checks the decoded card. */
+export function openHandedCardRows(): Array<{ threadId: string; message: Message }> {
+  const rows = cached(`SELECT thread_id, id, json, sealed, key_id FROM messages WHERE ${OPEN_HANDED_CARD} ORDER BY thread_id, rowid`)
+    .all() as unknown as Array<StoredRow & { thread_id: string }>;
   return openableWithThread(rows);
 }
 

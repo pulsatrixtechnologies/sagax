@@ -16,10 +16,13 @@ export const ZONE_IDS = [
   "botPanelSections",
   "botPanelButtons",
   "routineNotice",
+  // the direct action on a conversation's only open request (#9817)
+  "waitingActions",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
   "reviewChoices",
+  "accountEmail", "usageBreakdown",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 

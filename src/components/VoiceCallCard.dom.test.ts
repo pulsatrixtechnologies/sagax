@@ -47,6 +47,7 @@ describe("collapsed voice call line", () => {
     expect(title.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { title.click(); });
     expect(container.querySelector("[data-voice-open]")!.getAttribute("data-voice-open")).toBe("true");
+    expect(container.querySelector('[data-voice-open="true"]')!.className).toContain("w-full rounded-3xl bg-composer");
     expect(container.textContent).toContain("hello there");
     expect(container.textContent).toContain("Voice chat · 00:34");
   });

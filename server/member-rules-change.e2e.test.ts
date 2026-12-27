@@ -30,7 +30,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { effectiveRulesText } from "./rules/rule-sets.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -55,7 +55,13 @@ let idp: FakeOidcProvider;
 /** The server's Date.now is this far ahead of the real one (preloaded). */
 let clockFile = "";
 const DAY_MS = 86_400_000;
-const setClock = (aheadMs: number) => writeFileSync(clockFile, String(aheadMs));
+// The in-process identity provider must issue tokens on the same clock as
+// the server, including when it refreshes sessions during the boot sweep.
+const realNow = Date.now;
+const setClock = (aheadMs: number) => {
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + aheadMs);
+  writeFileSync(clockFile, String(aheadMs));
+};
 let startServer: () => Promise<void>;
 
 type Auth = { cookie?: string };
@@ -187,13 +193,17 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
   afterAll(async () => {
     child?.kill("SIGTERM");
     if (child) await waitForExit(child);
+    vi.restoreAllMocks();
     await idp?.close();
     if (home) removeTempDir(home);
   });
 
   /** The rules-change cards in the owner's chat with the bot. */
-  const ownerRulesCards = async () => ((await api("GET", `/api/threads/${ownerChat}/messages`, owen)).body.messages as Array<{ card?: any }>)
-    .filter((m) => m.card?.rulesChangeRequest);
+  const ownerRulesCards = async () => {
+    const response = await api("GET", `/api/threads/${ownerChat}/messages`, owen);
+    expect(response.status, response.body.code).toBe(200);
+    return (response.body.messages as Array<{ card?: any }>).filter((m) => m.card?.rulesChangeRequest);
+  };
 
   /** A held turn of `auth` with the shared bot, and the internal token it
    * carries. The caller's own thread: omitting threadId opens theirs. */
@@ -379,7 +389,7 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     await waitForExit(child);
     setClock(8 * DAY_MS);
     await startServer();
-    setClock(0);
+    // Keep both clocks moving forward for the remaining shared sessions.
     const closed = await waitFor(async () => (await cardsFor("Member rule eight."))[0]?.card.expired ? (await cardsFor("Member rule eight.")) : null, 10_000);
     expect(closed).toHaveLength(1);
     expect(await told(carl, turn.threadId, /closed without an answer[\s\S]*Member rule eight/)).toBeTruthy();

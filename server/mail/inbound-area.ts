@@ -197,14 +197,14 @@ function phoneLineConversation(botId: string, person: string): string | null {
  * (server/index-leaves/botmailConfined.ts). */
 const publicReception = new PublicReceptionTurns({
   conversation: phoneLineConversation,
-  // the caller's words: a button pressed under them answers a confined turn's row; the key of their card says whose it is
-  append: (threadId, row, key) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", confinedTurn: true, receptionKey: key, ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
+  // the caller's words: a button pressed under them answers a confined turn's row
+  append: (threadId, row) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", confinedTurn: true, ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
   remove: (threadId, messageId) => { host().store.removeMessage(threadId, messageId); },
   busy: host().threadBusy,
   start: async ({ botId, threadId, person, prompt, settled }) => {
     let refused = false;
     await host().startTurn(botId, prompt, {
-      threadId, cardContinuation: true, publicReception: true, provenance: "unproven", ...host().botmailConfined.setOff({ confined: true }, threadId), speaker: { origin: "person", principalId: person },
+      threadId, cardContinuation: true, provenance: "unproven", ...host().botmailConfined.setOff({ confined: true }, threadId), speaker: { origin: "person", principalId: person },
       onDispatchError: () => { refused = true; },
       onTurnSettled: settled,
     });

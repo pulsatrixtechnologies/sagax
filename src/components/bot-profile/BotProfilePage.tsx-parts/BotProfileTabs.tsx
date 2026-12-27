@@ -197,11 +197,16 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
             idPrefix="bot-profile"
             ariaLabel={t("botProfile.tabsAria")}
             data-bot-profile-tabs=""
-            className="flex-1"
+            className="flex-1 touch:isolate"
             label={(id) => t(TAB_LABEL[id])}
             wrapTab={wrapTab}
             tabAttributes={(id) => ({ "data-bot-profile-tab": id, "data-bot-profile-tab-match": q && matching.has(id) ? "" : undefined })}
-            tabClassName={(id) => q && !matching.has(id) && "opacity-40"}
+            // At a wrap, each 26px pill owns its half of the 2px gap.
+            // The lower layer adds 16px on the free side of each row.
+            tabClassName={(id) => cn(
+              "touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-[17px] touch:before:-z-10 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-px",
+              q && !matching.has(id) && "opacity-40",
+            )}
             after={(id) => attention?.has(id) && (
               <>
                 <span data-bot-profile-tab-dot="" aria-hidden="true" className="relative size-1.5 shrink-0 rounded-full bg-warning" />

@@ -13944,6 +13944,7 @@
   "serverError.sharedFolderMissing": "This folder is not available on this computer. Choose an existing folder, by its full path.",
   "serverError.sharedFolderProtected": "This folder holds Sagax's own data or saved sign-ins. Choose a folder without them.",
   "serverError.sharedFolderWritable": "This folder cannot be made read-only, because another drive is mounted inside it. Choose a folder without one.",
+  "serverError.sharedFolderChooseAgain": "This desktop's access was saved by an earlier version. Choose the folder again to let the desktop edit it.",
   "serverError.inputFailed": "The computer did not take the input.",
   "serverError.interimAttachClosed": "The time to attach people from before Perspicax is over.",
   "serverError.invalidDomains": "Type the sites of a new login yourself.",

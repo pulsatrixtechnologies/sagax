@@ -22546,6 +22546,7 @@
       "serverError.sharedFolderMissing": "9064923d05c0157227283b702210691cd3fb0c68616993b08420206bfc02aca3",
       "serverError.sharedFolderProtected": "dfbda04ab749f7239ed35104b629c7d32034e67f14b8478aa5a5c5e70f85ff24",
       "serverError.sharedFolderWritable": "1322e9f7b12fbe96698e5c3ec189a90f01fcd188b2efb23c17a408d1b2ac4cda",
+      "serverError.sharedFolderChooseAgain": "4f35a2d97850c468178bc7a25a4a0e460fe588e21d6b03d60448098295bf122c",
       "composer.mention.documentScope": "b4a1e42ba74ba3a3e0755f26d0f87cbac81287c109ec49a229ee75d41cf67c41",
       "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",

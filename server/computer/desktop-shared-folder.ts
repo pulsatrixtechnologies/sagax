@@ -34,7 +34,9 @@ function choices(): Record<string, DesktopFolder[]> {
       } else if (Array.isArray(value)) {
         result[key] = value.filter(row => typeof row?.folder === "string" && isAbsolute(row.folder)
           && (row.access === "read" || row.access === "edit")
-          && typeof row.guest === "string" && /^\/mnt\/shared(?:-\d+)?$/.test(row.guest));
+          && typeof row.guest === "string" && /^\/mnt\/shared(?:-\d+)?$/.test(row.guest))
+          .map(({ folder, access, guest, identity }) => ({ folder, access, guest,
+            ...typeof identity === "string" && /^\d+:\d+$/.test(identity) ? { identity } : {} }));
       }
     }
     return result;
@@ -44,7 +46,23 @@ function choices(): Record<string, DesktopFolder[]> {
 }
 
 export function desktopFolders(key: string): DesktopFolder[] {
-  return choices()[key] ?? [];
+  const rows = choices()[key] ?? [];
+  if (!rows.some(row => row.access === "read" && !row.identity)) return rows;
+  // A read share saved before identities were kept: record its directory on
+  // first use. An edit share is never completed here, the person chooses it again.
+  let recorded = false;
+  const next = rows.map(row => {
+    if (row.access !== "read" || row.identity) return row;
+    try {
+      const identity = folderIdentity(row.folder);
+      recorded = true;
+      return { ...row, identity };
+    } catch {
+      return row; // unavailable now: statusProblem names it
+    }
+  });
+  if (recorded) save(key, next);
+  return next;
 }
 
 export function desktopSharedFolder(key: string): string | null {
@@ -67,6 +85,25 @@ export function setDesktopSharedFolder(key: string, folder: string | null): void
 }
 
 const changedFolder = () => refusal("shared_folder_changed", "The shared folder changed. Choose it again.");
+
+/** An edit share saved without its directory's identity. */
+const unchosen = (rows: DesktopFolder[]) => rows.find(row => row.access === "edit" && !row.identity);
+
+export function chooseAgainProblem(rows: DesktopFolder[]): string | null {
+  const row = unchosen(rows);
+  return row ? `Choose ${row.folder} again to let this desktop edit it` : null;
+}
+
+const staleRefusal = (rows: DesktopFolder[]) => {
+  const problem = chooseAgainProblem(rows);
+  return problem ? refusal("shared_folder_choose_again", problem) : changedFolder();
+};
+
+/** The folder change the person can send again to put this desktop right. */
+export function sharedFolderRetry(rows: DesktopFolder[]): { folder: string; change: FolderChange } | null {
+  const row = unchosen(rows);
+  return row ? { folder: row.folder, change: "edit" } : null;
+}
 
 // Do not turn an alias or a traversal into a new edit grant by resolving it.
 function folderIdentity(folder: string): string {
@@ -93,7 +130,7 @@ function stillSaved(key: string, rows: DesktopFolder[]) {
 
 export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
   for (const row of rows) if (row.access === "read") assertSharedFolderAvailable(row.folder);
-  if (!stillSaved(key, rows) || staleFolder(rows)) throw changedFolder();
+  if (!stillSaved(key, rows) || staleFolder(rows)) throw staleRefusal(rows);
 }
 
 function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange): DesktopFolder[] {
@@ -255,6 +292,7 @@ export async function changeSharedFolder(
   const exists = before.container !== "missing";
   if (JSON.stringify(previous) === JSON.stringify(next) && (!exists || before.persistence === "durable")) return before;
   if (before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
+  if (chooseAgainProblem(next)) throw staleRefusal(next);
   if (change && exists) await deps.act("remove");
   if (!stillSaved(target.key, previous) || staleFolder(next)) throw changedFolder();
   save(target.key, next);

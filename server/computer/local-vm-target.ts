@@ -51,6 +51,8 @@ export interface ContainerComputerStatus {
   workspace_guest_path: string;
   /** The folders shared with this desktop and their individual permissions. */
   shared_folders?: DesktopFolder[];
+  /** The change to send again: an edit share the person must choose again. */
+  shared_folder_retry?: { folder: string; change: FolderAccess | "remove" } | null;
   shared_folder: string | null;
   shared_folder_guest_path: string;
   viewer_port: number | null;

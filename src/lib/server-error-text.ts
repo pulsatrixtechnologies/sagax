@@ -64,6 +64,7 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   shared_folder_missing: "serverError.sharedFolderMissing",
   shared_folder_protected: "serverError.sharedFolderProtected",
   shared_folder_writable: "serverError.sharedFolderWritable",
+  shared_folder_choose_again: "serverError.sharedFolderChooseAgain",
   input_failed: "serverError.inputFailed",
   interim_attach_closed: "serverError.interimAttachClosed",
   invalid_domains: "serverError.invalidDomains",

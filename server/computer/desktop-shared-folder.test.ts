@@ -1,6 +1,6 @@
 // Private desktop folder permissions (#9879, #9880).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import {
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
-  SHARED_FOLDER_GUEST, desktopFolders, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
+  SHARED_FOLDERS_FILE, SHARED_FOLDER_GUEST, desktopFolders, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
 } from "./desktop-shared-folder.ts";
 
 const chosen = perBotLocalVmTarget("ada");
@@ -477,5 +477,42 @@ describe("confirming withdrawals", () => {
     renameSync(folder, join(root, "old"));
     mkdirSync(folder);
     expect(setupCommands("docker", platform, chosen).run).toBeNull();
+  });
+});
+
+describe("choices saved by an earlier version", () => {
+  const savedFile = () => join(DATA_DIR, SHARED_FOLDERS_FILE);
+  const old = (value: unknown) => writeFileSync(savedFile(), JSON.stringify({ [chosen.key]: value }));
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+
+  it.each(["text", "rows"])("keeps a read share usable, and checks its directory from then on (%s)", async form => {
+    old(form === "text" ? folder : [{ folder, access: "read", guest: SHARED_FOLDER_GUEST }]);
+    const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder)] });
+    const status = await containerComputerStatus(fake.run, "linux", chosen);
+    expect(status.persistence).toBe("durable");
+    expect(localVmResumable(status)).toBe(true);
+    expect(JSON.parse(readFileSync(savedFile(), "utf8"))[chosen.key][0].identity).toMatch(/^\d+:\d+$/);
+    expect(setupCommands("docker", "linux", chosen).run).toContain(folder);
+    // recorded once: another directory at the same name is not the choice
+    renameSync(folder, join(root, "moved"));
+    mkdirSync(folder);
+    expect((await containerComputerStatus(fake.run, "linux", chosen)).persistence).toBe("unsafe");
+  });
+
+  it("asks the person to choose an edit share again", async () => {
+    old([{ folder, access: "edit", guest: SHARED_FOLDER_GUEST }]);
+    const fake = docker(chosen, { mounts: null });
+    const status = await containerComputerStatus(fake.run, "linux", chosen);
+    expect(status.problem).toContain("again to let this desktop edit it");
+    expect(status.shared_folder_retry).toEqual({ folder, change: "edit" });
+    await expect(containerComputerAction("run", fake.run, "linux", chosen)).rejects.toMatchObject({ code: "shared_folder_choose_again" });
+    expect(fake.calls.some(call => call[1] === "run")).toBe(false);
+    const running = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder, true)] });
+    expect((await containerComputerStatus(running.run, "linux", chosen))).toMatchObject({ persistence: "unsafe", problem: status.problem });
+    expect(desktopFolders(chosen.key)[0]!.identity).toBeUndefined();
+
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    expect(desktopFolders(chosen.key)[0]).toMatchObject({ access: "edit", identity: expect.stringMatching(/^\d+:\d+$/) });
+    expect((await containerComputerStatus(running.run, "linux", chosen)).persistence).toBe("durable");
   });
 });

@@ -57,12 +57,14 @@ import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./d
 import {
   appleFolderNeedsQuoting,
   assertCurrentFolders,
+  chooseAgainProblem,
   editMountChecks,
   desktopFolders,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
   sharedFolderMountArgs,
   sharedFolderProblem,
+  sharedFolderRetry,
   sharedFolderWritable,
   sharedFolderUnverified,
   staleFolder,
@@ -419,6 +421,7 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     workspace_path: target.workspaceDir,
     workspace_guest_path: VM_WORKSPACE_GUEST,
     shared_folders: folders,
+    shared_folder_retry: sharedFolderRetry(folders),
     shared_folder: folders[0]?.folder ?? null,
     shared_folder_guest_path: folders[0]?.guest ?? SHARED_FOLDER_GUEST,
     viewer_port: target.viewerPort,
@@ -472,7 +475,7 @@ function statusProblem(status: ContainerComputerStatus): string | null {
   if (status.container === "missing" && !status.create_supported) {
     return "Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port";
   }
-  const shared = status.container === "running" ? null : folderProblem(status);
+  const shared = chooseAgainProblem(status.shared_folders ?? []) ?? (status.container === "running" ? null : folderProblem(status));
   if (shared) return shared;
   if (status.container === "missing") return "Create the Local VM";
   const existing = existingContainerProblem(status);

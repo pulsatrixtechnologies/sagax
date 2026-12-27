@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
@@ -97,7 +97,9 @@ posixOnly("Organization: work handed to a person in a group", () => {
   let alice: Auth;
   const ids: Record<string, string> = {};
 
-  beforeAll(async () => {
+  // one server and data folder per test
+  beforeEach(async () => {
+    log = "";
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: ALICE });
     idp.providerKeys.set(`${ALICE.sub}/anthropic`, ORG_KEY);
@@ -123,7 +125,7 @@ posixOnly("Organization: work handed to a person in a group", () => {
     for (const person of people) ids[person.login] = person.principalId;
   }, 60_000);
 
-  afterAll(async () => {
+  afterEach(async () => {
     child?.kill("SIGTERM");
     if (child) await waitForExit(child);
     await idp?.close();

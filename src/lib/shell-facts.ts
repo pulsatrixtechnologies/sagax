@@ -82,6 +82,9 @@ export const requestOpen = refOf((node) => {
   return () => { for (const leave of undo) leave(); };
 });
 
+/** A page panel or a library stage covers the row: the focus rail steps aside while one is open in it. */
+export const focusCover = refOf(inRow("data-focus-covered"));
+
 /** A mark on an element that already has a ref. */
 export function useMarkedRef<T extends Element>(own: Ref<T> | undefined, mark: RefCallback<Element>): RefCallback<T> {
   return useCallback((node: T | null) => {

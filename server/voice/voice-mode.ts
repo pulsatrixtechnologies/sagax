@@ -29,6 +29,7 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
+  keepsFillers,
   stripFillers,
   sttRequest,
   ttsLanguage,
@@ -383,7 +384,7 @@ export async function resolveMeetingTranscriber(
         input: audio.byteLength,
         ...(provider !== "xai" ? { provider } : {}),
       });
-      return stripFillers(heard.text);
+      return keepsFillers(preference) ? heard.text : stripFillers(heard.text);
     },
   };
 }
@@ -1247,8 +1248,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
-    // the provider keeps fillers (filler_words); whoever reads this text does not need them
-    return json(res, 200, { text: stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    // the provider keeps fillers (filler_words); unless the person asked to
+    // keep them (#10569), whoever reads this text does not need them
+    return json(res, 200, { text: keepsFillers(preference) ? heard.text : stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

@@ -164,9 +164,24 @@ export function stripFillers(text: string): string {
   return out;
 }
 
+/** The person's synced voice preference (#10569): true when they asked to
+ * keep the fillers of what dictation, voice notes and voice mode hand back.
+ * A malformed or absent preference removes them, as always. */
+export function keepsFillers(preference: unknown): boolean {
+  return recordOf(preference).removeFillers === false;
+}
+
+function recordOf(input: unknown): Record<string, unknown> {
+  return input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+}
+
 export interface VoiceModeSettings {
   /** An xAI voice id; "" is Not set (falls back to ara on the wire). */
   voice: string;
+  /** #10569: dictation text without hesitations ("euh", "um") in dictation,
+   * voice notes and voice mode. Absent or true: removed (the default). false:
+   * the person keeps every word they said. */
+  removeFillers?: boolean;
   speed: number;
   language: string;
   /** Who speaks and who hears (shared/voice-providers.ts, 2026-10-29).
@@ -251,6 +266,8 @@ export function cleanVoiceModeSettings(input: unknown): VoiceModeSettings {
   // "auto" is the default: kept out, so an untouched preference stays as it was
   return {
     voice, speed, language,
+    // removing the fillers is the default (#10569): only the keeping stays
+    ...(record.removeFillers === false ? { removeFillers: false } : {}),
     ...(tts && tts !== "auto" ? { tts } : {}),
     ...(stt && stt !== "auto" ? { stt } : {}),
     ...(ttsBackup ? { ttsBackup } : {}),

@@ -936,6 +936,21 @@ describe("voice mode routes", () => {
     expect(xai.transcribe).toHaveBeenLastCalledWith(expect.any(Uint8Array), "audio/wav", ORG_KEY, "en", [], { format: true });
   });
 
+  it("keeps the fillers in dictation when the person's voice preference says so, and strips them otherwise", async () => {
+    const keeping = harness({ orgMeansForMembers: () => true, preference: () => ({ removeFillers: false }) });
+    keeping.xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });
+    const kept = await keeping.call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=fr", raw: WAV, contentType: "audio/wav" });
+    expect(kept.body.text).toBe("Euh, peux-tu regarder le billet euh de CONTOSO?");
+    keeping.xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });
+    const keptAgain = await keeping.call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=fr", raw: WAV, contentType: "audio/wav" });
+    expect(keptAgain.body.text).toBe("Euh, peux-tu regarder le billet euh de CONTOSO?");
+
+    const stripping = harness({ orgMeansForMembers: () => true });
+    stripping.xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });
+    const stripped = await stripping.call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=fr", raw: WAV, contentType: "audio/wav" });
+    expect(stripped.body.text).toBe("Peux-tu regarder le billet de CONTOSO?");
+  });
+
   it("passes xAI's end of turn confidence to the page", () => {
     expect(listenTranscriptFrame({ text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 }))
       .toEqual({ type: "transcript", text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 });

@@ -24,11 +24,3 @@ export function chatAudio(audio: TurnAudioInput): ChatAudioPart {
   const data = readStoredAttachment(audio.path).toString("base64");
   return { type: "input_audio", input_audio: { data, format: FORMAT_BY_MIME[audio.mime] } };
 }
-
-/** A message's content with its recordings beside the words. `audios` is left
- * out for a model that does not listen: it keeps the text, tag and transcript. */
-export function withRecordings<Part>(content: string | Part[], audios: readonly TurnAudioInput[] | undefined) {
-  if (!audios?.length) return content;
-  const words = Array.isArray(content) ? content : [{ type: "text" as const, text: content }];
-  return [...words, ...audios.map(chatAudio)];
-}

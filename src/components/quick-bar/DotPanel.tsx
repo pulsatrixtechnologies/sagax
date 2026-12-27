@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { ArrowUp, MessageCircle, Mic, Phone, PhoneOff } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { formatCallTime } from "@/lib/voice-mode/call-labels";
-import { accentInk } from "@/lib/brand";
+import { userBubble } from "@/lib/bubble-colors";
 import { mascotHex } from "@/lib/mascot";
 import { CallWaveDots } from "../voice-mode/CallWaveDots";
 import { BotAvatar } from "../Avatar";
@@ -22,7 +22,8 @@ export function DotPanel({ view, bot, input, draft, setDraft, field, send, trans
   const active = voice && voice.dictation.phase !== "idle";
   const botId = bot.id;
   const color = mascotHex(bot.color);
-  const primary = { backgroundColor: color, color: accentInk(color) };
+  const { user, userInk } = userBubble(color);
+  const primary = { backgroundColor: user, color: userInk };
   const position = (id: string) => dot.indexOf(id);
   const actionOrder = dot.findIndex(id => id === "dotsRead" || id === "dotsDictate");
   const [, refresh] = useState(0);
@@ -49,7 +50,7 @@ export function DotPanel({ view, bot, input, draft, setDraft, field, send, trans
     </div>}
     {call && <p className="whitespace-pre-line text-center text-sm">{t("dotPanel.continue")}</p>}
     {answer && !call && <div ref={transcript} role="log" className="max-h-64 space-y-2 overflow-y-auto break-words text-sm">
-      {answer.lines.map(line => <div key={line.id} className={"w-fit max-w-[92%] rounded-2xl p-3 " + (line.user ? "ml-auto bg-accent text-accent-ink" : "bg-card")}>
+      {answer.lines.map(line => <div key={line.id} style={line.user ? primary : undefined} className={"w-fit max-w-[92%] rounded-2xl p-3 " + (line.user ? "ml-auto" : "bg-card")}>
         {line.user ? line.text : <ChatMarkdown text={line.text} inert />}
       </div>)}
       {answer.error && <p role="alert" className="text-danger">{t("step.sendFailed")}</p>}

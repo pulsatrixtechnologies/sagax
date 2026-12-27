@@ -54,6 +54,7 @@ final class AppIconUITests: XCTestCase {
         bring(kept, in: app)
         XCTAssertTrue(kept.isSelected, "\(last) is not kept after a relaunch")
         shot("kept-after-relaunch")
+        shotHome(app, "home-after-relaunch")
 
         let reset = app.buttons["appIcon.reset"]
         bring(reset, in: app)
@@ -72,7 +73,7 @@ final class AppIconUITests: XCTestCase {
         app.terminate()
         let language = env["APP_ICON_LANG"] ?? "en"
         app.launchArguments = [
-            "-parityEndpoint", endpoint, "-parityToken", token,
+            "-paritySkin", "system", "-parityEndpoint", endpoint, "-parityToken", token,
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",

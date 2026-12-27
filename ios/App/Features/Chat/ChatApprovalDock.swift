@@ -283,17 +283,16 @@ struct InlineApprovalVisibility: ViewModifier {
     let update: (String, Bool) -> Void
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.onScrollVisibilityChange(threshold: 0.01) { visible in update(id, visible) }
-                .onDisappear { update(id, false) }
-        } else {
-            let bounds = viewport
-            content.onGeometryChange(for: Bool.self) { proxy in
-                bounds.intersects(proxy.frame(in: .global))
-            } action: { visible in
-                update(id, visible)
-            }
-            .onDisappear { update(id, false) }
+        // The reminder changes the scroll view's height. During initial
+        // bottom anchoring, onScrollVisibilityChange can alternate forever
+        // as the reminder enters and leaves. Compare the actual card and
+        // transcript frames in the same coordinate space on every OS.
+        let bounds = viewport
+        content.onGeometryChange(for: Bool.self) { proxy in
+            bounds.intersects(proxy.frame(in: .global))
+        } action: { visible in
+            update(id, visible)
         }
+        .onDisappear { update(id, false) }
     }
 }

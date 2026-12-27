@@ -92,6 +92,21 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     @MainActor
+    func testAccessibilityPromptFitsThePhone() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        for skin in ["system", "reference-light"] {
+            let app = openChat(extra: [
+                "-paritySkin", skin,
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ], chips: false, row: "chat-row.preview-scout")
+            let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 10))
+            XCTAssertEqual(input.placeholderValue, "Message")
+            ParityShots.save("large-prompt-\(skin)", app)
+        }
+    }
+
+    @MainActor
     func testLargeTextKeepsTheBarWide() {
         let app = openChat(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         checkBar(in: app, label: "large text, keyboard closed")

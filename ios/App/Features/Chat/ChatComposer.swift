@@ -587,7 +587,9 @@ extension ChatView {
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
         if Theme.isDuet { return String(localized: "Write to \(current.name)") }
-        if Theme.isGrok { return String(localized: "Ask \(GrokLook.title(current, name: current.name))") }
+        if typeSize.isAccessibilitySize { return String(localized: "Message") }
+        // The header already shows the role. Leave the narrow field for the name.
+        if Theme.isGrok { return String(localized: "Ask \(current.name)") }
         return String(localized: "Message \(current.name)")
     }
 }

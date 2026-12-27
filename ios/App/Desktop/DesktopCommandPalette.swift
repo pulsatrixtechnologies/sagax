@@ -52,7 +52,7 @@ struct DesktopCommandPalette: View {
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {
-                    field
+                    field(entries)
                     if showsPills { groupPills(all.map(\.group) + [.files, .routines]) }
                     Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1)
                     ScrollViewReader { reader in
@@ -174,7 +174,7 @@ struct DesktopCommandPalette: View {
             choose()
         } label: {
             Text(verbatim: title)
-                .font(theme.font(12.5, .medium))
+                .font(expanded ? .caption : theme.font(12.5, .medium))
                 .foregroundStyle(on ? theme.app : theme.ink)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 30)
@@ -187,16 +187,16 @@ struct DesktopCommandPalette: View {
         .accessibilityIdentifier("desktop-palette-filter.\(id)")
     }
 
-    private var field: some View {
+    private func field(_ entries: [Item]) -> some View {
         HStack(spacing: 12) {
             DesktopIconView(icon: .search, size: 20)
                 .foregroundStyle(theme.inkSecondary)
             TextField(text: $query, prompt: Text("Search Bots, chats, settings…").foregroundColor(theme.inkSecondary)) {
                 Text("Command palette")
             }
-            .font(theme.font(16))
+            .font(expanded ? .body : theme.font(16))
             // `text-[16px] leading-6`: the field's line is 24, its row 56
-            .frame(height: 24)
+            .frame(minHeight: 24)
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
             .focused($focused)
@@ -204,7 +204,6 @@ struct DesktopCommandPalette: View {
             .autocorrectionDisabled()
             .submitLabel(.go)
             .onSubmit {
-                let entries = shownSections(DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)).flatMap(\.items)
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
@@ -307,14 +306,14 @@ struct DesktopCommandPalette: View {
                         if let stackDetail {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(verbatim: title)
-                                    .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
+                                    .font(expanded ? .body : theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
                                 Text(verbatim: stackDetail)
-                                    .font(theme.font(12)).foregroundStyle(theme.inkSecondary).lineLimit(expanded ? nil : 1)
+                                    .font(expanded ? .caption : theme.font(12)).foregroundStyle(theme.inkSecondary).lineLimit(expanded ? nil : 1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             Text(verbatim: title)
-                                .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
+                                .font(expanded ? .body : theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(minHeight: 21)
                         }

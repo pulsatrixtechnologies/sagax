@@ -20,7 +20,7 @@
 import type { TurnStart } from "../../shared/custom-rules.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import { isLidId, writeLidHandoff, type LidAtRest, type LidFileReturn, type WorkspaceFile } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
@@ -32,6 +32,7 @@ const HELD_MAX = 500;
 export type SleepJob = {
   id: string;
   operation: DesktopBridgeOperation;
+  platform?: string;
   /** The computer had taken it: it may have run. */
   sent: boolean;
   startedBy?: TurnStart;
@@ -206,10 +207,15 @@ function heldWrites(jobs: readonly SleepJob[]): { files: WorkspaceFile[]; return
   }
   const files: WorkspaceFile[] = [];
   const returns: LidFileReturn[] = [];
+  // The desktop names each write independently of a command's cwd. Keep
+  // home-relative names for that desktop to expand, never the server.
+  const desktop = jobs[0]?.platform === "win32" ? win32 : posix;
   for (const [to, held] of byPath) {
+    const workingDirectory = desktop.isAbsolute(to) || to.startsWith("~/") || to.startsWith("~\\")
+      ? desktop.dirname(to) : undefined;
     const path = `f${files.length + 1}`;
     files.push({ path, text: held.text });
-    returns.push({ path, to, ...(held.startedBy ? { startedBy: held.startedBy } : {}), ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });
+    returns.push({ path, to, ...(workingDirectory ? { workingDirectory } : {}), ...(held.startedBy ? { startedBy: held.startedBy } : {}), ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });
   }
   return { files, returns };
 }

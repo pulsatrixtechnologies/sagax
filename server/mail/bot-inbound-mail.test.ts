@@ -266,13 +266,13 @@ describe("WebhookManager with a botmail trigger", () => {
     expect(queued[0]!.prompt).toContain("[UNTRUSTED BOTMAIL EVENT DATA ");
   });
 
-  it("keeps the owner's full-tools opt-in for bot email only (S2)", () => {
+  it("keeps the owner's full-tools opt-in wherever a source's runs are confined (S2, D-20261226-006)", () => {
     const { hooks } = manager();
     const { webhook } = hooks.create(botmailTrigger({ source: { type: "botmail", events: [], filters: {}, allowFullTools: true } }));
     expect(webhook.source?.allowFullTools).toBe(true);
     expect(hooks.update(webhook.id, { source: { type: "botmail", events: [], filters: {} } })?.source?.allowFullTools).toBeUndefined();
     const other = hooks.create({ ...botmailTrigger(), source: { type: "github", events: [], filters: {}, allowFullTools: true } });
-    expect(other.webhook.source?.allowFullTools).toBeUndefined();
+    expect(other.webhook.source?.allowFullTools).toBe(true);
   });
 
   it("stops with the bot (disableForBot)", () => {
@@ -565,7 +565,19 @@ describe("botmailRunConfined (v2, S2): a mail-woken run is confined unless its o
   it("leaves other runs alone", () => {
     expect(botmailRunConfined(null, () => trigger())).toBe(false);
     expect(botmailRunConfined({ triggerSource: "schedule", webhookId: undefined }, () => trigger())).toBe(false);
-    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "w1" }, () => ({ source: { type: "github" as const, events: [], filters: {} } }))).toBe(false);
+    // a plain webhook: its caller holds the token its owner made
+    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "w1" }, () => ({}))).toBe(false);
+  });
+  it("confines the runs of every source that brings something from outside, one made tomorrow included [D-20261226-006]", () => {
+    const run = { triggerSource: "webhook", webhookId: "w1" };
+    const outside = TRIGGER_SOURCE_TYPES.filter((type) => type !== "perspicax");
+    expect(outside).toEqual(expect.arrayContaining(["email", "calendar", "github", "slack", "teams", "sentry", "linear"]));
+    for (const type of outside) {
+      expect(botmailRunConfined(run, () => ({ source: { type } })), type).toBe(true);
+      expect(botmailRunConfined(run, () => ({ source: { type, allowFullTools: true } })), `${type}, its owner's switch`).toBe(false);
+    }
+    expect(botmailRunConfined(run, () => ({ source: { type: "made-tomorrow" as never } }))).toBe(true);
+    expect(botmailRunConfined(run, () => ({ source: { type: "perspicax" } })), "the person's own server").toBe(false);
   });
 });
 
@@ -602,7 +614,7 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/request-credential",
     "/api/internal/openapi",
   ])("refuses POST %s: no secret, no reference, no vault request", (path) => {
-    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/woken by an email or a phone message/);
+    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/woken by an email, a phone message or a trigger/);
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" });
   });
   it("refuses the follow-up of a wait, which runs later on its own, and no wait that only tells", () => {

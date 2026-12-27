@@ -143,6 +143,8 @@ export interface OptionCardData {
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */
   questionRequest?: QuestionRequestCardData;
+  /** A connected app asks directly. Only the person answers on this card. */
+  personOnly?: true;
   /** #2048: publish-target choice; enables "Always use this choice". */
   pageTargetChoice?: import("../../../shared/page-targets.ts").PageTargetChoiceCardData;
   /** A bot action waiting for this person's Allow. The id matches requestId. */

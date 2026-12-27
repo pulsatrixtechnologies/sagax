@@ -14,6 +14,7 @@ import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
+  if (zoneId === "appForm" && /^field[0-9]+$/.test(id)) return t("teach.field.field") + " " + id.slice(5);
   const spec = zoneComponent(zoneId, id);
   if (spec) {
     if (spec.labelKey === "ui.customize.item.section") {

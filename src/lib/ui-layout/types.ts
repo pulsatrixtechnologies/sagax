@@ -23,12 +23,15 @@ export const ZONE_IDS = [
   "botPanelButtons",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
-  "waitingActions",
+  "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
   "reviewChoices",
-  "accountEmail", "usageBreakdown",
+  "drawing",
+  "projectTabs", "creationTools", "creationFilters", "creationRow",
+  "accountEmail", "usageBreakdown", "appAccess",
+  "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
@@ -84,10 +87,15 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "exportMenu",
   "liveCall",
   "tasks",
+  "pinRail",
+  "threadReturn",
+  "focusPins",
 ] as const;
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const MEMORY_SETTINGS_IDS = ["memory:toggle", "memory:choice", "memory:team"] as const;
+export const MEMORY_SOURCE_IDS = ["memory:builtin", "memory:external", "memory:retry"] as const;
 export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
@@ -102,6 +110,8 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...MEMORY_SETTINGS_IDS,
+  ...MEMORY_SOURCE_IDS,
   ...MEMORY_GAUGE_IDS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
@@ -119,6 +129,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "computer",
   "voiceChat",
   "taskList",
+  "unfinishedWork",
   "coding",
   "remoteSessions",
   "permissions",

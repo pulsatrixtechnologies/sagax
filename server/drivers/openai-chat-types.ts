@@ -1,6 +1,6 @@
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { DriverCreateInput, ModelCatalog, SendTurnInput } from "../contracts.ts";
-import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
+import { type ChatToolDefinition, type ChatToolSession } from "./chat-mcp-tools.ts";
 import { type ChatToolCall } from "./openai-chat-protocol.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import type { ModelEffortFacts } from "../../shared/model-capabilities.ts";
@@ -150,3 +150,32 @@ export interface RuntimeOptions<Config> {
   /** Told when a model is refused that way, so the catalog drops it. */
   onModelUnsupported?: (model: string) => void;
 }
+
+export type OpenAIChatTurnState = {
+  tools: ChatToolSession | undefined;
+  mountIntegrations: SendTurnInput["integrations"] | undefined;
+  toolsFp: string;
+  toolsReused: boolean;
+  usage: Usage;
+  hasUsage: boolean;
+  /** Sum of the provider's own per-call costs. Null when none reported one. */
+  costUsd: number | null;
+  /** Sum of cached input tokens, once any call reported the split. */
+  cachedInput?: number;
+  ok: boolean;
+  stopReason: string | null;
+  failure: string | undefined;
+  toolFailed: boolean;
+  toolStopped: boolean;
+  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
+  refusedAfterReply: boolean;
+  correctiveRounds: number;
+  denials: string[];
+  seenCalls: Set<string>;
+  nudged: boolean;
+  repeatedRejection: boolean;
+  unread: Array<{ text: string; steerId?: string }>;
+  /** Steering texts delivered into this turn, for the cap handoff. */
+  deliveredAsides: string[];
+  model: string;
+};

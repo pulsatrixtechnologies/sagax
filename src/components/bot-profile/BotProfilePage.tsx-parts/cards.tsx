@@ -31,6 +31,7 @@ import { BOT_SECTIONS } from "../../bot-settings/sections";
 import { SlackSection } from "../../bot-settings/SlackSection";
 import { ShowMoreFold } from "../../ShowMoreFold";
 import { BotEmailAddress } from "../../bot-settings/BotEmailAddress";
+import type { ReachChannelId } from "../../../../shared/reach-me";
 import { BotReachMe } from "../../bot-settings/BotReachMe";
 import { AddMenu } from "./AddMenu";
 import { BotPageModal } from "../BotPageModal";
@@ -53,10 +54,11 @@ export const TAB_LABEL: Record<BotProfileTab, LocaleKey> = {
   stats: "botProfile.tab.stats",
 };
 
-const REACH_LABEL: Record<string, LocaleKey> = {
+const REACH_LABEL: Record<ReachChannelId, LocaleKey> = {
   push: "botPanel.reachMe.push.label",
   sms: "botPanel.reachMe.sms.label",
   teams: "botPanel.reachMe.teams.label",
+  teamschannel: "botPanel.reachMe.teamschannel.label",
   telegram: "botPanel.reachMe.telegram.label",
   whatsapp: "botPanel.reachMe.whatsapp.label",
 };

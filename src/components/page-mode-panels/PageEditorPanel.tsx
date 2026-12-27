@@ -1,7 +1,9 @@
 // Edit mode of an open page: the person's own edit of the version on
 // screen, saved as a new version (and published, when the page is online).
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Save } from "lucide-react";
+import { BoardItems } from "./BoardItems";
+import { PageBoard } from "./PageBoard";
+import { Pencil, Save, Shapes } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -33,6 +35,7 @@ export function PageEditorPanel({ shell, pageId, version, page, busy, call, onSa
   call: PageCall;
   onSaved(page: PublishedPageSummary, version: number): void;
 }) {
+  const [drawing, setDrawing] = useState(false);
   const [source, setSource] = useState<string | null>(null);
   const [kind, setKind] = useState<PageKind>("html");
   const [saved, setSaved] = useState("");
@@ -86,6 +89,8 @@ export function PageEditorPanel({ shell, pageId, version, page, busy, call, onSa
         </div>
       </>}>
       <PanelIntro>{t("pages.editor.intro")}</PanelIntro>
+      <BoardItems items={{open:<button className="ui-button" data-open-board onClick={()=>setDrawing(true)}><Shapes size={16}/>{t("pages.board.open")}</button>}}/>
+      {drawing && <PageBoard key={pageId} pageId={pageId} title={page.title} close={()=>setDrawing(false)}/>}
       {read === "failed" && <PanelNotice tone="danger" action={<PanelRetry onRetry={() => setAttempt((n) => n + 1)} />}>{t("pages.editor.loadFailed")}</PanelNotice>}
       {source === null ? <PanelLoading rows={3} /> : (
         <section aria-label={t("pages.edit")} className="flex min-h-0 flex-1 flex-col gap-2">

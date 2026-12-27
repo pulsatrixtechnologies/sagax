@@ -1250,6 +1250,7 @@ import { createAchievementRoutes } from "./routes/achievements.ts";
 import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
 import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
+import { wireNotebook } from "./memory/notebook-wiring.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
 import { createMyToolGrantRoutes } from "./routes/my-tool-grants.ts";
@@ -1274,7 +1275,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { pageActionsHost, pageReaderBotOf, } from "./index-leaves/pageActionsHost.ts";
+import { pageActionsHost, pageReaderBotOf, pageDrawingBot } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -1298,6 +1299,7 @@ import { CloudAgentManager } from "./cloud-agents/manager.ts";
 import { createProviderRegistry } from "./cloud-agents/providers/registry.ts";
 import { createCloudAgentRoutes } from "./routes/cloud-agents.ts";
 import { createCodeRoutes } from "./routes/code.ts";
+import { roomInbox } from "./approvals/room-inbox.ts";
 import { createInboxRoute } from "./host/approvals-inbox.ts";
 import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
 import { type InboxBulkRefusal, type InboxKind, type InboxLostAccess } from "../shared/approvals-inbox.ts";
@@ -12963,8 +12965,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageSync } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { freshPersonGithub, localPrincipalId, pageOwnerActive });
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13093,8 +13095,8 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive, sessions: pageSessions,
-  // someone else commented: the page's person hears it (Annotate)
+  live: pageLive, sessions: pageSessions, boards: pageBoards,
+  boardBot: pageDrawingBot(pageReaderBot, botTextEngine),
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
     const who = pageThreadName(by) || "Someone";
@@ -15824,10 +15826,6 @@ function adminPerson(principalId: string): AdminPerson {
   return { principalId, sub, name };
 }
 
-/** Slice 7: the pending cards a console person may see: owner cards of the
- * bots they own (approvalOwnerId), and for an organization admin every
- * admin card. Never an owner card to an admin who does not own the bot. */
-
 // ── the Approvals screen (server/routes/approvals-inbox.ts, 2026-10-19) ──
 /** The person the screen is for: never a bot acting as them, an AI
  * client or a local service (they answer nothing here). */
@@ -15843,10 +15841,6 @@ function managedTeamIds(principalId: string): Set<string> {
   if (IDENTITY.kind !== "perspicax" || !isPrincipalId(principalId)) return new Set();
   return new Set((principals.byId(principalId)?.teams ?? []).filter((team) => team.manager === true).map((team) => team.id));
 }
-
-/** Every open card of every conversation, questions included. */
-
-/** Where an Allow would run, in the screen's plain words. */
 
 /** Why a card cannot be in a bulk answer, or true. */
 function inboxBulkVerdict(threadId: string, card: NonNullable<Message["card"]>, kind: InboxKind, needsKey: boolean): true | InboxBulkRefusal {
@@ -22558,12 +22552,11 @@ ROUTES.push(createMemoryManagerRoutes({
   },
 }));
 ROUTES.push(createBotMemoryRoutes({
+  source: wireNotebook(getLeafHost),
   bot: (id) => store.bot(id),
-  // the Soul edit's gate, as for the Files category below
   mayEdit: botMemoryMayEdit,
   taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
   upkeep: memoryUpkeep,
-  // the bot's Memory settings: recall by meaning, over its memory and its own chats
   semantic: (botId) => {
     const bot = store.bot(botId);
     return semanticIndex.status(botId, bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : []);
@@ -24390,6 +24383,11 @@ ROUTES.push(createInboxRoute({
   openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
   recheckRoutineCards: () => routineNeedsWatch.pass(),
   viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+  messages: (auth, viewer, open) => roomInbox({
+    store, reader: viewer.principalId, senderId: messageSender(auth)?.id,
+    visible: room => groupVisible(room, channelFilterViewerId(auth)),
+    project: (threadId, lines) => projectMessages(threadId, lines, viewerForApproval(auth)),
+  }, open),
   lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
   journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
   scopes: (_auth, viewer) => ({
@@ -26968,7 +26966,7 @@ function reachMePerson(person: string): string {
 }
 const {
   reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
-  reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
+  reachMeTelegram, reachMeTeamsChannel, reachMeChannelPost, reachMeWhatsApp, reachMeService, reachMeTeams,
   grokBridgeStore, grokBridgeSecrets, grokBridgeService,
 } = createReachMeHost({
   identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
@@ -26993,7 +26991,7 @@ ROUTES.push(createReachMeRoutes({
     telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
     whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
   }),
-  telegram: reachMeTelegram,
+  teamsChannel: reachMeChannelPost, telegram: reachMeTelegram,
   whatsapp: reachMeWhatsApp
 }));
 if (IDENTITY.kind === "perspicax") setInterval(() => presence.sweep(), PRESENCE_SWEEP_MS).unref();
@@ -31467,7 +31465,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend, channelFilterViewerId,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
@@ -32683,7 +32681,7 @@ ROUTES.push(createBotsMutateRoutes({
   lockedLookRefusal,
   maySetBotHost,
   releaseMachineTurnsForBot,
-  mcpServerNameError,
+  mcpServerNameError, mcpPolicyRefusal, mcpOAuth,
   memberAutoRefused,
   memberBotFieldRefusal,
   memberBotFieldViolation,

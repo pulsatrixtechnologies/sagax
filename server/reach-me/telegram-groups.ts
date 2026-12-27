@@ -53,7 +53,7 @@ export function telegramTeamRooms<R extends Room>(deps: {
 export interface TelegramGroupMessage {
   message_id?: number;
   chat: { id: number; type: string; title?: string };
-  from?: { first_name?: string; last_name?: string };
+  from?: { id?: number; first_name?: string; last_name?: string };
   text?: string;
   /** Telegram made the group a supergroup: it goes on under this id. */
   migrate_to_chat_id?: number;
@@ -64,6 +64,57 @@ export class TelegramGroups {
 
   constructor(deps: TelegramGroups["deps"]) {
     this.deps = deps;
+  }
+
+  // Only a group where the paired person was seen, never an arbitrary
+  // chat that happened to send the bot a message.
+  observe(person: string, botId: string, message: TelegramGroupMessage) {
+    const link = this.deps.settings.telegram(person, botId);
+    const { id: chatId, title } = message.chat;
+    if (!link?.chatId || message.from?.id !== link.chatId || !title?.trim()) return;
+    const known = link.availableGroups ?? [];
+    if (known.some(group => group.chatId === chatId && group.title === title)) return;
+    this.deps.settings.setTelegram(person, botId, { ...link, availableGroups: [...known.filter(group => group.chatId !== chatId), { chatId, title }] });
+  }
+
+  entries(person: string, team: string) {
+    if (!this.deps.teams.find(person, team)) return [];
+    return this.deps.settings.telegramLinks().filter(entry =>
+      entry.person === person.trim().toLowerCase() && entry.link.chatId !== undefined && this.deps.teams.has(entry.botId));
+  }
+
+  choices(person: string, team: string) {
+    const entries = this.entries(person, team);
+    // Prefer a live binding over cached discoveries, including when two
+    // personal bots have seen the same group.
+    const seen = new Set<number>();
+    const result: Array<{ botId: string; chatId: number; title: string; linked: boolean }> = [];
+    for (const { botId, link } of entries) {
+      for (const { chatId, teamId, title } of link.groups ?? []) {
+        if (teamId === team && !seen.has(chatId)) result.push({ botId, chatId, title, linked: true });
+        seen.add(chatId);
+      }
+    }
+    for (const { botId, link } of entries) {
+      for (const { chatId, title } of link.availableGroups ?? []) {
+        if (!seen.has(chatId)) result.push({ botId, chatId, title, linked: false });
+        seen.add(chatId);
+      }
+    }
+    return result;
+  }
+
+  choose(person: string, team: string, botId: string, chatId: number) {
+    const choice = this.choices(person, team).find(group => group.botId === botId && group.chatId === chatId);
+    if (!choice) return false;
+    for (const entry of this.entries(person, team)) {
+      const groups = (entry.link.groups ?? []).filter(group => group.teamId !== team);
+      if (entry.botId === botId) groups.push({ chatId, title: choice.title, teamId: team });
+      const pending = entry.link.groupLink;
+      this.deps.settings.setTelegram(person, entry.botId, { ...entry.link, groups, groupLink: pending?.teamId === team ? undefined : pending });
+    }
+    this.deps.wake();
+    return true;
   }
 
   /** A link that adds the person's bot to a Telegram group, for one team. */

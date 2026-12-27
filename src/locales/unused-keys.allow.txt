@@ -61,12 +61,9 @@ botAccess.grants.verbHint
 botAccess.tools.customSaved
 botPanel.access.noLimits
 botPanel.access.notConnected
-botPanel.access.paused
 botPanel.access.scopeOff
 botPanel.access.scopeOffHint
-botPanel.access.scopeRead
 botPanel.access.scopeReadHint
-botPanel.access.scopeWrite
 botPanel.access.scopeWriteHint
 botPanel.access.slugAccess
 botPanel.activity.title

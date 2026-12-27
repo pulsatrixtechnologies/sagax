@@ -126,7 +126,7 @@ const RULE_QUOTED_MAX = 240;
  * comes from. Its answer starts no turn, so it holds no run (noHold): one would wait for ever. */
 export const CONFINED_PROPOSAL = { held: HELD_NOTE["approval.held.confined"], heldCode: "approval.held.confined", noHold: true as const };
 
-export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email or a phone message, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
+export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email, a phone message or a trigger, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
 
 const redacted = (value: unknown): unknown => typeof value === "string" ? redactSecretsInText(value) : Array.isArray(value) ? value.map(redacted)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, redacted(one)])) : value;
@@ -168,7 +168,8 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       const requestId = randomUUID();
       const said = redactSecretsInText(request.text).trim();
       const words = deps.words(botId, threadId);
-      const context = words.t(heardSource(deps.source?.(threadId)) ? "approval.confined.heard" : "approval.confined.received");
+      const origin = heardSource(deps.source?.(threadId)) ? "heard" : "outside";
+      const context = words.t(`approval.confined.${origin}`);
       const subtitle = words.t(SENTENCE[request.kind], { context, name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
       const tool = TOOL[request.kind];
       const key = asked && deps.key?.();
@@ -198,7 +199,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
         ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
         card: {
           title: words.t("approval.confined.title"), subtitle, options: ["Allow", "Deny"], requestId, tool, toolInput: JSON.stringify(redacted(request.input)),
-          confinedRequest: { kind: request.kind, ...(request.effective && { effective: JSON.stringify(redacted(request.effective)) }) }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
+          confinedRequest: { kind: request.kind, context: origin, ...(request.effective && { effective: JSON.stringify(redacted(request.effective)) }) }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
         },
       });
       deps.journal({ threadId, requestId, botId, botName: bot?.name, tool, summary: subtitle, decision: "card-shown", source: "confined" });

@@ -19,6 +19,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { endsWithAnnouncement } from "../turns/unfinished-turn.ts";
 import { REASONING_CONTINUE_NUDGE } from "./reasoning-continuation.ts";
 import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
@@ -26,7 +27,7 @@ import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/pr
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
 
 import { ModelUnsupportedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, RejectedToolCallError, StreamTruncatedError } from "./openai-chat-completion.ts";
-import type { Completion, RuntimeOptions, Usage } from "./openai-chat-types.ts";
+import type { Completion, OpenAIChatTurnState, RuntimeOptions, Usage } from "./openai-chat-types.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import {
   MAX_CHAT_ROUNDS,
@@ -141,34 +142,6 @@ type OpenAIChatTurnCtx = {
   preview: (value: unknown) => string | undefined;
   native: (dir: "out" | "in", msg: unknown) => void;
   safeText: (text: string) => string;
-};
-
-type OpenAIChatTurnState = {
-  tools: ChatToolSession | undefined;
-  mountIntegrations: SendTurnInput["integrations"] | undefined;
-  toolsFp: string;
-  toolsReused: boolean;
-  usage: Usage;
-  hasUsage: boolean;
-  /** Sum of the provider's own per-call costs. Null when none reported one. */
-  costUsd: number | null;
-  /** Sum of cached input tokens, once any call reported the split. */
-  cachedInput?: number;
-  ok: boolean;
-  stopReason: string | null;
-  failure: string | undefined;
-  toolFailed: boolean;
-  toolStopped: boolean;
-  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
-  refusedAfterReply: boolean;
-  correctiveRounds: number;
-  denials: string[];
-  seenCalls: Set<string>;
-  nudged: boolean;
-  unread: Array<{ text: string; steerId?: string }>;
-  /** Steering texts delivered into this turn, for the cap handoff. */
-  deliveredAsides: string[];
-  model: string;
 };
 
 function chatWindow<Config>(options: RuntimeOptions<Config>, turn: SendTurnInput, model?: string) {
@@ -367,6 +340,8 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),
     ...(denials.length ? { denials } : {}),
+    ...(options.localModel && state.repeatedRejection ? { answerFailure: "rejected" as const } : {}),
+    ...(options.localModel && state.nudged ? { actionNudged: true } : {}),
     ...(!ok && stopReason === "tool_error" && state.refusedAfterReply ? { refusedAfterReply: true } : {}),
   });
   resolveDone();
@@ -401,6 +376,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   const denials: string[] = [];
   const seenCalls = new Set<string>();
   let nudged = false;
+  let repeatedRejection = false;
   const repeats = options.localModel ? new ChatRepeatGuard() : undefined;
   let unreadable = false, askedAgain = false;
   // Asides spliced into the request that is in flight. Cleared once the
@@ -449,6 +425,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       }
       native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
       let attempt = 0;
+      let rejectedCalls = 0;
       let resized = false;
       let completion: Completion, cutOff = false, busyRetries = 0;
       for (;;) {
@@ -555,12 +532,16 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // the next attempt's. Streamed thinking stays thinking. Each
           // refusal, failed_generation included, goes to the native log.
           if (error instanceof RejectedToolCallError) {
+            rejectedCalls++;
             native("in", { refused: "tool_use_failed", attempt: attempt + 1, error: error.refusal });
             if (!answerStreamed && !abort.signal.aborted && attempt < RETRY_MAX_ATTEMPTS - 1) {
               emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs: 0, reason: "tool_use_failed" });
               continue;
             }
-            if (!abort.signal.aborted) throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            if (!abort.signal.aborted) {
+              repeatedRejection = rejectedCalls >= 2;
+              throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            }
           }
           // Only our optional question changed a previously plain request.
           // A structured parameter rejection has executed nothing; never
@@ -676,7 +657,10 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         if (completion.finishReason && completion.finishReason !== "stop") {
           throw new ChatProtocolError(providerReplyCutMessage("generic"));
         }
-        if (options.nudgeAnnouncedAction && !nudged && tools.definitions.length && announcesAction(completion.text)) {
+        if (!nudged && tools.definitions.length && (
+          (options.nudgeAnnouncedAction && announcesAction(completion.text)) ||
+          (options.localModel && endsWithAnnouncement(completion.text, true))
+        )) {
           // The last allowed step cannot take another round for a nudge.
           if (turnEntry.ending) {
             stopReason = "incomplete_action";
@@ -858,7 +842,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   } finally {
     await finalizeOpenAIChatTurn(ctx, {
       tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure,
-      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
+      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, repeatedRejection, unread, deliveredAsides, model,
     });
   }
 }

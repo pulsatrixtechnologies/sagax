@@ -39,7 +39,10 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
   const { capabilities: desktop, sidebarInStrip } = useDesktopCapabilities();
   const browser = desktop.host.label === "Browser";
   const view = useStoreSelector((state): PlaceView => ({ activeView: state.activeView, ownProfile: ownProfileShown(state) }), shallowEqual);
-  const unread = useStoreSelector((state) => state.bots.some((bot) => !bot.hidden && bot.unread) || state.groups.some((group) => group.unread));
+  // A pin owns its dot. Preserve Home's signal for other conversations and legacy bots.
+  const unread = useStoreSelector((state) => [...state.bots.filter(bot => !bot.hidden), ...state.groups].some(owner =>
+    owner.unread && (!owner.tasks?.some(task => task.pinned && task.unread)
+      || owner.tasks.some(task => !task.pinned && task.unread && task.archivedAt === undefined))));
   const archived = useStoreSelector((state) => state.bots.filter((bot) => bot.hidden), shallowEqual);
   const apps = useConnectedApps();
   const { list, more } = useRailPlaces();

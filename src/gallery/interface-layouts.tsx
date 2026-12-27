@@ -76,13 +76,13 @@ try {
   // a private window: the page still draws the sagax layout
 }
 
-const pageId = "galleryPage01";
-const pageTitle = fr ? "Rapport du mois" : "Monthly report";
+const pageId = params.has("pins") ? "gardenPage01" : "galleryPage01";
+const pageTitle = params.has("pins") ? (fr ? "Le jardin samedi" : "Saturday in the garden") : fr ? "Rapport du mois" : "Monthly report";
 const at = Date.UTC(2026, 10, 1, 13, 0);
 const pageSummary = () => ({
   id: pageId, title: pageTitle, status: "published", access: "private", expiresAt: null, currentVersion: 1,
-  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: at, expired: false, comments: 0,
-  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: at, state: "published", bytes: 1200, botId: "atlas" }],
+  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: params.has("pins") ? at + 420_000 : at, expired: false, comments: 0,
+  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: params.has("pins") ? at + 420_000 : at, state: "published", bytes: 1200, botId: "atlas" }],
 });
 document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
 const realFetch = window.fetch.bind(window);
@@ -322,6 +322,21 @@ if (nameParam === "short") {
 if (nameParam) {
   const title = fr ? "Préparer le suivi hebdomadaire de tous les billets ouverts" : "Please prepare the weekly follow-up of every open ticket";
   team[1] = { ...team[1]!, tasks: [{ threadId: "t-atlas", title, createdAt: 0, updatedAt: 0 }] };
+}
+
+if (params.has("pins")) {
+  if (screen === "chat") {
+    conversation.splice(0, 6,
+      line("u1", "user", fr ? "Prépare un atelier de jardinage pour samedi." : "Plan a gardening workshop for Saturday.", 0),
+      line("b1", "bot", fr ? "On a trois heures. Je propose de commencer par les semis et de garder la dernière demi-heure pour ranger les outils." : "We have three hours. I suggest starting with seeds and keeping the last half hour to put away the tools.", 2, "u1"),
+      line("u2", "user", fr ? "Prévois une pause avant l’arrosage." : "Allow a break before watering.", 4, "b1"),
+      line("b2", "bot", fr ? "On termine les semis à 10 h 15. Il reste un quart d’heure pour boire de l’eau et se laver les mains avant de passer aux arrosoirs." : "We finish planting at 10:15. That leaves fifteen minutes for water and handwashing before watering.", 6, "u2"));
+  }
+  for (const [index, member] of team.slice(1).entries()) {
+    if (!nameParam) member.title = (fr ? ["Jardin", "Horaire", "Vérification"] : ["Garden", "Schedule", "Review"])[index]!;
+    const task = member.tasks?.[0];
+    if (task) Object.assign(task, { updatedAt: at - index, pinned: true, unread: member.id === "iris" && screen === "chat" });
+  }
 }
 
 function galleryReducer(state: AppState, action: Action): AppState {

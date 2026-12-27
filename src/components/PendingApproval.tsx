@@ -167,7 +167,7 @@ export function readOnlyApprovals(approvals: Pending[]): Pending[] {
   return approvals.filter((pending) => {
     const card = pending.message.card;
     if (!card || card.adminApproval) return false;
-    if (card.routineRequest || card.skillRequest || card.profileRequest || card.ruleRequest || card.teamSetupRequest || card.questionRequest || card.terminalRequest || card.meetingRequest || card.phoneCallConsent) return false;
+    if (card.routineRequest || card.skillRequest || card.profileRequest || isRuleApproval(pending) || card.teamSetupRequest || card.questionRequest || card.terminalRequest || card.meetingRequest || card.phoneCallConsent) return false;
     return describeApproval(card.mcpTool ?? pending.tool, card.toolInput ?? card.subtitle, card.toolHints).risk === "read";
   });
 }

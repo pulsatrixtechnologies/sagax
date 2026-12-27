@@ -77,6 +77,7 @@ export function ModelPickerMenu({
   runsWith,
   contextSize,
   modeMenu,
+  homeInstanceId,
   note,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
@@ -126,6 +127,8 @@ export function ModelPickerMenu({
   /** #4900, #5088, M-20261126-104: the chat bar's mode menu (Auto, Fast,
    * Expert, Heavy, Custom, Effort), the model panel's short view. */
   modeMenu?: ModelPanelProps["modes"];
+  /** The saved engine "All models" opens on when its saved model is not offered. */
+  homeInstanceId?: string;
   /** What opening the menu just changed (a turned-off model). */
   note?: string | null;
 }) {
@@ -206,6 +209,7 @@ export function ModelPickerMenu({
         custom={customModel}
         showSettings={advanced}
         modes={modeMenu}
+        homeInstanceId={homeInstanceId}
       />
       {!viewerLocal && <ModelNoEngineNotice className="border-t border-popover-hairline px-3 py-2" onConnect={() => closeMenu()} />}
     </>

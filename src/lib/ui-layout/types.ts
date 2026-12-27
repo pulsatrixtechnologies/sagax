@@ -9,6 +9,10 @@ export const ZONE_IDS = [
   "tableTools", "codeTools", "widgetTools",
   // the tools of a message and of what it holds (#10177)
   "messageActions", "messageExtras", "videoTools", "diagramTools",
+  "keptParts",
+  "keptTools",
+  "keptBulk",
+  "keptRow",
   "composerBar",
   "sidebar",
   "conversationHeader",

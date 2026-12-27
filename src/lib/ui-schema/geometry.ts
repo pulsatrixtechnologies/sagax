@@ -22,6 +22,10 @@ export const boxes = {
     sound: [182, 0, 120, 34], pip: [304, 0, 34, 34], popout: [340, 0, 34, 34], more: [404, 0, 34, 34],
     expand: [440, 0, 34, 34], fullscreen: [476, 0, 34, 34], transcript: [300, 0, 210, 36],
   },
+  keptParts: { heading: [0, 0, 620, 24], why: [0, 26, 620, 38], files: [0, 74, 620, 280], all: [0, 354, 620, 44] },
+  keptTools: { resend: [0, 0, 78, 28], download: [82, 0, 28, 28], remove: [114, 0, 62, 28] },
+  keptBulk: { choose: [0, 0, 62, 28], download: [70, 0, 126, 28], resend: [204, 0, 100, 28] },
+  keptRow: { name: [0, 0, 430, 20], cause: [0, 20, 430, 18] },
   diagramTools: { expand: [0, 0, 70, 20], source: [74, 0, 98, 20], save: [176, 0, 88, 20], copy: [268, 0, 50, 20] },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],

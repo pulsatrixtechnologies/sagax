@@ -110,7 +110,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     announce(input) {
       if (!threadOpen(input)) return;
       const { store, languageOfPerson, appendDecision, DATA_DIR } = host();
-      for (const line of lidReturnLines({ ...input.report, refused: [], ruled: [], denied: 0 }, languageOfPerson(input.person))) {
+      for (const line of store.groupByThread(input.threadId) ? [] : lidReturnLines(input.report, languageOfPerson(input.person))) {
         store.appendMessage(input.threadId, { role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
       }
       // A rule's refusal goes to the decision journal, as it does for a write of an awake computer.

@@ -11,6 +11,10 @@ const prefixes = {
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
+  keptParts: "chat.keptParts",
+  keptTools: "chat.keptTools",
+  keptBulk: "chat.keptBulk",
+  keptRow: "chat.keptRow",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
   composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
@@ -71,4 +75,16 @@ it("accepts qualified v1 and page ids without double prefixes or loss of synced 
   expect(layout[PAGE_ELEMENTS]?.composerBar.order).toEqual(["chat.composer.plus", "chat.composer.voice", "chat.composer.model"]);
   expect(layout[PAGE_ELEMENTS]?.botPage.hidden).toEqual(["bot.page.tab:general"]);
   expect(JSON.parse(serializeUiLayout(layout)).elements).toEqual({ future: true });
+});
+
+it("keeps the recovery card order and hidden actions across reloads", () => {
+  expect(ZONE_IDS).toContain("keptParts");
+  expect(ZONE_REGISTRY.keptTools.components.every(item => item.hideable && !item.fixed)).toBe(true);
+  const layout = load({ version: 1, zones: {
+    keptParts: { order: ["files", "why"], hidden: ["all"] },
+    keptTools: { order: ["download", "resend"], hidden: ["remove"] },
+  } });
+  expect(layout.zones.keptParts.hidden).toContain("all");
+  expect(layout.zones.keptTools.order.slice(0, 2)).toEqual(["download", "resend"]);
+  expect(layout.zones.keptTools.hidden).toContain("remove");
 });

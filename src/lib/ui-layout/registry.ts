@@ -270,6 +270,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "transcript", labelKey: "youtube.transcriptPanel" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
+  keptParts: {
+    id: "keptParts", labelKey: "kept.keptParts",
+    components: ["heading", "why", "files", "all"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptTools: {
+    id: "keptTools", labelKey: "kept.keptTools",
+    components: ["resend", "download", "remove"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptBulk: {
+    id: "keptBulk", labelKey: "kept.keptBulk",
+    components: ["choose", "download", "resend"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptRow: {
+    id: "keptRow", labelKey: "kept.keptRow",
+    components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",

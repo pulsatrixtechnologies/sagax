@@ -61,6 +61,10 @@ export function defaultUiLayout(): LoadedLayout {
       messageActions: { order: defaultZoneOrder("messageActions"), hidden: [] },
       messageExtras: { order: defaultZoneOrder("messageExtras"), hidden: [] },
       videoTools: { order: defaultZoneOrder("videoTools"), hidden: [] },
+      keptParts: { order: defaultZoneOrder("keptParts"), hidden: [] },
+      keptTools: { order: defaultZoneOrder("keptTools"), hidden: [] },
+      keptBulk: { order: defaultZoneOrder("keptBulk"), hidden: [] },
+      keptRow: { order: defaultZoneOrder("keptRow"), hidden: [] },
       diagramTools: { order: defaultZoneOrder("diagramTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),

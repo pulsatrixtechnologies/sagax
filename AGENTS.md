@@ -236,3 +236,13 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).
 - An app older than `MINIMUM_APP_VERSION` is asked to update by the server's answer to its send; never hold an app whose version cannot be read (`docs/code/apps.md`, 2026-11-26, #5397).
+
+## Kept files after sleep (#10903)
+
+The chat reads only the signed-in person's files for its current thread
+through the desktop bridge routes. A download leaves the file in its
+handoff until explicit removal. Retries go through the same grouped rule
+and computer approvals as a wake. Desktop apps advertise chunkedReturn
+for staged exclusive writes. Keep the fallback for older apps and verify
+the readback before deleting a handoff. Run the lid-return tests and the
+isolated lid-return.e2e.test.ts separately.

@@ -541,8 +541,9 @@ function readPeers(buf: Buffer, offset: number) {
     .filter(peer => instances.has(peer.rotatingId + "." + PEER_SERVICE));
 }
 
-function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>) {
-  return Object.fromEntries(Object.entries(interfaces).filter(([name]) => isPhysicalLan(name)));
+function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>, platform: NodeJS.Platform) {
+  return Object.fromEntries(Object.entries(interfaces).map(([name, entries]) =>
+    [name, entries?.filter(entry => isPhysicalLan(name, entry, platform))]));
 }
 
 // ── the responder ──────────────────────────────────────────────────────
@@ -627,7 +628,7 @@ export class MdnsResponder {
 
   /** Start a standalone UDP responder and browser, independent of phone access. */
   async discover(options: PeerDiscovery): Promise<boolean> {
-    const addresses = advertisableAddresses(physicalNetworks(this.interfaces()));
+    const addresses = advertisableAddresses(physicalNetworks(this.interfaces(), this.platform), this.platform);
     return this.start(peerService(options, addresses, Math.floor(Date.now() / ROTATION_MS)), options);
   }
 
@@ -787,7 +788,7 @@ export class MdnsResponder {
     // and the answer is bigger than the question, which is the whole trick.
     // Dropped before decoding, so a packet from off-link costs nothing.
     const interfaces = this.interfaces();
-    if (!isOnLink(from, this.discovery ? physicalNetworks(interfaces) : interfaces)) return;
+    if (!isOnLink(from, this.discovery ? physicalNetworks(interfaces, this.platform) : interfaces)) return;
     const parsed = readMessage(buf);
     if (!parsed) return;
     const { message, offset } = parsed;

@@ -79,6 +79,15 @@ export class OrderFollowUps {
     return due;
   }
 
+  /** Account deletion: this person's orders are no longer followed. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const kept = this.rows.filter((row) => row.principalId.trim().toLowerCase() !== who);
+    if (kept.length === this.rows.length) return;
+    this.rows = kept;
+    this.save();
+  }
+
   list(): readonly OrderFollowUp[] {
     return this.rows;
   }

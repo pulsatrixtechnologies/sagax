@@ -1,3 +1,4 @@
+import { gardenPage } from "./src/gallery/garden-page.ts";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -8,6 +9,7 @@ import { pageAppSample } from "./src/lib/page-app-samples.ts";
 import { decodeSkinTokens } from "./src/lib/page-theme.ts";
 import { geistFace } from "./server/geist-face.ts";
 import { pageDocument } from "./server/pages/published-pages-render.ts";
+import { siteIcon } from "./server/plugins/plugin-site-icon.ts";
 
 // The gallery has no Sagax server: a page card's preview frame
 // (/pages/preview/<id>/<n>) fell through to the app's index.html, which booted
@@ -46,6 +48,10 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
         const cookie = /(?:^|;\s*)sagax-gallery-lang=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
         const lang = new URL(req.url, "http://gallery").searchParams.get("lang") ?? cookie;
         res.setHeader("content-type", "text/html; charset=utf-8");
+        if (req.url.startsWith("/pages/preview/gardenPage01/")) {
+          res.end(gardenPage(theme !== "light", lang === "fr"));
+          return;
+        }
         // annotation mode (src/gallery/page-viewer.html): the app only takes a
         // note from the frame inside the preview, so the synthetic page sits
         // in one and a click on a line posts the numbered note the server's
@@ -81,8 +87,33 @@ export function galleryAttachmentImage(): Plugin {
   };
 }
 
+// A plugin's site mark, for the galleries that show one (#10462): the app
+// asks the Sagax server, which takes the mark from the plugin's own domain and
+// keeps it. The gallery has no server, so it runs the same fetch here, and the
+// captured mark is the site's own, as on the app.
+export function galleryPluginIcon(): Plugin {
+  return {
+    name: "gallery-plugin-icon",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url ?? "", "http://gallery");
+        if (url.pathname !== "/api/plugins/icon") return next();
+        const icon = await siteIcon(url.searchParams.get("domain") ?? "");
+        if (!icon) {
+          res.statusCode = 404;
+          res.end("{}");
+          return;
+        }
+        res.setHeader("content-type", icon.type);
+        res.setHeader("cache-control", "no-store");
+        res.end(icon.bytes);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), galleryPagePreview(), galleryAttachmentImage()],
+  plugins: [react(), tailwindcss(), galleryPagePreview(), galleryAttachmentImage(), galleryPluginIcon()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

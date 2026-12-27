@@ -95,7 +95,7 @@ struct DesktopTheme: Equatable {
     func uiFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> UIFont {
         switch face {
         case .geist: return DesktopFonts.uiGeist(size, weight)
-        case .system: return .systemFont(ofSize: size)
+        case .system: return .systemFont(ofSize: size, weight: weight == .medium ? .medium : weight == .semibold ? .semibold : weight == .bold ? .bold : .regular)
         case .retro: return UIFont(name: "Verdana", size: size * 0.9) ?? .systemFont(ofSize: size)
         }
     }
@@ -214,7 +214,7 @@ struct DesktopTheme: Equatable {
         face = e.face
     }
 
-    /// Black and Dim: the phone palette placed on the desktop roles.
+    /// Black, Dim and the reference layout: the phone palette placed on the desktop roles.
     private static func phone(_ p: SkinPalette) -> DesktopTheme {
         DesktopTheme(
             skin: p.id, dark: p.isDark,
@@ -232,7 +232,7 @@ struct DesktopTheme: Equatable {
             bubbleBotAccent: BotBubble.tinted(accent: p.accent, base: p.bubbleAssistant).color,
             success: p.success.color, danger: p.danger.color, warning: p.warning.color,
             elevated: p.textPrimary.opacity(0.03).over(p.inset).color,
-            glow: (0, 0), radiusLg: 8, radiusXl: 12, face: .geist
+            glow: (0, 0), radiusLg: 8, radiusXl: 12, face: p.typeface == .native ? .system : .geist
         )
     }
 
@@ -308,7 +308,7 @@ enum DesktopFonts {
     private static var cache: [String: Font] = [:]
 
     static func geist(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        guard registered else { return .system(size: size, weight: weight) }
+        guard registered else { return .system(size: size, weight: weight, design: .default) }
         let value = wght(weight)
         let key = "\(size)-\(value)"
         if let font = cache[key] { return font }

@@ -41,6 +41,22 @@ function ask(id: string, tool: string, input: string, extra: Record<string, unkn
 }
 
 describe("human approval card", () => {
+  it("a line a bot would write in the person's name: who reads it in the title, the words under it, the whole of it in the details", () => {
+    const words = "Tidy up the reports, then tell me.";
+    const card = { ...ask("s", "agents__sagax_act", JSON.stringify({ text: words, target: { bot: "Quill" } })).card!, subtitle: words };
+    expect(toolApprovalView(card as never, "Nimbus")).toMatchObject({ title: "Nimbus wants to say this to Quill in your name", summary: words, args: expect.stringContaining(words) });
+    setLocale("fr");
+    expect(toolApprovalView(card as never, "Nimbus").title).toContain("dire ceci au bot Quill en ton nom");
+  });
+
+  it("anything else a bot would do in the person's name reads the same way", () => {
+    const view = (target: Record<string, unknown>) => toolApprovalView({ ...ask("s", "agents__sagax_act", JSON.stringify({ prompt: "Tidy up.", target })).card!, subtitle: "Tidy up." } as never, "Nimbus");
+    expect(view({ routine: "Night work", does: "create" })).toMatchObject({ title: "Nimbus wants to create the routine “Night work”", summary: "Tidy up." });
+    expect(view({ room: "Office", goal: true }).title).toBe("Nimbus wants to start this goal in Office in your name");
+    setLocale("fr");
+    expect(view({ what: "PATCH bots › Quill" }).title).toContain("faire ceci en ton nom : PATCH bots › Quill");
+  });
+
   it("never names Sagax's own server as a product: no 'Computer select dans Sagax Computer' (prod 0.5.27)", () => {
     setLocale("fr");
     expect(toolLabel("sagax-computer__computer_select")).not.toMatch(/Sagax Computer/);
@@ -167,7 +183,11 @@ describe("composer panel and stepper", () => {
 
   it("never counts an admin-only or proposal card as read-only", () => {
     const admin = ask("d", TOOL, ARGS, { adminApproval: true });
-    expect(readOnlyApprovals(pendingApprovals([admin]))).toEqual([]);
+    const proposal = ask("e", "rules_update", ARGS, {
+      mcpTool: TOOL,
+      rulesChangeRequest: { action: "append", text: "Send a summary", requestedByName: "Ada" },
+    });
+    expect(readOnlyApprovals(pendingApprovals([admin, proposal]))).toEqual([]);
   });
 
   it("follows the picked request by id and falls back to the oldest", () => {
@@ -217,4 +237,10 @@ describe("a Grok gateway connector call (#1931)", () => {
     expect(html).not.toContain(ID);
     expect(spokenApprovalPrompt(pending!, "Quasar")).not.toMatch(/\b23\b|cursor/);
   });
+});
+
+it("what reaches out of a turn woken from outside is named in the reader's language, on the card and once answered", () => {
+  setLocale("fr");
+  for (const [tool, said] of [["message_person", "écrire à une personne de ton organisation"], ["message_user", "écrire à une personne de ton organisation"], ["post_to_room", "écrire à une personne de ton organisation"],
+    ["attach_file", "joindre un fichier qui est hors de son dossier"], ["place_phone_call", "lancer un appel téléphonique"], ["phone_call_owner", "lancer un appel téléphonique"]] as const) expect(toolLabel(tool), tool).toBe(said);
 });

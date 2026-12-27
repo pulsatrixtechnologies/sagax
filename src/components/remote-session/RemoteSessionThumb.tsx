@@ -1,8 +1,8 @@
 // The bot panel row's mini screen: the same read-only picture the chat's
 // screen card polls (useScreenPoll), small and rounded, refreshed slowly and
 // only while the row is on screen. No picture to show (a server without a
-// desktop, an OS not known yet, a refused screen, a closed session, or the
-// first picture still on its way) draws a placeholder icon instead. A click
+// desktop, an OS not known yet, a refused screen, a closed session, a screen
+// shown in the control window only, or the first picture still on its way) draws a placeholder icon instead. A click
 // takes control where control exists.
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Monitor, MonitorOff, Server } from "lucide-react";
@@ -15,7 +15,7 @@ import { remoteControllable, remoteHasScreen, useScreenPoll } from "./RemoteScre
 /** How often the panel thumbnail is refreshed while visible. */
 export const THUMB_POLL_MS = 15000;
 
-export type RemoteThumbKind = "picture" | "loading" | "headless" | "unknown" | "denied" | "closed";
+export type RemoteThumbKind = "picture" | "loading" | "headless" | "unknown" | "denied" | "window" | "closed";
 
 /** What the thumbnail can show for a session, before any picture arrives. */
 export function remoteThumbKind(view: RemoteSessionView, shot: string | null): RemoteThumbKind {
@@ -23,12 +23,13 @@ export function remoteThumbKind(view: RemoteSessionView, shot: string | null): R
   if (view.headless) return "headless";
   if (view.osKnown === false) return "unknown";
   if (view.screenDenied) return "denied";
+  if (view.screenAsks) return "window";
   return shot ? "picture" : "loading";
 }
 
 /** Whether the thumbnail asks the computer for a picture at all. */
 export function remoteThumbPolls(view: RemoteSessionView): boolean {
-  return remoteHasScreen(view) && view.osKnown !== false && !view.screenDenied;
+  return remoteHasScreen(view) && view.osKnown !== false && !view.screenDenied && !view.screenAsks;
 }
 
 /** True while the element is on screen and the tab is in front. Without

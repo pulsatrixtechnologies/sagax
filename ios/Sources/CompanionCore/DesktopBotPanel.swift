@@ -168,20 +168,58 @@ public enum DesktopPanelGroup: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// Where the panel sits at a window width (spec "At each iPad width"): docked
-/// beside the chat from 1024 pt, over the leading edge below.
-public enum DesktopPanelPlacement: Equatable, Sendable {
-    case docked, overlay
+/// How the desktop shell shares a window between the sidebar, the content and
+/// a pane on the right (the bot or group panel, the Inspector, a routine, a
+/// page's own rail). The pane always sits beside the content, never over it:
+/// when the three do not fit, the sidebar draws its icon rail for as long as
+/// the pane is open (the web's automatic rail of a narrow window), and the
+/// person's own density and widths come back untouched when it closes.
+public struct DesktopColumns: Equatable, Sendable {
+    /// The least the content keeps beside a pane or a wide sidebar.
+    public static let minContent: Double = 400
 
-    public static let dockMinWidth: Double = 1024
+    public var sidebar: Double
+    public var content: Double
+    public var pane: Double
+    /// The rail is the window's doing, not the person's choice.
+    public var folded: Bool
+
+    /// - Parameters:
+    ///   - window: the window's width; 0 before it is measured.
+    ///   - sidebar: the width the person chose (the rail's when collapsed).
+    ///   - pane: the open pane's width, 0 when none is open.
+    ///   - paneMin: the least that pane can be drawn at.
+    public static func at(window: Double, sidebar: Double, pane: Double = 0, paneMin: Double = 0) -> DesktopColumns {
+        guard window > 0 else { return DesktopColumns(sidebar: sidebar, content: 0, pane: pane, folded: false) }
+        let least = pane > 0 ? min(pane, paneMin) : 0
+        let room = window - least - minContent
+        var shown = sidebar
+        var folded = false
+        if sidebar > DesktopSidebarEdge.railWidth {
+            if room >= DesktopSidebarEdge.minWidth {
+                shown = min(sidebar, room)
+            } else {
+                shown = DesktopSidebarEdge.railWidth
+                folded = true
+            }
+        }
+        let width = pane > 0 ? max(least, min(pane, window - shown - minContent)) : 0
+        return DesktopColumns(sidebar: shown, content: max(0, window - shown - width), pane: width, folded: folded)
+    }
+
+    /// Whether a pane that cannot shrink fits beside the content, with the
+    /// sidebar on its rail if it must; else it takes the content's place.
+    public static func docks(pane: Double, window: Double) -> Bool {
+        window - DesktopSidebarEdge.railWidth - pane >= minContent
+    }
+}
+
+/// The bot panel's widths.
+public enum DesktopPanelPlacement {
     /// Bot panel opens at 308 like the reference app (`BOT_PANEL_BOUNDS`, #2141).
     public static let defaultWidth: Double = 308
     public static let minWidth: Double = 308
     public static let maxWidth: Double = 720
-
-    public static func at(windowWidth: Double) -> DesktopPanelPlacement {
-        windowWidth >= dockMinWidth ? .docked : .overlay
-    }
 
     /// A stored or dragged width, held to the desktop bot panel's 308 to 720
     /// (`BOT_PANEL_BOUNDS`, #2141).

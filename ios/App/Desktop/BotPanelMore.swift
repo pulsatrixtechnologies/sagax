@@ -649,18 +649,18 @@ struct BotPanelSkills: View {
             model.client = session.profileClient
             await model.refresh(first: true)
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
-        .confirmationDialog(
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+        .themedConfirmation(
             removing.map { String(localized: "Remove the learned skill “\($0.name)”?") } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { skill in
             Button(String(localized: "Remove skill"), role: .destructive) {
                 removing = nil
                 Task { await model.remove(skill) }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -866,16 +866,16 @@ private struct BotPanelMemory: View {
             memory.client = session.profileClient
             await memory.activate()
         }
-        .confirmationDialog(
+        .themedConfirmation(
             deleting.map { String(localized: "Delete \($0.name)? The journal below can bring it back.") } ?? "",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible,
             presenting: deleting
         ) { file in
             Button(String(localized: "Delete"), role: .destructive) {
                 deleting = nil
                 Task { await memory.remove(file) }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -1181,10 +1181,9 @@ private struct BotPanelHistory: View {
             }
         }
         .task(id: bot.id) { await load() }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Restore previous instructions?"),
             isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
-            titleVisibility: .visible,
             presenting: target
         ) { row in
             Button(String(localized: "Restore instructions")) { Task { await rollback(row) } }

@@ -34,8 +34,8 @@ describe("hide archived and closed threads (#7159)", () => {
   it("lives in the existing thread list menu and the header filter, not a second list", () => {
     const menu = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadListMenu.tsx", import.meta.url), "utf8");
     expect(menu).toContain('data-menu-item="hide-settled-threads"');
-    const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
-    expect(sidebar).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
+    const list = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadLists.tsx", import.meta.url), "utf8");
+    expect(list).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
     const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
     expect(picker).toContain('data-picker-settled=""');
     expect(picker).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
@@ -45,10 +45,10 @@ describe("hide archived and closed threads (#7159)", () => {
     // The hide choice is the default. Browsing finished threads must not be that write, or the person has to change the default or know a title.
     const menu = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadListMenu.tsx", import.meta.url), "utf8");
     expect(menu).toContain('data-menu-item="settled-view"');
-    const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
+    const tree = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadTree.tsx", import.meta.url), "utf8");
     // Choosing Archived leaves Show background. A plain toggle left the box checked while background stayed on screen.
-    expect(sidebar).toContain('onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))}');
-    expect(sidebar).toContain('data-settled-view=""');
+    expect(tree).toContain('onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))}');
+    expect(tree).toContain('data-settled-view=""');
     const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
     expect(picker).toContain('data-picker-settled-view=""');
     expect(picker).toContain('onToggleSettledView={() => { clearDismiss(); setListMode((mode) => nextThreadListMode(mode, "archived")); }}');

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import * as journal from "../messages/message-db.ts";
 import type { GroupRecord, Message } from "../store.ts";
-import { createScheduledRoomMessages, type ScheduledRoomHost } from "./scheduled-room-message-service.ts";
+import { cancelScheduledRoomMessagesOf, createScheduledRoomMessages, type ScheduledRoomHost } from "./scheduled-room-message-service.ts";
 
 const ADA = "pr_ada";
 const GRACE = "pr_grace";
@@ -48,6 +48,18 @@ const input = (text = "standup at ten") => ({
 const restart = () => journal.closeMessageDb();
 
 describe("a room message scheduled for later", () => {
+  it("is never posted once its author's account is deleted, and another person's still is", () => {
+    const { messages, state, service } = room();
+    const scheduled = service();
+    scheduled.schedule(input("from Ada"));
+    scheduled.schedule({ ...input("from Grace"), author: { id: GRACE, session: true, sender: { name: "Grace", id: GRACE }, trigger: { kind: "owner" as const } } });
+    cancelScheduledRoomMessagesOf(ADA);
+    state.now = DUE;
+    scheduled.tick();
+    expect(messages.map((message) => message.text)).toEqual(["from Grace"]);
+    expect(JSON.stringify(journal.chatFollowups("scheduled"))).not.toContain("from Ada");
+  });
+
   it("is not posted before its time, then posted once with its author", () => {
     const { messages, state, held, mentioned, service } = room();
     const scheduled = service();

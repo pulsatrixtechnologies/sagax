@@ -145,7 +145,8 @@ function linedTables(text: string): string {
   return out.join("\n");
 }
 
-const INLINE_SEPARATOR = /\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+/g;
+/** One cell of it: three dashes, or fewer beside an alignment colon (`:-:`). */
+const INLINE_SEPARATOR = /\|(?:[ \t]*(?::?-{3,}:?|:-{1,2}:?|-{1,2}:)[ \t]*\|)+/g;
 
 /** A table already flattened onto one line (`| a | b | | --- | --- | | x |
  * y |`), as an older server or a clipped body sends it: the separator says
@@ -156,7 +157,7 @@ function flattenedTables(text: string): string {
     INLINE_SEPARATOR.lastIndex = 0;
     let replaced = false;
     for (let match = INLINE_SEPARATOR.exec(out); match; match = INLINE_SEPARATOR.exec(out)) {
-      const columns = match[0].match(/-{3,}/g)!.length;
+      const columns = match[0].match(/\|/g)!.length - 1;
       const before = out.slice(0, match.index);
       const header = before.match(new RegExp(`\\|(?:[^|\\n]*\\|){${columns}}[ \\t]*$`));
       let end = match.index + match[0].length;
@@ -281,4 +282,14 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/(\d+)/g, (_match, index: string) => escaped[Number(index)] ?? "");
   out = out.replace(/\uE004(\d+)\uE005/g, (_, index: string) => markers[Number(index)] ?? "");
   return out.replace(/\s+/g, " ").trim();
+}
+
+/** Read document links even in older titles clipped mid-address. Leave
+ * unrelated text alone: a numbered title or an API path can be intentional. */
+export function plainTopicTitle(title: string): string {
+  return title
+    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
+      (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
+    .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")
+    .trim();
 }

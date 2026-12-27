@@ -103,7 +103,7 @@ export function MemoryManagerPanel() {
   ];
 
   return (
-    <Shell className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink" data-memory-manager-page="" data-memory-manager-panel="" data-memory-manager-presentation={host ? "modal" : undefined} aria-label={host ? t("memoryManager.title") : undefined}>
+    <Shell {...(!host && { "data-frame-main": "" })} className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink" data-memory-manager-page="" data-memory-manager-panel="" data-memory-manager-presentation={host ? "modal" : undefined} aria-label={host ? t("memoryManager.title") : undefined}>
       {!host && <PageTopStrip />}
       <PageHeader
         name="memory"

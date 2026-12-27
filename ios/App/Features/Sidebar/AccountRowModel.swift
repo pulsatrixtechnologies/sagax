@@ -4,6 +4,7 @@
 // line opens My profile (#6476), where the routines are.
 import CompanionCore
 import SwiftUI
+import UIKit
 
 /// The account menu's first line: the person's name, their title and their
 /// points (each while its switch is on), as on the desktop's own row.
@@ -30,24 +31,45 @@ struct AccountMenuHeader: View {
             let words = PresenceDot.words(entry)
             subtitle = subtitle.isEmpty ? words : "\(subtitle) · \(words)"
         }
-        let label = Text(verbatim: subtitle.isEmpty ? name : "\(name)\n\(subtitle)")
         return Group {
             if let openProfile {
+                // a menu draws an image, a title and a grey line: nothing
+                // else of a custom row reaches the system's menu
                 Button(action: openProfile) {
-                    HStack(spacing: 10) {
-                        AccountPhoto(photo: session.accountPhoto, name: name, size: 28)
-                        label
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    Image(uiImage: AccountMenuPhoto.image(session.accountPhoto, name: name))
+                    Text(verbatim: name)
+                    if !subtitle.isEmpty { Text(verbatim: subtitle) }
                 }
                 .accessibilityHint(Text("Open my profile"))
             } else {
-                label
+                Text(verbatim: subtitle.isEmpty ? name : "\(name)\n\(subtitle)")
             }
         }
         .accessibilityIdentifier("account-menu.header")
+    }
+}
+
+/// The person's round photo, or their initials, as the image of a menu row.
+@MainActor
+enum AccountMenuPhoto {
+    static func image(_ photo: UIImage?, name: String, side: CGFloat = 28) -> UIImage {
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+        return UIGraphicsImageRenderer(size: rect.size).image { context in
+            UIBezierPath(ovalIn: rect).addClip()
+            if let photo, photo.size.width > 0, photo.size.height > 0 {
+                let scale = max(side / photo.size.width, side / photo.size.height)
+                let size = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
+                photo.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+                return
+            }
+            UIColor.systemGray.setFill()
+            context.fill(rect)
+            let initials = NSAttributedString(string: People.initials(name), attributes: [
+                .font: UIFont.systemFont(ofSize: side * 0.42, weight: .semibold), .foregroundColor: UIColor.white,
+            ])
+            let bounds = initials.size()
+            initials.draw(at: CGPoint(x: (side - bounds.width) / 2, y: (side - bounds.height) / 2))
+        }
+        .withRenderingMode(.alwaysOriginal)
     }
 }

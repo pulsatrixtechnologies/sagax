@@ -48,6 +48,13 @@ public enum FirstRun {
         return .message
     }
 
+    /// Whether the first run has anything left to show an iPad that joins a
+    /// workspace: with an engine ready and a bot already talked to, it would
+    /// open on its last step alone ("Send your first message").
+    public static func worthOpening(engineReady: Bool, botExists: Bool, hasConversation: Bool) -> Bool {
+        initialStep(engineReady: engineReady, botExists: botExists) != .message || !hasConversation
+    }
+
     /// `engineReady` (EngineLibrary.tsx).
     public static func engineReady(_ instance: Instance) -> Bool {
         if instance.driverKind == "clineAgent" {

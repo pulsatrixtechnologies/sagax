@@ -46,7 +46,7 @@ describe("parallel task card", () => {
     // a narrow row keeps the task's title whole: "Working in the background"
     // gives way first, then drops (#3581, phone width)
     const wrapper = html.replace(/&gt;/g, ">").replace(/&amp;/g, "&").match(/<div class="([^"]*)" data-step-whole="target">/);
-    expect(wrapper?.[1]).toContain("[&>[data-step-row]>*>[data-step-target]]:shrink-0");
+    expect(wrapper?.[1]).toContain("[&>[data-step-row]>[data-step-details]>[data-step-target]]:shrink-0");
     expect(wrapper?.[1]).toContain("@max-[20rem]:[&>[data-step-row]>*>[data-step-label]]:hidden");
     expect(html).not.toMatch(/Open thread/i);
     fixture.tasks = [{ threadId: "par", title: "Draft the email", busy: true, activity: "waiting-on-you" }];

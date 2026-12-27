@@ -63,7 +63,7 @@ struct BotThreadTree: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(bot.name)'s threads")
-                    .accessibilityValue(isExpanded ? "Expanded, \(count) threads" : "Collapsed, \(count) threads")
+                    .accessibilityValue(isExpanded ? String(localized: "Expanded, \(count) threads") : String(localized: "Collapsed, \(count) threads"))
                     .accessibilityIdentifier("threads-toggle.\(bot.id)")
                     .disabled(searching)
 
@@ -189,7 +189,7 @@ extension Session {
         let flag = confidential ?? NewThreadChoice.ordinary(orgDefaultConfidential: confidentialThreadsByDefault).confidential
         if let created = await createTask(for: bot, title: nil, confidential: flag) { return created }
         if actionError == nil {
-            actionError = "Couldn't create a thread. Check the connection and try again."
+            actionError = String(localized: "Couldn't create a thread. Check the connection and try again.")
         }
         return nil
     }

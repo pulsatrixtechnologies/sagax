@@ -30,7 +30,7 @@
 // Secrets stay filtered by the console (flagged, not refused), as today.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -234,6 +234,11 @@ export function readMirrorMap(principalId: string): MirrorMapFile {
 
 export function writeMirrorMap(principalId: string, file: MirrorMapFile): void {
   writeFileAtomic(mapPath(principalId), `${JSON.stringify({ version: 1, entries: file.entries }, null, 2)}\n`);
+}
+
+/** Account deletion: the map of this person's console notes. */
+export function forgetMirrorMap(principalId: string): void {
+  rmSync(mapPath(principalId), { force: true });
 }
 
 function savedId(body: unknown): { id: string; scope: string; state?: string } | null {

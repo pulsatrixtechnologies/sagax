@@ -73,12 +73,12 @@ struct VoiceCallCard: View {
         HStack(spacing: 8) {
             Image(systemName: "waveform")
                 .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .accessibilityHidden(true)
             Button { open = true } label: {
                 Text(heading)
                     .font(.system(size: 13))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -90,15 +90,13 @@ struct VoiceCallCard: View {
 
     private func expandedBar(_ heading: String) -> some View {
         HStack(spacing: 8) {
-            Menu {
-                Button(copied ? String(localized: "voiceCall.copied") : String(localized: "voiceCall.copy")) {
-                    copyTranscript()
-                }
-            } label: {
-                Image(systemName: "ellipsis")
+            // one action: a button, never a menu of one entry
+            Button { copyTranscript() } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .frame(width: 28, height: 28)
             }
-            .accessibilityLabel(String(localized: "voiceCall.menu"))
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? String(localized: "voiceCall.copied") : String(localized: "voiceCall.copy"))
             Text(heading)
                 .font(.system(size: 13))
                 .lineLimit(1)
@@ -119,16 +117,16 @@ struct VoiceCallCard: View {
             if shown.isEmpty {
                 Text(String(localized: "voiceCall.empty"))
                     .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             ForEach(shown, id: \.id) { line in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(speaker(line))
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Text(line.text)
                         .font(.system(size: 13))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

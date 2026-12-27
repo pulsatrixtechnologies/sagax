@@ -91,7 +91,9 @@ describe("summary tasks", () => {
     const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
     const start = source.indexOf("installMainRuntimeEventSubscriber(bus, () => ({");
     expect(start).toBeGreaterThan(-1);
-    expect(source.slice(start, start + 800)).toContain("get draftSummaryFollowUps()");
+    const end = source.indexOf("\n}));", start);
+    expect(end).toBeGreaterThan(start);
+    expect(source.slice(start, end)).toContain("get draftSummaryFollowUps()");
     expect(source).toContain("summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)");
     expect(source).toContain("offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)");
   });

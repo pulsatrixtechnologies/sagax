@@ -18,11 +18,14 @@ export interface ViewerDialogProps {
   actions?: ReactNode;
   /** "full" fills the window; "compact" sizes to its content (a cell). */
   size?: "full" | "compact";
+  /** The finished-work preview this dialog shows, so its touch-target rule
+      reads the state off the dialog instead of the page with :has() (#10180). */
+  workPreview?: "pdf" | "image";
   bodyClassName?: string;
   children: ReactNode;
 }
 
-export function ViewerDialog({ title, onClose, returnFocus, actions, size = "full", bodyClassName, children }: ViewerDialogProps) {
+export function ViewerDialog({ title, onClose, returnFocus, actions, size = "full", workPreview, bodyClassName, children }: ViewerDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -38,6 +41,7 @@ export function ViewerDialog({ title, onClose, returnFocus, actions, size = "ful
     <dialog
       ref={ref}
       aria-labelledby={id}
+      data-work-preview={workPreview}
       onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
       // Escape closes this dialog only, never a panel or dialog under it.
       onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}

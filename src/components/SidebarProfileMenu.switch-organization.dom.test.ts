@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accountMenuAbove } from "@/lib/account-menu-above";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 import type { AppState } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState>, dispatch: vi.fn() }));
@@ -113,5 +114,18 @@ describe("Switch organization on Personal (#5353)", () => {
     await settle();
     expect(state).toHaveBeenCalledTimes(1);
     expect(await organizations()).toEqual(["switch:local", "switch:srv-1", "add-organization"]);
+  });
+});
+
+describe("Sign out from the account menu (#10167)", () => {
+  it("keeps no words typed on a question card", async () => {
+    keepQuestionDraft("main:req-1", { drafts: {}, at: 0 });
+    const leave = vi.fn(async () => ({}));
+    (window as unknown as { ogb?: unknown }).ogb = { serverMode: { state: async () => ({ active: true, id: "srv-1", name: "Acme", origin: "https://sagax.acme.example" }), leave } };
+    act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
+    await settle();
+    act(() => row("sign-out")!.click());
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(readQuestionDraft("main:req-1")).toBeUndefined();
   });
 });

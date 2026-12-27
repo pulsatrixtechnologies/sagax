@@ -164,7 +164,7 @@ beforeEach(() => {
   write("scripts/fast-gate.sh", recorder("fast-gate"), 0o755);
   write(
     ".fake-bin/pnpm",
-    '#!/bin/sh\necho "pnpm $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\n'
+    '#!/bin/sh\necho "pnpm $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\necho "$SAGAX_VERIFY_QUEUED_SECS" >> "$FAKE_DIR/queued-secs"\n'
       + 'if [ -n "$GATE_SLEEP" ]; then echo "start $(date +%s)" >> "$FAKE_DIR/windows"; sleep "$GATE_SLEEP"; echo "end $(date +%s)" >> "$FAKE_DIR/windows"; fi\n'
       + 'exit "$GATE_EXIT"\n',
     0o755,
@@ -316,6 +316,26 @@ describe("light push and the one whole gate (#6438)", () => {
     expect(code, out).not.toBe(0);
     expect(calls).toBe(WHOLE);
     expect(out).toContain("pnpm verify:merge");
+  });
+
+  // #9622: the reports could not say whether a long run waited for a lane or
+  // ran slow. The hook now hands the gate the seconds it waited, and the
+  // report on the pull request names them.
+  it("hands the whole gate the seconds this push waited for a lane", () => {
+    const head = git("rev-parse", "HEAD");
+    const main = push(1, `refs/heads/main ${head} refs/heads/main ${ZERO}\n`);
+    expect(main.calls).toBe(WHOLE);
+    const waited = readFileSync(join(fakeBin, "queued-secs"), "utf8").trim();
+    expect(waited).toMatch(/^\d+$/);
+  });
+
+  it("gives the light gate no wait to name", () => {
+    const head = git("rev-parse", "HEAD");
+    const { code, out } = push(0, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
+    expect(code, out).toBe(0);
+    let waited = "";
+    try { waited = readFileSync(join(fakeBin, "queued-secs"), "utf8").trim(); } catch { /* never written */ }
+    expect(waited).toBe("");
   });
 
   it("runs the whole gate on a push to main or to a release branch", () => {
@@ -774,7 +794,9 @@ describe("pre-push: a lane lock left without its pid file (#10083)", () => {
     await hook.done;
   }, 30000);
 
-  it("clears the lock although the push that was clearing it was killed", async () => {
+  // Kills the hook and the rm it started as one process group. Windows has no
+  // process groups, so that kill does not exist there (ESRCH).
+  it.skipIf(process.platform === "win32")("clears the lock although the push that was clearing it was killed", async () => {
     emptyLock(3600);
     const first = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, slowRm()), detached: true, stdio: "ignore" });
     started.push(first);
@@ -846,4 +868,28 @@ describe("pre-push: the commit gated is the one pushed (#5908)", () => {
     expect(readCalls()).toBe("");
     expect(existsSync(lockDir())).toBe(false); // the lane is given back
   }, 30000);
+});
+
+// #10606: a check that hung stopped making progress and held a push lane
+// for 97 minutes; the hook's child steps ignore the terminate signal. Every
+// step of the gate has a time limit (FAST_GATE_CHECK_TIMEOUT, twice that
+// for the fast-gate and verify:merge calls): past it the step's whole
+// process group is stopped for good, the hook names the step, says to push
+// again, and gives the lane back.
+describe("pre-push: a hung step is stopped for good (#10606)", () => {
+  it("stops the light gate past its time limit, names it, says to push again, and frees the lane", () => {
+    write("scripts/fast-gate.sh", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "1" });
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain("light-gate exceeded its 2 s time limit");
+    expect(r.out).toContain("push again");
+    expect(existsSync(join(fakeBin, "survived"))).toBe(false);
+    expect(existsSync(lockDir())).toBe(false);
+  }, 30000);
+
+  it("keeps a normal push green with a time limit set", () => {
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "120" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toBe(LIGHT);
+  });
 });

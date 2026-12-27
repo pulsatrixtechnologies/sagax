@@ -16,6 +16,7 @@ import { publishLostEngineAccess } from "./lost-engine-access";
 import { readableError } from "./plain-error";
 import { webAudioAllowed } from "./audio-gate";
 import { useOrgApprovalsVersion } from "./org-approvals";
+import { secretCardWords } from "@/lib/secret-card-words";
 
 /** Where a card was raised, in words: its room, else its routine (a
  * routine run's hidden task, 2026-11-04), else its conversation's title. */
@@ -282,6 +283,13 @@ export function inboxTitle(entry: InboxApproval): string {
     const words = first ? plainPreviewText(first) : "";
     return withoutIds(words || entry.routineName || t("approvals.kind.form")).slice(0, 240);
   }
+  if (entry.kind === "handoff") {
+    // #9864: the words of the card itself, as the conversation draws it
+    const { signIn, secret } = (entry.message ?? {}) as Message;
+    if (signIn) return t("signIn.cardLabel", { name: entry.botName, site: signIn.site });
+    if (secret?.vault?.domain) return t("vault.card.title", { site: secret.vault.domain });
+    return secret ? withoutIds(secretCardWords(secret, entry.botName).label) : t("approvals.kind.attention");
+  }
   const card = cardOf(entry);
   if (entry.kind === "question") {
     // M-20261119-045: the bot's words read as words, never their Markdown
@@ -310,6 +318,10 @@ export function inboxPreview(entry: InboxApproval): InboxPreview {
   if (entry.kind === "attention") {
     const rest = attentionOf(entry)?.items.slice(1).map(attentionLine) ?? [];
     return prose(withoutIds(rest.join(" · ")).slice(0, 240));
+  }
+  if (entry.kind === "handoff") {
+    const { signIn, secret } = (entry.message ?? {}) as Message;
+    return prose(withoutIds(signIn?.reason ?? secret?.reason ?? "").slice(0, 240));
   }
   // #4234: a form is answered in its conversation, at the run's row
   if (entry.kind === "form") return prose("");

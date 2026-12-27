@@ -10,6 +10,8 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   sole_member: "serverError.soleMember",
   not_channel_editor: "serverError.notChannelEditor",
   thread_busy: "serverError.threadBusy",
+  too_many_devices: "serverError.tooManyDevices",
+  too_many_removed: "serverError.tooManyRemoved",
   thread_limit: "serverError.threadLimit",
   approval_desktop_required: "serverError.approvalDesktopRequired",
   misuse_blocked: "serverError.misuseBlocked",
@@ -58,6 +60,10 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   idp_recheck_pending: "serverError.idpRecheckPending",
   idp_unreachable: "serverError.idpUnreachable",
   in_use: "serverError.inUse",
+  // the folder shared with a private desktop (server/computer/desktop-shared-folder.ts)
+  shared_folder_missing: "serverError.sharedFolderMissing",
+  shared_folder_protected: "serverError.sharedFolderProtected",
+  shared_folder_writable: "serverError.sharedFolderWritable",
   input_failed: "serverError.inputFailed",
   interim_attach_closed: "serverError.interimAttachClosed",
   invalid_domains: "serverError.invalidDomains",
@@ -92,7 +98,15 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   not_org_admin: "serverError.notOrgAdmin",
   not_organization: "serverError.notOrganization",
   not_owner: "serverError.notOwner",
+  meetings_disabled: "chat.error.meetingsOff",
   not_paired: "serverError.notPaired",
+  phone_calls_unavailable: "serverError.phoneCallsUnavailable",
+  proposal_gone: "serverError.proposalGone",
+  remote_session_not_open: "serverError.remoteSessionNotOpen",
+  vault_unavailable: "serverError.vaultUnavailable",
+  vault_answered: "serverError.vaultAnswered",
+  vault_gone: "serverError.vaultGone",
+  widget_gone: "serverError.widgetGone",
   not_person: "serverError.notPerson",
   not_published: "serverError.notPublished",
   not_pushed: "serverError.notPushed",
@@ -196,6 +210,9 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   org_capability_off: "serverError.orgCapabilityOff",
   org_capability_not_member: "serverError.orgCapabilityNotMember",
   org_setting_in_perspicax: "serverError.orgSettingInPerspicax",
+  // server/turns/unproven-turn.ts: the person's own line beside a card of a
+  // turn an email or a phone message started, on an engine that cannot run one
+  confined_card_engine: "serverError.confinedCardEngine",
 };
 
 /** One sentence per misuse category (shared/misuse-guardrails.ts

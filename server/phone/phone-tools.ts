@@ -108,6 +108,8 @@ const grantsFile = z.object({
 export const PHONE_ACCESS_CHANGED = "Phone access ended when the session was revoked.";
 
 export interface PhoneToolBroker {
+  /** Account deletion: their devices and their « always allow » grants. */
+  forgetPerson(person: string): void;
   /** `transport` absent counts as plain local Wi-Fi: nothing is offered. */
   registerDevice(person: string, deviceId: string, device: { deviceName: string; tools: readonly PhoneRequestKind[]; transport?: PhoneTransport }): void;
   /** What this person's phones can do right now, sorted (card_scan included). */
@@ -441,6 +443,12 @@ export function createPhoneToolBroker(deps: PhoneToolBrokerDeps): PhoneToolBroke
         for (const key of [...keys].sort()) rows.push({ botId, key });
       }
       return rows;
+    },
+
+    forgetPerson(person) {
+      const who = personKey(person);
+      devices.delete(who);
+      if (loadGrants().delete(who)) saveGrants();
     },
 
     revokeGrant(person, botId, key) {

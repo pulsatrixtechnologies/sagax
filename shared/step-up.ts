@@ -15,6 +15,9 @@ import { routineExecutionSettingsOnly } from "./routine-model.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { readShell, type RiskClass } from "./custom-rules.ts";
 import type { OptionCardData } from "./wire.ts";
+// The durable rules-change card payload merges itself into OptionCardData
+// here (wire.ts is at its size pin); importing it keeps the field in view.
+import "./rules-change-request.ts";
 
 export { canonicalJson };
 
@@ -250,9 +253,12 @@ const CARD_CONTENT_FIELDS = [
   "skillRequest",
   "botActRequest",
   "confidentialMemoryRequest",
+  "confinedRequest",
+  "ownerRuleTool",
   "terminalRequest",
   "cwActionRequest",
   "customRuleCandidate",
+  "rulesChangeRequest",
 ] as const satisfies ReadonlyArray<keyof OptionCardData>;
 
 /** The text whose hash binds a step-up to a card's content. */
@@ -373,7 +379,7 @@ export function usableRpId(hostname: string, protocol: string): string | null {
 // in a class.
 
 /** Tools that create or replace a file (any engine, any server). */
-const FILE_WRITE_TOOL = /^(?:write|edit|multiedit|notebookedit|str_replace_editor|str_replace_based_edit_tool|apply_patch|move_file|(?:write|create|save|edit)[_-](?:text[_-])?file|file[_-](?:write|edit|create))$/i;
+export const FILE_WRITE_TOOL = /^(?:write|edit|multiedit|notebookedit|str_replace_editor|str_replace_based_edit_tool|apply_patch|move_file|(?:write|create|save|edit)[_-](?:text[_-])?file|file[_-](?:write|edit|create))$/i;
 /** Write tools that never only create the file they name: a move removes
  * its source, a patch names its files in its text. */
 const NEVER_CREATE_ONLY = /^(?:move_file|apply_patch)$/i;

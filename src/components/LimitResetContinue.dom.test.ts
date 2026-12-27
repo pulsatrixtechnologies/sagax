@@ -91,6 +91,9 @@ describe("EngineLimitIndicator (no banner above the chat, the owner 2026-11-08)"
     expect(menu.querySelector('[data-testid="engine-limit-continue"]')?.textContent).toMatch(/Continue at/);
     const change = menu.querySelector('[data-testid="engine-limit-switch"]') as HTMLButtonElement;
     expect(change.textContent).toBe("Switch engine");
+    // the glyphs of the message bar's panel are not this menu's (#10385)
+    expect(menu.querySelector("svg")).toBeNull();
+    expect(menu.querySelector('[data-testid="engine-limit-usage"]')).not.toBeNull();
     flushSync(() => change.click());
     expect(modelWindow.open).toHaveBeenCalledWith("scout");
   });

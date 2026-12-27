@@ -7,8 +7,8 @@
   ],
   "engines": {
     "claude": {
-      "version": "2.1.355",
-      "captured": "2026-12-22",
+      "version": "2.1.358",
+      "captured": "2026-12-26",
       "how": "init event of `claude -p` with an MCP server and the permission prompt tool, tool search on; org: the driver's --tools and --disallowedTools",
       "solo": [
         "AskUserQuestion",
@@ -50,14 +50,15 @@
       ]
     },
     "codex": {
-      "version": "0.174.0",
-      "captured": "2026-12-04",
-      "how": "first request of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs",
+      "version": "0.180.0",
+      "captured": "2026-12-26",
+      "how": "initial tools and tool_search results of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs",
       "solo": [
         "apply_patch",
         "create_goal",
         "exec_command",
         "get_goal",
+        "list_agent_models",
         "list_mcp_resource_templates",
         "list_mcp_resources",
         "read_mcp_resource",
@@ -72,6 +73,7 @@
         "apply_patch",
         "create_goal",
         "get_goal",
+        "list_agent_models",
         "list_mcp_resource_templates",
         "list_mcp_resources",
         "read_mcp_resource",
@@ -181,8 +183,8 @@
       ]
     },
     "kimi": {
-      "version": "2.10.2",
-      "captured": "2026-12-22",
+      "version": "2.11.0",
+      "captured": "2026-12-24",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",
@@ -241,8 +243,8 @@
       ]
     },
     "pi": {
-      "version": "1.11.0",
-      "captured": "2026-12-22",
+      "version": "1.12.0",
+      "captured": "2026-12-26",
       "how": "keys of createAllTools in the package; org: --no-builtin-tools",
       "solo": [
         "bash",
@@ -257,8 +259,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.31.0",
-      "captured": "2026-12-22",
+      "version": "0.31.1",
+      "captured": "2026-12-25",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

@@ -10,9 +10,9 @@ public enum CustomRuleBehavior: String, Codable, CaseIterable, Equatable, Sendab
 
     public var label: String {
         switch self {
-        case .allow: "Allow automatically"
-        case .ask: "Ask first"
-        case .deny: "Refuse"
+        case .allow: String(localized: "Allow automatically")
+        case .ask: String(localized: "Ask first")
+        case .deny: String(localized: "Refuse")
         }
     }
 }
@@ -209,21 +209,21 @@ public enum CustomRuleEditor {
     public static func failureText(apiCode: String?, serverMessage: String?) -> String {
         switch apiCode {
         case "org_always_allow_off":
-            return "Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply."
+            return String(localized: "Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply.")
         case "org_rule_locked":
-            return "Required by your administrator. You cannot change or delete this rule."
+            return String(localized: "Required by your administrator. You cannot change or delete this rule.")
         case "rule_not_covering":
-            return "This rule would not cover this request. Make it match the action, or tick the kind of action it is."
+            return String(localized: "This rule would not cover this request. Make it match the action, or tick the kind of action it is.")
         case "shell_family_allow":
-            return "For the shell, only exact commands can be allowed automatically. Write \"the exact command `...`\", or choose Ask first or Refuse."
+            return String(localized: "For the shell, only exact commands can be allowed automatically. Write \"the exact command `...`\", or choose Ask first or Refuse.")
         case "exact_command_from_card":
-            return "An exact command can be allowed only from its approval card (Always allow this): it is then bound to this bot, this tool and the session's launch folder (the shell may change folder between commands)."
+            return String(localized: "An exact command can be allowed only from its approval card (Always allow this): it is then bound to this bot, this tool and the session's launch folder (the shell may change folder between commands).")
         case "exact_command_no_cwd":
-            return "This command has no known launch folder, so it cannot be allowed automatically. Allow it once instead."
+            return String(localized: "This command has no known launch folder, so it cannot be allowed automatically. Allow it once instead.")
         case "exact_command_one_bot":
-            return "An exact command is allowed for the bot that asked it only, never for all your bots."
+            return String(localized: "An exact command is allowed for the bot that asked it only, never for all your bots.")
         default:
-            return "Couldn't save: \(serverMessage ?? "Something went wrong.")"
+            return String(localized: "Couldn't save: \(serverMessage ?? String(localized: "Something went wrong."))")
         }
     }
 

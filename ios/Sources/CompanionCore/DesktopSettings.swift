@@ -440,9 +440,9 @@ public enum DesktopAPIKeyProvider: String, CaseIterable, Hashable, Sendable {
         case .anthropic: "sk-ant-..."
         case .xai: "xai-..."
         case .openrouter: "sk-or-v1-..."
-        case .mistral: "Paste a Mistral API key"
-        case .openaiCompat: "API key"
-        case .decider: "Paste your TypeSafe API key"
+        case .mistral: String(localized: "Paste a Mistral API key")
+        case .openaiCompat: String(localized: "API key")
+        case .decider: String(localized: "Paste your TypeSafe API key")
         }
     }
 }
@@ -608,7 +608,7 @@ public enum DesktopSettingsSummary {
     public static func spend(_ spent: Double, of limit: Double?) -> String {
         guard let limit, limit > 0 else { return money(spent) }
         let percent = Int((spent / limit * 100).rounded())
-        return "\(money(spent)) of \(String(format: "$%.2f", limit)) (\(percent)%)"
+        return String(localized: "\(money(spent)) of \(String(format: "$%.2f", limit)) (\(percent)%)")
     }
 
     /// "$0" for nothing spent, cents otherwise (the desktop's `formatUsd`).
@@ -976,14 +976,37 @@ public struct ServerSessionDevice: Decodable, Equatable, Identifiable, Sendable 
     public var scopes: [String]
     public var lastSeenAt: Double
     public var email: String?
+    /// Set when this is an application the person authorized, not a device.
+    public var application: ServerSessionApplication?
 
-    public var fullAccess: Bool { scopes.contains("admin") }
+    public var fullAccess: Bool { application == nil && scopes.contains("admin") }
+}
+
+/// What an authorized application was given (#9826): one team, some actions.
+public struct ServerSessionApplication: Decodable, Equatable, Sendable {
+    public struct Space: Decodable, Equatable, Sendable {
+        public var name: String
+    }
+
+    public enum Action: String, CaseIterable, Sendable {
+        case read = "agents.read"
+        case send = "agents.send"
+    }
+
+    public var space: Space
+    public var actions: [String]
+
+    /// The actions this app has words for, in the order the server gave them.
+    public var knownActions: [Action] { actions.compactMap(Action.init(rawValue:)) }
 }
 
 public struct ServerSessionList: Decodable, Equatable, Sendable {
     public var sessions: [ServerSessionDevice]
     /// The session this request came with (this iPad).
     public var current: String?
+
+    /// The paired devices alone: an application is not one of them.
+    public var devices: [ServerSessionDevice] { sessions.filter { $0.application == nil } }
 }
 
 /// A one-time pairing code (`POST /api/auth/pairing`).

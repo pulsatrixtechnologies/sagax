@@ -259,10 +259,9 @@ struct RoutineFolderPrompts: ViewModifier {
             } message: {
                 Text("The prefixes left the titles.")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 controller.deleting.map { String(localized: "Delete the folder \($0.folder)?") } ?? "",
                 isPresented: Binding(get: { controller.deleting != nil }, set: { if !$0 { controller.deleting = nil } }),
-                titleVisibility: .visible,
                 presenting: controller.deleting
             ) { target in
                 Button(String(localized: "Delete folder"), role: .destructive) {

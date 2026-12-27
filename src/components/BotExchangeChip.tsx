@@ -356,7 +356,7 @@ export function ExchangeSheet({
           const text = exchangeBody(message);
           const width = bubbleWidths[chatBubbleWidth({ terminal: false, wide: Boolean(text) && prefersWideBubble(text) })];
           const time = (
-            <span className="self-end pb-1 text-[11px] tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100">
+            <span data-exchange-time="" className="self-end pb-1 text-[11px] tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100">
               {formatTime(message.at)}
             </span>
           );

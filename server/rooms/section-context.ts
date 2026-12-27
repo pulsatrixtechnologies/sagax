@@ -172,6 +172,22 @@ function saveFile(data: SectionContextFile): void {
   writeFileAtomic(SECTION_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
 }
 
+/** Account deletion: this person's team instructions and defaults (keys
+ * `<principal id>/<section id>`). */
+export function forgetPersonSectionContexts(principalId: string): void {
+  if (!existsSync(SECTION_CONTEXTS_FILE)) return;
+  const prefix = `${principalId.trim().toLowerCase()}/`;
+  const data = loadFile(true);
+  const theirs = (key: string) => key.toLowerCase().startsWith(prefix);
+  const keys = [...data.sections, ...Object.keys(data.contexts), ...Object.keys(data.defaults ?? {})].filter(theirs);
+  if (!keys.length) return;
+  for (const key of keys) {
+    delete data.contexts[key];
+    if (data.defaults) delete data.defaults[key];
+  }
+  saveFile({ ...data, sections: data.sections.filter((key) => !theirs(key)) });
+}
+
 export function readSections(): string[] {
   return loadFile().sections;
 }

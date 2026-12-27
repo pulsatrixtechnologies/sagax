@@ -66,7 +66,7 @@ enum AttachmentSource {
                         with: Result {
                             if let error { throw error }
                             guard let url, url.isFileURL else {
-                                throw AttachmentImportError.unreadable(suggested ?? "that file")
+                                throw AttachmentImportError.unreadable(suggested ?? String(localized: "that file"))
                             }
                             if type == .fileURL {
                                 return try ChatView.readImportedFile(

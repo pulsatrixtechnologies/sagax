@@ -89,7 +89,7 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
       if (!state.userMessage.relayed) {
         store.setTaskAskedAt(state.bot.id, state.threadId, state.userMessage.at);
         // #3461: the bot that opened this thread is told what the person wrote
-        notePersonWrote({ botId: state.bot.id, threadId: state.threadId, text: state.userMessage.text ?? "", at: state.userMessage.at });
+        if (!state.userMessage.unproven) notePersonWrote({ botId: state.bot.id, threadId: state.threadId, text: state.userMessage.text ?? "", at: state.userMessage.at });
       }
       // A background thread the server archived on its own is the person's
       // again once they write in it (server/threads/background-sweep.ts).

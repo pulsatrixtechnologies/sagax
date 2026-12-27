@@ -5,6 +5,12 @@
 // deadline. Nothing the person typed reaches the helper: every event is
 // re-validated here and encoded as a fixed line. Input is audited by control
 // action, never keystroke by keystroke (Loi 25 minimisation: no key logging).
+//
+// A computer that joined with the remote access app serves the stream itself
+// (tailcatControlArgv) and asks the person there for each stream. Until its
+// first metadata frame says they accepted, nothing at all is written to it.
+// A computer that joined with the script keeps the PowerShell helper. An app
+// stream that fails never falls back to the script.
 import { spawnChild } from "../process/spawn-helper.ts";
 
 import {
@@ -15,11 +21,32 @@ import {
   type ControlEvent,
   type HelperMeta,
 } from "../../shared/remote-control.ts";
-import type { RemoteSessionOs } from "../../shared/remote-session.ts";
+import type { RemoteSessionClient, RemoteSessionOs } from "../../shared/remote-session.ts";
 import { controlHelperCommand, controlSupported } from "./remote-control-helper.ts";
-import { tailcatEnv, tailcatSshArgv } from "./remote-session-probe.ts";
+import { tailcatControlArgv, tailcatEnv, tailcatSshArgv } from "./remote-session-probe.ts";
 
-export type ControlStopReason = "released" | "closed" | "deadline" | "helper_exit" | "remote_stop" | "protocol" | "replaced";
+/** What says whose agreement covers a session's screen. */
+export interface ScreenSession {
+  id: string;
+  /** How the computer joined; absent is the script. */
+  client?: RemoteSessionClient;
+  /** Opened on an enrolled computer: the agreement given at install covers it. */
+  enrolled?: boolean;
+}
+
+/** Whether the person at that computer answers for each stream. A computer
+ * that joined with the script runs under the session they started. */
+export function asksEachStream(session: Pick<ScreenSession, "client" | "enrolled">): boolean {
+  return session.client === "app" && !session.enrolled;
+}
+
+/** The agreement of a session that asks nothing more of the person there. */
+const STANDING: object = {};
+
+export type ControlStopReason = "released" | "closed" | "deadline" | "helper_exit" | "remote_stop" | "protocol" | "replaced"
+  // The app closed the stream itself: the person refused or withdrew, or the
+  // app ended the session. The viewer does not ask them again by itself.
+  | "host_closed";
 
 export interface ControlAuditEvent {
   at: number;
@@ -45,7 +72,8 @@ export interface ControlAuditEvent {
 export interface ControlProcess {
   writeLine(line: string): void;
   onStdout(cb: (chunk: Uint8Array) => void): void;
-  onExit(cb: () => void): void;
+  /** `code`: the exit code; null or absent when it was killed or never ran. */
+  onExit(cb: (code?: number | null) => void): void;
   /** Close the helper's stdin: its input loop ends (EOF) and it exits cleanly. */
   endInput(): void;
   kill(): void;
@@ -54,7 +82,8 @@ export interface ControlProcess {
 export type SpawnControl = (argv: string[]) => ControlProcess;
 
 export interface OpenControl {
-  session: { id: string; os: RemoteSessionOs; endAt: string };
+  /** `client`: how the computer joined; absent is the script. */
+  session: { id: string; os: RemoteSessionOs; endAt: string; client?: RemoteSessionClient };
   tunnel: { keyPath: string; address: string };
   bin: string;
   principalId: string;
@@ -92,10 +121,20 @@ export interface ControlHandle {
   /** Lift every key and button held right now (client blur or tab hidden). */
   releaseAll(): void;
   close(reason: ControlStopReason): void;
+  /** The viewer's socket went away. Control ends, except while the person at
+   * the computer has not answered yet: their prompt stays up for
+   * CONSENT_HOLD_MS, so a viewer that reconnects does not raise another. */
+  viewerLeft(): void;
   readonly granted: boolean;
 }
 
 const MAX_SECONDS = 26 * 60 * 60;
+/** How long an unanswered request outlives its viewer's socket. The viewer
+ * reopens after 12 seconds without an image, at most 5 seconds later. */
+export const CONSENT_HOLD_MS = 15_000;
+/** How long an app stream has to end by itself after our end of file, so the
+ * app sees the stream close and lifts what is held, before it is killed. */
+const APP_CLOSE_MS = 1_000;
 const FPS = 6;
 const QUALITY = 60;
 // At most this many non-move events per second reach the helper; the rest are
@@ -108,7 +147,7 @@ function defaultSpawn(argv: string[]): ControlProcess {
   return {
     writeLine(line) { try { child.stdin.write(`${line}\n`); } catch { /* the process is gone; close follows */ } },
     onStdout(cb) { child.stdout.on("data", (chunk: Buffer) => cb(chunk)); },
-    onExit(cb) { child.on("close", cb); child.on("error", cb); },
+    onExit(cb) { child.on("close", (code) => cb(code)); child.on("error", () => cb(null)); },
     endInput() { try { child.stdin.end(); } catch { /* already closed */ } },
     kill() { try { child.kill("SIGTERM"); } catch { /* already gone */ } },
   };
@@ -121,35 +160,65 @@ export function createRemoteControlSessions(deps: {
 }) {
   const now = deps.now ?? (() => Date.now());
   const spawnControl = deps.spawn ?? defaultSpawn;
-  const handles = new Map<string, InternalHandle>();
+  const handles = new Map<string, ControlStream>();
+  /** Requests turned down while their viewer was reconnecting, by session:
+   * that viewer hears the answer instead of asking the person again. */
+  const declined = new Map<string, number>();
 
-  interface InternalHandle extends ControlHandle {
-    id: string;
+  interface ControlStream {
+    /** Give an unanswered request to a new viewer of the same session. */
+    resume(next: OpenControl): ControlHandle | null;
+    /** The person at the computer accepted this stream. */
+    readonly accepted: boolean;
+    close(reason: ControlStopReason): void;
   }
 
-  function open(input: OpenControl): ControlHandle | { error: string } {
-    if (!controlSupported(input.session.os)) {
+  /** The process to run, and the first line it reads (the script's program). */
+  function transport(input: OpenControl): { argv: string[]; preamble?: string } | { error: string } {
+    const { bin, session, tunnel } = input;
+    if (session.client === "app") return { argv: tailcatControlArgv(bin, tunnel.keyPath, tunnel.address) };
+    if (!controlSupported(session.os)) {
       return { error: "Live control is available on Windows for now. The screen stays view-only on this computer." };
     }
-    const built = controlHelperCommand(input.session.os, {
+    const built = controlHelperCommand(session.os, {
       fps: FPS,
       quality: QUALITY,
-      maxSeconds: deadlineSeconds(input.session.endAt),
-      sessionId: input.session.id,
+      maxSeconds: deadlineSeconds(session.endAt),
+      sessionId: session.id,
       ...(input.technician ? { technician: input.technician } : {}),
     });
     if (!built) return { error: "Live control is not available on this computer." };
+    return { argv: tailcatSshArgv(bin, tunnel.keyPath, tunnel.address, built.command), preamble: built.preamble.trim() };
+  }
 
+  function open(input: OpenControl): ControlHandle | { error: string } {
+    const plan = transport(input);
+    if ("error" in plan) return plan;
+
+    const previous = handles.get(input.session.id);
+    const resumed = previous?.resume(input);
+    if (resumed) return resumed;
     // A second open for the same session replaces the first (a viewer
     // reconnect): the old process is stopped so it never keeps injecting.
-    handles.get(input.session.id)?.close("replaced");
+    previous?.close("replaced");
 
-    const proc = spawnControl(tailcatSshArgv(input.bin, input.tunnel.keyPath, input.tunnel.address, built.command));
+    const app = input.session.client === "app";
+    const no = declined.get(input.session.id);
+    declined.delete(input.session.id);
+    if (app && no !== undefined && now() - no < CONSENT_HOLD_MS) return { error: "The person at that computer did not accept." };
+    const proc = spawnControl(plan.argv);
     // Deliver the program on the first stdin line; the input events follow.
-    proc.writeLine(built.preamble.trim());
+    if (plan.preamble !== undefined) proc.writeLine(plan.preamble);
     const decode = createHelperFrameDecoder();
+    // The viewer served now; null while an unanswered request waits for one.
+    let viewer: OpenControl | null = input;
+    let hold: ReturnType<typeof setTimeout> | undefined;
+    // The person at the computer accepted this stream. The script has no
+    // prompt of its own: it runs under the session they started.
+    let accepted = !app;
     let granted = false;
     let closed = false;
+    let caps: readonly string[] | null = null;
     let helloSent = false;
     // The codec offers the assistant wrote, and whether the server already
     // answered one: only an offered codec may switch the stream to V frames.
@@ -180,22 +249,40 @@ export function createRemoteControlSessions(deps: {
 
     const resetCounts = () => { moves = 0; clicks = 0; keys = 0; chars = 0; };
 
+    /** The app applies input only while it knows control is held; the script
+     * has no such line (the server alone gates it). */
+    const sendGrant = () => { if (app && accepted) proc.writeLine(JSON.stringify({ t: "grant", on: granted })); };
+
+    const sendHello = () => {
+      if (!caps || helloSent || !accepted) return;
+      helloSent = true;
+      decode.hello(caps);
+      proc.writeLine(JSON.stringify({ t: "hello", v: 4, caps }));
+    };
+
+    const release = () => {
+      if (!granted) return;
+      granted = false;
+      releaseAll();
+      sendGrant();
+      audit("control.release", { moves, clicks, keys, chars });
+      resetCounts();
+    };
+
     const close = (reason: ControlStopReason) => {
       if (closed) return;
       closed = true;
       clearTimeout(timer);
-      if (granted) {
-        granted = false;
-        releaseAll();
-        audit("control.release", { moves, clicks, keys, chars });
-      }
+      clearTimeout(hold);
+      release();
       handles.delete(input.session.id);
       // End stdin first so the helper's input loop sees EOF and exits cleanly,
       // then kill as a backstop.
       proc.endInput();
-      proc.kill();
+      if (app && accepted) setTimeout(() => proc.kill(), APP_CLOSE_MS);
+      else proc.kill();
       audit("control.stop", { reason });
-      input.onClosed(reason);
+      viewer?.onClosed(reason);
     };
 
     proc.onStdout((chunk) => {
@@ -204,90 +291,124 @@ export function createRemoteControlSessions(deps: {
       if (!Array.isArray(result)) { close("protocol"); return; }
       for (const message of result) {
         if (message.kind === "stop") { close("remote_stop"); return; }
-        if (message.kind === "meta") input.onMeta(message.meta);
-        else if (message.kind === "frame") input.onFrame(message.bytes);
-        else if (message.kind === "video") input.onVideo(message.bytes);
+        if (!accepted) {
+          // The app's first frame is its metadata, sent once the person
+          // accepted. An image before it is not a stream they agreed to, and
+          // an answer that comes when nobody watches any more serves nobody.
+          if (message.kind !== "meta") { close("protocol"); return; }
+          if (!viewer) { close("closed"); return; }
+          accepted = true;
+          audit("control.notice");
+          sendHello();
+          if (granted) sendGrant();
+        }
+        if (message.kind === "meta") viewer?.onMeta(message.meta);
+        else if (message.kind === "frame") viewer?.onFrame(message.bytes);
+        else if (message.kind === "video") viewer?.onVideo(message.bytes);
         else if (message.kind === "codec") {
           offers.add(message.codec);
-          input.onCodecOffer(message.codec);
+          viewer?.onCodecOffer(message.codec);
         }
         // Clip and audio frames are dropped until their relay lands; the
         // session never forwards a kind it has nowhere to send.
       }
     });
-    proc.onExit(() => close("helper_exit"));
+    proc.onExit((code) => {
+      const byHost = app && code === 0;
+      if (byHost && !closed && !viewer) declined.set(input.session.id, now());
+      close(byHost ? "host_closed" : "helper_exit");
+    });
 
     const timer = setTimeout(() => close("deadline"), deadlineSeconds(input.session.endAt) * 1000);
     if (typeof (timer as { unref?: () => void }).unref === "function") (timer as { unref: () => void }).unref();
 
     audit("control.start", { os: input.session.os });
     // The helper shows an always-on-top notice on the end user's screen for
-    // as long as it runs: record that the person was told control started.
-    audit("control.notice");
+    // as long as it runs: record that the person was told control started. The
+    // app's person is told by its prompt: recorded once they accepted.
+    if (accepted) audit("control.notice");
 
-    const handle: InternalHandle = {
-      id: input.session.id,
-      get granted() { return granted; },
-      hello(caps: readonly string[]) {
-        if (closed || helloSent) return;
-        helloSent = true;
-        decode.hello(caps);
-        proc.writeLine(JSON.stringify({ t: "hello", v: 4, caps }));
-      },
-      codecOk(codec: string) {
-        if (closed || codecAnswered || !offers.has(codec)) return;
-        codecAnswered = true;
-        proc.writeLine(JSON.stringify({ t: "codec_ok", c: codec }));
-      },
-      selectScreen(id: string) {
-        if (closed || !helloSent) return false;
-        proc.writeLine(JSON.stringify({ t: "screen", id }));
-        audit("control.screen", { screen: id });
-        return true;
-      },
-      setControl(on: boolean) {
-        if (closed || on === granted) return;
-        granted = on;
-        if (on) {
+    /** What one viewer holds. Once another viewer took its place, nothing it
+     * still sends (its late close included) reaches the stream. */
+    const handleFor = (owner: OpenControl): ControlHandle => {
+      const gone = () => closed || viewer !== owner;
+      return {
+        get granted() { return !gone() && granted; },
+        hello(want: readonly string[]) {
+          if (gone() || caps) return;
+          caps = [...want];
+          sendHello();
+        },
+        codecOk(codec: string) {
+          if (gone() || codecAnswered || !offers.has(codec)) return;
+          codecAnswered = true;
+          proc.writeLine(JSON.stringify({ t: "codec_ok", c: codec }));
+        },
+        selectScreen(id: string) {
+          if (gone() || !helloSent) return false;
+          proc.writeLine(JSON.stringify({ t: "screen", id }));
+          audit("control.screen", { screen: id });
+          return true;
+        },
+        setControl(on: boolean) {
+          if (gone() || on === granted) return;
+          if (!on) { release(); return; }
+          granted = true;
           blockedLogged = false;
           resetCounts();
           audit("control.grant");
-        } else {
-          releaseAll();
-          audit("control.release", { moves, clicks, keys, chars });
-          resetCounts();
-        }
-      },
-      input(events) {
-        if (closed || !granted) {
-          if (!closed && !granted && !blockedLogged) { blockedLogged = true; audit("control.input_blocked"); }
-          return;
-        }
-        for (const ev of coalesceEvents(events)) {
-          const valid = parseControlEvent(ev);
-          if (!valid) continue;
-          if (valid.t === "m") {
-            moves++;
-          } else {
-            // Rate-cap everything but moves so a runaway client cannot flood.
-            if (now() - rateWindowStart >= 1000) { rateWindowStart = now(); rateCount = 0; }
-            if (rateCount >= INPUT_EVENTS_PER_SECOND) continue;
-            rateCount++;
-            if (valid.t === "d") { clicks++; downButtons.add(valid.b); }
-            else if (valid.t === "u") { downButtons.delete(valid.b); }
-            else if (valid.t === "k") { if (valid.d === 1) { keys++; downKeys.add(valid.k); } else { downKeys.delete(valid.k); } }
-            else if (valid.t === "x") { chars += valid.s.length; }
+          sendGrant();
+        },
+        input(events) {
+          if (gone()) return;
+          if (!granted || !accepted) {
+            if (!blockedLogged) { blockedLogged = true; audit("control.input_blocked"); }
+            return;
           }
-          proc.writeLine(encodeControlEvent(valid));
-        }
-      },
-      releaseAll() {
-        if (!closed && granted) releaseAll();
-      },
-      close,
+          for (const ev of coalesceEvents(events)) {
+            const valid = parseControlEvent(ev);
+            if (!valid) continue;
+            if (valid.t === "m") {
+              moves++;
+            } else {
+              // Rate-cap everything but moves so a runaway client cannot flood.
+              if (now() - rateWindowStart >= 1000) { rateWindowStart = now(); rateCount = 0; }
+              if (rateCount >= INPUT_EVENTS_PER_SECOND) continue;
+              rateCount++;
+              if (valid.t === "d") { clicks++; downButtons.add(valid.b); }
+              else if (valid.t === "u") { downButtons.delete(valid.b); }
+              else if (valid.t === "k") { if (valid.d === 1) { keys++; downKeys.add(valid.k); } else { downKeys.delete(valid.k); } }
+              else if (valid.t === "x") { chars += valid.s.length; }
+            }
+            proc.writeLine(encodeControlEvent(valid));
+          }
+        },
+        releaseAll() {
+          if (!gone() && granted) releaseAll();
+        },
+        close(reason) { if (!gone()) close(reason); },
+        viewerLeft() {
+          if (gone()) return;
+          if (accepted) { close("closed"); return; }
+          release();
+          viewer = null;
+          caps = null;
+          hold = setTimeout(() => close("closed"), CONSENT_HOLD_MS);
+          hold.unref?.();
+        },
+      };
     };
-    handles.set(input.session.id, handle);
-    return handle;
+    handles.set(input.session.id, {
+      close,
+      get accepted() { return accepted; },
+      resume(next) {
+        if (closed || viewer || next.principalId !== input.principalId || next.botId !== input.botId) return null;
+        clearTimeout(hold);
+        viewer = next;
+        return handleFor(next);
+      },
+    });
+    return handleFor(input);
   }
 
   function deadlineSeconds(endAt: string): number {
@@ -301,7 +422,17 @@ export function createRemoteControlSessions(deps: {
     open,
     /** Stop control for one session (its stage-1 row was closed). */
     closeSession(id: string, reason: ControlStopReason = "closed") {
+      declined.delete(id);
       handles.get(id)?.close(reason);
+    },
+    /** The agreement under which this session's screen may be shown now,
+     * whatever carries the image: the standing one, or the one stream the
+     * person accepted, while it lasts. Null when there is none. An image that
+     * took time is shown only if the same agreement still holds at its end. */
+    agreement(session: ScreenSession): object | null {
+      if (!asksEachStream(session)) return STANDING;
+      const stream = handles.get(session.id);
+      return stream?.accepted ? stream : null;
     },
     has(id: string) {
       return handles.has(id);

@@ -1,8 +1,9 @@
 // Settings > Appearance > Conversation (owner 2026-11-26, M-20261126-106,
 // M-20261126-108, #5406; 2026-11-27, D-20261127-001, M-20261127-037; unified
-// store D-20261127-004, #5443): the usage pill in the message bar, where it
-// sits, its shape per place (M-20261126-108), and the conversation's context
-// indicator. Preferences of the person, kept like the other appearance
+// store D-20261127-004, #5443): the plan's limits in the message bar, where
+// they sit, a shape per place (M-20261126-108), and the conversation's context
+// indicator. In the message bar both are rings since #10385: the shape saved
+// for it draws nothing any more and stays stored, as the start of the others. Preferences of the person, kept like the other appearance
 // choices (localStorage, and per person on an organization server through
 // shared/user-preferences.ts), changed by a bot through the settings tool
 // (shared/settings-actions.ts). Placement is a facade over sagax.uiLayout.v1;
@@ -25,7 +26,7 @@ import { USAGE_PLACEMENTS as UI_USAGE_PLACEMENTS, type UsagePlacement } from "./
 
 const ON_OFF = ["on", "off"] as const;
 
-/** "Usage in the message bar": show or hide the pill (placement is separate). */
+/** "Plan limits in the message bar": shown or hidden (placement is separate). */
 export const usagePillInBar = localChoice<(typeof ON_OFF)[number]>("sagax.usagePillInBar.v1", ON_OFF, "on");
 
 export const USAGE_PILL_PLACEMENTS = UI_USAGE_PLACEMENTS;
@@ -35,7 +36,7 @@ function fitsPlacement(value: unknown): value is UsagePillPlacement {
   return typeof value === "string" && (USAGE_PILL_PLACEMENTS as readonly string[]).includes(value);
 }
 
-/** Where the pill sits when it is shown: in the bar after the model (default),
+/** Where the plan's limits sit when shown: in the bar (default),
  * above the bar at the right, or under the bar at the right (D-20261127-001).
  * Facade over sagax.uiLayout.v1 composerBar.usagePlacement. */
 export const usagePillPlacement = {
@@ -81,8 +82,7 @@ export type UsagePillShape = (typeof USAGE_PILL_SHAPES)[number];
 export const USAGE_PILL_PLACES = ["messageBar", "accountMenu", "menuBar"] as const;
 export type UsagePillPlace = (typeof USAGE_PILL_PLACES)[number];
 
-/** Shape of the pill in the message bar. Same storage key as before, so a
- * value already saved keeps its effect (M-20261126-108). */
+/** The message bar's former shape: kept, for the places that start from it. */
 export const usagePillShape = localChoice<UsagePillShape>("sagax.usagePillShape.v1", USAGE_PILL_SHAPES, "circles");
 
 /** Shape of the pill in the account menu's Usage. A shape already saved under

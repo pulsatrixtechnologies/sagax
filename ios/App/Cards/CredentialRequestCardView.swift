@@ -40,7 +40,7 @@ struct CredentialRequestCardView: View {
 
     private var tint: Color { MausPalette.color(message.from?.color ?? chat.color) }
     private var requester: String { message.from?.name ?? chat.name }
-    private var label: String { visible(secret.label) ?? "API credential" }
+    private var label: String { visible(secret.label) ?? String(localized: "API credential") }
     private var accessibilityStatus: Text {
         if secret.provided == true {
             return secret.resumed == true
@@ -49,14 +49,17 @@ struct CredentialRequestCardView: View {
         }
         if secret.dismissed == true { return Text("Not provided.") }
         if submitted { return onServer ? Text("Saved securely on your server.") : Text("Encrypted and sent to your computer.") }
-        if canEnterOnPhone { return Text("Enter it securely on this phone.") }
+        if canEnterOnPhone {
+            return UIDevice.current.userInterfaceIdiom == .pad
+                ? Text("Enter it securely on this iPad.") : Text("Enter it securely on this iPhone.")
+        }
         switch entry {
         case .preparing: return Text("Getting secure entry ready…")
         case .needsTailscaleOrCode: return Text("This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.")
         case .computerNotReady: return Text("Update Sagax on your computer, then come back to this card. You can also finish there.")
         case .serverNotReady: return Text("Update Sagax on your server, then come back to this card. You can also finish there.")
         case .adminOnly: return Text("Only an administrator of this server can provide this key.")
-        default: return Text("Use secure phone access or Tailscale, or finish on your computer.")
+        default: return Text("Use HTTPS or Tailscale, or finish on your computer.")
         }
     }
 
@@ -199,7 +202,13 @@ struct CredentialRequestCardView: View {
                     .foregroundStyle(Theme.success)
             } else if canEnterOnPhone {
                 VStack(alignment: .leading, spacing: 5) {
-                    Label("Enter securely on this phone", systemImage: "lock.shield.fill")
+                    Label {
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            Text("Enter securely on this iPad")
+                        } else {
+                            Text("Enter securely on this iPhone")
+                        }
+                    } icon: { Image(systemName: "lock.shield.fill") }
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.readable(tint))
 
@@ -222,7 +231,7 @@ struct CredentialRequestCardView: View {
                             .accessibilityLabel(label)
                     } else {
                         Label(
-                            submitting ? "Encrypted and saving…" : "Encrypted and ready to retry",
+                            submitting ? String(localized: "Encrypted and saving…") : String(localized: "Encrypted and ready to retry"),
                             systemImage: "lock.fill"
                         )
                         .font(.system(size: 13))
@@ -241,8 +250,8 @@ struct CredentialRequestCardView: View {
                             Image(systemName: "lock.fill")
                             Text(
                                 submitting
-                                    ? "Saving securely…"
-                                    : preparedSubmission == nil ? "Save securely" : "Try again securely"
+                                    ? String(localized: "Saving securely…")
+                                    : preparedSubmission == nil ? String(localized: "Save securely") : String(localized: "Try again securely")
                             )
                         }
                         .font(.system(size: 14, weight: .semibold))
@@ -397,7 +406,7 @@ struct CredentialRequestCardView: View {
                    "Only an administrator of this server can provide this key.")
         case .sealed, .server, .needsProtectedRoute:
             notice("Secure connection required", icon: "lock.shield.fill",
-                   "Switch to Secure phone access (HTTPS) or Tailscale, then try again. You can still finish this request on your computer.")
+                   "Switch to HTTPS or Tailscale, then try again. You can still finish this request on your computer.")
         }
     }
 

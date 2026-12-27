@@ -1754,11 +1754,15 @@ describe("harness HTTP API", () => {
     const cleanup: string[] = [bot.id];
     try {
 
+    const promptBaseline = claudePrompts().length;
     const theirs = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person" });
     expect(theirs.status).toBe(202);
     expect(theirs.body.message).toMatchObject({ role: "user", sender: { name: "Safari on Mac" } });
 
-    // Steering into that still-running turn is the same person, still named.
+    // A 202 can precede the live session. Wait for the hanging fake engine
+    // to receive this turn before steering into it as the same person.
+    await expect.poll(() => claudePrompts().slice(promptBaseline)
+      .some((prompt) => prompt.includes("from the paired person"))).toBe(true);
     const steered = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "and one more" });
     expect(steered.status).toBe(202);
     expect(steered.body.message).toMatchObject({ steered: true, sender: { name: "Safari on Mac" } });
@@ -9096,21 +9100,28 @@ describe("harness HTTP API", () => {
         modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" },
         approvalMode: "ask",
       })).status).toBe(200);
-      rmSync(fakeClaudeDump, { force: true });
-      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "count my notes" })).status).toBe(202);
-      // the permission socket the driver handed its proxy, from the MCP
-      // config the fake read back
-      const dump = z.object({
-        mcpConfig: z.object({ mcpServers: z.object({ ogb: z.object({ args: z.array(z.string()) }) }) }),
-      }).parse(await readJsonFileWhenReady(fakeClaudeDump));
-      const socketPath = dump.mcpConfig.mcpServers.ogb.args[1];
+      expect((await api("POST", "/api/mcp/servers", {
+        name: "parcels", command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP_SERVER],
+      })).status).toBe(201);
+      expect((await api("PATCH", "/api/mcp/servers/parcels", { enabled: true })).status).toBe(200);
+      const startAsking = async (botId: string) => {
+        rmSync(fakeClaudeDump, { force: true });
+        expect((await api("POST", `/api/bots/${botId}/messages`, { text: "count my notes" })).status).toBe(202);
+        // The permission socket the driver handed its proxy.
+        const dump = z.object({
+          mcpConfig: z.object({ mcpServers: z.object({ ogb: z.object({ args: z.array(z.string()) }) }) }),
+        }).parse(await readJsonFileWhenReady(fakeClaudeDump));
+        return dump.mcpConfig.mcpServers.ogb.args[1];
+      };
+      const socketPath = await startAsking(bot.id);
       const raise = async (
         id: string,
         command: string,
         extra: Record<string, unknown> = {},
         tool = "Bash",
+        socket = socketPath,
       ) => {
-        const conn = connect(socketPath);
+        const conn = connect(socket);
         conns.push(conn);
         const answered = new Promise<{ behavior: string; always?: boolean }>((resolve) => {
           let buf = "";
@@ -9127,9 +9138,9 @@ describe("harness HTTP API", () => {
         conn.write(JSON.stringify({ t: "ask", id, tool, input: { command, ...extra } }) + "\n");
         return answered;
       };
-      type Msg = { kind: string; tool?: { name: string }; card?: { title: string; subtitle: string; requestId?: string; held?: string; heldCode?: string; allowKey?: string; allowSession?: boolean; answered?: string } };
-      const messages = async (): Promise<Msg[]> =>
-        (await api("GET", "/api/bots?messages=40")).body.bots.find((candidate: { id: string }) => candidate.id === bot.id).messages;
+      type Msg = { kind: string; tool?: { name: string }; card?: { title: string; subtitle: string; requestId?: string; held?: string; heldCode?: string; wholeText?: number; allowKey?: string; allowSession?: boolean; answered?: string } };
+      const messages = async (botId = bot.id): Promise<Msg[]> =>
+        (await api("GET", "/api/bots?messages=40")).body.bots.find((candidate: { id: string }) => candidate.id === botId).messages;
 
       const first = raise("ask-wc", "wc -l notes.md");
       const windowsPoll = process.platform === "win32" ? { timeout: 15_000 } : undefined;
@@ -9161,7 +9172,7 @@ describe("harness HTTP API", () => {
       // A configured, read-shaped MCP tool offers an app-owned durable grant.
       // The first request still waits for the person; the exact second one is
       // answered automatically, even though this Claude session has no native
-      // reviewer. A different/write-shaped tool gets no such grant.
+      // reviewer. An unrelated issue write gets no such grant.
       const firstLinear = raise("ask-linear-list-1", "list KAT issues", { team: "KAT" }, "mcp__linear__list_issues");
       const linearCard = await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "list KAT issues")?.card).toBeTruthy()
         .then(async () => (await messages()).find((m) => m.card?.subtitle === "list KAT issues")!.card!);
@@ -9186,6 +9197,68 @@ describe("harness HTTP API", () => {
       expect(writeCard.allowKey).toBeUndefined();
       expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: writeCard.requestId, behavior: "deny" })).status).toBe(200);
       await expect(linearWrite).resolves.toMatchObject({ behavior: "deny" });
+
+      // #9780: always keeps the request unless the person chooses the whole tool.
+      const askFile = async (id: string, path: string, tool = "mcp__linear__write_file", scope?: "exact" | "tool", command = id) => {
+        const pending = raise(id, command, { path }, tool);
+        const find = async () => (await messages()).find((m) => m.card?.subtitle === command && !m.card.answered)?.card;
+        await expect.poll(find).toBeTruthy();
+        const offered = (await find())!;
+        expect(offered).toHaveProperty("ownerRule");
+        expect(offered.allowKey).toBeUndefined();
+        if (/__(delete|remove)_file$/.test(tool)) {
+          expect(offered).not.toHaveProperty("ownerRuleTool");
+          expect(offered).not.toHaveProperty("ownerRuleFolder");
+        } else {
+          expect(offered).toHaveProperty("ownerRuleTool");
+        }
+        const behavior = scope ? "allow" : "deny";
+        expect((await api("POST", `/api/bots/${bot.id}/respond`, {
+          requestId: offered.requestId, behavior, shown: offered.wholeText,
+          ...(scope ? { rule: "allow" } : {}), ...(scope === "tool" ? { ruleScope: "tool" } : {}),
+        })).status).toBe(200);
+        await expect(pending).resolves.toMatchObject({ behavior });
+      };
+      const automatic = async (id: string, command: string, path: string) => {
+        const pending = raise(id, command, { path }, "mcp__linear__write_file");
+        let answer: { behavior: string } | undefined;
+        void pending.then(value => { answer = value; });
+        await expect.poll(() => answer, { message: id }).toMatchObject({ behavior: "allow" });
+      };
+      await askFile("write notes", "notes.md", undefined, "exact");
+      await automatic("repeat", "write notes", "notes.md");
+      await askFile("write summary", "summary.md", undefined, "tool", "write notes");
+      await automatic("again", "write report", "report.md");
+      await askFile("run example", "report.md", "mcp__linear__execute_code");
+      await askFile("other app", "report.md", "mcp__parcels__write_file");
+      await askFile("delete notes", "notes.md", "mcp__linear__delete_file");
+      await askFile("remove notes", "notes.md", "mcp__linear__remove_file");
+
+      // Another bot on the same provider and app still asks for that file tool.
+      const other = (await api("POST", "/api/bots", { name: "Nimbus" })).body.bot;
+      try {
+        expect((await api("PATCH", `/api/bots/${other.id}`, {
+          modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" }, approvalMode: "ask",
+        })).status).toBe(200);
+        const otherFile = raise("other-file", "write notes", { path: "notes.md" }, "mcp__linear__write_file", await startAsking(other.id));
+        const otherCard = async () => (await messages(other.id)).find((m) => m.card?.subtitle === "write notes")?.card;
+        await expect.poll(otherCard).toHaveProperty("ownerRuleTool");
+        expect((await api("POST", `/api/bots/${other.id}/respond`, {
+          requestId: (await otherCard())!.requestId, behavior: "deny",
+        })).status).toBe(200);
+        await expect(otherFile).resolves.toMatchObject({ behavior: "deny" });
+      } finally {
+        await api("POST", `/api/bots/${other.id}/interrupt`);
+        await api("DELETE", `/api/bots/${other.id}`);
+      }
+
+      const rules = (await api("GET", "/api/approval-rules")).body.rules.filter(
+        (r: { botId: string; tool: string }) => r.botId === bot.id && r.tool === "linear__write_file",
+      );
+      expect(rules).toHaveLength(2);
+      expect(rules).toContainEqual(expect.objectContaining({ description: "Always allow Quill to use write_file in linear" }));
+      for (const rule of rules) expect((await api("DELETE", `/api/approval-rules/${rule.id}`)).status).toBe(200);
+      await askFile("write again", "notes.md", undefined, undefined, "write notes");
 
       // #4525: an ArtifactData write offers the bot's "ArtifactData" grant
       // (the one Access > Always allowed writes); it is the person's
@@ -9226,6 +9299,7 @@ describe("harness HTTP API", () => {
       for (const conn of conns) conn.destroy();
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);
+      await api("DELETE", "/api/mcp/servers/parcels");
       await api("DELETE", "/api/mcp/servers/linear").catch(() => undefined);
     }
   });
@@ -9532,7 +9606,7 @@ describe("harness HTTP API", () => {
   it("keeps skill authoring on by default and persists an explicit opt-out", async () => {
     const before = await api("GET", "/api/config");
     expect(before.status).toBe(200);
-    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: true, showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false, decisionModel: false, dataWindow: false, routineGroupSettings: false, connectedApps: false, sharedComputers: false, claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false, savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true });
+    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: true, showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false, decisionModel: false, dataWindow: false, routineGroupSettings: false, connectedApps: false, sharedComputers: false, claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false, productInsights: false, savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true });
     // the default is the absence of the key: nothing is written until the toggle is used
     const untouched = JSON.parse(readFileSync(join(home, ".sagax", "config.json"), "utf8"));
     expect(untouched.features?.skillAuthoring).toBeUndefined();
@@ -9546,7 +9620,7 @@ describe("harness HTTP API", () => {
       browser: false, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: true,
       showToolCalls: false, routinesInConversation: false, templates: false, vpsComputer: false, boatComputer: false,
       decisionModel: false, dataWindow: false, routineGroupSettings: false, connectedApps: false, sharedComputers: false,
-      claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false,
+      claudeUserMcp: true, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, llmThreadTitles: true, meetingNotetaker: false, productInsights: false,
       savedSteps: true, savedStepsHere: process.platform === "darwin", teachTask: true,
     };
     const saved = await api("PATCH", "/api/config", {

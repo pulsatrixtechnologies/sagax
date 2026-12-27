@@ -3,7 +3,7 @@
  * and headless captures. No server: the plan read answers from this file, and
  * the Mac's dictation is a stand-in that hears nothing. Invented names. Not
  * shipped in the app.
- * ?skin=<id>&lang=<code>&width=<frame px>&name=long|<model label>&usage=0
+ * ?skin=<id>&lang=<code>&width=<frame px>&name=long|<model label>&usage=0&tokens=<used, of 200000>
  * &layout=sagax|claude|grok|dots&bar=compact|expanded
  * A script resizes the frame by its style ([data-one-row-frame]). */
 import { StrictMode, useCallback, useMemo, useReducer, useState } from "react";
@@ -59,7 +59,7 @@ const bot = {
   id: "pepper", name: "Pepper", threadId: "t-1", title: "", description: "", color: "green", busy: false, unread: false, messages: [],
   modelSelection: { instanceId: "claude", model: "m" },
   tasks: [{ threadId: "t-1", title: "Work", createdAt: NOW, busy: false, unread: false,
-    ...(params.get("usage") === "0" ? {} : { usage: { turns: 4, input: 100, output: 50, context: { tokens: 84_000, window: 200_000 } } }) }],
+    ...(params.get("usage") === "0" ? {} : { usage: { turns: 4, input: 100, output: 50, context: { tokens: Number(params.get("tokens") ?? 84_000), window: 200_000 } } }) }],
 } as unknown as Bot;
 const start: AppState = {
   ...initialState,

@@ -470,14 +470,25 @@ object ApprovalChoices {
  * twice (`ios/App/ChatView.swift`).
  */
 object ApprovalAnswers {
-    /** [read]: the card's whole request was on the screen that answers ([RequestReviewSheet]). */
-    suspend fun choose(session: Session, chat: Chat, card: OptionCard, choice: String, read: Boolean = false) {
-        session.answer(chat, card, choice, read = read)
+    /**
+     * [read]: the card's whole request was on the screen that answers ([RequestReviewSheet]).
+     * [whole]: so was the card's text, which a yes covers (`OptionCard.wholeText`).
+     */
+    suspend fun choose(
+        session: Session,
+        chat: Chat,
+        card: OptionCard,
+        choice: String,
+        read: Boolean = false,
+        whole: Boolean = read,
+    ) {
+        session.answer(chat, card, choice, read = read, whole = whole)
     }
 
     suspend fun grant(session: Session, chat: Chat.BotChat, card: OptionCard, choice: String) {
         session.alwaysAllow(chat.bot, card)
-        session.answer(chat, card, choice, rememberingPermission = false)
+        // only the chat's card offers it, with its text whole
+        session.answer(chat, card, choice, rememberingPermission = false, whole = true)
     }
 }
 

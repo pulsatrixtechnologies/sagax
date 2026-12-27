@@ -6,33 +6,49 @@ import type { InterfaceLayout } from "../interface-layout";
 export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
-  "tableTools", "codeTools",
+  "tableTools", "codeTools", "widgetTools",
+  // the tools of a message and of what it holds (#10177)
+  "messageActions", "messageExtras", "videoTools", "diagramTools",
+  "keptParts",
+  "keptTools",
+  "keptBulk",
+  "keptRow",
   "composerBar",
+  // a layout's own chips under the box and its new conversation's home (Claude, #10941)
+  "composerContext", "home", "library",
   "sidebar",
   "conversationHeader",
   "botPage",
   "botPanelSections",
   "botPanelButtons",
   "routineNotice",
+  // the direct action on a conversation's only open request (#9817)
+  "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
   "reviewChoices",
+  "drawing",
+  "projectTabs", "creationTools", "creationFilters", "creationRow",
+  "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
 /** Movable composer bar items (text field and Send stay fixed outside). The
  * bar has no Stop: the activity line above it holds it (D-20261204-015). */
 export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
-/** Every id the bar's zone keeps: Research joins the four only where the
- * layout's + menu offers it (Inspired by Claude, #8701). A saved order without
- * it draws it beside the +, and no other layout has to step over it. */
-export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
+/** Every id the bar's zone keeps. "context" is the conversation's ring, apart
+ * from the plan's ("usage") since #10385: a saved order without it draws it
+ * where the layout seats it (src/lib/composer-meter-seats.ts). Research joins
+ * only where the layout's + menu offers it (Inspired by Claude, #8701): a
+ * saved order without it draws it beside the +, and no other layout has to
+ * step over it. */
+export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "context", "research"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
 /** Only list and step through controls the preset offers. Keep all saved ids. */
 export function composerBarIds(composer: InterfaceLayout["composer"]): readonly string[] {
-  const ids = composer.plus === "connections" ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
-  return composer.model === "none" ? ids.filter((id) => id !== "model") : ids;
+  return COMPOSER_BAR_KNOWN_IDS.filter((id) => (id !== "research" || composer.plus === "connections") && (id !== "model" || composer.model !== "none"));
 }
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
@@ -54,7 +70,10 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "library",
   "accountUsage",
   "placesInbox",
-  "threadOwner",
+  "create-project",
+  "create-markdown",
+  "create-presentation",
+  "create-design",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 
@@ -68,11 +87,21 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "exportMenu",
   "liveCall",
   "tasks",
+  "pinRail",
+  "threadReturn",
+  "focusPins",
 ] as const;
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const SKILL_BLOCK_IDS = ["skills:recovery", "skills:list"] as const;
+export const SKILL_ACTION_IDS = ["skills:reimport", "skills:archive"] as const;
+export const MEMORY_SETTINGS_IDS = ["memory:toggle", "memory:choice", "memory:team"] as const;
+export const MEMORY_SOURCE_IDS = ["memory:builtin", "memory:external", "memory:retry"] as const;
 export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
+export const TEAM_NOTE_FIELDS = ["note:kind", "note:name", "note:text"] as const;
+export const TEAM_NOTE_SECTIONS = ["note:draft", "note:version"] as const;
+export const TEAM_NOTE_ACTIONS = ["note:cancel", "note:save"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
   "tab:outcomes",
@@ -86,7 +115,14 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...SKILL_BLOCK_IDS,
+  ...SKILL_ACTION_IDS,
+  ...MEMORY_SETTINGS_IDS,
+  ...MEMORY_SOURCE_IDS,
   ...MEMORY_GAUGE_IDS,
+  ...TEAM_NOTE_FIELDS,
+  ...TEAM_NOTE_SECTIONS,
+  ...TEAM_NOTE_ACTIONS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 
@@ -103,6 +139,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "computer",
   "voiceChat",
   "taskList",
+  "unfinishedWork",
   "coding",
   "remoteSessions",
   "permissions",
@@ -120,8 +157,23 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
+
+/** composerBar: what the person saw of the context's ring and the plan's that
+ * the saved order no longer says, after another button was moved or hidden
+ * (src/lib/composer-meter-seats.ts). Absent or null: the order says it all. */
+export type RingPins = {
+  /** A layout with two rings draws the plan against the field, not at its place. */
+  planStart?: boolean;
+  /** The context stands with the model (under the box where the model is). */
+  contextUnder?: boolean;
+  /** The two are drawn as one ring in a layout that has one. */
+  joined?: boolean;
+  /** The order holds the context where a layout with one ring left it; the
+   * person never placed it, so a layout with two rings seats it by the model. */
+  contextByModel?: boolean;
+};
 
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */
@@ -130,7 +182,10 @@ export type ZoneLayout = {
   hidden: string[];
   /** composerBar: how many of the first order items sit left of the text field. */
   left?: number;
-  /** composerBar: where the usage pill sits when shown. */
+  ringPins?: RingPins | null;
+  /** composerBar: the writer knows the context (shared/ui-layout.ts, `markContext`). */
+  contextKept?: boolean | null;
+  /** composerBar: where the plan's limits sit when shown. */
   usagePlacement?: UsagePlacement;
 };
 

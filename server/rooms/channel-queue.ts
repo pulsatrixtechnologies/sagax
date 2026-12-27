@@ -13,7 +13,7 @@ import { drainCoalesceHead, DRAIN_COALESCE_MAX_ITEMS, WAITING_LINES_COALESCE_WIN
 import type { ResolvedSender } from "../../shared/wire.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 
-export interface ChannelQueueItem {
+export interface ChannelQueueItem extends WrittenBy {
   id: string;
   text: string;
   replyToId?: string;
@@ -25,10 +25,6 @@ export interface ChannelQueueItem {
   sender?: ResolvedSender;
   /** who the ledger books the room turn it starts to, captured when sent */
   trigger?: UsageTrigger;
-  /** whether the person wrote it (Message.typed), so the drained line says so */
-  typed?: boolean;
-  /** the message a press was made on (Message.pressedOn) */
-  pressedOn?: WrittenBy["pressedOn"];
   /** when the words were queued (epoch ms): drain-time coalescing splits
    * one sender's items when the gap between them outgrows the window */
   queuedAt: number;
@@ -83,9 +79,7 @@ export function queueChannelMessage(
     via?: "api";
     sender?: ResolvedSender;
     trigger?: UsageTrigger;
-    typed?: boolean;
-    pressedOn?: WrittenBy["pressedOn"];
-  } = {},
+  } & WrittenBy = {},
 ): QueuedChannelMessage {
   const entry = queues.get(threadId) ?? { groupId, items: [] };
   if (entry.groupId !== groupId) throw new Error("queued task belongs to another channel");
@@ -264,6 +258,8 @@ export function headChannelGroup(items: readonly ChannelQueueItem[]): ChannelQue
  * the same. */
 function coalesceIdentity(item: ChannelQueueItem): string {
   if (item.via === "api") return `api:${item.id}`;
+  // a line nothing proves the sender of never joins the person's own words
+  if (item.unproven || item.provenance === "unproven") return `unproven:${item.id}`;
   if (item.mode !== "chat") return `mode:${item.mode}:${item.id}`;
   if (item.sender) return `person:${item.sender.id ?? item.sender.name}`;
   return "person:local";

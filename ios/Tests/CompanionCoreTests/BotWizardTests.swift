@@ -188,7 +188,7 @@ final class BotWizardTests: XCTestCase {
     func testDesignerProfileMatchesTheDesktop() {
         let fr = BotWizardRules.designerProfile(french: true)
         XCTAssertEqual(fr.name, "Concepteur de bots")
-        XCTAssertEqual(fr.title, "Conçoit vos bots")
+        XCTAssertEqual(fr.title, "Conçoit tes bots")
         XCTAssertTrue(fr.soul.hasPrefix("Tu es le Concepteur de bots."))
         let en = BotWizardRules.designerProfile(french: false)
         XCTAssertEqual(en.name, "Bot designer")

@@ -223,14 +223,14 @@ describe("Settings → Appearance", () => {
       rows: [...section.matchAll(/data-settings-row="([^"]+)"/g)].map((match) => match[1]),
     }));
     expect(groups).toEqual([
-      { id: "theme", title: "Theme and colors", rows: ["interfacePresets", "skinVariant-color", "themeCustomize", "backgroundEffects"] },
+      { id: "theme", title: "Theme and colors", rows: ["interfacePresets", "classicPalette", "skinVariant-color", "themeCustomize", "backgroundEffects"] },
       { id: "layout", title: "Layout", rows: [
-        "chatWidth", "conversationHeader", "composerBottomSpace", "botPanelLayout", "botPanelHeadAlign",
+        "chatWidth", "conversationHeader", "composerBottomSpace", "focusPins", "fullPage", "botPanelLayout", "botPanelHeadAlign",
         "personalize.sidePanelLibrary", "allHistory", "usagePillShape.menuBar",
       ] },
       { id: "conversation", title: "Conversation", rows: [
         "messageBar", "messageBarLayout", "personalize.lightModelMenu", "usagePillInBar", "usagePillPlacement",
-        "usagePillShape.messageBar", "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
+        "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
         "personalize.composerSuggestions", "threadsView", "freshTopic", "streamReplies", "toolCalls",
       ] },
       { id: "sidebar", title: "Sidebar", rows: [

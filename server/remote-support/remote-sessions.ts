@@ -13,6 +13,7 @@ import {
   safeRemotePath,
   safeUploadName,
   type RemoteInventoryState,
+  type RemoteSessionClient,
   type RemoteSessionFacts,
   type RemoteSessionOs,
   type RemoteSessionView,
@@ -28,8 +29,8 @@ import type { TerminalResourceRegistry } from "../terminal-resources/registry.ts
 import type { createTerminalSessionManager } from "../terminal/terminal-sessions.ts";
 import { createTailcatAdapter } from "../terminal-resources/adapters/tailcat.ts";
 import { resolveSystemSsh, resolveTailcatBinary } from "../tailcat-bin.ts";
-import { markSessionClosed } from "./remote-support-local.ts";
-import { createRemoteControlSessions, type ControlAuditEvent, type ControlHandle, type SpawnControl } from "./remote-control-session.ts";
+import { markSessionClosed, recallSupportSession } from "./remote-support-local.ts";
+import { asksEachStream, createRemoteControlSessions, type ScreenSession, type ControlAuditEvent, type ControlHandle, type SpawnControl } from "./remote-control-session.ts";
 import { createRemoteControlAudit } from "./remote-control-audit.ts";
 import {
   bindFlowOwner,
@@ -50,6 +51,7 @@ import {
   snapshotCommand,
   stopCommand,
   supportOwnersOfId,
+  removeSupportSessionsOf,
   tailcatCopyArgv,
   tailcatSshArgv,
   TRANSPORT_FAILED,
@@ -63,6 +65,8 @@ import type { AdminSessionInput } from "../../shared/remote-session-admin.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
 import { remoteCommandReadOnly } from "./remote-session-exec.ts";
 import { HOST_SESSION_LIFE_MS, HOST_GATEWAY_CLOSE_MS, HOST_OS_READ_WAIT_MAX_MS, withinLimit } from "./host-gateway-bound.ts";
+import { connectSessionPort } from "./remote-port-connect.ts";
+import type { SpawnPortStream } from "./remote-port-stream.ts";
 import { createTunnelQueue, isTunnelRefusal, SESSION_STOP_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, type TunnelRefusal } from "./tunnel-queue.ts";
 
 /** A call the tunnel queue never sent. `closed` starts with the words the
@@ -93,6 +97,8 @@ export interface PublishRemoteSession {
   /** Absent when nobody named it (the support page detected it): Sagax asks
    * the computer through the tunnel, and says Windows when it cannot. */
   os?: RemoteSessionOs;
+  /** How the computer joined; absent when Perspicax did not say. */
+  client?: RemoteSessionClient;
   elevated: boolean;
   endAt: string;
   facts?: RemoteSessionFacts;
@@ -157,6 +163,8 @@ export type RemoteSessionDeps = {
   controlAudit?: { write(event: ControlAuditEvent): void };
   /** How the control helper is spawned (default: tailcat ssh over the tunnel). Tests inject a fake. */
   controlSpawn?: SpawnControl;
+  /** The same for a stream to a port of the computer (`connectPort`). */
+  portSpawn?: SpawnPortStream;
   /** The system ssh client tailcat execs (default: looked up on this host). */
   systemSsh?: () => string | null;
   /** How long a tailcat call waits for its turn on a busy tunnel (tests). */
@@ -172,6 +180,8 @@ export type RemoteSessionDeps = {
   /** The per-session action audit (exec, file transfers), for the Remote
    * Sessions logs view. The command is redacted again at the sink. */
   actionsAudit?: { write(event: RemoteSessionActionEvent): void };
+  /** A session ended, however it did: its one-time links end with it (#9646). */
+  onEnded?(id: string): void;
 };
 
 export type RemoteSessionEnv = {
@@ -187,6 +197,10 @@ export type RemoteSessionEnv = {
   controls: ReturnType<typeof createRemoteControlSessions>;
   tunnelOf: (row: Pick<StoredSession, "id" | "code" | "principalId" | "botId">) => ReturnType<typeof readTunnel>;
   sagaxOpened: (row: StoredSession) => boolean;
+  /** What the control manager needs to say whose agreement covers its screen. */
+  screenSession: (row: StoredSession) => ScreenSession;
+  /** The card view, with the session's screen statistics (remote-control-stats.ts). */
+  viewWithStats: (row: StoredSession) => RemoteSessionView;
   readonly rows: StoredSession[];
   prune: () => boolean;
   persist: () => void;
@@ -199,6 +213,8 @@ export type RemoteSessionEnv = {
   sshQueued: (session: StoredSession, command: string, timeoutMs: number, force?: boolean) => Promise<CommandResult | TunnelRefusal | null>;
   /** One tailcat call for a session, after the ones already on its tunnel. */
   tunnelRun: (session: StoredSession, argv: (tunnel: { keyPath: string; address: string }) => string[], timeoutMs: number, force?: boolean, ownWaitMs?: number) => Promise<CommandResult | TunnelRefusal | null>;
+  /** The tunnel held for a stream that stays open (`connectPort`). */
+  holdTunnel: (session: StoredSession, keyPath: string) => ReturnType<ReturnType<typeof createTunnelQueue>["hold"]>;
   /** The session closed: drop its queue and stop its running call. */
   endTunnel: (session: StoredSession) => Promise<void>;
   reading: Map<string, Promise<void>>;
@@ -216,8 +232,6 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   const actionsAudit = deps.actionsAudit;
   const now = deps.now ?? (() => Date.now());
   const stats = createControlStats(now);
-  /** The card view with the session's screen statistics (remote-control-stats.ts). */
-  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   const run = deps.run ?? runCommand;
   const home = deps.home ?? defaultFlowHome;
   const supportDir = deps.supportDir;
@@ -235,6 +249,12 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     if (!dir) return false;
     return supportOwnersOfId(dir, row.id).some((owner) => owner.code === row.code && owner.principalId === row.principalId && owner.botId === row.botId);
   };
+  // The folder that gives the session its tunnel also says if it was opened on an enrolled computer.
+  const screenSession = (row: StoredSession): ScreenSession => {
+    const dir = supportDir?.();
+    return { id: row.id, client: row.client, enrolled: Boolean(dir && recallSupportSession(dir, row.code)?.hostId) };
+  };
+  const viewWithStats = (row: StoredSession) => viewOf(row, stats.statsOf(row.id), asksEachStream(screenSession(row)));
   const file = path.join(deps.dataDir, FILE);
   let rows: StoredSession[] = [];
   /** Sessions opened for a bot computer, marked before their first publish. */
@@ -271,6 +291,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     mkdirSync(deps.dataDir, { recursive: true });
     writeFileSync(file, JSON.stringify({ sessions: rows }), { mode: 0o600 });
     try { chmodSync(file, 0o600); } catch { /* windows */ }
+    // every way a session ends saves it here
+    for (const row of rows) if (row.state === "ended") deps.onEnded?.(row.id);
   };
   const exclusive = <T>(work: () => Promise<T> | T): Promise<T> => {
     const runWork = chain.then(work, work);
@@ -312,6 +334,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     if (!tunnel) return Promise.resolve(null);
     return queue.submit(tunnel.keyPath, argv(tunnel), timeoutMs, force ? () => true : stillLive(session, tunnel.keyPath), ownWaitMs);
   };
+  /** The tunnel itself, for a stream that stays open: same queue, same rule. */
+  const holdTunnel = (session: StoredSession, keyPath: string) => queue.hold(keyPath, stillLive(session, keyPath));
   /** The session closed: its waiting calls are refused (never sent) and the
    * running one stopped; resolves once the tunnel is free. */
   const endTunnel = async (session: StoredSession): Promise<void> => {
@@ -461,6 +485,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     controls,
     tunnelOf,
     sagaxOpened,
+    screenSession,
+    viewWithStats,
     get rows() { return rows; },
     set rows(next: StoredSession[]) { rows = next; },
     prune,
@@ -472,6 +498,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     ssh,
     sshQueued,
     tunnelRun,
+    holdTunnel,
     endTunnel,
     reading,
     inspect,
@@ -486,10 +513,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
 function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
   const {
     deps, rows, prune, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
-    sagaxOpened, controls, ssh, supportDir, home, now, endTunnel,
+    sagaxOpened, controls, ssh, supportDir, home, now, endTunnel, viewWithStats,
   } = env;
-  const { stats } = env;
-  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   return {
     viewWithStats,
     // A closed or hidden row must never be treated as a lost registration.
@@ -554,6 +579,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
             code: input.code,
             os: input.os ?? "windows",
             ...(input.os ? {} : { osGuessed: true }),
+            ...(input.client ? { client: input.client } : {}),
             elevated: input.elevated,
             endAt: input.endAt,
             state: "connected",
@@ -569,6 +595,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
             row.os = input.os;
             delete row.osGuessed;
           }
+          if (input.client) row.client = input.client;
           row.elevated = input.elevated;
           row.endAt = input.endAt;
           row.state = "connected";
@@ -679,6 +706,26 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         return viewWithStats(session);
       });
     },
+    /** Account deletion: their sessions end (tunnel and live control cut),
+     * their rows go and so does the support folder each one named them in. */
+    async forgetPerson(principalId: string): Promise<void> {
+      const who = principalId.trim().toLowerCase();
+      const theirs = rows.filter((row) => row.principalId.trim().toLowerCase() === who);
+      for (const row of theirs) {
+        if (row.state !== "connected") continue;
+        row.state = "ended";
+        deps.onEnded?.(row.id); // the row is gone before the next save
+        controls.closeSession(row.id);
+        await endTunnel(row).catch(reportBackgroundError);
+      }
+      await exclusive(() => {
+        for (let index = rows.length - 1; index >= 0; index--) if (rows[index]!.principalId.trim().toLowerCase() === who) rows.splice(index, 1);
+        persist();
+      });
+      const dir = supportDir?.();
+      if (dir) removeSupportSessionsOf(dir, who);
+    },
+
     /** Every session this server knows, for the admin Remote Sessions page
      * (server/remote-support/remote-sessions-admin.ts). The page, not this store, decides who
      * may see each row. No address or key leaves here. */
@@ -700,6 +747,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         botId: row.botId,
         ...(row.inventory ? { inventory: row.inventory } : {}),
         reachable: Boolean(tunnelOf(row)),
+        ...(asksEachStream(env.screenSession(row)) ? { screenAsks: true } : {}),
       }));
     },
     /** End any session by id, for the admin page (a workspace admin ends a
@@ -774,9 +822,8 @@ function activeFromEnv(env: RemoteSessionEnv, principalId: string, botId: string
 function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typeof createRemoteSessionLifecycle>["endByCode"]) {
   const {
     deps, rows, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
-    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home,
+    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home, viewWithStats,
   } = env;
-  const viewWithStats = (session: StoredSession) => viewOf(session, env.stats.statsOf(session.id));
 
   // One bounded tailcat ping per ask, in the tunnel's queue like every call
   // on that key (#3430): see remote-session-latency.ts.
@@ -932,6 +979,8 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
       refresh(session);
       // never a Windows screenshot on a computer whose OS is not known yet
       if (session.osGuessed || session.headless) return null;
+      const agreement = env.controls.agreement(env.screenSession(session));
+      if (!agreement) return null;
       const plan = screenshotPlan(session.os);
       const shot = await ssh(session, plan.command, 20_000);
       if (shot && shot.stdout.includes(SCREEN_PERMISSION)) {
@@ -947,7 +996,8 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
       if ("error" in pulled) return null;
       if (pulled.bytes.length < 8 || pulled.bytes[0] !== 0x89) return null;
       if (session.screenDenied) await exclusive(() => { delete session.screenDenied; writeCard(session); persist(); });
-      return pulled.bytes;
+      // the agreement it was taken under may have ended on the way
+      return env.controls.agreement(env.screenSession(session)) === agreement ? pulled.bytes : null;
     },
     /** The technician says which OS it is (the computer could not tell, or it
      * told wrong): the card is read again with that OS's commands. */
@@ -984,6 +1034,10 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
         timedOut: Boolean(result.timedOut),
       };
     },
+    /** One byte stream to a port of that computer (#9928): remote-port-connect.ts. */
+    connectPort: (input: { principalId: string; botId: string; id: string; port: number; actor?: string }) =>
+      connectSessionPort(env, ops.target({ ...input, threadId: "" }), { port: input.port, actor: input.actor, refusal: refusalText, spawn: deps.portSpawn,
+        readOs: (session) => withinLimit(inspect(session), deps.osReadWaitMaxMs ?? HOST_OS_READ_WAIT_MAX_MS, undefined) }),
     /** Whether the tunnel still answers (#3492) and the card's bounded
      * measurement (remote-session-latency.ts): one tailcat ping per ask. */
     reachable: (input: { principalId: string; botId: string; id: string }) => pings.reachable(input),

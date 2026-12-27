@@ -28,7 +28,7 @@ struct DesktopAboutModal: View {
         }
         .ignoresSafeArea()
         .background(DesktopEscapeKey(action: close))
-        .sheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
+        .themedSheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
             SafariSheet(url: item.url).ignoresSafeArea()
         }
         .accessibilityElement(children: .contain)

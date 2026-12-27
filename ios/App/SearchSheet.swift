@@ -34,20 +34,22 @@ struct SearchSheetMetrics {
         let size = pt(Theme.Metric.glassLarge)
         return quickSearch ? max(Theme.Metric.glassLarge, size) : size
     }
-    var fieldHeight: CGFloat { quickSearch ? max(control, pt(52)) : control }
+    /// The reference layout's results stand as its home rows do.
+    private var tall: Bool { quickSearch && Theme.isGrok }
+    var fieldHeight: CGFloat { quickSearch && !Theme.isGrok ? max(control, pt(52)) : control }
     var headerGap: CGFloat { pt(7.7) }
     /// The header's top inside the sheet (y 80 on screen).
     var headerTop: CGFloat { pt(80 - SearchSheet.top) }
     /// Space between the header and the first results.
     var listTop: CGFloat { pt(quickSearch ? 8 : 155.67 - 124) }
     var listEdge: CGFloat { quickSearch ? pt(8) : 0 }
-    var rowHeight: CGFloat { quickSearch ? max(44, pt(56)) : pt(HomeMetrics.rowHeight) }
+    var rowHeight: CGFloat { tall ? pt(74) : quickSearch ? max(44, pt(56)) : pt(HomeMetrics.rowHeight) }
     var rowRadius: CGFloat { min(Theme.Metric.cardRadius, 12) }
-    var slot: CGFloat { quickSearch ? 28 : pt(HomeMetrics.rowMascot) }
+    var slot: CGFloat { tall ? pt(46) : quickSearch ? 28 : pt(HomeMetrics.rowMascot) }
     /// New chat draws the mascots as the home roster does.
     var drawn: CGFloat { quickSearch ? slot : pt(HomeMetrics.rowMascotDrawn) }
     var rowLeading: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowLeading) }
-    var textGap: CGFloat { pt(quickSearch ? 12 : HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
+    var textGap: CGFloat { pt(tall ? 16 : quickSearch ? 12 : HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
     var rowTrailing: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowTrailing) }
     var lineGap: CGFloat { pt(quickSearch ? 2 : 5.03) }
     var searchIcon: CGFloat { pt(quickSearch ? 20 : 15.3) }
@@ -71,6 +73,8 @@ extension SearchScope {
         case .people: String(localized: "Member")
         case .threads: String(localized: "Thread")
         case .messages: String(localized: "Message")
+        case .files: String(localized: "Files")
+        case .routines: String(localized: "Routines")
         }
     }
 }
@@ -91,6 +95,8 @@ struct SearchSheet: View {
     @ObservedObject private var directory = PeopleDirectory.shared
     /// Show threads off: no Threads scope and no thread result.
     @ObservedObject private var sidebarPrefs = SidebarPrefsModel.shared
+    @State private var routines: [Routine] = []
+    @State private var selectedRoutine: Routine?
     @State private var query = ""
     @State private var scopes: Set<SearchScope>?
     @State private var hits: [SearchHit] = []
@@ -110,7 +116,7 @@ struct SearchSheet: View {
     private static let radius: CGFloat = Theme.continuous(38)
 
     private var organization: Bool { session.surfaceGate.allows(.people) }
-    private var available: [SearchScope] { SearchCatalog.scopes(mode: mode, organization: organization, showThreads: sidebarPrefs.threads.allows(.search)) }
+    private var available: [SearchScope] { SearchCatalog.scopes(mode: mode, organization: organization, showThreads: sidebarPrefs.threads.allows(.search), includeLibrary: grok) }
     private var active: Set<SearchScope> { (scopes ?? Set(available)).intersection(available) }
     private var trimmed: String { SearchCatalog.normalized(query) }
 
@@ -125,18 +131,21 @@ struct SearchSheet: View {
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: 0) {
-                    header(metrics)
-                    if metrics.quickSearch {
+                    if grok { scopePills(metrics, top: page ? proxy.safeAreaInsets.top : metrics.headerTop) } else { header(metrics) }
+                    if metrics.quickSearch, !grok {
                         Divider().overlay(Theme.hairline)
                             .padding(.top, metrics.pt(8))
                             .accessibilityHidden(true)
                     }
                     results(metrics)
+                        // the quick search has its own rule under the field
+                        .themedEdgeFades(top: metrics.quickSearch && !grok ? 0 : 14, bottom: 0)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { if grok { bottomField(metrics) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(metrics.quickSearch ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
-                .clipShape(SheetTopShape(radius: embedded ? 0 : Self.radius))
-                .padding(.top, embedded ? 0 : Self.top)
+                .background(metrics.quickSearch && !grok ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded || page ? 0 : Self.radius))
+                .clipShape(SheetTopShape(radius: embedded || page ? 0 : Self.radius))
+                .padding(.top, embedded || page ? 0 : Self.top)
                 .ignoresSafeArea(edges: embedded ? [] : [.top, .bottom])
             }
         }
@@ -162,6 +171,14 @@ struct SearchSheet: View {
         }
         .task(id: SearchTaskKey(query: trimmed, messages: active.contains(.messages))) { await runSearch() }
         .task { await directory.load(session) }
+        .task(id: grok) {
+            if grok { routines = await session.loadRoutines().routines }
+        }
+        .themedSheet(item: $selectedRoutine) { routine in
+            NavigationStack {
+                RoutineDetailView(routine: routine) { routines = await session.loadRoutines().routines }
+            }
+        }
         .onDisappear { openTask?.cancel() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(mode == .newChat ? "new-chat-sheet" : "search-sheet")
@@ -173,6 +190,69 @@ struct SearchSheet: View {
         openTask = nil
         focused = false
         close()
+    }
+
+    // MARK: The reference layout
+
+    /// The scopes as pills at the top, the field over the keyboard.
+    private var grok: Bool { mode == .search && themePalette.id.isGrok }
+
+    /// A page of its own there, up to the status bar: no strip of the home
+    /// over it.
+    private var page: Bool { grok && !embedded }
+
+    /// The scopes in the person's order, without the ones Customize hides.
+    private var pills: [SearchScope] {
+        sidebarPrefs.uiLayout.visible(.grokSearch).compactMap(SearchScope.init(rawValue:)).filter(available.contains)
+    }
+
+    private func scopePills(_ m: SearchSheetMetrics, top: CGFloat) -> some View {
+        // with every filter hidden, "All" alone would choose nothing
+        ScrollView(.horizontal, showsIndicators: false) {
+            if !pills.isEmpty { HStack(spacing: 8) {
+                pill("All", on: active.count == available.count, id: "search-scope.all") { scopes = nil }
+                ForEach(pills) { scope in
+                    pill(scope.titleResource, on: active == [scope], id: "search-scope.\(scope.id)") { scopes = [scope] }
+                }
+            }
+            .padding(.horizontal, m.edge) }
+        }
+        .padding(.top, top)
+        .padding(.bottom, m.pt(6))
+    }
+
+    private func pill(_ title: LocalizedStringResource, on: Bool, id: String, choose: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.snappy(duration: 0.2)) { choose() }
+        } label: {
+            Text(title)
+                .font(Theme.font(12.5 * typeScale, .medium))
+                .fixedSize()
+                .foregroundStyle(on ? Theme.bg : Theme.textPrimary)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 32)
+                .background(on ? Theme.textPrimary : Theme.cardRaised, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    private func bottomField(_ m: SearchSheetMetrics) -> some View {
+        HStack(spacing: 10) {
+            searchField(m)
+                .themeGlass(Capsule(), interactive: false)
+                .chatGlassRim(Capsule())
+            circleButton(systemImage: "xmark", size: m.control, weight: .regular, label: "Close", id: "search-close", action: dismiss)
+                .grokRim(Circle())
+        }
+        .padding(.horizontal, m.edge)
+        .padding(.top, 8)
+        .padding(.bottom, max(keyboardHeight, 24) + 10)
+        .background(alignment: .bottom) { ScrollEdgeGround(edge: .bottom, solid: max(keyboardHeight, 24) + 30, tail: 40) }
     }
 
     // MARK: Header
@@ -222,6 +302,7 @@ struct SearchSheet: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
                         .foregroundStyle(placeholderColor)
                         .frame(width: m.quickSearch ? 44 : 32, height: m.quickSearch ? 44 : 32)
                         .contentShape(Rectangle())
@@ -265,18 +346,8 @@ struct SearchSheet: View {
         let narrowed = active.count < available.count
         return Menu {
             ForEach(available) { scope in
-                Button {
-                    toggle(scope)
-                } label: {
-                    if active.contains(scope) {
-                        Label {
-                            Text(scope.titleResource)
-                        } icon: {
-                            Image(systemName: "checkmark")
-                        }
-                    } else {
-                        Text(scope.titleResource)
-                    }
+                MenuChoice(active.contains(scope), choose: { toggle(scope) }) {
+                    Text(scope.titleResource)
                 }
             }
             if narrowed {
@@ -312,6 +383,10 @@ struct SearchSheet: View {
     private var entries: [SearchEntry] {
         let state = session.state
         let people = organization ? (directory.directory?.messageable(viewer: session.roomViewer.actorId) ?? []) : []
+        let library = grok && (!trimmed.isEmpty || scopes != nil)
+            ? SearchCatalog.library(query: trimmed, scopes: active, bots: state.bots, rooms: state.rooms,
+                                    routines: routines, transcript: { session.visibleTranscript(forThread: $0) },
+                                    schedule: { RoutineWording.compact($0) }) : []
         return SearchCatalog.entries(
             mode: mode,
             query: query,
@@ -321,12 +396,12 @@ struct SearchSheet: View {
             people: people,
             hits: hits,
             canCreateBots: session.surfaceGate.allows(.createBot) && createBot != nil,
-            recency: { state.visibleTranscript(forThread: $0).last?.at }
+            recency: { session.visibleTranscript(forThread: $0).last?.at }
         )
         .filter { entry in
             if case .createGroup = entry { return createGroup != nil }
             return true
-        }
+        } + library
     }
 
     private func results(_ m: SearchSheetMetrics) -> some View {
@@ -339,7 +414,10 @@ struct SearchSheet: View {
             // above the list's top padding, so scrolling here keeps it
             Color.clear.frame(height: 0).id(Self.listTopID)
             LazyVStack(alignment: .leading, spacing: 0) {
-                if m.quickSearch {
+                if grok {
+                    // the kind is at the end of each row: no headings
+                    ForEach(sections.flatMap { scopedEntries[$0, default: []] }) { resultButton($0, metrics: m) }
+                } else if m.quickSearch {
                     ForEach(sections, id: \.self) { scope in
                         let first = scope == sections.first
                         if !first {
@@ -394,7 +472,7 @@ struct SearchSheet: View {
             }
             .padding(.horizontal, m.listEdge)
             .padding(.top, m.listTop)
-            .padding(.bottom, 24 + keyboardHeight)
+            .padding(.bottom, grok ? 12 : 24 + keyboardHeight)
           }
         }
         .environment(\.desktopTheme, DesktopTheme.of(themePalette))
@@ -402,6 +480,15 @@ struct SearchSheet: View {
         // a new query reads from its first result, never from where the
         // last one was scrolled
         .onValueChange(of: trimmed) { _ in reader.scrollTo(Self.listTopID, anchor: .top) }
+        // a keyboard that rises late moved the reference layout's first row
+        // under the filters
+        .onValueChange(of: keyboardHeight) { height in
+            guard grok, height > 0, trimmed.isEmpty else { return }
+            Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                reader.scrollTo(Self.listTopID, anchor: .top)
+            }
+        }
         // and the sheet opens on its first row once the keyboard has risen
         // (its height arrives as the list's end padding while it slides in)
         .task {
@@ -482,6 +569,7 @@ struct SearchSheet: View {
         case let (_, .room(room)): "search-row.\(room.id)"
         case let (_, .person(person)): "search-person.\(person.principalId)"
         case let (_, .thread(bot, task)): "search-thread.\(bot.id).\(task.threadId)"
+        case (_, .file), (_, .routine): "search-\(entry.id)"
         case let (_, .message(hit)): "search-hit.\(hit.id)"
         }
     }
@@ -501,7 +589,10 @@ struct SearchSheet: View {
             run(entry) { await PeopleDirectory.shared.openConversation(with: person.principalId, session: session) }
         case let .thread(bot, task):
             run(entry) { await session.switchTask(task, for: bot).map(Chat.bot) }
-        case let .message(hit):
+        case let .routine(routine, _):
+            focused = false
+            selectedRoutine = routine
+        case let .message(hit), let .file(hit, _):
             run(entry) { await session.open(hit) }
         }
     }
@@ -543,7 +634,10 @@ private struct SearchTaskKey: Hashable {
     let messages: Bool
 }
 
-private extension SearchScope {
+extension SearchScope {
+    /// The filter's own word, for Customize.
+    var titleKey: LocalizedStringKey { LocalizedStringKey(String(localized: titleResource)) }
+
     var titleResource: LocalizedStringResource {
         switch self {
         case .bots: "Bots"
@@ -551,6 +645,8 @@ private extension SearchScope {
         case .people: "Members"
         case .threads: "Threads"
         case .messages: "Messages"
+        case .files: "Files"
+        case .routines: "Routines"
         }
     }
 }
@@ -583,8 +679,8 @@ struct SearchResultRow: View {
                     Text(Self.highlighted(Self.title(entry), range: titleRange, bold: true))
                         .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(large ? 2 : 1)
-                    if m.quickSearch, case let .message(hit) = entry {
+                        .lineLimit(large ? nil : 1)
+                    if m.quickSearch, !Theme.isGrok, !large, case let .message(hit) = entry {
                         Text(verbatim: RelativeStamp.list(hit.at))
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.textSecondary)
@@ -593,7 +689,14 @@ struct SearchResultRow: View {
                     Spacer(minLength: 8)
                     if busy {
                         ProgressView().controlSize(.mini)
-                    } else if !m.quickSearch, let label = Self.typeLabel(entry) {
+                    } else if m.quickSearch, Theme.isGrok, !large {
+                        // the date of a message, the kind of the rest, at the right
+                        Text(verbatim: Self.trailing(entry))
+                            .font(Theme.font(12 * typeScale))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    } else if !m.quickSearch, !large, let label = Self.typeLabel(entry) {
                         Text(verbatim: label)
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.parity(Color(hex: 0x575759), Theme.placeholder))
@@ -603,6 +706,12 @@ struct SearchResultRow: View {
                 }
                 ForEach(Self.details(entry, session: session, quickSearch: m.quickSearch), id: \.self) { text in
                     detail(text)
+                }
+                // beside a two-line title the time floated mid-row
+                if large, !busy, let label = Self.typeLabel(entry) {
+                    Text(verbatim: label)
+                        .font(Theme.font(12 * typeScale))
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .padding(.leading, m.textGap)
@@ -618,12 +727,13 @@ struct SearchResultRow: View {
     }
 
     private var titleSize: CGFloat {
+        if metrics.quickSearch, Theme.isGrok { return 14.5 }
         if metrics.quickSearch, case .message = entry { return 13 }
         return 14
     }
 
     private var titleWeight: Font.Weight {
-        if !metrics.quickSearch { return .medium }
+        if !metrics.quickSearch || Theme.isGrok { return .medium }
         if case .message = entry { return .medium }
         return .regular
     }
@@ -632,12 +742,14 @@ struct SearchResultRow: View {
         Text(Self.highlighted(text, range: subtitleRange(text), bold: false))
             .font(Theme.font((metrics.quickSearch ? 12 : 12.5) * typeScale))
             .foregroundStyle(metrics.quickSearch ? Theme.textSecondary : Theme.textSecondaryHome)
-            .lineLimit(large ? 2 : 1)
+            .lineLimit(large ? nil : 1)
     }
 
     @ViewBuilder
     private var avatar: some View {
         switch entry {
+        case .file: actionGlyph("doc")
+        case .routine: actionGlyph("calendar")
         case .createBot:
             actionGlyph("plus")
         case .createGroup:
@@ -689,7 +801,7 @@ struct SearchResultRow: View {
     }
 
     private func subtitleRange(_ subtitle: String) -> Range<String.Index>? {
-        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, query: query) }
+        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, shown: subtitle, query: query) }
         return SearchCatalog.highlightRange(in: subtitle, query: query)
     }
 
@@ -712,16 +824,18 @@ struct SearchResultRow: View {
         switch entry {
         case .createBot: String(localized: "Create new Bot")
         case .createGroup: String(localized: "Create group chat")
-        case let .bot(bot): bot.name
+        case let .bot(bot): Theme.isGrok ? GrokLook.title(.bot(bot), name: bot.name) : bot.name
         case let .room(room): room.name
         case let .person(person): People.displayName(person)
-        case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : task.title
-        case let .message(hit): hit.task.map { "\(hit.title) · \($0)" } ?? hit.title
+        case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : ThreadTitle.shown(task.title)
+        case let .file(hit, _): hit.snippet
+        case let .routine(routine, _): routine.name
+        case let .message(hit): hit.task.map { "\(hit.title) · \(ThreadTitle.shown($0))" } ?? hit.title
         }
     }
 
     static func role(_ entry: SearchEntry, quickSearch: Bool) -> String? {
-        guard quickSearch, case let .bot(bot) = entry,
+        guard quickSearch, !Theme.isGrok, case let .bot(bot) = entry,
               !bot.title.isEmpty, bot.title.caseInsensitiveCompare(bot.name) != .orderedSame else { return nil }
         return bot.title
     }
@@ -744,9 +858,16 @@ struct SearchResultRow: View {
             return person.email ?? person.login
         case let .thread(bot, _):
             return bot.name
+        case let .file(hit, _): return hit.name
+        case let .routine(_, detail): return detail
         case let .message(hit):
-            return hit.snippet
+            return hit.plainSnippet
         }
+    }
+
+    static func trailing(_ entry: SearchEntry) -> String {
+        if case let .message(hit) = entry { return RelativeStamp.list(hit.at) }
+        return entry.scope?.typeLabel ?? ""
     }
 
     static func typeLabel(_ entry: SearchEntry) -> String? {
@@ -763,6 +884,8 @@ struct SearchResultRow: View {
         let role = role(entry, quickSearch: quickSearch)
         var lines = [role].compactMap { $0 }
         if let subtitle = subtitle(entry, session: session), !subtitle.isEmpty, subtitle != role {
+            // the reference layout has the role beside the name already
+            if Theme.isGrok, case let .bot(bot) = entry, subtitle == bot.title || subtitle == bot.displayRole { return lines }
             if quickSearch, case let .bot(bot) = entry,
                subtitle.caseInsensitiveCompare(bot.name) == .orderedSame {
                 return lines

@@ -239,7 +239,7 @@ describe("the division in the chat's row", () => {
     expect($("[data-heavy-division]")).toBeNull();
     // nothing moves: no frame was asked for
     expect(frames).toHaveLength(0);
-    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8 s");
   });
 
   it("a bot whose shape is its own drawing keeps its cells when the row draws again mid-division", async () => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetPersonLabelsForTests } from "@/lib/person-labels";
 import { setLocale } from "@/lib/i18n";
+import { keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 
 // Settings > General's one account card, clicked in a DOM: the reference's
 // two rows (identity, Team), and Sign out is the desktop's own leave.
@@ -35,6 +36,14 @@ async function mount(lockedServer: Parameters<typeof AccountCard>[0]["lockedServ
   await act(async () => { root.render(createElement(AccountCard, { lockedServer })); });
 }
 const button = (text: string) => [...host.querySelectorAll("button")].find((node) => node.textContent?.includes(text) || node.getAttribute("aria-label") === text);
+
+function checkCopyRow() {
+  const copy = button("Copy email")!;
+  const row = copy.closest("[data-ui-movable]")!.parentElement!;
+  expect.soft(row.classList.contains("touch:min-h-11")).toBe(true);
+  expect.soft(copy.classList.contains("touch:after:size-11")).toBe(true);
+  expect.soft(copy.classList.contains("touch:after:-inset-y-2.5")).toBe(true);
+}
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,7 +94,7 @@ describe("Settings > General account card", () => {
     // Sign out at the right of the row, no help paragraph
     expect(button("Sign out")?.closest("[data-account-action]")).not.toBeNull();
     expect(card.querySelector("[data-account-help]")).toBeNull();
-    expect(button("Copy email")).toBeDefined();
+    checkCopyRow();
   });
 
   it("uses the saved organization name when the organization response is unavailable", async () => {
@@ -119,11 +128,27 @@ describe("Settings > General account card", () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
   });
 
+  it("Sign out keeps no words typed on a question card", async () => {
+    keepQuestionDraft("main:req-1", { drafts: { 0: { custom: "words of my own" } }, at: 0 });
+    let keptAtLeave: unknown = "not left";
+    // read at the moment of leaving: the page is gone right after
+    (window as unknown as { ogb: unknown }).ogb = { serverMode: { state: vi.fn(), leave: async () => { keptAtLeave = readQuestionDraft("main:req-1"); } } };
+    await mount(LOCKED);
+    await act(async () => { button("Sign out")!.click(); });
+    expect(keptAtLeave).toBeUndefined();
+    delete (window as unknown as { ogb?: unknown }).ogb;
+  });
+
   it("solo install: one row, editable profile, no Team nor Server row, no Managed by your organization nor Edit in Perspicax", async () => {
     fixture.org = null;
     fixture.viewer = { principalId: "pr_me", operator: true };
     await mount(null);
     const text = host.textContent ?? "";
+    expect.soft(host.querySelector('input[type="email"]')?.classList.contains("touch:h-11")).toBe(true);
+    const copy = button("Copy email");
+    checkCopyRow();
+    expect.soft(copy?.closest("[data-ui-movable]")?.parentElement?.classList.contains("has-[[data-ui-movable-block]]:flex-wrap")).toBe(true);
+
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')?.value).toBe("Ada Local");
     expect(text).not.toContain("Add a label");
     expect(host.querySelector("[data-account-team]")).toBeNull();

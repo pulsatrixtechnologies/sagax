@@ -22,9 +22,9 @@ test("both choices are on until the person turns one off", () => {
 test("a change is merged, kept and read back", () => {
   const dir = tmp();
   try {
-    assert.deepEqual(writeShellPreferences(dir, { hardwareAcceleration: false }), { hardwareAcceleration: false, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
-    assert.deepEqual(writeShellPreferences(dir, { spellcheck: false }), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
-    assert.deepEqual(readShellPreferences(dir), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
+    assert.deepEqual(writeShellPreferences(dir, { hardwareAcceleration: false }), { hardwareAcceleration: false, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot", openPrograms: false });
+    assert.deepEqual(writeShellPreferences(dir, { spellcheck: false }), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot", openPrograms: false });
+    assert.deepEqual(readShellPreferences(dir), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot", openPrograms: false });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -70,6 +70,18 @@ test("the icon choice survives a restart and unrelated changes", () => {
     writeShellPreferences(dir, { menuBarIcon: "usage" });
     writeShellPreferences(dir, { usageInMenuBar: false, menuBarIcon: "unknown" });
     assert.equal(readShellPreferences(dir).menuBarIcon, "usage");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("programs named in a chat are not opened until the person says so", () => {
+  const dir = tmp();
+  try {
+    assert.equal(readShellPreferences(dir).openPrograms, false);
+    assert.equal(writeShellPreferences(dir, { openPrograms: true }).openPrograms, true);
+    writeShellPreferences(dir, { spellcheck: false, openPrograms: "no" });
+    assert.equal(readShellPreferences(dir).openPrograms, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

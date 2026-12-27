@@ -13,7 +13,7 @@ import Foundation
 /// The field wins; rows stored before `peerAsk` existed still open with the
 /// provenance note, so the note is read as the fallback.
 public struct PeerLine: Equatable, Sendable {
-    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread" }
+    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread", aiClient = "ai_client" }
 
     public var botId: String?
     public var name: String
@@ -29,6 +29,10 @@ public struct PeerLine: Equatable, Sendable {
     public static func parse(_ message: Message) -> PeerLine? {
         guard message.role == .user else { return nil }
         let text = message.text ?? ""
+        // #9826: an application's line is named by the server; its words are never read for a note
+        if message.peerAsk == nil, let application = message.application, !application.isEmpty {
+            return PeerLine(botId: nil, name: application, delivery: .aiClient, body: text)
+        }
         let range = NSRange(text.startIndex..., in: text)
         let match = note.firstMatch(in: text, range: range)
         let noteName = match.flatMap { Range($0.range(at: 2), in: text) }.map { text[$0].trimmingCharacters(in: .whitespaces) }
@@ -87,10 +91,8 @@ public enum ReplyPreview {
             let kind = mutable.substring(with: match.range(at: 1))
             mutable.replaceCharacters(in: match.range, with: kind == "image" ? imageLabel : fileLabel)
         }
-        let clean = (mutable as String)
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        // the quoted line is read, not drawn: no Markdown in it
+        let clean = PlainText.from(markdown: mutable as String)
         guard clean.count > limit else { return clean }
         let cut = String(clean.prefix(max(0, limit - 1)))
         return cut.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) + "…"
@@ -293,7 +295,12 @@ public enum MessageActionRules {
         !busy && message.id == lastBotTextId(in: messages) && regenerateSource(in: messages, pendingId: pendingId) != nil
     }
 
-    /// Reply and pin take text lines, as on the desktop (both sides).
+    /// Only a bot-authored list can populate a pinned comparison.
+    public static func canPinList(_ message: Message) -> Bool {
+        message.kind == .widget && message.role == .bot && message.widget?.root?.type == "ListView"
+    }
+
+    /// Reply takes text lines on both sides.
     public static func canQuote(_ message: Message) -> Bool { message.kind == .text }
 
     /// Speak reads a bot's own text, never a peer's relayed line.
@@ -312,20 +319,17 @@ public enum MessageActionRules {
 public struct PinnedPreview: Equatable, Sendable {
     public var messageId: String
     public var author: ReplyPreview.Author
-    /// One line: citations as their quote, whitespace folded.
+    /// One line: citations as their quote, no Markdown, whitespace folded.
     public var text: String
 
     /// The pin resolved against the loaded transcript. A pin that no longer
-    /// resolves (edited away, deleted, not loaded) or names a non-text line
+    /// resolves (edited away, deleted, not loaded) or names an unsupported line
     /// draws nothing.
     public static func resolve(_ pinnedId: String?, in messages: [Message], fallbackName: String?) -> PinnedPreview? {
         guard let pinnedId, !pinnedId.isEmpty,
-              let pinned = messages.first(where: { $0.id == pinnedId }), pinned.kind == .text
+              let pinned = messages.first(where: { $0.id == pinnedId }), pinned.kind == .text || MessageActionRules.canPinList(pinned)
         else { return nil }
-        let text = Citations.previewText(ReplyPreview.source(of: pinned))
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        let text = PlainText.from(markdown: Citations.previewText(ReplyPreview.source(of: pinned)))
         guard !text.isEmpty else { return nil }
         return PinnedPreview(
             messageId: pinned.id,

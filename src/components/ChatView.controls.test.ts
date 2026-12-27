@@ -417,7 +417,9 @@ describe("thread control placement", () => {
       expect(markup).toContain('data-mid="notice"');
       expect(markup).toContain("1Password");
       expect(markup).toContain("boom");
-      expect(markup).toContain("Messaged Ada");
+      // #10445: the label's last word carries the chevron: two text runs.
+      expect(markup).toContain("Messaged ");
+      expect(markup).toContain(">Ada<");
       // The approval keeps its action and command under the bot's name
       // in the conversation card, even when the ordinary tool chips are hidden.
       expect(markup).toContain('data-inline-approval="ask"');

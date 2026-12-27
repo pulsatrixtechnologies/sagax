@@ -839,6 +839,9 @@ enum DesktopSwitchColors {
     static func of(_ skin: SkinID) -> (on: Color, off: Color) {
         let pair = table[skin.rawValue] ?? table["pulsatrix"]!
         func color(_ css: String) -> Color { (SkinColor(css: css) ?? SkinColor(0x3c76f4)).color }
+        // the sand page: the stylesheet's grey takes its hue from a near-black
+        // ink and reads as slate; the page's own warmth, as on the phone (#10146)
+        if skin == .sagaxLight { return (color(pair.on), SkinLook(skin: skin).palette.switchColors.off.color) }
         return (color(pair.on), color(pair.off))
     }
 }
@@ -900,14 +903,8 @@ struct DesktopSelect<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    choose(option.0)
-                } label: {
-                    if option.0 == selection {
-                        Label(option.1, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: option.1)
-                    }
+                MenuChoice(option.0 == selection, choose: { choose(option.0) }) {
+                    Text(verbatim: option.1)
                     if let detail = details[option.0], !detail.isEmpty { Text(verbatim: detail) }
                 }
             }
@@ -956,14 +953,8 @@ struct DesktopPillSelect<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    if option.0 != selection { choose(option.0) }
-                } label: {
-                    if option.0 == selection {
-                        Label(option.1, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: option.1)
-                    }
+                MenuChoice(option.0 == selection, choose: { if option.0 != selection { choose(option.0) } }) {
+                    Text(verbatim: option.1)
                 }
             }
         } label: {

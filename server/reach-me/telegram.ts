@@ -186,24 +186,58 @@ export class ReachTelegram {
     }
   }
 
-  private async pollOne(entry: { person: string; botId: string; link: ReachTelegramLink; token: string }): Promise<void> {
+  async chooseGroup(person: string, team: string, botId: string, chatId: number) {
+    if (!this.groups?.choices(person, team).some(group => group.botId === botId && group.chatId === chatId)) return false;
+    const owner = this.deps.settings.telegram(person, botId)?.chatId;
+    const token = this.deps.secrets.telegramToken(person, botId);
+    if (!token || !owner) return false;
+    const member = await this.call(token, "getChatMember", { chat_id: chatId, user_id: owner });
+    const result = member.result as { status?: string; is_member?: boolean } | undefined;
+    if (!member.ok || !result || !(["member", "creator", "administrator"].includes(result.status ?? "") || result.is_member)) return false;
+    return owner === this.deps.settings.telegram(person, botId)?.chatId && this.groups.choose(person, team, botId, chatId);
+  }
+
+  async refreshGroups(person: string, team: string) {
+    if (!this.groups) return null;
+    for (const entry of this.groups.entries(person, team)) {
+      const token = this.deps.secrets.telegramToken(person, entry.botId);
+      if (!token || !await this.pollOne({ ...entry, token })) return null;
+    }
+    return this.groups.choices(person, team);
+  }
+
+  // A manual refresh and the regular poll must consume each update only once.
+  private readonly pending = new Map<string, Promise<boolean>>();
+
+  private pollOne(entry: { person: string; botId: string; link: ReachTelegramLink; token: string }) {
+    const key = JSON.stringify([entry.person, entry.botId]);
+    const current = this.pending.get(key);
+    if (current) return current;
+    const pass = this.readUpdates(entry).finally(() => this.pending.delete(key));
+    this.pending.set(key, pass);
+    return pass;
+  }
+
+  private async readUpdates(entry: { person: string; botId: string; link: ReachTelegramLink; token: string }): Promise<boolean> {
     const key = `${entry.person}\u0000${entry.botId}`;
     const offset = this.offsets.get(key);
     const answer = await this.call(entry.token, "getUpdates", { timeout: 0, allowed_updates: ["message"], ...(offset !== undefined ? { offset } : {}) });
-    if (!answer.ok || !Array.isArray(answer.result)) return;
+    if (!answer.ok || !Array.isArray(answer.result)) return false;
     for (const update of answer.result as TelegramUpdate[]) {
       if (typeof update?.update_id !== "number") continue;
+      if (this.deps.secrets.telegramToken(entry.person, entry.botId) !== entry.token) return false;
       this.offsets.set(key, update.update_id + 1);
       const chat = update.message?.chat;
       const text = typeof update.message?.text === "string" ? update.message.text : "";
       if (chat && typeof chat.id === "number" && (chat.type === "group" || chat.type === "supergroup")) {
         const chatId = chat.id;
+        this.groups?.observe(entry.person, entry.botId, update.message as TelegramGroupMessage);
         await this.groups?.receive(entry.person, update.message as TelegramGroupMessage, (reply) => this.call(entry.token, "sendMessage", { chat_id: chatId, text: reply }));
         continue;
       }
       if (!chat || typeof chat.id !== "number" || chat.type !== "private" || !text) continue;
       const link = this.deps.settings.telegram(entry.person, entry.botId);
-      if (!link) return;
+      if (!link) return false;
       if (link.chatId === undefined) {
         // only `/start <the one-time code>` links a chat, and only before it expires
         const start = /^\/start\s+([A-Za-z0-9_-]{6,64})\s*$/.exec(text.trim());
@@ -220,6 +254,7 @@ export class ReachTelegram {
       const outcome = result.handled ? result.outcome : "unknown_code";
       await this.call(entry.token, "sendMessage", { chat_id: chat.id, text: reachAckText(outcome === "no_code" ? "unknown_code" : outcome, this.deps.language(entry.person)) });
     }
+    return true;
   }
 
   close(): void {

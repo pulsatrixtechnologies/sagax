@@ -106,13 +106,12 @@ struct BotRowActionsPresenter: ViewModifier {
                 Button(String(localized: "Save")) { actions.commitRename(session) }
                     .accessibilityIdentifier("bot-rename-save")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.archiving.map { String(localized: "Archive \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.archiving != nil },
                     set: { if !$0 { actions.archiving = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button(String(localized: "Archive")) { actions.confirmArchive(session) }
                     .accessibilityIdentifier("bot-archive-confirm")
@@ -122,13 +121,12 @@ struct BotRowActionsPresenter: ViewModifier {
                     Text(String(localized: "\(bot.name) leaves the sidebar, but every conversation is kept. You can restore it any time from Archived bots."))
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.deleting.map { String(localized: "Delete \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.deleting != nil },
                     set: { if !$0 { actions.deleting = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button(String(localized: "Delete"), role: .destructive) { actions.confirmDelete(session) }
                     .accessibilityIdentifier("bot-delete-confirm")
@@ -136,11 +134,11 @@ struct BotRowActionsPresenter: ViewModifier {
             } message: {
                 Text(String(localized: "The bot and its conversations will be deleted. This cannot be undone."))
             }
-            .sheet(item: $actions.replacingPrimary) { bot in
+            .themedSheet(item: $actions.replacingPrimary) { bot in
                 PrimaryBotPicker(currentId: bot.id, viewerId: actions.viewerId ?? "local-owner") { actions.flash($0) }
                     .environmentObject(session)
             }
-            .fullScreenCover(item: $actions.sharing) { bot in
+            .themedFullScreenCover(item: $actions.sharing) { bot in
                 PhoneBotPanel(bot: bot, section: .sharing)
                     .environmentObject(session)
             }
@@ -150,7 +148,7 @@ struct BotRowActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("bot-action-notice")
@@ -292,20 +290,12 @@ struct BotMoveToMenu: View {
             : (bot.section?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
         Menu {
             ForEach(layout.sectionNames, id: \.self) { name in
-                Button {
-                    if name != current { assign(name, key: key, current: current) }
-                } label: {
-                    if name == current { Label(name, systemImage: "checkmark") } else { Text(verbatim: name) }
+                MenuChoice(name == current, choose: { if name != current { assign(name, key: key, current: current) } }) {
+                    Text(verbatim: name)
                 }
             }
-            Button {
-                if !current.isEmpty { assign("", key: key, current: current) }
-            } label: {
-                if current.isEmpty {
-                    Label(String(localized: "Unassigned"), systemImage: "checkmark")
-                } else {
-                    Text(String(localized: "Unassigned"))
-                }
+            MenuChoice(current.isEmpty, choose: { if !current.isEmpty { assign("", key: key, current: current) } }) {
+                Text(String(localized: "Unassigned"))
             }
             Divider()
             Button {
@@ -459,10 +449,9 @@ struct ArchivedBotsView: View {
         }
         .navigationTitle(String(localized: "Archived bots"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
+        .themedConfirmation(
             deleting.map { String(localized: "Delete \($0.name)?") } ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 if let bot = deleting { Task { await session.deleteBot(bot) } }

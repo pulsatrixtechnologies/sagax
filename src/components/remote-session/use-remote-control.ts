@@ -40,6 +40,9 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   const [invitation, setInvitation] = useState<string | null>(null);
   const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // The session the viewer is on now: a renewal replaces it, and the card's
+  // own actions (Stop, the shared choice) follow this identity, not the prop.
+  const [targetId, setTargetId] = useState<string | undefined>(sessionId);
   // The caps the server agreed to after the handshake; hidden until they land.
   const [caps, setCaps] = useState<readonly string[]>([]);
   const capsRef = useRef(caps);
@@ -105,6 +108,9 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     targetRef.current = target;
     const controller = new AbortController();
     const { signal } = controller;
+    // The person's Reopen gesture outlives a status ask that fails on its
+    // own: it stays until the replacement POST has been attempted.
+    let reopenIntent = reopen;
     let delay = 250;
     let deadline: ReturnType<typeof setTimeout> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -144,9 +150,16 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       async function attempt() {
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
-        const result = await checkControlTarget(target, signal, immediate && reopen);
+        const before = target.id;
+        const result = await checkControlTarget(target, signal, reopenIntent);
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
+        if (target.id !== before) {
+          // The replacement landed: its identity is the one this hook and
+          // its owner act on from now on; the gesture is spent.
+          setTargetId(target.id);
+          reopenIntent = false;
+        }
         setInvitation(target.invitation ?? null);
         if (result === "retry") reconnect();
         else if (result === "ready") connect();
@@ -236,6 +249,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   useEffect(() => {
     setError(null);
     setAspect(undefined);
+    setTargetId(sessionId);
     if (live && sessionId) start();
     return () => { stop(); targetRef.current = null; };
   }, [botId, live, sessionId, start, stop]);
@@ -293,14 +307,26 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   useEffect(() => {
     if (phase !== "active" || !granted) return;
     const owns = () => surfaceRef.current && document.activeElement === surfaceRef.current;
+    const tapped = new Set<string>();
     const onKeyDown = (event: KeyboardEvent) => {
       if (!owns()) return;
+      if (!event.repeat) tapped.delete(event.code);
       // The one interception point (Ctrl+V for the clipboard lot takes it).
       if (interceptKeys?.(event)) { event.preventDefault(); return; }
       const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
       if (isForwardedKey(event.code, mods)) {
         event.preventDefault();
         const vk = keyToVk(event.code) ?? charVk(event.key);
+        // macOS can omit letter keyup while Command is held. Complete
+        // select-all and copy here so the host cannot auto-repeat them.
+        if (mods.meta && !mods.ctrl && !mods.alt && !event.shiftKey && (vk === 0x41 || vk === 0x43)) {
+          if (!event.repeat) {
+            tapped.add(event.code);
+            queue({ t: "k", k: vk, d: 1 });
+            queue({ t: "k", k: vk, d: 0 });
+          }
+          return;
+        }
         if (vk !== null) queue({ t: "k", k: vk, d: 1 });
         return;
       }
@@ -314,6 +340,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     const onKeyUp = (event: KeyboardEvent) => {
       if (!owns()) return;
       const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
+      if (tapped.delete(event.code)) { event.preventDefault(); return; }
       if (!isForwardedKey(event.code, mods)) return;
       event.preventDefault();
       const vk = keyToVk(event.code) ?? charVk(event.key);
@@ -341,6 +368,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     caps,
     frameUrl,
     invitation,
+    // the session this viewer is on now (a renewal replaces it)
+    sessionId: targetId,
     frameTime: frameTime.current,
     aspect,
     error,

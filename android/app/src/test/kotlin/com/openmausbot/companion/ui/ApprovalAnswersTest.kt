@@ -130,6 +130,24 @@ class ApprovalAnswersTest {
     }
 
     @Test
+    fun `an answer says the card's text was shown, and a place that cuts it opens the chat`() = runTest {
+        val session = session()
+        val card = permissionCard(listOf("Allow", "Deny"), allowKey = null).copy(subtitle = "Nimbus \u00b7 Tidy\nup", wholeText = 16)
+        assertEquals(true, card.readBeforeAnswer)
+        assertEquals(false, card.readBeforeAnswer(draws = "Nimbus \u00b7 Tidy up"))
+        assertEquals(true, card.readBeforeAnswer(draws = "Nimbus \u00b7 Tidy"))
+        assertEquals(false, card.copy(wholeText = null).readBeforeAnswer)
+        repeat(4) { server.enqueue(ok()) }
+
+        ApprovalAnswers.choose(session, botChat, card, "Allow", whole = true)
+        ApprovalAnswers.choose(session, botChat, card, "Allow")
+        ApprovalAnswers.choose(session, botChat, card, "Deny", whole = true)
+        ApprovalAnswers.choose(session, botChat, card.copy(wholeText = null), "Allow", whole = true)
+
+        assertEquals(listOf("16", null, null, null), List(4) { body(server.takeRequest())["shown"]?.toString() })
+    }
+
+    @Test
     fun `a question answers with the literal option that was tapped`() = runTest {
         val session = session()
         val card = OptionCard(

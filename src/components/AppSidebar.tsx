@@ -1,3 +1,5 @@
+import { FocusRail } from "./FocusPins";
+import { useFocusPins } from "@/lib/focus-pins";
 // The app shell's sidebar, by window width (2026-11-01, like Grok Bot's
 // window, which collapses its sidebar to icons at 700 px; #5985 keeps the
 // rail down to 480):
@@ -14,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { viewerActorId } from "@/lib/viewer";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
@@ -22,6 +25,7 @@ import { useRailLayout } from "./DotsList";
 import { UiMovable, useUiCustomize } from "./ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { PlacesOrganizer } from "./PlacesOrganizer";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { Sidebar } from "./Sidebar";
 
@@ -38,6 +42,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const layout = useInterfaceLayout();
   const savedDensity = useSidebarDensity();
   const places = layout.left === "places";
+  const viewer = useStoreSelector((state) => viewerActorId(state.config));
   const rail = useRailLayout() && viewport !== "phone";
   const listShown = !rail || (viewport === "wide" && savedDensity !== "icons");
   // A drawer left open while the window widens past a phone would keep its
@@ -60,8 +65,16 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
     }
     wasFolded.current = folded;
   }, [folded, places, viewport, sidebarInStrip]);
-  if (folded) return <ExpandPlaces />;
-  return (
+  const focus = useFocusPins();
+  const chat = useStoreSelector(s => s.activeView === "chat" && !!s.selectedId);
+  const customize = useUiCustomize();
+  const focused = focus && chat && !customize.active;
+  // Keep the sections window available from the library even when folded.
+  if (folded) return <>
+    {focused && <FocusRail />}
+    <PlacesOrganizer key={viewer} viewer={viewer}>{!focused && <ExpandPlaces />}</PlacesOrganizer>
+  </>;
+  const sidebar = (
     <>
       <button
         type="button"
@@ -93,7 +106,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
       {listShown && <Sidebar
         open={drawerOpen}
         composeOpen={composeOpen}
-        onCompose={onCompose}
+        // the picker opens in the conversation's column: the phone drawer gets out of its way (#10220)
+        onCompose={() => {
+          if (drawerOpen) onDrawerOpenChange(false);
+          onCompose();
+        }}
         onClose={() => {
           onDrawerOpenChange(false);
           menuButtonRef.current?.focus();
@@ -101,6 +118,10 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
       />}
     </>
   );
+  return <>
+    {focused && <FocusRail />}
+    <div className={focused ? "hidden" : "contents"} data-focus-sidebar="">{sidebar}</div>
+  </>;
 }
 
 // Keep the header clear for the toggle, including the inset window controls.

@@ -59,6 +59,9 @@ describe("the settings registry", () => {
   it("classes a secret, another person, a deletion and the organization as such", () => {
     const classes = (key: string, organization = false) => settingSpec(key)!.classes?.(null, { organization }) ?? ["own"];
     expect(classes("credentials.item")).toContain("secret");
+    // a folder the shared desktop may read widens what its bots reach; taking it back does not (#9879)
+    expect(settingSpec("computer.localVmSharedFolder")!.classes!("/plans", { organization: false })).toEqual(["rule-change"]);
+    expect(classes("computer.localVmSharedFolder")).toEqual(["own"]);
     expect(classes("bot.share")).toContain("others");
     expect(classes("routine.delete")).toContain("delete");
     expect(classes("org.allowFullAccess")).toContain("org");

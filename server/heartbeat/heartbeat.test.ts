@@ -361,6 +361,12 @@ describe("HeartbeatManager", () => {
     const THEIRS = "- at 08:00 send the report\n- say it is done\n";
     const beat = async (h: ReturnType<typeof harness>) => { h.advance(31 * 60_000); return (await h.manager.tick()).length; };
 
+    it("a line the person approved from a confined turn stays that turn's once the conversation is ordinary", () => {
+      const h = harness("", {});
+      h.writes(THEIRS, ["home"], "confined");
+      expect(h.checks.holdsConfined("osprey")).toBe(true);
+    });
+
     it("run confined, apart from the others, whose run says nothing of them", async () => {
       const h = harness("", { processes: async () => [] });
       h.writes(THEIRS, ["mail-1"]);

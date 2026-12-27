@@ -68,7 +68,7 @@ struct ShareTemplateSheet: View {
                 }
             }
             .task { await load() }
-            .sheet(item: Binding(get: { viewing.map(IdentifiedURL.init) }, set: { viewing = $0?.url })) { item in
+            .themedSheet(item: Binding(get: { viewing.map(IdentifiedURL.init) }, set: { viewing = $0?.url })) { item in
                 SafariSheet(url: item.url).ignoresSafeArea()
             }
         }

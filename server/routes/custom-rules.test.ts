@@ -238,3 +238,44 @@ describe("custom rules routes", () => {
     expect(read.body.rule.startedBy).toBeUndefined();
   });
 });
+
+describe("whether a rule in the person's words also answers what comes by email or by text [M-20261224-016]", () => {
+  const READS = { when: "la lecture de fichiers dans ~/Documents", behavior: "allow", botId: "bot-a" };
+  it("is off on every rule until they turn it on, kept after a restart, and gone when the rule no longer allows", async () => {
+    const { call, store, file } = await serve({ person: "owner" });
+    const { id, ...made } = (await call("", "POST", { ...READS, outside: true })).body.rule;
+    expect(made, "never at its making").not.toHaveProperty("outside");
+    expect((await call(`/${id}`, "PATCH", { outside: true })).body.rule).toMatchObject({ outside: true, when: READS.when });
+    expect(new CustomRuleStore(file).get("owner", id)).toMatchObject({ outside: true });
+    expect((await call(`/${id}`, "PATCH", { enabled: true })).body.rule).toMatchObject({ outside: true });
+    expect((await call("", "POST", READS)).body.rule, "written again").toMatchObject({ id, outside: true });
+    expect((await call(`/${id}`, "PATCH", { outside: false })).body.rule).not.toHaveProperty("outside");
+    expect((await call(`/${id}`, "PATCH", { outside: "yes" })).status).toBe(400);
+    await call(`/${id}`, "PATCH", { outside: true });
+    await call(`/${id}`, "PATCH", { behavior: "ask" });
+    expect(store.get("owner", id)).not.toHaveProperty("outside");
+    expect((await call(`/${id}`, "PATCH", { behavior: "allow" })).body.rule).not.toHaveProperty("outside");
+  });
+  it("is not turned on while the organization keeps no Always allow, and may still be turned off", async () => {
+    const { call, store } = await serve({ person: "owner" });
+    const [on, off] = [(await call("", "POST", READS)).body.rule.id, (await call("", "POST", { ...READS, when: "la lecture de fichiers dans ~/Music" })).body.rule.id];
+    await call(`/${on}`, "PATCH", { outside: true });
+    store.setOrgAlwaysAllow(false);
+    expect(await call(`/${off}`, "PATCH", { outside: true })).toMatchObject({ status: 403, body: { code: "org_always_allow_off" } });
+    expect(store.get("owner", off)).not.toHaveProperty("outside");
+    expect((await call(`/${on}`, "PATCH", { outside: false })).status).toBe(200);
+    expect(store.get("owner", on)).not.toHaveProperty("outside");
+  });
+  it("is the person's own to change: never a caller that is no person, nor on an organization's rule", async () => {
+    const options: Options = { person: "owner" };
+    const { call, store } = await serve(options);
+    const { id } = (await call("", "POST", READS)).body.rule;
+    const org = store.addOrgRule({ when: "l'envoi de courriel", behavior: "ask" });
+    expect((await call(`/${org.id}`, "PATCH", { outside: true })).status).toBe(403);
+    options.person = null;
+    expect((await call(`/${id}`, "PATCH", { outside: true })).status).toBe(403);
+    options.person = "someone else";
+    expect((await call(`/${id}`, "PATCH", { outside: true })).status).toBe(404);
+    expect(store.get("owner", id)).not.toHaveProperty("outside");
+  });
+});

@@ -208,6 +208,10 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
         ?? (env.auth.kind === "loopback" && env.auth.trust !== "service" ? env.localPrincipalId().trim().toLowerCase() : null);
       if (principalId) commitPatch = { ...patch, fullAccessConsent: { principalId, at: Date.now() } };
     }
+    if (state.copyStillValid && !state.copyStillValid()) {
+      env.json(env.res, 409, { error: "App access changed during the copy." });
+      return;
+    }
     bot = env.store.patchBot(m[1], commitPatch, { actorPrincipalId: env.sessionPrincipal(env.auth) });
   }
   if (!bot) {

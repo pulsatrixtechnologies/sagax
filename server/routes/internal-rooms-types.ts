@@ -47,6 +47,8 @@ export interface InternalRoomsGroup {
   name: string;
   memberIds: string[];
   threadId: string;
+  /** The people in it, on an organization server. */
+  humanIds?: readonly string[];
   dm?: boolean;
   cwd?: string | null;
   section?: string;
@@ -135,6 +137,8 @@ export interface InternalRoomsDeps {
   pollOnlyCaller(capability: InternalCapabilityView): boolean;
   peerSpeaker(fromBotId: string, fromThreadId?: string): unknown;
   cloudGuestDriven(threadId: string): boolean;
+  /** What a confined turn writes waits for the person's yes. */
+  confinedWrites: Pick<import("../approvals/confined-writes.ts").ConfinedWrites, "waits" | "ask">;
   botmailConfined: ((threadId: string) => boolean) & { setOff(by: import("../index-leaves/botmailConfined.ts").SetOffBy): import("../index-leaves/botmailConfined.ts").SetOff };
   relayEnginesFor(bot: InternalRoomsBot, speaker: unknown, confined?: boolean): readonly RelayEngine[];
   approvalModeForBot(bot: InternalRoomsBot): ApprovalMode;
@@ -235,6 +239,7 @@ export interface InternalRoomsCall {
   json: InternalRouteContext["json"];
   internalCapability: InternalRoomsCapability;
   readInternalBody: InternalRouteContext["readBody"];
+  reachOut: InternalRouteContext["reachOut"];
   req: { headers: NonNullable<InternalRouteContext["headers"]> };
   store: InternalRoomsStore;
   coordinator: InternalRoomsDeps["coordinator"];
@@ -259,6 +264,7 @@ export interface InternalRoomsCall {
   peerSpeaker: InternalRoomsDeps["peerSpeaker"];
   cloudGuestDriven: InternalRoomsDeps["cloudGuestDriven"];
   botmailConfined: InternalRoomsDeps["botmailConfined"];
+  confinedWrites: InternalRoomsDeps["confinedWrites"];
   relayEnginesFor: InternalRoomsDeps["relayEnginesFor"];
   openedThreadOwner: InternalRoomsDeps["openedThreadOwner"];
   openerFrom: InternalRoomsDeps["openerFrom"];

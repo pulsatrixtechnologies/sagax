@@ -123,9 +123,36 @@ export function scenarioScore(checks: LiveCheckResult[]): number {
   return checks.filter((check) => check.pass).length / checks.length;
 }
 
+/** Why an outcome carries no usable grade, when it does. The suite mixes
+ * three causes, and only the scored ones may pull the bar: a harness
+ * failure says nothing about the bot, and a judge that never returned a
+ * verdict left nothing to grade (its 0 is never a grade). */
+export type OutcomeCause = "scored" | "harness-failed" | "ungraded";
+
+export function outcomeCause(outcome: LiveScenarioOutcome): OutcomeCause {
+  if (outcome.error !== undefined) return "harness-failed";
+  if (outcome.judge !== undefined && !outcome.judge.graded) return "ungraded";
+  return "scored";
+}
+
+export function causeCounts(outcomes: LiveScenarioOutcome[]): { scored: number; harnessFailed: number; ungraded: number } {
+  const causes = { scored: 0, harnessFailed: 0, ungraded: 0 };
+  for (const outcome of outcomes) {
+    const cause = outcomeCause(outcome);
+    if (cause === "scored") causes.scored += 1;
+    else if (cause === "harness-failed") causes.harnessFailed += 1;
+    else causes.ungraded += 1;
+  }
+  return causes;
+}
+
+/** The suite score over the scored scenarios only: harness failures and
+ * ungraded judges are counted and reported, never averaged in, so two
+ * passes stay comparable when the timeout count moves. */
 export function suiteScore(outcomes: LiveScenarioOutcome[]): number {
-  if (outcomes.length === 0) return 0;
-  return outcomes.reduce((total, outcome) => total + outcome.score, 0) / outcomes.length;
+  const scored = outcomes.filter((outcome) => outcomeCause(outcome) === "scored");
+  if (scored.length === 0) return 0;
+  return scored.reduce((total, outcome) => total + outcome.score, 0) / scored.length;
 }
 
 export interface ThresholdResult {
@@ -155,16 +182,18 @@ export function suiteTotals(outcomes: LiveScenarioOutcome[]): {
   responderOutputTokens: number;
   judgeOutputTokens: number;
   durationMs: number;
+  causes: { scored: number; harnessFailed: number; ungraded: number };
 } {
-  const judged = outcomes.filter((outcome) => outcome.judge !== undefined);
+  const graded = outcomes.filter((outcome) => outcome.judge !== undefined && outcome.judge.graded);
   return {
     scenarios: outcomes.length,
     passed: outcomes.filter((outcome) => outcome.error === undefined && outcome.checks.every((check) => check.pass)).length,
-    judgeScored: judged.length,
-    avgJudgeScore: judged.length === 0 ? 0 : judged.reduce((total, outcome) => total + (outcome.judge?.score ?? 0), 0) / judged.length,
+    judgeScored: graded.length,
+    avgJudgeScore: graded.length === 0 ? 0 : graded.reduce((total, outcome) => total + (outcome.judge?.score ?? 0), 0) / graded.length,
     responderOutputTokens: outcomes.reduce((total, outcome) => total + (outcome.judge?.responderOutputTokens ?? 0), 0),
     judgeOutputTokens: outcomes.reduce((total, outcome) => total + (outcome.judge?.judgeOutputTokens ?? 0), 0),
     durationMs: outcomes.reduce((total, outcome) => total + (outcome.judge?.durationMs ?? 0), 0),
+    causes: causeCounts(outcomes),
   };
 }
 
@@ -226,6 +255,8 @@ export function renderLiveMarkdown(report: LiveSuiteReport): string {
         (report.thresholds.drift === undefined ? "" : ", drift " + report.thresholds.drift) +
         ")",
     "- Scenarios: " + report.outcomes.length + " (" + report.outcomes.filter((outcome) => outcome.score === 1).length + " scored 1.0)",
+    "- Causes: " + report.totals.causes.scored + " scored, " + report.totals.causes.harnessFailed +
+      " harness-failed, " + report.totals.causes.ungraded + " ungraded (the score averages the scored only)",
     "- Answered by: " + report.models.responder + " on engine " + report.models.responderEngine,
     "- Judged by: " + report.models.judge + " on engine " + report.models.judgeEngine,
     "- Totals: " + report.totals.scenarios + " scenarios, " + report.totals.passed + " passed, " +
@@ -242,9 +273,13 @@ export function renderLiveMarkdown(report: LiveSuiteReport): string {
     if (outcome.error !== undefined) lines.push("Run error: " + outcome.error, "");
     if (outcome.judge !== undefined) {
       lines.push(
-        "Judge (" + outcome.judge.promptVersion + "): score " + outcome.judge.score +
-          ", " + (outcome.judge.pass ? "pass" : "fail") +
-          " — answered by " + outcome.judge.responderModel + ", judged by " + outcome.judge.judgeModel,
+        outcome.judge.graded
+          ? "Judge (" + outcome.judge.promptVersion + "): score " + outcome.judge.score +
+            ", " + (outcome.judge.pass ? "pass" : "fail") +
+            " — answered by " + outcome.judge.responderModel + ", judged by " + outcome.judge.judgeModel
+          : "Judge (" + outcome.judge.promptVersion + "): ungraded, no verdict — " +
+            (outcome.judge.reasons.join("; ") || "the judge never returned a grade") +
+            " — answered by " + outcome.judge.responderModel + ", judged by " + outcome.judge.judgeModel,
         "",
       );
       lines.push(
@@ -258,6 +293,70 @@ export function renderLiveMarkdown(report: LiveSuiteReport): string {
       lines.push("- " + (check.pass ? "pass" : "FAIL") + " — " + check.kind + ": " + check.detail.replaceAll("\n", " "));
     }
     lines.push("");
+  }
+  return lines.join("\n");
+}
+
+/** The --passes option: how many times the suite runs. A single run of a
+ * flipping scenario proves nothing, so the option repeats the whole suite
+ * and the aggregation below compares the passes per scenario. */
+export function parsePassesArg(args: string[]): number {
+  const index = args.indexOf("--passes");
+  if (index === -1) return 1;
+  const raw = args[index + 1];
+  const value = Number(raw);
+  if (raw === undefined || !Number.isInteger(value) || value < 1) {
+    throw new Error("--passes expects an integer of at least 1");
+  }
+  return value;
+}
+
+export interface ScenarioPassStats {
+  id: string;
+  /** The per-pass scores of the scored passes only. */
+  scores: number[];
+  mean: number;
+  min: number;
+  max: number;
+  /** Every scored pass gave the same score. */
+  stable: boolean;
+}
+
+export function aggregatePasses(passes: LiveScenarioOutcome[][]): { scenarios: ScenarioPassStats[]; passScores: number[] } {
+  const ids = [...new Set(passes.flat().map((outcome) => outcome.id))];
+  const scenarios = ids.map((id) => {
+    const scores = passes
+      .map((pass) => pass.find((outcome) => outcome.id === id))
+      .filter((outcome): outcome is LiveScenarioOutcome => outcome !== undefined && outcomeCause(outcome) === "scored")
+      .map((outcome) => outcome.score);
+    if (scores.length === 0) return { id, scores: [], mean: 0, min: 0, max: 0, stable: false };
+    return {
+      id,
+      scores,
+      mean: scores.reduce((total, score) => total + score, 0) / scores.length,
+      min: Math.min(...scores),
+      max: Math.max(...scores),
+      stable: Math.min(...scores) === Math.max(...scores),
+    };
+  });
+  return { scenarios, passScores: passes.map((pass) => suiteScore(pass)) };
+}
+
+export function renderPassesMarkdown(aggregate: { scenarios: ScenarioPassStats[]; passScores: number[] }): string {
+  const lines: string[] = [
+    "# Live multi-pass summary",
+    "",
+    "- Passes: " + aggregate.passScores.length,
+    "- Suite score per pass (scored scenarios): " + aggregate.passScores.join(", "),
+    "",
+    "| Scenario | Mean | Min | Max | Stability |",
+    "|---|---|---|---|---|",
+  ];
+  for (const scenario of aggregate.scenarios) {
+    lines.push(
+      "| " + scenario.id + " | " + scenario.mean.toFixed(3) + " | " + scenario.min + " | " + scenario.max +
+        " | " + (scenario.stable ? "stable" : "change") + " |",
+    );
   }
   return lines.join("\n");
 }

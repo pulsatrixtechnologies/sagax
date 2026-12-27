@@ -42,7 +42,9 @@ describe("RoomToolChip", () => {
       comm: { groupId: "room-standup", withBotId: "scout", withName: "Standup", withColor: "green" },
     }));
     expect(markup).toContain("<button");
-    expect(markup).toContain("Posted in Standup");
+    // #10445: the label's last word carries the chevron: two text runs.
+    expect(markup).toContain("Posted in ");
+    expect(markup).toContain(">Standup<");
     expect(markup).toContain('title="Open Standup"');
   });
 

@@ -147,11 +147,12 @@ describe("thumbnail", () => {
     expect($("[data-remote-thumb]")!.dataset.remoteThumb).toBe("loading");
   });
 
-  it("has placeholder states, and asks for no picture, when headless, OS unknown, denied or closed", async () => {
+  it("has placeholder states, and asks for no picture, when headless, OS unknown, denied, shown in the window only or closed", async () => {
     const cases: Array<[Partial<RemoteSessionView>, string]> = [
       [{ headless: true }, "headless"],
       [{ osKnown: false, inventory: "os-unknown" }, "unknown"],
       [{ screenDenied: true }, "denied"],
+      [{ screenAsks: true }, "window"],
       [{ state: "ended" }, "closed"],
     ];
     for (const [patch, kind] of cases) {

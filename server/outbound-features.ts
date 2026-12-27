@@ -27,6 +27,7 @@ import type { PrimaryCard } from "./approvals/primary-approvals.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
 import type { InternalRouteHandler } from "./routes/internal-route.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
+import type { CallRefusal } from "../shared/approval-waiting.ts";
 import type { PurchaseListing } from "./vault/credential-vault.ts";
 
 /** What the pilot form reads and writes. */
@@ -45,7 +46,7 @@ export type PrimaryOutboundDecision =
  * Every method is present whether the folder is there or not. */
 export interface OutboundFeatures {
   /** One call: place, answer, place for real (never in a room). */
-  placeCall(context: { principalId: string; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean }>;
+  placeCall(context: { principalId: string; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean; refused?: CallRefusal }>;
   /** Perspicax's call_result for a conversation call. */
   callResult(input: { sub: string; result: CallResultBody }): "applied" | "unknown" | "not_yours" | "already";
   /** Mid-call progress from Perspicax. */
@@ -66,6 +67,8 @@ export interface OutboundFeatures {
   purchaseAnswered(listing: PurchaseListing, note: string): void;
   /** An order's follow-up is due: the card is brought up to date. */
   orderFollowUp(listing: PurchaseListing, note: string): void;
+  /** Account deletion: every call of this person and their number lists. */
+  forgetPerson(principalId: string): void;
   /** Drop the transcripts past their retention (run on a timer). */
   sweepTranscripts(): number;
   /** The person's one-time consent (Accept or Decline on the card). */
@@ -168,11 +171,23 @@ function unavailable(): OutboundFeatures {
     purchaseCard: () => {},
     purchaseAnswered: () => {},
     orderFollowUp: () => {},
+    forgetPerson: () => {},
     sweepTranscripts: () => 0,
     resolveConsent: () => {},
     callSettings: () => ({ enabled: false, doNotCall: [] }),
     routes: () => unavailableRoutes(),
     internalRoutes: () => unavailableInternal(),
+  };
+}
+
+/** A route handler of whichever set is registered when a request arrives, built once for each set. */
+function served<A extends unknown[], R>(current: () => OutboundFeatures, build: (set: OutboundFeatures) => (...args: A) => R): (...args: A) => R {
+  let from: OutboundFeatures | undefined;
+  let handler: (...args: A) => R;
+  return (...args) => {
+    const set = current();
+    if (set !== from) { handler = build(set); from = set; }
+    return handler(...args);
   };
 }
 
@@ -195,10 +210,12 @@ export function forwardOutbound(current: () => OutboundFeatures): OutboundFeatur
     purchaseAnswered: call("purchaseAnswered") as OutboundFeatures["purchaseAnswered"],
     orderFollowUp: call("orderFollowUp") as OutboundFeatures["orderFollowUp"],
     sweepTranscripts: call("sweepTranscripts") as OutboundFeatures["sweepTranscripts"],
+    forgetPerson: call("forgetPerson") as OutboundFeatures["forgetPerson"],
     resolveConsent: call("resolveConsent") as OutboundFeatures["resolveConsent"],
     callSettings: call("callSettings") as OutboundFeatures["callSettings"],
-    routes: call("routes") as OutboundFeatures["routes"],
-    internalRoutes: call("internalRoutes") as OutboundFeatures["internalRoutes"],
+    // mounted before the calls are loaded: the handler is the registered set's when a request arrives
+    routes: (deps) => served(current, (set) => set.routes(deps)),
+    internalRoutes: (context) => served(current, (set) => set.internalRoutes(context)),
   };
 }
 
@@ -229,13 +246,16 @@ export interface OutboundLayerHooks {
   principalName(principalId: string): string | undefined;
   principalSub(principalId: string): string | null;
   /** Start the bot's next turn with this note. */
-  wake(botId: string, threadId: string, messageId: string, prompt: string): void;
+  wake(botId: string, threadId: string, messageId: string, prompt: string, /** the number talked with, when the note holds what was said */ called?: string): void;
   /** Perspicax tools as the turn's speaker; false when Perspicax is not linked. */
   perspicaxCallTool(name: string, turn: { threadId: string; generation: string; botId: string }, args: Record<string, unknown>): Promise<OutboundToolAnswer>;
   /** The person's own Perspicax access outside any running turn. */
   personCallTool(name: string, principalId: string, botId: string, args: Record<string, unknown>): Promise<OutboundToolAnswer>;
   /** The person's approval level for this turn (Auto may skip the card). */
   approvalMode(botId: string, threadId: string): string | undefined;
+  /** Asks the person about a call of a turn something from outside woke (request-pipeline/unproven-action.ts callAnswer).
+   * `unasked`: it would leave with no card of its own. */
+  asksCall?(turn: { threadId: string; generation: string; botId: string }, call: { tool: string; to: string; objective: string }, unasked: boolean): Promise<CallRefusal | "allowed" | null>;
   /** phone_call_owner (#2194): the person's Reach me SMS number for this bot. */
   ownerSmsNumber(principalId: string, botId: string): string | undefined;
   /** phone_call_owner: read voice_line as the person (turn already mounted). */

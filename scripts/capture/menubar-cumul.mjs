@@ -81,7 +81,7 @@ try {
       notes.push({
         file,
         rows: await Promise.all(
-          ["usagePillInBar", "usagePillShape.messageBar", "usagePillShape.accountMenu", "usagePillShape.menuBar", "contextIndicator"].map(async (id) =>
+          ["usagePillInBar", "usagePillShape.accountMenu", "usagePillShape.menuBar", "contextIndicator"].map(async (id) =>
             (await page.locator(`[data-settings-row="${id}"]`).innerText()).replace(/\s+/g, " ").trim(),
           ),
         ),

@@ -12,7 +12,7 @@ import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../e
 import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
-import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
+import { desktopModelApiKey, desktopModelBotOwner, desktopModelCaller } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId, isOwnHostId, normalizeEndpointBase, OWN_HOST_ID } from "../../shared/desktop-local-models.ts";
 import { chatCapable, isComputerRowId, localModelLabels, localModelModalities, withServerHints } from "../../shared/local-model-engines.ts";
@@ -27,6 +27,9 @@ const HOST_BY_ID = new Map(LOCAL_HOSTS.map((host) => [host.id, host]));
 const DESKTOP_HOSTS = new Map<string, LocalHost>();
 /** Addresses a solo server probes itself. Distinct from the desktop proxy ids. */
 const OWN_HOSTS = new Map<string, LocalHost>();
+/** Whose address each one is, and this server's proxy to it for the people it
+ * is shared with. The owner's own turns go to the address as it was saved. */
+const OWN_HOST_PROXIES = new Map<string, { person: string; baseUrl: string }>();
 const MODEL_ID = /^[\w][\w./:+-]*$/;
 
 let desktopInjectModels: () => InjectedModel[] = () => [];
@@ -76,8 +79,9 @@ export function ownInjectHostId(person: string, endpointId: string): string {
 /**
  * Register an address this server probes itself. http only, explicit port,
  * path /v1, loopback or an address on this network. A public host is refused.
+ * `shared`: the person who saved it, and the port of this server's proxy.
  */
-export function upsertOwnInjectHost(host: LocalHost): void {
+export function upsertOwnInjectHost(host: LocalHost, shared?: { person: string; port: number }): void {
   if (!isOwnHostId(host.id)) throw new Error("own host id refused");
   const baseUrl = normalizeEndpointBase(host.baseUrl, true);
   if (!baseUrl) throw new Error("own host url refused");
@@ -88,14 +92,18 @@ export function upsertOwnInjectHost(host: LocalHost): void {
     ...(host.apiKey ? { apiKey: host.apiKey } : {}),
     ...(host.apiKeyEnv ? { apiKeyEnv: host.apiKeyEnv } : {}),
   });
+  if (shared) OWN_HOST_PROXIES.set(host.id, { person: shared.person.trim().toLowerCase(), baseUrl: `http://127.0.0.1:${shared.port}/solo/${host.id}/v1` });
+  else OWN_HOST_PROXIES.delete(host.id);
 }
 
 export function removeOwnInjectHost(id: string): void {
   OWN_HOSTS.delete(id);
+  OWN_HOST_PROXIES.delete(id);
 }
 
 export function clearOwnInjectHosts(): void {
   OWN_HOSTS.clear();
+  OWN_HOST_PROXIES.clear();
 }
 
 export function ownInjectHostIds(): string[] {
@@ -176,7 +184,35 @@ export function isLocalModelId(id: string | null | undefined): boolean {
   return isComputerRowId(id);
 }
 
+/** The address behind `id` as this person saved it: their own row, or the row
+ * they keep for the same address (the list shows one row for both). The second
+ * uses their own key, so it does not count when the address needs one they
+ * have not saved. */
+export function ownLocalHost(id: string, person: string): LocalHost | undefined {
+  const host = OWN_HOSTS.get(id);
+  if (!host || OWN_HOST_PROXIES.get(id)?.person === person) return host;
+  for (const [other, proxy] of OWN_HOST_PROXIES) {
+    const saved = proxy.person === person ? OWN_HOSTS.get(other) : undefined;
+    if (saved?.baseUrl === host.baseUrl && (saved.apiKey || !host.apiKey)) return { ...saved, id: host.id };
+  }
+  return undefined;
+}
+
+/** The host as the running turn reaches it. The bot of a person who saved the
+ * address reaches it whoever writes to that bot, as does that person's own
+ * turn. Any other turn goes through this server's proxy, which applies the
+ * share at each request. */
 export function localHost(id: string): LocalHost | undefined {
+  const host = hostById(id);
+  const proxy = OWN_HOST_PROXIES.get(id);
+  const caller = desktopModelCaller();
+  if (!host || !proxy || !caller) return host;
+  const saved = ownLocalHost(id, desktopModelBotOwner() ?? caller) ?? ownLocalHost(id, caller);
+  return saved ?? { id: host.id, label: host.label, baseUrl: proxy.baseUrl };
+}
+
+/** An address this server probes, as it was saved, whoever asks. */
+export function savedLocalHost(id: string): LocalHost | undefined {
   return hostById(id);
 }
 
@@ -207,7 +243,7 @@ export function anthropicBaseUrl(host: LocalHost): string {
 }
 
 export function hostApiKey(host: LocalHost, env: Record<string, string | undefined> = process.env): string {
-  if (isDesktopHostId(host.id)) return desktopModelApiKey();
+  if (isDesktopHostId(host.id) || OWN_HOST_PROXIES.get(host.id)?.baseUrl === host.baseUrl) return desktopModelApiKey();
   // A saved key applies to all fixed aliases for this address, including
   // selections persisted before the endpoint was added in Settings.
   if (HOST_BY_ID.has(host.id)) {

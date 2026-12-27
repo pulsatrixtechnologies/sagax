@@ -88,6 +88,8 @@ beforeEach(async () => {
   root = createRoot(host);
 });
 afterEach(() => {
+  // #10167: an unsent draft is kept per request; each test starts without one
+  globalThis.sessionStorage?.clear();
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -105,6 +107,9 @@ describe("the pinned card draws every kind as the conversation's card does", () 
       const conversationAnswers = dispatched.map((action) => JSON.stringify(action));
 
       dispatched.length = 0;
+      // two fresh renderings are compared, not one card moved from the
+      // conversation to the pinned card (which keeps its answers, #10167)
+      sessionStorage.clear();
       await mountPinned([servedQuestion(message)]);
       const body = host.querySelector('[data-pinned-body="question"]')!;
       expect(body).not.toBeNull();
@@ -159,5 +164,47 @@ describe("a routine run's checklist form on the pinned card", () => {
     const press = sent.find((call) => call.body.includes("widgetAction"));
     expect(press?.url).toContain("/api/bots/orla/");
     expect(JSON.parse(press!.body)).toMatchObject({ threadId: "main", widgetAction: { messageId: "m-form", ref: "confirm", values: { d1: true, d2: true } } });
+  });
+});
+
+describe("a meeting's consent request on the pinned card (#10167)", () => {
+  const message = {
+    id: "m-mtg", role: "bot", kind: "options", at: 1, text: "", from: { botId: "orla", name: "Orla", color: "violet" },
+    card: {
+      title: "Join the meeting", subtitle: "Standup", options: ["Join and take notes", "Not this time"],
+      requestId: "req-m", tool: "join_meeting",
+      meetingRequest: { requestId: "req-m", botId: "orla", threadId: "main", provider: "google-meet", url: "https://meet.example/abc", code: "abc-def-ghi", displayName: "Orla", reason: "", supported: true, status: "pending" },
+    },
+  } as unknown as Message;
+  const item: ServedWaitingItem = {
+    id: "req-m", kind: "approval", botId: "orla", botName: "Orla", threadId: "main", messageId: "m-mtg", at: 1, ageMs: 0,
+    title: "Join the meeting", text: "Standup", options: [], answerWith: "decision", freeText: false, skippable: true, message,
+  };
+
+  it("draws the card's own buttons, not words alone, and answers on the card", async () => {
+    await mountPinned([item]);
+    const body = host.querySelector('[data-pinned-body="other"]')!;
+    expect(body.querySelector("[data-meeting-status]")).not.toBeNull();
+    const join = Array.from(body.querySelectorAll("button")).find((button) => button.textContent?.includes("Join and take notes"))!;
+    expect(join).toBeTruthy();
+    await act(async () => { join.click(); });
+    expect(dispatched.some((action) => action.type === "answerCard" && action.messageId === "m-mtg" && action.answer === "Join and take notes")).toBe(true);
+  });
+
+  it("is the only copy: the conversation holds its card while it is pinned", () => {
+    const held = pinnedHeldIds(pinnedItemsFrom([item], "main"));
+    expect(held.has("m-mtg")).toBe(true);
+  });
+});
+
+describe("Esc folds the pinned question card (#10167)", () => {
+  it("from the card's own header row, not only from inside the form", async () => {
+    const message = questionMessage(KINDS.choice!);
+    await mountPinned([servedQuestion(message)]);
+    const header = host.querySelector('[data-pinned-body="question"] > div')!;
+    await act(async () => {
+      header.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(host.querySelector('[data-pinned-waiting="collapsed"]')).not.toBeNull();
   });
 });

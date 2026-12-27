@@ -597,6 +597,13 @@ export class BriefStore {
     }
   }
 
+  /** A bot deleted with its owner's account: what was read for it. */
+  forgetBot(botId: string): void {
+    if (!(botId in this.data.bots)) return;
+    delete this.data.bots[botId];
+    this.save();
+  }
+
   private save(): void {
     mkdirSync(dirname(this.file), { recursive: true });
     writeFileAtomic(this.file, JSON.stringify(this.data), { mode: 0o600 });

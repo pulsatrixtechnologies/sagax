@@ -67,23 +67,25 @@ struct DesktopRoutinePanel: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .onAppear(perform: seed)
         .onValueChange(of: routine.id) { _ in editing = false; seed() }
-        .confirmationDialog(String(localized: "Delete \(routine.name)?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Delete \(routine.name)?"), isPresented: $confirmingDelete) {
             Button("Delete routine", role: .destructive) {
                 Task {
                     if await session.deleteRoutine(routine) { close(); await changed() }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
         // RoutineLogs.tsx: Clear logs, confirmed, for this routine only
-        .confirmationDialog(String(localized: "Clear the run logs of “\(routine.name)”?"), isPresented: $confirmingClear, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Clear the run logs of “\(routine.name)”?"), isPresented: $confirmingClear) {
             Button(String(localized: "Clear run logs"), role: .destructive) {
                 Task {
                     if let client = session.settingsClient { _ = try? await client.clearRoutineRuns(routineId: routine.id) }
                     await changed()
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your saved runs of this routine are deleted for good. Runs in progress are kept.")
         }
@@ -178,7 +180,7 @@ struct DesktopRoutinePanel: View {
             if let week = routine.weekRuns {
                 divider
                 row(Text("This week")) {
-                    Text(week.total == 1 ? String(localized: "\(String(week.ok)) of 1 run OK this week") : String(localized: "\(String(week.ok)) of \(String(week.total)) runs OK this week"))
+                    Text(week.total == 1 ? String(localized: "\(String(week.ok)) of 1 run OK this week") : String(localized: "\(week.ok) of \(week.total) runs OK this week"))
                         .foregroundStyle(Theme.textPrimary)
                 }
             }
@@ -349,7 +351,7 @@ struct DesktopRoutinePanel: View {
     /// The action row: Run now (the primary pill), Edit, Disable or
     /// Enable, and the round trash at the far right; editing: Cancel, Save.
     private var bottomBar: some View {
-        HStack(spacing: 8) {
+        PanelFlow(spacing: 8, lineSpacing: 8) {
             if editing {
                 pill(Text("Cancel"), icon: nil) { editing = false; seed() }
                 pill(Text("Save"), icon: nil, primary: true) { Task { await save() } }
@@ -365,9 +367,9 @@ struct DesktopRoutinePanel: View {
                         .accessibilityIdentifier("desktop-routine-panel.edit")
                     pill(routine.enabled ? Text("Disable") : Text("Enable"), icon: routine.enabled ? "pause" : "play.circle") { Task { await toggle() } }
                         .disabled(!routine.canToggle())
+                        .accessibilityIdentifier("desktop-routine-panel.toggle")
                 }
             }
-            Spacer(minLength: 0)
             if routine.mayEdit {
                 Button { confirmingDelete = true } label: {
                     Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(Theme.textSecondary).frame(width: 36, height: 36)

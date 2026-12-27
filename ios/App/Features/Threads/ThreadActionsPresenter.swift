@@ -27,13 +27,12 @@ struct ThreadActionsPresenter: ViewModifier {
                 Button("Save") { actions.commitRename(session) }
                     .accessibilityIdentifier("thread-rename-save")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 "Delete thread?",
                 isPresented: Binding(
                     get: { presentsDelete && actions.deleting != nil },
                     set: { if !$0 { actions.deleting = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Delete thread", role: .destructive) { actions.confirmDelete(session) }
                 Button("Cancel", role: .cancel) { actions.deleting = nil }
@@ -42,13 +41,12 @@ struct ThreadActionsPresenter: ViewModifier {
                     Text("“\(target.task.displayTitle)” and its conversation will be deleted. This cannot be undone.")
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 "Make this thread confidential?",
                 isPresented: Binding(
                     get: { actions.makingConfidential != nil },
                     set: { if !$0 { actions.makingConfidential = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Make confidential") { actions.confirmMakeConfidential(session) }
                     .accessibilityIdentifier("thread-confirm-confidential")
@@ -56,11 +54,11 @@ struct ThreadActionsPresenter: ViewModifier {
             } message: {
                 Text("This is permanent: only deleting the thread ends it. Nothing in it will be remembered, exported or shared beyond you. To work normally, open a new thread.")
             }
-            .sheet(item: $actions.editingFolder) { target in
+            .themedSheet(item: $actions.editingFolder) { target in
                 FolderEditorSheet(target: target, actions: actions)
                     .environmentObject(session)
             }
-            .sheet(item: $actions.orderingFolders) { target in
+            .themedSheet(item: $actions.orderingFolders) { target in
                 FolderOrderSheet(botId: target.botId, actions: actions)
                     .environmentObject(session)
             }
@@ -78,7 +76,7 @@ struct ThreadActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("thread-action-notice")

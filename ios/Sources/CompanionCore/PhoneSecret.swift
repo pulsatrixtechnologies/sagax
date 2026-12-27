@@ -14,19 +14,19 @@ public enum PhoneSecretError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .requiresNewerOS:
-            return "Sending a credential needs iOS 17 or later. Enter it on your computer instead."
+            return String(localized: "Sending a credential needs iOS 17 or later. Enter it on your computer instead.")
         case .unavailable:
-            return "Pair this phone again by QR code to enable secure credential entry."
+            return String(localized: "Pair this phone again by QR code to enable secure credential entry.")
         case .insecureTransport:
-            return "Use secure phone access or Tailscale before sending a credential from this phone."
+            return String(localized: "Use secure phone access or Tailscale before sending a credential from this phone.")
         case .invalidRequest:
-            return "This credential request is no longer valid."
+            return String(localized: "This credential request is no longer valid.")
         case .invalidPublicKey:
-            return "This computer’s secure pairing key is invalid. Pair it again."
+            return String(localized: "This computer’s secure pairing key is invalid. Pair it again.")
         case .invalidCredential:
-            return "Enter a credential between 1 and 4096 bytes."
+            return String(localized: "Enter a credential between 1 and 4096 bytes.")
         case .encryptionFailed:
-            return "The credential could not be encrypted for this computer. Pair it again and retry."
+            return String(localized: "The credential could not be encrypted for this computer. Pair it again and retry.")
         }
     }
 }

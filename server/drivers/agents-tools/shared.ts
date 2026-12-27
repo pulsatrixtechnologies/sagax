@@ -749,7 +749,7 @@ export function recallSpeaker(hit: Json): string {
   if (typeof hit.peer === "string" && hit.peer) return `@${hit.peer} (another bot, via ask_bot, not your user)`;
   const from = typeof hit.from === "string" && hit.from ? hit.from : undefined;
   if (isOutsideLine(hit)) return outsideSpeaker(from);
-  if (from) return from;
+  if (from) return hit.role === "user" ? `${from} (an application, not your user)` : from;
   return hit.role === "user" ? "user" : "you";
 }
 

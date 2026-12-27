@@ -155,6 +155,7 @@ await build({
     contents: [
       'export { EmbeddedCuaDriverHost } from "@trycua/cua-driver/embedded";',
       'export { requestMacOSPermissions, hasRequiredMacOSPermissions } from "@trycua/cua-driver/electron";',
+      'export { currentMacOsPermissionStatus as currentMacOSPermissionStatus } from "@trycua/cua-driver";',
     ].join("\n"),
     resolveDir: root,
     sourcefile: "openmausbot-cua-entry.mjs",

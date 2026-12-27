@@ -600,7 +600,7 @@ describe("prepareWidgetPress", () => {
     const fake = fakeStore();
     const row = shown(fake, "pullRequests");
     const plain = fake.store.appendMessage(THREAD, { role: "bot", kind: "text", text: "Hello" });
-    const missing = { ok: false, status: 404, error: "That widget is not in this conversation." };
+    const missing = { ok: false, status: 404, error: "That widget is not in this conversation.", code: "widget_gone" };
     expect(prepareWidgetPress(fake.store, THREAD, { messageId: "m999", ref: "confirm" }, SEND)).toEqual(missing);
     expect(prepareWidgetPress(fake.store, THREAD, { messageId: plain.id, ref: "confirm" }, SEND)).toEqual(missing);
     expect(prepareWidgetPress(fake.store, "thread-other", { messageId: row.id, ref: "confirm" }, SEND)).toEqual(missing);

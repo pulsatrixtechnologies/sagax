@@ -37,6 +37,19 @@ final class DemoReviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testPadDemoScreenshotOpensWithExitAvailable() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = launch(french: true)
+        let exit = app.buttons["demo-exit"].firstMatch
+        XCTAssertTrue(exit.waitForExistence(timeout: 10))
+        save("ipad-demo-exit-fr")
+        XCTAssertFalse(app.buttons["terms-accept"].exists)
+        XCTAssertTrue(exit.isHittable)
+        XCTAssertEqual(exit.label, "Quitter la démo")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(exit.frame))
+    }
+
+    @MainActor
     private func openChat(_ id: String, in app: XCUIApplication) {
         let row = app.buttons["chat-row.\(id)"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "row \(id)")
@@ -142,7 +155,7 @@ final class DemoReviewUITests: XCTestCase {
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
         // Routines lives in My profile, which the account menu's header opens (#6476)
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         if !header.waitForExistence(timeout: 3) { account.tap() }
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         header.tap()

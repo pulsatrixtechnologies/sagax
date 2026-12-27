@@ -14,7 +14,7 @@ final class MyProfileUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "-parityEndpoint", endpoint, "-parityToken", token, "-parityIPadScreen", "main",
-            "-home-apps-menu-preview", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
         ]
         if let environment = env["PARITY_ENVIRONMENT"], !environment.isEmpty {
@@ -25,10 +25,13 @@ final class MyProfileUITests: XCTestCase {
         let sidebar = app.buttons["desktop-sidebar-account"]
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         if phone {
-            let header = app.buttons["account-menu.header"]
+            let apps = app.buttons["home-apps"]
+            XCTAssertTrue(apps.waitForExistence(timeout: 20))
+            apps.tap()
+            let header = app.menuRow("account-menu.header")
             XCTAssertTrue(header.waitForExistence(timeout: 20))
-            XCTAssertFalse(app.buttons["account-menu.automations"].exists)
-            XCTAssertFalse(app.buttons["account-menu.memory"].exists)
+            XCTAssertFalse(app.menuRow("account-menu.automations").exists)
+            XCTAssertFalse(app.menuRow("account-menu.memory").exists)
             header.tap()
         } else {
             XCTAssertTrue(sidebar.waitForExistence(timeout: 20))

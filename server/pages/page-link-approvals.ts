@@ -160,6 +160,21 @@ export class PageLinkApprovals {
     if (this.map().delete(keyOf(person, pageId, origin))) this.write({ op: "forget", person, pageId, origin });
   }
 
+  /** Account deletion: this person's approvals, the journal rewritten so
+   * that no earlier line keeps their id. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const map = this.map();
+    for (const [key, row] of map) if (row.person.trim().toLowerCase() === who) map.delete(key);
+    if (!this.file || !existsSync(this.file)) return;
+    const temp = `${this.file}.tmp`;
+    const lines = [...map.values()].map((row) => JSON.stringify({ op: "allow", ...row }));
+    writeFileSync(temp, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
+    renameSync(temp, this.file);
+    this.journalLines = lines.length;
+    this.cut = false;
+  }
+
   /** The page was revoked or deleted: every reader's approvals on it go. */
   forgetPage(pageId: string): void {
     const map = this.map();

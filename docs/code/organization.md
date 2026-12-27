@@ -984,3 +984,24 @@ engine list or engine sign-in yet and is not changed. Real check:
 for old ledger rows; each distinct model and payer keeps its own group so
 Perspicax can regroup and filter without attributing another person's cost.
 Visibility is still checked before aggregation (`server/usage/usage-ledger.ts`).
+
+## A bot answers about usage and spending (#9762)
+
+`org_usage` (rooms family, permission `usage:read`, read only) answers "how
+much did we spend, and are we heading over?" from the usage ledger, for the
+person the turn works for (`turnPersonAt`): a routine reads as the person it
+runs as, never as the bot's owner, and a turn nobody known asked for, or one
+an outside message drives, gets nothing. The reach is the one that person
+already has: an admin or a holder of `usage.view` reads the whole ledger
+(`GET /api/usage`), a manager their teams by the console's rule
+(`usageInReach`), anyone else their own turns (`GET /api/me/usage`). A
+narrower answer than the one asked for says so. The month's projection is its
+spend divided by the time elapsed, from its second day on; the monthly limit
+is shown only with the whole organization. Other people's private chats stay
+whole-month totals (`surfaceLedger`), each counted as one turn: the answer
+then says that turn counts are a minimum. No id is in the answer. A server
+without an organization answers `no_organization`. Route:
+`server/routes/internal-org-usage.ts`. Tests:
+`server/routes/internal-org-usage.test.ts`,
+`server/index-leaves/orgUsageRoutes.test.ts`,
+`server/org/org-usage-tool.e2e.test.ts`.

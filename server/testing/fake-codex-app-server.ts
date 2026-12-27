@@ -9,7 +9,7 @@
 //                     mcp-elicitation | mcp-app-approval | mcp-form | permissions-approval | question |
 //                     multi-question | mixed-question | empty-question | malformed-question | config-profile |
 //                     config-profile-unsupported | config-read-error | image |
-//                     logged-in-stdout | logged-out | unauthorized | late-request |
+//                     logged-in-stdout | logged-out | status-error | unauthorized | late-request |
 //                     retry-then-complete | signin-refused | auth-recovery | mcp-401 | legacy-error |
 //                     key-401 | recovered-403 | recovered-401 | recovering-403 | usage-limit | async-question |
 //                     context-full (one shell step, then contextWindowExceeded; a prompt that
@@ -113,6 +113,9 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// The browser PATH fixture copies this file alone as a standalone module.
+const probeSettingsWrite = process.env.FAKE_SETTINGS_PROBE ? (await import("./settings-probe.ts")).probeSettingsWrite : undefined;
+
 
 const mode = process.env.FAKE_CODEX_MODE ?? "happy";
 
@@ -174,6 +177,12 @@ if (process.argv[2] === "logout") {
 if (process.argv[2] === "login" && process.argv[3] === "status") {
   if (mode === "logged-out" || (process.env.FAKE_CODEX_SIGNOUT_FILE && existsSync(process.env.FAKE_CODEX_SIGNOUT_FILE))) {
     process.stderr.write("Not logged in\n");
+    process.exit(1);
+  }
+  // A failed check, not a sign-out: codex-cli says this when it reads a
+  // half-written auth.json another Codex is rewriting.
+  if (mode === "status-error") {
+    process.stderr.write("Error checking login status: unexpected value at line 1 column 42\n");
     process.exit(1);
   }
   // Codex 0.147.0 reports a successful login on stderr; retain a mode for
@@ -874,6 +883,7 @@ process.stdin.on("data", (chunk) => {
         }
         break;
       case "turn/start": {
+        probeSettingsWrite?.();
         nativeTurnId = `turn-${++turnsStarted}`;
         if (process.env.FAKE_CODEX_CRASH_ONCE && !existsSync(process.env.FAKE_CODEX_CRASH_ONCE)) {
           writeFileSync(process.env.FAKE_CODEX_CRASH_ONCE, "1");

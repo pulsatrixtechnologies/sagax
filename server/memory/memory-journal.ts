@@ -100,6 +100,7 @@ export function journalFile(botId: string): string {
 // Each row holds the full prior text of a memory file: sealed under the
 // bot's key (docs/content-encryption.md), its id, time and kind in the clear.
 registerSealedLog({
+  id: "memory-journal",
   dir: JOURNAL_DIR,
   scope: (_record, file) => ({ bot: basename(file, ".ndjson") }),
   projection: (record) => ({ id: record.id, at: record.at, kind: record.kind }),
@@ -230,7 +231,8 @@ function enqueue(botId: string, entry: MemoryJournalEntry): void {
     .then(async () => {
       mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 });
       const file = journalFile(botId);
-      await appendLog(file, `${sealLogLine(file, entry as unknown as Record<string, unknown>)}\n`, { mode: 0o600 });
+      // while the bot's key is missing the row waits under the workspace's
+      await appendLog(file, `${sealLogLine(file, entry as unknown as Record<string, unknown>, undefined, { shared: true })}\n`, { mode: 0o600 });
       trimMemoryJournal(botId);
     })
     .catch((error: unknown) => {

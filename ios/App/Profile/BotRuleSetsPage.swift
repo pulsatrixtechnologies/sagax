@@ -62,7 +62,7 @@ struct BotRuleSetsPage: View {
             Button("Save") { commitName() }
                 .disabled(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .confirmationDialog(
+        .themedConfirmation(
             Text("Delete"),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .hidden,
@@ -170,6 +170,7 @@ struct BotRuleSetsPage: View {
                 set: { on in run { try await $0.setRuleSetEnabled(botId: bot.id, setId: set.id, enabled: on) } }
             )) { Text(verbatim: name(of: set)) }
                 .labelsHidden()
+                .toggleStyle(.switchOnly)
                 .disabled(busy)
                 .accessibilityIdentifier("rule-sets.toggle.\(set.id)")
             Menu {
@@ -315,8 +316,8 @@ struct BotRuleSetEditor: View {
                     .accessibilityIdentifier("rule-set-editor.save")
             }
         }
-        .confirmationDialog(Text("Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) {
+        .themedConfirmation(Text("Discard changes?"), isPresented: $confirmingDiscard) {
+            Button("Discard changes", role: Theme.undoableRole) {
                 draft = base
                 dismiss()
             }

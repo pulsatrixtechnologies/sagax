@@ -79,7 +79,7 @@ describe("LiveReply with declared writing phases", () => {
     const card = host.querySelector("[data-live-writing]")!;
     expect(card).toBeTruthy();
     expect([...card.querySelectorAll("li")].map((li) => li.getAttribute("data-phase-state"))).toEqual(["done", "active", "waiting"]);
-    expect(card.querySelectorAll("li")[0]!.textContent).toContain("12s");
+    expect(card.querySelectorAll("li")[0]!.textContent).toContain("12 s");
     // the figures that are not measured are not drawn
     expect(card.querySelectorAll("li")[2]!.textContent).not.toMatch(/\d/);
     expect(card.querySelector("[role='progressbar'], progress")).toBeNull();

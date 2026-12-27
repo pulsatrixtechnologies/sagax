@@ -7,6 +7,7 @@ import { isDefinitiveSessionRefusal, sessionRetryDelay, UNKNOWN_SESSION_RETRIES 
 import { t } from "./i18n";
 import { pairingRefusalText } from "./pairing-input-text";
 import { readableError } from "./plain-error";
+import { forgetAllQuestionDrafts } from "./question-drafts";
 
 export interface EnvironmentDescriptor {
   environmentId: string;
@@ -201,6 +202,8 @@ function readSessionTrace(): SessionTrace | undefined {
  * is this device's sign-in ending. A server that is merely unreachable says nothing:
  * a deploy or a restart is retried in silence. */
 function noteSessionAnswer(state: SessionState): void {
+  // a sign-in that is gone leaves none of the person's typed answers behind
+  if (state.kind === "unauthenticated") forgetAllQuestionDrafts();
   const store = sessionTraceStore();
   if (!store) return;
   try {

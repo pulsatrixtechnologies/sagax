@@ -40,8 +40,10 @@ const ruleSchema = z.object({
   destructive: z.enum(["delete", "bulk", "external-message"]).optional(),
   behavior: z.enum(RULE_BEHAVIORS),
   description: z.string().max(MAX_DESCRIPTION),
+  createsRoutine: z.boolean().optional(),
   from: z.enum(RULE_SITUATIONS).optional(),
   manual: z.literal(true).optional(),
+  outside: z.literal(true).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -70,9 +72,12 @@ export interface NewRule {
   destructive?: DestructiveKind;
   behavior: RuleBehavior;
   description: string;
+  createsRoutine?: boolean;
   /** owner-approval.ts OwnerRule.from */
   from?: RuleSituation;
   manual?: true;
+  /** owner-approval.ts OwnerRule.outside; an existing rule keeps its own. */
+  outside?: true;
 }
 
 export interface RulePatch {
@@ -81,6 +86,8 @@ export interface RulePatch {
   botId?: string | null;
   /** true clears the scope: any target. */
   anyTarget?: boolean;
+  /** Whether it also answers requests that come by email or by text. */
+  outside?: boolean;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -108,6 +115,13 @@ export class OwnerApprovalStore {
     }
     try {
       this.data = fileSchema.parse(JSON.parse(raw));
+      // Older exact choices only kept the generated action in their original
+      // English or French label. Never infer it from an edited description.
+      for (const rule of this.data.rules) {
+        if (rule.tool === "sagax:routine" && rule.from === "unproven" && rule.createsRoutine === undefined) {
+          rule.createsRoutine = rule.createdAt === rule.updatedAt && /^(?:Create the routine “|Créer la routine « |Create routines(?: for |:| :))/.test(rule.description);
+        }
+      }
     } catch {
       // never overwrite a file this process could not read
       this.unreadable = true;
@@ -202,8 +216,11 @@ export class OwnerApprovalStore {
       ...(input.destructive ? { destructive: input.destructive } : {}),
       behavior: input.behavior,
       description: input.description.slice(0, MAX_DESCRIPTION),
+      ...(input.createsRoutine === undefined ? {} : { createsRoutine: input.createsRoutine }),
       ...(input.from ? { from: input.from } : {}),
       ...(input.manual ? { manual: true as const } : {}),
+      // said on the rule, so saving it again from a card does not take it back
+      ...(input.behavior === "allow" && (input.outside || existing?.outside) ? { outside: true as const } : {}),
       createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
@@ -221,6 +238,9 @@ export class OwnerApprovalStore {
     if (patch.description !== undefined) rule.description = patch.description.trim().slice(0, MAX_DESCRIPTION) || rule.description;
     if (patch.botId !== undefined) rule.botId = patch.botId;
     if (patch.anyTarget) rule.scope = {};
+    if (patch.outside !== undefined) rule.outside = patch.outside || undefined;
+    // only an Always allow says it; another behavior answers everywhere already
+    if (rule.behavior !== "allow" || !rule.outside) delete rule.outside;
     const data = { ...this.data, rules: this.data.rules.map(row => row === current ? rule : row) };
     this.save(data);
     this.data = data;
@@ -250,6 +270,21 @@ export class OwnerApprovalStore {
   }
 
   /** A deleted bot leaves no mode and no rule of its own behind. */
+  /** Account deletion: their saved rules, modes and default. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    const theirs = (id: string) => id.trim().toLowerCase() === who;
+    const rules = this.data.rules.filter((rule) => !theirs(rule.ownerId));
+    const modes = Object.fromEntries(Object.entries(this.data.modes).filter(([, mode]) => !theirs(mode.ownerId)));
+    const defaults = Object.fromEntries(Object.entries(this.data.defaults).filter(([owner]) => !theirs(owner)));
+    if (rules.length === this.data.rules.length && Object.keys(modes).length === Object.keys(this.data.modes).length
+      && Object.keys(defaults).length === Object.keys(this.data.defaults).length) return;
+    // the store's own copy too: the next save writes that copy
+    const data = { ...this.data, rules, modes, defaults };
+    this.save(data);
+    this.data = data;
+  }
+
   forgetBot(botId: string): void {
     const before = this.data.rules.length;
     this.data.rules = this.data.rules.filter((rule) => rule.botId !== botId);

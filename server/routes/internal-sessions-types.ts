@@ -126,6 +126,7 @@ export interface InternalSessionsDeps {
   appendSkillRequestCard(args: {
     botId: string;
     threadId: string;
+    askedIn?: string;
     staged: {
       id: string;
       action: "create" | "update";

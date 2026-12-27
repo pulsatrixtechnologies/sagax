@@ -13,7 +13,7 @@ struct AllowRuleInset: View {
     let rule: String
     let botId: String?
     var font: (CGFloat) -> Font = { .system(size: $0) }
-    var ink: Color = .primary
+    var ink: Color = Theme.textPrimary
     var secondary: Color = .secondary
     var accent: Color = .accentColor
     var surface: Color = Color.secondary.opacity(0.1)

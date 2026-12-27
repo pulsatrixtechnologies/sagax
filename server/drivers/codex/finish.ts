@@ -242,8 +242,12 @@ try {
     rebuiltFromReplay = true;
   }
   if (cursor) {
+    // A resume reply that carries the thread's whole past runs to hundreds of MB
+    // on a long conversation, past the request timeout, so the next message never
+    // starts. The driver reads only the thread id, the path and the sandbox from
+    // it. A Codex without the field ignores it.
     const resumeThread = () => s.request("thread/resume", {
-      ...s.selectionConfig, threadId: cursor,
+      ...s.selectionConfig, threadId: cursor, excludeTurns: true,
       developerInstructions,
       model: selection.model,
       ...(selection.modelProvider ? { modelProvider: selection.modelProvider } : {}),

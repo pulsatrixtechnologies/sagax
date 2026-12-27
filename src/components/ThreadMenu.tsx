@@ -5,7 +5,7 @@
 // Open beside | Rename, Regenerate title, Pin, Move to folder › | Archive, Snooze › |
 // Copy link, Create a Team Bot, Remove link | Refresh permissions | Delete in red. Only Snooze
 // and Move to folder open a page, one level down.
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Archive, ArchiveRestore, BellOff, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, FolderInput, Link2, Link2Off, Loader2, Lock, PanelRight, Pencil, Pin, PinOff, RefreshCw, RotateCcw, Trash2, UsersRound } from "lucide-react";
 import type { BotProject, Task } from "@/state/store";
@@ -20,11 +20,14 @@ import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow, useMenuInW
 
 export type ThreadMenuTask = Pick<Task, "threadId" | "title"> & Partial<Pick<Task, "projectId" | "busy" | "activity" | "archivedAt" | "snoozedUntil" | "link" | "confidential" | "closedBy">> & { pinned?: boolean };
 
+export const ThreadSectionAction = createContext<(() => void) | null>(null);
+
 export type ThreadMenuPage = "main" | "snooze" | "move";
 
 /** What a thread menu can do. Each action is offered only when its owner
  * gives it; Rename and Delete are always there. */
 export type ThreadMenuActions = {
+  onSection?: () => void;
   onRename: () => void;
   onDelete: () => void;
   onPin?: (pinned: boolean) => void;
@@ -169,6 +172,7 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
         label={regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")} disabled={regenerating} busy={regenerating} onClick={onRegenerate} />,
       actions.onPin && <Item key="pin" id="pin" icon={task.pinned === true ? <PinOff /> : <Pin />} label={task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}
         onClick={run(() => actions.onPin!(task.pinned !== true))} />,
+      actions.onSection && <Item key="section" id="section" icon={<FolderInput />} label={t("sidebar.places.move")} onClick={run(actions.onSection)} />,
       canMove && <Item key="move" id="move" icon={<FolderInput />} label={moveLabel} trailing={sub} onClick={() => onPage("move")} />,
     ],
     [
@@ -256,6 +260,7 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
   }, [position === null]);
   // Pages differ in height and width: keep the menu on screen after each one.
   useMenuInWindow(menuRef, motion.value);
+  const onSection = useContext(ThreadSectionAction);
   const makeConfidential = actions.onMakeConfidential;
   const confirmConfidential = makeConfidential ? <ConfirmDialog open={askConfidential} tone="neutral" icon={<Lock size={14} />}
     title={t("confidential.confirmTitle")} body={t("confidential.confirmBody")} confirmLabel={t("confidential.confirm")}
@@ -291,7 +296,7 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
           else { close(); anchorRef?.current?.focus(); }
         } else navigateThreadMenu(event);
       }}>
-      <ThreadMenuItems task={task} actions={menuActions} folders={folders} page={page} onPage={setPage} onClose={close}
+      <ThreadMenuItems task={task} actions={onSection ? { ...menuActions, onSection } : menuActions} folders={folders} page={page} onPage={setPage} onClose={close}
         regenerating={regenerating} onRegenerate={regenerate} closing={closing} onCloseThread={closeThread} advanced={advanced} />
     </div>,
     document.body,

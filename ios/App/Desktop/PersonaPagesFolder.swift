@@ -276,9 +276,9 @@ private struct PersonaBotFolderBody: View {
         .fileImporter(isPresented: $importer, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             Task { await upload(result) }
         }
-        .sheet(item: $moving) { move in
+        .themedSheet(item: $moving) { move in
             NavigationStack {
-                List {
+                ThemedList(ink: false) {
                     Button(L("Bot folder")) { Task { await movePaths(move.paths, to: nil) } }
                         .accessibilityIdentifier("persona-folder.move-to.root")
                     ForEach(folders, id: \.self) { folder in
@@ -292,10 +292,9 @@ private struct PersonaBotFolderBody: View {
             }
             .presentationDetents([.medium])
         }
-        .confirmationDialog(
+        .themedConfirmation(
             removing.map { $0.paths.count > 1 ? L("Delete") : LF("Delete %@", $0.name) } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { target in
             Button(L("Delete"), role: .destructive) { Task { await confirmDelete(target) } }
@@ -1155,7 +1154,7 @@ struct PersonaAccessPage: View {
         .accessibilityIdentifier("persona-access")
         .onAppear { folder = bot.cwd ?? "" }
         .onChange(of: bot.cwd) { cwd in folder = cwd ?? "" }
-        .sheet(item: $openRoutine) { routine in
+        .themedSheet(item: $openRoutine) { routine in
             NavigationStack { RoutineDetailView(routine: routine) }
         }
         .task {

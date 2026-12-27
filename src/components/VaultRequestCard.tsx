@@ -143,7 +143,11 @@ export function VaultRequestCard({ botId, threadId, message }: { botId: string; 
       setBusy(false);
     }
   };
-  const decline = () => { void dismissCard(botId, message.id, threadId).catch(() => {}); };
+  // #10169: saying no either closes the card or says why it could not
+  const decline = () => {
+    setError(null);
+    void dismissCard(botId, message.id, threadId).catch((failure) => setError(readableError(failure)));
+  };
   const chosen = items?.find((item) => item.id === choice);
   const onePasswordChosen = onePasswordItems.some((item) => onePasswordChoiceKey(item) === choice);
   // a 1Password item already saved in the vault under the same name is

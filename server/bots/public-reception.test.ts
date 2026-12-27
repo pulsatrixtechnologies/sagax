@@ -9,8 +9,10 @@ import type { PeerOutcomeItem } from "../../shared/peer-outcome.ts";
 import { createAgentCard, TELL_IN_REPLY, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { callRowContext, parseTelephonyEvent } from "./bot-inbound-telephony.ts";
 import {
+  ENGINE_CANNOT,
   PUBLIC_RECEPTION_WAIT_MAX_MS,
   PublicReceptionTurns,
+  drawServerCard,
   publicReceptionCard,
   publicReceptionMessage,
   publicReceptionPrompt,
@@ -104,6 +106,7 @@ function harness(over: Partial<PublicReceptionDeps> = {}) {
   const removed: string[] = [];
   const starts: Array<{ prompt: string; settled: () => void; threadId: string; person: string }> = [];
   const raised: Array<Record<string, unknown>> = [];
+  const raisedAt: number[] = [];
   const recorded = new Map<string, Array<{ key: string; kind: string }>>();
   let busy = false;
   let clock = 0;
@@ -126,7 +129,7 @@ function harness(over: Partial<PublicReceptionDeps> = {}) {
       recorded.delete(threadId);
       return items;
     },
-    raise: (input) => { raised.push(input.card); return true; },
+    raise: (input) => { raised.push(input.card); raisedAt.push(input.at); return true; },
     language: () => "fr",
     now: () => clock,
     schedule: (run) => { timers.push(run); },
@@ -140,7 +143,7 @@ function harness(over: Partial<PublicReceptionDeps> = {}) {
     }
   };
   return {
-    turns, rows, removed, starts, raised, recorded, flush,
+    turns, rows, removed, starts, raised, raisedAt, recorded, flush,
     setBusy: (value: boolean) => { busy = value; },
     advance: (ms: number) => { clock += ms; },
   };
@@ -178,6 +181,52 @@ describe("the turn of the line's bot", () => {
     expect(h.removed).toEqual(["m1"]);
     expect(h.raised).toHaveLength(0);
     expect(h.turns.active("thread_owner")).toBeNull();
+  });
+
+  /** The start of a turn the bot's engine cannot run the way it must run. */
+  const cannot = async () => { throw Object.assign(new Error("This bot's engine can't run it."), { status: 409, code: ENGINE_CANNOT }); };
+
+  it("an engine that cannot run that turn: none runs, the row stays and the server's card asks, once", async () => {
+    const h = harness({ start: cannot });
+    expect(await h.turns.deliver({ botId: "bot_abc", person: "pr_owner", message: message() })).toEqual({ started: true });
+    expect(h.rows).toHaveLength(1);
+    expect(h.removed).toEqual([]);
+    expect(h.raised).toEqual([publicReceptionCard(message(), "fr")]);
+    expect(h.turns.active("thread_owner")).toBeNull();
+    await h.flush();
+    expect(h.raised).toHaveLength(1);
+  });
+
+  it("the server's card is given the moment by the turns' own clock", async () => {
+    const h = harness({ start: cannot });
+    h.advance(1_734_000_000_000);
+    await h.turns.deliver({ botId: "bot_abc", person: "pr_owner", message: message() });
+    expect(h.raisedAt).toEqual([1_734_000_000_000]);
+  });
+
+  it("an engine that cannot run that turn, and no card could be drawn: not delivered, the row removed", async () => {
+    const h = harness({ start: cannot, raise: () => false });
+    expect(await h.turns.deliver({ botId: "bot_abc", person: "pr_owner", message: message() })).toEqual({ started: false, reason: "not_started" });
+    expect(h.removed).toEqual(["m1"]);
+  });
+
+  it("an engine that cannot run that turn, after a wait for a busy conversation: the card, once", async () => {
+    const h = harness({ start: cannot });
+    h.setBusy(true);
+    expect(await h.turns.deliver({ botId: "bot_abc", person: "pr_owner", message: message() })).toEqual({ started: true, queued: true });
+    h.setBusy(false);
+    await h.flush();
+    expect(h.removed).toEqual([]);
+    expect(h.raised).toEqual([publicReceptionCard(message(), "fr")]);
+  });
+
+  it("a start refused for anything else: not delivered, the row removed, no card", async () => {
+    for (const refusal of [Object.assign(new Error("This model is turned off."), { status: 409, code: "model_turned_off" }), Object.assign(new Error("no"), { status: 409, code: "guest_engine" }), new Error("no such bot")]) {
+      const h = harness({ start: async () => { throw refusal; } });
+      expect(await h.turns.deliver({ botId: "bot_abc", person: "pr_owner", message: message() })).toEqual({ started: false, reason: "not_started" });
+      expect(h.removed).toEqual(["m1"]);
+      expect(h.raised).toHaveLength(0);
+    }
   });
 
   it("no conversation it can write in: not delivered", async () => {
@@ -242,5 +291,33 @@ describe("the ask_choice of a reception turn", () => {
     const { result, recorded } = turn({ key: "reception:1", question: "What should I do?", options: ["Call back", "Nothing"] });
     expect(result).toMatchObject({ ok: true, toPerson: true });
     expect(recorded).toEqual([expect.objectContaining({ key: "reception:1", kind: "ask" })]);
+  });
+});
+
+describe("the card the server draws itself", () => {
+  /** A conversation that goes on confined from one moment, and a card written at `written`. */
+  const draws = (now: number, written: number | null) => {
+    const seen: { confinedFrom?: number; card?: { id: string; at: number } } = {};
+    const ok = drawServerCard(now, {
+      confine: (at) => { seen.confinedFrom = at; },
+      draw: () => (written === null ? false : (seen.card = { id: "card-1", at: written })),
+      date: (id, at) => { if (seen.card?.id === id) seen.card = { id, at }; },
+    });
+    return { ok, ...seen };
+  };
+
+  it("is dated after the moment its conversation went on confined, whatever the clock does between the two", () => {
+    const at = 1_734_000_000_000;
+    expect(draws(at, at), "the same millisecond").toEqual({ ok: true, confinedFrom: at, card: { id: "card-1", at: at + 1 } });
+    expect(draws(at, at - 40), "the clock stepped back").toEqual({ ok: true, confinedFrom: at, card: { id: "card-1", at: at + 1 } });
+    expect(draws(at, at + 3), "the clock moved on: the card keeps its own date").toEqual({ ok: true, confinedFrom: at, card: { id: "card-1", at: at + 3 } });
+  });
+
+  it("marks the conversation before it draws, and says so when no card could be drawn", () => {
+    expect(draws(5, null)).toEqual({ ok: false, confinedFrom: 5 });
+    // the person was asked already (the same key): nothing is dated again
+    const dated: string[] = [];
+    expect(drawServerCard(5, { confine: () => {}, draw: () => true, date: (id) => { dated.push(id); } })).toBe(true);
+    expect(dated).toEqual([]);
   });
 });

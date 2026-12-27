@@ -61,6 +61,7 @@ function serve() {
     codecOk(codec) { codecCalls.push(codec); },
     selectScreen(id) { screenCalls.push(id); return true; },
     close() {},
+    viewerLeft() {},
     granted: false,
   };
   const handler = createRemoteControlRoutes({
@@ -151,4 +152,13 @@ describe("remote control route frames", () => {
     socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify({ t: "codec_ok", c: "h264" }))));
     expect(codecCalls).toEqual(["h264"]);
   });
+});
+it("passes the monitor list only to a viewer that requested screens", () => {
+  const { socket, frame } = serve();
+  const meta = { w: 960, h: 600, screen: "all", screens: [{ id: "A", name: "Left" }, { id: "B", name: "Right" }] };
+  frame().onMeta(meta);
+  socket.emit("data", clientFrame(1, Buffer.from(JSON.stringify({ t: "hello", caps: ["typed", "screens"] }))));
+  frame().onMeta(meta);
+  expect(socket.frames().map(f => JSON.parse(f.payload.toString())).filter(m => m.t === "meta"))
+    .toEqual([{ t: "meta", w: 960, h: 600 }, { t: "meta", ...meta }]);
 });

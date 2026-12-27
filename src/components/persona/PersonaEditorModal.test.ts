@@ -75,6 +75,7 @@ vi.mock("../bot-settings/MemorySection", () => ({
   MemorySection: marker("memory"),
   // Instructions / MemoryFolderOptions import these from the same module.
   MemoryUpkeepCard: marker("memory-upkeep"),
+  MemorySettings: () => null,
   MemoryToggleCard: marker("memory-toggle"),
   LendingReviewNotice: () => null,
   MemoryJournalList: () => null,
@@ -209,6 +210,9 @@ describe("bot profile page shell", () => {
       expect(at(html, marker)).toBeGreaterThan(0);
       expect(at(html, marker)).toBeLessThan(tabs);
     }
+    const buttons = html.match(/<button[^>]*data-bot-profile-tab="[^"]+"[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(TABS_ALL.length);
+    for (const button of buttons) expect(button).toContain("touch:before:-inset-y-[17px]");
     expect(tabsOf(html).length).toBeLessThanOrEqual(5);
     // ONE line "Name · Label" (the owner 2026-11-17, as the reference): the name, a separator, the label, secondary
     const title = html.slice(at(html, 'data-bot-profile-title=""'), at(html, 'data-bot-profile-label=""'));
@@ -236,9 +240,9 @@ describe("bot profile page shell", () => {
     }
     expect(html).not.toContain("data-bot-profile-column-side");
     expect(html).not.toContain("min-[900px]:grid-cols-2");
-    // the tab row wraps instead of scrolling sideways
-    expect(html).toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*flex-wrap/);
-    expect(html).not.toContain("overflow-x-auto whitespace-nowrap");
+    // #10221: one line that scrolls, fading where it hides a tab; wrapping left the last tab alone on a second line
+    expect(html).toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*tab-row/);
+    expect(html).not.toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*flex-wrap/);
   });
 
   it("regression (owner 2026-11-19): Appearance is not a tab, the header mascot is the button that opens its modal", () => {

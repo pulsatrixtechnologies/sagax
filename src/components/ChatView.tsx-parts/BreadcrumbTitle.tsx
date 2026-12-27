@@ -7,9 +7,15 @@ import { useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import type { Bot, ConfigStatus } from "@/state/store";
-import { BotAvatar } from "../Avatar";
 import { ChatSharePill, chatShareOffered, chatShareState } from "../bot-profile/ShareBotButton";
 import type { ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
+
+/** The thread title gives way first and the bot's name only once the title is
+ * down to its ellipsis (#10513): shrinking both in proportion cut a short name
+ * to a letter. Flex shrink alone, so a very long name still ends before the
+ * header's buttons. */
+const CRUMB_NAME = "min-w-0 truncate text-ink-secondary";
+const CRUMB_TITLE = "min-w-[3ch] shrink-[9999] truncate text-ink";
 
 /** "…" on the title's line: a bare glyph, as the title's own control. */
 export const BREADCRUMB_MENU = "size-7 rounded-md border-transparent bg-transparent text-ink-secondary hover:bg-raised-hover hover:text-ink";
@@ -33,20 +39,19 @@ export function BreadcrumbTitle({ bot, config, menu, panelOpen = false, onToggle
   const access = chatShareState(bot);
   const share = menu && chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
   return (
-    <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
-      <BotAvatar bot={bot} size={18} />
+    <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14px]">
       {onTogglePanel && !remoteClient ? (
         <button type="button" data-crumb-name="" aria-expanded={panelOpen}
           aria-label={t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name })}
           title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")}
           onClick={onTogglePanel}
-          className="min-w-0 truncate text-ink-secondary">{bot.name}</button>
+          className={CRUMB_NAME}>{bot.name}</button>
       ) : (
-        <span data-crumb-name="" className="shrink-0 text-ink-secondary">{bot.name}</span>
+        <span data-crumb-name="" className={CRUMB_NAME}>{bot.name}</span>
       )}
       {title && <>
         <span aria-hidden="true" className="shrink-0 text-ink-tertiary">/</span>
-        <span data-crumb-title="" className="min-w-0 truncate text-ink">{title}</span>
+        <span data-crumb-title="" className={CRUMB_TITLE}>{title}</span>
       </>}
       {menu && <span ref={anchor} className="shrink-0">{menu(share)}</span>}
       {share && <ChatSharePill bot={bot} config={config} anchor={anchor} open={sharing} onOpenChange={setSharing} />}

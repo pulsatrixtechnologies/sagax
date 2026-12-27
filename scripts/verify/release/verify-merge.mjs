@@ -109,6 +109,17 @@ export function sanitizeGitEnv(env = process.env) {
   return env;
 }
 
+/** The seconds this push waited for a lane and picked its base before the
+ * gate started, as the pre-push hook exports them (SAGAX_VERIFY_QUEUED_SECS,
+ * #9622): a non-negative whole number, or undefined when absent or malformed.
+ * A hand run of the gate has no wait to name. */
+export function queuedSeconds(raw) {
+  const text = String(raw ?? "");
+  if (!/^\d+$/.test(text)) return undefined;
+  const n = Number(text);
+  return Number.isSafeInteger(n) ? n : undefined;
+}
+
 /** Absolute stamp path for a HEAD sha under the common git dir, or null. */
 export function stampPathFor(commonDir, sha, root = ROOT) {
   if (!commonDir || !sha || /[^0-9a-f]/.test(sha)) return null;
@@ -699,7 +710,8 @@ export function runIosStage({ iosDir, selection, stop, run: runStage = run, spaw
 /** The text of the pull request comment. */
 export function reportBody(outcome, head, when) {
   const notes = outcome.notes ?? [];
-  return `${REPORT_MARK}\n**verify:merge ${outcome.ok ? "OK" : "FAILED"}** on ${head} (${when}, ${outcome.seconds}s)`
+  const queued = typeof outcome.queued === "number" ? `, ${outcome.queued}s queued before the gate` : "";
+  return `${REPORT_MARK}\n**verify:merge ${outcome.ok ? "OK" : "FAILED"}** on ${head} (${when}, ${outcome.seconds}s${queued})`
     + (outcome.ok ? `\n\n${outcome.stages.map((r) => `${r.label} ${r.seconds}s`).join(" · ")}` : `\n\nFailed at **${outcome.failed}**; the stages before it passed.`)
     + (notes.length ? `\n\n${notes.map((note) => `**Not run: ${note}.**`).join("\n")}` : "")
     + "\n\nA head commit with no OK here was pushed around the local gate (`pnpm verify:merge`).";
@@ -789,6 +801,9 @@ function main() {
   sanitizeGitEnv(process.env);
   pruneTestTemps();
   const options = parseArgs(process.argv.slice(2));
+  // #9622: what the push waited before the gate started, named by the hook.
+  const queued = queuedSeconds(process.env.SAGAX_VERIFY_QUEUED_SECS);
+  const waited = queued !== undefined ? ` (${queued}s waited before the gate)` : "";
   const startSha = headSha();
   const moved = headMoved((process.env.SAGAX_VERIFY_SHA ?? "").trim(), startSha);
   const { changed, tests, related: relatedAll, cut, directCut, dependentNotes, electronTests, ios } = plan(options);
@@ -839,8 +854,8 @@ function main() {
     if (extra.record?.length) cache.remember(extra.record);
     if (!result.ok) {
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
-      console.log(`\nverify:merge FAILED at "${result.label}" after ${seconds}s`);
-      if (options.report) report({ ok: false, failed: result.label, seconds, stages: results }, startSha);
+      console.log(`\nverify:merge FAILED at "${result.label}" after ${seconds}s${waited}`);
+      if (options.report) report({ ok: false, failed: result.label, seconds, stages: results, queued }, startSha);
       process.exit(1);
     }
   };
@@ -914,15 +929,15 @@ function main() {
   const seconds = ((Date.now() - started) / 1000).toFixed(0);
   const movedDuring = headMoved(startSha, headSha());
   if (movedDuring) {
-    console.log(`\nverify:merge FAILED after ${seconds}s: ${movedDuring}`);
-    if (options.report) report({ ok: false, failed: "HEAD moved during the gate", seconds, stages: results }, startSha);
+    console.log(`\nverify:merge FAILED after ${seconds}s${waited}: ${movedDuring}`);
+    if (options.report) report({ ok: false, failed: "HEAD moved during the gate", seconds, stages: results, queued }, startSha);
     process.exit(1);
   }
-  console.log(`\nverify:merge OK in ${seconds}s: ${results.map((r) => `${r.label} ${r.seconds}s`).join("; ")}`);
+  console.log(`\nverify:merge OK in ${seconds}s${waited}: ${results.map((r) => `${r.label} ${r.seconds}s`).join("; ")}`);
   for (const note of notes) console.log(`verify:merge NOTE: ${note}`);
   if (mayStamp(steps)) writeOkStamp(startSha, notes);
   else console.log("verify:merge: no OK stamp: a step did not run and its content hash is incomplete");
-  if (options.report) report({ ok: true, seconds, stages: results, notes }, startSha);
+  if (options.report) report({ ok: true, seconds, stages: results, notes, queued }, startSha);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

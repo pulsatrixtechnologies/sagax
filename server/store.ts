@@ -632,9 +632,9 @@ export class Store {
   /** bots.json existed but could not be read or was not an array. Saves and
    * first-run seed refuse while set so an empty in-memory list never replaces
    * whatever is still on disk (#1712). Missing means a first run. */
-  private botsUnreadable = false;
+  botsUnreadable = false;
   /** Same guard for groups.json (#1712). */
-  private groupsUnreadable = false;
+  groupsUnreadable = false;
   /** Room turns and old callers have their own activity slot. Clearing
    * that slot must not clear a concurrently running independent task. */
   private legacyActivities = new Map<string, BotActivity>();
@@ -2401,17 +2401,17 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Screen frames are ~100-500KB of base64 each; keeping every frame of a
    * long computer session bloats the transcript for nothing the client
    * would ever show. The newest few keep their pixels; older ones stay in
-   * the transcript as placeholders.
+   * the transcript as placeholders. Final-capture rows (#9883) count apart.
    * Returns the messages whose pixels were dropped so the caller can
    * persist exactly those. */
   private pruneScreenFrames(t: { messages: Message[] }, keep = 4): Message[] {
     const pruned: Message[] = [];
-    let seen = 0;
-    for (let i = t.messages.length - 1; i >= 0 && seen < t.messages.length; i--) {
+    let frames = 0;
+    let finalRows = 0;
+    for (let i = t.messages.length - 1; i >= 0; i--) {
       const m = t.messages[i];
       if (m.kind !== "screen" || !m.png) continue;
-      seen += 1;
-      if (seen > keep) {
+      if ((m.finalCapture ? ++finalRows : ++frames) > keep) {
         m.png = undefined;
         pruned.push(m);
       }
@@ -2439,9 +2439,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...(sender ? { sender } : {}),
       ...(dataContext ? { dataContext } : {}),
     };
+    mdb.appendMessage(threadId, full); // #10558: durable before shown; a refused write leaves memory and subscribers untouched.
     t.messages.push(full);
     t.activeLeafId = full.id;
-    mdb.appendMessage(threadId, full);
     this.noteThreadActivity(threadId, full.at);
     this.emit({ type: "message", threadId, message: full });
     // The message frame alone leaves every client on the OLD branch: a
@@ -2465,8 +2465,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!children.length) break;
       cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
     }
+    mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
-    mdb.setActiveLeaf(threadId, cur);
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
   }

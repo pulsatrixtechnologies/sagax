@@ -96,8 +96,8 @@ struct AccountSettingsView: View {
         }
         // Each saved account's own photo, read through its own server.
         .task { await session.refreshSavedAccountPhotos() }
-        .confirmationDialog("Sign out of this computer?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) {
+        .themedConfirmation("Sign out of this computer?", isPresented: $confirmingSignOut) {
+            Button("Sign Out", role: Theme.undoableRole) {
                 closeSheet?()
                 session.signOut()
             }
@@ -105,7 +105,7 @@ struct AccountSettingsView: View {
         } message: {
             Text("This phone forgets this computer. Pair it again to come back.")
         }
-        .confirmationDialog("Delete your account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation("Delete your account?", isPresented: $confirmingDelete) {
             Button("Delete Account", role: .destructive) { Task { await deleteAccount() } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -288,7 +288,7 @@ struct BotComputerSettingsView: View {
                 try? await Task.sleep(nanoseconds: UInt64(ComputerWorkingBots.pollSeconds * 1_000_000_000))
             }
         }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+        .themedConfirmation(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             if let action = confirming {
                 Button(confirmLabel(action), role: action == .reset ? .destructive : nil) {
                     Task { await run(action) }
@@ -406,8 +406,8 @@ struct BotComputerSettingsView: View {
 
     private var resetDescription: String {
         status?.kind == .local
-            ? "Rebuild from the current image. Files in your workspace folder stay."
-            : "Rebuild from the latest image. Files in your workspace are erased."
+            ? String(localized: "Rebuild from the current image. Files in your workspace folder stay.")
+            : String(localized: "Rebuild from the latest image. Files in your workspace are erased.")
     }
 
     private var footerText: LocalizedStringKey {
@@ -473,7 +473,7 @@ struct AutoReviewRulesView: View {
         SettingsPage(title: "Auto-review Rules", scrollable: false) {
             Group {
                 if let rules = model.rules, !rules.all.isEmpty {
-                    List {
+                    ThemedList(ink: false) {
                         Section {
                             ForEach(rules.all) { rule in
                                 RuleRow(rule: rule)
@@ -563,7 +563,7 @@ struct TimeZonePickerView: View {
             VStack(spacing: 10) {
                 SettingsSearchField(prompt: "Search time zones", text: $query, identifier: "time-zone-search")
                     .padding(.horizontal, SettingsMetrics.headerInset)
-                List {
+                ThemedList(ink: false) {
                     ForEach(zones, id: \.self) { zone in
                         Button {
                             Haptics.selection()

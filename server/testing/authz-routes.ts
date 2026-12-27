@@ -55,6 +55,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "scheduled-sends/": "callerOwnId",
   // a sample of the published pages page: the same for everyone, copied into the caller's own pages
   "samples/": "callerOwnId",
+  // a file one of the caller's computers refused: the handler opens only the caller's own (#10903)
+  "kept-files/": "callerOwnId",
   // a run of the caller's own research file: the handler opens only the caller's (server/routes/research.ts)
   "research/": "callerOwnId",
   "{callerOwnId}/": "callerOwnId",
@@ -83,6 +85,7 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "phone-calls/call_": "phoneCall",
   "webhooks/": "webhook",
   "pages/": "page",
+  "sync/": "page",
   "versions/": "pageVersion",
   "custom-rules/": "customRule",
   "approval-rules/": "approvalRule",
@@ -90,6 +93,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "default/": "bot",
   "sets/": "ruleSet",
   "skills/": "skill",
+  // a skill folder of the bot that its registry does not list (#10561)
+  "orphans/": "skill",
   "projects/": "project",
   "artifacts/art_": "artifact",
   "workers/": "worker",
@@ -138,6 +143,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "x-posts/": "message",
   "runs/": "codeRun",
   "cloud-agents/": "cloudAgent",
+  // #9826: the tool name on the application route. Not a thing a person owns.
+  "agents/": "fake",
   "command-allowlist/": "allowlistEntry",
   "bot-catalog/": "bot",
   "bot-overrides/": "bot",
@@ -348,6 +355,8 @@ export function fakeId(slot: Slot): string {
   if (c.includes("A-Za-z0-9_-]{16,40}")) return "zz-fake-id-0000000";
   if (c.startsWith("\\d")) return "1";
   if (c.startsWith("[a-z]")) return "zzfake";
+  // an application tool name is lowercase letters and underscores (`list_agents`)
+  if (c.startsWith("[a-z_]")) return "zz_fake";
   if (c.includes("A-Za-z0-9]{1,64}") || c.startsWith("[0-9A-Za-z]")) return "ZZFAKE";
   // #4471: an id of a set length or alphabet (a remote session, a model
   // server, a request) gets that length from the first letter it allows

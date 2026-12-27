@@ -143,6 +143,21 @@ describe("OptionCard", () => {
     expect(markup).not.toContain(">Other<");
   });
 
+  it("#10167: a question that holds no turn shows its facts and each option's detail", () => {
+    const markup = render({
+      title: "Pick a region",
+      subtitle: "Where should the bucket live?",
+      options: ["us-east-1", "eu-west-1"],
+      details: ["The cheapest region", undefined],
+      facts: [{ label: "Budget", value: "120 USD" }],
+      requestType: "question",
+    });
+    expect(markup).toContain("data-ask-facts");
+    expect(markup).toContain("Budget");
+    expect(markup).toContain("120 USD");
+    expect(markup).toContain("The cheapest region");
+  });
+
   it("says a live ask nobody answered was closed, not answered", () => {
     const markup = render({ title: "Pick a region", subtitle: "Where?", options: ["us-east-1"], requestId: "r1", answered: "unavailable" });
     expect(markup).toContain(t("question.status.closed"));

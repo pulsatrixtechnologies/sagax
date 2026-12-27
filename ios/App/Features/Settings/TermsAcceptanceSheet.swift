@@ -34,7 +34,7 @@ struct TermsAcceptanceSheet: View {
                     if failed {
                         Text("Could not save your answer. Check the connection and try again.")
                             .font(.system(size: 14))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.danger)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +54,7 @@ struct TermsAcceptanceSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(saving)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)

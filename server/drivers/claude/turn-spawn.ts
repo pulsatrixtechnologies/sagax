@@ -12,6 +12,7 @@ import { UNDELIVERED_VOLATILE } from "./messages.ts";
 import { PERM_PROXY_PATH, removePrivateTempDir } from "./helpers.ts";
 import { resolveClaudeConfigDir } from "./config.ts";
 import { argumentsDigest } from "../../approvals/unproven-rule.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import { launchFolderRead, readToolPaths } from "../../own-file-reads.ts";
 import { claudeElicitations } from "./elicitation.ts";
 import { claudeCanUseTool } from "./can-use-tool.ts";
@@ -88,6 +89,7 @@ try {
         // Approve for me no longer runs the CLI's reviewer (see
         // requestedMode), so an ask never reports one.
         const questions = askQuestions(ask);
+        if (ask.kind === "permission") tellCallArguments(threadId, ask.id, ask.input);
         emit({
           ...base(threadId, eventTurnId),
           type: "request.opened",
@@ -200,7 +202,7 @@ try {
     cwd,
     env,
     stdio: ["pipe", "pipe", "pipe"],
-  }, "bot");
+  }, "bot", ctx.settingsProfile);
 } catch (error) {
   cleanupUnownedLaunch();
   throw error;
@@ -284,7 +286,7 @@ child.once("close", () => retireClosedWarmProcess(session.budget, child));
 // system prompt is the file this process was launched with (the stable half
 // of a split turn), byte for byte: the whole prompt never matched the
 // session's prefix, so every ping re-wrote the conversation [D-20261210-015].
-if (turn.guestConfined) warmContracts.delete(threadId);
+if (turn.guestConfined || ctx.settingsProfile) warmContracts.delete(threadId);
 else {
   warmContracts.set(threadId, {
     args: [...args], env: { ...env }, cwd, system: launchSystem || null,

@@ -42,11 +42,14 @@ describe("bot name and title on one line in the header pill (#4093)", () => {
       const title = text.querySelector<HTMLElement>("[data-bot-header-label]")!;
       expect(text.className).not.toContain("flex-col");
       expect(text.className).toContain("whitespace-nowrap");
-      expect(text.children).toHaveLength(3);
+      // the dot and the title travel together (#10218): a dot is never alone
+      const tag = text.querySelector<HTMLElement>("[data-bot-header-tag]")!;
+      expect(text.children).toHaveLength(2);
       expect(text.children[0]).toBe(name);
-      expect(text.children[2]).toBe(title);
-      expect(text.children[1]!.textContent).toBe("·");
-      expect(text.children[1]!.getAttribute("aria-hidden")).toBe("true");
+      expect(text.children[1]).toBe(tag);
+      expect(tag.children[1]).toBe(title);
+      expect(tag.children[0]!.textContent).toBe("·");
+      expect(tag.children[0]!.getAttribute("aria-hidden")).toBe("true");
       expect(name.textContent).toBe("Ara");
       expect(title.textContent).toBe("Admin");
       // one ink for the name and the title (#4163, the owner 2026-11-13)

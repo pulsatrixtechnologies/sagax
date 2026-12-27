@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -120,6 +120,18 @@ export class VideoGenerations {
       this.shown.set(job.id, signature);
     } catch { /* The receipt stays readable through status; the job continues. */ }
   }
+  /** Account deletion: their jobs stop here and their journals go. */
+  forgetPerson(principalId: string, threadIds: ReadonlySet<string>): void {
+    const who = principalId.trim().toLowerCase();
+    for (const [id, job] of this.jobs) {
+      if (job.scope.principalId.trim().toLowerCase() !== who && !threadIds.has(job.scope.threadId)) continue;
+      this.running.get(id)?.abort.abort();
+      this.jobs.delete(id);
+      this.shown.delete(id);
+      rmSync(join(this.deps.dir, `${id}.json`), { force: true });
+    }
+  }
+
   private owned(scope: VideoScope, id: string): VideoJob {
     const job = this.jobs.get(id);
     if (!job || !sameScope(scope, job.scope) || !this.deps.valid(scope)) throw new VideoJobError("No video job in this conversation has that id.", 404);

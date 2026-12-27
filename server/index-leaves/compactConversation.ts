@@ -117,7 +117,7 @@ async function compactConversation(input: {
   // (context-budget.ts nativeCompactionPoint). For Claude it is the
   // selected account's launch setting; "auto" and "off" supply no number.
   const claudeWindow = instance.driverKind === "claudeAgent"
-    ? Number(autoCompactWindow({ ...process.env, ...host.cfg.instances?.[instance.instanceId]?.environment })) : undefined;
+    ? Number(autoCompactWindow({ ...process.env, ...host.cfg.instances?.[instance.instanceId]?.environment }, model)) : undefined;
   const nativeCompactAt = nativeCompactionPoint(instance.driverKind, window, claudeWindow);
   // An engine that is handed the stored transcript every turn only ever
   // sees the newest rebuildBytes of it: past that, older turns would fall

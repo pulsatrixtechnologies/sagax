@@ -30,6 +30,60 @@ private struct WaitingProvider: TimelineProvider {
 }
 
 @main
+struct WatchWidgets: WidgetBundle {
+    var body: some Widget {
+        WatchWaitingWidget()
+        ReadDotWidget()
+        DictateDotWidget()
+        CallDotWidget()
+    }
+}
+
+private struct DotEntry: TimelineEntry { let date = Date() }
+
+private struct DotProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DotEntry { DotEntry() }
+    func getSnapshot(in context: Context, completion: @escaping (DotEntry) -> Void) { completion(DotEntry()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DotEntry>) -> Void) {
+        completion(Timeline(entries: [DotEntry()], policy: .never))
+    }
+}
+
+// WidgetKit constructs each Widget with init(). Keep each complication a
+// separate type with a fixed kind and share the timeline and drawing.
+private struct ReadDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .read).configuration }
+}
+
+private struct DictateDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .dictate).configuration }
+}
+
+private struct CallDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .call).configuration }
+}
+
+private struct DotComplication {
+    let action: DotAction
+    var label: LocalizedStringKey {
+        switch action {
+        case .read: "Read thread"
+        case .dictate: "Dictate"
+        case .call: "Call"
+        }
+    }
+    var configuration: some WidgetConfiguration {
+        StaticConfiguration(kind: "Dot." + action.rawValue, provider: DotProvider()) { _ in
+            Image(systemName: action.symbol)
+                .accessibilityLabel(Text(label))
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(action.watchURL)
+        }
+        .configurationDisplayName(Text(label))
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
 struct WatchWaitingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WatchWaitingLink.widgetKind, provider: WaitingProvider()) { entry in

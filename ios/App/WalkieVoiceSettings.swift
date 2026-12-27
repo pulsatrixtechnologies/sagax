@@ -75,7 +75,7 @@ struct WalkieVoiceSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     if hasKey {
                         LabeledContent("ElevenLabs key", value: String(localized: "Saved on this phone"))

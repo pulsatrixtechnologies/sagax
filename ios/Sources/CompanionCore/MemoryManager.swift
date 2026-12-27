@@ -435,8 +435,8 @@ public enum MemoryManager {
             )
         }
         let folders = [
-            MemoryFolderRow(id: "topics", name: "Topics", count: overview.topics.count),
-            MemoryFolderRow(id: "logs", name: "Logs", count: overview.logs.count),
+            MemoryFolderRow(id: "topics", name: String(localized: "Topics"), count: overview.topics.count),
+            MemoryFolderRow(id: "logs", name: String(localized: "Logs"), count: overview.logs.count),
         ].filter { $0.count > 0 }
         return MemoryBrowse(folders: folders, notes: notes, mayWrite: true)
     }

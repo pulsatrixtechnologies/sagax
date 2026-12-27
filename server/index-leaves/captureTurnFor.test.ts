@@ -27,9 +27,20 @@ describe("captureTurnFor", () => {
     expect(captureTurnFor("thread-1", "turn-1")).toMatchObject({ at: saidAt + 9_000, turnId: "turn-1" });
   });
 
+  it("reads nothing of what a confined turn said [D-20261222-022]", () => {
+    const marked = [path[0], { ...path[1], confinedTurn: true }];
+    expect(createCaptureTurnFor(() => host(marked))("thread-1", "turn-1")).toBeNull();
+  });
+
   it("still reads nothing for a turn whose reply is off the active path", () => {
     const captureTurnFor = createCaptureTurnFor(() => host(path.slice(0, 1)));
     expect(captureTurnFor("thread-1", "turn-1")).toBeNull();
+  });
+
+  it("reads nothing of a line that is not proven to be the person's, though it carries their sender", () => {
+    const theirs = { ...path[0], sender: { id: "p-ada", name: "Ada" } };
+    expect(createCaptureTurnFor(() => host([theirs, path[1]]))("thread-1", "turn-1")).toMatchObject({ owner: true });
+    expect(createCaptureTurnFor(() => host([{ ...theirs, unproven: true, application: "Osprey Desk" }, path[1]]))("thread-1", "turn-1")).toBeNull();
   });
 });
 
@@ -70,6 +81,12 @@ describe("the person's own words, by the sender's id", () => {
       { by: "person", name: "Person", text: "line 0" },
       { by: "other", name: "Bob", text: "line 1" },
     ]);
+  });
+
+  it("room: nothing is read of what a confined turn said there [D-20261222-022]", () => {
+    const path = room({ id: "p-ada", name: "Ada" }) as unknown as Array<Record<string, unknown>>;
+    path.at(-1)!.confinedTurn = true;
+    expect(captureRoomTurnFor(path as never, "bot-1", "turn-1", "p-ada")).toBeNull();
   });
 
   it("room: the person's own signed lines are theirs", () => {

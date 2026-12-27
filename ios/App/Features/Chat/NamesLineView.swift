@@ -223,7 +223,7 @@ struct IncomingLineView: View {
             guard opened == nil, let id = line.awaited?.outcome.questionMessageId else { return }
             HandoffQuestions.shared.reopen(id)
         }
-        .sheet(item: $opened, onDismiss: { answering = false }) { asker in
+        .themedSheet(item: $opened, onDismiss: { answering = false }) { asker in
             IncomingExchangeSheet(
                 asker: asker, exchanges: line.exchanges(of: asker),
                 late: answering ? line.awaited.map { HandoffLateAnswerView(outcome: $0.outcome, worker: $0.worker) } : nil

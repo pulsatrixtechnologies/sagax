@@ -41,7 +41,8 @@ describe("OwlAvatar", () => {
     // flat fills only
     expect(markup).not.toContain("Gradient");
     expect(markup).not.toContain("<stop");
-    expect(markup).not.toContain("filter");
+    // the drawing has none; the shadow under it is a blurred image (#10188)
+    expect(markup.slice(markup.indexOf("<svg"))).not.toContain("filter");
   });
 
   it("accepts a hex as well as a color name", () => {

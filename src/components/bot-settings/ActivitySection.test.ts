@@ -85,7 +85,7 @@ describe("activity detail modal", () => {
     expect(html).toContain("Refactor the parser");
     expect(html).toContain('data-activity-detail-status="running"');
     expect(html).toContain("Working");
-    expect(html).toContain("1m so far");
+    expect(html).toContain("1 m so far");
     // closed: the two most useful facts on one line, the rest one click away
     expect(html).toContain('data-task-facts="closed"');
     expect(html).toContain("Alice · Claude Code · claude-sonnet-5");
@@ -216,9 +216,9 @@ describe("activity detail modal", () => {
   });
 
   it("formats durations at a glance", () => {
-    expect(formatActivityDuration(45_000)).toBe("45s");
-    expect(formatActivityDuration(12 * 60_000)).toBe("12m");
-    expect(formatActivityDuration(65 * 60_000)).toBe("1h 05m");
+    expect(formatActivityDuration(45_000)).toBe("45 s");
+    expect(formatActivityDuration(12 * 60_000)).toBe("12 m");
+    expect(formatActivityDuration(65 * 60_000)).toBe("1 h 05 m");
   });
 });
 
@@ -304,8 +304,8 @@ describe("Activity, live only", () => {
   it("draws live status: spinner, elapsed time, current step, and Stop where allowed", () => {
     const html = renderToStaticMarkup(createElement(ActivityList, { items: [routine, sub], error: false, onOpen: () => {}, onStop: () => {}, now: NOW }));
     expect(html).toContain("animate-spin");
-    expect(html).toContain("Running · 1m · Routine · cw_psa_query");
-    expect(html).toContain("Running · 2m · Echo");
+    expect(html).toContain("Running · 1 m · Routine · cw_psa_query");
+    expect(html).toContain("Running · 2 m · Echo");
     expect(html).toContain('data-activity-stop="thread:sub"');
     expect(html).not.toContain('data-activity-stop="run:r1"');
   });

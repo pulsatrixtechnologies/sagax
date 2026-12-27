@@ -15,6 +15,14 @@
 // first request was itself checked and pinned (`checkedFetch`, `pinnedFetch`),
 // it goes to the same checked address, and a name that answers a private
 // address by then is never asked again.
+//
+// What a request carries is for the server it was sent to. A hop that leaves
+// that server (`sameServer`: its origin, or the https side of its own http
+// address) is a plain read: it keeps the `PLAIN_HEADERS` and nothing else, so
+// no key, custom header or session id goes to an address a Location chose, and
+// none comes back later in the same chain. A request that is not a read (an MCP
+// POST and its body, a DELETE) is not sent there at all: it fails with a
+// sentence naming the address, which the person may save instead.
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
@@ -39,16 +47,17 @@ export async function guardedFetch(input: Parameters<typeof fetch>[0], init: Req
   await first.body?.cancel().catch(() => undefined);
   if (!location) throw new Error("Too many redirects.");
   const from = new URL(requestUrl(input));
-  return followRedirect(new URL(location, from), init, first.status, 1, { origin: from.origin, inner });
+  return followRedirect(from, new URL(location, from), init, first.status, 1, { origin: from.origin, inner });
 }
 
 /** `first`: the origin of the first request and the fetch that made it, while
  * every hop so far stayed on that origin; null once one left it. */
-async function followRedirect(next: URL, init: RequestInit, status: number, hops: number, first: { origin: string; inner: typeof fetch } | null): Promise<Response> {
+async function followRedirect(from: URL, next: URL, init: RequestInit, status: number, hops: number, first: { origin: string; inner: typeof fetch } | null): Promise<Response> {
   if (hops > MAX_HOPS) throw new Error("Too many redirects.");
   if (next.protocol !== "http:" && next.protocol !== "https:") throw new Error("That address is not valid.");
   const becomeGet = status === 301 || status === 302 || status === 303;
-  const nextInit: RequestInit = becomeGet ? { ...init, method: "GET", body: undefined } : init;
+  let nextInit: RequestInit = becomeGet ? { ...init, method: "GET", body: undefined } : init;
+  if (!sameServer(from, next)) nextInit = plainRead(nextInit, next);
   const stays = first !== null && next.origin === first.origin ? first : null;
   let response: Response;
   if (stays) {
@@ -62,7 +71,27 @@ async function followRedirect(next: URL, init: RequestInit, status: number, hops
   const location = response.headers.get("location");
   await response.body?.cancel().catch(() => undefined);
   if (!location) throw new Error("Too many redirects.");
-  return followRedirect(new URL(location, next), nextInit, response.status, hops + 1, stays);
+  return followRedirect(next, new URL(location, next), nextInit, response.status, hops + 1, stays);
+}
+
+/** The headers a read keeps when a redirect takes it to another server. */
+const PLAIN_HEADERS = new Set(["accept", "accept-encoding", "accept-language", "range", "user-agent"]);
+
+/** `next` is the server `from` is: the same origin, or the same name moving
+ * from http to https on their usual ports (the server that already read this
+ * request, now over TLS). */
+function sameServer(from: URL, next: URL): boolean {
+  if (next.origin === from.origin) return true;
+  return from.protocol === "http:" && next.protocol === "https:" && from.hostname === next.hostname && !from.port && !next.port;
+}
+
+/** The request as another server may receive it. */
+function plainRead(init: RequestInit, next: URL): RequestInit {
+  const method = (init.method ?? "GET").toUpperCase();
+  if ((method !== "GET" && method !== "HEAD") || init.body != null) throw new RedirectedAwayError(next.origin);
+  const headers = new Headers();
+  new Headers(init.headers).forEach((value, name) => { if (PLAIN_HEADERS.has(name)) headers.set(name, value); });
+  return { ...init, headers };
 }
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
@@ -74,6 +103,14 @@ function requestUrl(input: Parameters<typeof fetch>[0]): string {
 /** The address check refused this address: its message is the check's own
  * sentence, said to the person as it stands. */
 export class AddressRefusedError extends Error {}
+
+/** A server answered a request that is not a read with a redirect to another
+ * server: nothing was sent there. */
+export class RedirectedAwayError extends AddressRefusedError {
+  constructor(origin: string) {
+    super(`This server sends its requests to another address: ${origin}. If that is the right server, save its address instead.`);
+  }
+}
 
 /** The sentence of a refusal of the address check, or undefined for any other
  * failure (a network error keeps the words its caller has for it). */

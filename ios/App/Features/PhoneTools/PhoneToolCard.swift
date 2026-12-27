@@ -39,7 +39,7 @@ struct PhoneToolCard: View {
                         .font(.headline)
                     Text("Wants to use a tool on your phone")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             Text(PhoneToolWords.what(request))
@@ -49,7 +49,7 @@ struct PhoneToolCard: View {
                 Text(verbatim: "« \(reason) »")
                     .font(.callout)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // every field of what would be created, a shortcut's whole input
@@ -58,7 +58,7 @@ struct PhoneToolCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(details, id: \.key) { field in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(PhoneToolWords.fieldLabel(field.key)).font(.caption).foregroundStyle(.secondary)
+                            Text(PhoneToolWords.fieldLabel(field.key)).font(.caption).foregroundStyle(Theme.textSecondary)
                             Text(verbatim: PhoneToolWords.fieldValue(field))
                                 .font(.callout)
                                 .textSelection(.enabled)
@@ -74,7 +74,7 @@ struct PhoneToolCard: View {
             }
             if request.tool == .clipboard {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("What would be sent").font(.caption).foregroundStyle(.secondary)
+                    Text("What would be sent").font(.caption).foregroundStyle(Theme.textSecondary)
                     Text(verbatim: clipboardPreview ?? String(localized: "The clipboard holds no text."))
                         .font(.callout.monospaced())
                         .lineLimit(6)
@@ -83,7 +83,7 @@ struct PhoneToolCard: View {
             if request.writes {
                 Label("This changes something on your phone.", systemImage: "square.and.pencil")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 0)
             VStack(spacing: 10) {
@@ -128,7 +128,7 @@ struct PhoneToolCard: View {
             Button { request.tool == .photos ? (picking = true) : answer(.once) } label: {
                 Text(request.tool == .photos ? "Choose photos" : "Allow once").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.themedProminent)
             .controlSize(.large)
         }
     }
@@ -356,19 +356,19 @@ private struct PhoneCardScanCard: View {
             if matchCode == nil {
                 Text("This request cannot be sealed for your computer. Ask again from the New card form.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             } else if !protectedTransport {
                 Text("This needs a secure connection (HTTPS or Tailscale). Type the card on your computer instead.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let read, let number = read.pan {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: PhoneToolShaping.maskedNumber(number)).font(.body.monospacedDigit())
                     if let month = read.expMonth, let year = read.expYear {
-                        Text(verbatim: String(format: "%02d/%d", month, year)).foregroundStyle(.secondary)
+                        Text(verbatim: String(format: "%02d/%d", month, year)).foregroundStyle(Theme.textSecondary)
                     }
-                    if let holder = read.holder { Text(verbatim: holder).foregroundStyle(.secondary) }
+                    if let holder = read.holder { Text(verbatim: holder).foregroundStyle(Theme.textSecondary) }
                 }
                 Button {
                     working = true
@@ -376,7 +376,7 @@ private struct PhoneCardScanCard: View {
                 } label: {
                     Text("Send to the computer").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .controlSize(.large)
                 .disabled(working)
             } else {

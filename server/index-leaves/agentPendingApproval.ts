@@ -51,7 +51,8 @@ export interface PendingApprovalOptions {
  * mirror whose hold is no longer open: the turn that raised it ended, timed
  * out or the server restarted; nothing waits on its answer. */
 export function deadHoldCard(card: any, holdOpen: (requestId: string) => boolean = safetyHoldOpen): boolean {
-  if (card?.ownerRule?.from !== "hold") return false;
+  // on an email's or a text's turn its rule is kept for that very request (from "unproven"): the same hold
+  if (card?.ownerRule?.from !== "hold" && !(card?.ownerRule?.from === "unproven" && card.ownerRule.tool.startsWith("safety:"))) return false;
   const requestId = card.approvalOrigin?.requestId ?? card.requestId;
   return typeof requestId === "string" && !holdOpen(requestId);
 }
@@ -149,7 +150,7 @@ export function createAgentPendingApproval(getHost: () => Host): any {
         if (typeof message.at === "number" && message.at < since) continue;
         if (index < anchorAt) continue;
         if (deadHoldCard(card, host.safetyHoldOpen ?? safetyHoldOpen)) continue;
-        if (depth > 0 && (card.routineRequest || card.skillRequest || host.isPersistentQuestionCard?.(card))) {
+        if (depth > 0 && (card.routineRequest || card.skillRequest || card.confinedRequest || host.isPersistentQuestionCard?.(card))) {
           // a card that outlives its turn: only while that thread still runs
           if (live === null) live = threadLive(host, botId, threadId);
           if (!live) continue;
@@ -180,7 +181,7 @@ export function createAgentPendingApproval(getHost: () => Host): any {
  *   the turn waits on someone else, it is still running for this caller.
  * - engineBusy: the conversation still runs (engine, queue, teammates). */
 export function createAgentPendingForCaller(getHost: () => Host): any {
-  return function agentPendingForCaller(caller: { kind: string; id: string }, agentId: string, threadId: string, since?: number, anchorId?: string) {
+  return function agentPendingForCaller(caller: { kind: string; id: string; via?: string }, agentId: string, threadId: string, since?: number, anchorId?: string) {
     const host = getHost();
     const { open, reviewing } = host.agentPendingApproval(agentId, threadId, {
       ...(typeof since === "number" ? { since } : {}),
@@ -189,7 +190,8 @@ export function createAgentPendingForCaller(getHost: () => Host): any {
     const callerId = String(caller?.id ?? "").trim().toLowerCase();
     const mine = (row: PendingApprovalRow) => {
       if (row.threadId === threadId) return true;
-      if (caller?.kind !== "person" || !callerId) return false;
+      // #9826: an application stays in the conversation it asked for
+      if (caller?.kind !== "person" || caller.via === "application" || !callerId) return false;
       const bot = host.botForApproval(row.threadId, row.message);
       if (!bot || host.cardAnswererId(bot, row.threadId, row.card) !== callerId) return false;
       return host.botThreadReadable ? Boolean(host.botThreadReadable(bot, row.threadId, callerId, "thread.post")) : true;

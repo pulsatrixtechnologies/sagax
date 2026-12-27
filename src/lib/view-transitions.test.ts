@@ -180,7 +180,7 @@ describe("navigate", () => {
     const group = readFileSync(new URL("../components/GroupView.tsx", import.meta.url), "utf8");
     // <main> in the window, <section> in a section of the split view (#1504)
     expect(group).toContain('const Root = pane ? "section" : "main";');
-    expect(group).toMatch(/<Root data-room-view=""(?: data-[\w-]+="")* className="app-glow relative flex h-full/);
+    expect(group).toMatch(/<Root data-room-view=""(?: data-[\w-]+="")*(?: \{\.\.\..*?\})* className="app-glow relative flex h-full/);
   });
 
   it("the in-app reduced-motion switch stops every animation and smooth scroll, as the system setting does", () => {
@@ -206,7 +206,9 @@ describe("navigate", () => {
     // and a layout's recents share, so every way in takes it (#8370)
     const rowActions = read("../components/Sidebar.tsx-parts/useBotThreadRowActions.ts");
     expect(rowActions).toMatch(/onSelect: \(task: Row\) => navigate\(\(\) => \{ if \(task\.threadId !== latest\.current\.threadId\) dispatch\(\{ type: "switchTask", botId, threadId: task\.threadId \}\);/);
-    expect(sidebar).toContain('import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";');
+    // the bot thread list lives in its own part now, so it imports the row actions beside it
+    const list = read("../components/Sidebar.tsx-parts/ThreadLists.tsx");
+    expect(list).toContain('import { useBotThreadRowActions } from "./useBotThreadRowActions";');
     expect(read("../components/RecentThreads.tsx")).toContain("useBotThreadRowActions(bot)");
     expect(sidebar).toContain('onClick={() => navigate(() => dispatch({ type: "select", id: group.id }))}');
     expect(read("../components/CommandPalette.tsx")).toContain("navigate(() => openBot(dispatch, action.bot, showThreads))");

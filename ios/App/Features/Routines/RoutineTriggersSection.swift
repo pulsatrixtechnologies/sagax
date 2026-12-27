@@ -33,6 +33,7 @@ struct RoutineTriggersSection: View {
                             set: { _ in onToggle(hook) }
                         ))
                         .labelsHidden()
+                        .toggleStyle(.switchOnly)
                         .disabled(busyId != nil)
                         .accessibilityIdentifier("trigger-enabled.\(hook.id)")
                     }

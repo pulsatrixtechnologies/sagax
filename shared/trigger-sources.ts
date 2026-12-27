@@ -93,10 +93,9 @@ export interface TriggerSourceDefinition {
   /** Word of the run's fence (`[UNTRUSTED <fence> EVENT DATA ...]`) when
    * the label is not one (two words, translated in the app). */
   fence?: string;
-  /** A relayed source whose sender is not the owner (an email from anyone,
-   * a caller): its runs are confined unless the owner turns on full tools
-   * for the trigger (botmailRunConfined). */
-  confinedRuns?: boolean;
+  /** Its events come from the person's own organization server and carry nothing anyone wrote: its runs keep the bot's
+   * usual tools. The runs of every other source are confined (triggerConfinesRuns). */
+  ownEvents?: true;
   /** Window, in seconds, a signed timestamp may differ from now. Absent
    * when the provider signs none (replay is then stopped by the delivery id
    * the deduplication keeps). */
@@ -201,7 +200,6 @@ export const TRIGGER_SOURCES: Record<TriggerSourceType, TriggerSourceDefinition>
     filters: ["sender", "subject", "keyword"],
     containsFilters: ["subject"],
     fence: "BOTMAIL",
-    confinedRuns: true,
   },
   // 2026-10-26 (Perspicax Voice, phase 2): a text or a call on the owner's
   // phone line, answered by Perspicax (IVR, PIN) and relayed to this server
@@ -215,7 +213,6 @@ export const TRIGGER_SOURCES: Record<TriggerSourceType, TriggerSourceDefinition>
     // senderKind: owner_mobile | allowlisted | verified_caller (#2194)
     filters: ["sender", "senderKind", "keyword"],
     fence: "TELEPHONY",
-    confinedRuns: true,
   },
   // #4250 (S4): a resource the person watches changed, told by the
   // organization server (contract `perspicax-events/1`,
@@ -231,6 +228,7 @@ export const TRIGGER_SOURCES: Record<TriggerSourceType, TriggerSourceDefinition>
     events: ["resource.changed"],
     filters: ["resource", "keyword"],
     fence: "PRODUCT",
+    ownEvents: true,
   },
 };
 
@@ -265,6 +263,10 @@ export function isTriggerSourceType(value: unknown): value is TriggerSourceType 
   return typeof value === "string" && (TRIGGER_SOURCE_TYPES as readonly string[]).includes(value);
 }
 
+/** Whether the runs of that source are confined unless the trigger's owner says otherwise: all but those that come from the
+ * person's own server, a source this server does not know included [D-20261226-006]. */
+export const sourceConfinesRuns = (type: unknown): boolean => !isTriggerSourceType(type) || TRIGGER_SOURCES[type].ownEvents !== true;
+
 /** What a typed trigger stores besides the plain webhook fields. */
 export interface TriggerSourceConfig {
   type: TriggerSourceType;
@@ -278,10 +280,9 @@ export interface TriggerSourceConfig {
   /** GitHub: also run for PR and inline review comments posted by a GitHub
    * app or bot. Off by default so a bot never triggers itself. */
   includeBotComments?: boolean;
-  /** Bot email (2026-10-21, S2) and bot phone (2026-10-26): a run woken by
-   * a relayed source is confined (no shell, a card for every write or
-   * outbound call, no Always-allow or Full) unless the owner turns this on
-   * for the trigger. Off by default. */
+  /** A run woken by what comes from outside is confined (no shell, a card for
+   * every write or outbound call) unless the owner turns this on for the
+   * trigger [D-20261226-006]. Off by default. */
   allowFullTools?: boolean;
   /** Deliveries accepted per minute before 429 (1 to 120, default 10). */
   rateLimitPerMinute?: number;

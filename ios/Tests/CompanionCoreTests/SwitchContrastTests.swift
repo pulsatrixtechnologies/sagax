@@ -95,6 +95,11 @@ final class SwitchContrastTests: XCTestCase {
         let inPanel = palette.switchColors(bot: red)
         XCTAssertGreaterThan(inPanel.on.red, inPanel.on.green)
         XCTAssertGreaterThan(inPanel.on.red, inPanel.on.blue)
+        // the Sagax pair keeps its amber whoever's panel it is in (D-20261221-213)
+        for skin in [SkinID.sagaxLight, .sagaxDark] {
+            let sagax = SkinLook(skin: skin).palette
+            XCTAssertEqual(sagax.switchColors(bot: red), sagax.switchColors, skin.rawValue)
+        }
         // no bot open: the skin's own track, exactly
         XCTAssertEqual(palette.switchColors(bot: nil), palette.switchColors)
     }

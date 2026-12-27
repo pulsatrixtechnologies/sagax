@@ -183,12 +183,12 @@ struct DesktopChatTopFade: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(ground).frame(height: 56)
+            // up behind the status bar too
+            Rectangle().fill(ground).frame(height: 56).background(ground, ignoresSafeAreaEdges: .top)
             LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -737,7 +737,7 @@ enum DesktopApprovalText {
         case .updateSkill: return wants(name, .updateSkill)
         case .confirmProfileChange: return wants(name, .updateProfile)
         case .confirmRuleChange: return String(localized: "\(name) wants to change an approval rule")
-        case let .teamSetup(title), let .skillBatch(title): return title
+        case let .teamSetup(title), let .skillBatch(title), let .sharedRules(title): return title
         }
     }
 
@@ -748,7 +748,7 @@ enum DesktopApprovalText {
     /// The block under the heading: a proposal's text, or a tool's command
     /// or URL as is; JSON arguments stay behind the technical details.
     static func plain(_ card: OptionCard) -> String? {
-        if ApprovalDockRules.isProposal(card) { return card.subtitle.isEmpty ? nil : card.subtitle }
+        if ApprovalDockRules.isProposal(card) { return ApprovalHeading.detail(card) }
         if let command = card.commandAllowlist?.command, !command.isEmpty { return command }
         let text = card.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         // the gate's `<tool> {json}` is arguments too (#426)

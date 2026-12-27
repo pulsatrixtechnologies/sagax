@@ -28,6 +28,7 @@ export function skeletonOf(message: Message, full: string): string {
   if (typeof message.text === "string") out.hasText = 1;
   if (message.from && typeof message.from === "object") out.from = { name: message.from.name, botId: message.from.botId };
   if (message.peerAsk && typeof message.peerAsk === "object") out.peerAsk = { name: message.peerAsk.name };
+  if (message.application !== undefined) out.application = message.application;
   if (message.relayed !== undefined) out.relayed = flag(message.relayed);
   if (message.sendId !== undefined) out.sendId = message.sendId;
   if (message.webhookPost !== undefined) out.webhookPost = message.webhookPost;
@@ -41,6 +42,13 @@ export function skeletonOf(message: Message, full: string): string {
       // #4587: a flag only, never the run's id
       checkRunId: typeof card.checkRunId === "string" && card.checkRunId ? 1 : undefined,
     };
+  }
+  // #9864: flags only, never the site, the key's name or the person
+  for (const [field, flags] of [["signIn", ["done", "cancelled", "superseded", "answeredInChat", "stopped"]], ["secret", ["provided", "dismissed", "superseded", "stopped"]]] as const) {
+    const handed = (message as unknown as Record<string, unknown>)[field];
+    if (handed && typeof handed === "object") {
+      out[field] = Object.fromEntries(flags.map((name) => [name, flag((handed as Record<string, unknown>)[name])]));
+    }
   }
   const request = (message as { inputRequest?: unknown }).inputRequest;
   if (request && typeof request === "object") {

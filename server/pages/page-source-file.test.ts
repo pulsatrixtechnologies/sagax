@@ -276,6 +276,7 @@ describe("the bot's internal routes", () => {
     bot.id = BOT;
     let proposal: ((input: { title: string; kind: string; content: string; path?: string; pageId?: string; conversationOnly?: true }) => unknown) | undefined;
     const deps = {
+      confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
       bot: (id: string) => (id === BOT ? bot : null),
       botByThread: () => bot,
       groupByThread: () => null,

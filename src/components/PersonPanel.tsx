@@ -36,6 +36,7 @@ import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { PANEL_CARD, PANEL_LABEL } from "@/lib/grouped-card";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { PanelHeadBand } from "./PanelHeadBand";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
 import { usePerspicaxOrg, type OrgDirectory } from "@/lib/perspicax-org";
@@ -72,6 +73,7 @@ import { PERSON_LABEL_MAX } from "../../shared/person-label";
 import { DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
 import { PILL } from "./SettingsPrimitives";
 import { personLabel } from "@/lib/human-label";
+import { shellTopbar } from "@/lib/shell-facts";
 
 type PersonTab = "profile" | "library" | "achievements";
 const TABS: readonly PersonTab[] = ["profile", "library", "achievements"];
@@ -208,7 +210,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
   const asideRef = useRef<HTMLElement | null>(null);
   const openMotion = useOpenMotion(asideRef, "sheet", useDockedPanelEntrance("person-panel"));
   const headAlign = useBotPanelHeadAlign();
-  const { bodyRef, tabsRef, compact, onBodyScroll } = useCompactPanelHead();
+  const { bodyRef, tabsRef, compact, covered, onBodyScroll } = useCompactPanelHead();
   const tabList = (inBar: boolean) => (
     <PanelTabList
       tabs={TABS}
@@ -238,6 +240,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
       {(macInset || browser) && <div className={cn("content-topbar-strip", compact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
       {/* The round buttons over the colour band, as the bot panel's: the gear, then Close. */}
       <div
+        ref={shellTopbar}
         {...dragProps}
         className={cn(
           "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",
@@ -245,6 +248,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
           compact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent!",
         )}
       >
+        <PanelHeadBand shown={covered} />
         {compact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
         <BotPanelHeadButtons offered={{
           gear: (

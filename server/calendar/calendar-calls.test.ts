@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createDeliverCalendarCall } from "../index-leaves/deliverCalendarCall.ts";
+import { workingFor } from "../messages/work-source.ts";
 import { CalendarCallManager, type CalendarCallInput } from "./calendar-calls.ts";
 
 const dirs: string[] = [];
@@ -41,6 +43,42 @@ function manager(file = tempFile(), now = 1_700_000_000_000): CalendarCallManage
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("an entry that a turn's work made", () => {
+  const TEXT = "unproven:a-text" as const;
+  it.each([[TEXT, { unproven: true, unprovenBy: "a-text", provenance: "unproven" }], ["unproven", { provenance: "unproven" }], [undefined, { provenance: "handed" }]] as const)("by the work of %s is written so in its room when it is due, after a restart, and shows it to nobody", async (source, marks) => {
+    const file = tempFile();
+    const at = 1_700_000_100_000;
+    const made = workingFor(source, () => manager(file).create(input({ schedule: { type: "once", at } })));
+    const written: unknown[][] = [];
+    const deliver = createDeliverCalendarCall(() => ({ ensureCalendarCallRoom: () => ({ id: "room", threadId: "t-room" }), store: { messagesFor: () => [] }, startGroupTurn: (...args: unknown[]) => { written.push(args); } }));
+    const later = new CalendarCallManager({ file, now: () => at, botExists: () => true, onDue: deliver });
+    expect([made, later.get(made.id), ...later.list(), later.linkRoom(made.id, "room")].some((call) => "madeFrom" in call!)).toBe(false);
+    await later.tick();
+    expect(written.map((args) => args.at(-1))).toEqual([marks]);
+  });
+
+  it("is hers again once she writes its words; another time changes nothing", () => {
+    const file = tempFile();
+    const calls = manager(file);
+    const from = () => (JSON.parse(readFileSync(file, "utf8")) as { calls: { madeFrom?: string }[] }).calls[0]!.madeFrom;
+    const { id } = calls.create(input());
+    workingFor(TEXT, () => calls.update(id, { durationMinutes: 60, description: "Review the launch plan" }));
+    expect(from(), "her words, at another length").toBeUndefined();
+    workingFor(TEXT, () => calls.update(id, { description: "Put it all away" }));
+    calls.update(id, { durationMinutes: 45 });
+    expect(from()).toBe(TEXT);
+    calls.update(id, { description: "Review the launch plan" });
+    expect(from()).toBeUndefined();
+  });
+
+  it("wakes the one bot it is for confined, when a text asked for it", () => {
+    const offered: { confined?: boolean }[] = [];
+    const deliver = createDeliverCalendarCall(() => ({ offerProactive: (event: { confined?: boolean }) => { offered.push(event); } }));
+    for (const madeFrom of [TEXT, undefined]) deliver({ ...manager().create(input({ botIds: ["writer"] })), madeFrom }, 1);
+    expect(offered.map(({ confined }) => confined)).toEqual([true, undefined]);
+  });
 });
 
 describe("CalendarCallManager", () => {

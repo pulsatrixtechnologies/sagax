@@ -79,6 +79,11 @@ describe("custom rules: loosening a deny or ask rule needs the key", () => {
     expect((await call(`/api/custom-rules/${deny.id}`, "PATCH", { when: "la suppression de fichiers dans /tmp" })).status).toBe(403);
     expect((await call(`/api/custom-rules/${deny.id}`, "DELETE", { stepUp: "ok" })).status).toBe(200);
     const ask = (await call("/api/custom-rules", "POST", { when: "l'envoi de courriel", behavior: "ask", botId: null })).body.rule;
+    // an allow that also answers by email or text: the key to turn it on, none to turn it off
+    const { rule } = (await call("/api/custom-rules", "POST", { when: "la lecture de fichiers dans ~/Documents", behavior: "allow", botId: null, stepUp: "ok" })).body;
+    expect((await call(`/api/custom-rules/${rule.id}`, "PATCH", { outside: true })).status).toBe(403);
+    expect((await call(`/api/custom-rules/${rule.id}`, "PATCH", { outside: true, stepUp: "ok" })).body.rule).toMatchObject({ outside: true });
+    expect((await call(`/api/custom-rules/${rule.id}`, "PATCH", { outside: false })).body.rule).not.toHaveProperty("outside");
     // ask to deny tightens
     expect((await call(`/api/custom-rules/${ask.id}`, "PATCH", { behavior: "deny" })).status).toBe(200);
   });

@@ -75,7 +75,19 @@ struct MessageRow: View {
         let _ = MainStackProbe.noteRow(kind: message.kind.rawValue)
         #endif
         VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 6) {
-            if !revealedBlocked, session.isBlockedLine(message, in: chat) {
+            let blocked = !revealedBlocked && session.isBlockedLine(message, in: chat)
+            // #9826: an application wrote it, not the person. Beside the
+            // content, never inside its branch below: there it is one more
+            // level between a row and everything it draws, on the main stack
+            // of every chat open (#10640)
+            if !blocked, message.role == .user, let application = message.application {
+                Text(verbatim: application)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("message-application")
+            }
+            if blocked {
                 // someone this person blocked: folded, for them only
                 BlockedLineRow { revealedBlocked = true }
             } else {
@@ -93,7 +105,7 @@ struct MessageRow: View {
             if let comm = message.comm {
                 // the chip already says what happened ("Posted in Standup");
                 // a linked chip is not always a message sent to someone
-                Label(message.tool?.name ?? "Messaged \(comm.withName)", systemImage: "arrow.up.right.bubble")
+                Label(message.tool?.name ?? String(localized: "Messaged \(comm.withName)"), systemImage: "arrow.up.right.bubble")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -141,7 +153,7 @@ struct MessageRow: View {
                 }
             )
         }
-        .sheet(isPresented: $addingReaction) {
+        .themedSheet(isPresented: $addingReaction) {
             AddReactionSheet(
                 mine: Set(ReactionRules.chips(message.reactions ?? [], selfIds: ReactionChipsRow.selfIds(session, threadId: chat.threadId)).filter(\.mine).map(\.emoji)),
                 pick: { emoji in
@@ -164,19 +176,19 @@ struct MessageRow: View {
         } message: {
             Text("This creates a new version and continues from there.")
         }
-        .sheet(item: $selecting) {
+        .themedSheet(item: $selecting) {
             SelectableTextSheet(text: $0.text, citation: CitationTarget(chat: chat, message: message, add: citeIntoComposer))
         }
-        .sheet(item: $digest) {
+        .themedSheet(item: $digest) {
             DigestSheet(summary: $0)
         }
-        .sheet(item: $routineReport) {
+        .themedSheet(item: $routineReport) {
             RoutineReportSheet(target: $0, openThread: openThread)
         }
         #if DEBUG
         .onAppear { openReportForCapture() }
         #endif
-        .sheet(isPresented: $reporting) {
+        .themedSheet(isPresented: $reporting) {
             ReportMessageSheet(
                 message: message,
                 visibleText: Citations.split(attachedContent.text).display,
@@ -184,15 +196,15 @@ struct MessageRow: View {
                 demo: session.isDemo
             )
         }
-        .sheet(isPresented: $reportingPerson) {
+        .themedSheet(isPresented: $reportingPerson) {
             if let author = session.personAuthor(of: message, in: chat) {
                 ReportPersonSheet(message: message, chat: chat, author: author)
                     .environmentObject(session)
             }
         }
-        .confirmationDialog(blockTitle, isPresented: $confirmingBlock, titleVisibility: .visible) {
+        .themedConfirmation(blockTitle, isPresented: $confirmingBlock) {
             if let author = session.personAuthor(of: message, in: chat) {
-                Button("Block", role: .destructive) { Task { _ = await session.block(author) } }
+                Button("Block", role: Theme.undoableRole) { Task { _ = await session.block(author) } }
                     .accessibilityIdentifier("block-confirm")
             }
             Button("Cancel", role: .cancel) {}
@@ -237,7 +249,7 @@ struct MessageRow: View {
         if case let .bot(bot) = chat, gate.allows(.regenerate), context.regenerableMessageId == message.id {
             set.regenerate = { Task { await session.regenerate(for: bot) } }
         }
-        if quotable, gate.allows(.messagePin) {
+        if quotable || (chat.isBot && MessageActionRules.canPinList(message)), gate.allows(.messagePin) {
             let pinned = context.pinnedMessageId == message.id
             set.pinned = pinned
             let target = chat
@@ -934,7 +946,7 @@ private struct OptionsCardBody: View {
         } else if let card = message.card, ProactiveChoiceCardView.draws(card) {
             // #3465: a watch domain's choice card, in the compact look (#3457)
             ProactiveChoiceCardView(chat: chat, message: message)
-        } else if let card = message.card, FlatQuestionCardView.draws(card) {
+        } else if FlatQuestionCardView.draws(message) {
             // a bot's flat ask: the same question card (QuestionSheet)
             FlatQuestionCardView(chat: chat, message: message)
         } else {

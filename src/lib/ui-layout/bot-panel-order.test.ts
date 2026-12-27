@@ -42,7 +42,7 @@ describe("bot panel layout (M-20261203-037)", () => {
   it("is today's panel by default: every section and button shown, in today's order, no Stop in the bar", () => {
     const layout = defaultUiLayout();
     expect(botPanelSectionOrder(layout.zones.botPanelSections)).toEqual([
-      "routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance",
+      "routines", "suggestions", "computer", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance",
     ]);
     expect(botPanelButtonOrder(layout.zones.botPanelButtons)).toEqual(["gear", "share", "close"]);
     expect(layout.zones.botPanelSections.hidden).toEqual([]);
@@ -149,6 +149,7 @@ describe("bot panel layout (M-20261203-037)", () => {
     expect(panel.zones.botPage.order.filter((id) => id.startsWith("panel:"))).toEqual([...PANEL_TAB_IDS]);
     expect(panel.zones.composerBar.hidden).toEqual(["usage"]);
     const bar = resetZone(layout, "composerBar");
-    expect(bar.zones.composerBar).toEqual({ ...defaultUiLayout().zones.composerBar, usagePlacement: "below" });
+    // the reset says the context's place goes on purpose (#10518 C)
+    expect(bar.zones.composerBar).toEqual({ ...defaultUiLayout().zones.composerBar, usagePlacement: "below", contextKept: null });
   });
 });

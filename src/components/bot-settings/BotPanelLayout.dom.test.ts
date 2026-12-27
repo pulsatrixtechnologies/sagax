@@ -14,6 +14,7 @@ import { setShowPermissions, setShowSuggestions, useShowPermissions, useShowSugg
 import { hideInZone } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
+import { PANEL_BUTTONS } from "@/lib/ui-layout/types";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
 import { BotPanelHeadButtons, BotPanelSections } from "./BotPanelLayout";
@@ -207,7 +208,13 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     click(host.querySelector('[data-ui-movable="gear"] [data-ui-movable-hide]'));
     expect(buttons()).toEqual(["Close", "Share"]);
     flushSync(() => api!.save());
-    expect(getUiLayout().zones.botPanelButtons).toEqual({ order: ["close", "share", "dotsAvatar", "dotsCall", "dotsChannels"], hidden: ["gear"] });
+    // the whole saved order less the hidden gear, not an inline copy: a head
+    // button the panel grew since (#11083) belongs to the expectation without
+    // an edit here; this test's panel offers no dot button, and the order the
+    // arrow keys left is the default one with gear and share exchanged
+    const order = PANEL_BUTTONS.filter((id) => id !== "gear");
+    [order[0], order[1]] = [order[1], order[0]];
+    expect(getUiLayout().zones.botPanelButtons).toEqual({ order, hidden: ["gear"] });
     click(host.querySelector("[data-close]"));
     expect(closed).toBe(1);
   });

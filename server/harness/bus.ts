@@ -65,12 +65,19 @@ export type EventLogAppend = (
 // The canonical log holds what the engine said and did: each line is sealed
 // under its thread's key (docs/content-encryption.md), its type and time in
 // the clear for the readers' filters.
+const clearFields = (record: Record<string, unknown>) => ({ type: record.type, createdAt: record.createdAt, ...(typeof record.itemType === "string" ? { itemType: record.itemType } : {}) });
 registerSealedLog({
+  id: "thread-events",
   dir: EVENTS_DIR,
   scope: (_record, file) => ({ thread: basename(file, ".ndjson") }),
-  projection: (record) => ({ type: record.type, createdAt: record.createdAt, ...(typeof record.itemType === "string" ? { itemType: record.itemType } : {}) }),
+  projection: clearFields,
   perFile: true,
 });
+
+/** A batch as the lines to append, under its thread's key. While that key is
+ * not available they wait under the workspace's (`shared`): sealLogLines has
+ * asked for the migration that moves them. */
+const sealEvents = (file: string, records: readonly Record<string, unknown>[], plain: readonly string[]): string[] => sealLogLines(file, records, plain, undefined, { shared: true });
 
 const defaultAppend: EventLogAppend = (path, data, options) => appendLog(path, data, options);
 
@@ -473,7 +480,7 @@ export class EventBus {
     if (warning) { plain.unshift(JSON.stringify(warning)); records.unshift(warning as unknown as Record<string, unknown>); }
     // sealed at rest under the thread's key (server/encryption/content-at-rest.ts): the
     // batch is one block, on disk when the append returns, as before
-    const lines = sealLogLines(file, records, plain);
+    const lines = sealEvents(file, records, plain);
     try {
       const data = lines.join("\n") + "\n";
       await this.appendLog(file, data, { mode: 0o600 });

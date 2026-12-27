@@ -132,6 +132,8 @@ export const USER_PREFERENCE_KEYS = [
   // a bot's reply drawn in a bubble, "on" | "off"; absent is on (src/lib/bot-reply-bubbles.ts)
   "sagax.botReplyBubbles.v1",
   FOLLOW_UP_SUGGESTIONS_KEY,
+  // the side Customize put them on, "start" | "end" (src/lib/compact-positions.ts, #10177)
+  "sagax.followUpSuggestions.position.v1",
   "sagax.keepAvatarOnFailure.v1",
   // Settings > Appearance > Conversation: reading (960), wide (1280) or full (#2004)
   "sagax.chatWidth.v1",
@@ -151,15 +153,22 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchDates.position.v1",
   "sagax.routineSwitches.position.v1",
   "sagax.routineStatistics.position.v1",
+  // the pending approval's line over the composer (#9889)
+  "sagax.approvalLine.v1",
+  "sagax.approvalLine.position.v1",
+  // the round "jump to latest" button (#9901)
+  "sagax.jumpLatest.v1",
+  "sagax.jumpLatest.position.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left
   // (src/lib/conversation-header.ts, #4536)
   "sagax.conversationHeader.v1",
-  // Settings > Appearance > Conversation: the usage pill in the message bar
-  // ("on" | "off"; absent is on), where it sits (inBar (absent), above,
-  // below), its shape per place (message bar keeps sagax.usagePillShape.v1;
-  // account menu and menu bar have their own keys) and the conversation's
+  // Settings > Appearance > Conversation: the plan's limits in the message
+  // bar ("on" | "off"; absent is on), where they sit (inBar (absent), above,
+  // below), a shape per place (sagax.usagePillShape.v1 was the message bar's,
+  // a ring since #10385: kept, a place with no shape of its own starts from
+  // it) and the conversation's
   // context indicator ("on" | "off"; absent is on)
   // (src/lib/usage-pill-preferences.ts, #5406, D-20261127-001, M-20261126-108)
   "sagax.usagePillInBar.v1",

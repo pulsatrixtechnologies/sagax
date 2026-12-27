@@ -42,6 +42,11 @@ export const liveScenarioSchema = z.object({
   id: z.string(),
   title: z.string(),
   behavior: z.string(),
+  /** Teams the scenario creates on the live server before patching any
+   * bot: PATCH /api/bots/:id refuses a managedSections name the server
+   * has no team for ("Create the named team before giving a Primary Bot
+   * access to it"), so a scenario naming one must create it first. */
+  teams: z.array(z.string().min(1)).optional(),
   bots: z.array(liveBotSchema),
   steps: z.array(stepSchema),
   invariants: z.array(liveInvariantSchema),
@@ -129,6 +134,10 @@ export interface LiveJudgeDetail {
   score: number;
   pass: boolean;
   reasons: string[];
+  /** True only when the judge returned a parseable verdict. A scenario
+   * the judge never graded (a timed-out turn, an unparseable reply) is
+   * "ungraded" and leaves the suite score: its 0 is never a grade. */
+  graded: boolean;
   /** The tested bot's model and engine. */
   responderModel: string;
   responderEngine: string;

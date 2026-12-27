@@ -311,6 +311,10 @@ describe("interim people (slice 8)", () => {
     // Still resolvable for history labels, and the merge survives a reload.
     expect(new PrincipalRegistry({ path }).byId(eve.id)).toMatchObject({ email: "eve@example.test", mergedInto: person.id });
     expect(registry.listBySubjectIssuer("https://px.test").map((p) => p.id)).toEqual([person.id]);
+    // the person's account deleted: the record merged into them forgets who it was too
+    expect(registry.eraseMergedInto(person.id)).toEqual([eve.id]);
+    expect(registry.byId(eve.id)).toMatchObject({ mergedInto: person.id, erasedAt: expect.any(Number) });
+    expect(registry.byId(eve.id)!.email).toBeUndefined();
   });
 });
 

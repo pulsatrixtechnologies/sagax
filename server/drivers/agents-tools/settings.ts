@@ -3,7 +3,7 @@
 // dispatched by agents-call.ts. Never import server/index.ts.
 
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
-import type { Json } from "../agents-client.ts";
+import { WaitsForPerson, type Json } from "../agents-client.ts";
 import { SELF_CHANGE_OUTCOME, completedProposalResult } from "./shared.ts";
 
 export const DEF_REQUEST_LOGIN = {
@@ -458,6 +458,10 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
       method: "POST",
       body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, action: args.action, text: args.text, oldText: args.old_text, ...(typeof args.set === "string" && args.set.trim() ? { set: args.set } : {}) }),
     });
+    // [M-20261224-016, J-49] a use-only member's change waits on the owner's
+    // card: nothing is saved, and the server writes the outcome in this
+    // conversation when the card closes.
+    if (r.waiting === true) return { text: String(r.message ?? "This rules change waits on the bot owner's card.") };
     if (r.error || r.ok !== true) return { text: String(r.error ?? "The rules change was not confirmed."), isError: true };
     const rule = typeof r.entry === "string" && r.entry ? ` Rule: ${r.entry}` : "";
     const file = typeof r.path === "string" && r.path ? r.path : "RULES.md";
@@ -594,6 +598,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
         if (args.action === "from_spec") return { text: `Installed personal skill ${server.replaceAll("_", "-")}.` };
         return { text: `Restarted MCP server ${server}.` };
       } catch (error) {
+        if (error instanceof WaitsForPerson) throw error;
         return { text: error instanceof Error ? error.message : String(error), isError: true };
       }
     }
@@ -604,6 +609,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
         body: JSON.stringify(args),
       });
     } catch (error) {
+      if (error instanceof WaitsForPerson) throw error;
       return { text: error instanceof Error ? error.message : String(error), isError: true };
     }
     const serverName = typeof saved.name === "string" && saved.name ? saved.name : "the MCP server";

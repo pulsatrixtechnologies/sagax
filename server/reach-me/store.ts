@@ -35,6 +35,7 @@ export interface ReachTelegramLink {
   linkCode?: string;
   linkExpiresAt?: number;
   /** Telegram groups linked to a team, and the one-time link waiting (./telegram-groups.ts). */
+  availableGroups?: Array<{ chatId: number; title: string }>;
   groups?: Array<{ chatId: number; teamId: string; title: string }>;
   groupLink?: { code: string; teamId: string; expiresAt: number };
 }
@@ -254,6 +255,8 @@ export interface ReachCode {
 }
 
 export interface ReachCodeStore {
+  /** Account deletion: this person's open reply codes. */
+  removePerson(person: string): void;
   /** A new code for this card, unique among the person's open codes. The
    * same card asks again: its open code is reused. */
   issue(input: Omit<ReachCode, "code" | "createdAt" | "expiresAt" | "channels"> & { channels?: ReachChannelId[] }): ReachCode;
@@ -338,6 +341,13 @@ export function createReachCodeStore(dataDir: string, now: () => number = Date.n
       codes = load().filter((row) => row !== entry);
       save();
       return { ...entry };
+    },
+    removePerson(person) {
+      const who = personKey(person);
+      const kept = load().filter((entry) => entry.person !== who);
+      if (kept.length === load().length) return;
+      codes = kept;
+      save();
     },
     list() {
       prune();

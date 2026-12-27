@@ -275,11 +275,19 @@ public struct OptionCard: Codable, Hashable, Sendable {
     /// Durable proposals. Only their presence matters to the phone: a
     /// proposal is confirmed or cancelled, never remembered or batched.
     public var routineRequest: ProposalRequestMarker? = nil
+    /// On a card whose words become the person's with their yes: how many
+    /// characters of its text that yes covers. The answer says it showed
+    /// them (`ApprovalDecision.shown`), else the server takes it for none of them.
+    public var wholeText: Int? = nil
     public var profileRequest: ProposalRequestMarker? = nil
     public var modelRequest: ProposalRequestMarker? = nil
+    public var rulesChangeRequest: RulesChangeRequest? = nil
     public var ruleRequest: ProposalRequestMarker? = nil
     public var tighteningRequest: ProposalRequestMarker? = nil
     public var teamSetupRequest: ProposalRequestMarker? = nil
+    /// A mascot idea card: it has its own answer route, so it is never read
+    /// as a first-run quiz.
+    public var mascotProposal: ProposalRequestMarker? = nil
     /// One-time acceptable-use consent before a bot may place phone calls
     /// (`shared/phone-call-consent.ts`). Drawn as its own card, never the dock.
     public var phoneCallConsent: PhoneCallConsentCardData? = nil
@@ -505,7 +513,7 @@ public struct Compaction: Codable, Hashable, Sendable {
 
     public var chipText: String {
         let tokens = NumberFormatter.localizedString(from: NSNumber(value: tokensBefore), number: .decimal)
-        return "Context compacted · \(tokens) tokens summarised"
+        return String(localized: "Context compacted · \(tokens) tokens summarised")
     }
 }
 
@@ -805,6 +813,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// for this view (shared/requested-views.ts). Drawn only with it; rows
     /// from before 2026-10-20 have none and stay hidden.
     public var requested: Bool? = nil
+    /// Screen messages: a finished session's last frame (#9883), the desktop
+    /// and web row. Never a preview here.
+    public var finalCapture: Bool? = nil
     /// Screen messages in the full shape: base64 pixels, inline.
     public var png: String?
     public var mime: String?
@@ -855,6 +866,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.
     public var peerAsk: PeerAsk? = nil
+    /// #9826: the application the person authorized that wrote this user line,
+    /// by name. The line is that application's, not the person's.
+    public var application: String? = nil
     /// A room line a bot pushed in with post_to_room.
     public var peerPost: PeerPost? = nil
     /// Auto rooms: the decision model picked this reply's speaker.
@@ -1198,7 +1212,7 @@ public struct BotTask: Codable, Hashable, Sendable {
 
     /// The thread list's quiet second line, worded as the desktop words it.
     public var openedByLabel: String? {
-        openedBy.map { "opened by \($0.name)" }
+        openedBy.map { String(localized: "opened by \($0.name)") }
     }
 
     /// A bot closed this thread and nothing has happened there since.
@@ -1221,7 +1235,7 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// fact; archived and snoozed win over the opener because they explain
     /// why the row sits where it does.
     public var bylineLabel: String? {
-        if let closedBy { return "closed by \(closedBy.name)" }
+        if let closedBy { return String(localized: "closed by \(closedBy.name)") }
         if isArchived { return "Archived" }
         if isSnoozed() { return "Snoozed" }
         return openedByLabel
@@ -1288,7 +1302,14 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
     /// parses and is shown as a plain queued line.
     public var reason: String?
 
+    public var application: String?
+
     public var id: String { queueId }
+
+    public var displayText: String {
+        guard let application, !application.isEmpty else { return text }
+        return "\(application) · \(text)"
+    }
 
     public init(queueId: String, text: String, reason: String? = nil) {
         self.queueId = queueId
@@ -1305,9 +1326,52 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// SwiftUI copies Bot through the chat view hierarchy. Even an absent
+/// inline Message made those copies overflow the phone's main stack.
+/// Keep value semantics and allocate only when there is a pin.
+@propertyWrapper
+public enum PinnedWidgetStorage: Codable, Hashable, Sendable {
+    case empty
+    indirect case message(Message)
+
+    public init(wrappedValue: Message?) {
+        self = wrappedValue.map(Self.message) ?? .empty
+    }
+
+    public var wrappedValue: Message? {
+        get {
+            if case let .message(value) = self { return value }
+            return nil
+        }
+        set { self = Self(wrappedValue: newValue) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(wrappedValue: try Optional<Message>(from: decoder))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try wrappedValue.encode(to: encoder)
+    }
+}
+
+// Synthesis sees the wrapper as nonoptional. Preserve the optional wire key.
+private extension KeyedDecodingContainer {
+    func decode(_ type: PinnedWidgetStorage.Type, forKey key: Key) throws -> PinnedWidgetStorage {
+        try decodeIfPresent(type, forKey: key) ?? .empty
+    }
+}
+
+private extension KeyedEncodingContainer {
+    mutating func encode(_ value: PinnedWidgetStorage, forKey key: Key) throws {
+        try encodeIfPresent(value.wrappedValue, forKey: key)
+    }
+}
+
 public struct Bot: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var threadId: String
+    @PinnedWidgetStorage public var pinnedWidget: Message? = nil
     public var installedPackage: BotPackageOrigin? = nil
     /// The bot's main thread (`WireBot.mainThreadId`): where a bot-to-bot
     /// line is drawn. Absent on an older computer; the selected thread is
@@ -1837,6 +1901,25 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var from: String?
 
     public var id: String { "\(threadId):\(messageId)" }
+
+    /// The extract as a person reads it: the Markdown that draws a reply (a
+    /// table's bars, back quotes, stars) is gone, as in every other line that
+    /// shows a message without drawing it. Kept between renders: a result
+    /// list is redrawn on every keystroke.
+    public var plainSnippet: String {
+        let key = snippet as NSString
+        if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
+        let plain = PlainText.fromExtract(snippet)
+        let shown = plain.isEmpty ? snippet : plain
+        Self.plainSnippets.setObject(shown as NSString, forKey: key)
+        return shown
+    }
+
+    private nonisolated(unsafe) static let plainSnippets: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 400
+        return cache
+    }()
 }
 
 public struct TranscriptExport: Sendable {

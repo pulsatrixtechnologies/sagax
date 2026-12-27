@@ -28,19 +28,11 @@ public struct ChatUpdate: Identifiable, Hashable, Codable {
 
     /// The options a compact surface may offer as one-tap answers: a live
     /// ask with a real card, minus SKILL.md requests, which must be read in
-    /// the chat before they enable anything. The Updates sheet's pills and
-    /// the widgets' buttons share this one rule, so they can never disagree
-    /// about what is answerable.
+    /// the chat before they enable anything, and minus a card whose yes
+    /// covers more words than such a surface shows. The Updates sheet has
+    /// room for a short one (`OptionCard.readBeforeAnswer(draws:room:lines:)`).
     public var answerOptions: [String] {
         Self.answerOptions(kind: kind, card: card)
-    }
-
-    /// #2909: one short label per answer, each shown whole on its pill; nil
-    /// while `answerOptions` is set means they cannot all be shown whole:
-    /// the surface offers Open only, which goes to the card.
-    public var answerLabels: [String]? {
-        let options = answerOptions
-        return options.isEmpty ? nil : NotificationChoiceLabels.labels(for: options)
     }
 
     /// #2909: what the row says before anyone picks: the question, then
@@ -162,9 +154,9 @@ extension CompanionState {
         // (WP2), exactly as they did while they decoded as `unknown`.
         case .text, .unknown, .connector, .access, .goalRun, .widget, .roster: return last.withOutsideWriter(PlainText.from(markdown: last.text ?? ""))
         case .options: return PlainText.from(markdown: last.card?.title ?? "")
-        case .secret: return last.secret?.label ?? last.text ?? "Credential required"
+        case .secret: return last.secret?.label ?? last.text ?? String(localized: "Credential required")
         case .activity: return last.tool?.name ?? ""
-        case .screen: return "Screenshot"
+        case .screen: return String(localized: "Screenshot")
         case .video: return last.video?.title ?? "Video"
         case .digest: return ""
         case .compaction: return last.compaction?.chipText ?? last.text ?? ""

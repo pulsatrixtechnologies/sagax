@@ -8,7 +8,12 @@ import UIKit
 extension ChatView {
     var mascotState: MausState { MausState.forChat(current, in: session) }
 
+    @ViewBuilder
     var headerBar: some View {
+        if let duetHome { duetHeader(duetHome) } else { standardHeaderBar }
+    }
+
+    private var standardHeaderBar: some View {
         ZStack {
             HStack(spacing: 0) {
                 // chevron ink 8.7 x 15.3 pt, optically centred at x 39.7
@@ -42,12 +47,23 @@ extension ChatView {
                     threadsButton(count: threads)
                         .padding(.trailing, 8)
                 }
-                chatMoreButton
+                if sidebarPrefs.uiLayout.grokShows("chatMenu") { chatMoreButton }
             }
             ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
                 // narrower beside the dev pods or threads button, so they never meet
                 .frame(maxWidth: devPodsAvailable || headerThreadCount != nil ? 170 : 230)
-                .contextMenu { nameCapsuleMenu }
+                // a menu of one action is none: a plain tap already does it
+                .contextMenu { if nameCapsuleHasMenu { nameCapsuleMenu } }
+                .overlay {
+                    // a conversation with nothing to open: the name opens
+                    // the same actions as the composer's +
+                    if nameOpensActions {
+                        Menu { plusActionList } label: { Color.clear.contentShape(Capsule()) }
+                            .menuOrder(.fixed)
+                            .accessibilityLabel(Text(PeopleDirectory.shared.name(current, session: session)))
+                            .accessibilityIdentifier("chat-name-actions")
+                    }
+                }
                 .accessibilityLabel(Text(PeopleDirectory.shared.name(current, session: session)))
                 // The thread is no longer drawn in the header; VoiceOver
                 // (and the UI tests) still hear which one is open.
@@ -58,7 +74,8 @@ extension ChatView {
                 .accessibilityIdentifier("chat-name")
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
-        .padding(.top, 6)
+        .padding(.top, Theme.isGrok ? GrokLook.headerTop : 6)
+        .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)
     }
@@ -265,8 +282,22 @@ extension ChatView {
         }
     }
 
+    /// The name capsule's long press holds the threads and the profile; it
+    /// has at least two entries only while the threads are listed there.
+    var nameCapsuleHasMenu: Bool {
+        current.supportsTasks && threadPrefs.threads.nameMenuThreads(isBot: current.isBot)
+    }
+
+    /// A conversation between two bots without threads: nothing to open from
+    /// its name but the actions.
+    var nameOpensActions: Bool {
+        guard case let .room(room) = current, room.dm == true else { return false }
+        if room.peopleDm == true, PeopleDirectory.shared.peer(room, session: session) != nil { return false }
+        return !(current.supportsTasks && threadPrefs.threads.allows(.roomThreads))
+    }
+
     /// The name capsule opens the profile (rooms: their threads or the +
-    /// sheet). `ChatProfileRoute` decides what the profile is and how it is
+    /// menu). `ChatProfileRoute` decides what the profile is and how it is
     /// presented.
     func openProfile() {
         // iPad desktop shell: the bot's profile is the docked panel.
@@ -286,8 +317,6 @@ extension ChatView {
                 showingRoomInfo = true
             } else if current.supportsTasks, threadPrefs.threads.allows(.roomThreads) {
                 showingTasks = true
-            } else {
-                showingPlus = true
             }
             return
         }
@@ -347,7 +376,7 @@ extension ChatView {
         if callPillShown {
             CallBar(subject: callSubject, call: call, panel: $callPanel)
                 .padding(.horizontal, CallBarMetrics.gutter)
-                .padding(.top, Self.topBarHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
+                .padding(.top, barHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
                 .frame(maxWidth: .infinity)
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         }

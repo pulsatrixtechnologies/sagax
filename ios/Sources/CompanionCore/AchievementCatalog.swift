@@ -13,14 +13,14 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "first-words", category: .onboarding, icon: "MessageCircle", points: 5, hidden: false,
             name: AchievementText(en: "First Words", fr: "Premiers mots", ptBR: "First Words"),
-            description: AchievementText(en: "Send your first message to a bot.", fr: "Envoie ton premier message à un robot.", ptBR: "Send your first message to a bot."),
+            description: AchievementText(en: "Send your first message to a bot.", fr: "Envoie ton premier message à un bot.", ptBR: "Send your first message to a bot."),
             hint: nil,
             rewards: [.title(id: "rookie", name: AchievementText(en: "Rookie", fr: "Recrue", ptBR: "Rookie"))]
         ))
         catalog.append(AchievementDefinition(
             id: "hello-bot", category: .onboarding, icon: "Bot", points: 10, hidden: false,
             name: AchievementText(en: "It's Alive!", fr: "Il est vivant!", ptBR: "It's Alive!"),
-            description: AchievementText(en: "Create your first bot.", fr: "Crée ton premier robot.", ptBR: "Create your first bot."),
+            description: AchievementText(en: "Create your first bot.", fr: "Crée ton premier bot.", ptBR: "Create your first bot."),
             hint: nil,
             rewards: [.skin(character: "shape", skin: "outline", name: AchievementText(en: "Outline", fr: "Contour", ptBR: "Outline"), characterName: AchievementText(en: "Shapes", fr: "Formes", ptBR: "Shapes")), .skin(character: "crab", skin: "pearl", name: AchievementText(en: "Pearl", fr: "Perle", ptBR: "Pearl"), characterName: AchievementText(en: "Crab", fr: "Crabe", ptBR: "Caranguejo"))]
         ))
@@ -34,28 +34,28 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "makeover", category: .onboarding, icon: "Palette", points: 10, hidden: false,
             name: AchievementText(en: "Makeover", fr: "Relooking", ptBR: "Makeover"),
-            description: AchievementText(en: "Change a bot's look: its character, color or skin.", fr: "Change l'allure d'un robot : son personnage, sa couleur ou son skin.", ptBR: "Change a bot's look: its character, color or skin."),
+            description: AchievementText(en: "Change a bot's look: its character, color or skin.", fr: "Change l'allure d'un bot : son personnage, sa couleur ou son skin.", ptBR: "Change a bot's look: its character, color or skin."),
             hint: nil,
             rewards: [.skin(character: "owl", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Gold"), characterName: AchievementText(en: "Owl", fr: "Hibou", ptBR: "Owl"))]
         ))
         catalog.append(AchievementDefinition(
             id: "right-hand", category: .onboarding, icon: "Crown", points: 20, hidden: false,
             name: AchievementText(en: "Right Hand", fr: "Bras droit", ptBR: "Right Hand"),
-            description: AchievementText(en: "Choose a Primary Bot.", fr: "Choisis un Robot principal.", ptBR: "Choose a Primary Bot."),
+            description: AchievementText(en: "Choose a Primary Bot.", fr: "Choisis un bot principal.", ptBR: "Choose a Primary Bot."),
             hint: nil,
             rewards: [.skin(character: "owl", skin: "frost", name: AchievementText(en: "Ice", fr: "Glace", ptBR: "Ice"), characterName: AchievementText(en: "Owl", fr: "Hibou", ptBR: "Owl"))]
         ))
         catalog.append(AchievementDefinition(
             id: "dressing-room", category: .onboarding, icon: "Shirt", points: 20, hidden: false,
             name: AchievementText(en: "Dressing Room", fr: "Salle d'essayage", ptBR: "Dressing Room"),
-            description: AchievementText(en: "Dress bots as three different characters.", fr: "Habille des robots en trois personnages différents.", ptBR: "Dress bots as three different characters."),
+            description: AchievementText(en: "Dress bots as three different characters.", fr: "Habille des bots en trois personnages différents.", ptBR: "Dress bots as three different characters."),
             hint: nil,
             rewards: [.skin(character: "shape", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Gold"), characterName: AchievementText(en: "Shapes", fr: "Formes", ptBR: "Shapes")), .skin(character: "crab", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Gold"), characterName: AchievementText(en: "Crab", fr: "Crabe", ptBR: "Caranguejo"))]
         ))
         catalog.append(AchievementDefinition(
             id: "small-family", category: .onboarding, icon: "Users", points: 20, hidden: false,
             name: AchievementText(en: "Small Family", fr: "Petite famille", ptBR: "Small Family"),
-            description: AchievementText(en: "Create three bots.", fr: "Crée trois robots.", ptBR: "Create three bots."),
+            description: AchievementText(en: "Create three bots.", fr: "Crée trois bots.", ptBR: "Create three bots."),
             hint: nil,
             rewards: [.character(id: "bunbu", name: AchievementText(en: "Bunbu", fr: "Bunbu", ptBR: "Bunbu"))]
         ))
@@ -90,7 +90,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "gatekeeper", category: .productivity, icon: "ShieldCheck", points: 5, hidden: false,
             name: AchievementText(en: "Gatekeeper", fr: "Gardien", ptBR: "Gatekeeper"),
-            description: AchievementText(en: "Answer a bot's approval request.", fr: "Réponds à une demande d'approbation d'un robot.", ptBR: "Answer a bot's approval request."),
+            description: AchievementText(en: "Answer a bot's approval request.", fr: "Réponds à une demande d'approbation d'un bot.", ptBR: "Answer a bot's approval request."),
             hint: nil,
             rewards: [.title(id: "gatekeeper", name: AchievementText(en: "Gatekeeper", fr: "Gardien", ptBR: "Gatekeeper"))]
         ))
@@ -125,14 +125,14 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "zip-it", category: .productivity, icon: "FileArchive", points: 10, hidden: false,
             name: AchievementText(en: "Zip It", fr: "Tout compressé", ptBR: "Zip It"),
-            description: AchievementText(en: "Hand a bot a .zip archive.", fr: "Donne une archive .zip à un robot.", ptBR: "Hand a bot a .zip archive."),
+            description: AchievementText(en: "Hand a bot a .zip archive.", fr: "Donne une archive .zip à un bot.", ptBR: "Hand a bot a .zip archive."),
             hint: nil,
             rewards: [.skin(character: "trombi", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Gold"), characterName: AchievementText(en: "Trombi", fr: "Trombi", ptBR: "Trombi"))]
         ))
         catalog.append(AchievementDefinition(
             id: "librarian", category: .productivity, icon: "FolderOpen", points: 5, hidden: false,
             name: AchievementText(en: "Librarian", fr: "Bibliothécaire", ptBR: "Librarian"),
-            description: AchievementText(en: "Open a bot's Library to see its files.", fr: "Ouvre la Bibliothèque d'un robot pour voir ses fichiers.", ptBR: "Open a bot's Library to see its files."),
+            description: AchievementText(en: "Open a bot's Library to see its files.", fr: "Ouvre la Bibliothèque d'un bot pour voir ses fichiers.", ptBR: "Open a bot's Library to see its files."),
             hint: nil,
             rewards: [.title(id: "librarian", name: AchievementText(en: "Librarian", fr: "Bibliothécaire", ptBR: "Librarian"))]
         ))
@@ -153,7 +153,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "multitasker", category: .power, icon: "Split", points: 20, hidden: false,
             name: AchievementText(en: "Multitasker", fr: "Multitâche", ptBR: "Multitasker"),
-            description: AchievementText(en: "Send a request as a parallel task while the bot is busy.", fr: "Envoie une demande en tâche parallèle pendant que le robot travaille.", ptBR: "Send a request as a parallel task while the bot is busy."),
+            description: AchievementText(en: "Send a request as a parallel task while the bot is busy.", fr: "Envoie une demande en tâche parallèle pendant que le bot travaille.", ptBR: "Send a request as a parallel task while the bot is busy."),
             hint: nil,
             rewards: [.skin(character: "shape", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Chrome"), characterName: AchievementText(en: "Shapes", fr: "Formes", ptBR: "Shapes")), .skin(character: "crab", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Chrome"), characterName: AchievementText(en: "Crab", fr: "Crabe", ptBR: "Caranguejo"))]
         ))
@@ -167,28 +167,28 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "delegator", category: .power, icon: "Network", points: 20, hidden: false,
             name: AchievementText(en: "Delegator", fr: "Délégateur", ptBR: "Delegator"),
-            description: AchievementText(en: "Have a bot of yours hand work to a sub-agent.", fr: "Fais confier du travail à un sous-agent par un de tes robots.", ptBR: "Have a bot of yours hand work to a sub-agent."),
+            description: AchievementText(en: "Have a bot of yours hand work to a sub-agent.", fr: "Fais confier du travail à un sous-agent par un de tes bots.", ptBR: "Have a bot of yours hand work to a sub-agent."),
             hint: nil,
             rewards: [.skin(character: "trombi", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Trombi", fr: "Trombi", ptBR: "Trombi"))]
         ))
         catalog.append(AchievementDefinition(
             id: "hands-on", category: .power, icon: "MousePointerClick", points: 20, hidden: false,
             name: AchievementText(en: "Hands On", fr: "Aux commandes", ptBR: "Hands On"),
-            description: AchievementText(en: "Take control of a bot's computer.", fr: "Prends le contrôle de l'ordinateur d'un robot.", ptBR: "Take control of a bot's computer."),
+            description: AchievementText(en: "Take control of a bot's computer.", fr: "Prends le contrôle de l'ordinateur d'un bot.", ptBR: "Take control of a bot's computer."),
             hint: nil,
             rewards: [.skin(character: "bunbu", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Chrome"), characterName: AchievementText(en: "Bunbu", fr: "Bunbu", ptBR: "Bunbu"))]
         ))
         catalog.append(AchievementDefinition(
             id: "autopilot", category: .power, icon: "Navigation", points: 20, hidden: false,
             name: AchievementText(en: "Autopilot", fr: "Pilote automatique", ptBR: "Autopilot"),
-            description: AchievementText(en: "Let a bot pick the right computer by itself (Workspace: Auto).", fr: "Laisse un robot choisir le bon ordinateur lui-même (Zone de travail : Auto).", ptBR: "Let a bot pick the right computer by itself (Workspace: Auto)."),
+            description: AchievementText(en: "Let a bot pick the right computer by itself (Workspace: Auto).", fr: "Laisse un bot choisir le bon ordinateur lui-même (Zone de travail : Auto).", ptBR: "Let a bot pick the right computer by itself (Workspace: Auto)."),
             hint: nil,
             rewards: [.skin(character: "trombi", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Chrome"), characterName: AchievementText(en: "Trombi", fr: "Trombi", ptBR: "Trombi"))]
         ))
         catalog.append(AchievementDefinition(
             id: "great-power", category: .power, icon: "Zap", points: 50, hidden: false,
             name: AchievementText(en: "With Great Power", fr: "Grands pouvoirs", ptBR: "With Great Power"),
-            description: AchievementText(en: "Grant a bot Full access, then bring it back to Ask.", fr: "Accorde l'Accès complet à un robot, puis ramène-le à Demander.", ptBR: "Grant a bot Full access, then bring it back to Ask."),
+            description: AchievementText(en: "Grant a bot Full access, then bring it back to Ask.", fr: "Accorde l'Accès complet à un bot, puis ramène-le à Demander.", ptBR: "Grant a bot Full access, then bring it back to Ask."),
             hint: nil,
             rewards: [.skin(character: "owl", skin: "holo", name: AchievementText(en: "Holographic", fr: "Holographique", ptBR: "Holographic"), characterName: AchievementText(en: "Owl", fr: "Hibou", ptBR: "Owl"))]
         ))
@@ -209,7 +209,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "first-call", category: .voice, icon: "Phone", points: 20, hidden: false,
             name: AchievementText(en: "On the Line", fr: "En ligne", ptBR: "On the Line"),
-            description: AchievementText(en: "Call a bot with voice mode.", fr: "Appelle un robot en mode voix.", ptBR: "Call a bot with voice mode."),
+            description: AchievementText(en: "Call a bot with voice mode.", fr: "Appelle un bot en mode voix.", ptBR: "Call a bot with voice mode."),
             hint: nil,
             rewards: [.skin(character: "owl", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Owl", fr: "Hibou", ptBR: "Owl"))]
         ))
@@ -223,7 +223,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "polite-interrupt", category: .voice, icon: "Hand", points: 10, hidden: false,
             name: AchievementText(en: "Excuse Me", fr: "Pardon de t'interrompre", ptBR: "Excuse Me"),
-            description: AchievementText(en: "Interrupt a bot mid-sentence on a call.", fr: "Interromps un robot au milieu d'une phrase pendant un appel.", ptBR: "Interrupt a bot mid-sentence on a call."),
+            description: AchievementText(en: "Interrupt a bot mid-sentence on a call.", fr: "Interromps un bot au milieu d'une phrase pendant un appel.", ptBR: "Interrupt a bot mid-sentence on a call."),
             hint: nil,
             rewards: [.title(id: "polite", name: AchievementText(en: "Polite", fr: "Poli", ptBR: "Polite"))]
         ))
@@ -265,7 +265,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "crab-army", category: .claude, icon: "Network", points: 20, hidden: false,
             name: AchievementText(en: "Crab Army", fr: "Armée de crabes", ptBR: "Crab Army"),
-            description: AchievementText(en: "Have a bot of yours hand work to a sub-agent on Claude.", fr: "Fais confier du travail à un sous-agent par un de tes robots sur Claude.", ptBR: "Have a bot of yours hand work to a sub-agent on Claude."),
+            description: AchievementText(en: "Have a bot of yours hand work to a sub-agent on Claude.", fr: "Fais confier du travail à un sous-agent par un de tes bots sur Claude.", ptBR: "Have a bot of yours hand work to a sub-agent on Claude."),
             hint: nil,
             rewards: [.move(character: "crab", id: "clone")]
         ))
@@ -307,14 +307,14 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "sharing-is-caring", category: .collaboration, icon: "Share2", points: 20, hidden: false,
             name: AchievementText(en: "Sharing Is Caring", fr: "Partager, c'est donner", ptBR: "Sharing Is Caring"),
-            description: AchievementText(en: "Share a bot with someone.", fr: "Partage un robot avec quelqu'un.", ptBR: "Share a bot with someone."),
+            description: AchievementText(en: "Share a bot with someone.", fr: "Partage un bot avec quelqu'un.", ptBR: "Share a bot with someone."),
             hint: nil,
             rewards: [.skin(character: "shape", skin: "crystal", name: AchievementText(en: "Crystal", fr: "Cristal", ptBR: "Crystal"), characterName: AchievementText(en: "Shapes", fr: "Formes", ptBR: "Shapes")), .skin(character: "crab", skin: "crystal", name: AchievementText(en: "Crystal", fr: "Cristal", ptBR: "Crystal"), characterName: AchievementText(en: "Crab", fr: "Crabe", ptBR: "Caranguejo"))]
         ))
         catalog.append(AchievementDefinition(
             id: "dream-team", category: .collaboration, icon: "UsersRound", points: 50, hidden: false,
             name: AchievementText(en: "Dream Team", fr: "Équipe de rêve", ptBR: "Dream Team"),
-            description: AchievementText(en: "Talk in a group with another person and two bots.", fr: "Discute dans un groupe avec une autre personne et deux robots.", ptBR: "Talk in a group with another person and two bots."),
+            description: AchievementText(en: "Talk in a group with another person and two bots.", fr: "Discute dans un groupe avec une autre personne et deux bots.", ptBR: "Talk in a group with another person and two bots."),
             hint: nil,
             rewards: [.skin(character: "shape", skin: "galaxy", name: AchievementText(en: "Galaxy", fr: "Galaxie", ptBR: "Galaxy"), characterName: AchievementText(en: "Shapes", fr: "Formes", ptBR: "Shapes")), .skin(character: "crab", skin: "galaxy", name: AchievementText(en: "Galaxy", fr: "Galaxie", ptBR: "Galaxy"), characterName: AchievementText(en: "Crab", fr: "Crabe", ptBR: "Caranguejo"))]
         ))
@@ -391,35 +391,35 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "pack-leader", category: .mastery, icon: "Workflow", points: 200, hidden: false,
             name: AchievementText(en: "Pack Leader", fr: "Chef de meute", ptBR: "Líder da matilha"),
-            description: AchievementText(en: "Routines on 3 different bots each complete 20 runs.", fr: "Des routines sur 3 robots différents complètent chacune 20 exécutions.", ptBR: "Rotinas em 3 robôs diferentes completam 20 execuções cada."),
+            description: AchievementText(en: "Routines on 3 different bots each complete 20 runs.", fr: "Des routines sur 3 bots différents complètent chacune 20 exécutions.", ptBR: "Rotinas em 3 robôs diferentes completam 20 execuções cada."),
             hint: nil,
             rewards: [.skin(character: "shiba", skin: "retro98", name: AchievementText(en: "Retro 98", fr: "Rétro 98", ptBR: "Retrô 98"), characterName: AchievementText(en: "Shiba", fr: "Shiba", ptBR: "Shiba")), .skin(character: "shiba", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Ouro"), characterName: AchievementText(en: "Shiba", fr: "Shiba", ptBR: "Shiba")), .title(id: "pack-leader", name: AchievementText(en: "Pack Leader", fr: "Chef de meute", ptBR: "Líder da matilha"))]
         ))
         catalog.append(AchievementDefinition(
             id: "reviewer", category: .mastery, icon: "ThumbsDown", points: 100, hidden: false,
             name: AchievementText(en: "Reviewer", fr: "Relecteur", ptBR: "Revisor"),
-            description: AchievementText(en: "Deny 5 approvals that would have written to a system, and each time the bot still completes the task another way.", fr: "Refuse 5 approbations qui auraient écrit dans un système, et chaque fois le robot termine quand même la tâche autrement.", ptBR: "Negue 5 aprovações que teriam escrito em um sistema e, a cada vez, o robô conclui a tarefa de outro jeito."),
+            description: AchievementText(en: "Deny 5 approvals that would have written to a system, and each time the bot still completes the task another way.", fr: "Refuse 5 approbations qui auraient écrit dans un système, et chaque fois le bot termine quand même la tâche autrement.", ptBR: "Negue 5 aprovações que teriam escrito em um sistema e, a cada vez, o robô conclui a tarefa de outro jeito."),
             hint: nil,
             rewards: [.character(id: "grump", name: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .title(id: "reviewer", name: AchievementText(en: "Reviewer", fr: "Relecteur", ptBR: "Revisor"))]
         ))
         catalog.append(AchievementDefinition(
             id: "prompter", category: .mastery, icon: "MessageSquareWarning", points: 100, hidden: false,
             name: AchievementText(en: "Prompter", fr: "Souffleur", ptBR: "Ponto"),
-            description: AchievementText(en: "15 times, correct a bot while it works (a message into its running turn) and the turn completes.", fr: "15 fois, corrige un robot pendant qu'il travaille (un message dans son tour en cours) et le tour se termine bien.", ptBR: "15 vezes, corrija um robô enquanto ele trabalha (uma mensagem no turno em andamento) e o turno conclui."),
+            description: AchievementText(en: "15 times, correct a bot while it works (a message into its running turn) and the turn completes.", fr: "15 fois, corrige un bot pendant qu'il travaille (un message dans son tour en cours) et le tour se termine bien.", ptBR: "15 vezes, corrija um robô enquanto ele trabalha (uma mensagem no turno em andamento) e o turno conclui."),
             hint: nil,
             rewards: [.skin(character: "grump", skin: "tuxedo", name: AchievementText(en: "Tuxedo", fr: "Smoking", ptBR: "Smoking"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .skin(character: "grump", skin: "calico", name: AchievementText(en: "Calico", fr: "Calico", ptBR: "Tricolor"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .title(id: "prompter", name: AchievementText(en: "Prompter", fr: "Souffleur", ptBR: "Ponto"))]
         ))
         catalog.append(AchievementDefinition(
             id: "red-pen", category: .mastery, icon: "PenLine", points: 150, hidden: false,
             name: AchievementText(en: "Red Pen", fr: "Stylo rouge", ptBR: "Caneta vermelha"),
-            description: AchievementText(en: "On 5 different days, revise a bot's standing instructions and see it complete 5 turns with them.", fr: "5 jours différents, révise les instructions permanentes d'un robot et vois-le compléter 5 tours avec elles.", ptBR: "Em 5 dias diferentes, revise as instruções permanentes de um robô e veja-o concluir 5 turnos com elas."),
+            description: AchievementText(en: "On 5 different days, revise a bot's standing instructions and see it complete 5 turns with them.", fr: "5 jours différents, révise les instructions permanentes d'un bot et vois-le compléter 5 tours avec elles.", ptBR: "Em 5 dias diferentes, revise as instruções permanentes de um robô e veja-o concluir 5 turnos com elas."),
             hint: nil,
             rewards: [.skin(character: "grump", skin: "tabby", name: AchievementText(en: "Tabby", fr: "Tigré", ptBR: "Tigrado"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .skin(character: "grump", skin: "siamese", name: AchievementText(en: "Siamese", fr: "Siamois", ptBR: "Siamês"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .title(id: "red-pen", name: AchievementText(en: "Red Pen", fr: "Stylo rouge", ptBR: "Caneta vermelha"))]
         ))
         catalog.append(AchievementDefinition(
             id: "not-so-fast", category: .mastery, icon: "OctagonPause", points: 150, hidden: true,
             name: AchievementText(en: "Not So Fast", fr: "Pas si vite", ptBR: "Calma lá"),
-            description: AchievementText(en: "Stop a bot 10 times, and each time its next turn completes.", fr: "Arrête un robot 10 fois, et chaque fois son tour suivant se termine bien.", ptBR: "Pare um robô 10 vezes e, a cada vez, o turno seguinte conclui."),
+            description: AchievementText(en: "Stop a bot 10 times, and each time its next turn completes.", fr: "Arrête un bot 10 fois, et chaque fois son tour suivant se termine bien.", ptBR: "Pare um robô 10 vezes e, a cada vez, o turno seguinte conclui."),
             hint: AchievementText(en: "Sometimes the best move is the stop button, then a better ask.", fr: "Parfois, le meilleur coup est le bouton Arrêter, puis une meilleure demande.", ptBR: "Às vezes, o melhor lance é o botão Parar e depois um pedido melhor."),
             rewards: [.skin(character: "grump", skin: "void", name: AchievementText(en: "Void", fr: "Néant", ptBR: "Vazio"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .title(id: "not-so-fast", name: AchievementText(en: "Not So Fast", fr: "Pas si vite", ptBR: "Calma lá"))]
         ))
@@ -433,7 +433,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "conductor", category: .mastery, icon: "Waypoints", points: 100, hidden: false,
             name: AchievementText(en: "Conductor", fr: "Chef d'orchestre", ptBR: "Maestro"),
-            description: AchievementText(en: "3 times, a bot hands work to two other bots, both come back done, and its turn completes.", fr: "3 fois, un robot confie du travail à deux autres robots, les deux reviennent avec le travail fait, et son tour se termine bien.", ptBR: "3 vezes, um robô passa trabalho a dois outros robôs, os dois voltam com tudo feito e o turno conclui."),
+            description: AchievementText(en: "3 times, a bot hands work to two other bots, both come back done, and its turn completes.", fr: "3 fois, un bot confie du travail à deux autres bots, les deux reviennent avec le travail fait, et son tour se termine bien.", ptBR: "3 vezes, um robô passa trabalho a dois outros robôs, os dois voltam com tudo feito e o turno conclui."),
             hint: nil,
             rewards: [.character(id: "ogre", name: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .title(id: "conductor", name: AchievementText(en: "Conductor", fr: "Chef d'orchestre", ptBR: "Maestro"))]
         ))
@@ -447,7 +447,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "plugged-in", category: .mastery, icon: "PlugZap", points: 150, hidden: false,
             name: AchievementText(en: "Plugged In", fr: "Branché", ptBR: "Conectado"),
-            description: AchievementText(en: "Your bots use tools from 3 different integrations within one week.", fr: "Tes robots utilisent les outils de 3 intégrations différentes en une semaine.", ptBR: "Seus robôs usam ferramentas de 3 integrações diferentes em uma semana."),
+            description: AchievementText(en: "Your bots use tools from 3 different integrations within one week.", fr: "Tes bots utilisent les outils de 3 intégrations différentes en une semaine.", ptBR: "Seus robôs usam ferramentas de 3 integrações diferentes em uma semana."),
             hint: nil,
             rewards: [.skin(character: "ogre", skin: "stone", name: AchievementText(en: "Stone", fr: "Pierre", ptBR: "Pedra"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .skin(character: "ogre", skin: "lava", name: AchievementText(en: "Lava", fr: "Lave", ptBR: "Lava"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .title(id: "plugged-in", name: AchievementText(en: "Plugged In", fr: "Branché", ptBR: "Conectado"))]
         ))
@@ -461,7 +461,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "full-house", category: .mastery, icon: "Orbit", points: 200, hidden: false,
             name: AchievementText(en: "Full House", fr: "Salle comble", ptBR: "Casa cheia"),
-            description: AchievementText(en: "3 of your bots work at the same time, and all of them finish well.", fr: "3 de tes robots travaillent en même temps, et tous terminent bien.", ptBR: "3 dos seus robôs trabalham ao mesmo tempo e todos terminam bem."),
+            description: AchievementText(en: "3 of your bots work at the same time, and all of them finish well.", fr: "3 de tes bots travaillent en même temps, et tous terminent bien.", ptBR: "3 dos seus robôs trabalham ao mesmo tempo e todos terminam bem."),
             hint: nil,
             rewards: [.skin(character: "ogre", skin: "retro98", name: AchievementText(en: "Retro 98", fr: "Rétro 98", ptBR: "Retrô 98"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .skin(character: "ogre", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Ouro"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .title(id: "full-house", name: AchievementText(en: "Full House", fr: "Salle comble", ptBR: "Casa cheia"))]
         ))
@@ -475,42 +475,42 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "thrifty", category: .mastery, icon: "PiggyBank", points: 100, hidden: false,
             name: AchievementText(en: "Thrifty", fr: "Économe", ptBR: "Econômico"),
-            description: AchievementText(en: "In one week of at least 20 Auto turns, Auto picks a cheaper model than the bot's own for more than half.", fr: "Sur une semaine d'au moins 20 tours en Auto, Auto choisit un modèle moins cher que celui du robot pour plus de la moitié.", ptBR: "Em uma semana com pelo menos 20 turnos em Auto, o Auto escolhe um modelo mais barato que o do robô em mais da metade."),
+            description: AchievementText(en: "In one week of at least 20 Auto turns, Auto picks a cheaper model than the bot's own for more than half.", fr: "Sur une semaine d'au moins 20 tours en Auto, Auto choisit un modèle moins cher que celui du bot pour plus de la moitié.", ptBR: "Em uma semana com pelo menos 20 turnos em Auto, o Auto escolhe um modelo mais barato que o do robô em mais da metade."),
             hint: nil,
             rewards: [.skin(character: "frog", skin: "leaf", name: AchievementText(en: "Leaf", fr: "Feuille", ptBR: "Folha"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .skin(character: "frog", skin: "tree", name: AchievementText(en: "Tree frog", fr: "Rainette", ptBR: "Perereca"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "thrifty", name: AchievementText(en: "Thrifty", fr: "Économe", ptBR: "Econômico"))]
         ))
         catalog.append(AchievementDefinition(
             id: "translator", category: .mastery, icon: "Languages", points: 150, hidden: false,
             name: AchievementText(en: "Translator", fr: "Traducteur", ptBR: "Tradutor"),
-            description: AchievementText(en: "5 conversations of at least 6 turns entirely in French: your messages and the bot's answers.", fr: "5 conversations d'au moins 6 tours entièrement en français : tes messages et les réponses du robot.", ptBR: "5 conversas de pelo menos 6 turnos inteiramente em francês: suas mensagens e as respostas do robô."),
+            description: AchievementText(en: "5 conversations of at least 6 turns entirely in French: your messages and the bot's answers.", fr: "5 conversations d'au moins 6 tours entièrement en français : tes messages et les réponses du bot.", ptBR: "5 conversas de pelo menos 6 turnos inteiramente em francês: suas mensagens e as respostas do robô."),
             hint: nil,
             rewards: [.skin(character: "frog", skin: "poison", name: AchievementText(en: "Poison dart", fr: "Dendrobate", ptBR: "Sapo-flecha"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .skin(character: "frog", skin: "bullfrog", name: AchievementText(en: "Bullfrog", fr: "Ouaouaron", ptBR: "Rã-touro"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "translator", name: AchievementText(en: "Translator", fr: "Traducteur", ptBR: "Tradutor"))]
         ))
         catalog.append(AchievementDefinition(
             id: "skill-smith", category: .mastery, icon: "BookOpenCheck", points: 150, hidden: false,
             name: AchievementText(en: "Skill Smith", fr: "Forgeron de skills", ptBR: "Ferreiro de skills"),
-            description: AchievementText(en: "A skill a bot wrote from one of your conversations (/learn) is used in 20 turns.", fr: "Une skill qu'un robot a écrite à partir d'une de tes conversations (/learn) sert dans 20 tours.", ptBR: "Uma skill que um robô escreveu a partir de uma conversa sua (/learn) é usada em 20 turnos."),
+            description: AchievementText(en: "A skill a bot wrote from one of your conversations (/learn) is used in 20 turns.", fr: "Une skill qu'un bot a écrite à partir d'une de tes conversations (/learn) sert dans 20 tours.", ptBR: "Uma skill que um robô escreveu a partir de uma conversa sua (/learn) é usada em 20 turnos."),
             hint: nil,
             rewards: [.skin(character: "frog", skin: "ghost", name: AchievementText(en: "Ghost", fr: "Fantôme", ptBR: "Fantasma"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "skill-smith", name: AchievementText(en: "Skill Smith", fr: "Forgeron de skills", ptBR: "Ferreiro de skills"))]
         ))
         catalog.append(AchievementDefinition(
             id: "total-recall", category: .mastery, icon: "BrainCircuit", points: 200, hidden: false,
             name: AchievementText(en: "Total Recall", fr: "Mémoire vive", ptBR: "Memória viva"),
-            description: AchievementText(en: "Write a bot's memory yourself, then see it recalled in 10 different conversations.", fr: "Écris toi-même la mémoire d'un robot, puis vois-la rappelée dans 10 conversations différentes.", ptBR: "Escreva você mesmo a memória de um robô e veja-a lembrada em 10 conversas diferentes."),
+            description: AchievementText(en: "Write a bot's memory yourself, then see it recalled in 10 different conversations.", fr: "Écris toi-même la mémoire d'un bot, puis vois-la rappelée dans 10 conversations différentes.", ptBR: "Escreva você mesmo a memória de um robô e veja-a lembrada em 10 conversas diferentes."),
             hint: nil,
             rewards: [.skin(character: "frog", skin: "retro98", name: AchievementText(en: "Retro 98", fr: "Rétro 98", ptBR: "Retrô 98"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .skin(character: "frog", skin: "gold", name: AchievementText(en: "Gold", fr: "Or", ptBR: "Ouro"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "total-recall", name: AchievementText(en: "Total Recall", fr: "Mémoire vive", ptBR: "Memória viva"))]
         ))
         catalog.append(AchievementDefinition(
             id: "ferryman", category: .mastery, icon: "Ship", points: 250, hidden: false,
             name: AchievementText(en: "Ferryman", fr: "Passeur", ptBR: "Barqueiro"),
-            description: AchievementText(en: "Publish a bot to your organization's catalogue, and 3 people import it.", fr: "Publie un robot dans le catalogue de ton organisation, et 3 personnes l'importent.", ptBR: "Publique um robô no catálogo da sua organização e 3 pessoas o importam."),
+            description: AchievementText(en: "Publish a bot to your organization's catalogue, and 3 people import it.", fr: "Publie un bot dans le catalogue de ton organisation, et 3 personnes l'importent.", ptBR: "Publique um robô no catálogo da sua organização e 3 pessoas o importam."),
             hint: nil,
             rewards: [.skin(character: "shiba", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Shiba", fr: "Shiba", ptBR: "Shiba")), .skin(character: "grump", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .skin(character: "ogre", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .skin(character: "frog", skin: "neon", name: AchievementText(en: "Neon", fr: "Néon", ptBR: "Neon"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "ferryman", name: AchievementText(en: "Ferryman", fr: "Passeur", ptBR: "Barqueiro"))]
         ))
         catalog.append(AchievementDefinition(
             id: "second-opinion", category: .mastery, icon: "Scale", points: 250, hidden: true,
             name: AchievementText(en: "Second Opinion", fr: "Deuxième avis", ptBR: "Segunda opinião"),
-            description: AchievementText(en: "10 times, a bot hands work to a bot on another model family and it comes back done.", fr: "10 fois, un robot confie du travail à un robot d'une autre famille de modèles, et il revient avec le travail fait.", ptBR: "10 vezes, um robô passa trabalho a um robô de outra família de modelos e ele volta com tudo feito."),
+            description: AchievementText(en: "10 times, a bot hands work to a bot on another model family and it comes back done.", fr: "10 fois, un bot confie du travail à un bot d'une autre famille de modèles, et il revient avec le travail fait.", ptBR: "10 vezes, um robô passa trabalho a um robô de outra família de modelos e ele volta com tudo feito."),
             hint: AchievementText(en: "Two models see more than one.", fr: "Deux modèles voient plus qu'un seul.", ptBR: "Dois modelos veem mais do que um."),
             rewards: [.skin(character: "shiba", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Cromado"), characterName: AchievementText(en: "Shiba", fr: "Shiba", ptBR: "Shiba")), .skin(character: "grump", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Cromado"), characterName: AchievementText(en: "Grump", fr: "Grognon", ptBR: "Rabugento")), .skin(character: "ogre", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Cromado"), characterName: AchievementText(en: "Ogre", fr: "Ogre", ptBR: "Ogro")), .skin(character: "frog", skin: "chrome", name: AchievementText(en: "Chrome", fr: "Chrome", ptBR: "Cromado"), characterName: AchievementText(en: "Frog", fr: "Grenouille", ptBR: "Sapo")), .title(id: "second-opinion", name: AchievementText(en: "Second Opinion", fr: "Deuxième avis", ptBR: "Segunda opinião"))]
         ))
@@ -579,10 +579,10 @@ public extension AchievementDefinition {
         ))
         catalog.append(AchievementDefinition(
             id: "good-bot", category: .secrets, icon: "Heart", points: 10, hidden: true,
-            name: AchievementText(en: "Who's a Good Bot?", fr: "Qui est un bon robot?", ptBR: "Who's a Good Bot?"),
+            name: AchievementText(en: "Who's a Good Bot?", fr: "Qui est un bon bot?", ptBR: "Who's a Good Bot?"),
             description: AchievementText(en: "Pet your mascot fifty times.", fr: "Flatte ta mascotte cinquante fois.", ptBR: "Pet your mascot fifty times."),
             hint: AchievementText(en: "Your mascot loves a little affection.", fr: "Ta mascotte adore un peu d'affection.", ptBR: "Your mascot loves a little affection."),
-            rewards: [.title(id: "petter", name: AchievementText(en: "Bot Whisperer", fr: "Charmeur de robots", ptBR: "Bot Whisperer"))]
+            rewards: [.title(id: "petter", name: AchievementText(en: "Bot Whisperer", fr: "Charmeur de bots", ptBR: "Bot Whisperer"))]
         ))
         catalog.append(AchievementDefinition(
             id: "best-friends", category: .secrets, icon: "HeartHandshake", points: 50, hidden: true,
@@ -594,7 +594,7 @@ public extension AchievementDefinition {
         catalog.append(AchievementDefinition(
             id: "desk-buddy", category: .secrets, icon: "Monitor", points: 10, hidden: false,
             name: AchievementText(en: "Desk Buddy", fr: "Copain de bureau", ptBR: "Desk Buddy"),
-            description: AchievementText(en: "Put a bot on your desktop.", fr: "Mets un robot sur ton bureau.", ptBR: "Put a bot on your desktop."),
+            description: AchievementText(en: "Put a bot on your desktop.", fr: "Mets un bot sur ton bureau.", ptBR: "Put a bot on your desktop."),
             hint: nil,
             rewards: [.title(id: "buddy", name: AchievementText(en: "Desk Buddy", fr: "Copain de bureau", ptBR: "Desk Buddy"))]
         ))

@@ -65,11 +65,13 @@ it("folds the server's batch receipt even when the live patch is delayed", async
   api.mockResolvedValue({ ok: true, skillReceipt });
   const rawDispatch = vi.fn();
   const ids = { threadId: "thread", requestId: "request" };
-  dispatchSendEffects({ type: "decideRequest", ...ids, behavior: "allow" }, {
+  dispatchSendEffects({ type: "decideRequest", ...ids, behavior: "allow", shown: 702 }, {
     rawDispatch, stateRef: { current: { bots: [] } }, waitForExecutionSettings: async () => {},
     showError: vi.fn(), executionBotsBeforeAction: [],
   } as unknown as DispatchEnv);
   await expect.poll(() => rawDispatch.mock.calls[0]?.[0]).toEqual({ type: "cardSettled", ...ids, patch: skillReceipt });
+  // what the place showed of the card goes with its answer
+  expect(JSON.parse(api.mock.calls.at(-1)![1].body)).toEqual({ requestId: "request", behavior: "allow", shown: 702 });
 });
 
 it("delivers the server receipt when answering a linked skill card directly", async () => {

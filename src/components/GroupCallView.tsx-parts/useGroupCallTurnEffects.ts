@@ -5,7 +5,7 @@ import { speaker } from "@/lib/tts";
 import type { Action, Bot, Group, Message } from "@/state/store";
 import { DENIED_BY_THE_USER_WORDS } from "../../../shared/refused-call-notes";
 import { isRoutineApproval, isSkillApproval, spokenApprovalPrompt, type Pending } from "../PendingApproval";
-import { reviewPrintOf } from "@/lib/request-review";
+import { readInChat } from "@/lib/request-review";
 import { spokenDecision } from "@/lib/voice-mode/answers";
 import { spokenAnswer, spokenReply } from "@/lib/voice-mode/answer-budget";
 import { activeLocale, t, tIn } from "@/lib/i18n";
@@ -241,7 +241,7 @@ export function useGroupCallTurnEffects(args: {
         member,
         routine: isRoutineApproval(approval),
         skill: isSkillApproval(approval),
-        review: Boolean(reviewPrintOf(approval.message.card)),
+        review: readInChat(approval.message.card),
         submitted: false,
       };
       spokenIds.current.add(approval.message.id);

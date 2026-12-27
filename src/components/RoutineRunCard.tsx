@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { routineAutoPausedText, routineDateTime, routineResultText, routineRunBlockedLine, routineRunBrief, routineRunDuration, routineRunError, routineRunProblems, routineRunTone } from "@/lib/routine-display";
 import { isRoutineResult, routineResultNeedsPerson } from "@/lib/routine-result-stack";
+import { localizeServerLine } from "@/lib/routine-history";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { AttentionItems } from "./AttentionCard";
@@ -151,7 +152,7 @@ const DONE = { label: "routineRun.card.done" as const };
  * to the row's lines: 4px above and below a 16px line (24px), 4px before
  * the glyph and 6px after, the hover fill; as wide as its words, never the
  * whole column. Its first line ends with the chevron, right after the time. */
-const RUN_OPEN = "flex w-fit min-w-0 max-w-full flex-col items-start rounded-xl py-1 ps-1 pe-1.5 text-start text-[12px] leading-4 text-ink-secondary";
+const RUN_OPEN = "flex w-max min-w-0 max-w-full flex-col items-start rounded-xl py-1 ps-1 pe-1.5 text-start text-[12px] leading-4 text-ink-secondary";
 const RUN_FIRST_LINE = "flex h-4 min-w-0 max-w-full items-center gap-0.5";
 // #4234 review: the name never shrinks (a narrow window cut it after a few
 // letters; even a weighted shrink cut a fraction of a pixel, enough for an
@@ -414,7 +415,7 @@ export function RoutineRunCard({
     }
     if (teamWait) return statusLabel;
     if (run.status === "queued" || run.status === "waiting") {
-      const why = compactDetail(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text);
+      const why = compactDetail(localizeServerLine(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text));
       return why ? t("routineRun.stateLine", { status: statusLabel, reason: why }) : statusLabel;
     }
     if (withProblems) return brief ? t("routineRun.stateLine", { status: statusLabel, reason: brief }) : statusLabel;

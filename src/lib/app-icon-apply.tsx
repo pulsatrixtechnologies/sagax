@@ -70,6 +70,15 @@ export async function stagedArt(bot: BotLike, size = APP_ICON_STAGE): Promise<Ic
   }
 }
 
+/** The artwork of a choice, without the picker on screen. */
+export async function choiceArt(art: AppIconArt, bots: readonly (BotLike & { id: string })[]): Promise<IconArt | null> {
+  if (art.kind === "default") return { image: await loadImage("/app-icon.svg"), width: 1024, height: 1024 };
+  if (art.kind === "image") return { image: await loadImage(art.src), width: 1024, height: 1024 };
+  if (art.kind === "glyph") return { image: await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(appIconGlyphSvg(art.glyph))}`), width: 512, height: 512 };
+  const bot = stageBot(art, bots);
+  return bot ? await stagedArt(bot) : null;
+}
+
 /** Show the app icon `id` (one Settings offers this person). The id now shown. */
 export async function applyAppIconById(id: string, input: { bots: readonly (BotLike & { id: string })[]; primary: { id: string } | null }): Promise<string> {
   const bridge = window.ogb?.appIcon;
@@ -79,13 +88,7 @@ export async function applyAppIconById(id: string, input: { bots: readonly (BotL
   if (!choice) throw new Error(`No such app icon. The choices: ${choices.map((row) => row.id).join(", ")}.`);
   if (appIconLock(currentUnlocks(), choice.id, choice.art as { kind: string; skin?: string }).locked) throw new Error("This app icon is not unlocked yet for this person.");
   if (choice.id === DEFAULT_APP_ICON_ID) return (await bridge.reset()).id ?? DEFAULT_APP_ICON_ID;
-  let art: IconArt | null = null;
-  if (choice.art.kind === "image") art = { image: await loadImage(choice.art.src), width: 1024, height: 1024 };
-  else if (choice.art.kind === "glyph") art = { image: await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(appIconGlyphSvg(choice.art.glyph))}`), width: 512, height: 512 };
-  else {
-    const bot = stageBot(choice.art, input.bots);
-    art = bot ? await stagedArt(bot) : null;
-  }
+  const art = await choiceArt(choice.art, input.bots);
   if (!art) throw new Error("This app icon could not be drawn here.");
   const platform = (await bridge.get()).platform;
   const { template, sizes } = appIconTargets(platform);

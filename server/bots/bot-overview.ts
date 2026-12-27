@@ -69,6 +69,14 @@ export interface OverviewFacts {
   sectionPeers: number;
   timeZone: string;
   recent: Array<{ at: number; summary: string }>;
+  /** The reader's language (`?lang=` on the route); English when absent. */
+  language?: "en" | "fr";
+}
+
+type Say = (en: string, fr: string) => string;
+
+function sayIn(facts: Pick<OverviewFacts, "language">): Say {
+  return (en, fr) => (facts.language === "fr" ? fr : en);
 }
 
 /** The first paragraph of a SOUL.md-style persona, capped at 240 characters
@@ -85,8 +93,8 @@ function lowerFirst(value: string): string {
   return value.length ? value[0]!.toLowerCase() + value.slice(1) : value;
 }
 
-function time(at: number, timeZone: string): string {
-  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+function time(at: number, timeZone: string, language: "en" | "fr" = "en"): string {
+  return new Date(at).toLocaleTimeString(language === "fr" ? "fr-CA" : "en-US", { hour: "numeric", minute: "2-digit", timeZone });
 }
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -94,13 +102,43 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 /** "09:05" → "9:05 AM" — the daily schedule's wall-clock time as a person
  * would say it, with no timezone suffix (the Overview is read in the
  * timezone it was built for). */
-function clockTime(hhmm: string): string {
+function clockTime(hhmm: string, language: "en" | "fr" = "en"): string {
   const [h = 0, m = 0] = hhmm.split(":").map((part) => Number.parseInt(part, 10) || 0);
-  return new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
+  return time(Date.UTC(2000, 0, 1, h, m), "UTC", language);
+}
+
+const FRENCH_DAY_NAMES = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+/** schedulePhrase's French, shape for shape. */
+function frenchSchedulePhrase(schedule: OverviewFacts["routines"][number]["schedule"], timeZone: string): string {
+  if (schedule.type === "cron") return cronScheduleLabel(schedule, "fr");
+  if (schedule.type === "once") {
+    const date = new Date(schedule.at).toLocaleDateString("fr-CA", { month: "long", day: "numeric", timeZone });
+    return `Une fois le ${date} à ${time(schedule.at, timeZone, "fr")}`;
+  }
+  if (schedule.type === "interval") {
+    const minutes = schedule.everyMinutes;
+    if (minutes < 60) return minutes === 1 ? "Chaque minute" : `Toutes les ${minutes} minutes`;
+    if (minutes === 60) return "Toutes les heures";
+    if (minutes % 60 === 0) return `Toutes les ${minutes / 60} heures`;
+    return `Toutes les ${Math.floor(minutes / 60)} h ${minutes % 60}`;
+  }
+  if (schedule.type === "webhook") return "Quand un webhook arrive";
+  if (schedule.type === "event" && schedule.source === "perspicax") return `Sur un changement (${schedule.resources.join(", ")})`;
+  if (schedule.type === "event") return schedule.source === "github" ? `Sur ${githubEventScheduleLabel(schedule)}` : "Quand un courriel arrive";
+  if (schedule.type === "limit_reset") {
+    const at = "at" in schedule ? schedule.at : null;
+    return at === null
+      ? `Quand la limite ${schedule.engine} se réinitialise`
+      : `Quand la limite ${schedule.engine} se réinitialise (prochaine à ${time(at, timeZone, "fr")})`;
+  }
+  const days = schedule.weekdays;
+  const at = ` à ${clockTime(schedule.time, "fr")}`;
+  if (days.length === 7) return `Tous les jours${at}`;
+  if (days.join(",") === "1,2,3,4,5") return `En semaine${at}`;
+  const names = days.map((day: number) => FRENCH_DAY_NAMES[day]).join(", ");
+  if (days.length === 1) return `Chaque ${names}${at}`;
+  return `${names.charAt(0).toUpperCase()}${names.slice(1)}${at}`;
 }
 
 /** The schedule as the opening phrase of a Does line — "Every 5 minutes",
@@ -154,63 +192,82 @@ function latestRunFor(runs: OverviewFacts["runs"], routineId: string): OverviewF
   return best;
 }
 
+/** A run's stored status in French. */
+function frenchRunStatus(status: string): string {
+  const words: Record<string, string> = { completed: "terminée", failed: "échouée", running: "en cours", waiting: "en attente", queued: "en file", cancelled: "annulée", missed: "manquée", deferred: "reportée" };
+  return words[status] ?? status;
+}
+
 function doesLines(facts: OverviewFacts): string[] {
   const lines: string[] = [];
+  const say = sayIn(facts);
+  const language = facts.language ?? "en";
   for (const routine of facts.routines) {
     if (!routine.enabled) {
-      lines.push(`Paused: ${routine.name}.`);
+      lines.push(say(`Paused: ${routine.name}.`, `En pause : ${routine.name}.`));
       continue;
     }
-    const nextRun = routine.nextRunAt != null ? ` Next run ${time(routine.nextRunAt, facts.timeZone)}.` : "";
+    const next = routine.nextRunAt != null ? time(routine.nextRunAt, facts.timeZone, language) : undefined;
+    const nextRun = next ? say(` Next run ${next}.`, ` Prochaine exécution à ${next}.`) : "";
     const latest = latestRunFor(facts.runs, routine.id);
     const at = latest ? latest.finishedAt ?? latest.startedAt ?? latest.scheduledFor : undefined;
-    const lastRun = latest ? ` Last run ${latest.status} at ${time(at!, facts.timeZone)}.` : "";
-    lines.push(`${schedulePhrase(routine.schedule, facts.timeZone)}: ${routine.name}.${nextRun}${lastRun}`);
+    const last = latest ? time(at!, facts.timeZone, language) : "";
+    const lastRun = latest ? say(` Last run ${latest.status} at ${last}.`, ` Dernière exécution (${frenchRunStatus(latest.status)}) à ${last}.`) : "";
+    const phrase = language === "fr" ? frenchSchedulePhrase(routine.schedule, facts.timeZone) : schedulePhrase(routine.schedule, facts.timeZone);
+    lines.push(`${phrase}${say(":", " :")} ${routine.name}.${nextRun}${lastRun}`);
   }
   for (const skill of facts.skills) {
     if (!skill.enabled) continue;
-    lines.push(`Knows how to ${lowerFirst(skill.description || skill.name)}.`);
+    const what = skill.description || skill.name;
+    lines.push(say(`Knows how to ${lowerFirst(what)}.`, `Sait faire ceci : ${lowerFirst(what)}.`));
   }
   for (const webhook of facts.webhooks) {
     if (!webhook.enabled) continue;
-    lines.push(`Listens for “${webhook.name}” webhooks.`);
+    lines.push(say(`Listens for “${webhook.name}” webhooks.`, `Écoute les webhooks « ${webhook.name} ».`));
   }
   return lines;
 }
 
-function computerReach(computer: BotRecord["computer"], cloudHome = false): string | null {
+function computerReach(computer: BotRecord["computer"], cloudHome = false, say: Say = (en) => en): string | null {
   // A Cloud home never offers either; say so rather than list a preference
   // that every task there refuses.
-  const unavailable = cloudHome ? ", which isn't available on My Cloud" : "";
+  const unavailable = cloudHome ? say(", which isn't available on My Cloud", ", qui n'est pas offert sur Mon Cloud") : "";
   switch (computer) {
     case "cloud":
-      return "Computer preference: cloud computer.";
+      return say("Computer preference: cloud computer.", "Ordinateur préféré : ordinateur infonuagique.");
     case "vm":
-      return `Computer preference: Local VM${unavailable}.`;
+      return say(`Computer preference: Local VM${unavailable}.`, `Ordinateur préféré : VM locale${unavailable}.`);
     case "local":
-      return `Computer preference: this computer${unavailable}.`;
+      return say(`Computer preference: this computer${unavailable}.`, `Ordinateur préféré : cet ordinateur${unavailable}.`);
     case "browser":
-      return "Computer preference: browser only.";
+      return say("Computer preference: browser only.", "Ordinateur préféré : navigateur seulement.");
     case "off":
       return null;
     default:
-      return "Computer preference: Auto; availability is checked when a task starts.";
+      return say("Computer preference: Auto; availability is checked when a task starts.", "Ordinateur préféré : Auto ; la disponibilité est vérifiée au début d'une tâche.");
   }
 }
 
 function reachesLines(facts: OverviewFacts): string[] {
   const lines: string[] = [];
-  const computer = computerReach(facts.bot.computer, facts.cloudHome);
+  const say = sayIn(facts);
+  const computer = computerReach(facts.bot.computer, facts.cloudHome, say);
   if (computer) lines.push(computer);
-  lines.push(facts.bot.cwd ? `Works in ${facts.bot.cwd}.` : "Works in its private workspace.");
-  if (facts.browserEnabled && facts.engine?.browserMcp && facts.bot.browser !== false && facts.bot.computer !== "off") lines.push("Has the built-in browser.");
+  lines.push(facts.bot.cwd
+    ? say(`Works in ${facts.bot.cwd}.`, `Travaille dans ${facts.bot.cwd}.`)
+    : say("Works in its private workspace.", "Travaille dans son espace privé."));
+  if (facts.browserEnabled && facts.engine?.browserMcp && facts.bot.browser !== false && facts.bot.computer !== "off") lines.push(say("Has the built-in browser.", "A le navigateur intégré."));
   if (facts.engine?.agentsMcp && facts.sectionPeers > 0 && facts.bot.peers?.length !== 0) {
-    const scope = facts.bot.chiefOfStaff && facts.bot.managedSections?.length ? "its allowed teams" : "its section";
-    lines.push(`Can talk to ${facts.sectionPeers} other bot${facts.sectionPeers === 1 ? "" : "s"} in ${scope}.`);
+    const scope = facts.bot.chiefOfStaff && facts.bot.managedSections?.length
+      ? say("its allowed teams", "ses équipes permises")
+      : say("its section", "sa section");
+    const plural = facts.sectionPeers === 1 ? "" : "s";
+    lines.push(say(`Can talk to ${facts.sectionPeers} other bot${plural} in ${scope}.`, `Peut parler à ${facts.sectionPeers} autre${plural} bot${plural} dans ${scope}.`));
   }
-  if (facts.bot.chiefOfStaff) lines.push("Coordinates its section as Primary Bot.");
+  if (facts.bot.chiefOfStaff) lines.push(say("Coordinates its section as Primary Bot.", "Coordonne sa section comme bot principal."));
   if (facts.bot.chiefOfStaff && facts.bot.managedSections?.length) {
-    lines.push(`May also coordinate these teams: ${facts.bot.managedSections.map(name => name || "General").join(", ")}.`);
+    const teams = facts.bot.managedSections.map(name => name || say("General", "Général")).join(", ");
+    lines.push(say(`May also coordinate these teams: ${teams}.`, `Peut aussi coordonner ces équipes : ${teams}.`));
   }
   return lines;
 }
@@ -218,14 +275,15 @@ function reachesLines(facts: OverviewFacts): string[] {
 function wontLines(facts: OverviewFacts): string[] {
   const lines: string[] = [];
   const mode = approvalModeFor(facts.bot);
-  if (mode === "ask") lines.push("Command approvals use Ask mode; saved permissions and provider rules still apply.");
-  if (mode === "custom") lines.push("Command approvals follow the provider's custom configuration.");
-  if (facts.bot.peers?.length === 0) lines.push("Cannot initiate contact with other bots.");
-  else if (mode !== "full" && facts.bot.approvePeerComms) lines.push("Asks before contacting other bots.");
-  else if (mode !== "full" && facts.bot.approvePeerComms === false) lines.push("Contacts other bots without asking first.");
-  if (facts.bot.computer === "off") lines.push("Can't use a computer.");
-  if (!facts.routines.some((routine) => routine.enabled)) lines.push("Won't act on a schedule.");
-  if (mode !== "full") lines.push("Profile proposal cards require your approval.");
+  const say = sayIn(facts);
+  if (mode === "ask") lines.push(say("Command approvals use Ask mode; saved permissions and provider rules still apply.", "Les commandes s'approuvent en mode Demander ; les permissions enregistrées et les règles du fournisseur s'appliquent toujours."));
+  if (mode === "custom") lines.push(say("Command approvals follow the provider's custom configuration.", "Les approbations de commandes suivent la configuration personnalisée du fournisseur."));
+  if (facts.bot.peers?.length === 0) lines.push(say("Cannot initiate contact with other bots.", "Ne peut pas contacter d'autres bots de lui-même."));
+  else if (mode !== "full" && facts.bot.approvePeerComms) lines.push(say("Asks before contacting other bots.", "Demande avant de contacter d'autres bots."));
+  else if (mode !== "full" && facts.bot.approvePeerComms === false) lines.push(say("Contacts other bots without asking first.", "Contacte d'autres bots sans demander."));
+  if (facts.bot.computer === "off") lines.push(say("Can't use a computer.", "Ne peut pas utiliser d'ordinateur."));
+  if (!facts.routines.some((routine) => routine.enabled)) lines.push(say("Won't act on a schedule.", "N'agit pas selon un horaire."));
+  if (mode !== "full") lines.push(say("Profile proposal cards require your approval.", "Les cartes de proposition de profil demandent ton approbation."));
   return lines;
 }
 
@@ -254,11 +312,12 @@ export function setupSteps(facts: OverviewFacts): SetupStep[] {
   const described = facts.bot.title.trim() !== "" || facts.bot.description.trim() !== "";
   const routines = facts.routines.some((routine) => routine.enabled);
   const webhooks = facts.webhooks.some((webhook) => webhook.enabled);
+  const say = sayIn(facts);
   const steps: SetupStep[] = [
-    { id: "identity", label: "Give it a name and a role", done: named && described, section: "details" },
-    { id: "soul", label: "Write its standing instructions", done: (facts.bot.soul ?? "").trim() !== "", section: "soul" },
-    { id: "folder", label: "Choose a working folder", done: Boolean(facts.bot.cwd), section: "access" },
+    { id: "identity", label: say("Give it a name and a role", "Donne-lui un nom et un rôle"), done: named && described, section: "details" },
+    { id: "soul", label: say("Write its standing instructions", "Écris ses instructions permanentes"), done: (facts.bot.soul ?? "").trim() !== "", section: "soul" },
+    { id: "folder", label: say("Choose a working folder", "Choisis un dossier de travail"), done: Boolean(facts.bot.cwd), section: "access" },
   ];
-  steps.push({ id: "schedule", label: "Add a schedule or a trigger", done: routines || webhooks, section: "routines" });
+  steps.push({ id: "schedule", label: say("Add a schedule or a trigger", "Ajoute un horaire ou un déclencheur"), done: routines || webhooks, section: "routines" });
   return steps;
 }

@@ -226,7 +226,7 @@ struct PluginsView: View {
         }
         .onValueChange(of: model.query) { _ in model.search(session.settingsClient) }
         .onValueChange(of: model.installed.count) { settings.setInstalledCount($0) }
-        .confirmationDialog("Add a community server?", isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } }), titleVisibility: .visible) {
+        .themedConfirmation("Add a community server?", isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } })) {
             Button("Add") {
                 if let listing = trusting { Task { await model.add(listing, trust: true, client: session.settingsClient) } }
             }
@@ -262,6 +262,7 @@ struct PluginsView: View {
                 Spacer(minLength: 8)
                 installedCapsule
             }
+            .clearsWindowControls()
             HStack(spacing: 8) {
                 SettingsSearchField(prompt: "Search plugins", text: $model.query, identifier: "plugins-search")
                 filterButton

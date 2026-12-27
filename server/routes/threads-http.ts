@@ -487,7 +487,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const userName = cfg.profile?.name?.trim() || "User";
       const lines: string[] = [`# ${title}`, ""];
       for (const msg of messages) {
-        const sentBy = msg.sender?.name ?? userName;
+        const sentBy = msg.application ?? msg.sender?.name ?? userName;
         const who = byRole(msg, {
           user: () => msg.via === "api" ? `${sentBy} (via the local API)` : sentBy,
           bot: () => msg.from?.name ?? bot?.name ?? "Bot",

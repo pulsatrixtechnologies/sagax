@@ -99,7 +99,7 @@ final class LiveActivityCoordinator {
         guard let activity = Activity<BotActivityAttributes>.activities.first(where: {
             $0.content.state.canAnswer(threadId: threadId, requestId: requestId, choice: choice, isPermission: isPermission)
         }) else {
-            session?.actionError = "This request has changed. Open the chat to review it."
+            session?.actionError = String(localized: "This request has changed. Open the chat to review it.")
             return
         }
         guard await session?.answer(threadId: threadId, requestId: requestId, choice: choice, isPermission: isPermission) == true else { return }

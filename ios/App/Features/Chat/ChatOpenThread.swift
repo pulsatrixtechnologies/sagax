@@ -25,7 +25,7 @@ extension ChatView {
             ChatOpenProblemView(
                 problem: problem,
                 name: chat.name,
-                showsBack: desktopChat == nil,
+                showsBack: desktopChat == nil && duetHome == nil,
                 retry: retryOpen,
                 back: { dismiss() }
             )
@@ -33,7 +33,7 @@ extension ChatView {
             ChatOpenProblemView(
                 problem: nil,
                 name: chat.name,
-                showsBack: desktopChat == nil,
+                showsBack: desktopChat == nil && duetHome == nil,
                 retry: retryOpen,
                 back: { dismiss() }
             )
@@ -110,6 +110,7 @@ struct ChatOpenProblemView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
+            .clearsWindowControls()
             .frame(height: ChatView.topBarHeight)
 
             Spacer(minLength: 0)
@@ -147,7 +148,7 @@ struct ChatOpenProblemView: View {
                         Label("Try again", systemImage: "arrow.clockwise")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("open-problem-retry")
                     if showsBack {

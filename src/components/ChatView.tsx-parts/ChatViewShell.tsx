@@ -3,6 +3,7 @@ import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
+import { KeptFiles } from "../KeptFiles";
 import { LiveReply } from "../LiveReply";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -36,6 +37,7 @@ import { ChatRowsContext } from "./types";
 import { ChatBusyContext } from "../MessageActions";
 import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { MessagesList } from "./MessagesList";
+import { useDotsMeet } from "../DotsThread";
 import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
@@ -53,8 +55,7 @@ import { useEmptyBoxUp } from "./useEmptyBoxUp";
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
   const {
-    side, bot, profile, storeBots, engine, state, dispatch,
-    showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
+    side, bot, profile, storeBots, engine, state, dispatch, showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide, pageChatSurface, setPageChatSurface,
     openPage, pageBeside, pageCover, pageOpenerRef, composerDockRef, composerDock,
     backgroundEffect, canWrite, computerStarting, findOpen, setFindOpen,
@@ -75,9 +76,7 @@ export function ChatViewShell(m: Record<string, any>) {
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
   const waitingOverlay = useComposerWaitingOverlay();
-  // One verdict for the conversation and its message box (M-20261216-012):
-  // the chips under the reply and the suggestion in the empty box read the
-  // same "suggestions cannot apply here".
+  // Reply chips and the empty composer share the same follow-up policy (M-20261216-012).
   const followUpBlocked = followUpUnavailable({
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
@@ -110,7 +109,8 @@ export function ChatViewShell(m: Record<string, any>) {
     </RailAligned>
   ) : null;
   const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
-  const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
+  const dotsMeet = useDotsMeet();
+  const emptyShown = askedFresh || (windowedMessages.length === 0 && (dotsMeet || !bot.busy) && (!streamHasEarlier || !streamDrawn));
   const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
 <GreetingHomeProvider value={greetingHost}>
@@ -121,6 +121,7 @@ export function ChatViewShell(m: Record<string, any>) {
     <Root
       ref={pageHostRef}
       data-approval-column=""
+      {...(!side && { "data-frame-main": "" })}
       aria-label={side?.label}
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}
@@ -138,6 +139,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={exchangeColumnRef}
         data-chat-column=""
+        style={greetingHost ? { "--home-dock-pad": composerDock.pad } as React.CSSProperties : undefined}
         inert={pageCover ? true : undefined}
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.
@@ -299,6 +301,7 @@ export function ChatViewShell(m: Record<string, any>) {
               </div>
             </div>
           )}
+          {bot.threadId && !preview && <KeptFiles key={JSON.stringify([viewerActorId(state.config), bot.threadId])} thread={bot.threadId} bot={bot.name} />}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
         {/* The card adds scroll room without resizing the observed transcript. */}

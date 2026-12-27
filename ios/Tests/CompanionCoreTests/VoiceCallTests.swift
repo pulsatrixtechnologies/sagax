@@ -696,6 +696,17 @@ final class CallConversationTests: XCTestCase {
         XCTAssertEqual(other.decisionFailed(requestId: "r1"), .approvalFailed)
     }
 
+    /// A card whose yes covers words a call does not read out whole: said no
+    /// to by voice, said yes to in the chat.
+    func testACardWhoseTextIsReadWholeIsNotAllowedByVoice() {
+        var card = approval("c", requestId: "r1")
+        card.card?.wholeText = 702
+        var conversation = CallConversation(existing: [])
+        _ = conversation.settle(messages: [card], botName: "Ara", thinking: true, playerBusy: false)
+        XCTAssertEqual(conversation.utterance("yes, go ahead"), .say(.requestReview))
+        XCTAssertEqual(conversation.utterance("non merci"), .decide(requestId: "r1", allow: false))
+    }
+
     func testASpokenApprovalMustPickOneOfTheTwoOptions() {
         for said in ["yes", "Yes, go ahead.", "allow once", "uh, yes please", "okay, do it", "Oui, vas-y.", "autoriser une fois", "j\u{2019}autorise", "ben oui", "je confirme"] {
             XCTAssertEqual(CallAnswers.decision(said), true, said)

@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { WHOP_KEY, type PluginItem, type PluginStatus } from "@/lib/plugins-model";
 import { productIconSrc } from "../../../shared/product-icons.ts";
+import { pluginIconSrc } from "../../../shared/plugin-icon.ts";
 import type { Crumb } from "../Breadcrumb";
 import { OutsideImage } from "../OutsideImage";
 import { WhopIcon } from "../WhopIcon";
@@ -25,8 +26,8 @@ export interface ToolkitCard {
   categories?: string[];
 }
 
-/** A toolkit's mark: official logo, else favicon by domain, else monogram. */
-export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 64, anyAddress = false }: { /** a logo whose address a registry or a marketplace chose */ anyAddress?: boolean; /** the favicon source size: a banner asks for the largest, so it stays crisp */ faviconSize?: number; card: Pick<ToolkitCard, "logo" | "domain" | "label">; className?: string; /** what a built-in item shows when its site mark is missing or cannot load */ glyph?: LucideIcon }) {
+/** A toolkit's mark: official logo, else the site's own mark (#10462), else monogram. */
+export function ServiceIcon({ card, className = "size-11", glyph, anyAddress = false }: { /** a logo whose address a registry or a marketplace chose */ anyAddress?: boolean; card: Pick<ToolkitCard, "logo" | "domain" | "label">; className?: string; /** what a built-in item shows when its site mark is missing or cannot load */ glyph?: LucideIcon }) {
   // 0 = official logo, 1 = favicon by domain, 2 = monogram
   const [stage, setStage] = useState(card.logo ? 0 : card.domain ? 1 : 2);
   if (stage === 0 && card.logo) {
@@ -42,11 +43,15 @@ export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 
     );
   }
   if (stage === 1 && card.domain) {
+    // the Sagax server's own copy of the site's mark (#10462): same origin,
+    // so the page itself draws it, and no icon service learns which plugins
+    // are on screen. A mark that cannot be had falls to the monogram below.
     return (
-      <OutsideImage
-        src={`https://www.google.com/s2/favicons?domain=${card.domain}&sz=${faviconSize}`}
+      <img
+        src={pluginIconSrc(card.domain)}
         alt=""
         loading="lazy"
+        data-plugin-site-icon={card.domain}
         className={cn("rounded-xl object-contain", className)}
         onError={() => setStage(2)}
       />
@@ -85,7 +90,7 @@ export function GlyphTile({ glyph: Glyph, className = "size-10" }: { glyph: Luci
   );
 }
 
-export function PluginIcon({ item, className = "size-10", faviconSize }: { faviconSize?: number; item: Pick<PluginItem, "kind" | "name" | "logo" | "domain"> & { key?: string }; className?: string }) {
+export function PluginIcon({ item, className = "size-10" }: { item: Pick<PluginItem, "kind" | "name" | "logo" | "domain"> & { key?: string }; className?: string }) {
   if (item.key === WHOP_KEY) {
     return <WhopIcon className={className} />;
   }
@@ -111,7 +116,7 @@ export function PluginIcon({ item, className = "size-10", faviconSize }: { favic
     // a shipped glyph when the app has one for it, else the one neutral tile (never the same generic glyph on every server)
     return glyph ? <GlyphTile glyph={glyph} className={className} /> : <NeutralTile className={className} />;
   }
-  return <ServiceIcon anyAddress key={item.logo ?? item.domain ?? ""} card={{ logo: item.logo ?? null, domain: item.domain ?? null, label: item.name }} glyph={glyph} faviconSize={faviconSize} className={cn("shrink-0", className)} />;
+  return <ServiceIcon anyAddress key={item.logo ?? item.domain ?? ""} card={{ logo: item.logo ?? null, domain: item.domain ?? null, label: item.name }} glyph={glyph} className={cn("shrink-0", className)} />;
 }
 
 const STATUS_KEY: Record<PluginStatus, LocaleKey> = {

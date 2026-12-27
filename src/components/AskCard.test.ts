@@ -29,7 +29,7 @@ describe("AskCard", () => {
     }));
     expect(html).toContain('role="group"');
     expect(html).toContain('aria-label="Plan"');
-    expect(html).toMatch(/text-accent-text[^"]*"><bdi dir="auto">Choose a plan</);
+    expect(html).toMatch(/text-accent-text[^"]*" title="Choose a plan"><bdi dir="auto">Choose a plan</);
     expect(html).toContain("The workspace needs one before it can start.");
     // logical sides, so the card mirrors in a right-to-left chat
     expect(html).toContain("text-start");
@@ -52,7 +52,9 @@ describe("AskCard", () => {
     const html = renderToStaticMarkup(createElement(AskSettledLine, { ariaLabel: "Plan", children: "Choose a plan · Pro" }));
     expect(html).toContain('data-ask-card="settled"');
     expect(html).toContain('aria-live="polite"');
-    expect(html).toContain("truncate");
+    // #10176: the settled line uses the free width and wraps, never truncates
+    expect(html).toContain("break-words");
+    expect(html).not.toContain("truncate");
     expect(html).toContain("Choose a plan · Pro");
   });
 });

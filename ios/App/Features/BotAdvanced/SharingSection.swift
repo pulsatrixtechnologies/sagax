@@ -141,10 +141,8 @@ private struct BotSharingContent: View {
             if editable {
                 Menu {
                     ForEach(GrantLevel.allCases, id: \.self) { level in
-                        Button {
-                            Task { await put(grant.target, level) }
-                        } label: {
-                            if level == grant.level { Label(level.label, systemImage: "checkmark") } else { Text(level.label) }
+                        MenuChoice(level == grant.level, choose: { Task { await put(grant.target, level) } }) {
+                            Text(level.label)
                         }
                         .disabled(administer.map { !level.allowed(by: $0.maxLevel) } ?? true)
                     }

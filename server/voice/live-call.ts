@@ -11,6 +11,7 @@
 // This file owns the one server-side step: exchanging the renderer's WebRTC
 // offer for an answer. The OpenAI key never leaves the harness; the renderer
 // only ever holds the SDP answer and the media connection it describes.
+import { namedLine } from "../messages/written-by.ts";
 import { CLOUD_HOME_PLACE } from "../system-prompt.ts";
 import { callContext, type HistoryRow, type HistoryScope, type LiveHistoryMessage } from "./call-context.ts";
 export type { LiveHistoryMessage } from "./call-context.ts";
@@ -73,7 +74,7 @@ export function liveHistoryFrom(messages: readonly HistoryRow[], scope?: History
   if (scope) return callContext(messages, scope);
   return messages
     .filter((message) => message.kind === "text" && typeof message.text === "string" && (message.role === "user" || message.role === "bot"))
-    .map((message) => ({ role: message.role === "user" ? "user" as const : "assistant" as const, text: message.text ?? "" }));
+    .map((message) => ({ role: message.role === "user" ? "user" as const : "assistant" as const, text: namedLine(message) }));
 }
 
 export class LiveSessionError extends Error {

@@ -287,7 +287,7 @@ function writeManagedLinks(botId: string, names: string[]): void {
   writeFileAtomicIfChanged(managedLinksPath(botId), `${JSON.stringify([...new Set(names)].sort(), null, 2)}\n`, { mode: 0o600 });
 }
 
-function manifestFromFile(path: string): SkillManifest | null {
+export function manifestFromFile(path: string): SkillManifest | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
     const result = skillManifestSchema.safeParse(parsed);
@@ -1268,10 +1268,10 @@ function installPreparedSkill(
   const target = join(root, name);
   if (entryExistsWithoutFollowing(target)) {
     if (directoryEntryState(target) !== "directory") {
-      return { error: `skill path must be a real directory, not a symlink or file: ${name}` };
+      return { error: `skill path must be a real directory, not a symlink or file: ${name}. In Skills, choose Archive to free the name.` };
     }
     if (!options.appliedStageId || !installedLearnedSkillMatches(botId, name, { ...entry })) {
-      return { error: `skill directory already exists without a matching manifest entry: ${name}` };
+      return { error: `skill directory already exists without a matching manifest entry: ${name}. In Skills, choose Import again or Archive to free the name.` };
     }
     try {
       manifest[name] = entry;

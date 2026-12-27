@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { botVaultPrincipal, vaultHandle } from "../../shared/credential-vault.ts";
@@ -137,8 +137,11 @@ describe("credential vault routes", () => {
     expect(resumed[0]!.prompt).toContain("password");
     expect(resumed[0]!.prompt).not.toContain(FAKE_PASSWORD);
     expect(cards.get("t1:m1")).toMatchObject({ provided: true, vault: { itemId: id, mode: "once" } });
-    // An answered card cannot be answered again.
-    expect((await call("POST", "/api/bots/bot-a/vault-cards/m1/grant", { threadId: "t1", itemId: id, mode: "always" })).status).toBe(409);
+    // An answered card cannot be answered again, and says why by code so the
+    // app can word it in its own language (#10545).
+    const answered = await call("POST", "/api/bots/bot-a/vault-cards/m1/grant", { threadId: "t1", itemId: id, mode: "always" });
+    expect(answered.status).toBe(409);
+    expect(answered.body).toMatchObject({ code: "vault_answered" });
 
     // A new login saved from a card, allowed always.
     cards.set("t1:m3", vaultRequestCard({ principalId: LOCAL_VAULT_PRINCIPAL, botName: "Ada", domain: "other.test" }));
@@ -257,7 +260,9 @@ describe("credential vault routes", () => {
   it("marks a card signed in only once the bot was resumed, and refuses without a browser", async () => {
     const failing = await serve({ resumeFails: true, browser: { armForPerson: async () => null, clearAfterPerson: async () => null, armedForPerson: async () => true, endForPerson: async () => {} } });
     failing.cards.set("t1:q1", vaultRequestCard({ principalId: LOCAL_VAULT_PRINCIPAL, botName: "Ada", domain: "example.test" }));
-    expect((await failing.call("POST", "/api/bots/bot-a/vault-cards/q1/signed-in", { threadId: "t1" })).status).toBe(409);
+    const notSettled = await failing.call("POST", "/api/bots/bot-a/vault-cards/q1/signed-in", { threadId: "t1" });
+    expect(notSettled.status).toBe(409);
+    expect(notSettled.body).toMatchObject({ code: "vault_gone" });
     expect(failing.cards.get("t1:q1")!.vault!.signedInSelf).toBeUndefined();
     expect(failing.audits.some((row) => row.action === "credentials.signed_in")).toBe(false);
     const none = await serve();
@@ -764,7 +769,7 @@ describe("give a saved secret back by name (internal route)", () => {
     vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
     const answer = await ask({ name: "Stripe key", delivery: "file" });
     const file = answer.body.file as string;
-    expect(file.startsWith(`${home("bot-a").host}/${SECRET_FOLDER}/t1/`)).toBe(true);
+    expect(file.startsWith(join(home("bot-a").host, SECRET_FOLDER, "t1") + sep)).toBe(true);
     expect(readFileSync(join(home("bot-a").host, file.slice(home("bot-a").host.length + 1)), "utf8")).toBe(VALUE);
     deliveries.sweep([home("bot-a").host], () => null, () => true);
     expect(existsSync(join(home("bot-a").host, SECRET_FOLDER, "t1"))).toBe(true);

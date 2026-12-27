@@ -6,6 +6,7 @@ import { failedCustomMcpNames } from "./helpers.ts";
 import { handleClaudeContent } from "./stream-content.ts";
 import { handleClaudeResult } from "./stream-result.ts";
 import type { ClaudeTurnCtx } from "./turn-ctx.ts";
+import { LineReader } from "../line-reader.ts";
 
 export function attachClaudeStream(ctx: ClaudeTurnCtx): void {
   const {
@@ -107,18 +108,14 @@ if (session.turn?.continuationSilence && !(o.type === "system" && o.subtype === 
   };
   ctx.handleLine = handleLine;
 
-let buf = "";
+// Only the new chunk is searched: a large tool result used to be rescanned from
+// the start of the buffer at every chunk.
+const lines = new LineReader();
 // decode as UTF-8 across chunk boundaries — a raw `buf += chunk` splits
 // multibyte characters that straddle two reads and corrupts the text
 child.stdout.setEncoding("utf8");
 child.stdout.on("data", (chunk) => {
-  buf += chunk;
-  let nl;
-  while ((nl = buf.indexOf("\n")) !== -1) {
-    const line = buf.slice(0, nl);
-    buf = buf.slice(nl + 1);
-    if (line.trim()) handleLine(line);
-  }
+  for (const line of lines.lines(chunk)) handleLine(line);
 });
 
 child.stderr.on("data", (c) => {

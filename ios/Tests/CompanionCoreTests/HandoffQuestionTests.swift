@@ -116,6 +116,9 @@ final class HandoffQuestionTests: XCTestCase {
         XCTAssertEqual(HandoffQuestion.reading(relayed, questionMessageId: "q1", viewerId: "pr_me")?.answered, false)
         let spoken = [asked, decode(#"{"id":"sp","role":"user","kind":"text","at":8,"text":"Count it.","from":{"botId":"wren","name":"Wren","color":"blue"}}"#)]
         XCTAssertEqual(HandoffQuestion.reading(spoken, questionMessageId: "q1")?.answered, false)
+        // an application they authorized is not them, though its line carries their sender
+        let application = [asked, decode(#"{"id":"ap","role":"user","kind":"text","at":8,"text":"Count it.","application":"Osprey Desk","sender":{"name":"Me","id":"pr_me"}}"#)]
+        XCTAssertEqual(HandoffQuestion.reading(application, questionMessageId: "q1", viewerId: "pr_me")?.answered, false)
         // the person's own line: no sender, or sender is the viewer
         let answered = page + [decode(#"{"id":"a","role":"user","kind":"text","at":7,"text":"Yes, the back room too."}"#)]
         XCTAssertEqual(HandoffQuestion.reading(answered, questionMessageId: "q1")?.answered, true)

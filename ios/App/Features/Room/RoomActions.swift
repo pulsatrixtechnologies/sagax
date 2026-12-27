@@ -185,14 +185,8 @@ struct RoomSectionMenu: View {
         let current = room.section?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         Menu {
             ForEach(RoomSections.names(session.state), id: \.self) { name in
-                Button {
-                    if name != current { actions.move(room, to: name, session) }
-                } label: {
-                    if name == current {
-                        Label(name, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: name)
-                    }
+                MenuChoice(name == current, choose: { if name != current { actions.move(room, to: name, session) } }) {
+                    Text(verbatim: name)
                 }
             }
             Button {
@@ -297,13 +291,12 @@ struct RoomActionsPresenter: ViewModifier {
                 Button(String(localized: "Cancel"), role: .cancel) { actions.newSectionFor = nil }
                 Button(String(localized: "Add")) { actions.commitNewSection(session) }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.deleting.map { String(localized: "Delete \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.deleting != nil },
                     set: { if !$0 { actions.deleting = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button(String(localized: "Delete group chat"), role: .destructive) { actions.confirmDelete(session) }
                     .accessibilityIdentifier("room-delete-confirm")
@@ -313,15 +306,14 @@ struct RoomActionsPresenter: ViewModifier {
                     Text(String(localized: "This permanently deletes the \(room.name) group chat, its messages, and every thread in it, and turns off the routines that run there. The bots in it are not deleted. This cannot be undone."))
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.leaving.map { String(localized: "Leave \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.leaving != nil },
                     set: { if !$0 { actions.leaving = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
-                Button(String(localized: "Leave group"), role: .destructive) { actions.confirmLeave(session) }
+                Button(String(localized: "Leave group"), role: Theme.undoableRole) { actions.confirmLeave(session) }
                     .accessibilityIdentifier("room-leave-confirm")
                 Button(String(localized: "Cancel"), role: .cancel) { actions.leaving = nil }
             } message: {
@@ -335,7 +327,7 @@ struct RoomActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("room-action-notice")

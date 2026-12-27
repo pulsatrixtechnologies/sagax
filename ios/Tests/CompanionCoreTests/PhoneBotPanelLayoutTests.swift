@@ -39,8 +39,9 @@ final class PhoneBotPanelLayoutTests: XCTestCase {
         XCTAssertLessThan(back.lowerBound, spacer.lowerBound)
         XCTAssertLessThan(spacer.lowerBound, share.lowerBound)
         XCTAssertLessThan(share.lowerBound, more.lowerBound)
-        // the more menu opens under its control, in the trailing corner
-        XCTAssertTrue(panel.contains("anchor: .topTrailing"))
+        // the more menu is the system's: it opens from its own control
+        // (M-20261222-108)
+        XCTAssertTrue(bar.contains("Menu {\n                botMenu"))
     }
 
     /// #6323: the bot page drew our round controls inside the system bar's

@@ -28,6 +28,18 @@ export interface InterfaceLayout {
   left: "bots" | "places" | "rail";
   settingsChoices?: "tiles";
   confirmActions?: "equal";
+  /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
+  floatingApproval?: "line";
+  /** The way back to the latest message: the labelled pill in the bot's colour, or a neutral round button (#9901). */
+  jumpToLatest?: "round";
+  /** A sidebar conversation's row: its avatar, name and date, without the last message, the title tag, the pin glyph or the engine mark; a line that says what happens now stays (#9901). */
+  conversationRows?: "nameDate";
+  /** The same call made back to back in the live tool card: one row each, or one row with its count (#9901). */
+  repeatedCalls?: "counted";
+  /** A room's bot: its mascot on the name's line, or beside the bubble with the name above it (#9901). */
+  roomSpeaker?: "beside";
+  /** The person's points under their name in the sidebar footer: with the trophy, or as words alone (#9901). */
+  footerPoints?: "words";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -54,8 +66,12 @@ export interface InterfaceLayout {
     /** A model chosen in the box once the conversation holds a message: it
      * stays in that conversation, or a new one opens (Claude, #8701). */
     modelChange: "here" | "newChat";
+    /** The context and the plan's limits (#10385): `one` ring that opens one panel, or `two`, the context's ring beside the model and the plan's square at the start of the box, each with its panel (Claude). */
+    meter: "one" | "two";
     /** The one-line note under the box, on the left. */
     note: boolean;
+    /** Under the box, on the left: who answers and where they work (Claude, #10941); the note is then its tooltip. */
+    context?: true;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
@@ -63,8 +79,24 @@ export interface InterfaceLayout {
      * bot's connections and the conversation's memory switch (Claude's, #8701). */
     plus: "full" | "connections";
   };
+  /** A bot's reply is written straight on the page, never in a bubble (Claude, #10941). */
+  repliesOnPage?: true;
+  /** The reading column and the box, in px; absent: the shared 960 (src/lib/chat-bubble-width.ts). */
+  readingPx?: 750;
+  /** The left column lists the conversations themselves, so each opens on its
+   * own there, whatever the person's Conversation threads choice, which stays
+   * stored for the other layouts (Claude, #10941, M-20261219-003;
+   * src/lib/thread-preferences.ts). */
+  ownConversations?: true;
+  /** The left column's width until the person drags it; absent: the shared default. */
+  leftPx?: number;
+  /** The latest pages, three cards under the box of a new conversation. */
+  homePages?: true;
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
+  /** The time on the last message of a finished run (#9862): in sight at
+   * rest, or with the message's actions. */
+  runEnd: "rest" | "hover";
   /** A page in the conversation: the card with its preview, or a file card (glyph, title, state). */
   pageCard: "preview" | "file";
   page: {
@@ -83,8 +115,10 @@ export interface InterfaceLayout {
   empty: "plain" | "greeting" | "meet";
   /** Tools on inline message tables and untitled code fences. */
   richBlockTools: "always" | "reveal";
-  /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
-  search: "one" | "split";
+  /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696), or the one window lists the kinds of things as tabs (Claude, #10941). */
+  search: "one" | "split" | "typed";
+  /** The library and Plugins fill the main column, as pages of the left column's places (Claude, #10941). */
+  toolPages?: true;
   routineList?: "compact";
   /** Send a cropped browser frame or document page with a note. */
   regionNotes: boolean;
@@ -100,8 +134,9 @@ const SAGAX: InterfaceLayout = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
+  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
+  runEnd: "rest",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
@@ -120,11 +155,19 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    runEnd: "hover",
     quickEntry: true,
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", hideZeroContext: true, note: false, context: true, placeholder: "composer.placeholder.reply", plus: "connections" },
     lastReplyBar: "beneath",
+    repliesOnPage: true,
+    readingPx: 750,
+    leftPx: 320,
+    homePages: true,
+    ownConversations: true,
+    search: "typed",
+    toolPages: true,
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
     empty: "greeting",
@@ -132,9 +175,16 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   grok: {
     ...SAGAX,
     id: "grok",
+    runEnd: "hover",
     pinnedAs: "rows",
     settingsChoices: "tiles",
     confirmActions: "equal",
+    floatingApproval: "line",
+    jumpToLatest: "round",
+    conversationRows: "nameDate",
+    repeatedCalls: "counted",
+    roomSpeaker: "beside",
+    footerPoints: "words",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",
@@ -145,6 +195,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   dots: {
     ...SAGAX,
     id: "dots",
+    runEnd: "hover",
     left: "rail",
     top: "threadHead",
     composer: { ...SAGAX.composer, voice: "bar", model: "plus", plus: "full" },

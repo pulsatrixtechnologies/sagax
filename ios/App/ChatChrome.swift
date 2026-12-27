@@ -58,7 +58,7 @@ struct ChatNameCapsule: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(verbatim: people.name(chat, session: session))
+                Text(verbatim: Theme.isGrok ? GrokLook.title(chat, name: people.name(chat, session: session)) : people.name(chat, session: session))
                     .font(Theme.Font.bodyMedium)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -80,47 +80,40 @@ struct ChatNameCapsule: View {
 
 // MARK: - Top edge
 
-/// Content scrolled under the top bar blurs and fades into the background:
-/// gone above about y 36, about 60% through the bar, clear below it.
+/// Content scrolled under the top bar is gone before it reaches the status
+/// bar, the back button, the name or the menu, then fades back in just under
+/// them (the desktop's rule, ChatEdgeFade.tsx). `below` adds what is pinned
+/// under the bar.
 struct ChatTopEdgeFade: View {
-    @Environment(\.themePalette) var themePalette
-    var background: Color = Theme.bg
+    /// The controls end 50 pt under the safe area's top; the first row of a
+    /// conversation read back to its start rests at 68.
+    static let solid: CGFloat = 50
+    static let tail: CGFloat = 18
+    var below: CGFloat = 0
 
     var body: some View {
-        // Place it in a full-screen layer that ignores the safe area, so y is
-        // measured from the screen's top edge.
-        let height = Theme.Chat.edgeFadeEnd
-        let stop = { (y: CGFloat) in min(1, max(0, y / height)) }
-        ZStack(alignment: .top) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: stop(100)),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-                .opacity(0.35)
-            LinearGradient(
-                stops: [
-                    .init(color: background, location: 0),
-                    .init(color: background, location: stop(36)),
-                    .init(color: background.opacity(0.5), location: stop(50)),
-                    .init(color: background.opacity(0.42), location: stop(58)),
-                    .init(color: background.opacity(0.42), location: stop(110)),
-                    .init(color: background.opacity(0), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        ScrollEdgeGround(solid: Self.solid + below, tail: Self.tail)
+    }
+}
+
+/// The end of the visible transcript, above the message bar: content fades
+/// out instead of being cut on a line. While the reader is away from the end
+/// the fade is deeper, and the jump button rests on it at the right, so it
+/// never sits on words.
+struct ChatBottomEdge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let showsJump: Bool
+    let jump: () -> Void
+
+    var body: some View {
+        ScrollEdgeGround(edge: .bottom, solid: showsJump ? 34 : 0, tail: showsJump ? 34 : 14)
+            .overlay(alignment: .bottomTrailing) {
+                if showsJump {
+                    JumpToLatestButton(action: jump)
+                        .padding(.trailing, Theme.Chat.composerMargin)
+                }
+            }
+            .animation(Motion.animation(.snappy(duration: 0.2), reduce: reduceMotion), value: showsJump)
     }
 }
 
@@ -156,15 +149,23 @@ struct ComposerVoiceSendButton: View {
     /// The bot cannot answer now (SendState.swift): send and voice mode
     /// wait, hanging up a call still works.
     var blocked = false
+    /// Duet: the turn's Stop, while nothing is typed; nil everywhere else.
+    var stop: (() -> Void)?
+    /// Reference layout: the round wears the bot's colour, as the person's bubble does.
+    var botColor: String?
     let send: () -> Void
     let voice: () -> Void
+    private var botFill: Color { BubbleColors.user(botColor: botColor)?.fill.color ?? Theme.primaryFill }
+    private var botInk: Color { BubbleColors.user(botColor: botColor)?.ink.color ?? Theme.primaryInk }
+    private var duet: Bool { themePalette.id.isDuet }
+    private var grok: Bool { themePalette.id.isGrok }
 
     private var held: Bool { blocked && !(onCall && !canSend) }
 
     var body: some View {
         Button {
             Haptics.selection()
-            canSend ? send() : voice()
+            canSend ? send() : (stop ?? voice)()
         } label: {
             ZStack {
                 if onCall && !canSend {
@@ -174,16 +175,28 @@ struct ComposerVoiceSendButton: View {
                         .transition(.scale.combined(with: .opacity))
                 } else if canSend {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: duet ? 17 : 15, weight: duet ? .medium : .bold))
+                        .transition(.scale.combined(with: .opacity))
+                } else if stop != nil {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 13, weight: .medium))
+                        .transition(.scale.combined(with: .opacity))
+                } else if duet {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 17, weight: .medium))
+                        .transition(.scale.combined(with: .opacity))
+                } else if grok {
+                    Image(systemName: "phone.fill")
+                        .font(.system(size: 17, weight: .medium))
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     VoiceWaveformGlyph()
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .foregroundStyle(Theme.primaryInk)
-            .frame(width: Theme.Chat.voiceCapsule.width, height: Theme.Chat.voiceCapsule.height)
-            .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : Theme.primaryFillStyle, in: Capsule())
+            .foregroundStyle(grok ? botInk : Theme.primaryInk)
+            .frame(width: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.height)
+            .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : grok ? AnyShapeStyle(botFill) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
             .contentShape(Capsule())
         }
@@ -191,8 +204,8 @@ struct ComposerVoiceSendButton: View {
         .disabled(busy || held)
         .animation(.snappy(duration: 0.2), value: canSend)
         .animation(.snappy(duration: 0.2), value: onCall)
-        .accessibilityLabel(canSend ? Text(String(localized: "Send")) : onCall ? Text(String(localized: "End call")) : Text(String(localized: "Start voice mode")))
-        .accessibilityIdentifier(canSend ? "composer-send" : onCall ? "composer-end-call" : "composer-voice")
+        .accessibilityLabel(canSend ? Text(String(localized: "Send")) : onCall ? Text(String(localized: "End call")) : stop != nil ? Text("Stop this turn") : Text(String(localized: "Start voice mode")))
+        .accessibilityIdentifier(canSend ? "composer-send" : onCall ? "composer-end-call" : stop != nil ? "composer-stop" : "composer-voice")
     }
 }
 
@@ -250,9 +263,11 @@ extension View {
     /// The reference's glass rim peaks around #777 and fades within 1 pt;
     /// the system Liquid Glass rim reads brighter over the dark chat. A 1 pt
     /// inner veil of the glass fill brings it back to the measured values.
-    func chatGlassRim<S: InsettableShape>(_ shape: S) -> some View {
+    func chatGlassRim<S: InsettableShape>(_ shape: S, visible: Bool = true) -> some View {
         overlay(
-            shape.strokeBorder(Theme.glassFill.opacity(0.35), lineWidth: 1)
+            // on the reference layout's near-white page the glass needs an edge all around
+            shape.strokeBorder(Theme.isGrok && !Theme.palette.isDark ? Theme.hairline.opacity(0.7) : Theme.glassFill.opacity(0.35), lineWidth: 1)
+                .opacity(visible ? 1 : 0)
                 .allowsHitTesting(false)
         )
     }

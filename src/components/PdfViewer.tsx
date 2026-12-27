@@ -55,6 +55,9 @@ export interface PdfViewerProps {
   message: MessageAttachmentContext;
   onClose: () => void;
   returnFocus: HTMLElement | null;
+  /** Set only for the finished-work preview, whose touch-target rule reads
+      the state off the dialog (#10180). */
+  workPreview?: "pdf";
 }
 
 function usePdfDocument(path: string, message: MessageAttachmentContext, attempt: number) {
@@ -110,7 +113,7 @@ export function PdfCover({ path, message }: Pick<PdfViewerProps, "path" | "messa
   </div>;
 }
 
-export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfViewerProps) {
+export function PdfViewer({ path, name, message, onClose, returnFocus, workPreview }: PdfViewerProps) {
   const [attempt, setAttempt] = useState(0);
   const state = usePdfDocument(path, message, attempt);
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -257,7 +260,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
   );
 
   return (
-    <ViewerDialog title={name} onClose={onClose} returnFocus={returnFocus} actions={actions} bodyClassName="flex flex-col bg-inset">
+    <ViewerDialog title={name} onClose={onClose} returnFocus={returnFocus} actions={actions} workPreview={workPreview} bodyClassName="flex flex-col bg-inset">
       {openExternally.error && <p role="alert" className="shrink-0 border-b border-hairline/40 px-4 py-2 text-xs text-danger">{openExternally.error}</p>}
       {save.state === "failed" && <p role="alert" className="shrink-0 border-b border-hairline/40 px-4 py-2 text-xs text-danger">{saveFailureText(save)}</p>}
       {state.kind === "loading" && (

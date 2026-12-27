@@ -472,10 +472,10 @@ describe("#3296 the live environment wait row", () => {
   it("says what the turn waits for, since when, and how long, then how it ended", () => {
     const waiting = sandboxWakeLineText({ waitingFor: "cluster", since }, since + 125_000);
     expect(waiting).toContain("wake up");
-    expect(waiting).toContain("2m 05s");
+    expect(waiting).toContain("2 m 05 s");
     expect(waiting).toMatch(/since \S*\d\d/);
     expect(sandboxWakeLineText({ waitingFor: "environment", since }, since + 9_000)).toContain("your server environment to start");
-    expect(sandboxWakeLineText({ waitingFor: "cluster", since, endedAt: since + 61_000, outcome: "ready" }, since + 90_000)).toBe("The server environment was ready after 1m 01s.");
+    expect(sandboxWakeLineText({ waitingFor: "cluster", since, endedAt: since + 61_000, outcome: "ready" }, since + 90_000)).toBe("The server environment was ready after 1 m 01 s.");
     expect(sandboxWakeLineText({ waitingFor: "cluster", since, endedAt: since + 61_000, outcome: "timeout" }, since)).toBe("The server environment did not start in time. Send the message again in a few minutes.");
   });
 
@@ -486,7 +486,7 @@ describe("#3296 the live environment wait row", () => {
     expect(sandboxWakeLiveLine(row({ waitingFor: "cluster", since, endedAt: since + 1, outcome: "ready" }), true)).toBeNull();
     // the older counter stays for rows written before the live line
     expect(sandboxWakeElapsed(live, [live, text("later")], true, since + 5_000)).toBeNull();
-    expect(statusActivity(row({ waitingFor: "environment", since, endedAt: since + 3_000, outcome: "ready" }))).toEqual({ kind: "notice", text: "The server environment was ready after 3s." });
+    expect(statusActivity(row({ waitingFor: "environment", since, endedAt: since + 3_000, outcome: "ready" }))).toEqual({ kind: "notice", text: "The server environment was ready after 3 s." });
   });
 
   it("leaves an interrupted wait out of the chat (D-20261130-041)", () => {

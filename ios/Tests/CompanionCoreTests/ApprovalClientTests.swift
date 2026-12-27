@@ -86,6 +86,23 @@ final class ApprovalClientTests: XCTestCase {
         XCTAssertEqual(object["behavior"], "allow")
     }
 
+    func testAnAnswerCarriesHowMuchOfTheCardWasShown() async throws {
+        var decision = ApprovalDecision(requestId: "request-1", behavior: "allow")
+        decision.shown = 702
+        for send in [
+            { try await self.client.respond(threadId: "thread-1", decision: decision) },
+            { try await self.client.respond(threadId: "thread-1", requestId: "request-1", behavior: "allow", shown: 702) },
+        ] {
+            _ = try await send()
+            let body = try XCTUnwrap(ApprovalRequestStub.capturedBody)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(object["shown"] as? Int, 702)
+        }
+        try await client.respond(threadId: "thread-1", requestId: "request-1", behavior: "allow")
+        let plain = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(ApprovalRequestStub.capturedBody)) as? [String: Any])
+        XCTAssertNil(plain["shown"])
+    }
+
     func testDenialDoesNotNeedAReviewedHash() async throws {
         try await client.respond(threadId: "thread-1", requestId: "request-1", behavior: "deny")
 

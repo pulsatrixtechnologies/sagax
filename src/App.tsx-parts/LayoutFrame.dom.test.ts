@@ -81,6 +81,14 @@ afterEach(async () => {
 });
 
 describe("a layout without the rounds top", () => {
+  it("says on the root which layout is worn, for the layout's own sheet and the windows drawn outside the shell (#10941)", async () => {
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      await act(async () => { interfaceLayoutChoice.set(id); });
+      await draw();
+      expect(document.documentElement.dataset.interfaceLayout).toBe(id);
+    }
+  });
+
   it("gives the main column back untouched, and opens nothing", async () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
       interfaceLayoutChoice.set(id);
@@ -118,6 +126,13 @@ describe("the work review sheet under the app's chord listener (#8717)", () => {
     await act(async () => { (document.activeElement ?? composer).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(sheet()).toBeNull();
     expect(dispatched).toEqual([]);
+  });
+
+  it("draws no ring around the whole sheet that takes focus", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const css = readFileSync(fileURLToPath(new URL("../styles.css", `file://${__filename}`)), "utf8");
+    expect(css).toMatch(/\[data-work-review\]:focus-visible\s*\{\s*outline:\s*none;/);
   });
 
   it("lists the main bot's delivered files", async () => {

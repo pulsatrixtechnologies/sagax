@@ -38,6 +38,8 @@ function settingsActions() {
     // 2026-10-20: the person asked their Primary Bot for this change now
     personAsked: (input, quote) => {
       const gate = host.primaryTurnGate(input.botId, input.threadId, input.generation, "settings");
+      // the words of a text or of a call nothing proves the sender of change nothing by themselves, a card does: the gate
+      // reads whose words opened the turn (ownWords), so what the person types beside that card is still their word
       if ("error" in gate) return gate.error;
       const check = host.checkPersonQuote({ quote, message: gate.message.text, intent: "setting" });
       return check.ok ? { message: gate.message.text, primary: { botId: gate.botId, botName: gate.botName, messageId: gate.message.id } } : check.reason;

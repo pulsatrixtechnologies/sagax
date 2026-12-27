@@ -1,8 +1,9 @@
 # Issue #10232: screen fixes, before and after
 
 Headless Chrome captures of the released-defect screens, 390 and 1440 px wide,
-light (daylight) and dark (pulsatrix), French and English. `before/` is
-origin/main, `after/` is the fix branch.
+light (daylight) and dark (pulsatrix), French and English.
+`docs/screenshots/issue-10232-screen-fixes/before/` is origin/main at capture
+time, `docs/screenshots/issue-10232-screen-fixes/after/` is the fix branch.
 
 - `pill-*`: Settings > Permissions, Review mode with no default set (gallery
   parameter `nodefault=1`). Before: the closed pill is empty (arrow only).

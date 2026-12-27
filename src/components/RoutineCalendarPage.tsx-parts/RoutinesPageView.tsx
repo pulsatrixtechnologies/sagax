@@ -160,7 +160,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
     setScheduleView(next === "calendar" ? "calendar" : "list");
   };
   return (
-    <main className={cn("flex h-full min-w-0 flex-col bg-app", fill ? "flex-1" : embedded ? "w-[min(820px,48vw)] min-w-[420px] shrink-0 border-l border-hairline/40" : "flex-1 animate-workspace-in")}>
+    <main data-frame-main="" className={cn("flex h-full min-w-0 flex-col bg-app", fill ? "flex-1" : embedded ? "w-[min(820px,48vw)] min-w-[420px] shrink-0 border-l border-hairline/40" : "flex-1 animate-workspace-in")}>
       {fill && <PageTopStrip />}
       <PageHeader
         name="automations"

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
+import { codexLoginCheck } from "../codex-login.ts";
+import { openCodeCliReportsLogin } from "./opencode-login-store.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import {
@@ -286,6 +288,153 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
       await removeTempDir(scratch);
       db.close();
+    }
+  });
+
+  function signedOutOpenCode(scratch: string) {
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === "auth" && args[1] === "list") console.log("[]");
+else console.log("fake-acp 1.0.0");
+`, { mode: 0o755 });
+    return cli;
+  }
+
+  it("reads the sign-in from the CLI's answer, not the files it leaves behind (#9041)", async () => {
+    // `opencode auth list` reads auth.json (v1), the database (v2) and a
+    // provider key the CLI was given: after an `opencode auth logout` its
+    // empty list is the sign-out, even while a file still sits on disk.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-stale-"));
+    const authDir = join(scratch, "opencode");
+    mkdirSync(authDir, { recursive: true });
+    writeFileSync(join(authDir, "auth.json"), JSON.stringify({ "opencode-go": { type: "api", key: "stale-fixture" } }));
+    const cli = signedOutOpenCode(scratch);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-stale-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(false);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("leaves a runnable catalog alone when nothing is stored and the CLI lists no login (#9041)", async () => {
+    // The sign-out rule only overrides a login the CLI left behind. With
+    // nothing stored, an empty list still means "no login", never "signed out":
+    // a catalog the CLI can run stays usable without a saved key.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nologin-"));
+    const cli = signedOutOpenCode(scratch);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-nologin",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("takes a login given in OPENCODE_AUTH_CONTENT, which `auth list` does not show (#10671)", async () => {
+    // Measured on OpenCode 2.6.7: a login held only in that variable answers
+    // an empty list, which says nothing about it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-content-"));
+    const cli = signedOutOpenCode(scratch);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-auth-content",
+      displayName: "OpenCode",
+      environment: {
+        HOME: scratch,
+        USERPROFILE: scratch,
+        XDG_DATA_HOME: scratch,
+        OPENCODE_API_KEY: "",
+        OPENCODE_AUTH_CONTENT: JSON.stringify({ openai: { type: "api", key: "content-fixture" } }),
+      },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the file's answer when the status check never answered and no auth.json exists (#10671)", async () => {
+    // A missing or timed-out CLI is not Codex's "Error checking login status":
+    // a keyring sign-in with no file must not be called missing for it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-codex-nocli-"));
+    const env = { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: join(scratch, ".codex") };
+    try {
+      expect(await codexLoginCheck(join(scratch, "missing-cli"))(env)).toBe("present");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("a stale Codex auth.json does not override the CLI's explicit sign-out (#9041)", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-codex-stale-"));
+    const codexHome = join(scratch, ".codex");
+    mkdirSync(codexHome, { recursive: true });
+    writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+    const cli = join(scratch, "codex-fixture");
+    writeFileSync(cli, `#!/usr/bin/env node
+if (process.argv.slice(2).join(" ") === "login status") {
+  console.error("Not logged in");
+  process.exitCode = 1;
+} else console.log("codex-cli 1.0.0");
+`, { mode: 0o755 });
+    const env = { PATH: dirname(process.execPath), HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome };
+    try {
+      expect(await codexLoginCheck(cli)(env)).toBe("missing");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("asks `opencode auth list --format json` and reads its list", async () => {
+    const calls: string[][] = [];
+    const answer = (code: number, stdout: string) => ((cli: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+      calls.push([cli, ...args]);
+      cb(code ? Object.assign(new Error(`exit ${code}`), { code }) : null, stdout);
+    }) as never;
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "[]\n"))).toBe(false);
+    expect(calls[0]).toEqual(["opencode", "auth", "list", "--format", "json"]);
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, '[{"type":"api","key":"fixture"}]\n'))).toBe(true);
+    // A CLI that cannot answer is not signed out by this: the files decide.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
+    // Any answer that is not a list is not proof either way.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "not json"))).toBeNull();
+    // OpenCode 1.19.6 has no `--format`: it exits 1 with its help on stderr,
+    // so on 1.x the stored files are the answer.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
+  });
+
+  it("falls back to the stored login when the CLI cannot answer", async () => {
+    // A missing or broken CLI: the stored files still say who is signed in.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nocli-"));
+    const authDir = join(scratch, "opencode");
+    mkdirSync(authDir, { recursive: true });
+    writeFileSync(join(authDir, "auth.json"), JSON.stringify({ "opencode-go": { type: "api", key: "stored-secret" } }));
+    try {
+      expect(await openCodeCliReportsLogin({ XDG_DATA_HOME: scratch }, join(scratch, "missing-cli"))).toBeNull();
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
     }
   });
 
@@ -703,6 +852,10 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts(said, "opencode/deepseek-v4.1-flash-free")).toEqual({ limit: "model" });
     expect(openCodeLimitFacts("GoUsageLimitError: monthly limit", "opencode-go/deepseek")).toEqual({ limit: "engine" });
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
+    // A provider's own weekly/monthly window (#10556): it holds that model only,
+    // so a fallback on another provider of the same engine stays eligible.
+    expect(openCodeLimitFacts("[1310][Weekly/Monthly Limit Exhausted. Your limit will reset tomorrow]", "demo-plan/glm-5"))
+      .toEqual({ limit: "model" });
   });
 
   it("keeps reasoning variants when the first refresh selects another model", async () => {
@@ -844,6 +997,61 @@ describe("OpenCode turns without a sign-in gate", () => {
     const { done, events } = await f.run("t-anonymous", "opencode/longcat-2.5-preview-free");
     expect(done).toMatchObject({ ok: true });
     expect(events.some((event) => event.type === "runtime.error")).toBe(false);
+  });
+
+  it("turns off OpenCode 2's built-in automations, and leaves 1.x's configuration alone", async () => {
+    const mounted = (scratch: string) =>
+      (JSON.parse(readFileSync(join(scratch, "dump.json"), "utf8")) as { env: Record<string, string | undefined> }).env.OPENCODE_CONFIG_CONTENT;
+    const v2 = await open("opencode-automations-2", (scratch) => ({
+      FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const second = await v2.run("t-auto-2", "opencode/big-pickle");
+    expect(second.done).toMatchObject({ ok: true });
+    // OpenCode 2.6+ would schedule its own automations, invisible here and
+    // failing to fire: the turn's configuration says false.
+    expect(JSON.parse(mounted(v2.scratch) ?? "{}")).toMatchObject({ automations: false });
+    const v1 = await open("opencode-automations-1", (scratch) => ({
+      FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const first = await v1.run("t-auto-1", "opencode/big-pickle");
+    expect(first.done).toMatchObject({ ok: true });
+    // OpenCode 1.x rejects unknown configuration keys: the key is absent.
+    expect(mounted(v1.scratch)).toBeUndefined();
+  });
+
+  it("turns off OpenCode 2's automations during model discovery too", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-auto-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // A discovery session would schedule its own automations too: it runs
+      // with the same false the turns get.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}")).toMatchObject({ automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the person's own OpenCode configuration when it turns automations off", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-person-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+        OPENCODE_CONFIG_CONTENT: '{"theme":"demo-mine","automations":true}',
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // The merge adds automations:false beside what the person already keeps.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}"))
+        .toEqual({ theme: "demo-mine", automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
   });
 
   it("shows a fix-your-key card for a rejected key and keeps the process for the retry", async () => {

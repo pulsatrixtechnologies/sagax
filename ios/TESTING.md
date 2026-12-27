@@ -86,8 +86,8 @@ on a phone. Our own frames were a few percent of it; the rest was SwiftUI's
 layout recursion, as deep as the layouts nested above the transcript. Every
 modifier whose body branches (`@ViewBuilder` with `if #available`, `if` or
 `switch` around `content` or `self`) nests one more stack, and the chat screen
-chained `.onValueChange` 33 times above the transcript, branched. It is one
-`onChange` on every OS now. Those 33 calls, and the three `onValueChangePair`
+chained `.onValueChange` 32 times above the transcript, branched. It is one
+`onChange` on every OS now. Those 32 calls, and the three `onValueChangePair`
 beside them, sit on a clear sibling of the screen (`observeBeside` in
 `ChatView.swift`), so they are not layout levels above a row. A bot's widget
 tree is drawn within `ChatWidgetNode.maxDepth` so a card's shape stops adding
@@ -102,7 +102,7 @@ checks hold it:
   no Xcode): `onValueChange` stays one modifier type on every OS, a new
   conditional modifier helper is refused unless listed with its reason, a file
   applies those helpers three times at most, and one file chains
-  `onValueChange` forty times at most (the chat file holds 36 today, 33 of them
+  `onValueChange` forty times at most (the chat file holds 35 today, 32 of them
   in a row above the transcript; the measure below is the real budget, this
   only catches a runaway chain early);
 - before every TestFlight archive: the measure itself, headless (no window,
@@ -155,6 +155,30 @@ checks hold it:
   measure of 2026-11-27, and that is the margin those two jobs can grow. Both
   change how the screen presents, so they wait for a human decision
   [D-20261119-030], not for an agent.
+  **Measured again on 2026-12-24 (#10640, iOS 27.0 simulator).** The stack under
+  a row's body is one run of frames whatever the tree: 87 nested attribute
+  updates, 54 of them the preference chain the first frame of the push pulls
+  (`UIHostingController.configurePreferredTransition` asks the pushed screen
+  for its preferences, and the lazy stack lays its rows out inside that pull).
+  Each sheet, cover, alert or picker chained on the screen is one
+  `HostPreferencesTransform` level of that chain, and `ChatView.body` chained
+  fifteen. Twelve of them, and the two of the lifecycle seam, now hang on the
+  clear sibling that holds the observers (`observeBeside(_:presenting:)`): they
+  open the same way, from the same place in the environment, and are no longer
+  between the window and a row. Three stay on the screen: the record sheet (it
+  zooms out of its card), the delete dialog (on the iPad it points at the
+  screen) and the dev pods panel (an inspector on the iPad). A row's body went
+  from 700 153 to **687 801 bytes** (2000 plain rows) and from 704 345 to
+  **691 993** (600 rich rows), under 633 frames instead of 717; a chat open
+  from 937 064 and 941 256 to 924 712 and 928 904. One level of that chain is
+  worth 882 bytes, not the 7 800 an average over the whole stack suggests: by
+  that count the nine presentations of a row would be worth about 8 KB rather
+  than 20 to 30 (read off this measure, not measured on a row).
+  Read two numbers of one tree with their run loop source. The first frame of
+  the push is driven by a source 0 or by a source 1 (the last frames of
+  `rowBodySymbols` in the probe's report say which), and the source 1 path is
+  4 192 bytes deeper: that, not the rows, is the whole gap between the two
+  numbers above. A tree must hold the budget on the deeper path.
   The simulator's own main thread has 8 MB, so read the number against 1 MB, not
   against what the simulator survives. The budget only comes down; a raise needs
   the new measure and its reason here.

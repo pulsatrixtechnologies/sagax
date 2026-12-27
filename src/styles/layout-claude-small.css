@@ -1,0 +1,327 @@
+/* The Inspired by Claude layout in a small window and under a finger (#10941):
+   the shapes of layout-claude.css, moved where there is less room, and every
+   control 44 px where a finger aims. Only the root's
+   data-interface-layout="claude" reads it. No capture of the reference covers
+   these widths: sizes follow the desktop's own. */
+
+/* ── Less room ───────────────────────────────────────────────────────── */
+:root[data-interface-layout="claude"] {
+  @media (height < 800px) {
+    --home-line: max(9rem, 34%);
+  }
+  /* no room under the box: the pages stay one click away, in the library */
+  @media (height < 580px) {
+    & [data-home-under="pages"] {
+      display: none;
+    }
+  }
+
+  & [data-home-pages] {
+    container: home-pages / inline-size;
+  }
+  @container home-pages (width < 520px) {
+    & [data-home-page-cards] {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+    /* the latest pages: one line each, its drawing at the start */
+    & [data-home-page] {
+      flex-direction: row;
+      align-items: center;
+      height: 52px;
+      padding-inline: 8px 4px;
+      border-color: transparent;
+      background: transparent;
+    }
+    & [data-home-page-drawing] {
+      flex: none;
+      width: 52px;
+      height: 36px;
+      border: 1px solid var(--home-card-edge);
+      border-radius: 6px;
+    }
+    & [data-home-page-drawing] > :is(img, span) {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      translate: none;
+      border-radius: 0;
+    }
+    & [data-home-page-drawing] iframe {
+      width: 1100%;
+      height: 1100%;
+      scale: 0.0909;
+    }
+    & [data-home-page-words] {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  /* a column beside the open sidebar has a phone's width in a wider window */
+  @media (width < 1000px) {
+    & [data-plugins-as-page] [data-plugins-search-slot],
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
+      flex-basis: 100%;
+    }
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
+      order: 4;
+    }
+    & [data-profile-view="routines"] [data-page-toolbar] > [data-page-search] {
+      flex: 1 1 calc(100% - 60px);
+    }
+  }
+
+  @media (width < 640px) {
+    --home-line: max(9rem, 30%);
+    --home-under: 14rem;
+
+    & [data-transcript-viewport] > [role="log"] {
+      padding-inline: 2px;
+    }
+    & [data-greeting-line] {
+      font-size: 28px;
+    }
+    & [data-page-column] {
+      padding-inline: 16px;
+    }
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) {
+      padding-inline: 16px;
+    }
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) + .content-card-body > * > *,
+    & [data-page-column] + .content-card-body > * > * {
+      padding: 20px 16px 40px;
+    }
+
+    & [data-project-start] {
+      gap: 4px;
+      padding-inline: 12px 4px;
+    }
+    /* the kinds that do not fit fade at the edge they scroll past */
+    & [data-palette-typed] [role="group"][data-native-scrollbar] {
+      padding-inline-end: 32px;
+      mask:
+        linear-gradient(to right, black calc(100% - 32px), transparent) top / 100% calc(100% - 1px) no-repeat,
+        linear-gradient(black, black) bottom / 100% 1px no-repeat;
+    }
+
+    /* a page's row in the library's list keeps its "…" in the window */
+    & [data-library-look="list"] [data-page-tiles] > li > :last-child {
+      min-width: 0;
+      padding-block: 8px;
+    }
+    & [data-library-look="list"] [data-page-tiles] > li > :last-child > :first-child {
+      display: block;
+    }
+    & [data-library-look="list"] [data-page-tile-line] {
+      max-width: none;
+      font-size: 13px;
+      line-height: 18px;
+    }
+    & [data-palette-row^="thread:"] > span:nth-child(2) {
+      flex-shrink: 0;
+      max-width: 65%;
+    }
+  }
+
+  /* the smallest phones: the page's name whole, the chips under the box as icons */
+  @media (width < 360px) {
+    & [data-library-head] [role="tablist"] {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      & [data-library-tab] {
+        flex-basis: calc(50% - 6px);
+      }
+    }
+    & [data-projects-primary] > [data-page-search] {
+      flex-basis: 100%;
+      max-width: none;
+    }
+    & [data-library-head] :is([data-page-serif], #plugins-title) {
+      font-size: 21px;
+    }
+    & [data-composer-context] button:not([aria-haspopup]) > .truncate {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* the column is a drawer: its button is a bare glyph on the header's line,
+     and the header's words start after it */
+  @media (width < 420px) {
+    & [data-drawer-button] {
+      top: 4px;
+      left: 6px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--color-app);
+      box-shadow: none;
+      color: var(--color-ink);
+    }
+    & [data-drawer-button]::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    & .content-topbar:not([data-page-header]) {
+      padding-inline-start: 50px;
+    }
+  }
+}
+
+/* ── Under a finger ──────────────────────────────────────────────────── */
+@media (hover: none), (pointer: coarse) {
+  :root[data-interface-layout="claude"] {
+    /* the column */
+    & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]),
+    & [data-sidebar] :is([data-sidebar-thread-row], [data-show-library]),
+    & [data-library-conversations] [data-sidebar-thread-row] {
+      height: 44px;
+    }
+    & [data-places-titlebar] button {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-places-titlebar] {
+      height: 52px;
+    }
+    & [data-places-modes] {
+      height: 44px;
+    }
+    & [data-places-organize] {
+      inset-block: 0;
+      right: 0;
+      height: 44px;
+    }
+    & [data-places-organize] button > span,
+    & [data-recents-filter] button > span {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-recents-fold] {
+      min-height: 44px;
+    }
+    & [data-places-chord] {
+      display: none;
+    }
+    /* what is unread stands before the row's "…", which a finger always sees */
+    & .group\/thread > button:last-child {
+      right: 0;
+      width: 44px;
+      height: 44px;
+    }
+    & .group\/thread:has(> [data-sidebar-thread-row]) > [data-thread-trailing] {
+      padding-inline-end: 44px;
+    }
+    & .group\/thread [data-thread-unread] {
+      margin-inline-end: 0;
+      opacity: 1;
+    }
+    & [data-sidebar-density="icons"] button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    & [data-places-foot] {
+      height: 52px;
+    }
+    & [data-places-foot] :is([data-sidebar-account-pill], [data-sidebar-inbox-bell]) {
+      min-width: 44px;
+      height: 44px;
+    }
+
+    /* the conversation */
+    & [data-chat-breadcrumb] button,
+    & [data-chathead-controls] button,
+    & [data-bot-panel-buttons] .ui-circle-button {
+      min-width: 44px;
+      height: 44px;
+    }
+    & [data-composer-box] :is([data-composer-plus], [data-composer-mic], [data-call-target], [data-composer-send], [data-composer-voice-menu-toggle]) {
+      width: 44px;
+      height: 44px;
+    }
+    /* The Send seat otherwise reserves only 28px for a 44px button. */
+    & [data-composer-cta="send"] > :last-child {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-turn-stop] {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-turn-stop-only] > div {
+      height: auto;
+    }
+    & [data-composer-box] {
+      padding: 3px;
+    }
+    & [data-composer-box] textarea {
+      min-height: 44px;
+    }
+    /* four 44 px controls leave a phone this much for the words, on one line */
+    & [data-composer-box] [data-composer-row]:not([data-wrapped]) > .order-first {
+      min-width: 7rem;
+    }
+    & [data-composer-under-row] :is(button, [data-tour="model"]) {
+      min-width: 44px;
+      height: 44px;
+    }
+    & [data-places-foot] button.achievement-gamertag::after {
+      content: "";
+      position: absolute;
+      inset: -13px -2px;
+    }
+    & [data-project-start] input {
+      min-height: 44px;
+    }
+    & [data-home-pages-all] {
+      min-height: 44px;
+      padding-inline: 8px;
+      margin-inline-end: -8px;
+    }
+
+    /* the pages and the windows */
+    & :is([data-page-header], [data-dialog-footer], [role="alertdialog"]) .ui-button,
+    & [data-page-header] [data-page-toolbar] > button,
+    & :is([data-page-search], [data-page-main-button], [data-library-tab], [data-library-views], [data-palette-row], [data-search-type]),
+    & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), select),
+    & [data-projects-new],
+    & [data-project-page] button,
+    & [data-plugins-as-page] :is(button, [data-plugins-search-box]),
+    & [data-profile-view="routines"] :is([data-page-segment], [data-page-segment] > button, .ui-button, [data-page-menu] button) {
+      min-height: 44px;
+    }
+    & [data-profile-view="routines"] .ui-circle-button,
+    & [data-plugins-as-page] [data-plugins-head] button:last-child,
+    & [data-plugins-as-page] [data-plugins-search-controls] button,
+    & :is([data-library-view], [data-page-tile-more], [data-palette-close], [data-page-back]),
+    & [data-dialog-frame] [data-dialog-close] {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-library-views] {
+      height: 44px;
+    }
+    & [data-library-tab] {
+      min-width: 44px;
+    }
+    & [data-page-main-button],
+    & [data-project-page] :is([data-page-actions] button, [data-project-start] button) {
+      min-width: 44px;
+    }
+    & [data-dialog-frame] [data-dialog-close] {
+      top: 9px;
+      right: 9px;
+    }
+    /* keys for a keyboard */
+    & [data-palette-typed] [role="option"] > span[aria-hidden="true"]:last-child {
+      display: none;
+    }
+    /* menus */
+    & [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
+      min-height: 44px;
+    }
+  }
+}

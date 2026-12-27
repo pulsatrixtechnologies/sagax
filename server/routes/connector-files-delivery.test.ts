@@ -66,6 +66,7 @@ const placesFor = (capability: Capability): PersonPlace[] => [{
 /** What the engine reads back from the Perspicax route. */
 async function engineCall(capability: Capability, headers: Record<string, string> = {}): Promise<string> {
   const route = createInternalIntegrationsRoutes({
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     bot: (id: string) => (id === BOT.id ? BOT : null),
     isConfidentialThread: () => false,
     confidentialPerspicaxRefusal: () => null,

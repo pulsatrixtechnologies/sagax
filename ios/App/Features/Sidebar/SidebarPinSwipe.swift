@@ -36,7 +36,8 @@ struct SidebarPinSwipe: ViewModifier {
                 .clipped()
                 }
             }
-            .clipped()
+            // at rest nothing is cut: a mascot's shadow runs past the row
+            .clipShape(Rectangle().inset(by: offset == 0 ? -24 : 0))
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24, coordinateSpace: .local)
                     .onChanged { value in

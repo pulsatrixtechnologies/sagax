@@ -122,14 +122,14 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 
 | Engine | Driver | Installed as | Pinned | Licence |
 |---|---|---|---|---|
-| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.355 | Anthropic Commercial Terms |
-| Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
-| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.11.0 | MIT |
+| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.358 | Anthropic Commercial Terms |
+| Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.180.0 | Apache-2.0 |
+| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.12.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.1 | Apache-2.0 |
-| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.2 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.31.0 | Apache-2.0 |
+| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.11.0 | MIT |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.31.1 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 1.40.0 | Factory proprietary |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.42.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |
@@ -155,7 +155,8 @@ server" instead of "Not installed"):
   ([verification](verification/named-engines.md)).
 - **Command Code** (`commandCodeAgent`): it does ship on npm, so an app that
   has npm on PATH installs it itself (`npm install -g command-code`), the way
-  it installs Cline. Its sign-in is `cmd login`, or `COMMAND_CODE_API_KEY`.
+  it installs Cline. Its sign-in is `command-code login`, or `COMMAND_CODE_API_KEY`.
+  On Windows Sagax runs it as `command-code`: `cmd` is the system's own prompt there.
   Its package publishes no open-source licence, so the
   public image does not carry it. Qualified on 2026-11-29
   ([verification](verification/named-engines.md)).

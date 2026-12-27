@@ -16,6 +16,7 @@ struct ApprovalGrantsPage: View {
     /// Permissions, where the bot is already known.
     var botId: String?
     var showsDone = false
+    var creatingRule = false
     /// The phone's "Allowed recipients" row (When it acts alone): only that list.
     var recipientsOnly = false
 
@@ -74,8 +75,32 @@ struct ApprovalGrantsPage: View {
         }
     }
 
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    private var review: Bool { botId == nil && !recipientsOnly && Theme.isGrok && !creatingRule }
+    private var earlyEditor: Bool { creatingRule || (review && prefs.uiLayout.shows("exceptions", in: .reviewChoices)) }
+
+    @ViewBuilder private var addRule: some View {
+        if let bot, ApprovalGrantGate.managesRules(role: role, principalId: principalId, ownerUserId: bot.ownerUserId) {
+            Section {
+                if editor == .new {
+                    form(bot)
+                } else {
+                    addButton
+                }
+            }
+        }
+    }
+
+    private var addButton: some View {
+        Button("Add a rule") { beginNew() }
+            .disabled(saving || rules == nil)
+            .accessibilityIdentifier("custom-rule-add")
+    }
+
     private var list: some View {
-        List {
+        ThemedList(ink: false) {
+            // the reference layout opens on the person's own mode and rules
+            if review { GrokReviewSections { addRule } }
             if botId == nil {
                 Section {
                     if bots.isEmpty {
@@ -91,6 +116,7 @@ struct ApprovalGrantsPage: View {
                     }
                 }
             }
+            if creatingRule { addRule }
             if let bot {
                 if recipientsOnly {
                     recipientsSection(bot)
@@ -106,7 +132,11 @@ struct ApprovalGrantsPage: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .accessibilityIdentifier("approval-grants")
-        .task(id: activeId) { await load() }
+        .task(id: activeId) {
+            rules = nil
+            await load()
+            if creatingRule && !Task.isCancelled { beginNew() }
+        }
         .onChange(of: activeId) { _ in editor = nil }
     }
 
@@ -122,10 +152,10 @@ struct ApprovalGrantsPage: View {
                 ProgressView().tint(Theme.textSecondary)
             }
             if !alwaysAllow {
-                note("Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply.")
+                note(String(localized: "Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply."))
             }
             if alwaysAllow, hasAllow, bot.approvalMode == "full" {
-                note("Full access: this bot already acts without asking, so \"Allow automatically\" rules change nothing here. \"Ask first\" and \"Refuse\" rules still apply.")
+                note(String(localized: "Full access: this bot already acts without asking, so \"Allow automatically\" rules change nothing here. \"Ask first\" and \"Refuse\" rules still apply."))
             }
             if shown.isEmpty, editor != .new, rules != nil {
                 Text("No custom rule yet. Example: \"always allow reading files in ~/Documents\".")
@@ -140,12 +170,8 @@ struct ApprovalGrantsPage: View {
                     ruleRow(rule, bot: bot, canEdit: canEdit)
                 }
             }
-            if editor == .new, canEdit {
-                form(bot)
-            } else if canEdit {
-                Button("Add a rule") { beginNew() }
-                    .disabled(saving)
-                    .accessibilityIdentifier("custom-rule-add")
+            if canEdit, !earlyEditor {
+                if editor == .new { form(bot) } else { addButton }
             }
             if let error {
                 Text(verbatim: error)
@@ -203,6 +229,7 @@ struct ApprovalGrantsPage: View {
                         Task { await setEnabled(rule, on) }
                     }))
                     .labelsHidden()
+                    .toggleStyle(.switchOnly)
                     .tint(Theme.toggleOn)
                     .disabled(saving)
                     .accessibilityLabel("Turn this rule on or off")
@@ -391,8 +418,8 @@ struct ApprovalGrantsPage: View {
             Text("Allowed recipients")
         } footer: {
             Text(bot.approvePeerComms == true
-                 ? "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. A bot on the list is reached without the confirmation step. Payments, invitations, shares, posts and replies always ask for an approval."
-                 : "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. Bots on the list count once \"Ask me before contacting other bots\" is on. Payments, invitations, shares, posts and replies always ask for an approval.")
+                 ? String(localized: "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. A bot on the list is reached without the confirmation step. Payments, invitations, shares, posts and replies always ask for an approval.")
+                 : String(localized: "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. Bots on the list count once \"Ask me before contacting other bots\" is on. Payments, invitations, shares, posts and replies always ask for an approval."))
         }
     }
 

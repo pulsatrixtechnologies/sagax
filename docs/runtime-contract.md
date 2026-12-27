@@ -11,7 +11,7 @@ This replaces the two delegation systems, the six wake lanes, the dozen clocks a
 | Field | Meaning |
 |---|---|
 | `rootId`, `parentId`, `depth` | A tree. The root is the requesting conversation's own node (a person's message to a Chief, a routine run, an external call, a room member's turn: every turn is a root, PR 4 and PR 5). |
-| `origin` | Where the work started: `person` (with the person's request harness-quoted), `routine`, or `outside` (webhook, relay, guest, peer, api). Written once at the root, copied down, never changed. |
+| `origin` | Where the work started: `person` (with the person's request harness-quoted), `routine`, or `outside` (webhook, relay, guest, peer, api, contact). Written once at the root, copied down, never changed. |
 | `requester` | Who asked: a person, a bot turn (bot + thread), a routine run, an external runtime. `chief: true` when it is a Chief of Staff conversation. |
 | `assignee` | Which bot, in which thread (a work thread, the standing thread, a room thread: `room_thread` is a member's own turn in a room, or work handed into one). |
 | `mode` | `work`, `consult` (answer, act on nothing), `notify` (one-way). |
@@ -89,7 +89,7 @@ Downtime is nobody's budget: every window restarts at boot. At open, before anyt
 
 A requester waiting on a cut turn hears what the restart did in its next turn (`restart: "teammates"`). Every reconciliation writes an event.
 
-What a cut turn did outward is the host's knowledge, read through the optional port `outward(a)` (§8): the labels of the outward actions the turn completed since it began (`"GMAIL_SEND_EMAIL"`, `"git push"`), from the thread's own activity rows, never from model text. The runtime asks once, at open, only for a running node with no children since its turn began. Absent, empty, or throwing ("not now") means nothing known, and the turn reruns once. Labels the host returns are stored on the turn and named in that one rerun's note. A host label that means a newer message already owns the thread (`queued follow-up waiting`, `queued follow-up dispatched`) still ends the turn at once: rerunning would hand the person's words to a model again.
+What a cut turn did outward is the host's knowledge, read through the optional port `outward(a)` (§8): the labels of the outward actions the turn completed since it began (`"GMAIL_SEND_EMAIL"`, `"git push"`), from the thread's own activity rows, never from model text. The runtime asks once, at open, only for a running node with no children since its turn began. An absent port or an empty list means nothing known, and the turn reruns once. When the port throws (the record cannot be read), a delegated assignment (one with a parent) ends `interrupted` asking the person to check it: a rerun could repeat an action. A root keeps its one-rerun policy. Labels the host returns are stored on the turn and named in that one rerun's note. A host label that means a newer message already owns the thread (`queued follow-up waiting`, `queued follow-up dispatched`) still ends the turn at once: rerunning would hand the person's words to a model again.
 
 ## 6. Budgets and clocks
 

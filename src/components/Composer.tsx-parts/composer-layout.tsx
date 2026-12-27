@@ -5,7 +5,9 @@
 // and bar stay as they were.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import type { ComposerBarItem, ComposerBarLayout } from "@/lib/composer-bar-layout";
+import { composerBarSlots, type ComposerBarItem, type ComposerBarLayout } from "@/lib/composer-bar-layout";
+import { meterSeats } from "@/lib/composer-meter-seats";
+import type { UsagePillPlacement } from "@/lib/usage-pill-preferences";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
@@ -84,9 +86,28 @@ export function underModel(layout: ComposerBarLayout, customize: ComposerCustomi
   return <ComposerMovable id="model" customizing={customize.customizing} api={customize}>{picker}</ComposerMovable>;
 }
 
-/** The row under the box, when it holds something: the usage meter (its
- * placement below), and in a layout that says so, the one-line note at the
- * start and the model at the end. */
+/** Where the context's ring and the plan's are drawn (#10385): in the bar,
+ * or out of it. The plan's saved place above or under the box takes the
+ * context along where one ring stands for both; a layout with the model under
+ * the box draws the context there too while it stands beside the model.
+ * `planOn`: the plan's limits are shown (Settings > Appearance, #10518 A) —
+ * switched off, they stand for nothing, and the context stays in the bar. */
+export function meterRows(layout: ComposerBarLayout, placement: UsagePillPlacement, one: boolean, modelUnder: boolean, planOn = true) {
+  const { left, right } = composerBarSlots(layout, "inBar");
+  const seats = meterSeats([left, right], layout.ringPins);
+  const paired = one && seats.paired && planOn;
+  const apart = placement !== "inBar";
+  const byModel = modelUnder && !(apart && paired) ? seats.byModel : null;
+  const drawn = (id: ComposerBarItem): boolean => !(id === "usage" && apart) && !(id === "context" && ((apart && paired) || byModel));
+  const slots = { left: left.filter(drawn), right: right.filter(drawn) };
+  // a panel hangs from the side its ring stands at
+  const align = (id: ComposerBarItem) => (slots.left.includes(id) ? "start" as const : "end" as const);
+  return { slots, paired, byModel, contextAlign: align("context"), planAlign: align("usage") };
+}
+
+/** The row under the box, when it holds something: the plan (its placement
+ * below), and in a layout that says so, the one-line note at the start and
+ * the model at the end, with the context beside it. */
 export function underRow(meter: ReactNode, extra: { note: ReactNode; model: ReactNode }): ReactNode {
   if (!meter && !extra.note && !extra.model) return null;
   return <ComposerUnderRow meter={meter ?? undefined} note={extra.note ?? undefined} model={extra.model ?? undefined} />;

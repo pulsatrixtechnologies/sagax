@@ -143,7 +143,8 @@ export function ChatFileLink({ link, children, code = true, row = false }: { lin
   const open = () => {
     if (local) {
       void bridge!.openLocalFile!(localPath!).then((result) => {
-        if (result !== "opened") setError(t(result === "missing" ? "fileLink.missing" : "fileLink.openFailed"));
+        if (result === "program") setError(t("fileLink.programShown"));
+        else if (result !== "opened") setError(t(result === "missing" ? "fileLink.missing" : "fileLink.openFailed"));
       }, () => setError(t("fileLink.openFailed")));
       return;
     }

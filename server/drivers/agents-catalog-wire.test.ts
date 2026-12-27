@@ -268,20 +268,24 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+voice": 112714,
   "room": 102130,
   "room+voice": 103094,
-  "room+shared": 104024,
-  "room+shared+voice": 104988,
+  // project_folder on shared_computer (the folder that follows a bot between
+  // computers). room+shared was past its cap once that text met the current
+  // catalog. It and the wider room profiles that include shared move to the
+  // measured wire, so a smaller baseline never sits above a larger one.
+  "room+shared": 106118,
+  "room+shared+voice": 107082,
   "room+skills": 103566,
   "room+skills+voice": 104530,
-  "room+skills+shared": 105460,
-  "room+skills+shared+voice": 106424,
+  "room+skills+shared": 107554,
+  "room+skills+shared+voice": 108518,
   "room+own-thread": 103826,
   "room+own-thread+voice": 104790,
-  "room+own-thread+shared": 105720,
-  "room+own-thread+shared+voice": 106684,
+  "room+own-thread+shared": 107814,
+  "room+own-thread+shared+voice": 108778,
   "room+own-thread+skills": 105262,
   "room+own-thread+skills+voice": 106226,
-  "room+own-thread+skills+shared": 107156,
-  "room+own-thread+skills+shared+voice": 108120,
+  "room+own-thread+skills+shared": 109250,
+  "room+own-thread+skills+shared+voice": 110214,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 96678,

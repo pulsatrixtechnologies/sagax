@@ -1,3 +1,4 @@
+import { personWord } from "../people/person-words.ts";
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
@@ -28,6 +29,8 @@ import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, writeRo
 import { goalOf, goalView, instructionsShown, saysGoal } from "./routine-card-goal.ts";
 import type { ReadinessRoutine } from "./routine-readiness.ts";
 import { ROUTINE_NOBODY, type RoutineAskerRule } from "./routine-asker.ts";
+import { wholeTextOf } from "../approvals/aimed-answer.ts";
+import { startsFrom, storedWorkSource, workingFor, workSource } from "../messages/work-source.ts";
 import { putBackAs, restoredRoutine, restorePatch } from "./routine-undo.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
@@ -436,6 +439,7 @@ const storedSnapshotSchema = storedDefinitionSchema.extend({
   groupId: z.string().min(1).max(128).optional(),
   resultsThreadId: z.string().min(1).max(128).optional(),
   withoutSecrets: z.literal(true).optional(),
+  madeFrom: storedWorkSource,
   runAs: z.string().min(1).max(200).optional(),
 }).strict();
 const storedUndoSchema = z.object({
@@ -459,6 +463,7 @@ const routineRequestCardDataSchema = z.object({
   shown: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   /** Confirmed only once the whole request was on screen (shared/routine-request.ts). */
   reviewFirst: z.literal(true).optional(),
+  madeFrom: storedWorkSource,
 }).strict();
 
 export type RoutineToolScheduleInput = z.infer<typeof routineToolScheduleSchema>;
@@ -479,6 +484,8 @@ export interface RoutineRequestOptionCard {
   held?: string;
   autoApplied?: boolean;
   undone?: boolean;
+  /** wire.ts OptionCardData.wholeText */
+  wholeText?: number;
   routineRequest?: RoutineRequestCardData;
 }
 
@@ -617,7 +624,7 @@ export type ResolveRoutineRequestResult =
       message?: string;
       /** The owner copies the new key in the app. Never the key itself. */
       ownerCopiesKey?: true;
-      /** To say once to the person, where they answered (routine-origin.ts routineWithoutSecretsLine). */
+      /** What the bot must know about access after an outside or saved answer. */
       notice?: string;
     };
 
@@ -1890,6 +1897,7 @@ export class RoutineRequestService {
       threadId,
       createdAt: cardAt,
       operation,
+      ...(workSource() ? { madeFrom: workSource() } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
@@ -1949,6 +1957,7 @@ export class RoutineRequestService {
       // The card a person answers is bound to what it shows (routine-origin.ts).
       if (givesSavedLogins && !this.resumesAsApproved(operation, owner)) payload.reviewFirst = true;
       payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation), reviewFirst: payload.reviewFirst });
+      if (payload.madeFrom && (operation.action === "create" || operation.action === "update")) Object.assign(messageInput.card, wholeTextOf(copy.detail));
     }
     const message = this.store.appendMessage(threadId, messageInput);
     const proposal = {
@@ -2013,7 +2022,8 @@ export class RoutineRequestService {
     const routine = ownedRoutine(this.routines, routineId, owner);
     const snapshot = routine ? routineSnapshot(routine) : undefined;
     const runAs = this.asker.organization() ? routine?.runAs ?? this.botOwner?.(owner)?.trim() : undefined;
-    return snapshot && { ...snapshot, ...(runAs ? { runAs } : {}), ...(this.routines.originOf(routineId)?.withheld ? { withoutSecrets: true as const } : {}) };
+    const { withheld, madeFrom } = this.routines.originOf(routineId) ?? {};
+    return snapshot && { ...snapshot, ...(runAs ? { runAs } : {}), ...(withheld ? { withoutSecrets: true as const } : {}), ...(madeFrom ? { madeFrom } : {}) };
   }
 
   /** Marks a card whose change applied without a person, with what its
@@ -2102,15 +2112,15 @@ export class RoutineRequestService {
             : { enabled: operation.action === "pause" };
           // The Undo is said in this conversation: its line says so too.
           const person = operation.action === "update" ? putBackAs(undo.before!, args.actorPrincipalId) : {};
-          if (!this.routines.update(routineId, patch, undefined, { ...person, conversation: { threadId: args.threadId, messageId: message.id } })) return stale;
+          if (!workingFor(undo.before?.madeFrom, () => this.routines.update(routineId, patch, undefined, { ...person, conversation: { threadId: args.threadId, messageId: message.id } }))) return stale;
           break;
         }
         case "delete": {
           routineId = operation.routineId;
           const before = undo?.before;
           if (!before) return cannot("This change can't be undone here.");
-          restoredId = this.routines.create(restoredRoutine(before, owner, asSchedule(before.schedule, now)), undefined,
-            { ...putBackAs(before, args.actorPrincipalId), ...(before.withoutSecrets ? { outside: { through: "restored" } } : {}) }).id;
+          restoredId = workingFor(before.madeFrom, () => this.routines.create(restoredRoutine(before, owner, asSchedule(before.schedule, now)), undefined,
+            { ...putBackAs(before, args.actorPrincipalId), ...(before.withoutSecrets ? { outside: { through: "restored" } } : {}) })).id;
           break;
         }
         case "rotate_webhook_key":
@@ -2174,6 +2184,8 @@ export class RoutineRequestService {
     reviewedSha256?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
+    /** How much of the card's text the way they answered shows, in characters (approvals/aimed-answer.ts shownOfCard); not said, all of it. */
+    shown?: number;
   }): ResolveRoutineRequestResult {
     const message = this.store
       .messagesFor(args.threadId)
@@ -2287,9 +2299,9 @@ export class RoutineRequestService {
       const owner = payload.operation.forBot?.botId ?? payload.botId;
       if (payload.operation.action === "resume" && payload.shown && !payload.reviewFirst && args.actorPrincipalId && !args.through && this.recordsCreator?.() === true
         && this.routines.originOf(payload.operation.routineId)?.intact && !this.resumesAsApproved(payload.operation, owner)) throw new RoutineRequestError(ROUTINE_MOVED, 409, { terminal: true });
-      // A person's answer names them as the author only for the card they were shown (routine-origin.ts).
+      // A person's answer names them as the author only for the card they were shown (routine-origin.ts); shown whole where they answered, it also makes what it writes their words.
       const through = args.through ?? (args.actorPrincipalId && !this.cardAsShown(card, payload) ? "card" : undefined);
-      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through, args.through);
+      const resultId = workingFor(args.through !== "bot" && card.subtitle.length <= (args.shown ?? Infinity) && this.cardAsShown(card, payload) ? undefined : payload.madeFrom, () => this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through, args.through));
       return this.settleApplied(args.threadId, message.id, card, payload, resultId, args.through);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;
@@ -2328,8 +2340,22 @@ export class RoutineRequestService {
     const group = this.store.groupByThread?.(threadId);
     const schedule = target && !isTriggerSchedule(target.schedule) && (!group || target.groupId === group.id)
       ? this.appliedScheduleCard(target, payload.botId, threadId, appliedAt) : undefined;
+    // A pending card can hold a conversation even for a typed request.
+    // Use the created routine's own source, just as its runs do.
+    const byRule = through === "bot" && !card.dismissed && payload.operation.action === "create" && this.recordsCreator?.();
+    let subtitle = card.subtitle;
+    let notice: string | undefined;
+    if (byRule && startsFrom(this.routines.originOf(resultId)?.madeFrom).confined) {
+      const language = cardLocale(this.language?.(payload.botId, threadId));
+      notice = personWord(language, "approvalRules.routineCreated");
+      // Only a fully shown card has this line, before the instructions.
+      if (payload.reviewFirst) {
+        const grant = language === "fr" ? KEEPS_SECRETS_LINE_FR : KEEPS_SECRETS_LINE;
+        subtitle = subtitle.replace(`\n${grant}\n`, `\n${notice}\n`);
+      }
+    }
     const settled = this.store.patchMessage(threadId, messageId, {
-      card: { ...card, answered: "allow", held: undefined, routineRequest: applied },
+      card: { ...card, subtitle, ...(card.wholeText === undefined || subtitle === card.subtitle ? {} : { wholeText: subtitle.length }), answered: "allow", held: undefined, routineRequest: applied },
       ...schedule,
     });
     if (!settled) throw new RoutineRequestError("This routine confirmation card is no longer available", 409);
@@ -2342,7 +2368,7 @@ export class RoutineRequestService {
       action: payload.operation.action,
       resultId,
       ...(copiesKey ? { ownerCopiesKey: true as const } : {}),
-      ...this.toldOutside(payload.operation, payload.requestId, resultId, payload.botId, threadId, through),
+      ...(notice ? { notice } : this.toldOutside(payload.operation, payload.requestId, resultId, payload.botId, threadId, through)),
     };
   }
 

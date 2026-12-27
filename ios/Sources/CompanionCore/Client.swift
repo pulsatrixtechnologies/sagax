@@ -427,7 +427,7 @@ public struct PairingRouteError: Error, LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         let routes = attemptedHosts.joined(separator: ", ")
-        return "Couldn’t reach this computer through any available route (\(routes)). Keep Phone access turned on in Sagax, then try again."
+        return String(localized: "Couldn’t reach this computer through any available route (\(routes)). Keep Phone access turned on in Sagax, then try again.")
     }
 }
 
@@ -446,7 +446,7 @@ public enum APIError: Error, LocalizedError, Sendable {
             if let message, Self.isNoRoute(code: code, message: message) {
                 return String(localized: "Available after the server update.")
             }
-            if let message { return message }
+            if let message { return ServerText.localized(message) }
             switch code {
             case 401: return String(localized: "This phone is not paired with that computer.")
             case 403: return String(localized: "That can only be done on the computer itself.")
@@ -455,7 +455,7 @@ public enum APIError: Error, LocalizedError, Sendable {
             default: return String(localized: "The computer answered with an error (\(String(code))).")
             }
         case let .transport(detail):
-            return detail
+            return ServerText.localized(detail)
         case .badURL:
             return String(localized: "That address doesn't look right.")
         }
@@ -638,7 +638,7 @@ public struct CompanionClient: Sendable {
 
     public let connection: Connection
     private let token: String?
-    private let session: URLSession
+    let session: URLSession
     private let requestTimeout: TimeInterval
     #if os(watchOS) && DEBUG
     var watchDemo: DemoServer?
@@ -1356,7 +1356,8 @@ public struct CompanionClient: Sendable {
     /// and its recent activity. No settings, no transcript.
     public func overview(botId: String) async throws -> BotOverview {
         guard Self.validRouteID(botId) else { throw APIError.badURL }
-        return try await send(try makeRequest("GET", "/api/bots/\(botId)/overview"), as: BotOverview.self)
+        // the server words the sentences in the reader's language
+        return try await send(try makeRequest("GET", "/api/bots/\(botId)/overview", query: [URLQueryItem(name: "lang", value: CronDescribe.currentLanguage.rawValue)]), as: BotOverview.self)
     }
 
     // MARK: - Doing
@@ -1912,11 +1913,14 @@ public struct CompanionClient: Sendable {
         behavior: String,
         message: String? = nil,
         reviewedSha256: String? = nil,
+        shown: Int? = nil,
         via: String? = nil
     ) async throws -> String? {
         var body: [String: Any] = ["requestId": requestId, "behavior": behavior]
         if let message { body["message"] = message }
         if let reviewedSha256 { body["reviewedSha256"] = reviewedSha256 }
+        // how much of the card's text was shown (OptionCard.wholeText)
+        if let shown { body["shown"] = shown }
         // "profile": answered from the bot profile; the chat gets one quiet line
         if let via { body["via"] = via }
         let request = try makeRequest("POST", "/api/threads/\(threadId)/respond", body: body)

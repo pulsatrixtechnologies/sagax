@@ -198,10 +198,9 @@ struct DesktopSelectionPrompts: ViewModifier {
         let take = DesktopSelectionActions.archivable(model.selection.chosen(in: session.state.bots), session: session)
         let countText = String(take.count)
         return content
-            .confirmationDialog(
+            .themedConfirmation(
                 Text("Archive \(countText) selected bots?"),
-                isPresented: $model.archivingSelection,
-                titleVisibility: .visible
+                isPresented: $model.archivingSelection
             ) {
                 Button("Archive") {
                     model.archivingSelection = false
@@ -213,7 +212,7 @@ struct DesktopSelectionPrompts: ViewModifier {
             } message: {
                 Text("They leave the sidebar and keep everything. Restore them any time from Archived bots.")
             }
-            .sheet(isPresented: $model.bulkEditing) {
+            .themedSheet(isPresented: $model.bulkEditing) {
                 DesktopBulkEditSheet(botIds: model.selection.ids) { model.bulkEditing = false }
                     .environmentObject(session)
             }

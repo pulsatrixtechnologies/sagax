@@ -4,7 +4,7 @@ import { pageShareActText } from "../pages/published-pages-answers.ts";
 export type Host = Record<string, any>;
 
 export function createPerformBotActRouteOutsideConfidential(getHost: () => Host): any {
-async function performBotActRouteOutsideConfidential(actor: PerformActor, target: RouteTarget, confirmed?: ActConfirmation, maxChars = 8000): Promise<{ status: number; text: string }> {
+async function performBotActRouteOutsideConfidential(actor: PerformActor, target: RouteTarget, confirmed?: ActConfirmation, maxChars = 8000, writes?: string): Promise<{ status: number; text: string }> {
   const host = getHost();
   // [D-20261210-032] After the confidential scrub, so its JSON stays parseable.
   // Open, or any act that does not set sharing: `text` unchanged.
@@ -14,7 +14,7 @@ async function performBotActRouteOutsideConfidential(actor: PerformActor, target
   });
 
   const ids = host.confidentialThreadIds();
-  const mark: InternalRequestMark = { onBehalf: true, ...(confirmed ? { confirmed } : {}) };
+  const mark: InternalRequestMark = { onBehalf: true, ...(confirmed ? { confirmed } : {}), ...(writes ? { writes } : {}) };
   if (!ids.size) {
     const answer = await host.performBotActRoute(actor, target, maxChars, mark);
     return { status: answer.status, text: told(answer.text) };

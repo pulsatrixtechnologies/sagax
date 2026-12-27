@@ -266,6 +266,7 @@ async function probeRemoteMcpServer(
       const detail = publicRemoteDetail(error.detail, server);
       return { ok: false, error: detail ? `The server returned an MCP error: ${detail}` : "The server did not return a valid MCP tools list." };
     }
+    if (error instanceof McpHttpError && error.kind === "moved") return { ok: false, error: error.message };
     if (error instanceof McpHttpError && error.kind === "protocol") {
       return { ok: false, error: "The server did not return a valid MCP tools list." };
     }

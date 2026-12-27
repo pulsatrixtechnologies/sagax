@@ -761,18 +761,17 @@ struct PersonaSkillsPage: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.uploadTypes, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { Task { await extras.choose(urls) } }
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing, onDismiss: runAfterClose) { sheet in SkillTextSheet(sheet: sheet, model: model, details: details(sheet.skill)) }
-        .sheet(isPresented: Binding(get: { extras.review != nil }, set: { if !$0 { extras.review = nil } })) {
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing, onDismiss: runAfterClose) { sheet in SkillTextSheet(sheet: sheet, model: model, details: details(sheet.skill)) }
+        .themedSheet(isPresented: Binding(get: { extras.review != nil }, set: { if !$0 { extras.review = nil } })) {
             if let review = extras.review { reviewSheet(review.skill, review.text, reviewing: true) }
         }
-        .sheet(isPresented: Binding(get: { extras.reading != nil }, set: { if !$0 { extras.reading = nil } }), onDismiss: runAfterClose) {
+        .themedSheet(isPresented: Binding(get: { extras.reading != nil }, set: { if !$0 { extras.reading = nil } }), onDismiss: runAfterClose) {
             if let reading = extras.reading { reviewSheet(reading.skill, reading.text, reviewing: false) }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             removing.map(removeTitle) ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { skill in
             Button(extras.origin(skill) == .me ? AppStrings.localized("Stop sharing") : AppStrings.localized("Remove skill"), role: .destructive) {
@@ -782,13 +781,12 @@ struct PersonaSkillsPage: View {
             .accessibilityIdentifier("desktop-skills.remove-confirm")
             Button(AppStrings.localized("Cancel"), role: .cancel) { removing = nil }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             unsharing.map { instructionsText("Stop sharing “%@” on this bot? This bot keeps its own copy; other bots keep the shared one.", $0.name) } ?? "",
             isPresented: Binding(get: { unsharing != nil }, set: { if !$0 { unsharing = nil } }),
-            titleVisibility: .visible,
             presenting: unsharing
         ) { skill in
-            Button(AppStrings.localized("Stop sharing"), role: .destructive) {
+            Button(AppStrings.localized("Stop sharing"), role: Theme.undoableRole) {
                 unsharing = nil
                 let scope = extras.origin(skill) == .me ? "me" : "organization"
                 Task { if await extras.run(skill.name, { try await $0.shareSkill(botId: bot.id, name: skill.name, scope: scope, stop: true) }) { await refresh() } }

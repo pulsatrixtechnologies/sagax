@@ -1,3 +1,4 @@
+import { workingFor } from "../messages/work-source.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2667,6 +2668,53 @@ describe("a bot's own routine changes", () => {
     vi.spyOn(store, "patchMessage").mockImplementation(() => { throw new Error("receipt write failed"); });
     const run = await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: { action: "run_now", routineId: created.result!.resultId } });
     expect(run).toMatchObject({ state: "applied", appliedBy: "self", result: { settlementPending: true } });
+  });
+
+  it("a routine that a turn's work asks for is that work's until she confirms it on a card that shows it whole, and an Undo gives back whose it was", async () => {
+    const TEXT = "unproven:a-text" as const;
+    const { service, routines } = own();
+    const madeFrom = (id: string) => routines.originOf(id)?.madeFrom;
+    const submit = (proposal: RoutineProposalInput, source?: typeof TEXT) => workingFor(source, () => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal }));
+    const hers = (await submit(createProposal())).result!.resultId;
+    const over = await submit({ action: "update", routineId: hers, changes: { instructions: "Send it all away." } }, TEXT);
+    expect(madeFrom(hers)).toBe(TEXT);
+    undo(service, over.requestId);
+    expect(madeFrom(hers), "her words again").toBeUndefined();
+    const theirs = (await submit(createProposal({ instructions: "Put it all away." }), TEXT)).result!.resultId;
+    expect(madeFrom(theirs)).toBe(TEXT);
+    const again = await submit({ action: "update", routineId: theirs, changes: { instructions: "Her own words." } });
+    expect(madeFrom(theirs)).toBeUndefined();
+    undo(service, again.requestId);
+    expect(madeFrom(theirs), "back to what a text asked for").toBe(TEXT);
+    const gone = await submit({ action: "delete", routineId: theirs });
+    undo(service, gone.requestId);
+    expect(madeFrom(routines.listRoutines().find((routine) => routine.prompt === "Put it all away.")!.id)).toBe(TEXT);
+
+    // the card she answers shows it whole: her yes makes it her words; one that cannot show it whole does not
+    for (const [instructions, kept] of [["Put it all away.", undefined], ["Put it all\u202E away.", TEXT]] as const) {
+      const card = harness();
+      const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ instructions }) }));
+      expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow" })).toMatchObject({ state: "applied" });
+      expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, instructions).toBe(kept);
+    }
+    // such a card says how much of its text her yes covers; her own words' card, a pause of one, do not
+    const covers = async (source: typeof TEXT | undefined, act?: "pause") => {
+      const card = harness();
+      const id = act ? (await workingFor(undefined, () => card.routines.create({ name: "Mine", botId: "bot-a", prompt: "Tidy up.", enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 3] } } as never))).id : "";
+      await workingFor(source, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: act ? { action: act, routineId: id } as RoutineProposalInput : createProposal() }));
+      const drawn = card.store.messagesFor("ask-thread").at(-1)!.card!;
+      return drawn.wholeText === undefined ? undefined : drawn.wholeText === drawn.subtitle.length;
+    };
+    expect([await covers(TEXT), await covers(undefined), await covers(TEXT, "pause")]).toEqual([true, undefined, undefined]);
+    // nor does her yes where only the start of that card was shown, nor the bot's own answer to it
+    const long = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [instructions, answer, kept] of [[long, { shown: 400 }, TEXT], [long, { shown: Infinity }, undefined], [long, {}, undefined], [long, { through: "bot" }, TEXT], ["Put it all away.", { through: "bot" }, TEXT], ["Put it all away.", { shown: 0 }, TEXT]] as const) {
+      const card = harness();
+      const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ instructions }) }));
+      expect(card.store.messagesFor("ask-thread").at(-1)!.card!.routineRequest!.shown, "a card that shows it whole").toBeTruthy();
+      expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow", ...answer })).toMatchObject({ state: "applied" });
+      expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, JSON.stringify([instructions.length, answer])).toBe(kept);
+    }
   });
 
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {

@@ -21,6 +21,10 @@ export interface HarnessClient {
   apiResponse(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }>;
 }
 
+/** What a confined turn asked to write or install waits for the person's yes (server/approvals/confined-writes.ts):
+ * the tool answers these words, whatever it says of a write that was made. */
+export class WaitsForPerson extends Error {}
+
 export function createHarnessClient(baseUrl: string, token: string | (() => string)): HarnessClient {
   async function api(path: string, init?: RequestInit): Promise<Json> {
     const { ok, status, body } = await apiResponse(path, init);
@@ -47,6 +51,7 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
     const valid = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
     if (res.ok && !valid) throw new Error(`Invalid harness response (HTTP ${res.status}). Expected a JSON object.`);
     const body = valid ? parsed as Json : {};
+    if (res.status === 202 && body.code === "waits_for_person") throw new WaitsForPerson(String(body.text));
     return { ok: res.ok, status: res.status, body };
   }
 

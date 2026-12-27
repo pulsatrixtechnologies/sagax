@@ -50,6 +50,8 @@
 // Pure functions and two small registries.
 import { createHash } from "node:crypto";
 
+import type { WorkSource } from "../../shared/line-provenance.ts";
+import { keptSource, workSource } from "../messages/work-source.ts";
 import { cardLocale } from "./routine-schedule-copy.ts";
 
 export interface RoutineOrigin {
@@ -63,6 +65,8 @@ export interface RoutineOrigin {
   approved?: string;
   /** Server-private: its runs read no saved secret, since this write out of the app. */
   withheld?: RoutineWithheld;
+  /** Server-private: whose words its instructions are, when not the person's (messages/work-source.ts). */
+  madeFrom?: WorkSource;
 }
 
 export interface RoutineWithheld {
@@ -84,7 +88,7 @@ const same = (a: string | undefined, b: string | undefined) => Boolean(a && b &&
  * filing route moves them with no author; the routine manager still marks
  * them when a write that names its author changes them. */
 const NOT_THE_DEFINITION = new Set([
-  "createdBy", "changedBy", "registered", "approved", "withheld",
+  "createdBy", "changedBy", "registered", "approved", "withheld", "madeFrom",
   "createdAt", "updatedAt", "nextRunAt", "nominalRunAt", "lastFiredNominalAt", "skippedRuns", "lastSkippedAt", "failureStreak", "failuresClearedAt",
   "autoPaused", "weekRuns", "suspended", "awaySkips", "installedPackage",
   "enabled", "folder", "outcome", "resultsThreadId",
@@ -119,7 +123,8 @@ export function routineDefinitionPrint(routine: object): string {
  * one written through a session that is not the person's own (`through`). */
 export function routineOriginAtCreate(actorPrincipalId: string | undefined, fromFile = false, through?: string): RoutineOrigin {
   const actor = actorPrincipalId?.trim();
-  return actor && !fromFile && !through?.trim() ? { createdBy: actor } : {};
+  const madeFrom = workSource();
+  return { ...(madeFrom ? { madeFrom } : {}), ...(actor && !fromFile && !through?.trim() ? { createdBy: actor } : {}) };
 }
 
 /** How a session wrote, when it is not the person's own sign-in in the app:
@@ -185,6 +190,21 @@ export function withholdRoutineSecrets(
   routine.withheld = { through, ...(write.request ? { request: write.request } : {}) };
 }
 
+/** What a routine's runs are asked to do, read as whose words it is. Its goal is in its instructions (`/goal`). */
+const asked = (routine: object): string => {
+  const { prompt, attachments, precheck, requires, botId, target, groupId } = routine as Record<string, unknown>;
+  return JSON.stringify([prompt, attachments, precheck, requires, botId, target, groupId]);
+};
+
+/** Whose words its work is after a write, in place: work that is not the person's makes it so only when it rewrites it
+ * (another time, a name or a pause is not), and the person's own save of its instructions, whole, makes them theirs again. */
+function noteWhoseWords(routine: RoutineOrigin, rewrites: boolean, saved: boolean): void {
+  const from = workSource();
+  const madeFrom = from ? (rewrites ? keptSource(from, routine.madeFrom) : routine.madeFrom) : saved ? undefined : routine.madeFrom;
+  if (madeFrom) routine.madeFrom = madeFrom;
+  else delete routine.madeFrom;
+}
+
 /** What a routine was before a write, whatever the field; the function it
  * answers records that write on the routine's origin once it is made. */
 export function watchRoutineWrite(routine: RoutineOrigin & { schedule?: unknown; mailAlias?: string; enabled?: boolean; folder?: string; outcome?: string; resultsThreadId?: string }) {
@@ -192,7 +212,10 @@ export function watchRoutineWrite(routine: RoutineOrigin & { schedule?: unknown;
   const before = { intact: routineOriginView(routine).intact, enabled: routine.enabled === true };
   const printBefore = routineDefinitionPrint(routine);
   const filedBefore = filed();
-  return ({ actorPrincipalId, through, approval, outside, request }: { actorPrincipalId?: string; through?: string; approval?: RoutineApprovalFacts; outside?: { through: string }; request?: string }): void => {
+  const askedBefore = asked(routine);
+  /** `saved`: the write says its instructions, and someone made it (not this server by itself). */
+  return ({ actorPrincipalId, through, approval, outside, request, saved }: { actorPrincipalId?: string; through?: string; approval?: RoutineApprovalFacts; outside?: { through: string }; request?: string; saved?: boolean }): void => {
+    noteWhoseWords(routine, askedBefore !== asked(routine), saved === true);
     const print = routineDefinitionPrint(routine);
     const onlyEnabled = print === printBefore && filedBefore === filed();
     const changed = !onlyEnabled || before.enabled !== (routine.enabled === true);
@@ -284,13 +307,14 @@ export function noteRoutineApproval(routine: RoutineOrigin, facts: RoutineApprov
 /** What a routine card is bound to: the print of the stored definition,
  * whether the routine is still as its creator left it, and whether it still
  * is the request they approved (never when either side is unknown). */
-export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprovalFacts): { print: string; intact: boolean; approved: boolean; withheld?: RoutineWithheld } {
+export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprovalFacts): { print: string; intact: boolean; approved: boolean; withheld?: RoutineWithheld; madeFrom?: WorkSource } {
   const print = routineDefinitionPrint(routine);
   return {
     print,
     intact: Boolean(routine.createdBy && !routine.changedBy && !routine.withheld && routine.registered === print),
     approved: Boolean(facts && routine.approved && routineRegisteredBy(routine, facts.owner) && routine.approved === routineApprovalPrint(routine, facts)),
     ...(routine.withheld ? { withheld: { ...routine.withheld } } : {}),
+    ...(routine.madeFrom ? { madeFrom: routine.madeFrom } : {}),
   };
 }
 

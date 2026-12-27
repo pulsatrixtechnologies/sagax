@@ -15,7 +15,7 @@ import { needsInputText } from "../shared/person-attention.ts";
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandedOutOutcome, HandedOver, HandoffCount, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./runtime/coordinator-types.ts";
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
 import type { TeamWorkEnded, TeamWorkLabel } from "../shared/team-work.ts";
-import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
+import { composeEnvelope, composeQuestion, composeReports, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
 import { readableReport, resumeReports } from "./runtime/report-access.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -983,8 +983,8 @@ export class RuntimeCoordinator implements Coordinator {
       : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        reports.map(child => composeReport(child, this.host.names(view(child, a), node), hold(child))),
-        asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
+        composeReports(reports.map(child => ({ assignment: child, names: this.host.names(view(child, a), node), hold: hold(child) }))),
+        asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))), a.request ? this.host.messageOf?.(a.request, a.assignee.destination.threadId) : undefined)
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),
           ...(input.continuation ? { continuation: input.continuation } : {}) })

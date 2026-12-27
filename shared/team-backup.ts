@@ -1,3 +1,4 @@
+import { isWorkSource, type WorkSource } from "./line-provenance.ts";
 import { z } from "zod";
 import { MASCOT_COLOR_NAMES } from "./mascot-colors.ts";
 
@@ -28,6 +29,12 @@ const message = z.object({
   // (shared/outside-line.ts) is a name alone.
   sender: z.object({ name: z.string().max(200), id: z.string().max(200).optional() }).optional(),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
+  /** A line that is not proven to be the person's, and the application that wrote it (Message.unproven, application). */
+  unproven: z.literal(true).optional(),
+  unprovenBy: z.string().max(200).optional(),
+  application: name.optional(),
+  // whose words a user line is (Message.provenance)
+  provenance: z.enum(["person", "handed", "unproven"]).optional().catch(undefined),
 });
 const task = z.object({
   key,
@@ -132,6 +139,8 @@ const backupSchema = z.object({
     runOn: z.enum(["maus", "cloud"]), schedule,
     durationMinutes: z.number().finite().positive(),
     timeoutMinutes: z.number().int().min(5).max(240).optional(),
+    /** Whose words it is, when not the person's (WorkSource); one that cannot be read is no one's. */
+    madeFrom: z.custom<WorkSource>(isWorkSource).optional().catch("unproven"),
   })).max(2_000),
 });
 

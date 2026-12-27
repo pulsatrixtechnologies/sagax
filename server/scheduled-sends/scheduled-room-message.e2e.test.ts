@@ -69,6 +69,16 @@ describe.skipIf(process.platform === "win32")("a scheduled room message on a run
     }
   };
 
+  it("keeps whose words it is: what a bot has posted later, on what is not the person's own request, is not theirs", async () => {
+    const written = async (text: string) => ((await server.api("GET", `/api/threads/${room.threadId}/messages`, ada)).body.messages as Array<{ role: string; text?: string; provenance?: string }>).find((line) => line.role === "user" && line.text === text)?.provenance;
+    for (const [asked, provenance] of [["unproven:a-text", "unproven"], ["unproven", "unproven"], ["handed", "handed"], [undefined, "person"]] as const) {
+      const text = `the count, asked by ${asked}`;
+      const answer = await server.api("POST", `/api/groups/${room.id}/scheduled-messages`, ada, { text, at: Date.now() + 300, provenance: "person" }, asked ? { "x-sagax-bot-act": asked } : {});
+      expect(answer.status, JSON.stringify(answer.body)).toBe(202);
+      await expect.poll(() => written(text), { timeout: 60_000, interval: 500 }).toBe(provenance);
+    }
+  }, 240_000);
+
   it("posts once after a restart past its time, drops a departed author's, and keeps a restored one unposted", async () => {
     const at = Date.now() + DUE_IN_MS;
     const kept = await schedule(ada, "standup notes are ready", at);
@@ -78,18 +88,18 @@ describe.skipIf(process.platform === "win32")("a scheduled room message on a run
     const left = await server.api("POST", `/api/groups/${room.id}/leave`, bea, {});
     expect(left.status, JSON.stringify(left.body)).toBe(200);
 
-    expect(await lines()).toEqual([]);
+    const before = await lines();
     await server.kill("SIGTERM");
     database((db) => db.prepare("UPDATE chat_followups SET status = 'interrupted' WHERE id = ?").run(restored.id));
     await sleep(Math.max(0, at - Date.now()) + 500);
     await server.start();
 
     await until(() => !row(kept.id) && row(departed.id)?.status === "cancelled");
-    expect(await lines()).toEqual(["standup notes are ready"]);
+    expect(await lines()).toEqual([...before, "standup notes are ready"]);
 
     await server.restart("SIGTERM");
     await sleep(12_000); // one more pass of the timer
-    expect(await lines()).toEqual(["standup notes are ready"]);
+    expect(await lines()).toEqual([...before, "standup notes are ready"]);
     expect(row(restored.id)?.status).toBe("interrupted");
     // a cancelled row would have been emptied
     expect(row(restored.id)?.payload).not.toBe('{"text":""}');

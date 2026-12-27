@@ -31,6 +31,7 @@ import { GroupBotPayers } from "./GroupBotPayers";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { showsGroupCostNotice } from "@/lib/usage-notices";
 import { GROUP_PANEL_TABS, groupLeadBotId, visibleGroupPanelTabs, type GroupPanelTab } from "@/lib/group-panel";
+import { shellTopbar } from "@/lib/shell-facts";
 import { lazyScreen } from "./lazy-screen";
 import { PersonAvatar } from "./MessageAuthor";
 import { GroupPictureButton } from "./group-panel/GroupPictureButton";
@@ -224,7 +225,7 @@ export function GroupPanel({
     >
       <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={dockedPanel} />
       {(macInset || browser) && <div className="content-topbar-strip" />}
-      <div {...dragProps} className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
+      <div ref={shellTopbar} {...dragProps} className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
         <span />
         <div className="flex items-center gap-2">
           <ExportTranscriptMenu title={group.name} messages={group.messages} isGroup />

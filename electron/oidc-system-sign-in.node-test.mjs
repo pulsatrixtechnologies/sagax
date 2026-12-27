@@ -119,7 +119,7 @@ test("the loopback page says it is done in French and English and keeps the cred
     assert.equal(page.headers.get("referrer-policy"), "no-referrer");
     assert.match(page.headers.get("content-security-policy"), /default-src 'none'; script-src 'nonce-/);
     const html = await page.text();
-    assert.match(html, /Connexion réussie, vous pouvez revenir à Sagax/);
+    assert.match(html, /Connexion réussie, tu peux revenir à Sagax/);
     assert.match(html, /Signed in\. You can return to Sagax/);
     assert.match(html, /history\.replaceState/);
     assert.doesNotMatch(html, /[\u2013\u2014]/);

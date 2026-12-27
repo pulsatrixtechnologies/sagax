@@ -4,12 +4,14 @@ import type { CardAnswerer } from "../../../shared/wire";
 import type { QuestionRequestCardData } from "../../../shared/ask-question";
 import type { ProfileRequestCardData } from "../../../shared/profile-request";
 import type { ModelRequestCardData } from "../../../shared/model-request";
+import type { RulesChangeRequestCardData } from "../../../shared/rules-change-request";
 import type { RuleRequestCardData } from "../../../shared/rule-request";
 import type { RoutineRequestCardData } from "../../../shared/routine-request";
 import type { SkillRequestCardData } from "../../../shared/skill-request";
 
 export interface OptionCardData {
   mascotProposal?: import("../../../shared/mascot-proposal").MascotProposal;
+  confinedRequest?: import("../../../shared/wire").OptionCardData["confinedRequest"];
   approvalOrigin?: import("../../../shared/wire").OptionCardData["approvalOrigin"];
   approvalDestination?: import("../../../shared/wire").OptionCardData["approvalDestination"];
   /** #4219: a room card addressed to one person of the room. */
@@ -21,6 +23,9 @@ export interface OptionCardData {
   factsAt?: number;
   /** ask_choice `facts`: label / value rows, a compact table above the sentence. */
   facts?: import("../../../shared/ask-question").AskFact[];
+  /** #2909: what each option does, same order as `options` (undefined where
+   * none): drawn under each row (#10167). */
+  details?: (string | undefined)[];
   /** #4438: a server card's raw words (a tool's own error), under Details. */
   technicalDetails?: string;
   /** #4438: what the server did at once with the answer, in one line. */
@@ -94,6 +99,8 @@ export interface OptionCardData {
   ownerRule?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-26 (#1065): the second "Always allow", the whole folder of the file this card reads (and its subfolders). */
   ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; writes?: boolean; from?: "admin" | "hold" | "origin" | "unproven" };
+  /** Separate Always allow for one configured tool or for that tool by email. */
+  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" | "hold" | "origin" };
   /** The person's own "Ask first" rule that kept this card (shared/wire.ts). */
   heldRule?: { description: string };
   /** The owner's rule saved when answering this card. */
@@ -133,14 +140,19 @@ export interface OptionCardData {
   modelRequest?: ModelRequestCardData;
   /** Persisted approval-rule proposal (propose_rule: add / change / remove). */
   ruleRequest?: RuleRequestCardData;
+  rulesChangeRequest?: RulesChangeRequestCardData;
   teamSetupRequest?: import("../../../shared/team-setup").TeamSetupRequest;
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */
   questionRequest?: QuestionRequestCardData;
+  /** A connected app asks directly. Only the person answers on this card. */
+  personOnly?: true;
   /** #2048: publish-target choice; enables "Always use this choice". */
   pageTargetChoice?: import("../../../shared/page-targets.ts").PageTargetChoiceCardData;
   /** A bot action waiting for this person's Allow. The id matches requestId. */
   botActRequest?: { id: string };
+  wholeText?: import("../../../shared/wire").OptionCardData["wholeText"];
+  ruleKept?: import("../../../shared/wire").OptionCardData["ruleKept"];
   /** Shell terminal: opened only after the person taps Ouvrir un terminal. */
   terminalRequest?: import("../../../shared/terminal-request").TerminalRequestCardData;
   /** A meeting the bot asks to join as a notetaker (join_meeting). */

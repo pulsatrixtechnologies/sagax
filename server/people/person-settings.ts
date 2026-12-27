@@ -70,6 +70,7 @@ export interface PersonSettings {
    * every bot of theirs receives with each turn (the operator's stays the
    * server's profile). Absent when empty. */
   aboutMe?: string;
+  notebook?: { name: string; addedAt: number; failed: boolean };
   /** #5180: Act as may use this person's account or API key. Absent means
    * no. The person sets it; an admin does not. */
   allowPersonalCredentialWhenActingAs?: boolean;
@@ -154,6 +155,9 @@ function parse(value: unknown): PersonSettings {
     ...(pendingApprovalExpireDays !== undefined ? { pendingApprovalExpireDays } : {}),
     ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
     ...(aboutMe ? { aboutMe } : {}),
+    ...(raw.notebook && typeof raw.notebook === "object" && "name" in raw.notebook && typeof raw.notebook.name === "string"
+      && "addedAt" in raw.notebook && typeof raw.notebook.addedAt === "number"
+      ? { notebook: { name: raw.notebook.name, addedAt: raw.notebook.addedAt, failed: "failed" in raw.notebook && raw.notebook.failed === true } } : {}),
     ...(allowPersonalCredentialWhenActingAs ? { allowPersonalCredentialWhenActingAs: true } : {}),
     ...(learnedRouting ? { learnedRouting: true } : {}),
   };
@@ -205,6 +209,10 @@ export class PersonSettingsStore {
     const clean = parse(next);
     writeFileAtomic(path, `${JSON.stringify(clean, null, 2)}\n`, { mode: 0o600 });
     return clean;
+  }
+
+  setNotebook(principalId: string, notebook?: PersonSettings["notebook"]): void {
+    this.save(principalId, { ...this.get(principalId), notebook });
   }
 
   setIgnoredApproval(principalId: string, key: string, ignored: boolean): void {

@@ -1,3 +1,5 @@
+import { storedWorkSource, workSource } from "../messages/work-source.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -57,6 +59,8 @@ export interface WaitRecord {
   handed?: CheckBackHanded;
   followUpRetryAt?: number;
   cardPending?: boolean;
+  /** Whose words its follow-up is, when not the person's (messages/work-source.ts). */
+  madeFrom?: WorkSource;
 }
 export interface NewWait { botId: string; threadId: string; label: string; condition: NewWaitCondition; followUp?: string; hours?: number }
 export type CreateWaitResult =
@@ -104,6 +108,7 @@ const recordSchema = z.object({
   ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string(), words: z.object({ key: z.string(), vars: z.record(z.string(), z.string()) }).optional() }).optional(),
   followUpRetryAt: z.number().optional(),
   handed: z.enum(["due", "line"]).optional(),
+  madeFrom: storedWorkSource,
 });
 const fileSchema = z.object({ version: z.literal(1), waits: z.array(z.unknown()) });
 
@@ -236,6 +241,7 @@ export class WaitManager {
   async create(input: NewWait): Promise<CreateWaitResult> {
     const full = this.limitRefusal(input);
     if (full) return full;
+    const madeFrom = workSource();
     const condition = await this.startingCondition(input.condition);
     const verdict = await this.probe(condition, undefined);
     if (verdict.gone) return { state: "refused", status: 400, error: `${(condition as { botName: string }).botName} no longer exists. Use a name or id from list_bots.` };
@@ -252,6 +258,7 @@ export class WaitManager {
       label: input.label,
       condition,
       ...(input.followUp ? { followUp: input.followUp, cardPending: true } : {}),
+      ...(madeFrom ? { madeFrom } : {}),
       createdAt: now,
       // A check-back is kept until it is told (#4528). `hours` does not drop it, and neither does a busy chat.
       expiresAt: condition.kind === "time_reached"

@@ -358,14 +358,14 @@ export function activityWhereLabel(where: NonNullable<BotActivityStep["where"]>)
   return t(where === "computer" ? "botPanel.activity.where.computer" : "botPanel.activity.where.server");
 }
 
-/** "45s", "12m", "1h 05m": an elapsed time at a glance. */
+/** "45 s", "12 m", "1 h 05 m" (English) or "12 min", "1 h 05 min" (French). */
 export function formatActivityDuration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return t("step.duration.seconds", { seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("step.duration.minutesBare", { minutes });
   const hours = Math.floor(minutes / 60);
-  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+  return t("step.duration.hours", { hours, minutes: String(minutes % 60).padStart(2, "0") });
 }
 
 /** The card's second line: the status, plus who handed it over when a bot

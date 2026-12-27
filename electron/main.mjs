@@ -2329,8 +2329,8 @@ function desktopWorkspaceForEvent(event, create = false) {
   return ensureDesktopWorkspace(owner);
 }
 
-ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
-  event.returnValue = displayMediaGuard.begin(event.senderFrame);
+ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event, displayId) => {
+  event.returnValue = displayMediaGuard.begin(event.senderFrame, "preview", displayId);
 }));
 
 // #4100: listening to a conversation, the computer's sound: the same one-shot
@@ -2630,12 +2630,12 @@ async function bridgeBrowse(url, screenshot, signal) {
 async function confirmBridgeLocalVm({ runtime, needsImage, signal }) {
   const env = serverModeEnvironment(environmentsState);
   const french = /^fr\b/i.test(app.getLocale());
-  const server = env?.name ?? (french ? "votre serveur" : "your server");
+  const server = env?.name ?? (french ? "ton serveur" : "your server");
   const detail = french
     ? [
-      `Un robot de ${server}, qui travaille pour vous, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
+      `Un robot de ${server}, qui travaille pour toi, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
       needsImage ? "Sagax télécharge et construit d'abord l'image du bureau (quelques Go, plusieurs minutes)." : "L'image du bureau est déjà prête.",
-      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Vous pourrez le supprimer plus tard.",
+      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Tu pourras le supprimer plus tard.",
     ]
     : [
       `A bot on ${server}, working for you, wants a Linux desktop (Local VM) on this computer, with ${runtime}.`,
@@ -2859,6 +2859,7 @@ function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
       quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
+      pointItem: quickBar.pointItem(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -4595,7 +4596,7 @@ ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async
 
 registerChatFileIpc({
   ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell,
-  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess),
+  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess), opensPrograms: () => readShellPreferences(app.getPath("userData")).openPrograms,
 });
 
 // The renderer owns the skin, including the Windows caption buttons it draws
@@ -4802,7 +4803,7 @@ const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: 
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
-  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  Tray, nativeImage, menuChanged: () => refreshApplicationMenu(),
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });
@@ -5883,7 +5884,8 @@ app.whenReady().then(async () => {
     session.defaultSession.setDisplayMediaRequestHandler(
       (request, callback) => {
         displayMediaRequestCount += 1;
-        const kind = displayMediaGuard.consumeKind(request, rendererOrigin());
+        const intent = displayMediaGuard.consumeIntent(request, rendererOrigin());
+        const kind = intent?.kind;
         if (kind === "listen") {
           desktopCapturer
             .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
@@ -5917,6 +5919,7 @@ app.whenReady().then(async () => {
             const source = selectCaptureSource({
               sources,
               host: captureHost,
+              displayId: intent.displayId,
               primaryDisplayId:
                 process.platform === "linux" && captureHost === "x11"
                   ? screen.getPrimaryDisplay().id

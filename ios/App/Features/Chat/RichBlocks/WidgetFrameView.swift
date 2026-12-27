@@ -75,7 +75,7 @@ struct WidgetFrameView: View {
                 .frame(maxHeight: 320)
             }
         }
-        .fullScreenCover(isPresented: $fullscreen) {
+        .themedFullScreenCover(isPresented: $fullscreen) {
             NavigationStack {
                 SandboxedWidget(source: code, dark: Theme.palette.isDark, height: .constant(0)) {}
                     .ignoresSafeArea(edges: .bottom)

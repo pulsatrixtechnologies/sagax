@@ -1,0 +1,57 @@
+/* The message bar's context and plan rings and their panels (#10385,
+ * M-20261223-082). Motion: the app's own tokens, transform and opacity only. */
+
+/* a seat with nothing to draw takes no gap of the bar */
+:is([data-ui-movable="usage"], [data-ui-movable="context"])[data-ui-zone="composerBar"]:empty { display: none; }
+
+/* the compact bar's row is out of room: the ring stays, its words go */
+[data-one-row-capped] [data-meter-words] { display: none; }
+[data-one-row-capped] [data-composer-meter-half] { padding-inline: 0; }
+
+/* A quiet figure's bar: a blue (--meter-blue, the chart palette's), never an
+ * accent that reads as a warning; Grok Bot's skins have their own. */
+:root[data-skin^="reference"] { --meter-quiet: var(--color-unread); }
+.meter-fill { background: var(--meter-quiet, var(--meter-blue)); }
+.meter-fill[data-tone="warning"] { background: var(--color-warning); }
+.meter-fill[data-tone="danger"] { background: var(--color-danger); }
+
+.meter-panel {
+  transform-origin: var(--meter-origin, 100%) 100%;
+  animation: meter-in var(--transition-duration-ui) var(--ease-out-quint) both;
+}
+.meter-panel[data-closing] { animation: meter-out var(--transition-duration-micro) var(--ease-exit) both; pointer-events: none; }
+@keyframes meter-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes meter-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+
+/* more below: the last lines fade under a small arrow */
+[data-meter-scroll][data-more] { mask-image: linear-gradient(to bottom, #000 calc(100% - 52px), transparent calc(100% - 6px)); }
+
+/* a bar fills from its start, once, a beat after its panel */
+.meter-grow { transform-origin: 0 50%; animation: meter-grow var(--transition-duration-enter) var(--ease-emphasized) var(--transition-duration-instant) both; }
+@keyframes meter-grow { from { transform: scaleX(0); } to { transform: none; } }
+/* the rows arrive in order, 16 ms apart */
+.meter-rise { animation: meter-rise var(--transition-duration-ui) var(--ease-out-quint) calc(var(--transition-duration-instant) * (1 + 0.32 * var(--i, 0))) both; }
+@keyframes meter-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.meter-detail { animation: meter-fade var(--transition-duration-ui) linear both; }
+.meter-detail[data-leaving] { opacity: 0; animation: none; transition: opacity var(--transition-duration-instant) linear; }
+.meter-words { animation: meter-words var(--transition-duration-ui) var(--ease-out-quint) both; }
+@keyframes meter-words { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+.meter-tip { animation: meter-fade var(--transition-duration-micro) linear both; }
+@keyframes meter-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* a finger's target: 44px at least, around a control that keeps its size */
+@media (max-width: 479.98px), (pointer: coarse) {
+  .meter-hit, .meter-panel .meter-select button { position: relative; }
+  .meter-hit::before, .meter-panel .meter-select button::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  [data-composer-meter] { margin-inline: 4px; }
+  .meter-panel [data-meter-actions] button { height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meter-panel { animation: meter-fade var(--transition-duration-fade) linear both !important; }
+  .meter-panel[data-closing] { animation: meter-fade var(--transition-duration-fade) linear reverse both !important; }
+  .meter-grow, .meter-rise, .meter-words, .meter-detail { animation: none !important; }
+}
+:root[data-reduced-motion="true"] .meter-panel { animation: meter-fade var(--transition-duration-fade) linear both !important; }
+:root[data-reduced-motion="true"] .meter-panel[data-closing] { animation: meter-fade var(--transition-duration-fade) linear reverse both !important; }
+:root[data-reduced-motion="true"] :is(.meter-grow, .meter-rise, .meter-words, .meter-detail) { animation: none !important; }

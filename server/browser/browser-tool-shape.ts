@@ -70,9 +70,27 @@ export function readsAroundBrowser(params: unknown): boolean {
 const FLOW_TOOL = /^agent_browser_flow_/u;
 export const FLOWS_UNAVAILABLE = "Saved flows are not available in this browser. Do the steps again with the browser tools.";
 
-/** Why a call would reach past the browser (a read of another address, a saved flow), or null. */
+/** `https://known.example@elsewhere.example/` reads as one site and opens
+ * another, and what stands before the `@` goes to that other one. */
+export const NAMED_ADDRESS_REFUSAL = "An address with a user name or a password in it does not open in this browser. Open it without them: sign in on the page, or set an Authorization header for a site that asks for one.";
+
+/** Whether an address given to the browser carries a user name or a password,
+ * as the browser itself reads it: with or without a scheme, backslashes as
+ * slashes, line breaks dropped. */
+export function namesUser(address: string): boolean {
+  // eslint-disable-next-line no-control-regex -- the URL standard drops these
+  const plain = address.replace(/[\t\n\r]/g, "").replace(/^[\x00-\x20]+/, "").replace(/^view-source:/i, "");
+  if (/^(?:about|data|blob|javascript|file|chrome|mailto|tel):/i.test(plain)) return false;
+  const authority = plain.replace(/^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]{2}))/i, "").replace(/^[\\/]+/, "").split(/[\\/?#]/, 1)[0] ?? "";
+  return authority.includes("@");
+}
+
+/** Why a call would leave the browser or open another site than its address
+ * says (a read of another address, a saved flow, an address with a user name
+ * in it), or null. */
 export function aroundBrowserRefusal(params: unknown): string | null {
   if (readsAroundBrowser(params)) return READ_OPEN_PAGE_ONLY;
+  if (isRecord(params) && isRecord(params.arguments) && typeof params.arguments.url === "string" && namesUser(params.arguments.url)) return NAMED_ADDRESS_REFUSAL;
   return isRecord(params) && typeof params.name === "string" && FLOW_TOOL.test(params.name) ? FLOWS_UNAVAILABLE : null;
 }
 
@@ -158,10 +176,11 @@ export function parsePageState(result: unknown): PageState | null {
   return null;
 }
 
-/** #4394: what keeps the bot out of a page. sign-in: the page it opened asks
- * to sign in; challenge: the site tests for a person (CAPTCHA, a "checking
+/** #4394: what keeps the bot out of a page. network: the site blocks the
+ * whole network the browser is on, so no check on it can be passed; sign-in:
+ * the page it opened asks to sign in; challenge: the site tests for a person (CAPTCHA, a "checking
  * your browser" page, unusual traffic); refused: the site refuses the visit. */
-export type PageBlockKind = "sign-in" | "challenge" | "refused";
+export type PageBlockKind = "network" | "sign-in" | "challenge" | "refused";
 export interface PageBlock { kind: PageBlockKind; host: string }
 
 /** A wall is a short page; a long one is a page to read, whatever it mentions. */
@@ -173,6 +192,20 @@ const CHALLENGE_TITLE = wholeTitle("just a moment|attention required!?|security 
 const CHALLENGE_TEXT = /\b(?:verify (?:that )?you(?:'re| are) (?:a )?human|are you a robot|not a robot|unusual traffic|automated (?:queries|requests|access|traffic)|checking your browser|press (?:&|and) hold|complete the security check|enable javascript and cookies to continue)\b/i;
 const REFUSED_TITLE = wholeTitle("(?:error )?(?:401(?: unauthorized)?|403(?: forbidden)?|429(?: too many requests)?)|access denied|forbidden|too many requests|request blocked|error 1020");
 const REFUSED_TEXT = /\b(?:access denied|you don't have permission to access|request (?:was )?blocked|too many requests|403 forbidden|429 too many requests)\b/i;
+/** A page saying the block is on the address or network itself, not on this
+ * visit. "Unusual traffic from your network" is not one: that page offers a
+ * check the visitor can pass. */
+const NETWORK_BLOCK_TEXT = new RegExp([
+  "banned (?:your ip\\b|the (?:ip address|autonomous system number|asn|country or region))",
+  "has banned you temporarily from accessing",
+  "(?<!\\b(?:if|when|whether|unless) )your (?:ip(?: address)?|network) (?:has been|was|is) (?:temporarily |permanently )?(?:blocked|banned)",
+  "blocked by network security",
+  "your (?:computer or )?network may be sending automated queries",
+  "votre (?:adresse ip|r\u00e9seau) (?:a \u00e9t\u00e9|est) (?:temporairement )?(?:bloqu\u00e9e?|bannie?)",
+].join("|"), "i");
+/** The sentence alone can be quoted by a help page: a title of a wall (or a
+ * visible challenge) says the page itself is one. */
+const BLOCKED_TITLE = wholeTitle("(?:sorry,? )?(?:you(?:'ve| have) been )?blocked|(?:your )?(?:ip(?: address)?|network) (?:is |has been )?(?:blocked|banned)");
 const SIGN_IN_PLACE = /(?:log-?in|sign-?in|signin|auth|session|checkpoint|account)/i;
 const SIGN_IN_TITLE = /\b(?:log ?in|sign ?in|connexion|se connecter|connecte-toi)\b/i;
 
@@ -187,6 +220,9 @@ export function pageBlock(state: PageState, options: { landing: boolean }): Page
   const host = hostOf(state.url);
   const short = state.text.length <= WALL_TEXT_MAX;
   const title = state.title.trim();
+  // First: such a page often carries a CAPTCHA or a 403 title too.
+  const wall = state.challenge || [BLOCKED_TITLE, REFUSED_TITLE, CHALLENGE_TITLE].some((pattern) => pattern.test(title));
+  if (short && wall && NETWORK_BLOCK_TEXT.test(state.text)) return { kind: "network", host };
   // A challenge shown at a visible size is one; a title or a sentence only on a short page.
   if (state.challenge || (short && (CHALLENGE_TITLE.test(title) || CHALLENGE_TEXT.test(state.text)))) return { kind: "challenge", host };
   if (short && (REFUSED_TITLE.test(title) || REFUSED_TEXT.test(state.text))) return { kind: "refused", host };
@@ -198,9 +234,23 @@ export function pageBlock(state: PageState, options: { landing: boolean }): Page
   return null;
 }
 
+/** Actions whose result also says what changed on the page, so the model
+ * need not spend a step reading it back. */
+export const PAGE_ACTIONS: ReadonlySet<string> = new Set([
+  "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
+  "agent_browser_check", "agent_browser_uncheck", "agent_browser_select",
+]);
+
+/** The note of a page that blocks the whole network, else null: such a page
+ * takes no further action. */
+export function networkBlockNote(state: PageState): string | null {
+  const block = pageBlock(state, { landing: false });
+  return block?.kind === "network" ? pageBlockNote(block) : null;
+}
+
 /** A result line pageBlockNote wrote. */
 export function isPageBlockNote(text: unknown): boolean {
-  return typeof text === "string" && /^Sagax: \S+ (?:asks to sign in|is checking for a person|refused the bot's browser)/.test(text);
+  return typeof text === "string" && /^Sagax: \S+ (?:asks to sign in|is checking for a person|refused the bot's browser|blocks the whole network)/.test(text);
 }
 
 /** The line a blocked page's result opens with: model-facing, so the bot
@@ -208,6 +258,9 @@ export function isPageBlockNote(text: unknown): boolean {
 export function pageBlockNote(block: PageBlock): string {
   if (block.kind === "sign-in") {
     return `Sagax: ${block.host} asks to sign in before this page. If the Sagax vault may hold a login for it, call request_login, then fill_credential. Otherwise call request_sign_in with the site and a short reason, or tell the person in your own words that ${block.host} needs them to sign in, and end your turn. Do not look for a way around the sign-in.`;
+  }
+  if (block.kind === "network") {
+    return `Sagax: ${block.host} blocks the whole network this browser is on, not just this page. Solving a CAPTCHA will not lift it, and neither will the person signing in or solving one here. This is a hard stop for this site: do not click, reload, try its other pages or look for a way around it. Tell the person in your own words that ${block.host} blocks the network, and that they can try later or from another network, then end your turn.`;
   }
   const what = block.kind === "challenge"
     ? `${block.host} is checking for a person (a CAPTCHA or an automation check) and will not let the bot's browser in`

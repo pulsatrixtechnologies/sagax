@@ -15,6 +15,7 @@ import {
   resetUiLayoutStoreForTests,
   setUiLayout,
 } from "@/lib/ui-layout/preference";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { ZoneLayout } from "@/lib/ui-layout/types";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
@@ -72,19 +73,19 @@ afterEach(() => {
 describe("the Customize editor shows the chat's message box (#7928)", () => {
   it("a person who saved nothing keeps the chat's default in both views", () => {
     const { chat, editor } = bothViews({});
-    expect(chat).toEqual(["plus", "field", "model", "usage", "voice", "send"]);
+    expect(chat).toEqual(["plus", "field", "model", "context", "usage", "voice", "send"]);
     expect(editor).toEqual(chat);
   });
 
   it("a saved split of 0 puts the model right of the text in the chat, as the editor draws it", () => {
     const { chat, editor } = bothViews({ order: ["model", "usage", "voice", "plus"], left: 0 });
-    expect(editor).toEqual(["field", "model", "usage", "voice", "plus", "send"]);
+    expect(editor).toEqual(["field", "model", "context", "usage", "voice", "plus", "send"]);
     expect(chat).toEqual(editor);
   });
 
   it("a model saved left of the text is left of it in both views", () => {
     const { chat, editor } = bothViews({ order: ["model", "plus", "usage", "voice"], left: 1 });
-    expect(chat).toEqual(["model", "field", "plus", "usage", "voice", "send"]);
+    expect(chat).toEqual(["model", "field", "plus", "context", "usage", "voice", "send"]);
     expect(editor).toEqual(chat);
   });
 
@@ -93,7 +94,8 @@ describe("the Customize editor shows the chat's message box (#7928)", () => {
     expect(hidden.chat).toEqual(["field", "model", "voice", "plus", "send"]);
     expect(hidden.editor).toEqual(hidden.chat);
     const above = bothViews({ order: ["usage", "plus", "model", "voice"], left: 2, usagePlacement: "above" });
-    expect(above.chat).toEqual(["plus", "field", "model", "voice", "send"]);
+    // the context keeps the place it had in the pill; ComposerShell draws it with the plan, above the box
+    expect(above.chat).toEqual(["context", "plus", "field", "model", "voice", "send"]);
     expect(above.editor).toEqual(above.chat);
     const none = bothViews({ order: [], hidden: ["plus", "model", "usage", "voice"], left: 0 });
     expect(none.editor).toEqual(["field", "send"]);
@@ -121,4 +123,54 @@ it("drops usage on either side of the field and only saves the chosen placement"
   drop("below");
   flushSync(() => ui!.cancel());
   expect(view!.placement).toBe("above");
+});
+
+// #10385, M-20261220-058: what is STORED, not what is drawn again from it.
+describe("nothing is written about the context or the plan until one of them is moved or hidden", () => {
+  const stored = () => localStorage.getItem("sagax.uiLayout.v1");
+  const bar = () => (JSON.parse(stored()!) as { zones: { composerBar: ZoneLayout } }).zones.composerBar;
+  const save = (saved: Partial<ZoneLayout>) => {
+    const base = defaultUiLayout();
+    flushSync(() => setUiLayout({ ...base, zones: { ...base.zones, composerBar: { ...base.zones.composerBar, ...saved } } }));
+  };
+  afterEach(() => flushSync(() => interfaceLayoutChoice.set("sagax")));
+
+  const PLACES: Partial<ZoneLayout>[] = [
+    {}, { order: ["usage", "plus", "model", "voice"], left: 2 }, { order: ["plus", "usage", "model", "voice"], left: 2 }, { order: ["plus", "usage", "model", "voice"], left: 1 },
+    { order: ["plus", "model", "voice", "usage"], left: 1 }, { order: ["plus", "model", "voice"], hidden: ["usage"], left: 1 }, { usagePlacement: "above" }, { usagePlacement: "below" },
+    // with a note left by another button (composer-meter-seats.ts)
+    { order: ["plus", "model", "usage"], hidden: ["voice"], left: 1, ringPins: { planStart: false } },
+  ];
+  it.each(["sagax", "claude", "grok", "dots"] as const)("%s: Customize then Done leaves the stored layout byte for byte, wherever the pill was", (id) => {
+    flushSync(() => interfaceLayoutChoice.set(id));
+    for (const place of PLACES) {
+      save(place);
+      const before = stored();
+      flushSync(() => ui!.begin());
+      flushSync(() => ui!.save());
+      expect(stored()).toBe(before);
+    }
+  });
+
+  it("Claude: another button moved is the only thing written; the plan moved is written, then back is not", () => {
+    flushSync(() => interfaceLayoutChoice.set("claude"));
+    save({ order: ["plus", "usage", "model", "voice"], left: 2 });
+    flushSync(() => ui!.begin());
+    flushSync(() => ui!.nudge("composerBar", "voice", -1));
+    flushSync(() => ui!.save());
+    expect(bar()).toMatchObject({ order: ["plus", "usage", "voice", "model"], left: 2, hidden: [] });
+    save({});
+    const before = stored();
+    flushSync(() => ui!.begin());
+    flushSync(() => ui!.nudge("composerBar", "usage", -1));
+    expect(ui!.draft.zones.composerBar.order).toEqual(["usage", "plus", "model", "context", "voice"]);
+    flushSync(() => ui!.nudge("composerBar", "usage", 1));
+    flushSync(() => ui!.save());
+    expect(stored()).toBe(before);
+    flushSync(() => ui!.begin());
+    flushSync(() => ui!.hide("composerBar", "context"));
+    flushSync(() => ui!.save());
+    // the plan was not touched: it keeps its saved place, and the start of the box where it was seen
+    expect(bar()).toMatchObject({ order: ["plus", "model", "usage", "voice"], left: 1, hidden: ["context"], ringPins: { planStart: true } });
+  });
 });

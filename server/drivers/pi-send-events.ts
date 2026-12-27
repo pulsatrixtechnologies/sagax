@@ -1,5 +1,6 @@
 /** pi RPC event frames for one turn (#1383). */
 import { newId } from "../contracts.ts";
+import { argumentsFrom, tellCallArguments } from "../harness/call-arguments.ts";
 import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../shared/ask-question.ts";
 import { readMcpGatewayCall } from "../../shared/mcp-gateway-call.ts";
 import { mcpCallToolId, prefixedToolId } from "../../shared/searched-tool-call.ts";
@@ -215,6 +216,7 @@ export function handlePiEvent(ctx: PiSendCtx, evt: PiEvent): void {
         }, 15 * 60_000);
         askTimers.add(timer);
         timer.unref?.();
+        if (!isQuestion) tellCallArguments(threadId, reqId, argumentsFrom(mcpInput ?? evt.message));
         emit({
           ...base(threadId, turnId),
           requestId: reqId,

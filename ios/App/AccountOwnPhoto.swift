@@ -75,21 +75,21 @@ struct AccountOwnPhotoRows: View {
                 cropping = CropSource(image: image)
             }
         }
-        .fullScreenCover(isPresented: $showingCamera) {
+        .themedFullScreenCover(isPresented: $showingCamera) {
             CameraCapture { image in
                 showingCamera = false
                 if let image { cropping = CropSource(image: image) }
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $cropping) { source in
+        .themedSheet(item: $cropping) { source in
             OwnPhotoCropView(image: source.image) { cropped in
                 cropping = nil
                 guard let cropped else { return }
                 Task { await upload(cropped) }
             }
         }
-        .confirmationDialog("Remove your photo?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+        .themedConfirmation("Remove your photo?", isPresented: $confirmingRemove) {
             Button("Remove Photo", role: .destructive) { Task { await remove() } }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -124,6 +124,9 @@ describe("the card in the store", () => {
     store.updateSettings(ANN, { public: false });
     expect(store.cardImageSeen(image("ann-wide.png"), BEN)).toBe(false);
     expect(store.cardImageSeen(image("ann-wide.png"), ANN)).toBe(true);
+    // but the card uses it still, for anyone but her
+    expect([undefined, BEN, ANN].map((except) => store.cardImageUsed(image("ann-wide.png"), except))).toEqual([true, true, false]);
+    expect(store.cardImageUsed(image("other.png"))).toBe(false);
   });
 });
 

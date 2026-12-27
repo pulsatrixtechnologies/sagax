@@ -313,6 +313,27 @@ describe("server-owned browser MCP runtime", () => {
     expect(reads.isError).not.toBe(true);
   });
 
+  it("never hands the engine an address with a user name or a password in it", async () => {
+    const value = runtime();
+    const daemon = daemonSpec();
+    try {
+      for (const [name, url] of [
+        ["agent_browser_open", "https://user:pass@example.com"],
+        ["agent_browser_open", "https://known.example@elsewhere.example/x"],
+        ["agent_browser_tab_new", "http://ada@example.com/"],
+      ] as const) {
+        const refused = await value.agentRpc("named", daemon.spec, "tools/call", { name, arguments: { url } }) as { isError?: boolean; content: Array<{ text?: string }> };
+        expect(refused.isError, url).toBe(true);
+        expect(refused.content[0]!.text, url).toMatch(/user name or a password/);
+        expect(JSON.stringify(refused)).not.toContain("pass@");
+      }
+      expect(daemon.calls()).toEqual([]);
+      const opened = await value.agentRpc("named", daemon.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/@ada?to=ada@example.com" } }) as { isError?: boolean };
+      expect(opened.isError).not.toBe(true);
+      expect(daemon.calls().length).toBeGreaterThan(0);
+    } finally { daemon.cleanup(); }
+  });
+
   it("does not turn a failed navigation or failed observation into success", async () => {
     const value = runtime();
     await expect(value.agentRpc("refused", spec(), "tools/call", {
@@ -1031,6 +1052,28 @@ describe("a page that keeps the bot out (#4394)", () => {
     const clicked = await value.agentRpc("act", refusal, "tools/call", { name: "agent_browser_click", arguments: { selector: "@e3" } }) as { isError?: boolean };
     expect(clicked.isError).toBe(true);
     expect(texts(clicked)[0]).toMatch(/social\.test refused the bot's browser/);
+  });
+
+  it("does not try the CAPTCHA of a site that blocks the whole network, and still tries a single page's", async () => {
+    const attempt = async (session: string, page: Record<string, unknown>) => {
+      const dir = mkdtempSync(join(tmpdir(), "omb-block-"));
+      const log = join(dir, "calls");
+      try {
+        const value = runtime();
+        const result = await value.agentRpc(session, withPage({ CALL_LOG: log, PAGE_STATE: JSON.stringify(page) }), "tools/call",
+          { name: "agent_browser_click", arguments: { selector: "@e3" } }) as { isError?: boolean };
+        return { result, clicked: readFileSync(log, "utf8").includes("agent_browser_click") };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const network = await attempt("network", { url: "https://social.test/home", title: "Access denied", text: "The owner of this website has banned your IP address.", challenge: true });
+    expect(network.clicked).toBe(false);
+    expect(network.result.isError).toBe(true);
+    expect(texts(network.result)[0]).toMatch(/social\.test blocks the whole network/);
+    const single = await attempt("single", { url: "https://social.test/home", title: "Just a moment...", text: "Checking your browser", challenge: true });
+    expect(single.clicked).toBe(true);
+    expect(texts(single.result)[0]).toMatch(/social\.test is checking for a person/);
   });
 
   it("tells the bot in the result itself after two failed browser steps in a row, on every engine, once per run", async () => {

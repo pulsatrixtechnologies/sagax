@@ -2,7 +2,7 @@ import XCTest
 
 /// iPad 1:1 sweep (2026-11-03): the desktop chat column against the parity
 /// fixture. The composer's "/" menu (Goal, /loop, Esc to close), the +
-/// menu (Attach files only while Teach a task is hidden, #4209), the mic beside a draft, the
+/// menu (photo library and files while Teach a task is hidden, #4209), the mic beside a draft, the
 /// More menu's Split right / Split down, the thread picker's confidential
 /// thread, the folded approval command, find's outlined hit and Jump to
 /// latest, the message bar beside a reply, a group's banners and composer
@@ -16,6 +16,15 @@ final class DesktopChatSweepUITests: XCTestCase {
     private var endpoint = ""
     private var token = ""
     private var environment: String?
+    private var french: Bool { ProcessInfo.processInfo.environment["COMPOSER_LANG"] == "fr" }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -36,11 +45,14 @@ final class DesktopChatSweepUITests: XCTestCase {
         app.terminate()
         var arguments = [
             "-parityEndpoint", endpoint, "-parityToken", token, "-parityIPadScreen", screen,
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", french ? "(fr)" : "(en)", "-AppleLocale", french ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
             "-companion.sidebarPrefs.parity-harness", "{}",
         ]
+        if screen == "chat-top" || screen == "chat-composer-draft" {
+            arguments += ["-paritySkin", "system"]
+        }
         if let environment { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
@@ -72,26 +84,30 @@ final class DesktopChatSweepUITests: XCTestCase {
         XCTAssertTrue(element(app, "slash-/goal").exists, "/goal")
         XCTAssertTrue(element(app, "slash-/loop").exists, "/loop")
         XCTAssertTrue(element(app, "slash-menu-esc").exists, "Esc to close")
-        XCTAssertTrue(app.buttons["Start dictation"].exists, "the mic beside the draft")
+        XCTAssertTrue(app.buttons[french ? "Lancer la dictée" : "Start dictation"].exists, "the mic beside the draft")
+        capture("Multiline draft")
+        element(app, "message-input").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("Multiline draft with keyboard")
     }
 
-    /// The + menu holds Attach files, no Model row, and no Teach a task while
-    /// the server hides it (#4209); Attach files offers the photo library and Files.
+    /// Attachment sources are direct actions under a section heading.
     @MainActor
     func testPlusMenuIsAttachAndTeach() throws {
-        // chat-model-picker opens the model menu now (ModelPicker windowOnly):
-        // open the + menu by hand from the plain chat
         let app = launch("chat-top")
         let plus = element(app, "desktop-composer-plus")
         XCTAssertTrue(plus.waitForExistence(timeout: 20), "the + button")
+        XCTAssertTrue(element(app, "desktop-composer-voice").exists)
+        capture("Empty composer")
         plus.tap()
-        let attach = element(app, "desktop-composer-attach")
-        XCTAssertTrue(attach.waitForExistence(timeout: 20), "Attach files")
+        let photos = app.buttons[french ? "Photothèque" : "Photo library"]
+        let files = app.buttons[french ? "Fichiers" : "Files"]
+        XCTAssertTrue(photos.waitForExistence(timeout: 5))
+        XCTAssertTrue(photos.isHittable)
+        XCTAssertTrue(files.isHittable)
         XCTAssertFalse(element(app, "desktop-composer-teach").exists, "no Teach a task (#4209)")
         XCTAssertFalse(element(app, "desktop-composer-model").exists, "no Model row")
-        attach.tap()
-        XCTAssertTrue(app.buttons["Photo library"].waitForExistence(timeout: 5), "the photo library")
-        XCTAssertTrue(app.buttons["Files"].exists, "Files")
+        capture("Attachment menu")
     }
 
     /// A draft keeps the mic.
@@ -99,13 +115,20 @@ final class DesktopChatSweepUITests: XCTestCase {
     func testDraftKeepsTheMic() throws {
         let app = launch("chat-composer-draft")
         XCTAssertTrue(element(app, "desktop-composer-send").waitForExistence(timeout: 20), "send while drafting")
-        XCTAssertTrue(app.buttons["Start dictation"].exists, "the mic beside the draft")
+        XCTAssertTrue(app.buttons[french ? "Lancer la dictée" : "Start dictation"].exists, "the mic beside the draft")
+        capture("Multiline draft")
+        element(app, "message-input").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("Multiline draft with keyboard")
     }
 
     /// More options: Copy as Markdown, Export, Split right and Split down.
     @MainActor
     func testExportMenuSplits() throws {
         let app = launch("chat-export-menu")
+        let more = element(app, "desktop-chat-more")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "More options")
+        more.tap()
         XCTAssertTrue(element(app, "desktop-split-right").waitForExistence(timeout: 20), "Split right")
         XCTAssertTrue(element(app, "desktop-split-down").exists, "Split down")
     }

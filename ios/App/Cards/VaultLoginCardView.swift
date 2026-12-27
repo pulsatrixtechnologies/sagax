@@ -205,7 +205,7 @@ struct VaultLoginCardView: View {
                 .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
         }
         .font(.system(size: 14))
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(.themedBorder)
     }
 
     private func grant(always: Bool) {

@@ -5,22 +5,24 @@
 // folded until opened: the pinned threads and the recents by day (lot D2).
 // The rail beside it is IconRail.tsx. Left out: the list's filter and the
 // dots' characters; Projects joins with the lot that wires it, as the
-// registry says (src/lib/places.ts).
+// registry says (src/lib/places.ts). A phone has no rail: its drawer draws
+// the rail's places above the list (#10220).
 import { useState } from "react";
 import { APP_NAME } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { layOutPlaces, openPlace } from "@/lib/places";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { useStoreSelector } from "@/state/store-selector";
-import { PLACE_CONTEXT, usePlaceHandlers } from "./PlacesList";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { House } from "lucide-react";
+import { PLACE_CONTEXT, PlacesList, movablePlace, usePlaceHandlers } from "./PlacesList";
 import { RecentThreadRow, RecentThreads, useRecentDays } from "./RecentThreads";
 import { crossBotPinnedThreads } from "./SidebarBotActivity";
 import { FootRoundButton } from "./SidebarFootButton";
 import { SidebarPlaces } from "./SidebarPlaces";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { useRelativeNow } from "./SidebarThreadRow";
-import { useUiCustomize } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 
 /** Whether the layout's left column is the rail (the shared components read it here, one import line of their own). */
 export function useRailLayout(): boolean {
@@ -40,6 +42,20 @@ export const DOTS_LIST_DRESS = "[&_[data-sidebar-bot-row]]:h-9 [&_[data-sidebar-
 /** The places this head draws; the rail draws the others. */
 export const LIST_HEAD_PLACES: readonly string[] = ["new", "search"];
 
+/** The phone drawer's places, which the rail draws on a wider window:
+ * Conversations, then the person's places and More. New and Search are the
+ * head's buttons there, Connect apps the foot's. */
+export function DotsDrawerPlaces({ onCompose, onNavigate }: { onCompose: () => void; onNavigate: () => void }) {
+  const dispatch = useStoreDispatch();
+  const chat = useStoreSelector((current) => current.activeView === "chat");
+  return (
+    <div data-dots-drawer-places="" className="mb-2">
+      <PlacesList left="rail" onCompose={onCompose} onNavigate={onNavigate} omit={[...LIST_HEAD_PLACES, "capabilities"]}
+        lead={{ key: "home", label: t("palette.group.conversations"), icon: House, active: chat, onSelect: () => dispatch({ type: "showChat" }) }} />
+    </div>
+  );
+}
+
 export function DotsListHead({ onCompose }: { onCompose: () => void }) {
   const handlers = usePlaceHandlers(onCompose);
   const { list } = useRailPlaces();
@@ -47,18 +63,20 @@ export function DotsListHead({ onCompose }: { onCompose: () => void }) {
   const SearchIcon = search?.icon;
   const rows = list.filter((place) => place.id === "new").map((place) => ({ key: place.id, label: t(place.label), icon: place.icon, onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }));
   return (
-    <div data-dots-list-head="" className="px-3">
+    <div data-dots-list-head="" data-sidebar-head-row="" className="px-3">
       {/* the rail's window bar runs over this strip */}
       <div aria-hidden="true" className="h-(--app-topbar-height)" />
       <div className="window-no-drag flex h-10 items-center gap-1 pl-2">
         <span className="min-w-0 flex-1 truncate text-[20px] font-semibold leading-6 text-sidebar-ink">{APP_NAME}</span>
         {search && SearchIcon && (
-          <FootRoundButton bare data-dots-list-search="" aria-label={t(search.label)} title={t(search.label)} onClick={() => openPlace(search, handlers, PLACE_CONTEXT)}>
-            <SearchIcon size={18} strokeWidth={1.75} aria-hidden="true" />
-          </FootRoundButton>
+          <UiMovable zoneId="places" id={search.id} label={t(search.label)} list={[search.id]}>
+            <FootRoundButton bare data-dots-list-search="" aria-label={t(search.label)} title={t(search.label)} onClick={() => openPlace(search, handlers, PLACE_CONTEXT)}>
+              <SearchIcon size={18} strokeWidth={1.75} aria-hidden="true" />
+            </FootRoundButton>
+          </UiMovable>
         )}
       </div>
-      <div className="window-no-drag mb-1"><SidebarPlaces places={rows} divider={false} /></div>
+      <div className="window-no-drag mb-1"><SidebarPlaces places={rows} divider={false} wrap={movablePlace(["new"], "flex w-full")} /></div>
     </div>
   );
 }

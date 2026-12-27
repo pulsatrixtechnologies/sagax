@@ -36,16 +36,36 @@ export function usePlaceHandlers(onCompose: () => void = () => {}): PlaceHandler
   return { dispatch, compose: onCompose, palette: openCommandPalette, link: (url) => void openExternalLink(url) };
 }
 
-export function PlacesList({ left, onCompose, iconOnly = false }: { left: InterfaceLayout["left"]; onCompose: () => void; iconOnly?: boolean }) {
+/** A place row as an item of the Customize zone `places`; a row that is not a
+ * place (the Dots layout's Conversations) is drawn as it is. */
+export function movablePlace(ids: readonly string[], className: string) {
+  return (row: SidebarPlace, node: ReactNode) => ids.includes(row.key)
+    ? <UiMovable zoneId="places" id={row.key} label={row.label} list={ids} className={className}>{node}</UiMovable>
+    : node;
+}
+
+export function PlacesList({ left, onCompose, iconOnly = false, lead, omit = [], onNavigate }: {
+  left: InterfaceLayout["left"];
+  onCompose: () => void;
+  iconOnly?: boolean;
+  /** A row before the places, which the zone does not order or hide. */
+  lead?: SidebarPlace;
+  /** Places the host draws with its own controls: neither listed nor under More. */
+  omit?: readonly string[];
+  /** Told after any row is chosen (the phone drawer closes). */
+  onNavigate?: () => void;
+}) {
   const handlers = usePlaceHandlers(onCompose);
   const view = useStoreSelector((state): PlaceView => ({ activeView: state.activeView, ownProfile: ownProfileShown(state) }), shallowEqual);
   const customize = useUiCustomize();
   const stored = useUiLayout();
   const zone = customize.active ? customize.draft.zones.places : stored.zones.places;
-  const { list, more } = layOutPlaces(left, zone, PLACE_CONTEXT);
-  if (list.length === 0 && more.length === 0) return null;
-  const open = (place: Place) => () => openPlace(place, handlers, PLACE_CONTEXT);
-  const rows: SidebarPlace[] = list.map((place) => ({
+  const laid = layOutPlaces(left, zone, PLACE_CONTEXT);
+  const list = laid.list.filter((place) => !omit.includes(place.id));
+  const more = laid.more.filter((place) => !omit.includes(place.id));
+  if (!lead && list.length === 0 && more.length === 0) return null;
+  const open = (place: Place) => () => { openPlace(place, handlers, PLACE_CONTEXT); onNavigate?.(); };
+  const placeRows: SidebarPlace[] = list.map((place) => ({
     key: place.id,
     label: t(place.label),
     icon: place.icon,
@@ -53,10 +73,8 @@ export function PlacesList({ left, onCompose, iconOnly = false }: { left: Interf
     ...(place.tourId ? { tourId: place.tourId } : {}),
     onSelect: open(place),
   }));
-  const ids = list.map((place) => place.id);
-  const movable = (row: SidebarPlace, node: ReactNode) => (
-    <UiMovable zoneId="places" id={row.key} label={row.label} list={ids} className="block w-full">{node}</UiMovable>
-  );
+  const rows = lead ? [{ ...lead, onSelect: () => { lead.onSelect(); onNavigate?.(); } }, ...placeRows] : placeRows;
+  const movable = movablePlace(list.map((place) => place.id), "block w-full");
   return (
     <nav aria-label={t("ui.customize.zone.places")} data-places-list={left} className="flex w-full flex-col gap-0.5">
       <SidebarPlaces places={rows} iconOnly={iconOnly} divider={false} wrap={movable} />

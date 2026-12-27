@@ -60,7 +60,7 @@
 // verdict from a state. For lot E (the tool selection card): readToolKeep
 // reads the state, bringAllToolsBack empties the streaks.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -653,7 +653,7 @@ export function toolKeepOffered(botId: string, person: string, threadId: string,
  * and person (mcp-gate.ts SAGAX_GATE_OFFERED): inside the bot's own folder,
  * so it goes with the bot. Names only. */
 export function connectorOfferedFile(botId: string, person: string, server: string): string {
-  return join(botDir(botId), "offered", `${hashOf(`${personKey(person)}\u0000${server}`)}.json`);
+  return join(botDir(botId), "offered", hashOf(personKey(person)), `${hashOf(server)}.json`);
 }
 
 /** Lot E: the person's state for one bot (read only). */
@@ -674,6 +674,28 @@ export function setToolAlwaysListed(botId: string, person: string, id: string, o
   store(botId, person, keepToolListed(load(botId, person), id, on));
   saveOne(memoryKey(botId, person));
   return true;
+}
+
+/** Account deletion: what was counted for this person on every bot, and what
+ * a tool server last offered them there. `servers` names the files written
+ * before those were kept in a folder per person. */
+export function forgetToolKeepPerson(person: string, servers: Iterable<string> = []): void {
+  const who = personKey(person);
+  for (const [key, entry] of states) {
+    if (personKey(entry.person) !== who) continue;
+    states.delete(key);
+    unsaved.delete(key);
+  }
+  for (const [key, owner] of turns) if (personKey(owner.person) === who) turns.delete(key);
+  let bots: string[] = [];
+  try { bots = readdirSync(toolKeepDir()); } catch { return; }
+  const known = [...servers];
+  for (const bot of bots) {
+    const dir = join(toolKeepDir(), bot);
+    rmSync(join(dir, `${hashOf(who)}.json`), { force: true });
+    rmSync(join(dir, "offered", hashOf(who)), { recursive: true, force: true });
+    for (const server of known) rmSync(join(dir, "offered", `${hashOf(`${who}\u0000${server}`)}.json`), { force: true });
+  }
 }
 
 /** A deleted bot: its files and memory go with it. */

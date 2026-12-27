@@ -20,6 +20,7 @@ import { unprovenLineText } from "../messages/written-by.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
+import { expandSwarmTurnText } from "../swarm-command.ts";
 
 function editOrRetry(store: Store, state: TurnState): Message {
   const { threadId, text, opts } = state;
@@ -173,7 +174,7 @@ export function createPrepareAdmitStartTurn(
   // notes wrap it. The transcript keeps the submitted text.
   const inputText = usesNativeImageInput ? state.resolvedImages.text : state.text;
   state.setupMode = state.peerToolsMounted && setupModeActive({ text: inputText });
-  state.providerText = questionWithBrowserPage(state.setupMode ? expandSetupTurnText(inputText) : inputText, state.opts?.dataContext, state.opts?.browserPageBlock);
+  state.providerText = questionWithBrowserPage(state.setupMode ? expandSetupTurnText(inputText) : state.peerToolsMounted ? expandSwarmTurnText(inputText) : inputText, state.opts?.dataContext, state.opts?.browserPageBlock);
   state.turnImages = usesNativeImageInput ? state.resolvedImages.images : [];
   // Classify the turn where the peer paths' depth actually arrives: by the
   // time it settles, the fold has only a thread id to go on.
@@ -393,7 +394,7 @@ export function createPrepareAdmitStartTurn(
   if (!state.warmOnly && !state.opts.cardContinuation && !state.opts.commsDepth && !state.opts.automationSource && !state.userMessage.peerAsk && !routineLineage(state.speaker)) {
     state.providerText = listeningSoFarFor(state.threadId, orgSpeakerPrincipal(state.bot, state.speaker), state.providerText);
   }
-  if (state.userMessage.unproven && !state.opts.cardContinuation) state.providerText = unprovenLineText(state.providerText); // nothing proves who sent it: the model is told so
+  if (state.userMessage.unproven && !state.opts.cardContinuation) state.providerText = unprovenLineText(state.providerText, state.userMessage.application); // nothing proves who sent it: the model is told so
   // Each call turn's words carry the call mark themselves: a live session
   // gets the volatile call section only when it changed, so from the second
   // call turn on the section alone never reached the engine.

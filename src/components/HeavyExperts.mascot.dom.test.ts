@@ -79,7 +79,7 @@ describe("a Heavy run's experts are the conversation's bot, duplicated (M-202611
   it.each(BOTS)("the row's pile: every expert is %s, exactly as the header draws it, no colour of its own", (_, bot) => {
     mount(createElement(HeavyLeaderContext, { value: bot }, createElement(HeavyTeamRow, { message: message(done(3)), busy: false })));
     const row = host.querySelector("[data-heavy-open]")!;
-    expect(row.textContent).toContain("Thought for 1m 14s");
+    expect(row.textContent).toContain("Thought for 1 m 14 s");
     const painted = colours(row.innerHTML);
     const own = colours(headerAvatar(bot, 22));
     // no expert colour (blue, green, orange...) the bot does not wear itself

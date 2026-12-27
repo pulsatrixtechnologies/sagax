@@ -84,6 +84,7 @@ import type { WireVideoWidget } from "./video-widget.ts";
 import type { ArtifactsFrame } from "./artifacts.ts";
 import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
+import type { CallerRowFields } from "./caller-row.ts";
 import type { WaitCardField, WaitLineField, WaitNoticeField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
@@ -96,7 +97,7 @@ import type { OutboundCard } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
-
+import "./wire-confined.ts";
 /** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
 export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
 /** #2915: why a background turn left nothing to copy. */
@@ -177,6 +178,8 @@ export interface TaskOpenedBy {
   threadId?: string;
   /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
   confined?: import("./confined-by.ts").ConfinedBy;
+  /** Trigger kinds attached to this work, in canonical order. */
+  source?: string;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";
@@ -984,7 +987,7 @@ export function commPreview(message: string): string {
   return points.length > COMM_PREVIEW_MAX ? `${points.slice(0, COMM_PREVIEW_MAX - 1).join("").trimEnd()}…` : line;
 }
 
-export interface WireMessage extends WaitLineField {
+export interface WireMessage extends WaitLineField, CallerRowFields {
   roomRequest?: { id: string; phase: "request" | "result" };
   /** A bot's own progress line that summarises what its teammates answered
    * (server/runtime-coordinator.ts peerReport), shown to the person in chat.
@@ -1218,12 +1221,6 @@ export interface WireMessage extends WaitLineField {
    * its words. On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
-  /** #4236: a bot row of a phone call (a hand-over, a handed bot's call
-   * summary) whose text, after its first line and a blank line, is the
-   * caller's words. Every client shows `text` as is; the model reads those
-   * words inside the untrusted markers (server/bots/bot-inbound-telephony.ts
-   * callRowContext). */
-  callerData?: boolean;
   /** user messages sent INTO a running turn (capabilities.queueing). */
   steered?: boolean;
   /** user messages a peer bot handed to this thread's RUNNING turn through
@@ -1285,10 +1282,10 @@ export interface WireMessage extends WaitLineField {
   /** On a conversational bot's user line: the picker label of the quick model
    * its reply ran on. Cleared when a saved-steps replay answers instead. */
   quickModel?: string;
-  /** screen and video messages: the person's message of that turn asked
-   * for this view (shared/requested-views.ts). A client draws a screen or a
-   * video row only with it; rows from before 2026-10-20 have none. */
+  /** screen and video: asked for in that turn (shared/requested-views.ts). */
   requested?: boolean;
+  /** screen: a finished session's last frame, drawn as one row (#9883). */
+  finalCapture?: boolean;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;
   mime?: string;
@@ -1302,7 +1299,7 @@ export interface WireMessage extends WaitLineField {
   /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
    * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
    * These marks are the server's alone, `typed` apart: server/index-leaves/botmailConfined.ts. */
-  confinedTurn?: true | "shown";
+  confinedTurn?: true | "shown"; /** drawn by a turn that works from what came in from outside (an event): a press on it is no one's word */ fromOutside?: true;
   /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
   confinedFrom?: number;
   /** The verdict taken as this line opened a turn: confined or not. "held": only by the run or the card that held the
@@ -1311,8 +1308,8 @@ export interface WireMessage extends WaitLineField {
   /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
    * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
   typed?: boolean;
-  /** A text or a call known only by the number it shows: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
-  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string;
+  /** A text, a call known only by the number it shows, or an application's message: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
+  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string; /** #9826: the application that wrote it, by name */ application?: string; provenance?: import("./line-provenance.ts").LineProvenance; /** the part that is the person's, beside what came from outside */ own?: string;
   /** `typed: false`: the message the button pressed is on, when the client says so. */
   pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,
@@ -1380,7 +1377,10 @@ export interface WireMessage extends WaitLineField {
     expired?: boolean; defaulted?: boolean;
     /** #3471: the person skipped it (`expired` is set too, so it reads
      * closed everywhere): the waiting work was told there is no answer. */
-    skipped?: boolean };
+    skipped?: boolean;
+    /** #9817: the person marked it handled (`answered` is set too): nothing
+     * was sent in words. */
+    handled?: boolean };
   /** A bot's page proposal (shared/published-pages.ts): the card the person
    * reviews and publishes it from. `text` is the fallback line. */
   pagePublish?: { pageId: string; version: number; title: string };
@@ -1608,7 +1608,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** A person undid that change. */
   undone?: boolean;
   /** A durable chat-created routine proposal. */
-  routineRequest?: RoutineRequestCardData;
+  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number; /** on such a card, answered with Always allow: whether a rule was kept (D-20261226-002) */ ruleKept?: boolean;
   /** A durable profile-change proposal (propose_profile). */
   profileRequest?: ProfileRequestCardData;
   /** A durable default-model proposal (propose_model). */
@@ -1904,9 +1904,9 @@ export interface RoomHeldMessage {
  * words start as soon as the server is back). */
 export type SteerQueueReason = "capacity" | "group-turn" | "restart";
 
-/** Pending steer-queue chips, as `queuedSteerSnapshot` emits them and the
- * `bot.queued` frame carries them: threadId → queued items. */
-export type BotQueuedMessages = Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>>;
+/** Public waiting rows from `queuedSteerSnapshot`, grouped by thread in `bot.queued`. */
+export type BotQueuedMessage = { queueId: string; text: string; reason?: SteerQueueReason; application?: string };
+export type BotQueuedMessages = Record<string, BotQueuedMessage[]>;
 
 /** Skills library (features.skillsLibrary) browse surface: one row per
  * library entry, with the bots currently assigned to it. Version comes

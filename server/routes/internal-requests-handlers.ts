@@ -7,6 +7,7 @@ import { pageRoutines } from "../../shared/routine-listing.ts";
 import { routineAutoPauseAfter } from "../../shared/routine-auto-pause.ts";
 import { RuleRequestError } from "../rules/rule-requests.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { UNPROVEN_LINE_CODE } from "../request-pipeline/unproven-action.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import type { SoulSortReport } from "../../shared/soul-sort.ts";
@@ -219,7 +220,7 @@ export interface InternalRequestsDeps {
     threadId: string,
     generation: string,
     purpose: "cards" | "settings",
-  ): { error: string } | { message: { id: string; text: string }; person: string; botName: string };
+  ): { error: string; code?: string } | { message: { id: string; text: string }; person: string; botName: string };
   checkPersonQuote(input: { quote: unknown; message: string; intent: "setting" }): { ok: true } | { ok: false; reason: string };
   effectiveBotOwner(bot: InternalRequestsBot): string;
   customRuleWhen(ownerId: string, ruleId: string): string | undefined;
@@ -582,17 +583,18 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
     const byRule = proposed.state !== "applied" && proposed.messageId && routineSafety?.kind !== "hold" && body.ownerConfirms !== true
       ? deps.settleProposalByRule(from, fromThreadId, { requestId: proposed.requestId, messageId: proposed.messageId }, (args) => deps.resolveRoutine(args))
       : undefined;
+    const proposedCard = proposed.messageId
+      ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
+      : undefined;
     if (byRule) {
       return json(res, 201, {
         ...proposed,
+        ...("notice" in byRule.result && proposedCard?.subtitle ? { detail: proposedCard.subtitle } : {}),
         state: byRule.result.claimed && "state" in byRule.result && byRule.result.state === "applied" ? "applied" : proposed.state,
         result: byRule.result,
         appliedBy: "rule",
       });
     }
-    const proposedCard = proposed.messageId
-      ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
-      : undefined;
     // Applied at once in a Full-access conversation. In the owner's own (one
     // only they provably wrote in) it is theirs, as if they had approved
     // the card. From anywhere else, a routine it created or changed is no
@@ -801,8 +803,8 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     const ruleKey = body.action === "add" ? "rules.custom" : body.action === "change" ? "rules.customUpdate" : "rules.customDelete";
     // Rules use askedChange (PERSON_ASKED_KEYS), not askedBotChange / KEY_WORDS.
     let primaryAsked = false;
-    if (body.quote !== undefined) {
-      const gate = deps.primaryTurnGate(from.id, body.fromThreadId, capability.generation, "settings");
+    const gate = body.quote === undefined ? undefined : deps.primaryTurnGate(from.id, body.fromThreadId, capability.generation, "settings");
+    if (body.quote !== undefined && gate && !("error" in gate && gate.code === UNPROVEN_LINE_CODE)) {
       if ("error" in gate) {
         deps.journalRefusedQuote(from.id, scopeTarget, ruleKey, gate.error);
         return json(res, 403, { error: `Not applied at once: ${gate.error}. Without quote it becomes a card for the person.` });
@@ -816,9 +818,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
       const existingText = typeof body.ruleId === "string" && ownerId
         ? deps.customRuleWhen(ownerId, body.ruleId.trim())
         : undefined;
-      const asked = deps.askedChange(
-        gate.message.text, ruleKey, ruleValue, from.name, true, existingText, body.quote, from.name,
-      );
+      const asked = deps.askedChange(gate.message.text, ruleKey, ruleValue, from.name, true, existingText, body.quote, from.name);
       if (asked !== true) {
         deps.journalRefusedQuote(from.id, scopeTarget, ruleKey, asked);
         return json(res, 403, { error: `Not applied at once: ${asked}. Without quote it becomes a card for the person.` });

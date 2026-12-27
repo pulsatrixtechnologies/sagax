@@ -31,6 +31,8 @@ export interface AdminSessionInput {
    * row "failed" rather than a plain "ended". */
   inventory?: string;
   reachable: boolean;
+  /** The person there accepts each viewing (RemoteSessionView.screenAsks). */
+  screenAsks?: boolean;
 }
 
 export interface RemoteSessionAdminRow {
@@ -55,6 +57,8 @@ export interface RemoteSessionAdminRow {
   /** Their principal id, for the tooltip only. */
   openedById?: string;
   reachable: boolean;
+  /** The person there accepts each viewing (RemoteSessionView.screenAsks). */
+  screenAsks?: boolean;
   /** Unattended (a persistent "Sagax Remote Control" service is installed on
    * this host with active install-time consent). */
   unattended: boolean;
@@ -108,6 +112,7 @@ export function toAdminRow(input: AdminSessionInput, deps: { botLabel: string; c
     botLabel: publicText(deps.botLabel) ?? input.botId,
     ...(openedById ? { openedBy: openedByName ?? publicText(openedById) ?? openedById, openedById } : {}),
     reachable: input.reachable,
+    ...(input.screenAsks ? { screenAsks: true } : {}),
     unattended,
     ...(unattended && deps.consent ? {
       unattendedSince: deps.consent.installedAt,

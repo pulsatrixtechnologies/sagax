@@ -146,6 +146,16 @@ export class RemoteHostSharing {
     if (this.shares.length + this.scopes.length !== before) this.save();
   }
 
+  /** Account deletion: their scopes, what they shared, and every share that
+   * named them (never another person's host or their other shares). */
+  forgetPerson(principalId: string): void {
+    const who = person(principalId);
+    const before = this.shares.length + this.scopes.length;
+    this.shares = this.shares.filter((share) => person(share.owner) !== who && !(share.kind === "person" && person(share.targetId) === who));
+    this.scopes = this.scopes.filter((entry) => person(entry.principalId) !== who);
+    if (this.shares.length + this.scopes.length !== before) this.save();
+  }
+
   /** Hosts reaching this person through a share: directly, or through one of
    * the teams given. The person's own shares (owner = self) are left out. */
   sharedWith(principalId: string, teamIds: readonly string[] = []): SharedHostRef[] {

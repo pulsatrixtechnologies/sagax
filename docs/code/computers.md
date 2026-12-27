@@ -532,6 +532,52 @@ that named one never works on another.
   a sleeping machine when their words ask for it, and the one list of places
   a bot can work on.
 
+## A project folder follows the bot between computers (#9624, D-20261209-025)
+
+The bot names one folder inside a folder the person lent (`shared_computer`,
+action `project_folder`). From then on the shared_computer route
+(`server/routes/internal-environments-project-folder.ts`) brings the computer
+in step before `list_files`, `read_file`, `write_file` and `run_command`,
+saves after a write or a command, and says in the tool result what moved.
+Another computer is matched by the lent folder's name; `project_folder` there
+names one that differs, saying with `name` whether it is the same project or
+`new`. The engine is `server/computer/project-folder.ts`, on
+the same verified reads and writes as `copy_between_computers`.
+
+- The saved copy is per bot and per person, under
+  `<data dir>/project-folders/`, sealed at rest, left out of workspace
+  backups, and removed with the bot.
+- Dependencies, build outputs and caches (`DEPENDENCY_AND_BUILD_DIRS`,
+  `server/checkpoints.ts`) and version control folders do not travel.
+- Changed on two computers since the last save (D-20261222-048): the most
+  recent copy becomes the folder, the other is written beside it with its
+  date (inside it, as `Other copy (...)`, when the project is a whole lent
+  folder), and the bot tells the person. A desktop app that sends no file
+  dates counts as older.
+- Only files both sides touched compete. A file one side alone has joins the
+  folder, system metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`) is
+  ignored, and a kept copy never goes into a folder that already exists.
+- Nothing is deleted on a computer. A file removed on one stays where it
+  already is elsewhere and is not brought back into the saved copy; one that
+  comes back is followed again.
+- A restore overwrites only the version the comparison saw, never a later
+  edit or a file it did not list. A kept copy never overwrites either: a
+  name that holds something else gets a free one beside it.
+- The saved copies go with their bot, and with the person's account on every
+  bot; a workspace backup never carries them.
+- A write of the bot is saved at once only when this computer was in step for
+  that file; else the next comparison keeps both.
+- A restore stopped halfway finishes at the next action, without counting what
+  it had written as a change.
+- Not followed, and said so: files over 256 KiB (one read of the desktop),
+  links, protected files, and in a folder of more than 200 entries the ones its
+  listing does not answer. A
+  confidential thread saves and restores nothing.
+- The desktop bridge of an organization server (`sagax-desktop` paths) is not
+  followed; only lent folders are.
+
+Test: `server/computer/project-folder.e2e.test.ts` (two paired desktops).
+
 ## Where a project's conversation starts (2026-12-17, M-20261216-012)
 
 A project (the Projects personalization) carries a place: Auto, the cloud, This
@@ -548,6 +594,34 @@ project person's own threads only, through the one start rule:
   (`projectComputerKey`, after `namedComputerIn`): their words win;
 - the project's binary files are copied where the tools run, at the first tool
   call, by the attachments' staging (`server/projects/project-files-staging.ts`).
+
+## A folder shared read-only with one private desktop (#9879)
+
+A person makes one more folder of their computer available to one Local VM, in
+Settings > Computer > Advanced (the Local VM row in shared mode, the bot's own
+row in per-bot mode), or by `computer.localVmSharedFolder` and
+`bot.localVmSharedFolder`. The desktop reads it at `/mnt/shared`.
+
+- `server/computer/desktop-shared-folder.ts` keeps one folder per desktop
+  (`LocalVmTarget.key`) in `desktop-shared-folders.json` (0600, never in a
+  backup, forgotten with the bot). An unreadable file shares nothing.
+- `server/computer/desktop-mounts.ts` accepts a desktop whose mounts are exactly
+  its writable workspace and its own shared folder, read-only. Any other mount
+  makes it `unsafe`: never started, never used.
+- Mounts are fixed at creation: a change creates a running desktop again and
+  keeps its workspace. A stopped one is removed and created at its next use;
+  the settings page keeps its row while a folder is saved for it. A share that
+  fails goes back to the earlier choice.
+- After Docker or Podman starts it, every mount under the folder is read from
+  inside the desktop. One left writable (another drive mounted in the folder)
+  removes the desktop and refuses the folder (`shared_folder_writable`).
+- A folder that holds Sagax's data or saved sign-ins, or is inside one, is
+  refused: the whole home folder is one. The person's folder is never
+  relabelled and its owner never changes.
+- An organization server refuses both routes; the Local VM its members' desktop
+  app runs (`electron/local-vm.mjs`) has no shared folder.
+
+Test: `server/computer/desktop-shared-folder.test.ts`.
 
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 

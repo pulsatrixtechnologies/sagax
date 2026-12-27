@@ -14,6 +14,8 @@ interface BotPreferences {
 }
 
 export interface PreferenceStore {
+  /** A bot deleted with its owner's account. */
+  forgetBot(botId: string): void;
   items(botId: string): PreferenceItem[];
   preview(botId: string, text: string): PreferencePreviewLine[];
   /** `accept` is the line ids the person agreed to on the card. */
@@ -44,6 +46,9 @@ export function createPreferenceStore(options: { file: string }): PreferenceStor
     writeFileAtomic(options.file, JSON.stringify({ version: 1, bots }), { mode: 0o600 });
   };
   return {
+    forgetBot(botId) {
+      if (byBot.delete(botId)) save();
+    },
     items(botId) {
       return (byBot.get(botId) ?? []).map((item) => ({ ...item }));
     },

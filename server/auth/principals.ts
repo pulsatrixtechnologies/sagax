@@ -595,6 +595,14 @@ export class PrincipalRegistry {
     return { ...found };
   }
 
+  /** Account deletion: the interim records that were merged into this person
+   * lose the same personal information. */
+  eraseMergedInto(id: string): string[] {
+    const merged = this.principals.filter((p) => p.mergedInto === id && !p.local).map((p) => p.id);
+    for (const other of merged) this.erase(other);
+    return merged;
+  }
+
   /** The person's own avatar version once Perspicax accepted a change made
    * from Sagax (server/routes/me-avatar.ts); null removes it. A malformed
    * version changes nothing. The next directory confirms it. */

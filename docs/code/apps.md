@@ -17,6 +17,22 @@ universal plugin. The macOS sign hooks sign that bundle before sealing the
 app. `scripts/mac-dock-tile.test.mjs` verifies the bundle and exercises the
 reader without a running Dock.
 
+## iPhone and iPad app icon
+
+Settings > Appearance > App icon offers the desktop's choices
+(`src/lib/app-icon-choices.ts`) as alternate app icons. iOS only shows icons
+that ship in the app, so the Primary Bot look and an uploaded picture are not
+offered. `scripts/generate-ios-app-icons.mjs` draws each choice with the
+desktop's own renderer on a square, opaque canvas (iOS masks the corners) and
+writes the icon sets and thumbnails
+(`ios/App/Assets.xcassets/AppIconChoices`), the Swift list
+(`AppIconCatalog.swift`), the names (`AppIcons.xcstrings`) and the build
+setting in `ios/project.yml`; run it after the desktop list or a mascot
+changes (`scripts/ios-app-icons.test.ts`). The system keeps the choice
+(`alternateIconName`), and a locked icon follows the desktop's rule
+(`AppIconRules.swift`). Views: `ios/App/Features/Settings/AppIconSettings.swift`;
+native test: `AppIconUITests`.
+
 ## Desktop store subscriptions
 
 Shell selects routing and chrome; BotSurface and GroupSurface subscribe to
@@ -523,7 +539,13 @@ relaunch during that install showed a bare "Not Found". Keep these rules:
 - NSIS identity is pinned (`electron/packaging-windows.node-test.mjs`):
   appId, productName, package name (install folder), shortcutName,
   one-click per user, shortcuts created once and kept by updates
-  (`--keep-shortcuts`). `build/installer.nsh` only refreshes shell icons.
+  (`--keep-shortcuts`). `build/installer.nsh` refreshes shell icons and
+  replaces electron-builder's running-app check: it waits up to 30 s for the
+  executable of this install (matched by volume and file index, so a same-named
+  build elsewhere does not hold the update), then offers Retry. The Windows
+  updater waits for the installer to start before quitting, so an app stays up
+  when the launch fails (`scripts/patch-nsis-updater.mjs`,
+  `electron/nsis-updater.node-test.mjs`).
 - At start the packaged app waits on the loading screen while its bundle is
   incomplete (`uiBundleState`, `waitForUiBundle`), and a main-frame load of
   its page that answers an HTTP error or cannot connect is retried behind a

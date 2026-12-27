@@ -13,7 +13,7 @@ import type {
 
 /** Build the calls of this server from the hooks the core hands over. */
 export function registerOutboundFeatures(hooks: OutboundLayerHooks): OutboundFeatures {
-  const { dataDir, store, botName, personName, language, perspicaxCallTool, personCallTool, principalName, principalSub, wake, approvalMode, ownerSmsNumber, voiceLine, log } = hooks;
+  const { dataDir, store, botName, personName, language, perspicaxCallTool, personCallTool, principalName, principalSub, wake, approvalMode, asksCall, ownerSmsNumber, voiceLine, log } = hooks;
   const wiring = outboundWiring({
     dataDir,
     store,
@@ -35,6 +35,7 @@ export function registerOutboundFeatures(hooks: OutboundLayerHooks): OutboundFea
     wake,
     log,
     approvalMode,
+    ...(asksCall ? { asksCall } : {}),
     ownerSmsNumber,
     voiceLine,
   } satisfies OutboundWiringDeps);
@@ -51,6 +52,7 @@ export function registerOutboundFeatures(hooks: OutboundLayerHooks): OutboundFea
     purchaseCard: (listing) => wiring.purchaseCard(listing),
     purchaseAnswered: (listing, note) => wiring.purchaseAnswered(listing, note),
     orderFollowUp: (listing, note) => wiring.orderFollowUp(listing, note),
+    forgetPerson: (principalId) => wiring.calls.forgetPerson(principalId),
     sweepTranscripts: () => wiring.sweepTranscripts(),
     resolveConsent: (input) => wiring.resolveConsent(input),
     callSettings: () => wiring.calls.settings(),

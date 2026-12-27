@@ -22,6 +22,7 @@
 // natively, signs out and returns to the launch screen, unchanged. About me
 // is not here: the person's bots keep it (sagax_settings account.aboutMe).
 import { useEffect, useRef, useState } from "react";
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { Check, Copy, X } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -29,6 +30,7 @@ import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE } from "@/compone
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { serverModeBridge } from "@/lib/launch";
+import { forgetAllQuestionDrafts } from "@/lib/question-drafts";
 import { clearAnimatedAvatar } from "@/lib/achievements";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { managedProfile } from "@/lib/profile-management";
@@ -132,13 +134,18 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
 }
 
 /** The email with its copy button. */
+// In Customize each frame needs room for its own move and hide controls.
+const EMAIL_ROW = "flex min-w-0 touch:min-h-11 items-center gap-1 has-[[data-ui-movable-block]]:flex-wrap [&>[data-ui-movable-block]]:min-w-0 [&>[data-ui-movable-block]]:basis-full";
+
 function EmailLine({ email }: { email: string }) {
   const { state, copy } = useCopyFeedback(email);
   if (!email) return null;
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{email}</span>
-      <CopyEmailButton state={state} copy={copy} />
+    <div className={EMAIL_ROW}>
+      <SettingsChoiceBlocks zoneId="accountEmail" items={{
+        email: <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{email}</span>,
+        copy: <CopyEmailButton state={state} copy={copy} />,
+      }} />
     </div>
   );
 }
@@ -154,7 +161,7 @@ function CopyEmailButton({ state, copy }: ReturnType<typeof useCopyFeedback>) {
       onClick={copy}
       aria-label={state === "failed" ? t("common.copyFailed") : state === "copied" ? t("settings.account.emailCopied") : t("settings.account.copyEmail")}
       title={t("settings.account.copyEmail")}
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+      className="flex size-6 shrink-0 touch:relative touch:after:absolute touch:after:size-11 touch:after:-inset-y-2.5 touch:after:-right-4 touch:[[data-ui-movable=copy]:first-child>&]:after:-left-4 items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
     >
       {state === "copied" ? <Check size={13} className="text-success" aria-hidden="true" /> : state === "failed" ? <X size={13} className="text-danger" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
     </button>
@@ -219,6 +226,7 @@ function SignOutButton({ onFailed }: { onFailed: (failed: boolean) => void }) {
     if (!bridge || busy) return;
     setBusy(true);
     onFailed(false);
+    forgetAllQuestionDrafts();
     void bridge.leave().catch(() => onFailed(true)).finally(() => setBusy(false));
   };
   return (
@@ -342,9 +350,11 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
       </div>
       <div className="min-w-0 flex-1">
         <input aria-label={t("settings.profile.name")} title={details || undefined} data-account-server={serverHost} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => save()} placeholder={t("settings.profile.name")} className="w-full bg-transparent text-[13px] font-medium leading-[18px] text-ink placeholder:text-ink-secondary focus:outline-none" />
-        <div className="flex min-w-0 items-center gap-1">
-          <input type="email" aria-label={t("phone.signIn.email")} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => save()} placeholder={t("settings.profile.emailPlaceholder")} className="min-w-[12ch] max-w-full bg-transparent text-[13px] leading-[18px] text-ink-secondary [field-sizing:content] placeholder:text-ink-secondary focus:outline-none" />
-          {email.trim() && <OperatorCopyEmail email={email.trim()} />}
+        <div className={EMAIL_ROW}>
+          <SettingsChoiceBlocks zoneId="accountEmail" items={{
+            email: <input type="email" aria-label={t("phone.signIn.email")} title={email || undefined} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => save()} placeholder={t("settings.profile.emailPlaceholder")} className="min-w-[12ch] max-w-full touch:h-11 text-ellipsis bg-transparent text-[13px] leading-[18px] text-ink-secondary [field-sizing:content] placeholder:text-ink-secondary focus:outline-none" />,
+            copy: email.trim() ? <OperatorCopyEmail email={email.trim()} /> : null,
+          }} />
         </div>
       </div>
       {action && <div className={ACCOUNT_ACTIONS} data-account-action="">{action}</div>}

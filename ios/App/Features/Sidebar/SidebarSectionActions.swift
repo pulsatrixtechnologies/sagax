@@ -256,7 +256,7 @@ struct SidebarSectionActionsPresenter: ViewModifier {
             } message: {
                 Text("Bots and group chats move to Unassigned with their conversations intact. The team and its shared instructions are deleted. This cannot be undone.")
             }
-            .sheet(item: $actions.editingBots) { target in
+            .themedSheet(item: $actions.editingBots) { target in
                 SectionBotsSheet(section: target.name)
                     .environmentObject(session)
             }
@@ -295,7 +295,7 @@ struct SectionBotsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 Section {
                     Text("Checked bots belong to this team. Uncheck a bot to move it to Unassigned. Moving changes who they can work with and which shared instructions they read. Their chats stay with them.")
                         .font(.footnote)

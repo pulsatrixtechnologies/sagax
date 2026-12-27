@@ -143,14 +143,8 @@ struct ShareRootView: View {
                 .textCase(.uppercase)
             Menu {
                 ForEach(model.computers) { computer in
-                    Button {
-                        Task { await model.chooseComputer(computer.id) }
-                    } label: {
-                        if computer.id == model.selectedComputerID {
-                            Label(computer.name, systemImage: "checkmark")
-                        } else {
-                            Text(computer.name)
-                        }
+                    Toggle(isOn: Binding(get: { computer.id == model.selectedComputerID }, set: { _ in Task { await model.chooseComputer(computer.id) } })) {
+                        Text(computer.name)
                     }
                 }
             } label: {

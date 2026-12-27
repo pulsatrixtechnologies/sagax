@@ -159,8 +159,8 @@ function Outputs({ bot, drafts }: { bot: Bot; drafts: Drafts }) {
   const topic = bot.tasks?.find(task => task.threadId === threadId)?.title?.trim() || bot.title?.trim() || bot.name.trim() || t("ids.untitled");
   return <>
     {selected && target === "editor" && <Review drafts={drafts} url={threadFileUrl(threadId, selected.id)} file={selected} close={close} />}
-    {selected && target === "pdf" && <PdfViewer path={selected.path} name={selected.name || title(selected)} message={{ threadId, messageId: selected.messageId }} onClose={close} returnFocus={origin.current} />}
-    {selected && target === "image" && <AttachmentPreviewDialog onClose={close} image={{
+    {selected && target === "pdf" && <PdfViewer path={selected.path} name={selected.name || title(selected)} message={{ threadId, messageId: selected.messageId }} onClose={close} returnFocus={origin.current} workPreview="pdf" />}
+    {selected && target === "image" && <AttachmentPreviewDialog onClose={close} workPreview="image" image={{
       src: threadFileUrl(threadId, selected.id, true), name: selected.name || title(selected),
       downloadUrl: threadFileUrl(threadId, selected.id), downloadName: selected.name || title(selected),
     }} />}

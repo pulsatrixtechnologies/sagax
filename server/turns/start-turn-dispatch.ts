@@ -271,7 +271,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     // wait above (workspace, engine slot, a replay that fell back), not the
     // time the person's message arrived (server/turns/turn-clock.ts).
     }, (input: any) => state.instance.adapter.sendTurn(clockAtHandoff(input, new Date())));
-    }), undefined, beginDeviceAskTurn(state.bot.id, state.threadId, payingOwner)), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
+    }), undefined, beginDeviceAskTurn(state.bot.id, state.threadId, payingOwner, host.effectiveBotOwner(state.bot))), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
       // #3703: a warm runs no turn of its own. Its claim is gone because the
       // person's message took the thread over (or the warm was cancelled):
       // the turn running there now is that message's, never the warm's to

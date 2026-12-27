@@ -32,6 +32,37 @@ describe("per-person preference store", () => {
     expect(store.merge(ADA, {}, [key]).preferences[key]).toBeUndefined();
   });
 
+  // #10385: an app from before the context had its own place drops it from the
+  // bar as it saves, and keeps the fields it does not know
+  it("keeps the context's place and hiding through an older app's save, and lets a newer one remove them", () => {
+    const store = createUserPreferenceStore(mkdtempSync(join(tmpdir(), "layout-")));
+    const key = "sagax.uiLayout.v1";
+    const write = (composerBar: Record<string, unknown>) => ({ [key]: JSON.stringify({ version: 1, zones: { composerBar } }) });
+    const bar = () => (JSON.parse(store.get(ADA).preferences[key]!) as { zones: { composerBar: Record<string, unknown> } }).zones.composerBar;
+    const order = ["context", "plus", "model", "usage", "voice"];
+    store.put(ADA, write({ order, hidden: [], left: 2, contextKept: true }));
+    // the older app moves the plan and writes the bar back without the context
+    store.merge(ADA, write({ order: ["plus", "usage", "model", "voice"], hidden: [], left: 2, contextKept: true }), []);
+    expect(bar()).toMatchObject({ order: ["context", "plus", "usage", "model", "voice"], hidden: [], left: 3 });
+    // the native editor sends no mark at all
+    store.merge(ADA, write({ order: ["voice", "plus", "model", "usage"], left: 1 }), []);
+    expect(bar()).toMatchObject({ order: ["context", "voice", "plus", "model", "usage"], left: 2, contextKept: true });
+    // right of the field, after the same button
+    store.merge(ADA, write({ order: ["plus", "model", "context", "usage", "voice"], hidden: [], left: 1, contextKept: true }), []);
+    store.merge(ADA, write({ order: ["plus", "usage", "voice", "model"], hidden: [], left: 1, contextKept: true }), []);
+    expect(bar()).toMatchObject({ order: ["plus", "usage", "voice", "model", "context"], left: 1 });
+    // hidden stays hidden
+    store.merge(ADA, write({ order: ["plus", "model", "usage", "voice"], hidden: ["context"], left: 1, contextKept: true }), []);
+    store.merge(ADA, write({ order: ["plus", "model", "usage", "voice"], hidden: [], left: 1, contextKept: true }), []);
+    expect(bar().hidden).toEqual(["context"]);
+    // an app that knows the context removes it (a reset)
+    store.merge(ADA, write({ order: ["plus", "model", "usage", "voice"], hidden: [], left: 1, contextKept: null }), []);
+    expect([bar().order, bar().hidden]).toEqual([["plus", "model", "usage", "voice"], []]);
+    // a bar that never held it gains nothing
+    store.merge(ADA, write({ order: ["plus", "usage", "model", "voice"], left: 1 }), []);
+    expect(bar().order).toEqual(["plus", "usage", "model", "voice"]);
+  });
+
   it("keeps each person's own known keys and nothing else, across restarts", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-prefs-"));
     const store = createUserPreferenceStore(dir, () => 1000);

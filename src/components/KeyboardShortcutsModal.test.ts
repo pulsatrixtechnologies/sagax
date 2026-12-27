@@ -75,6 +75,14 @@ describe("KeyboardShortcutsModal", () => {
     expect(hintClass(html, "dictate")).toContain("md:truncate");
   });
 
+  // #8717: a long label ran under its keys in a narrow window
+  it("keeps a label from wrapping only where the sheet has two columns", () => {
+    const html = render();
+    const row = html.slice(html.indexOf('data-shortcut="find-conversation"')).split("</li>")[0]!;
+    expect(row).toContain('<span class="md:shrink-0">');
+    expect(row).not.toContain('<span class="shrink-0">');
+  });
+
   // D-20261214-002 (#7927): Tab in the empty message box sends the first
   // follow-up suggestion; the sheet says so with the other chat keys.
   it("lists Tab for the first suggestion in the Chat group", () => {
@@ -254,5 +262,20 @@ describe("KeyboardShortcutsModal", () => {
         }
       }
     });
+  });
+});
+
+describe("searching past chats in the Dots layout (#8717)", () => {
+  it("has a row that says it is not assigned, with an Assign button, and no other layout has it", () => {
+    fixture.layout = "dots";
+    const row = render().split('data-shortcut="search-past-chats"')[1]!.split("</li>")[0]!;
+    expect(row).toContain("Search past chats");
+    expect(row).toContain("Not assigned");
+    expect(row).toContain(">Assign</button>");
+    for (const layout of ["sagax", "claude", "grok"] as const) {
+      fixture.layout = layout;
+      expect(render(), layout).not.toContain('data-shortcut="search-past-chats"');
+    }
+    fixture.layout = "sagax";
   });
 });

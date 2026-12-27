@@ -2,7 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
-import { unprovenLine, unprovenSourceIn, writtenBy, type WrittenBy } from "../messages/written-by.ts";
+import { unprovenLine, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
 
@@ -42,6 +42,7 @@ import { comparisonRow, decideComparison, wholeRunAnswer } from "../widgets/comp
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
+import { claimRun, skillRunsDir } from "../skills/skill-resume.ts";
 import { DATA_DIR } from "../config.ts";
 import { parseDataContext } from "../data-context.ts";
 import { parseFeedbackAppContext } from "./feedback.ts";
@@ -214,13 +215,13 @@ async function runSequencedBotSend(input: {
   // local model (server/index-leaves/startCallBrainTurn.ts); any other send
   // waits for that short answer to land, then goes on below.
   const brain = guarded ? null : await startCallBrainTurn({ botId: bot.id, threadId, text, voiceCall, replyTo, sendId, dataContext,
-    sender: messageSender(auth), trigger, speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth });
+    sender: messageSender(auth), trigger, speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth, ...wrote });
   if (brain) return brain;
   // #8606: while the organization server is down, the person's computer
   // answers its own bots from the offline brief (server/index-leaves/
   // startOfflineBriefTurn.ts); null means the send goes on as before.
   const offline = guarded ? null : await startOfflineBriefTurn({ botId: bot.id, threadId, text, replyTo, sendId, dataContext,
-    sender: messageSender(auth), trigger, speaker: speakerFor(auth) });
+    sender: messageSender(auth), trigger, speaker: speakerFor(auth), ...wrote });
   if (offline) return offline;
   const currentAtStart = store.projectBotForTask(bot.id, threadId);
   if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
@@ -256,7 +257,7 @@ async function runSequencedBotSend(input: {
     if (guardedAdmission.action === "refuse") {
       throw Object.assign(new Error("wait for a free thread slot before retrying this message"), { status: 409, code: "guarded_busy" });
     }
-    const message = await startTurn(bot.id, text, { threadId, replyTo, sendId, sender: messageSender(auth), trigger, speaker: speakerFor(auth), relayed: true, dataContext });
+    const message = await startTurn(bot.id, text, { threadId, replyTo, sendId, sender: messageSender(auth), trigger, speaker: speakerFor(auth), relayed: true, dataContext, ...wrote });
     return { ok: true as const, threadId, message };
   }
 
@@ -528,6 +529,10 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // that writes the field as null on an ordinary send means no press.
     const pressed = body.widgetAction !== undefined && body.widgetAction !== null;
     if (guarded && pressed) return json(res, 400, { error: "guarded sends cannot answer a widget" });
+    // whose words they are, and which of them the person wrote; a press on a widget never is
+    const wrote = writtenBy(pressed ? { ...body, typed: false, pressedOn: undefined } : body, req.headers);
+    // before a press settles anything: what nothing proves the sender of presses nothing
+    if (wrote.unproven && (guarded || pressed)) return json(res, 400, { error: "a line with no proven sender is text only" });
     // External interfaces must opt into a distinct route: an older server
     // returns 404 rather than silently ignoring safety preconditions.
     const guardedBody = guarded ? guardedSendSchema.safeParse(body) : null;
@@ -629,11 +634,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
     }
-    // A line whose sender nothing proves (a text, a call known by the number it shows) is only words: it starts or stops
-    // no goal, answers no card and presses nothing. A turn of its own answers it, confined (index-leaves/botmailConfined.ts).
-    const unproven = unprovenLine(body);
-    if (unproven) {
-      if (guarded || pressed) return json(res, 400, { error: "a line with no proven sender is text only" });
+    // A line whose sender nothing proves (a text, a call known by the number it shows, an application, or what a bot writes in the
+    // person's name on one) is only words: it starts or stops no goal and answers no card. A turn of its own answers it,
+    // confined (index-leaves/botmailConfined.ts).
+    if (wrote.unproven) {
+      const sentBy = unprovenLine(body);
       try {
         assertWithinBudget(cfg, DATA_DIR);
       } catch (error) {
@@ -641,7 +646,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       }
       return json(res, 202, await deps.acceptDirectSend({
         botId: bot.id, threadId, text: typed, sendId: parseSendId(body.sendId), sender: messageSender(auth), trigger: usageTriggerFor(auth), speaker: speakerFor(auth),
-        via: unproven, personPresent: false, unproven: true, unprovenBy: unprovenSourceIn(body),
+        via: sentBy === "application" ? undefined : sentBy ?? undefined, ...(body.aiClient === true ? { aiClient: true } : {}), personPresent: false, ...wrote,
       }));
     }
     // While the thread is on a live call, every send to it is a call turn,
@@ -728,7 +733,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // The press becomes an ordinary message that replies to its widget:
     // the label, then one line per field. Nothing is written yet.
     const press = pressed ? prepareWidgetPress(store, threadId, body.widgetAction, sendId) : null;
-    if (press && !press.ok) return json(res, press.status, { error: press.error });
+    if (press && !press.ok) return json(res, press.status, { error: press.error, ...(press.code ? { code: press.code } : {}) });
     // An in-app destination (open_page, open_routine, open_run) was opened
     // on the device: record the press as the person's message, marked done,
     // and run no turn. The model reads it on its next turn as already done
@@ -738,7 +743,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       if (earlier) return json(res, 200, { ok: true, threadId, message: earlier, device: true });
       const message = store.appendMessage(threadId, {
         role: "user", kind: "text", text: press.text, replyToId: press.messageId,
-        deviceAction: { type: press.device.type }, ...(sendId ? { sendId } : {}), sender: messageSender(auth),
+        deviceAction: { type: press.device.type }, ...(sendId ? { sendId } : {}), sender: messageSender(auth), provenance: wrote.provenance,
       });
       return json(res, 202, { ok: true, threadId, message, device: true });
     }
@@ -746,7 +751,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // Any other text falls through and the turn runs as usual.
     const intro = !guarded && !pressed && !voiceCall ? introAdvance(store.messagesFor(threadId), typed) : null;
     if (intro) {
-      const message = store.appendMessage(threadId, { role: "user", kind: "text", text: typed, ...(sendId ? { sendId } : {}) });
+      const message = store.appendMessage(threadId, { role: "user", kind: "text", text: typed, ...(sendId ? { sendId } : {}), provenance: wrote.provenance });
       // an onboarding card, no permission; full-access: exempt
       if (intro.kind === "card") store.appendMessage(threadId, { role: "bot", kind: "options", card: intro.card });
       else {
@@ -813,7 +818,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       const earlier = sendKey ? store.messagesFor(threadId).find((m: any) => m.role === "user" && m.sendId === sendKey) : undefined;
       if (earlier) return json(res, 200, { ok: true, threadId, stopped: true, message: earlier });
       const stoppedTurnId = liveTurnByThread.get(threadId);
-      const message = store.appendMessage(threadId, { role: "user", kind: "text", text, ...(sendKey ? { sendId: sendKey } : {}), sender: messageSender(auth) });
+      const message = store.appendMessage(threadId, { role: "user", kind: "text", text, ...(sendKey ? { sendId: sendKey } : {}), sender: messageSender(auth), provenance: wrote.provenance });
       const run = routines!.activeBotRunForBot(bot.id);
       if (run?.threadId === threadId) {
         // #3300: frees the conversation when the run's setup never returns
@@ -852,10 +857,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           acceptLanguage = prepared.accept;
           return prepared.mark;
         };
+        const claim = body.work && claimRun(skillRunsDir(DATA_DIR, bot.id), deps.channelFilterViewerId(auth), threadId, body.work, Date.now());
+        if (body.work && !claim) throw Object.assign(new Error("This work is no longer available."), { status: 409 });
         const result = await runSequencedBotSend({
           auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
-          // the client says which words the person wrote; a press on a widget never is
-          wrote: press ? { typed: false } : writtenBy(body),
+          wrote,
           spokenLine: !guarded && isSpokenCallSend(parsedVoiceCall ?? undefined),
           store, messageSender, cfg, threadBusy,
           IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
@@ -864,7 +870,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
           refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin, joining: deps.botmailConfined.joining,
           startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+        }).catch((error: unknown) => {
+          claim?.restore();
+          throw error;
         });
+        if (!result.message && !result.queued) claim?.restore();
         // Duplex can acknowledge a stop or a superseded send without admitting words.
         if (result.message || result.queued === true) acceptLanguage?.();
         return result;

@@ -70,7 +70,7 @@ public enum ConfidentialRedaction {
     /// (an ask in a confidential thread is answered in the chat only).
     public static func liveActivity(for update: ChatUpdate, botName: String) -> (headline: String, line: String, card: OptionCard?) {
         if update.isConfidential { return (placeholder, "", nil) }
-        let headline = update.kind == .needsYou ? "\(botName) needs you" : "\(botName) is working"
+        let headline = update.kind == .needsYou ? String(localized: "\(botName) needs you") : String(localized: "\(botName) is working")
         let line = update.line.isEmpty ? (update.card?.title ?? "") : update.line
         return (headline, line, update.card)
     }
@@ -79,7 +79,7 @@ public enum ConfidentialRedaction {
     /// placeholder when that thread is confidential.
     public static func shareSubtitle(for bot: Bot) -> String {
         guard let task = bot.tasks?.first(where: { $0.threadId == bot.threadId }) else { return "Bot" }
-        return "Bot · \(task.isConfidential ? placeholder : task.title)"
+        return "Bot · \(task.isConfidential ? ServerText.localized(placeholder) : ThreadTitle.shown(task.title))"
     }
 }
 

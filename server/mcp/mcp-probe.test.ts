@@ -550,6 +550,20 @@ describe("remote MCP probe", () => {
     }
   });
 
+  it("names the other address a server sends its requests to", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((req, res) => { req.resume(); res.writeHead(308, { location: "https://mcp.notes.example/v2/mcp?x=1" }).end(); });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`;
+      await expect(probeMcpServer({ type: "http", url, headers: { "x-api-key": "k-1" }, enabled: false }, 4_000))
+        .resolves.toEqual({ ok: false, error: "This server sends its requests to another address: https://mcp.notes.example. If that is the right server, save its address instead." });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("says when the address cannot be reached", async () => {
     await expect(probeMcpServer({ type: "http", url: "http://127.0.0.1:9/mcp", headers: {}, enabled: false }, 2_000))
       .resolves.toEqual({ ok: false, error: "Could not reach this address. Check the URL and your network.", reason: "unreachable" });

@@ -82,6 +82,7 @@ async function harness(capability: InternalCapabilityView): Promise<{ url: strin
   };
   const ingest = createIngestEngineHook(() => host);
   const route = createInternalMemoryRoutes({
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     bot: (id: string) => (id === BOT.id ? BOT : null),
     ingestHook: (turn: InternalCapabilityView, body: unknown) => ingest(turn, body),
   } as unknown as InternalMemoryDeps);

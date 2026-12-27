@@ -127,11 +127,11 @@ public struct SkillsLibraryListing: Decodable, Hashable, Sendable {
 public enum SkillSourceLabel {
     public static func of(_ source: String) -> String {
         if source.isEmpty { return "Source" }
-        if source.hasPrefix("learn:inbox/") { return "Learned from inbox" }
-        if source.hasPrefix("learn:") { return "Learned" }
-        if source.hasPrefix("org:") { return "Organization library" }
-        if source == "local-import" { return "Imported" }
-        if source.hasPrefix("upload:") { return "Uploaded" }
+        if source.hasPrefix("learn:inbox/") { return String(localized: "Learned from inbox") }
+        if source.hasPrefix("learn:") { return String(localized: "Learned") }
+        if source.hasPrefix("org:") { return String(localized: "Organization library") }
+        if source == "local-import" { return String(localized: "Imported") }
+        if source.hasPrefix("upload:") { return String(localized: "Uploaded") }
         if source.hasPrefix("github:") || source.contains("github.com") { return "GitHub" }
         if source.contains("skills.sh") { return "skills.sh" }
         return "Source"
@@ -224,7 +224,7 @@ public enum WrittenSkill {
     public static let instructionsMax = 16_000
     public static let descriptionMax = 1024
     public static let nameMax = 64
-    static let reserved: Set<String> = ["goal", "learn", "setup"]
+    static let reserved: Set<String> = ["goal", "learn", "setup", "swarm", "burst"]
 
     public enum Problem: String, Sendable { case name, reserved, taken, description, instructions }
 

@@ -18,8 +18,10 @@ import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
+import { addLocalVmSettings } from "./local-vm-settings.ts";
 import { addPersonalizeSettings } from "./personalize-settings.ts";
 import { addInterfacePresetSettings } from "./interface-preset-settings.ts";
+import { addReachMeSettings } from "./reach-me-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -276,7 +278,7 @@ add({
 // #4504: remove: true removes it; me: true is the person's own skill (all
 // their bots, Capabilities > Me) instead of this bot's
 add({
-  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off ({name, enabled}), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
+  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off for this bot alone ({name, enabled}; a shared one only once approved), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/skills` }),
   write: (ids, v) => {
     const skill = v as { name?: unknown; enabled?: unknown; remove?: unknown; me?: unknown } | null;
@@ -707,7 +709,7 @@ add({
   },
 });
 add({
-  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?})", where: "Bot editor > Permissions > Custom rules",
+  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Custom rules",
   read: () => ({ path: "/api/custom-rules", list: "rules", match: "id" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/custom-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -718,7 +720,7 @@ add({
   classes: always("delete", "rule-change"),
 });
 add({
-  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior, botId?})", where: "Bot editor > Permissions > Owner permissions",
+  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Owner permissions",
   read: () => ({ path: "/api/approval-rules" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/approval-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -755,44 +757,7 @@ add({
   read: (ids) => ({ path: "/api/me/bot-overrides", field: `overrides.${ids.target!}` }),
   write: (ids, v) => ({ method: "PUT", path: `/api/me/bot-overrides/${enc(ids.target!)}`, body: v }),
 });
-// 2026-10-26 "Me joindre": how this bot reaches the person speaking outside
-// the app (push, sms with their own number, teams, telegram, whatsapp) and
-// when (hours in a time zone). The person's own setting: no admin. The
-// Telegram token and the WhatsApp access token and app secret are secrets:
-// the policy's secret class asks on a card.
-add({
-  key: "notifications.reachMe", family: "notifications", target: "bot", value: "object",
-  label: "Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push|sms|teams|telegram|whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } })",
-  where: "Bot panel > Overview > Reach me",
-  read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/reach-me`, field: "settings" }),
-  write: (ids, v) => ({ method: "PUT", path: `/api/bots/${enc(ids.target!)}/reach-me`, body: v }),
-});
-add({
-  key: "notifications.reachMeTelegram", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), link a Telegram group to one team with { team: room id } (the answer gives the t.me link that adds your bot to the group) or { team, unlink: true }, or { disconnect: true }",
-  where: "Bot panel > Overview > Reach me > Telegram",
-  write: (ids, v) => (v && typeof v === "object" && (v as { disconnect?: unknown }).disconnect === true)
-    ? { method: "DELETE", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram` }
-    : { method: "POST", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram`, body: v },
-  classes: (value, ctx) => carriesSecret(value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
-});
-add({
-  key: "notifications.reachMeWhatsApp", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by WhatsApp: connect your own WhatsApp Business number ({ accessToken, phoneNumberId, appSecret?, templateName?, templateLanguage?, businessAccountId? } from your Meta app; the template is checked with Meta), change { templateName?, templateLanguage?, appSecret?, businessAccountId? } or check the template again with { update: true }, prove your number with { link: {} } (a wa.me code), { link: { number } } (the code by your template) then { link: { code } }, or { disconnect: true }",
-  where: "Bot panel > Overview > Reach me > WhatsApp",
-  write: (ids, v) => {
-    const value = (v && typeof v === "object" ? v : {}) as { disconnect?: unknown; update?: unknown; link?: unknown };
-    const path = `/api/bots/${enc(ids.target!)}/reach-me/whatsapp`;
-    if (value.disconnect === true) return { method: "DELETE", path };
-    if (value.link !== undefined) return { method: "POST", path: `${path}/link`, body: value.link && typeof value.link === "object" ? value.link : {} };
-    if (value.update === true) {
-      const { update: _update, ...rest } = value as Record<string, unknown>;
-      return { method: "PUT", path, body: rest };
-    }
-    return { method: "POST", path, body: v };
-  },
-  classes: (value, ctx) => carriesSecret(value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
-});
+addReachMeSettings(add, carriesSecret);
 add({
   key: "account.timeZone", family: "account", target: "none", value: "string", label: "Your time zone (an IANA zone such as America/Toronto; turns automatic detection off)", where: "Settings > General > Appearance > Time zone",
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZone" }),
@@ -861,16 +826,16 @@ pref("appearance.chatWidth", "appearance", "sagax.chatWidth.v1", "enum:reading|w
 pref("appearance.messageBar", "appearance", "sagax.messageBar.v1", "enum:compact|expanded", "Message bar for Pulsatrix, Studio and Atelier (compact by default, expanded for two rows)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.composerBottomSpace", "appearance", "sagax.composerBottomSpace.v1", "enum:small|standard|large", "Space under the composer (small 16px; standard 48px, the default; large 80px)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.conversationHeader", "appearance", "sagax.conversationHeader.v1", "enum:pill|title", "Conversation header (pill: the bot's name in a centred pill, the default; title: a plain title at the top left)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillInBar", "appearance", "sagax.usagePillInBar.v1", "enum:on|off", "Usage in the message bar (on, the default; off hides the usage pill)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillPlacement", "appearance", "sagax.usagePillPlacement.v1", "enum:inBar|above|below", "Where the usage pill sits when shown (inBar: in the message bar after the model choice, the default; above: above the bar at the right; below: under the bar at the right)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillShape", "appearance", "sagax.usagePillShape.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape in the message bar (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.usagePillInBar", "appearance", "sagax.usagePillInBar.v1", "enum:on|off", "The plan's limits in the message bar (on, the default; off hides them, until the engine in use is held by a refusal or every account is at its limit)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.usagePillPlacement", "appearance", "sagax.usagePillPlacement.v1", "enum:inBar|above|below", "Where the plan's limits sit when shown (inBar: in the message bar, the default; above: above the bar at the right; below: under the bar at the right); where one ring stands for the context and the plan, it goes along", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.usagePillShapeAccountMenu", "appearance", "sagax.usagePillShape.accountMenu.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape in the account menu (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.usagePillShapeMenuBar", "appearance", "sagax.usagePillShape.menuBar.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape for the menu bar or notification area place (bars: three bars, the default; circles; battery; dots; text). The native tray icon itself stays two small bars", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.contextIndicator", "appearance", "sagax.contextIndicator.v1", "enum:on|off", "Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.contextIndicator", "appearance", "sagax.contextIndicator.v1", "enum:on|off", "Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses, until it is nearly full)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.composerBarLayout", "appearance", "sagax.composerBarLayout.v1", "object", "Order of the message bar's movable buttons ({order: plus|model|usage|voice[], left: how many sit left of the text field})", "Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize");
 pref("appearance.uiLayout", "appearance", "sagax.uiLayout.v1", "object", "Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons, the bot panel's Activity sections and its gear, share and close buttons)", "Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons");
 pref("models.composerVoiceMode", "models", "sagax.composerVoiceMode.v1", "enum:dictation|conversation", "What a click on the chat bar's voice button starts (dictation, the default; conversation: the voice conversation)", "The chat bar > the voice button's arrow");
 pref("models.dictationLanguage", "models", "sagax.dictationLanguage.v1", "string", "The dictation's language (auto, the default: detected; or a language code such as fr, en)", "The chat bar > the voice button's arrow");
+pref("computer.openPrograms", "computer", "sagax.openPrograms.v1", "boolean", "Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder)", "Settings > Permissions > This computer", always("rule-change"));
 pref("notifications.sounds", "notifications", "omb-notification-sounds", "boolean", "Notification sounds", "Settings > General > Notifications");
 pref("notifications.soundChoice", "notifications", "sagax.notificationSound.v1", "enum:system|tick|double-tick|chime-a|chime-b|blip", "Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip)", "Settings > General > Notifications");
 pref("notifications.soundVolume", "notifications", "sagax.notificationSoundVolume.v1", "string", "Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it)", "Settings > General > Notifications");
@@ -1545,17 +1510,7 @@ add({
   key: "computer.power", family: "computer", target: "none", value: "enum:start|stop", label: "Start or stop your server computer (organization server)", where: "Settings > Computer > Server environment",
   write: (_ids, v) => ({ method: "POST", path: "/api/me/server-environment/power", body: { action: v, ...(v === "stop" ? { confirm: true } : {}) } }),
 });
-// this computer's Local VM (personal server)
-add({
-  key: "computer.localVm", family: "computer", target: "none", value: "object", label: "This computer's Local VMs (read only: status and instances)", where: "Settings > Computer > Bot's computer",
-  read: () => ({ path: "/api/local-computer" }),
-  write: () => "computer.localVm is read only: computer.localVmAction changes it.",
-});
-add({
-  key: "computer.localVmAction", family: "computer", target: "none", value: "enum:pull|run|start|stop|remove|ensure", label: "A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up)", where: "Settings > Computer > Bot's computer",
-  write: (_ids, v) => ({ method: "POST", path: `/api/local-computer/${String(v)}`, body: v === "ensure" ? { reason: "person" } : {} }),
-  classes: (v, ctx) => v === "remove" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
-});
+addLocalVmSettings(add, serverWide, selfReach);
 action("bot.localVmRemove", "bot", "bot", (ids) => `/api/bots/${enc(ids.target!)}/local-computer/remove`, "Delete this bot's own Local VM", "Bot panel > Computer > Delete", always("delete"));
 // computer care (admin, host.shell)
 add({

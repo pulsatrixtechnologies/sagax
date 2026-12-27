@@ -4,15 +4,13 @@
 // address, the node key and the session id never come back.
 import type { IncomingMessage } from "node:http";
 
+import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import { PASS } from "./table.ts";
 import type { RouteHandler } from "./table.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { RemoteSessionService } from "../remote-support/remote-sessions.ts";
 
-/** Set by performBotActRoute (server/index.ts) on every request a bot makes
- * through `act`. It only ever narrows what a request may do, so it needs no
- * secret: a caller that adds it restricts itself. */
-export const BOT_ACT_ROUTE_HEADER = "x-sagax-bot-act";
+export { BOT_ACT_ROUTE_HEADER };
 
 /** A bot or a tool calls, not the person at the screen: a bot's `act` call,
  * a short-lived session copy (bot act, member API), or a loopback caller that

@@ -39,6 +39,8 @@ const draftSchema = z.object({
 const fileSchema = z.object({ version: z.literal(1), drafts: z.record(z.string(), z.unknown()) });
 
 export interface BotWizardStore {
+  /** Account deletion: the drafts this person opened. */
+  forgetPerson(owner: string): void;
   get(botId: string): WizardDraft | undefined;
   put(draft: WizardDraft): WizardDraft;
   remove(botId: string): void;
@@ -87,6 +89,13 @@ export function createBotWizardStore(dataDir: string): BotWizardStore {
     remove: (botId) => {
       const all = load();
       if (all.delete(botId)) save();
+    },
+    forgetPerson: (owner) => {
+      const who = owner.trim().toLowerCase();
+      const all = load();
+      let changed = false;
+      for (const [botId, draft] of all) if (draft.owner.trim().toLowerCase() === who) changed = all.delete(botId);
+      if (changed) save();
     },
     openFor: (owner) => [...load().values()]
       .filter((draft) => draft.owner === owner && draft.status === "draft")

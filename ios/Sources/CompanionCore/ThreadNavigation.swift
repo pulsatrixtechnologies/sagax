@@ -26,7 +26,7 @@ public func threadsInListOrder(_ threads: [BotTask]) -> [BotTask] {
 extension BotTask {
     public var displayTitle: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Untitled thread" : trimmed
+        return trimmed.isEmpty ? String(localized: "Untitled thread") : ThreadTitle.shown(trimmed)
     }
 }
 
@@ -186,5 +186,17 @@ extension Bot {
                 return lhs == rhs ? $0.index < $1.index : lhs < rhs
             }
             .map(\.task)
+    }
+}
+
+public enum ThreadTitle {
+    /// The server stores "New thread" (or "New task") until a first message
+    /// names the thread (server/store-titles.ts): shown in the app's language.
+    public static func shown(_ title: String) -> String {
+        switch title {
+        case "New thread": String(localized: "New thread")
+        case "New task": String(localized: "New task")
+        default: title
+        }
     }
 }

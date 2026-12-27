@@ -16,8 +16,8 @@ public enum ModelAutoOptimize: String, Codable, Hashable, Sendable, CaseIterable
     public var labelKey: String {
         switch self {
         case .intelligence: "Intelligence"
-        case .balance: "Balance"
-        case .cost: "Cost"
+        case .balance: String(localized: "Balance")
+        case .cost: String(localized: "Cost")
         }
     }
 }

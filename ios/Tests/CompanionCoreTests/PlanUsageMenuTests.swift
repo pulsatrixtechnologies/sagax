@@ -69,8 +69,12 @@ final class PlanUsageMenuTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let now = ISO8601DateFormatter().date(from: "2026-12-11T12:00:00Z")!
-        XCTAssertEqual(PlanUsageRules.resetClock("2026-12-11T16:00:00Z", now: now, calendar: calendar), "4\u{00a0}PM")
-        XCTAssertEqual(PlanUsageRules.resetClock("2026-12-14T09:29:00Z", now: now, calendar: calendar), "Mon\u{00a0}9:29\u{00a0}AM")
+        XCTAssertEqual(PlanUsageRules.resetClock("2026-12-11T16:00:00Z", now: now, calendar: calendar, locale: Locale(identifier: "en_US")), "4\u{00a0}PM")
+        XCTAssertEqual(PlanUsageRules.resetClock("2026-12-14T09:29:00Z", now: now, calendar: calendar, locale: Locale(identifier: "en_US")), "Mon\u{00a0}9:29\u{00a0}AM")
+        // a French reader gets the 24-hour clock
+        let french = PlanUsageRules.resetClock("2026-12-11T16:00:00Z", now: now, calendar: calendar, locale: Locale(identifier: "fr_CA"))
+        XCTAssertEqual(french?.hasPrefix("16"), true, french ?? "")
+        XCTAssertEqual(french?.contains("PM"), false, french ?? "")
     }
 
     private func named(_ id: String, _ name: String, _ driver: String, weekly: Double, fiveHour: Double, hours: Int) -> PlanUsageReport.Provider {

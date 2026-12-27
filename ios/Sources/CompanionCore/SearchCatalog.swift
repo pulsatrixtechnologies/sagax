@@ -8,12 +8,12 @@
 // The sheet has two modes. Search: bots, group chats, members, threads and
 // messages, grouped by type in that order. New chat (the home's "+"): the
 // create rows, then bots and members only, the way the desktop's "To:"
-// picker lists them. Files and links have no search on the server
-// (`/api/search` scans message text only), so they are not scopes here.
+// picker lists them. The reference layout also searches loaded attachments
+// and routines locally, since the server looks only at message text.
 import Foundation
 
 public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
-    case bots, groups, people, threads, messages
+    case bots, groups, people, threads, messages, files, routines
     public var id: String { rawValue }
 }
 
@@ -30,6 +30,8 @@ public enum SearchEntry: Hashable, Identifiable, Sendable {
     case person(OrgDirectoryPerson)
     case thread(bot: Bot, task: BotTask)
     case message(SearchHit)
+    case file(SearchHit, Int)
+    case routine(Routine, String)
 
     public var id: String {
         switch self {
@@ -39,6 +41,8 @@ public enum SearchEntry: Hashable, Identifiable, Sendable {
         case let .room(room): "room.\(room.id)"
         case let .person(person): "person.\(person.principalId)"
         case let .thread(bot, task): "thread.\(bot.id).\(task.threadId)"
+        case let .file(hit, index): "file.\(hit.id).\(index)"
+        case let .routine(routine, _): "routine.\(routine.id)"
         case let .message(hit): "hit.\(hit.id)"
         }
     }
@@ -51,6 +55,8 @@ public enum SearchEntry: Hashable, Identifiable, Sendable {
         case .person: .people
         case .thread: .threads
         case .message: .messages
+        case .file: .files
+        case .routine: .routines
         }
     }
 }
@@ -67,10 +73,13 @@ public enum SearchCatalog {
     /// server, and New chat keeps to who one can write to.
     /// `showThreads` false (Settings > Appearance > Show threads off): no
     /// Threads scope, so no thread result either.
-    public static func scopes(mode: SearchSheetMode, organization: Bool, showThreads: Bool = true) -> [SearchScope] {
+    public static func scopes(mode: SearchSheetMode, organization: Bool, showThreads: Bool = true, includeLibrary: Bool = false) -> [SearchScope] {
         switch mode {
         case .search:
-            return SearchScope.allCases.filter { (organization || $0 != .people) && (showThreads || $0 != .threads) }
+            return SearchScope.allCases.filter {
+                (organization || $0 != .people) && (showThreads || $0 != .threads)
+                    && (includeLibrary || ($0 != .files && $0 != .routines))
+            }
         case .newChat: return organization ? [.bots, .people] : [.bots]
         }
     }
@@ -151,6 +160,42 @@ public enum SearchCatalog {
         return out
     }
 
+    /// Like the desktop, open a named attachment at its source message.
+    public static func library(query: String, scopes: Set<SearchScope>, bots: [Bot], rooms: [Room],
+                               routines: [Routine], transcript: (String) -> [Message],
+                               schedule: (RoutineSchedule) -> String) -> [SearchEntry] {
+        let q = normalized(query)
+        var rows: [SearchEntry] = []
+        if scopes.contains(.files) {
+            func append(_ thread: String, name: String, bot: String?, group: String?) {
+                for message in transcript(thread) {
+                    for (index, file) in (message.attachments ?? []).enumerated() {
+                        guard let title = file.name, !title.isEmpty else { continue }
+                        let range = highlightRange(in: title, query: q)
+                        guard q.isEmpty || range != nil else { continue }
+                        let match = range.map { NSRange($0, in: title) }
+                        let hit = SearchHit(threadId: thread, messageId: message.id, at: message.at,
+                            role: message.role, kind: message.kind, snippet: title,
+                            matchStart: match?.location ?? 0, matchLength: match?.length ?? 0,
+                            botId: bot, groupId: group, name: name, task: nil, onActivePath: true)
+                        rows.append(.file(hit, index))
+                    }
+                }
+            }
+            for bot in bots where bot.hidden != true { append(bot.threadId, name: bot.name, bot: bot.id, group: nil) }
+            for room in rooms { append(room.threadId, name: room.name, bot: nil, group: room.id) }
+        }
+        if scopes.contains(.routines) {
+            for routine in routines {
+                let owner = bots.first { $0.id == routine.botId }?.name ?? routine.bot?.name
+                let detail = [schedule(routine.schedule), owner].compactMap { $0 }.joined(separator: " · ")
+                let text = "\(routine.name) \(detail) \(PlainText.fromExtract(routine.prompt))"
+                if q.isEmpty || highlightRange(in: text, query: q) != nil { rows.append(.routine(routine, detail)) }
+            }
+        }
+        return rows
+    }
+
     // MARK: Matching
 
     public static func matches(bot: Bot, _ query: String) -> Bool {
@@ -204,9 +249,16 @@ public enum SearchCatalog {
         return text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive])
     }
 
-    /// The server's own match in a message snippet (`matchStart`,
-    /// `matchLength` in UTF-16 units, as JavaScript counts), else the query.
-    public static func highlightRange(in hit: SearchHit, query: String) -> Range<String.Index>? {
+    /// Where a message extract is highlighted: the words typed, found in the
+    /// extract as drawn (`plainSnippet`); else the server's own match
+    /// (`matchStart`, `matchLength` in UTF-16 units, as JavaScript counts),
+    /// while the extract is still the server's. The words come first: a list
+    /// still showing the previous keystroke's results marked "budge" in
+    /// "budget".
+    public static func highlightRange(in hit: SearchHit, shown: String? = nil, query: String) -> Range<String.Index>? {
+        let text = shown ?? hit.snippet
+        if let typed = highlightRange(in: text, query: query) { return typed }
+        guard text == hit.snippet else { return nil }
         let utf16 = hit.snippet.utf16
         if hit.matchLength > 0, hit.matchStart >= 0, hit.matchStart + hit.matchLength <= utf16.count,
            let start = utf16.index(utf16.startIndex, offsetBy: hit.matchStart, limitedBy: utf16.endIndex),
@@ -215,6 +267,6 @@ public enum SearchCatalog {
            let upper = String.Index(end, within: hit.snippet) {
             return lower..<upper
         }
-        return highlightRange(in: hit.snippet, query: query)
+        return nil
     }
 }

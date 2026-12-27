@@ -151,7 +151,7 @@ struct ModelMenuSheet: View {
     }
 
     private var menu: some View {
-            List {
+            ThemedList(ink: false) {
                 if !loaded {
                     HStack { Text("Loading models"); Spacer(); ProgressView() }
                 } else if !query.isEmpty {
@@ -192,7 +192,7 @@ struct ModelMenuSheet: View {
             if manages, ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityModelsPage") { showingModels = true }
             #endif
         }
-        .sheet(isPresented: $showingModels) {
+        .themedSheet(isPresented: $showingModels) {
             PhoneModelsPage(close: { showingModels = false })
                 .environmentObject(session)
         }
@@ -285,15 +285,15 @@ struct ModelMenuSheet: View {
     }
 
     private func modeRow(_ mode: ComposerMode, on: Bool) -> some View {
-        let words: (name: LocalizedStringKey, blurb: LocalizedStringKey, icon: String) = switch mode {
-        case .auto: ("Auto", "Picks from the request", "sparkles")
-        case .fast: ("Fast", "Quick responses", "bolt")
-        case .expert: ("Expert", "Thinks hard", "brain")
-        case .heavy: ("Heavy", "Team of Experts", "square.3.layers.3d")
+        let words: (name: LocalizedStringKey, blurb: LocalizedStringKey) = switch mode {
+        case .auto: ("Auto", "Picks from the request")
+        case .fast: ("Fast", "Quick responses")
+        case .expert: ("Expert", "Thinks hard")
+        case .heavy: ("Heavy", "Team of Experts")
         }
         return Button { pickMode(mode) } label: {
             HStack(spacing: 10) {
-                Image(systemName: words.icon).frame(width: 20).foregroundStyle(on ? Theme.textPrimary : Theme.textSecondary)
+                Image(systemName: mode.symbolName).frame(width: 20).foregroundStyle(on ? Theme.textPrimary : Theme.textSecondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(words.name).foregroundStyle(Theme.textPrimary)
                     Text(words.blurb).font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -674,5 +674,17 @@ struct PhoneModelsPage: View {
             await settings.load()
         }
         .accessibilityIdentifier("models-page")
+    }
+}
+
+extension ComposerMode {
+    /// The mode's glyph on the iPhone: the sheet's rows and the bar's button.
+    var symbolName: String {
+        switch self {
+        case .auto: "sparkles"
+        case .fast: "bolt"
+        case .expert: "brain"
+        case .heavy: "square.3.layers.3d"
+        }
     }
 }

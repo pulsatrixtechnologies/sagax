@@ -1,6 +1,7 @@
 // What a confined turn (a run an email woke) writes to a person of the organization with message_user or message_person,
-// through a real organization server with two people: a button pressed on it gives a confined turn, the person's own
-// words an ordinary one. The rule is in server/index-leaves/botmailConfined.ts.
+// through a real organization server with two people: it reaches that person once the bot's owner said yes on a card,
+// a button pressed on it gives a confined turn, the person's own words an ordinary one. The rule is in
+// server/index-leaves/botmailConfined.ts, the card of message_user in server/approvals/confined-writes.ts.
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,18 +57,38 @@ describe.skipIf(process.platform === "win32")("what a confined turn writes to a 
         await expect.poll(() => existsSync(release), { timeout: 30_000 }).toBe(false);
       };
       const TEXT = "Ben, watch https://www.youtube.com/watch?v=abcdefghijk";
-      /** The turn writes to Ben; returns the line he reads. message_person asks the owner first. */
-      const writes = async (from: { token: string; threadId: string }) => {
+      const bens = async () => (await s.api("GET", "/api/groups", ben)).body.groups as any[];
+      /** The turn writes to Ben; returns the line he reads. message_person asks the owner first, in any turn; message_user
+       * in a confined one (`confined`), where this server sends it by itself once she said yes. */
+      const writes = async (from: { token: string; threadId: string }, confined = false) => {
         const sending = internal(tool, tool === "message-user" ? { user: "Ben", text: TEXT } : { principalId: benId, message: TEXT }, from.token);
-        if (tool === "message-person") {
+        const waits = tool === "message-user" && confined;
+        if (waits) {
+          expect(await sending, "it waits for her yes").toMatchObject({ status: 202, body: { code: "waits_for_person" } });
+          expect(await internal(tool, { user: "Ben", text: TEXT }, from.token), "asked again: the same card").toMatchObject({ status: 202 });
+          expect(await bens(), "nothing reached Ben before it").toEqual([]);
+        }
+        if (tool === "message-person" || waits) {
           let card: any;
           await expect.poll(async () => (card = (await s.api("GET", `/api/threads/${from.threadId}/messages`, ada)).body.messages.find((row: any) => row.kind === "options" && row.card?.requestId && !row.card.answered)), { timeout: 30_000 }).toBeTruthy();
+          if (waits) {
+            expect.soft(card, "her card").toMatchObject({ confinedTurn: true, card: { tool: "message_user" } });
+            expect.soft(card.card.subtitle, "which says to whom and what").toContain(`Ben: ${TEXT}`);
+            expect.soft((await s.api("GET", `/api/threads/${from.threadId}/messages`, ada)).body.messages.filter((row: any) => row.kind === "options" && row.card?.requestId && !row.card.answered), "one card").toHaveLength(1);
+          }
           const allowed = await s.api("POST", `/api/threads/${from.threadId}/respond`, ada, { requestId: card.card.requestId, behavior: "allow" });
           expect(allowed.status, JSON.stringify(allowed.body)).toBeLessThan(300);
         }
+        if (waits) {
+          const [group, ...more] = await bens();
+          expect(more, "one room").toEqual([]);
+          const lines = ((await s.api("GET", `/api/threads/${group.threadId}/messages`, ben)).body.messages as any[]).filter((one) => one.text === TEXT);
+          expect(lines, "sent once, on her yes").toHaveLength(1);
+          return { group, row: lines[0] };
+        }
         const sent = await sending;
         expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
-        const group = (await s.api("GET", "/api/groups", ben)).body.groups.find((one: any) => one.id === sent.body.groupId);
+        const group = (await bens()).find((one: any) => one.id === sent.body.groupId);
         const row = (await s.api("GET", `/api/threads/${group.threadId}/messages`, ben)).body.messages.find((one: any) => one.id === sent.body.messageId);
         return { group, row };
       };
@@ -80,7 +101,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn writes to a 
       const hook = await s.api("POST", "/api/webhooks", ada, { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation: false, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
       const run = await turn(() => s.api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, ada, {}));
       expect(await verdict(run), "the email's run").toEqual(CONFINED);
-      const mail = await writes(run);
+      const mail = await writes(run, true);
       expect.soft(mail.row.confinedTurn, "the line it writes").toBe("shown");
       await lets("Filed.");
       expect.soft(await verdict(await turn(() => press(mail))), "a button on it").toEqual(CONFINED);

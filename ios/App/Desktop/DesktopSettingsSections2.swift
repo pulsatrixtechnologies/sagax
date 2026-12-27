@@ -90,12 +90,11 @@ struct DesktopOrganizationSettings: View {
                 .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             Text(verbatim: String(format: AppStrings.localized("Forget %@? This app stops connecting to it; the server and its bots stay as they are."), pendingRemoval?.name ?? "")),
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })
         ) {
-            Button("Forget", role: .destructive) {
+            Button("Forget", role: Theme.undoableRole) {
                 if let pendingRemoval { session.forgetConnection(id: pendingRemoval.id) }
                 pendingRemoval = nil
             }
@@ -110,7 +109,7 @@ struct DesktopOrganizationSettings: View {
         .buttonStyle(DesktopHoverFill(radius: 14))
         .desktopHairlineBox()
         .accessibilityIdentifier("desktop-settings.my-computer")
-        .sheet(isPresented: $showingMyComputer) {
+        .themedSheet(isPresented: $showingMyComputer) {
             NavigationStack { BotComputerSettingsView() }
                 .environmentObject(session)
         }
@@ -123,7 +122,7 @@ struct DesktopOrganizationSettings: View {
         .buttonStyle(DesktopHoverFill(radius: 14))
         .desktopHairlineBox()
         .accessibilityIdentifier("desktop-settings.organization")
-        .sheet(isPresented: $showingOrganization) {
+        .themedSheet(isPresented: $showingOrganization) {
             NavigationStack { OrganizationSettingsPage() }
                 .environmentObject(session)
         }
@@ -293,6 +292,8 @@ struct DesktopAppearanceSettings: View {
 
     var body: some View {
         let advanced = mode.advanced
+        let tiles = Theme.isGrok ? prefs.uiLayout.visible(.appearanceChoices) : []
+        if !tiles.isEmpty { DesktopSkinFamilies(tilesOnly: true) }
         DesktopSettingsGroup(Text("Interface"), identifier: "interface") {
             DesktopCompactRow(Text("Interface font"), identifier: "font") {
                 let font = themes.effective.mode == .computer ? (themes.effective.computerFont ?? .skin) : themes.effective.font
@@ -308,11 +309,14 @@ struct DesktopAppearanceSettings: View {
         DesktopSettingsGroup(Text("Skin"), identifier: "skin") {
             // the families and their variants, as the iPhone's picker (#1126) and the desktop's SkinPicker
             DesktopSkinFamilies()
-            DesktopDescribedRow(Text("Use bot color as accent"), description: Text("The accent follows the open bot's color."), identifier: "botAccent") {
-                DesktopSwitch(isOn: prefs.botAccent, label: Text("Use bot color as accent"), identifier: "desktop-settings.bot-accent") {
-                    prefs.setBotAccent(session, !prefs.botAccent)
+            if !tiles.contains("botAccent") {
+                DesktopDescribedRow(Text("Use bot color as accent"), description: Text("The accent follows the open bot's color."), identifier: "botAccent") {
+                    DesktopSwitch(isOn: prefs.botAccent, label: Text("Use bot color as accent"), identifier: "desktop-settings.bot-accent") {
+                        prefs.setBotAccent(session, !prefs.botAccent)
+                    }
                 }
             }
+            DesktopAppIconRow()
         }
         DesktopSettingsGroup(Text("Background effects"), identifier: "backgroundEffects") {
             DesktopBackgroundEffectsPicker()
@@ -334,6 +338,7 @@ struct DesktopAppearanceSettings: View {
                 }
             }
             UILayoutSettingsRow(panel: false, desktop: true)
+            DesktopQuickRepliesRow()
             if advanced {
                 DesktopDescribedRow(Text("Tool calls"), description: Text("Show tool calls in chat. Off: the chat shows the messages, a turn's steps fold away. The same switch as on your computer."), identifier: "toolCalls") {
                     DesktopSwitch(isOn: toolCalls.showToolCalls, label: Text("Show tool calls in chat"), identifier: "desktop-settings.tool-calls", disabled: toolCalls.saving) {
@@ -601,7 +606,7 @@ struct DesktopBackgroundEffectsPicker: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Spacer(minLength: 0)
-                    DesktopText("Can you sum up this week's open tickets?")
+                    DesktopText("Can you sum up this week's open tickets?", color: \.bubbleUserInk)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(theme.bubbleUser, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
@@ -847,7 +852,7 @@ struct DesktopServerPairingCard: View {
     var body: some View {
         DesktopSettingsCard(
             Text("Pair a phone or another computer"),
-            summary: Text("\(devices?.sessions.count ?? 0) devices"),
+            summary: Text("\(devices?.devices.count ?? 0) devices"),
             subtitle: Text("Create a one-time code, then scan it with the Sagax app or open the link in a browser. Codes work once and expire after five minutes."),
             identifier: "companion.pairing"
         ) {
@@ -868,7 +873,7 @@ struct DesktopServerPairingCard: View {
             DesktopText("Paired devices", weight: .medium, line: 19.5)
                 .padding(.top, 20)
             if let list = devices {
-                if list.sessions.isEmpty {
+                if list.devices.isEmpty {
                     DesktopText("No devices paired yet.", size: 12.5, color: \.inkSecondary).padding(.top, 4)
                 }
                 ForEach(list.sessions) { device in
@@ -952,7 +957,7 @@ struct DesktopServerPairingCard: View {
         HStack(spacing: 8) {
             (Text(verbatim: device.label).foregroundColor(theme.ink)
                 + Text(verbatim: " · ").foregroundColor(theme.inkSecondary)
-                + (device.fullAccess ? Text("Full access") : Text("Chat and approvals only")).foregroundColor(theme.inkSecondary)
+                + Self.rights(device).foregroundColor(theme.inkSecondary)
                 + Text(verbatim: " · ").foregroundColor(theme.inkSecondary)
                 + Self.seen(LastSeen(lastSeenAt: device.lastSeenAt, now: now)).foregroundColor(theme.inkSecondary)
                 + (current ? Text(" · this iPad").foregroundColor(theme.inkSecondary) : Text(verbatim: "")))
@@ -967,6 +972,16 @@ struct DesktopServerPairingCard: View {
         }
         .frame(minHeight: 33.5)
         .padding(.vertical, 8)
+    }
+
+    /// What it may do here: an application's team and actions, else the scope of a device.
+    static func rights(_ device: ServerSessionDevice) -> Text {
+        guard let application = device.application else {
+            return device.fullAccess ? Text("Full access") : Text("Chat and approvals only")
+        }
+        return application.knownActions.reduce(Text("Application") + Text(verbatim: " · ") + Text("\(application.space.name) team")) { line, action in
+            line + Text(verbatim: " · ") + (action == .read ? Text("Read bots and conversations") : Text("Send requests to bots"))
+        }
     }
 
     static func seen(_ when: LastSeen) -> Text {
@@ -1043,8 +1058,8 @@ struct DesktopThisDeviceCard: View {
                 Spacer(minLength: 0)
             }
         }
-        .confirmationDialog(Text("Forget this computer?"), isPresented: $confirming, titleVisibility: .visible) {
-            Button("Forget", role: .destructive) {
+        .themedConfirmation(Text("Forget this computer?"), isPresented: $confirming) {
+            Button("Forget", role: Theme.undoableRole) {
                 if let id = session.connection?.id { session.forgetConnection(id: id) }
             }
             Button("Cancel", role: .cancel) {}
@@ -1290,21 +1305,21 @@ struct DesktopWhatServesWhat: View {
     @State private var error: String?
 
     private static let aspectLabel: [String: String] = [
-        "text": "Text", "image": "Images", "realtime": "Realtime voice",
-        "speech": "Speech", "phone": "Phone", "connector": "Connectors",
+        "text": String(localized: "Text"), "image": String(localized: "Images"), "realtime": String(localized: "Realtime voice"),
+        "speech": String(localized: "Speech"), "phone": String(localized: "Phone"), "connector": String(localized: "Connectors"),
     ]
     private static let formLabel: [String: String] = [
-        "personal-account": "Your Grok account",
-        "personal-key": "Your API key",
-        "org-account": "The org's account",
-        "org-key": "The org's key",
+        "personal-account": String(localized: "Your Grok account"),
+        "personal-key": String(localized: "Your API key"),
+        "org-account": String(localized: "The org's account"),
+        "org-key": String(localized: "The org's key"),
     ]
     private static let stateLabel: [String: String] = [
-        "active": "active",
-        "out_of_credits": "out of credits",
-        "refused": "refused",
-        "absent": "absent",
-        "held": "held",
+        "active": String(localized: "active"),
+        "out_of_credits": String(localized: "out of credits"),
+        "refused": String(localized: "refused"),
+        "absent": String(localized: "absent"),
+        "held": String(localized: "held"),
     ]
     private static let stateMark: [String: String] = [
         "active": "●", "out_of_credits": "▲", "refused": "✕", "absent": "○", "held": "◌",
@@ -1330,7 +1345,7 @@ struct DesktopWhatServesWhat: View {
                                     Spacer(minLength: 0)
                                     let mark = Self.stateMark[row.state] ?? "○"
                                     let label = Self.stateLabel[row.state] ?? row.state
-                                    let hint = row.state == "held" ? " (paid fallback not permitted)" : ""
+                                    let hint = row.state == "held" ? String(localized: " (paid fallback not permitted)") : ""
                                     DesktopText(verbatim: "\(mark) \(label)\(hint)", size: 13, line: 18, color: stateColor(row.state))
                                 }
                                 .padding(.horizontal, 14)
@@ -1756,7 +1771,7 @@ struct DesktopEngineSetup: View {
                 TextField("Paste the code from that page", text: $pasted)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                 Button("Finish sign-in") { Task { await finish() } }
                     .buttonStyle(DesktopPillButtonStyle(primary: true))
                     .disabled(busy || pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1801,7 +1816,7 @@ struct DesktopEngineSetup: View {
         SecureField("Paste the access key", text: $key)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themedBorder)
         HStack(spacing: 8) {
             Button(keyBusy ? "Saving…" : "Save key") { Task { await saveKey(key) } }
                 .buttonStyle(DesktopPillButtonStyle(primary: true))
@@ -2011,7 +2026,7 @@ struct DesktopComputerTopRows: View {
                                         description: careBusy == "reset" ? Text("Resetting… This can take a few minutes.")
                                             : Text("Rebuild the computer from the last snapshot. More than an update: anything set up since the snapshot is lost. Use it only when Update does not fix the problem."),
                                         icon: .rotateCcw, identifier: "computerReset") {
-                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Color.white) }
+                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Theme.dangerInk) }
                             .buttonStyle(DesktopDangerButtonStyle())
                             .disabled(careBusy != nil)
                             .accessibilityIdentifier("desktop-settings.computer-reset")
@@ -2066,7 +2081,7 @@ struct DesktopComputerTopRows: View {
                     DesktopText(verbatim: careError, size: 12, line: 16, color: \.danger).padding(.horizontal, 14).padding(.bottom, 8)
                 }
             }
-            .confirmationDialog(Text(verbatim: confirmText), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            .themedConfirmation(Text(verbatim: confirmText), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
                 Button(confirming == "clean" ? AppStrings.localized("Delete") : confirming == "reset" ? AppStrings.localized("Reset") : AppStrings.localized("Confirm"), role: .destructive) {
                     let what = confirming
                     confirming = nil
@@ -2240,7 +2255,7 @@ struct DesktopComputerSettings: View {
             }
         }
         .task { await load() }
-        .confirmationDialog(Text("Replace the Local VM?"), isPresented: $confirmingRecreate, titleVisibility: .visible) {
+        .themedConfirmation(Text("Replace the Local VM?"), isPresented: $confirmingRecreate) {
             Button("Delete and recreate", role: .destructive) { Task { await recreate() } }
             Button("Cancel", role: .cancel) {}
         } message: {

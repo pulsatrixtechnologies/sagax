@@ -189,7 +189,10 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     });
     const reset = resetUiLayoutToDefaults();
     // An explicit clear distinguishes Reset from an older phone omitting the field.
-    expect(reset).toEqual({ ...defaultUiLayout(), pageBar: null });
+    // The reset also says the context's place goes on purpose (#10518 C).
+    const defaults = defaultUiLayout();
+    defaults.zones.composerBar = { ...defaults.zones.composerBar, ringPins: null, contextKept: null };
+    expect(reset).toEqual({ ...defaults, pageBar: null });
     expect(getUiLayout()).toEqual(reset);
   });
 

@@ -3,6 +3,13 @@
 // of one kind. Pure functions only, so the three views and their tests share
 // the same sorting, search and sections.
 import { appKey } from "../../shared/readable-name";
+import { pluginMark, providerMark } from "../../shared/plugin-marks";
+import { GROK_CONNECTORS_DOMAIN, TAILSCALE_DOMAIN, WHOP_DOMAIN } from "../../shared/plugin-icon";
+
+// providerMark and pluginMark moved to shared (the server reads the same
+// source for its site-mark route's known domains, #10491); re-exported for
+// the views and tests.
+export { pluginMark, providerMark };
 
 export type PluginKind = "app" | "mcp" | "featured" | "skill" | "plugin";
 /** The chips in the row, in the reference order, then the ones under More. */
@@ -158,85 +165,6 @@ export const TAILSCALE_KEY = "tailscale:tailscale";
 /** The key of a marketplace plugin row. */
 export const marketplacePluginKey = (marketplace: string, plugin: string) => `plugin:${plugin}@${marketplace}`;
 
-function hostOf(url: string | undefined): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return null;
-  }
-}
-
-/** Apps known by name (appKey) whose MCP address says nothing of the
- * provider: the site that carries their logo. A claude.ai connector has no
- * address at all, only this name. Google's own apps all share the "G"
- * favicon of their subdomains, so they name their product mark too. */
-const GOOGLE_MARK = (product: string) => `https://ssl.gstatic.com/images/branding/product/2x/${product}_2020q4_48dp.png`;
-const KNOWN_APPS: ReadonlyArray<[RegExp, string, string?]> = [
-  [/^gmail$/, "mail.google.com", GOOGLE_MARK("gmail")],
-  [/^(google)?drive$/, "drive.google.com", GOOGLE_MARK("drive")],
-  [/^(google)?calendar$|^gcal$/, "calendar.google.com", GOOGLE_MARK("calendar")],
-  [/^googledocs$/, "docs.google.com", GOOGLE_MARK("docs")],
-  [/^googlesheets$/, "sheets.google.com", GOOGLE_MARK("sheets")],
-  [/^microsoft365$|^office365$|^m365$/, "microsoft365.com"],
-  [/^outlook(exchange)?$/, "outlook.com"],
-  [/^(microsoft)?teams$/, "teams.microsoft.com"],
-  [/^sharepoint$/, "sharepoint.com"],
-  [/^onedrive$/, "onedrive.live.com"],
-  [/^github(github)?$/, "github.com"],
-  [/^notion$/, "notion.so"],
-  [/^slack$/, "slack.com"],
-  [/^twilio(docs)?$/, "twilio.com"],
-  [/^canva$/, "canva.com"],
-  [/^stripe$/, "stripe.com"],
-  [/^context7$/, "context7.com"],
-  [/^tailscale$/, "tailscale.com"],
-];
-
-/** MCP hosts that are not the provider's site (their favicon is a generic
- * globe), mapped to the site that has the logo. */
-const KNOWN_MCP_HOSTS: Readonly<Record<string, string>> = {
-  "api.githubcopilot.com": "github.com",
-  "gmailmcp.googleapis.com": "mail.google.com",
-  "drivemcp.googleapis.com": "drive.google.com",
-  "calendarmcp.googleapis.com": "calendar.google.com",
-};
-
-/** The mark of an app known by its name, its MCP address, or both: the
- * site whose icon is its logo, and the logo itself when that icon is not
- * (Google's apps). A known MCP host first, then a known app name, then the
- * host without its "mcp." part (mcp.twilio.com is twilio.com, whose favicon
- * is the logo), then the host itself; no site without either. */
-export function providerMark(name: string, url?: string | null): { site: string | null; logo: string | null } {
-  const host = hostOf(url ?? undefined);
-  const key = appKey(name);
-  const byHost = host ? KNOWN_MCP_HOSTS[host] : undefined;
-  const known = KNOWN_APPS.find(([pattern, site]) => (byHost ? site === byHost : key !== "" && pattern.test(key)));
-  if (known) return { site: known[1], logo: known[2] ?? null };
-  if (byHost) return { site: byHost, logo: null };
-  if (!host) return { site: null, logo: null };
-  const labels = host.split(".");
-  const at = labels.lastIndexOf("mcp");
-  return { site: at >= 0 && labels.length - at - 1 >= 2 ? labels.slice(at + 1).join(".") : host, logo: null };
-}
-
-/** Sites that host code for every project: a plugin whose homepage is its
- * repository there would wear that host's logo, which is not its own. */
-const CODE_HOSTS = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org"]);
-
-/** A marketplace plugin's real mark (2026-10-28: most showed the generic
- * puzzle): the icon its entry declares, else its homepage's site (its
- * favicon), else the app it is named for (github is GitHub's mark), else
- * none. A homepage on a code host only counts for that host's own app. */
-export function pluginMark(plugin: { name: string; homepage?: string; icon?: string }): { logo: string | null; site: string | null } {
-  const known = providerMark(plugin.name);
-  const icon = plugin.icon && /^https:\/\//i.test(plugin.icon) ? plugin.icon : null;
-  const host = hostOf(plugin.homepage)?.replace(/^www\./, "") ?? null;
-  const site = host && !(CODE_HOSTS.has(host) && known.site !== host) ? host : null;
-  if (icon) return { logo: icon, site: site ?? known.site };
-  if (site) return { logo: known.site === site ? known.logo : null, site };
-  return known;
-}
 
 /** Every row, deduplicated: a featured plugin already added shows once, as
  * the MCP server it became. */
@@ -252,7 +180,7 @@ export function buildPluginItems(sources: PluginSources): PluginItem[] {
       id: `${GROK_CONNECTOR_PREFIX}${id}`,
       name,
       description: sources.grok!.description,
-      domain: "grok.com",
+      domain: GROK_CONNECTORS_DOMAIN,
       category: categoryFromTags([connector.tag]),
       installed: false,
       status: "available",
@@ -267,7 +195,7 @@ export function buildPluginItems(sources: PluginSources): PluginItem[] {
       id: "whop",
       name: "Whop",
       description: sources.whop.description,
-      domain: "whop.com",
+      domain: WHOP_DOMAIN,
       category: "sales",
       installed: sources.whop.connected,
       status: sources.whop.connected ? "connected" : "available",
@@ -282,7 +210,7 @@ export function buildPluginItems(sources: PluginSources): PluginItem[] {
       id: "tailscale",
       name: "Tailscale",
       description: sources.tailscale.description,
-      domain: "tailscale.com",
+      domain: TAILSCALE_DOMAIN,
       category: "other",
       installed: sources.tailscale.connected || Boolean(sources.tailscale.pending),
       status: sources.tailscale.connected

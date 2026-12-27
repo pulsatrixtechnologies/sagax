@@ -12,15 +12,17 @@
 import { isPersistentQuestionCard } from "../shared/ask-question.ts";
 
 type RequestCard = Parameters<typeof isPersistentQuestionCard>[0] & {
-  requestId?: string; approvalOrigin?: unknown; answered?: string; dismissed?: boolean;
+  requestId?: string; approvalOrigin?: unknown; confinedRequest?: unknown; answered?: string; dismissed?: boolean; rulesChangeRequest?: unknown;
 };
 
 /** An open request card of this turn that a Stop of the turn settles
  * (closeOpenApprovals): not answered or put away, not another origin's
- * approval, not a durable proposal (routine, skill). */
+ * approval, not a durable proposal (routine, skill, a confined turn's write, a
+ * member's rules change, which waits in the owner's chat and was raised by none
+ * of its turns). */
 export function openTurnRequestCard(card: RequestCard | null | undefined): boolean {
   return Boolean(card?.requestId) && !card!.approvalOrigin && !card!.answered && !card!.dismissed
-    && !card!.routineRequest && !card!.skillRequest;
+    && !card!.routineRequest && !card!.skillRequest && !card!.confinedRequest && !card!.rulesChangeRequest;
 }
 
 /** #4475: an open card a Stop of its turn would close unanswered (a

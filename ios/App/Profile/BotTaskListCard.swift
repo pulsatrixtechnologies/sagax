@@ -146,7 +146,7 @@ struct BotTaskListCard: View {
             guard (note.object as? String) == bot.id else { return }
             Task { await reload() }
         }
-        .sheet(item: $opened) { open in
+        .themedSheet(item: $opened) { open in
             NavigationStack {
                 if let task = tasks?.first(where: { $0.id == open.id }) {
                     BotTaskDetailView(
@@ -163,9 +163,9 @@ struct BotTaskListCard: View {
             }
             .environmentObject(session)
         }
-        .confirmationDialog(Text("Remove this task?"), isPresented: Binding(
+        .themedConfirmation(Text("Remove this task?"), isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
-        ), titleVisibility: .visible, presenting: removing) { task in
+        ), presenting: removing) { task in
             Button(String(localized: "Remove"), role: .destructive) {
                 Task { await perform(.remove, on: task) }
             }
@@ -584,7 +584,7 @@ struct BotTaskDetailView: View {
                 .accessibilityIdentifier("task-detail-history")
             }
         }
-        .confirmationDialog(Text("Remove this task?"), isPresented: $confirmingRemove, titleVisibility: .visible) {
+        .themedConfirmation(Text("Remove this task?"), isPresented: $confirmingRemove) {
             Button(String(localized: "Remove"), role: .destructive) {
                 Task { if await perform(.remove) { dismiss() } }
             }

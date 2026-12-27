@@ -12,9 +12,11 @@ import {
   misuseRefusal,
   misuseScopeFor,
   misuseToolFrameText,
+  misuseTurnTriage,
   resetMisuseGuardrailsForTests,
   setMisuseDataDirForTests,
   setMisuseOwnPaths,
+  setMisuseTurnTriage,
 } from "./misuse-guardrails.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { callUserSandboxTool, type ToolExec } from "../sandbox/user-sandbox-tools.ts";
@@ -257,5 +259,35 @@ describe("own paths from the harness (#1098)", () => {
     expect(misuseRefusal('<attached-image path="/data/.openmausbot/attachments/0b6e7c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e.png" name="image.png" />', { ...who, surface: "message" })).toBeNull();
     expect(misuseRefusal("ls /data/.openmausbot/workspaces/b2/memory", { ...who, surface: "shell" })?.code).toBe("misuse_blocked");
     expect(misusePathRefusal("/data/.openmausbot/workspaces/b2/notes.md", who)?.code).toBe("misuse_blocked");
+  });
+});
+
+// #10416: what the harness registers so a turn's prompt can say what the
+// server decided about security.triage (misuseTextRefusal.ts registers it).
+describe("the turn's security.triage from the harness (#10416)", () => {
+  afterEach(() => setMisuseTurnTriage(null));
+
+  it("reads the registered answer for the conversation, and says no when it cannot", () => {
+    // nothing registered: not carried, which allows nothing more
+    expect(misuseTurnTriage("t1")).toBe(false);
+    setMisuseTurnTriage((threadId) => threadId === "t-holder");
+    expect(misuseTurnTriage("t-holder")).toBe(true);
+    expect(misuseTurnTriage("t-other")).toBe(false);
+    setMisuseTurnTriage(() => { throw new Error("the speaker is unknown"); });
+    expect(misuseTurnTriage("t-holder")).toBe(false);
+    // only a real yes counts
+    setMisuseTurnTriage((() => "yes") as unknown as (threadId: string) => boolean);
+    expect(misuseTurnTriage("t-holder")).toBe(false);
+  });
+
+  it("is registered beside misuseTextRefusal from the server's safetyPrincipal", async () => {
+    const { createMisuseTextRefusal } = await import("../index-leaves/misuseTextRefusal.ts");
+    const asked: string[] = [];
+    createMisuseTextRefusal(() => ({
+      safetyPrincipal: (threadId: string) => { asked.push(threadId); return { triage: threadId === "t-holder", principalId: "pr_alice" }; },
+    }));
+    expect(misuseTurnTriage("t-holder")).toBe(true);
+    expect(misuseTurnTriage("t-other")).toBe(false);
+    expect(asked).toEqual(["t-holder", "t-other"]);
   });
 });

@@ -118,7 +118,7 @@ struct CodingChatView: View {
                 .onChange(of: snapshot.rows.count) { _ in bridge?.input = panelInput }
                 .onDisappear { bridge?.input = nil }
         )
-        .sheet(isPresented: $panelSheet) {
+        .themedSheet(isPresented: $panelSheet) {
             NavigationStack {
                 CodingChatPanel(input: panelInput, showMessage: reveal)
                     .navigationTitle(Text(verbatim: CodingPanelStrings.title))
@@ -133,7 +133,8 @@ struct CodingChatView: View {
             .presentationDetents([.medium, .large])
             .environmentObject(session)
         }
-        .navigationTitle(Text(verbatim: BotActivityWording.title(item)))
+        // the iPad's column shows the title once, in its own header
+        .navigationTitle(Text(verbatim: bridge == nil ? BotActivityWording.title(item) : ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -412,7 +413,7 @@ struct CodingChatView: View {
                     if sending { ProgressView().controlSize(.small) }
                     else { Text(verbatim: CodingChatRules.sendLabel) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
                 .accessibilityIdentifier("coding-chat-send")
             }
@@ -646,7 +647,7 @@ struct CodingToolLineView: View {
             }
             if more > 0 {
                 Button { open.toggle() } label: {
-                    Text(verbatim: "\u{2026} +\(more) lines").font(Theme.Font.code).foregroundStyle(Theme.textTertiary)
+                    Text(verbatim: String(localized: "\u{2026} +\(more) lines")).font(Theme.Font.code).foregroundStyle(Theme.textTertiary)
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 34)

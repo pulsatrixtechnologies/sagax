@@ -6,6 +6,11 @@ the voice button, + and send. The pill now stays visible and shows a clear
 unavailable or loading state instead of disappearing when the usage data cannot
 be read.
 
+Since #10385 the pill is two rings (`docs/model-modes.md`): the scene and the
+script below draw the plan's ring, held to the same rule by
+`src/components/ComposerMeter.stays.dom.test.ts`; the captures show the pill of
+the day.
+
 `src/gallery/usage-pill-stays.html` is the headless scene: the bar as it opens,
 then another conversation opened while Claude limits the plan read (HTTP 429),
 and the pill's detail then.
@@ -21,7 +26,7 @@ Headless Chrome (`scripts/capture/usage-pill-stays.mjs`, folder
 | Another conversation opened | | ![After, another conversation opened](../screenshots/usage-pill-stays/after-switch.png) |
 | The pill's detail under a 429 | | ![After, the pill's detail under a 429](../screenshots/usage-pill-stays/after-switch-detail.png) |
 
-The script prints whether the pill is in the bar and what it says at each step.
+The script prints whether the ring is in the bar and what it says at each step.
 
 ## Checks
 

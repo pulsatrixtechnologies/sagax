@@ -54,3 +54,12 @@ it("starts wrapped only for a single line longer than 80 characters", () => {
   expect(render("x".repeat(80))).not.toContain("is-wrap");
   expect(render("x".repeat(81) + "\ny")).not.toContain("is-wrap");
 });
+
+it("gives its toolbar an intrinsic width, so a short block keeps its label and tools (#10175)", () => {
+  // the toolbar is a query container: without this it weighs nothing and a
+  // shrink-wrapped reply takes the width of the code alone
+  const html = renderToStaticMarkup(createElement(CodeBlock, { code: "ls", lang: "bash" }));
+  const toolbar = html.match(/data-block-tools="" class="([^"]*)"/)?.[1] ?? "";
+  expect(toolbar).toContain("@container/codeblock");
+  expect(toolbar).toContain("[contain-intrinsic-inline-size:22rem]");
+});

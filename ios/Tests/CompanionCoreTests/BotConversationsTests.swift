@@ -57,6 +57,15 @@ final class BotConversationsTests: XCTestCase {
         XCTAssertEqual(lines.map(\.speakerName), ["Bravo"])
     }
 
+    /// #9826: an application's line carries the person's sender, and is named after the application.
+    func testAnApplicationsLineIsNamedAfterIt() throws {
+        let line = try JSONDecoder().decode(Message.self, from: Data(#"{"id":"1","role":"user","kind":"text","at":1,"aiClient":true,"unproven":true,"application":"Osprey Desk","sender":{"name":"Ada","id":"pr_ada"},"text":"[Message from @Bravo, another bot in this Sagax workspace.] Hi"}"#.utf8))
+        XCTAssertEqual(PeerLine.parse(line), PeerLine(botId: nil, name: "Osprey Desk", delivery: .aiClient, body: line.text ?? ""))
+        XCTAssertEqual(ReplyPreview.author(of: line, fallbackName: nil), .named("Osprey Desk"))
+        let shown = BotConversations.lines([line], selfId: "a", selfName: "Alpha", row: row("t", at: 0))
+        XCTAssertEqual(shown.map(\.speakerName), ["Osprey Desk"])
+    }
+
     func testVisibleOnlyOnTheMainThreadAndSkipsALinkedExchange() {
         let rows = [row("w1", at: 1), row("w2", at: 2)]
         XCTAssertEqual(

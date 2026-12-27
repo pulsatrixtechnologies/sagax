@@ -15,7 +15,7 @@
 // kept as given for the turn's speaker, compared case-insensitively). Anyone else, an administrator included,
 // gets null here and 404 at the route.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -200,6 +200,20 @@ export class ListeningSessions {
         this.heard.set(id, booted);
       }
     }
+  }
+
+  /** Account deletion: every session this person ran, and every session of a
+   * conversation deleted with their account. */
+  forgetPerson(principalId: string, threadIds: ReadonlySet<string>): void {
+    const who = principalId.trim().toLowerCase();
+    for (const { id, threadId } of this.listFiles()) {
+      if (!threadIds.has(threadId) && this.read(id)?.principalId.trim().toLowerCase() !== who) continue;
+      this.live.delete(id);
+      this.heard.delete(id);
+      this.threadOf.delete(id);
+      rmSync(this.pathOf(threadId, id), { force: true });
+    }
+    for (const threadId of threadIds) if (/^[A-Za-z0-9_-]{1,128}$/.test(threadId)) rmSync(join(this.deps.dir, threadId), { recursive: true, force: true });
   }
 
   /** Starts a session in the person's conversation with the bot and writes

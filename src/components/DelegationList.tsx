@@ -13,7 +13,8 @@
 // with an X and a composer), in this conversation (unified chat: never a
 // conversation switch, never "Open thread"); with onOpen (threads shown)
 // the click opens what it always did.
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { trackFeatureUsed } from "@/lib/insights";
 import { Check, CircleAlert, CircleDashed, Loader2, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -129,6 +130,8 @@ export function DelegationList({ entries, owner, botOf, modelOf, onOpen, inline 
    * bot-to-bot sheet, here. false: the rows are plain (a static listing). */
   inline?: boolean;
 }) {
+  // Delegation shown: a product entry point, a catalog name only.
+  useEffect(() => { trackFeatureUsed("delegation"); }, []);
   const bubbleWidths = useChatBubbleWidthClasses();
   // Which teammate's work is open (one sheet at a time).
   const [work, setWork] = useState<string | null>(null);

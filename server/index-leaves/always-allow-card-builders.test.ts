@@ -80,7 +80,7 @@ const BUILDERS: Array<{ name: string; ownerRule: (switchOn: boolean) => Promise<
     ownerRule: async () => {
       const { host, cards } = fixture({ sharedComputersEnabled: () => false, cfg: {}, IDENTITY: { kind: "solo" }, STEP_UP_CLASSES: [], ruleCoversExactScope: () => false });
       createBotActs(() => host)();
-      captured.deps.postCard({ threadId: "t1", botId: "bot1", botName: "Osprey", botColor: "#123456", requestId: "r1", summary: "Change a setting", rule });
+      captured.deps.postCard({ threadId: "t1", botId: "bot1", botName: "Osprey", botColor: "#123456", requestId: "r1", summary: "Change a setting", target: { kind: "route", method: "PATCH", path: "/api/bots/bot1" }, rule });
       return cards[0]?.card.ownerRule;
     },
   },
@@ -127,4 +127,24 @@ describe("every card builder reads the one Always allow verdict", () => {
     setOrgApprovalPolicySource(() => ({ alwaysAllow: false }));
     expect(await ownerRule(false), "switch off: none").toBeUndefined();
   });
+});
+
+it("replaces only dead sleep return cards, leaving native tool approvals and live groups open", async () => {
+  const { host, cards } = fixture();
+  const { settleSafetyHold } = await import("../safety/safety-review.ts");
+  const ask = createConfirmHeldCard(() => host);
+  const request = { threadId: "t1", botId: bot.id, tool: "mcp__sagax-desktop__write_file", summary: "Return reports", once: true, lidReturn: true };
+  cards.push({ id: "native", card: { tool: request.tool, heldCode: "approval.held.native", requestId: "ordinary" } });
+  cards.push({ id: "dead", card: { lidReturn: true, requestId: "old" } });
+  const first = ask(request);
+  const second = ask(request);
+  try {
+    expect(cards[0].card.dismissed).toBeUndefined();
+    expect(cards[1].card).toMatchObject({ dismissed: true, expired: true, options: [] });
+    expect(cards[2].card.dismissed).toBeUndefined();
+    expect(cards[3].card.dismissed).toBeUndefined();
+  } finally {
+    for (const row of cards.slice(2)) settleSafetyHold(row.card.requestId, "deny");
+    await Promise.all([first, second]);
+  }
 });

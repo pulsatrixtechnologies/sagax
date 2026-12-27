@@ -129,7 +129,12 @@ in chat is unchanged. Tests: `server/approvals/approval-level-prompt.test.ts`,
 - Such a card keeps a rule of its own kind (`from: "unproven"`,
   `server/approvals/unproven-rule.ts`): a digest of the whole request (tool,
   every argument, the exact command and its folder, all that a proposal's card
-  shows) and a digest of the source (the number shown and the way it came).
+  shows) and a digest of the source (the number shown and the way it came, or
+  the application the person authorized, #9826). The card and the list say so.
+  A routine's card is kept by its request (`operation`, every field of the
+  routine), not by its lines, which tell the runs to come as the clock has
+  them, nor by its print, which holds the card's own id (#10519): the same
+  routine asked again later is that same request.
 - It answers that same request from that same source only, never an ordinary
   turn, an email's or a held card; no other rule answers for a text.
 - Deny and Ask first rules still come first. A request whose arguments are not
@@ -153,6 +158,12 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   `sagax:conversation`). A value too long to keep offers no rule, never a
   wider one. Non-engine cards match the whole scope key for key
   (`ruleCoversExactScope`).
+- Configured file and code tools (#9780, M-20261224-016) offer two owner
+  rules. Always allow this request keeps the complete call digest. The
+  separate `ownerRuleTool` choice names the bot, tool and app and covers
+  other inputs. Both bind the provider and server configuration and can
+  be removed in Settings > Security. File deletions (`delete_file` and
+  `remove_file`) offer only the exact request, including by email.
 - Situations (`OwnerRule.from`): a held card (safety hold, sandbox
   widening) and a turn that is not the person's own words (routine,
   webhook, another bot, their real computer) are answered only by a rule
@@ -164,6 +175,61 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
+- What comes from outside (a confined turn: an email, a phone message or another trigger woke it)
+  keeps and is answered by its own rules (D-20261222-102, M-20261224-016):
+  - "Always allow" on its card keeps that very request (the same tool, every
+    argument, the same folder) from that source: the number for a text
+    (`unproven-rule.ts`), the email channel for an email. It answers no other
+    request and no other turn, the person's own included.
+  - Except for file deletions, an email's card also offers the whole tool by email
+    (`ownerRuleTool`, `server/approvals/mail-rule.ts`; `ruleScope: "tool"` on the
+    answer). It answers every request of that tool of that bot that comes by email, and
+    nothing else. When the engine does not tell a request whole, it is the only
+    Always allow offered.
+  - A rule kept anywhere else answers there only when it says so: "Also for
+    requests by email, by text or from an authorized application" on the rule
+    (`OwnerRule.outside`, `PATCH /api/approval-rules/:id { outside }`), off on every
+    rule until the person turns it on where their rules are listed
+    (`OutsideRuleSwitch`). It then answers what it answers in their own turn, and no
+    more. This makes D-20261222-067 precise.
+    What a text's act makes when such a rule answers it (a room's goal, a message
+    posted later) goes through with no card and keeps its mark: only a rule kept on
+    the card of that very request is their yes to it (`server/bots/bot-act.ts`).
+  - That one setting covers the three (D-20261225-002): on, the rule answers what an
+    application the person authorized asks (#9826) with no card, exactly as it
+    answers an email or a text (`answersOutside`, `server/approvals/mail-rule.ts`,
+    which no longer reads the source). Off, as on every rule by default, such a
+    request keeps its card each time and is answered only by the Always allow kept
+    on its own card. An application still reaches only its own route, the team and
+    the actions the person gave it, and what it sends stays a line that is not the
+    person's: its words turn no setting on and answer no card. Its source still
+    says by itself that it is an application's (`applicationSource`,
+    `server/messages/written-by.ts`), also once several sources are read as one
+    (`sourcesAsOne`); no rule lookup reads that any more.
+  - A rule kept on an email's card before this says neither: it asks once again.
+  - A Refuse or Ask first rule, a security key and the organization's switch come first,
+    as everywhere.
+  - An Allow in the person's own words has the same setting, off until they turn it
+    on in the same list (`CustomRule.outside`, `PATCH /api/custom-rules/:id
+    { outside }`, `OutsideWordRuleSwitch`; read by `wordRulesOutside`). On, it answers
+    there whoever it names as starting the turn, within its risk scope as ever.
+  - A bot turns either setting on or off at once only on the person's own words for it
+    (`askedChange`, `server/rules/outside-words.ts`): a question about it, a rule named
+    for another reason, or an email or a text asked for something else waits on a card,
+    which says the setting and the rule in words. Their words count when they name email
+    or text; words that name only an application wait on that card too. In an email's, a
+    text's or an application's turn nothing is changed by what that turn says.
+- A request of an email's turn that plainly writes, moves, replaces or deletes a
+  settings file of the bot's own engine on this machine (the list is at the head of
+  `server/workspace/engine-settings-files.ts`) is refused with no card and whatever rule
+  was kept (D-20261222-025, `docs/code/reach.md`). Any other request asks
+  (D-20261222-102): everything a text asks, these files included; and by email, one that
+  only reads, runs or names what is in these folders, a file of that name in another
+  project, another bot's folder or another system, and a command that is hard to read.
+  On macOS an approval leaves the operating system's write restrictions on the
+  engine and its descendants in place (#10463). Elsewhere a command allowed on a
+  card can still change a settings file in a way the server does not read.
+  Changes the person makes in the app or by hand stay.
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.
@@ -766,6 +832,15 @@ Organization and Team use the existing responder and conversation verdicts.
 eligible request. `?ignored=1` includes those still-open requests in a
 separate field. The original request stays open and other approvers keep
 their own inbox state.
+
+The list also holds the work handed to the person: an open sign-in card and an
+open key or saved-login card (`server/approvals/handed-rows.ts`, kind
+`handoff`). Each is listed once, for one person (whose vault or saved key it
+is, else who wrote the line the bot was answering, else the conversation's
+starter or the bot's owner; a confidential conversation is its owner's), and
+leaves when the card closes. A card a teammate's question or a routine's report
+already lists is not listed again. These rows are not waiting items: the card
+is already in its conversation.
 
 History and Journal scope decisions to the person's own activity before any
 search. In a shared installation, `GET /api/approvals/journal?export=1` carries

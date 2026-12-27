@@ -31,7 +31,7 @@ export function agentApiMessages(rows: readonly Message[]): StoredMessage[] {
     ...(message.kind === "options" && message.card?.requestId && isPersistentQuestionCard(message.card)
       ? { question: { answered: Boolean(message.card.answered && message.card.answered !== "unavailable"), late: String(message.card.requestId).startsWith("ask-choice-") } }
       : {}),
-    sender: message.from?.name ?? message.peerAsk?.name ?? lineAuthorName(message) ?? null,
+    sender: message.from?.name ?? message.peerAsk?.name ?? message.application ?? lineAuthorName(message) ?? null,
     tool: message.tool ? { name: message.tool.name, ok: message.tool.ok, limitFailover: message.tool.limitFailover } : null,
     turnSucceeded: message.turnSucceeded,
     attachments: [

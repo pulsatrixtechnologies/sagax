@@ -151,7 +151,7 @@ describe("the Dots layout's left column", () => {
     const sidebar = list()!;
     const rows = (attribute: string) => [...sidebar.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
     if (layout === "claude") {
-      expect(places(sidebar)).toEqual(["new", "library", "search"]);
+      expect(places(sidebar)).toEqual(["new", "search", "library", "routines", "capabilities"]);
       expect(rows("data-sidebar-thread-row")).toEqual(["t-atlas-2", "t-atlas", "t-iris"]);
     } else {
       expect(rows("data-sidebar-section-id")).toEqual(["section:Ops"]);
@@ -392,6 +392,46 @@ describe("the Dots layout's left column", () => {
     expect(list()!.querySelector("[data-dots-list-head]")).toBeNull();
   });
 
+  it("the rail takes New and Search once the list that heads them is gone (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(places(rail())).toEqual(["home", "pages", "routines"]);
+    await resize(700);
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="new"]')!.click(); });
+    expect(compose).toHaveBeenCalledTimes(1);
+    await resize(1338);
+    await act(async () => { toggle().click(); });
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+  });
+
+  it("a phone drawer draws the rail's places above the list, and More (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    state = { ...state, activeView: "routines" };
+    viewport.width = 390;
+    await draw();
+    const drawn = () => host.querySelector<HTMLElement>("[data-dots-drawer-places]")!;
+    expect(places(drawn())).toEqual(["home", "pages", "routines"]);
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="home"]')!.click(); });
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="pages"]')!.click(); });
+    expect(dispatched).toEqual([{ type: "showChat" }, { type: "showPublishedPages" }]);
+    await act(async () => { drawn().querySelector<HTMLElement>("[data-places-more]")!.closest("button")!.click(); });
+    expect([...document.querySelectorAll<HTMLElement>('[role="menu"] [data-menu-key]')].map((item) => item.dataset.menuKey)).toEqual(["team-map", "memory", "achievements"]);
+  });
+
+  it("the places of the rail and of its list head are hidden from Customize (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    act(() => customize.begin());
+    const hide = (id: string) => host.querySelector<HTMLButtonElement>(`[data-ui-movable-hide="${id}"]`)!;
+    for (const id of ["pages", "routines", "capabilities", "new", "search"]) expect(hide(id), id).not.toBeNull();
+    expect(host.querySelector('[data-ui-movable="home"]')).toBeNull();
+    act(() => hide("pages").click());
+    expect(places(rail())).toEqual(["home", "routines"]);
+    act(() => hide("search").click());
+    expect(host.querySelector("[data-dots-list-search]")).toBeNull();
+  });
+
   it("the default layout draws no rail and the sidebar as before", async () => {
     await draw();
     expect(rail()).toBeNull();
@@ -399,4 +439,11 @@ describe("the Dots layout's left column", () => {
     expect(list()!.dataset.sidebarDensity).toBe("comfortable");
     expect(list()!.querySelector("[data-sidebar-account-row]")).not.toBeNull();
   });
+});
+
+it("never mirrors pinned unread replies on Home", async () => {
+  interfaceLayoutChoice.set("dots");
+  state.bots[1]!.tasks![0]!.pinned = true;
+  await draw();
+  expect(host.querySelector("[data-icon-rail-unread]")).toBeNull();
 });

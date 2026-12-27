@@ -1,9 +1,7 @@
-import type { RemoteSessionOs } from "../../shared/remote-session";
+import type { RemoteSessionView } from "../../shared/remote-session";
 
-/** OSes where live control is offered. Windows only for now; the server's
- * control manager is the authority and refuses the rest, but the UI uses this
- * to show the toggle (and the view-only note otherwise). Keep in step with
- * server/remote-support/remote-control-helper.ts controlSupported. */
-export function controlSupportedOs(os: RemoteSessionOs): boolean {
-  return os === "windows";
+/** The app streams all three desktops. Only Windows has a script helper.
+ * Older attended app cards identify themselves through screenAsks alone. */
+export function controlSupportedOs(view: RemoteSessionView): boolean {
+  return view.os === "windows" || view.client === "app" || (view.client === undefined && view.screenAsks === true);
 }

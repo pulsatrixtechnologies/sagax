@@ -43,6 +43,12 @@ export class LocalModelEndpointKeys {
     return Object.keys(row).filter((id) => typeof row[id] === "string" && row[id]!.length > 0);
   }
 
+  /** Account deletion: every key of this person. */
+  forgetPerson(person: string): void {
+    const ids = this.ids(person);
+    if (ids.length) this.apply(person, ids.map((id) => [id, null] as const));
+  }
+
   /** Apply this person's changes in one write. null deletes. */
   apply(person: string, changes: ReadonlyArray<readonly [string, string | null]>): () => void {
     const key = person.trim().toLowerCase();

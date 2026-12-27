@@ -52,4 +52,19 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     static func resolved(_ stored: String) -> AppLanguage {
         AppLanguage(rawValue: stored) ?? .system
     }
+
+    /// `String(localized:)` and the system's own controls read the process's
+    /// languages, not the SwiftUI environment: the choice is written there as
+    /// well and is complete from the next launch. "Follow the system" removes
+    /// only what the app wrote itself (never a choice made in iOS Settings).
+    static func apply(_ stored: String, to defaults: UserDefaults = .standard) {
+        let marker = "app.languageWritten"
+        if let code = resolved(stored).locale?.identifier {
+            defaults.set([code], forKey: "AppleLanguages")
+            defaults.set(true, forKey: marker)
+        } else if defaults.bool(forKey: marker) {
+            defaults.removeObject(forKey: "AppleLanguages")
+            defaults.removeObject(forKey: marker)
+        }
+    }
 }

@@ -29,7 +29,7 @@ import { ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { countThreadRowsUpTo, deleteThreadRows, deleteThreadRowsInRange } from "./thread-rows-delete.ts";
 import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
-import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
+import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_HANDED_CARD, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
 export { describeMissingFts5 } from "./message-db-sealed-schema.ts";
 
 export const probeMessageDb = () => probeDatabase(db());
@@ -953,7 +953,7 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn" | "unproven" | "unprovenBy"> {
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn" | "unproven" | "unprovenBy" | "application" | "provenance"> {
   text: string; confined?: import("../../shared/confined-by.ts").ConfinedBy; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
   prompt?: string;
   replyToId?: string;
@@ -1378,6 +1378,15 @@ export function openRequestCardRows(): Array<{ threadId: string; message: Messag
   return openableWithThread(rows);
 }
 
+/** #9864: every sign-in or key card that may still wait on its person,
+ * through the messages_open_handed_cards index. A superset: the caller
+ * checks the decoded card. */
+export function openHandedCardRows(): Array<{ threadId: string; message: Message }> {
+  const rows = cached(`SELECT thread_id, id, json, sealed, key_id FROM messages WHERE ${OPEN_HANDED_CARD} ORDER BY thread_id, rowid`)
+    .all() as unknown as Array<StoredRow & { thread_id: string }>;
+  return openableWithThread(rows);
+}
+
 /** #3542: the rows of one thread between two times (inclusive) that may be
  * one half of an ask (a "needs you" card, an input request): Today pairs an
  * open ask's two halves from these, through messages_thread_at, never from
@@ -1583,6 +1592,11 @@ export function writeThreadRead(threadId: string, participantId: string, message
     .run(threadId, participantId, messageId, at);
 }
 
+/** Account deletion: a person's read positions go from every thread that stays. */
+export function forgetThreadReadsOf(participantId: string): void {
+  db().prepare("DELETE FROM thread_reads WHERE participant_id = ?").run(participantId);
+}
+
 /** The stored-upload-name index (server/messages/message-db-attachment-names.ts),
  * which threadsReferencing answers an upload-shaped name from. Exported so a
  * test can see how often it was rebuilt. */
@@ -1687,7 +1701,7 @@ export interface RecallHit {
   kind?: "digest";
   /** the matched text, with each matched term wrapped in [brackets] */
   snippet: string;
-  /** room messages: which member said it */
+  /** room messages: which member said it; on a user-role line, the application that wrote it (#9826) */
   from?: string;
   /** a user-role line another bot delivered with ask_bot: that bot's name.
    * The stored text opens with a note saying so, but the snippet windows

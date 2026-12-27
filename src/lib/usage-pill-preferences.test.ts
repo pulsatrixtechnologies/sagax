@@ -39,7 +39,6 @@ describe("the usage pill's preferences", () => {
     for (const [choice, key, value] of [
       [usagePillInBar, "appearance.usagePillInBar", "enum:on|off"],
       [usagePillPlacement, "appearance.usagePillPlacement", "enum:inBar|above|below"],
-      [usagePillShape, "appearance.usagePillShape", "enum:bars|circles|battery|dots|text"],
       [usagePillShapeAccountMenu, "appearance.usagePillShapeAccountMenu", "enum:bars|circles|battery|dots|text"],
       [usagePillShapeMenuBar, "appearance.usagePillShapeMenuBar", "enum:bars|circles|battery|dots|text"],
       [contextIndicator, "appearance.contextIndicator", "enum:on|off"],
@@ -49,6 +48,9 @@ describe("the usage pill's preferences", () => {
       expect(spec?.value).toBe(value);
       expect(spec?.where).toContain("Conversation");
     }
+    // the message bar draws rings (#10385): its former shape stays the person's, with nothing left to set
+    expect(USER_PREFERENCE_KEYS).toContain(usagePillShape.key);
+    expect(SETTINGS.some((setting) => setting.key === "appearance.usagePillShape")).toBe(false);
   });
 
   it("default to the pill shown in the bar, three circles and the context shown, and keep each choice", () => {

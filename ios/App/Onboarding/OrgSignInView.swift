@@ -146,7 +146,7 @@ struct OrgSignInView: View {
         if let keychain = error as? SagaxSharedKeychainError {
             switch keychain {
             case .configurationMissing:
-                return .deviceStorage(detail: "Keychain not configured")
+                return .deviceStorage(detail: String(localized: "Keychain not configured"))
             case let .security(status):
                 return .deviceStorage(detail: SecCopyErrorMessageString(status, nil) as String? ?? "status \(status)")
             }

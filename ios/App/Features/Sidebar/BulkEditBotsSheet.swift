@@ -217,7 +217,7 @@ struct BulkEditBotsSheet: View {
                 Text("Each bot is changed on its own, as in its own settings: a bot that refuses keeps its values and says why.")
             }
         }
-        .confirmationDialog(summary, isPresented: $reviewing, titleVisibility: .visible) {
+        .themedConfirmation(summary, isPresented: $reviewing) {
             Button(String(localized: "Apply")) { Task { await model.apply(session: session, bots: bots) } }
                 .accessibilityIdentifier("bulk-edit-apply")
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -228,7 +228,7 @@ struct BulkEditBotsSheet: View {
         } message: {
             Text("They run commands and edit files without asking, in every thread. Use only with bots you trust.")
         }
-        .sheet(isPresented: $choosingModel) {
+        .themedSheet(isPresented: $choosingModel) {
             if let first = bots.first {
                 ModelMenuSheet(bot: first, close: { choosingModel = false }, choose: { model.model = $0 })
             }
@@ -737,8 +737,8 @@ struct BulkGrantEditor: View {
                     if let chosen, current.mode != .remove {
                         Menu {
                             ForEach(GrantLevel.allCases, id: \.self) { level in
-                                Button { setLevel(candidate.target, level) } label: {
-                                    if level == chosen.level { Label(level.label, systemImage: "checkmark") } else { Text(level.label) }
+                                MenuChoice(level == chosen.level, choose: { setLevel(candidate.target, level) }) {
+                                    Text(level.label)
                                 }
                             }
                         } label: {

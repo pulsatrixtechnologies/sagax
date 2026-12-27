@@ -96,6 +96,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
     peerSpeaker: () => ({ origin: "person" }),
     cloudGuestDriven: () => false,
     botmailConfined: Object.assign(() => false, { setOff: () => ({}) }),
+    confinedWrites: { waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     relayEnginesFor: () => [],
     approvalModeForBot: () => "ask",
     effectiveBotOwner: () => "person-1",
@@ -162,6 +163,7 @@ function call(
     method?: string;
     body?: Record<string, unknown>;
     capability?: InternalRouteContext["capability"];
+    reachOut?: InternalRouteContext["reachOut"];
   },
 ) {
   const sent: Array<{ status: number; body: unknown }> = [];
@@ -171,6 +173,7 @@ function call(
     method: opts.method ?? "POST",
     url: new URL(`http://x${opts.path}`),
     headers: {},
+    ...(opts.reachOut ? { reachOut: opts.reachOut } : {}),
     json: ((_r, status, body) => {
       sent.push({ status, body });
     }) as InternalRouteContext["json"],
@@ -222,6 +225,24 @@ describe("createInternalRoomsRoutes", () => {
     expect(offerRoomPostToBots).toHaveBeenCalled();
   });
 
+  it("asks first when somebody else reads the room, where the turn says to ask, and draws no other card", async () => {
+    for (const [humanIds, answer, status, asks] of [
+      [["pr_owner", "pr_ben"], "allowed", 201, 1], [["pr_owner", "pr_ben"], { status: 403, body: { error: "no", code: "unproven_not_allowed" } }, 403, 1],
+      [["pr_owner", "pr_ben"], null, 201, 1], [["PR_OWNER"], "allowed", 201, 0], [undefined, "allowed", 201, 0],
+    ] as const) {
+      const reachOut = vi.fn(async () => answer as never), peer = vi.fn(() => false);
+      const deps = baseDeps({ effectiveBotOwner: () => "pr_owner", peerReviewRequired: peer });
+      const room = { ...ROOM, humanIds };
+      deps.store.group = () => room as never;
+      const { sent, run } = call(createInternalRoomsRoutes(deps), { path: "/api/internal/post-to-room", body: { groupId: ROOM.id, message: "hello room" }, reachOut });
+      await run();
+      expect(sent[0]?.status, JSON.stringify([humanIds, answer])).toBe(status);
+      expect(reachOut).toHaveBeenCalledTimes(asks);
+      if (asks) expect(reachOut).toHaveBeenCalledWith({ room: ROOM.name, message: "hello room", group_id: ROOM.id });
+      expect(peer, "the other card is not even considered after her yes").toHaveBeenCalledTimes(asks && answer === "allowed" ? 0 : status === 403 ? 0 : 1);
+    }
+  });
+
   it("titles the post from stored text and directs notifications and bot replies to its thread", async () => {
     const notifyRoomPost = vi.fn();
     const offerRoomPostToBots = vi.fn();
@@ -255,6 +276,29 @@ describe("createInternalRoomsRoutes", () => {
     expect(sent[0]?.status).toBe(200);
     expect(sent[0]?.body).toEqual({ renamed: true, title: "New name" });
     expect(deps.store.renameGroupTask).toHaveBeenCalledWith(ROOM.id, ROOM.threadId, "New name");
+  });
+
+  it("POST /thread-title waits for the person's yes in a confined turn, once the name is one it may give", async () => {
+    const ask = vi.fn(() => ({ status: 202 as const, body: { waiting: true as const, code: "waits_for_person" as const, text: "Not done yet." } }));
+    const deps = baseDeps({ confinedWrites: { waits: () => true, ask } });
+    deps.store.groupTaskByThread = () => ({ threadId: ROOM.threadId, title: "Old name", openedByBotId: BOT.id });
+    deps.store.renameGroupTask = vi.fn(() => null);
+    const capability = { botId: BOT.id, threadId: ROOM.threadId, generation: "g1", depth: 0, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0 };
+    const long = call(createInternalRoomsRoutes(deps), { path: "/api/internal/thread-title", body: { title: "x".repeat(81) }, capability });
+    await long.run();
+    expect(long.sent[0]?.status).toBe(400);
+    expect(ask).not.toHaveBeenCalled();
+    const { sent, run } = call(createInternalRoomsRoutes(deps), { path: "/api/internal/thread-title", body: { title: "New name" }, capability });
+    await run();
+    expect(sent[0]?.status).toBe(202);
+    expect(deps.store.renameGroupTask).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith({ botId: BOT.id, threadId: ROOM.threadId }, { kind: "thread-title", payload: { groupId: ROOM.id, threadId: ROOM.threadId, title: "New name" }, exact: { groupId: ROOM.id, title: "New name" }, text: "New name", input: { title: "New name" } });
+    // an Always allow the person kept for that very name: done at once
+    deps.store.renameGroupTask = vi.fn(() => ({ title: "New name" })) as never;
+    deps.confinedWrites = { waits: () => true, ask: () => null };
+    const kept = call(createInternalRoomsRoutes(deps), { path: "/api/internal/thread-title", body: { title: "New name" }, capability });
+    await kept.run();
+    expect(kept.sent[0]).toMatchObject({ status: 200, body: { renamed: true } });
   });
 
   it("POST /thread-title refuses another bot and a thread outside a room", async () => {

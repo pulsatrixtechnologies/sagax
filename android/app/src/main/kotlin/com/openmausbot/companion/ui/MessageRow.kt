@@ -175,6 +175,15 @@ fun MessageRow(
             val runRef = remember(state, message.routineRun?.executionThreadId) {
                 message.routineRun?.let { state.routineExecutionRef(it) }
             }
+            if (mine && !message.application.isNullOrBlank()) {
+                Text(
+                    text = message.application.orEmpty(),
+                    fontSize = 12.sp,
+                    color = secondaryTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             MessageContent(
                 chat = chat,
                 message = message,
@@ -1311,7 +1320,7 @@ private fun CardView(chat: Chat, message: Message, haptics: Haptics, openRequest
                             haptics.play(TactileAction.CHOOSE_APPROVAL)
                             answering = true
                             scope.launch {
-                                ApprovalAnswers.choose(session, chat, card, option)
+                                ApprovalAnswers.choose(session, chat, card, option, whole = true)
                                 answering = false
                             }
                         },

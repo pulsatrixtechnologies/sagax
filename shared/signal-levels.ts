@@ -263,6 +263,11 @@ export class PersonSignalGate {
     return row;
   }
 
+  /** Account deletion: this person's count and what waited for them. */
+  forgetPerson(person: string): void {
+    if (this.state.delete(person)) this.persist();
+  }
+
   private hold(message: SignalMessage): SignalDecision {
     const at = this.now();
     const row = this.today(message.personId, at, this.prefs(message.personId));

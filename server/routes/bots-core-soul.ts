@@ -7,6 +7,7 @@ import { soulFile, readSoulDrift, writeSoulMirror } from "../bots/bot-folder.ts"
 import { parseBotProfilePatch } from "../bots/bot-profile.ts";
 import { profileRevision, profileSnapshot } from "../profiles/profile-revision.ts";
 import { recordProfileChange } from "../profiles/profile-versions.ts";
+import { cardLocale } from "../routines/routine-schedule-copy.ts";
 import { historyWriterOf } from "../history-writer.ts";
 import { sessionPrincipal } from "../auth/request-auth.ts";
 
@@ -135,7 +136,7 @@ export function createBotsCoreSoulRoutes(deps: BotsCoreRouteDeps): RouteHandler 
       if (!ownerOrAdminOf(auth, bot) && !computerOwner(auth)) {
         return json(res, 403, { error: "forbidden: only the bot owner or an admin can read what it does", code: "bot_activity_owner_only" });
       }
-      return json(res, 200, await botOverview(bot));
+      return json(res, 200, await botOverview(bot, cardLocale(url.searchParams.get("lang"))));
     }
     return PASS;
   };

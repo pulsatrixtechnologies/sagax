@@ -1125,6 +1125,7 @@
   "phone.intro.resume": "Продовжити можна будь-коли: {settings}.",
   "phone.back": "Назад",
   "phone.signIn.attention": "Безпечному доступу потрібна увага",
+  "signIn.rowLabel": "Увійди на {site}",
   "phone.signIn.title": "Увійдіть, щоб прив'язати безпечно",
   "phone.signIn.unavailable": "Онлайн-віддалений доступ зараз недоступний. Можете прив'язатися напряму через той самий Wi-Fi.",
   "phone.signIn.timedOut": "Безпечний доступ триває довше, ніж очікувалося. Спробуйте ще раз або прив'яжіться напряму на цьому Wi-Fi.",
@@ -2444,5 +2445,16 @@
   "knowledge.document.bytes": "{bytes} з {maxBytes}",
   "knowledge.document.lines": "Рядки: {lines} з {maxLines}",
   "needsYou.failed": "Бот повідомив, що робота завершилася невдачею.",
-  "needsYou.partial": "Бот повідомив, що виконано лише частину роботи."
+  "needsYou.partial": "Бот повідомив, що виконано лише частину роботи.",
+  "approval.ruleCard.titleAdd": "Додати це правило схвалення?",
+  "approval.ruleCard.titleChange": "Змінити це правило схвалення?",
+  "approval.ruleCard.titleRemove": "Вилучити це правило схвалення?",
+  "approval.ruleCard.everyBot": "кожен ваш бот",
+  "approval.ruleCard.why": "Чому: {reason}",
+  "approval.ruleCard.was": "Раніше: коли {scope} хоче: {sentence}",
+  "approval.ruleCard.when": "Коли {scope} хоче: {sentence}",
+  "approval.ruleCard.itShould": "Має: {behavior}",
+  "approval.ruleCard.confirmSave": "Підтвердження збереже це правило для вас. Правилам організації «Спочатку питати» і «Відмовити» продовжує мати пріоритет.",
+  "approval.ruleCard.confirmRemove": "Підтвердження вилучить це правило. Правилам організації «Спочатку питати» і «Відмовити» продовжує діяти.",
+  "approval.ruleCard.now": "Тепер: коли {scope} хоче: {sentence}"
 }

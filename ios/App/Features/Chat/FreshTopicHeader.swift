@@ -17,7 +17,7 @@ struct FreshTopicHeader: View {
                     Text("Back to the previous topic")
                         .font(.footnote)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .contentShape(Capsule())
@@ -31,7 +31,7 @@ struct FreshTopicHeader: View {
                     .font(.headline)
                 Text(description?.isEmpty == false ? description! : String(localized: "New topic"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: 360)

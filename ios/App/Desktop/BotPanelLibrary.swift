@@ -32,7 +32,6 @@ struct BotPanelLibrary: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     let bot: Bot
-    let docked: Bool
 
     @State private var view: BotPanelLibraryView = .files
 
@@ -60,7 +59,7 @@ struct BotPanelLibrary: View {
             // Capabilities, in that bot's scope. The sheet stays for the
             // panel-library-plugins surface.
         }
-        .sheet(isPresented: $showingPlugins) {
+        .themedSheet(isPresented: $showingPlugins) {
             NavigationStack { ScrollView { BotPanelPlugins(bot: bot).padding(16) }.navigationTitle(Text("Plugins")) }
         }
         .accessibilityElement(children: .contain)
@@ -95,7 +94,7 @@ struct BotPanelLibrary: View {
     private var content: some View {
         switch view {
         case .files:
-            AnyView(BotPanelFiles(bot: bot, docked: docked))
+            AnyView(BotPanelFiles(bot: bot))
         case .skills:
             AnyView(BotPanelSkills(bot: bot))
                 .padding(.top, 8)
@@ -531,6 +530,10 @@ enum CapabilityText {
         case "computer_off": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there."
         case "computer_network_off": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it."
         case "computer_outdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer."
+        case "enrolled_off": "Its computer is not answering: turn it on."
+        case "path_not_allowed": "Your rule for its computer keeps bots out: change that computer's access for your bots."
+        case "network_computer_off": "Your computer is not connected: open Sagax there to reach your private network."
+        case "network_routing_off": "\"Route traffic through this computer\" is off on your computer: turn it on to reach your private network."
         case "computer_engine": "This bot's engine cannot reach a server on your own computer. Use a bot on a compatible engine such as Claude Code or Codex."
         case "library_off": "The skills library is off"
         case "not_assigned": "Not assigned to this bot"
@@ -609,7 +612,7 @@ struct BotPanelCapabilities: View {
                 model.client = session.profileClient
                 await model.refresh()
             }
-            .sheet(item: $model.review) { review in
+            .themedSheet(item: $model.review) { review in
                 CapabilitySkillReviewSheet(review: review, onCancel: { model.review = nil }, onConfirm: { model.confirm(review) })
             }
             .accessibilityElement(children: .contain)

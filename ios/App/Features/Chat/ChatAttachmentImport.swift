@@ -32,7 +32,7 @@ extension ChatView {
             var imported: [PendingMessageAttachment] = []
             for item in items {
                 guard let media = try await item.loadTransferable(type: PickedAttachmentMedia.self) else {
-                    throw AttachmentImportError.unreadable("that photo or video")
+                    throw AttachmentImportError.unreadable(String(localized: "that photo or video"))
                 }
                 let candidate = media.attachment
                 try AttachmentPolicy.validate(existingAttachments + imported + [candidate], sharedHost: sharedHost)
@@ -52,7 +52,7 @@ extension ChatView {
     func importCameraPhoto(_ image: UIImage) {
         guard !preparingAttachments, !sendingMessage else { return }
         guard let data = image.jpegData(compressionQuality: 0.9) else {
-            attachmentError = AttachmentImportError.unsupported("that photo").localizedDescription
+            attachmentError = AttachmentImportError.unsupported(String(localized: "that photo")).localizedDescription
             return
         }
         let candidate = PendingMessageAttachment(id: UUID(), data: data, name: "Photo.jpg", mime: "image/jpeg", kind: .image)
@@ -120,7 +120,7 @@ extension ChatView {
             throw AttachmentImportError.unreadable(url.lastPathComponent)
         }
         let name = (displayName ?? url.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw AttachmentImportError.unreadable("that file") }
+        guard !name.isEmpty else { throw AttachmentImportError.unreadable(String(localized: "that file")) }
         let inferred = representation ?? values.contentType ?? UTType(filenameExtension: url.pathExtension)
         let mime = AttachmentPolicy.normalizedMIME(
             inferred?.preferredMIMEType ?? "application/octet-stream"
@@ -170,10 +170,10 @@ private struct PickedAttachmentMedia: Transferable {
             // consume HEIC. Video never passes through an in-memory Data.
             guard let image = UIImage(contentsOfFile: received.file.path),
                   let data = image.jpegData(compressionQuality: 0.9) else {
-                throw AttachmentImportError.unsupported("that photo")
+                throw AttachmentImportError.unsupported(String(localized: "that photo"))
             }
             guard data.count <= AttachmentPolicy.maximumSoloImageBytes else {
-                throw AttachmentImportError.tooLarge("that photo", AttachmentPolicy.maximumSoloImageBytes)
+                throw AttachmentImportError.tooLarge(String(localized: "that photo"), AttachmentPolicy.maximumSoloImageBytes)
             }
             return Self(attachment: PendingMessageAttachment(data: data, name: "Photo.jpg", mime: "image/jpeg", kind: .image))
         }

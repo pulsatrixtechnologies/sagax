@@ -77,7 +77,10 @@ posixOnly("one turn repeating the same text e2e", () => {
     });
     child.stderr!.on("data", (c) => (stderr += c));
     child.stdout!.on("data", (c) => (stderr += c));
-    const deadline = Date.now() + 20_000;
+    // The server can take half a minute to boot on a loaded machine (other
+    // suites spawning servers at the same time); 20s made this file a flake.
+    // Same 90s/120s budget as the hooks and digest e2es.
+    const deadline = Date.now() + 90_000;
     for (;;) {
       try {
         if ((await fetch(`${base}/api/health`)).ok) break;
@@ -88,7 +91,7 @@ posixOnly("one turn repeating the same text e2e", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     child?.kill("SIGTERM");

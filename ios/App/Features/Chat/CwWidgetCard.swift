@@ -85,7 +85,7 @@ struct CwWidgetCard: View {
 
     private var brandLabel: String {
         let declared = brand?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return declared.isEmpty ? "Service desk" : declared
+        return declared.isEmpty ? String(localized: "Service desk") : declared
     }
 
     private var title: String {
@@ -93,11 +93,11 @@ struct CwWidgetCard: View {
             return record.summary ?? record.name ?? record.charge ?? record.company ?? "#\(record.id)"
         }
         switch widget.family {
-        case "time": return "Time"
-        case "schedule": return "Schedule"
-        case "agreement": return "Agreements"
-        case "company": return "Companies"
-        default: return "Tickets"
+        case "time": return String(localized: "Time")
+        case "schedule": return String(localized: "Schedule")
+        case "agreement": return String(localized: "Agreements")
+        case "company": return String(localized: "Companies")
+        default: return String(localized: "Tickets")
         }
     }
 
@@ -167,11 +167,11 @@ struct CwWidgetCard: View {
 
     private func meta(_ record: CwRecordView) -> some View {
         let rows: [(String, String)] = [
-            ("Company", record.company),
-            ("Member", record.member),
-            ("Owner", record.owner),
-            ("Where", record.place),
-            ("Phone", record.phone),
+            (String(localized: "Company"), record.company),
+            (String(localized: "Member"), record.member),
+            (String(localized: "Owner"), record.owner),
+            (String(localized: "Where"), record.place),
+            (String(localized: "Phone"), record.phone),
             ("City", record.city),
             ("Hours", hours(record)),
             ("Amount", record.billAmount.map { String(format: "%.0f", $0) }),
@@ -212,8 +212,8 @@ private struct CwRecordActions: View {
             case "ticket":
                 HStack {
                     TextField("New status", text: $status)
-                        .textFieldStyle(.roundedBorder)
-                    actionButton("Update status") {
+                        .textFieldStyle(.themedBorder)
+                    actionButton(String(localized: "Update status")) {
                         let trimmed = status.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
                         submit(CwActionBody.ticketStatus(ticketId: record.id, status: trimmed, from: record.status))
@@ -221,11 +221,11 @@ private struct CwRecordActions: View {
                 }
                 TextField("What should the note say?", text: $note, axis: .vertical)
                     .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                 HStack {
                     Button(internalNote ? "Internal" : "Discussion") { internalNote.toggle() }
                         .font(.system(size: 12, weight: .medium))
-                    actionButton("Add a note") {
+                    actionButton(String(localized: "Add a note")) {
                         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
                         submit(CwActionBody.ticketNote(ticketId: record.id, text: trimmed, internalNote: internalNote))
@@ -234,21 +234,21 @@ private struct CwRecordActions: View {
             case "time":
                 HStack {
                     ForEach(["Billable", "DoNotBill", "NoCharge"], id: \.self) { option in
-                        actionButton(option == "DoNotBill" ? "Do not bill" : option == "NoCharge" ? "No charge" : "Billable") {
+                        actionButton(option == "DoNotBill" ? String(localized: "Do not bill") : option == "NoCharge" ? String(localized: "No charge") : String(localized: "Billable")) {
                             submit(CwActionBody.timeBillable(entryId: record.id, billable: option, from: record.billable))
                         }
                         .disabled(record.billable == option)
                     }
                 }
             case "schedule":
-                actionButton(record.done == true ? "Reopen" : "Mark done") {
+                actionButton(record.done == true ? String(localized: "Reopen") : String(localized: "Mark done")) {
                     submit(CwActionBody.scheduleDone(entryId: record.id, done: record.done != true))
                 }
             case "company":
                 TextField("What should the note say?", text: $note, axis: .vertical)
                     .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
-                actionButton("Add a note") {
+                    .textFieldStyle(.themedBorder)
+                actionButton(String(localized: "Add a note")) {
                     let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
                     submit(CwActionBody.companyNote(companyId: record.id, text: trimmed))

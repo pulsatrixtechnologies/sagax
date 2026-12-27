@@ -8,6 +8,7 @@ import type { CodexConfig } from "./config.ts";
 import type { McpApprovalMode } from "./mcp-mount.ts";
 import type { McpStartupTracker } from "./mcp-startup.ts";
 import type { WarmResourceLease } from "../../resources/warm-resources.ts";
+import type { LineReader } from "../line-reader.ts";
 
 /** One retained app-server process for a thread (#1969). Lives with CodexSession
  * so sessions.ts and turn-types.ts stay leaves of this module (#1381). */
@@ -44,6 +45,8 @@ export type PreparedCodexLaunch = {
   /** Mounts written on argv without going through selectedMcp (phone, messages, workplace). */
   directMounts: string[];
   directoryMounts: Set<string>;
+  /** What each change under way touches, by its item: its approval names only the item. */
+  fileChanges?: Map<string, unknown>;
   selectionConfig: { config?: Record<string, unknown> };
   commandCwd: string;
   releaseSlot: () => void;
@@ -131,7 +134,7 @@ export type CodexSession = PreparedCodexLaunch & {
   reviewNotice: (status: "warning" | "timedOut" | "denied", action?: unknown) => void;
   turnError: (error: { message?: unknown; codexErrorInfo?: unknown }) => void;
   retryLoginRace: (raw: string, refused: boolean) => boolean;
-  buf: string;
+  lines: LineReader;
   stderr: string;
   stderrSinceOutput: string;
   runLaunchAttempt: (attempt: number) => Promise<void>;

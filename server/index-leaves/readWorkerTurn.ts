@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
+import { unprovenLineText } from "../messages/written-by.ts";
 import { isOutsideLine, outsideHistory } from "../../shared/outside-line.ts";
 import { workerKey } from "../worker-lifecycle.ts";
 import {
@@ -15,7 +16,8 @@ export type Host = Record<string, any>;
 export function workerHistory(messages: readonly Message[], promptId: string): Array<{ role: "user" | "assistant"; text: string }> {
   return messages.filter((message) => message.kind === "text" && message.text && message.id !== promptId).slice(-12).map((message) => {
     const text = message.text.slice(0, 4_000);
-    return isOutsideLine(message) ? outsideHistory({ ...message, text }) : { role: message.role === "user" ? "user" : "assistant", text };
+    if (isOutsideLine(message)) return outsideHistory({ ...message, text });
+    return { role: message.role === "user" ? "user" : "assistant", text: message.application ? unprovenLineText(text, message.application) : text };
   });
 }
 

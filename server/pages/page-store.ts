@@ -18,11 +18,11 @@
 // documents per collection, bytes per document, bytes per page. The bytes
 // also count in the page person's own share (PublishedPages.ownerBytes).
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { PAGE_CAP_LIMITS, PAGE_STORE_DOC_ID, type PageStoreQuery, type PageStoreScope } from "../../shared/page-capabilities.ts";
+import { PAGE_CAP_LIMITS, PAGE_STORE_NAME, PAGE_STORE_DOC_ID, type PageStoreQuery, type PageStoreScope } from "../../shared/page-capabilities.ts";
 
 export interface StoredDoc {
   id: string;
@@ -175,6 +175,43 @@ export class PageStore {
     return { ok: true, doc: copy(doc), grew };
   }
 
+  /** Only the page's shared rows travel. Reader keys and writer identities stay here. */
+  sharedRows(pageId: string) {
+    const rows: Record<string, Record<string, unknown>> = Object.create(null);
+    for (const [name, docs] of Object.entries(this.load(pageId))) {
+      for (const [key, doc] of Object.entries(docs)) {
+        if (scopeOf(key, doc) === "shared") (rows[name] ??= Object.create(null))[doc.id] = doc.value;
+      }
+    }
+    return rows;
+  }
+
+  /** Stage the entire import before replacing anything, retaining reader rows
+   * and the original attribution of unchanged documents. */
+  replaceSharedRows(pageId: string, rows: unknown, by: string, room: number): void {
+    const object = (value: unknown): value is Record<string, unknown> =>
+      !!value && typeof value === "object" && !Array.isArray(value);
+    const invalid = new Error("Invalid page records");
+    if (!object(rows) || Object.keys(rows).length > PAGE_CAP_LIMITS.storeCollections) throw invalid;
+    const data = structuredClone(this.load(pageId));
+    for (const docs of Object.values(data)) {
+      for (const [key, doc] of Object.entries(docs)) if (scopeOf(key, doc) === "shared") delete docs[key];
+    }
+    for (const [name, values] of Object.entries(rows)) {
+      if (!PAGE_STORE_NAME.test(name) || name in Object.prototype || !object(values)) throw invalid;
+      const docs = data[name] ??= {};
+      for (const [id, value] of Object.entries(values)) {
+        if (!PAGE_STORE_DOC_ID.test(id) || id in Object.prototype || Buffer.byteLength(JSON.stringify(value)) > PAGE_CAP_LIMITS.storeDocumentBytes) throw invalid;
+        const old = this.load(pageId)[name]?.[id];
+        docs[id] = old && JSON.stringify(old.value) === JSON.stringify(value) ? old : { id, value, by, at: this.now(), scope: "shared" };
+      }
+      if (Object.keys(docs).length > PAGE_CAP_LIMITS.storeDocuments) throw invalid;
+    }
+    const bytes = Buffer.byteLength(JSON.stringify(data));
+    if (bytes > PAGE_CAP_LIMITS.storePageBytes || bytes - this.bytes(pageId) > room) throw invalid;
+    this.save(pageId, data);
+  }
+
   /** Remove one document this reader sees; false when there is none. */
   delete(pageId: string, collection: string, id: string, input: { scope: PageStoreScope; reader: string }): boolean {
     const data = structuredClone(this.load(pageId));
@@ -185,6 +222,26 @@ export class PageStore {
     if (!Object.keys(data[collection]!).length) delete data[collection];
     this.save(pageId, data);
     return true;
+  }
+
+  /** Account deletion: the documents only this reader could read, on every
+   * page. Shared documents are the page's. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const onDisk = this.dir && existsSync(this.dir) ? readdirSync(this.dir).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)) : [];
+    for (const pageId of new Set([...onDisk, ...this.cache.keys()])) {
+      const data = structuredClone(this.load(pageId));
+      let changed = false;
+      for (const [collection, docs] of Object.entries(data)) {
+        for (const [key, doc] of Object.entries(docs)) {
+          if (scopeOf(key, doc) !== "reader" || doc.by.toLowerCase() !== who) continue;
+          delete docs[key];
+          changed = true;
+        }
+        if (!Object.keys(docs).length) delete data[collection];
+      }
+      if (changed) this.save(pageId, data);
+    }
   }
 
   /** The page is revoked or deleted: its store goes. */

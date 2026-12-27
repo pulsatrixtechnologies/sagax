@@ -99,7 +99,7 @@ struct UsageHistorySection: View {
         }
         SettingsFooter(text: "Every settled turn, kept month by month on the server. Pick a period, group it, or export it for an invoice.")
             .task(id: "\(period.rawValue).\(groupBy.rawValue)") { await load() }
-            .sheet(item: $export) { file in ActivityShareSheet(items: [file.url]) }
+            .themedSheet(item: $export) { file in ActivityShareSheet(items: [file.url]) }
     }
 
     @ViewBuilder

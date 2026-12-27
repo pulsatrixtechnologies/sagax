@@ -20,6 +20,7 @@ import type { Bot } from "@/state/store";
 import { useDataWindowItem } from "./DataWindowButton";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { reportAchievement } from "@/lib/achievements";
+import { trackFeatureUsed } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
@@ -35,6 +36,7 @@ import { ComputerCard, computerWindowRequest } from "./bot-settings/ComputerCard
 import type { BrowserSignIn } from "./BrowserPanel";
 import { VoiceChatCard } from "./bot-settings/VoiceChatCard";
 import { ActivitySectionBody, CodingWorkSection, useBotCodingPanel } from "./bot-settings/ActivitySection";
+import { BotWorkSection } from "./bot-settings/UnfinishedWork";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { SuggestionsSection } from "./bot-settings/SuggestionsSection";
 import { BotNameTitleStack } from "./bot-settings/BotNameTitleStack";
@@ -73,6 +75,8 @@ import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { shellPanel, shellTopbar, useMarkedRef } from "@/lib/shell-facts";
+import { PanelHeadBand } from "./PanelHeadBand";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -102,9 +106,13 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
+  // The Skills section on screen: the product entry point, noted when it is
+  // the section the panel shows, never when the card mounts elsewhere.
+  useEffect(() => { if (section === "skills") trackFeatureUsed("skills"); }, [section]);
   const dialogRef = useRef<HTMLElement | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
   const asideRef = useCallback((node: HTMLElement | null) => { dialogRef.current = node; setPanelHost(node); }, []);
+  const panelRef = useMarkedRef(asideRef, shellPanel);
   // The opening (#6319): a spring slide, then the head, the tabs and each
   // card rise in turn; never replayed when the open panel changes bot (#5228).
   const openMotion = useOpenMotion(dialogRef, "sheet", entrance);
@@ -190,7 +198,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   useEffect(() => registerBotPanelHost(bot.id), [bot.id]);
   const reading = useSideReading(bot.id);
   // Compact head: once the in-flow tabs reach the top bar, they move into it.
-  const { bodyRef, tabsRef, compact, onBodyScroll } = useCompactPanelHead();
+  const { bodyRef, tabsRef, compact, covered, onBodyScroll } = useCompactPanelHead();
   const codingHost = useCallback((element: HTMLDivElement | null) => setCodingPanelHost(bot.id, element), [bot.id]);
   // #2149: reopened by the header pill, the panel scrolls back where it was.
   const restoredScroll = useRef(state.botPanelRestored ? panelScroll.get(`${bot.id}:${tab}`) : undefined);
@@ -287,7 +295,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     <>
       <PanelPageHostProvider value={panelHost}>
       <aside
-        ref={asideRef}
+        ref={panelRef}
         role="dialog"
         aria-labelledby="bot-settings-title"
         tabIndex={-1}
@@ -305,6 +313,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             is the chat header's pill. The mascot opens the appearance
             picker [D-20261130-046]. */}
         <div
+          ref={shellTopbar}
           {...dragProps}
           className={cn(
             "content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end px-3 pointer-events-none",
@@ -312,6 +321,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent!",
           )}
         >
+          <PanelHeadBand shown={covered} />
           {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{renderPanelTabs(panelTabs, tab, chooseTab, true)}</div>}
           {/* M-20261203-037: the person orders and hides these buttons; a
               hidden Close leaves Escape and the conversation's panel button. */}
@@ -444,6 +454,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
                   // What the bot does now and did: each folds away when empty.
                   taskList: <BotTaskSection botId={bot.id} />,
+                  unfinishedWork: <BotWorkSection key={bot.id} bot={bot} />,
                   // #2599: the agent rows only; the pull requests and branches
                   // are in the Coding tab.
                   coding: <ActivitySectionBody bot={bot} panel={codingPanel} codeWork={false} streaming={state.connected} openStepThreadId={stepThreadId} />,

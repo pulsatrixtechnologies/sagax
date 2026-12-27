@@ -44,36 +44,29 @@ struct CodeBlockView: View {
     /// header strip (raised at 30 %) with the language chip, "N lines" and
     /// Wrap, Save, Copy; the code 12/18 monospaced, 12 in.
     private func desktopBody(_ theme: DesktopTheme) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                if let language, !language.isEmpty {
-                    Text(verbatim: CodeBlocks.languageDisplayName(language))
-                        .font(theme.font(11, .medium))
-                        .tracking(0.275)
-                        .foregroundStyle(theme.ink)
-                        .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(theme.raised, in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+        // the reference layout: a block with no name has no strip over it
+        let quiet = Theme.isGrok && language?.isEmpty != false
+        let radius: CGFloat = Theme.isGrok ? 14 : 8
+        return VStack(alignment: .leading, spacing: 0) {
+            // one row while every label fits whole, else the tools under
+            // the language
+            if !quiet { ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    codeFacts(theme)
+                    Spacer(minLength: 8)
+                    codeTools
                 }
-                Text(lineCount == 1 ? "1 line" : "\(lineCount) lines")
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.inkSecondary)
-                Spacer(minLength: 8)
-                DesktopBlockTool(icon: "text.word.spacing", title: "Wrap", pressed: wrap) { wrap.toggle() }
-                    .accessibilityLabel(Text("Wrap long lines"))
-                DesktopBlockTool(icon: "arrow.down.to.line", title: "Save") {
-                    share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+                .frame(height: 33.7)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) { codeFacts(theme) }
+                    HStack(spacing: 4) { codeTools }
                 }
-                .accessibilityLabel(Text("Save as file"))
-                DesktopBlockTool(icon: "doc.on.doc", title: feedback.copied == nil ? "Copy" : "Copied") { feedback.copy("code", code) }
-                    .accessibilityLabel(Text("Copy code"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
             }
             .padding(.horizontal, 12)
-            .frame(height: 33.7)
             .background(theme.raised.opacity(0.3))
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) } }
             Group {
                 // Shiki's github-dark / -light roles, once the block is settled
                 let body = !pending && DesktopCodeHighlight.supports(language)
@@ -99,14 +92,24 @@ struct CodeBlockView: View {
             .frame(maxHeight: folded ? 352 : nil, alignment: .top)
             .clipped()
             .padding(12)
+            if collapsible {
+                // CodeBlock.tsx's fold row
+                Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1)
+                foldButton(font: theme.font(11.5), ink: theme.inkSecondary)
+                    .padding(.vertical, 6)
+                    .background(theme.raised.opacity(0.2))
+                    .hoverEffect(.highlight)
+            }
         }
         // inside the 1 pt border, as the desktop's box
         .padding(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
-        .sheet(item: $share) { item in
+        .background(theme.inset, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+        .modifier(GrokHoverTools(on: quiet, theme: theme) { codeTools })
+        .modifier(GrokBlockMenu(on: quiet) { menuItems })
+        .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
         .accessibilityElement(children: .contain)
@@ -131,55 +134,24 @@ struct CodeBlockView: View {
                     }
                 }
             if collapsible {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        if expanded { Text("Collapse") } else { Text("Show all \(lineCount) lines") }
-                    }
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity)
+                foldButton(font: .system(size: 11.5), ink: Theme.textSecondary)
                     .padding(.top, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(identifier.map { "\($0)-fold" } ?? "code-fold")
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.parity(Color.secondary.opacity(0.14), Theme.inset))
+            RoundedRectangle(cornerRadius: Theme.isGrok ? 14 : 10, style: .continuous)
+                .fill(Theme.isGrok ? Theme.cardRaised : Theme.parity(Color.secondary.opacity(0.14), Theme.inset))
         )
         .overlay(alignment: .topTrailing) {
             RichCopiedBadge(feedback: feedback, identifier: identifier.map { "\($0)-copied" } ?? "code-copied")
         }
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.isGrok ? 14 : 10, style: .continuous))
         .contextMenu {
-            Button {
-                feedback.copy("code", code)
-            } label: {
-                Label("Copy code", systemImage: "doc.on.doc")
-            }
-            Button {
-                share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
-            } label: {
-                Label("Save as file", systemImage: "square.and.arrow.down")
-            }
-            Button {
-                wrap.toggle()
-            } label: {
-                if wrap {
-                    Label("Disable line wrapping", systemImage: "arrow.left.and.right.text.vertical")
-                } else {
-                    Label("Wrap long lines", systemImage: "text.word.spacing")
-                }
-            }
+            menuItems
         }
-        .sheet(item: $share) { item in
+        .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
         .accessibilityElement(children: .contain)
@@ -187,9 +159,80 @@ struct CodeBlockView: View {
     }
 
     @ViewBuilder
+    private var menuItems: some View {
+        Button {
+            feedback.copy("code", code)
+        } label: {
+            Label("Copy code", systemImage: "doc.on.doc")
+        }
+        Button {
+            share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+        } label: {
+            Label("Save as file", systemImage: "square.and.arrow.down")
+        }
+        Button {
+            wrap.toggle()
+        } label: {
+            if wrap {
+                Label("Disable line wrapping", systemImage: "arrow.left.and.right.text.vertical")
+            } else {
+                Label("Wrap long lines", systemImage: "text.word.spacing")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func codeFacts(_ theme: DesktopTheme) -> some View {
+        if let language, !language.isEmpty {
+            Text(verbatim: CodeBlocks.languageDisplayName(language))
+                .font(theme.font(11, .medium))
+                .tracking(0.275)
+                .foregroundStyle(theme.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(theme.raised, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+        }
+        Text(lineCount == 1 ? "1 line" : "\(lineCount) lines")
+            .font(theme.font(11))
+            .foregroundStyle(theme.inkSecondary)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var codeTools: some View {
+        DesktopBlockTool(icon: "text.word.spacing", title: "Wrap", pressed: wrap) { wrap.toggle() }
+            .accessibilityLabel(Text("Wrap long lines"))
+        DesktopBlockTool(icon: "arrow.down.to.line", title: "Save") {
+            share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+        }
+        .accessibilityLabel(Text("Save as file"))
+        DesktopBlockTool(icon: "doc.on.doc", title: feedback.copied == nil ? "Copy" : "Copied") { feedback.copy("code", code) }
+            .accessibilityLabel(Text("Copy code"))
+    }
+
+    private func foldButton(font: Font, ink: Color) -> some View {
+        Button {
+            expanded.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                if expanded { Text("Collapse") } else { Text("Show all \(lineCount) lines") }
+            }
+            .font(font)
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier.map { "\($0)-fold" } ?? "code-fold")
+    }
+
+    @ViewBuilder
     private var codeText: some View {
         let text = (Text(verbatim: code) + caret)
-            .font(Theme.Font.code)
+            .font(Theme.isGrok ? Theme.mono(Theme.Font.bodySize - 1) : Theme.Font.code)
             .lineSpacing(Theme.bodyLineSpacing)
             .textSelection(.enabled)
         if wrap {

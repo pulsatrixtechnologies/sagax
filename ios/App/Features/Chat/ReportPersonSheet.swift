@@ -37,7 +37,7 @@ struct ReportPersonSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 if sent {
                     Section {
                         Label("Thanks. Your report was sent to the admins, who will review it.", systemImage: "checkmark.circle")
@@ -84,7 +84,7 @@ struct ReportPersonSheet: View {
                         Section {
                             Text(verbatim: error)
                                 .font(.system(size: 14))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Theme.danger)
                         }
                     }
                 }

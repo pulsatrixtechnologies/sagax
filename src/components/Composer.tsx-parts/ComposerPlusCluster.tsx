@@ -2,11 +2,13 @@ import { usePromptPins } from "./usePromptPins";
 import type { ReactNode, RefObject } from "react";
 import { ImagePlay, Target, X } from "lucide-react";
 import { t } from "@/lib/i18n";
-import type { Bot, Group } from "@/state/store";
+import type { Bot, ConfigStatus, Group } from "@/state/store";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { MyChromeRecordingResult } from "@/lib/my-chrome";
 import { COMPOSER_NARROW_ONLY, COMPOSER_ROWS_ALWAYS, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
 import { useLayoutPlusItems, type ResearchToggle } from "./useLayoutPlusItems";
+import { usePlusPointing } from "./usePlusPointing";
+import { useDraftReadAloudItems } from "./DraftReadAloud";
 import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
@@ -49,6 +51,8 @@ export function ComposerPlusCluster({
   setMyChromeTaught,
   learnAvailable,
   research,
+  readingBot,
+  tts,
   startDraftWith,
   engine,
   goalModeOn,
@@ -81,6 +85,9 @@ export function ComposerPlusCluster({
   setMyChromeTaught: (v: MyChromeRecordingResult | null) => void;
   learnAvailable: boolean;
   research?: ResearchToggle;
+  /** Whose voice reads the draft: the bot, or a room's first bot. */
+  readingBot?: Bot;
+  tts?: ConfigStatus["tts"];
   startDraftWith: (command: "/learn " | "/setup ") => void;
   engine: DictationEngine | null;
   goalModeOn: boolean;
@@ -93,6 +100,7 @@ export function ComposerPlusCluster({
   rowsAlways?: boolean;
 }) {
   const prompts = usePromptPins(draftId, edit, fail);
+  const readDraft = useDraftReadAloudItems(draftId, prompts.open, readingBot, tts);
   // The layout's list (the Claude layout's files, connections and memory
   // switch, #8701): without GIF, teach nor listen; the default layout keeps
   // the whole list.
@@ -108,14 +116,15 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, research);
+  const pointing = usePlusPointing(withGif, bot, group);
+  const { items, dialog } = useLayoutPlusItems(pointing.items, bot, group, research);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
   };
   return (
     <>
-      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
+      <ComposerPlusMenu items={[...readDraft, ...prompts.items, ...items]} onOpenChange={(open) => { prompts.setOpen(open); pointing.onOpenChange(open); }} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
       {dialog}
       {onSendMeme && (
         <MemePicker

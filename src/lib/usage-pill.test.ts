@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { EngineLimit } from "../../shared/limit-reset";
 import { setLocale } from "./i18n";
 import type { PlanRow, PlanWindow } from "./plan-usage";
-import { accountDetails, accountsUsage, allAccounts, backText, resetClock, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
+import { accountDetails, accountsUsage, accountWords, allAccounts, backText, resetClock, servingAccounts, usageCumul, usageDetailLayout, usagePill, type UsageAccount } from "./usage-pill";
 
 const NOW = Date.parse("2026-11-26T19:35:00Z");
 const SAT = "2026-11-29T02:00:00Z"; // Saturday 21:00 in Toronto
@@ -18,7 +18,7 @@ const row = (id: string, fiveHour: number | null, weekly: number | null, over: P
 const limit = (engine: string, over: Partial<EngineLimit> = {}): EngineLimit => ({ engine, name: engine, driver: "claude", window: "weekly", usedPercent: 40, resetsAt: null, blocked: false, ...over });
 /** The limit report's verdict: this engine refuses work until `resetsAt`. */
 const blockedAt = (engine: string, resetsAt: string, over: Partial<EngineLimit> = {}): EngineLimit => limit(engine, { usedPercent: 100, resetsAt: Date.parse(resetsAt), blocked: true, ...over });
-const pill = (accounts: readonly UsageAccount[], context: number | null = null) => usagePill({ accounts, context, now: NOW, locale: "en-CA", timeZone: "America/Toronto" });
+const pill = (accounts: readonly UsageAccount[]) => usagePill({ accounts, now: NOW, locale: "en-CA", timeZone: "America/Toronto" });
 const ids = (accounts: readonly UsageAccount[]) => accounts.map((account) => account.id);
 
 beforeEach(() => setLocale("en"));
@@ -83,8 +83,8 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
       ...["d", "e", "f", "g", "h", "i", "j"].map((id) => row(id, 0, 20)),
     ];
     const accounts = servingAccounts({ rows, serves: rows.map((entry) => entry.id), engine: "d", limits: ["a", "b", "c"].map((id) => blockedAt(id, SAT)), now: NOW });
-    const values = pill(accounts, 60);
-    expect(values).toMatchObject({ week: 44, fiveHour: 30, context: 60, blocked: false, free: 7, total: 10, tone: "quiet", backAt: null });
+    const values = pill(accounts);
+    expect(values).toMatchObject({ week: 44, fiveHour: 30, blocked: false, free: 7, total: 10, tone: "quiet", backAt: null });
     expect(values.text).toBe("wk 44%");
   });
 
@@ -117,6 +117,8 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
     const now = Date.parse("2026-11-26T15:00:00Z");
     expect(resetClock(Date.parse("2026-11-26T19:20:00Z"), now, "en-US", "America/Toronto")).toBe("2:20 PM");
     expect(resetClock(Date.parse("2026-11-28T21:00:00Z"), now, "en-US", "America/Toronto")).toBe("Sat 4 PM");
+    // midnight keeps its hour: only the zero minutes go
+    expect(resetClock(Date.parse("2026-11-28T05:00:00Z"), now, "fr-CA", "America/Toronto").replace(/\s/g, " ")).toBe("sam. 00 h");
   });
 
   it("every signed-in account together, for the account menu and the menu bar", () => {
@@ -235,8 +237,9 @@ describe("which accounts can serve (no second verdict)", () => {
   it("keeps an unavailable subscription separate from another login on the same driver", () => {
     const rows = [row("fern", 15, 27), row("mint", null, null, { state: "no-windows" })];
     const accounts = servingAccounts({ rows, engine: "mint", driver: "claude" });
-    expect(ids(accounts)).toEqual(["engine:mint"]);
+    expect(ids(accounts)).toEqual(["mint"]);
     expect(accounts[0]?.unlimited).toBeUndefined();
+    expect(accountWords(accounts[0]!)).toEqual({ alert: null, none: "no figure" });
     expect(accounts[0]?.weekly).toBeNull();
   });
 
@@ -245,6 +248,38 @@ describe("which accounts can serve (no second verdict)", () => {
     const accounts = servingAccounts({ rows: [row("a", 10, 20), key], serves: ["a", "key", "other"], engine: "a", now: NOW });
     expect(accounts.find((account) => account.id === "engine:key")?.unlimited).toBe(true);
     expect(accounts.find((account) => account.id === "engine:other")?.unlimited).toBeUndefined();
+  });
+
+  // M-20261223-082: an account that can serve is listed whatever is known of it
+  it("lists every account the server names, its figures absent with the reason, never at zero", () => {
+    const unread = [row("a", null, null, { state: "error", message: "Could not reach Claude: timeout" }), row("b", null, null, { state: "no-windows" }), row("out", null, null, { state: "signed-out" })];
+    const accounts = servingAccounts({ rows: unread, serves: ["a", "b", "out", "new"], engine: "a", now: NOW });
+    expect(ids(accounts)).toEqual(["a", "b", "engine:out", "engine:new"]);
+    for (const account of accounts) expect([account.fiveHour, account.weekly, account.blocked]).toEqual([null, null, false]);
+    expect(accounts.map((account) => account.reading)).toEqual(["failed", undefined, undefined, undefined]);
+    expect(accounts.map((account) => accountWords(account))).toEqual([
+      { alert: "Could not reach Claude: timeout", none: "no figure" }, { alert: null, none: "no figure" }, { alert: null, none: "no figure" }, { alert: null, none: "no figure" },
+    ]);
+    expect(pill(accounts)).toMatchObject({ named: null, week: null, fiveHour: null, blocked: false, free: 4, total: 4, tone: "quiet" });
+  });
+
+  it.each(["pending", "failed"] as const)("the plan report %s: the accounts are listed so, and a figure the limit report has still shows", (reading) => {
+    const accounts = servingAccounts({ rows: [], serves: ["a", "b"], engine: "a", limits: [limit("b", { usedPercent: 93 })], reading, now: NOW });
+    expect(accounts).toMatchObject([{ id: "engine:a", weekly: null, reading }, { id: "engine:b", weekly: 93 }]);
+    expect(accounts[1]!.reading).toBeUndefined();
+    expect(accountWords(accounts[0]!).none).toBe(reading === "pending" ? "reading its figures…" : "figures not read");
+    // no pool named yet either: the serving engine itself
+    expect(servingAccounts({ rows: [], engine: "a", reading, now: NOW })).toMatchObject([{ id: "engine:a", serving: true, reading }]);
+  });
+
+  it("an account whose read failed keeps the share its own limit reports", () => {
+    const failed = [row("a", null, null, { state: "error", message: "no" })];
+    expect(servingAccounts({ rows: failed, serves: ["a"], engine: "a", limits: [limit("a", { usedPercent: 93 })], now: NOW })).toMatchObject([{ id: "a", weekly: 93, reading: undefined }]);
+  });
+
+  it("says another account takes over only when the server named the pool, the serving one refuses, and one is free", () => {
+    const verdict = (blocked: string[], poolKnown = true) => usagePill({ accounts: servingAccounts({ rows, serves: ["a", "b"], engine: "a", limits: blocked.map((id) => blockedAt(id, SAT)), now: NOW }), now: NOW, poolKnown }).relay;
+    expect([verdict([]), verdict(["a"]), verdict(["b"]), verdict(["a", "b"]), verdict(["a"], false)]).toEqual([false, true, false, false, false]);
   });
 
   it("an older server names no pool: the accounts of the serving engine's provider", () => {

@@ -2,6 +2,7 @@
  * GET /api/bots (#1388 B1). Literal path, ahead of every /api/bots/:id pattern.
  * Never imports server/index.ts.
  */
+import { readOneMessage } from "../messages/message-db.ts";
 import { memberBot, memberGroup } from "../bots/bot-visibility.ts";
 import { peopleDmForViewer } from "../people/people-dms.ts";
 import { withoutForeignTeamFields } from "../threads/thread-privacy.ts";
@@ -59,11 +60,21 @@ export function createBotsCoreListRoutes(deps: BotsCoreRouteDeps): RouteHandler 
         const mine = viewerId && privateThreads() ? ensureViewerThread(bot, viewerId) : undefined;
         const record = mine ? store.projectBotForTask(bot.id, mine) ?? bot : bot;
         const wired = withoutForeignTeamFields(wireBot(record), viewerId, typeof bot.ownerUserId === "string" ? bot.ownerUserId : undefined);
+        const tasks = listedTasks(record.threadId, threadsShownTo(bot, store.tasks(bot.id), viewerId));
+        // The pinned comparison can be older than the requested transcript page.
+        // Resolve it only on this viewer's selected, visible thread.
+        const selected = tasks.find((task) => task.threadId === record.threadId);
+        const pin = limit !== 0 && selected?.pinnedMessageId && !selected.confidential
+          ? readOneMessage(selected.threadId, selected.pinnedMessageId) : null;
+        const pinnedWidget = pin?.kind === "widget" && pin.widget?.root.type === "ListView"
+          ? deps.projectBotTranscript({ threadId: record.threadId, messages: [pin] }, viewerForApproval(auth)).messages[0]
+          : undefined;
         return memberBot({
+          ...(pinnedWidget ? { pinnedWidget } : {}),
           ...wired,
           // busy while any of the viewer's threads works, not only the one shown
           ...(viewerId && privateThreads() ? viewerBotActivity(bot, viewerId) : {}),
-          tasks: listedTasks(record.threadId, threadsShownTo(bot, store.tasks(bot.id), viewerId)).map((task) => wireTask(task, bot.modelSelection, coordinated, bot)),
+          tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated, bot)),
           ...messagePage(record.threadId, limit, null, viewerForApproval(auth)),
         }, visible as never);
       });

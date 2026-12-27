@@ -8,7 +8,7 @@ import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { DeciderStatus } from "./decider-status";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotQueuedMessages, BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import { threadConversation } from "../../../shared/picture-read";
@@ -81,7 +81,7 @@ export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
-export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
+export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "finalCapture" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
   role: import("../../../shared/outside-line").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
@@ -171,7 +171,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
   peerAsk?: { botId: string; name: string; unattended?: boolean };
   /** #291: a line a person's AI client sent (send_prompt): not the person
    * typing. Folded with the bot's answer into one exchange chip. */
-  aiClient?: true;
+  aiClient?: true; /** #9826: the application that wrote the line, by name */ application?: string;
   /** #2808: a teammate's coordinate_bots reply relayed into the requester's
    * chat as it is: who wrote it, shown above the bubble. */
   relayedFrom?: { botId: string; name: string; color?: MausColor };
@@ -350,7 +350,7 @@ export interface ModelSelection {
 
 /** One of a bot's separate contexts: its own thread, transcript and
  * provider session. The bot's threadId points at the active one. */
-export interface Task extends Pick<import("../../../shared/wire").WireTask, "lastAutoPlace" | "autoStartPreference"> {
+export interface Task extends Pick<import("../../../shared/wire").WireTask, "lastAutoPlace" | "autoStartPreference" | "lastAutoCompactedAt"> {
   waitingForTeammates?: boolean;
   threadId: string;
   /** Internal routine execution; reachable through its run receipt, not history menus. */
@@ -483,16 +483,8 @@ export interface TaskUsage {
   turns: number;
   /** the most recent settled turn on its own */
   lastTurn?: { input: number; output: number; cachedInput?: number; costUsd: number | null };
-  /** what filled the model's window on the last model call, and the window's size when known.
-   * promptBytes is the assembled system prompt, in bytes, when that turn measured it.
-   * buckets are the sizes that turn could measure (a message count, and bytes:
-   * messageBytes is the size of those messages). */
-  context?: {
-    tokens: number;
-    window?: number;
-    promptBytes?: number;
-    buckets?: Partial<Record<"messages" | "messageBytes" | "tools" | "memory" | "skills" | "agents" | "prompt", number>>;
-  };
+  /** what filled the model's window on the last model call, as the server says it (shared/wire.ts) */
+  context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
 export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
@@ -570,6 +562,9 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
    * null while a clear is on its way to the server. */
   contextWindow?: number | null;
+  /** When Sagax compacts this bot's conversations: a share of the window (0
+   * to 1) or tokens. Absent, or null while a clear is on its way: the server's. */
+  compactAt?: number | null;
   /** Where this bot's turns run. Absent means the server (the fleet). */
   host?: { kind: "fleet" } | { kind: "machine"; userId: string; deviceId: string };
   /** Where this bot works. Absent means Auto. */
@@ -1332,6 +1327,7 @@ export interface AppState {
   /** Signed-in Microsoft connectors a typed trigger can subscribe through. */
   webhookGraphConnectors: GraphConnectorOption[];
   settingsOpen: boolean;
+  dotsWorkBotId?: string | null;
   /** The panel opened from a split-view section's pill: that section's bot
    * (settings or computer) or group, always at the window's right edge.
    * null: the panel is the main chat's. One panel at a time; it clears when
@@ -1521,7 +1517,7 @@ export interface AppState {
   } | null;
   /** Queued follow-up lines waiting for drain; keyed by threadId.
    * Each entry is identified by the server queueId, not by text. */
-  pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>>;
+  pendingQueued: BotQueuedMessages;
   /** queueIds whose drain frame beat the POST continuation. One-shot and
    * bounded to a short event window so other clients cannot grow it forever. */
   consumedQueueIds: Record<string, true>;
@@ -1749,6 +1745,8 @@ export type Action =
       message?: string;
       /** Exact proposal hash displayed by a current learned-skill client. */
       reviewedSha256?: string;
+      /** On a card with `wholeText`: how many characters of its text this place showed. */
+      shown?: number;
       /** remember this exact grant (the server's allowKey) for the bot */
       alwaysAllow?: { botId: string; key: string };
       /** "Always allow this session": the provider keeps the allow */
@@ -1759,13 +1757,15 @@ export type Action =
        * allow / Always deny), atomically with the answer. */
       rule?: "allow" | "deny";
       /** 2026-10-26 (#1065): "folder" keeps the card's folder rule (every
-       * file of the folder and its subfolders) instead of the exact path. */
-      ruleScope?: "folder";
+       * file of the folder and its subfolders) instead of the exact path.
+       * "tool" keeps the separate tool choice (ownerRuleTool). */
+      ruleScope?: "folder" | "tool";
       /** Local UI recovery hook for voice flows. Never sent to the server.
        * `settled` is true when the request was already settled elsewhere
        * (409): the card already shows the server's real outcome, so the
-       * caller must not roll it back. */
-      onError?: (message: string, settled?: boolean) => void;
+       * caller must not roll it back. `refused`: the server answered that
+       * it does not take this, and `message` is its own sentence. */
+      onError?: (message: string, settled?: boolean, refused?: boolean) => void;
       /** #4489: the card's receipt at the click (Allowed once, Declined),
        * rolled back if the answer does not reach the server. */
       settle?: Partial<OptionCardData>;
@@ -1842,7 +1842,7 @@ export type Action =
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "setThreadReturn"; threadReturn: AppState["threadReturn"] }
-  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
+  | { type: "toggleSettings"; dotsWork?: boolean; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
   | { type: "openRoutine"; botId: string; routineId?: string }
   | { type: "routineFocused" }
   /** 2026-11-05 (#2098): a run opens in the chat, at its message in the

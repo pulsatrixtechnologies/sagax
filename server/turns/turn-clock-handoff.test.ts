@@ -42,6 +42,7 @@ describe("turn clock at the engine hand-off", () => {
       handoffs: { dispatching: noOp }, directTurnClaimIsCurrent: () => true, directTurnClaimExists: () => true,
       fitTurnImagesForModel: async () => [], botRecoveryBackups: () => [],
       desktopModelPersonFor: (_bot: unknown, _engine: unknown, _speaker: unknown, fallback: string | null) => fallback,
+      effectiveBotOwner: (owned: unknown) => owned === bot ? "demo-owner" : undefined,
       withDesktopModelPerson: grant, runAsBotEngine: (_botId: string, work: () => unknown) => work(),
       guardTurnDispatch: (work: unknown) => work, withRecalled: (_recalled: unknown, text: string) => text,
       savedSteps: { dispatch: { sendTurn: (_engine: unknown, _replay: unknown, input: SendTurnInput, dispatch: (input: SendTurnInput) => unknown) => dispatch(input) } },
@@ -60,7 +61,7 @@ describe("turn clock at the engine hand-off", () => {
     vi.setSystemTime(handed);
     await createDispatchStartTurn(host)(state);
     const input = sendTurn.mock.calls.at(-1)![0];
-    expect(grant).toHaveBeenCalledWith("person", expect.any(Function), undefined, { botId: bot.id, threadId: "thread" });
+    expect(grant).toHaveBeenCalledWith("person", expect.any(Function), undefined, { botId: bot.id, threadId: "thread", botOwner: "demo-owner" });
     expect(input.text).toContain(turnClockNote(handed, zone));
     expect(input.text).not.toContain(turnClockNote(asked, zone));
     expect(input.recoveryText).toContain(turnClockNote(handed, zone));

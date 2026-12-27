@@ -11,10 +11,10 @@
 import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, Table2, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -199,6 +199,15 @@ export function ExpandableCell({ content, text, column }: { content: ReactNode; 
   );
 }
 
+/** The name a screen reader announces for the table region: the table's own
+ * first column, so each table says what it holds, 80 code points at most. */
+function regionName(header: readonly string[]): string | null {
+  const first = header[0]?.trim();
+  if (!first) return null;
+  const points = Array.from(first);
+  return points.length > 80 ? points.slice(0, 80).join("") : first;
+}
+
 /** A message table (`model`) or a file preview (`columns` and `rows`). */
 export function RichTable(props: ModelTableProps | RichTableProps) {
   return "model" in props ? <ModelTable {...props} /> : <GridTable {...props} />;
@@ -210,9 +219,25 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !large;
   const [filter, setQuery] = useState("");
   const { draft } = useUiCustomize();
-  const query = revealTools && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
+  const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
+  // The floating tools sit under the column titles, however tall they are.
+  const headRow = useRef<HTMLTableRowElement>(null);
+  // Keep rows still between pressing a link and releasing it, even though
+  // the empty filter loses focus on pointer down (#10175).
+  const [toolsPinned, setToolsPinned] = useState(false);
+  const [headHeight, setHeadHeight] = useState(0);
+  useEffect(() => {
+    const row = headRow.current;
+    if (!revealTools || !row) return;
+    const measure = () => setHeadHeight(row.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [revealTools]);
   const width = model.header.length;
   const texts = useMemo(() => model.rows.map((row) => row.text), [model]);
   const numeric = useMemo(() => numericColumns(texts, width), [texts, width]);
@@ -230,7 +255,10 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   useEffect(() => {
     const element = scroll.ref.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    // The bounding width, not clientWidth: a classic scrollbar (Windows,
+    // Linux) comes and goes with the fit itself, and a fit that chases it
+    // jitters the table endlessly at the edge width.
+    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
     observer.observe(element);
     return () => observer.disconnect();
   }, [scroll.ref]);
@@ -244,18 +272,25 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
     <>
     <div className="chat-table" hidden={fullscreen ? true : undefined}>
     <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined}
+      data-tools-pinned={revealTools && toolsPinned ? "" : undefined}
+      onBlur={revealTools ? (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setToolsPinned(false);
+      } : undefined}
       data-filtered={revealTools && query.trim() ? "" : undefined}
+      style={revealTools && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
-      <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
-        <Table2 size={12} aria-hidden="true" data-block-part="" className="shrink-0" />
-        <span data-block-part="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
+      <div data-block-tools="" onFocus={revealTools ? (event) => {
+        if (event.target.matches("input, :focus-visible")) setToolsPinned(true);
+      } : undefined} className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
+        <Table2 size={12} aria-hidden="true" data-block-part="" data-block-icon="" className="shrink-0" />
+        <span data-block-part="" data-block-label="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
           {query && order.length !== model.rows.length
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
-        <BlockActions zone={revealTools ? "tableTools" : undefined}>
+        <BlockActions zone={large ? undefined : "tableTools"}>
           {filterable && (
-            <label key="filter" data-block-part="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
+            <label key="filter" data-block-part="" data-block-filter="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search size={11} aria-hidden="true" />
               <input
                 type="search"
@@ -294,7 +329,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
               type="button"
               data-block-part=""
               onClick={(event) => setFullscreen(event.currentTarget)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               aria-label={t("rich.table.fullscreen")}
               title={t("rich.table.fullscreen")}
             >
@@ -303,6 +338,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           )}
         </BlockActions>
       </div>
+      {revealTools && <span data-block-reveal="" aria-hidden="true"><SlidersHorizontal size={13} /></span>}
       <div className="relative min-w-0">
         <div
           ref={scroll.ref}
@@ -314,11 +350,12 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           className={cn("overflow-auto overscroll-x-contain", large ? "max-h-[calc(94dvh-10rem)]" : long ? "max-h-[min(70vh,34rem)]" : undefined)}
           tabIndex={0}
           role="region"
-          aria-label={caption ?? t("rich.table.region")}
+          aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
         >
         <table dir={dir} className={cn("border-collapse text-[12.5px] text-ink", fit ? "w-full table-auto" : "w-max min-w-full")}>
-          <thead>
-            <tr>
+          {/* The head wears a name so rules after :has() end on a named element (#11017). */}
+          <thead data-block-head>
+            <tr ref={headRow}>
               {model.header.map((cell, column) => {
                 const active = sort?.column === column ? sort.direction : null;
                 const align = alignOf(column);
@@ -493,15 +530,18 @@ function GridTable({ columns, rows, name = t("table.title"), expanded = false, d
   const surface = (large: boolean) => (
     <div className="rich-table w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-xl border border-hairline/50 bg-panel text-ink" dir="ltr">
       <div className="flex flex-wrap items-center gap-1 border-b border-hairline/40 px-2 py-1.5">
-        <label className="flex min-w-24 flex-1 items-center gap-2 px-1 text-ink-secondary">
+        {/* wide enough for its placeholder: with less room it takes a line of its own (#10171) */}
+        <label className="flex min-w-[min(100%,15.5rem)] flex-1 items-center gap-2 px-1 text-ink-secondary">
           <Search size={13} aria-hidden="true" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
             placeholder={t("table.search")} className="w-full min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary focus-visible:ring-1 focus-visible:ring-accent" />
         </label>
+        <div className="ms-auto flex shrink-0 items-center gap-1">
         <button type="button" className="table-action" aria-label={t("table.wrap")} title={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText size={14} /></button>
         <button type="button" className="table-action" aria-label={t("table.copy")} title={t("table.copy")} onClick={() => void copy()}>{copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}</button>
         <button type="button" className="table-action" aria-label={t("table.download")} title={t("table.download")} onClick={download}><Download size={14} /></button>
         {!large && <button type="button" className="table-action" aria-label={t("table.expand")} title={t("table.expand")} onClick={(event) => { trigger.current = event.currentTarget; setOpen(true); }}><Maximize2 size={14} /></button>}
+        </div>
       </div>
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={large} sort={sort} direction={direction} headless={headless}
         onSort={(column) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null)} />
@@ -532,7 +572,10 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   useEffect(() => {
     const element = scroll.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    // The bounding width, not clientWidth: a classic scrollbar (Windows,
+    // Linux) comes and goes with the fit itself, and a fit that chases it
+    // jitters the table endlessly at the edge width.
+    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

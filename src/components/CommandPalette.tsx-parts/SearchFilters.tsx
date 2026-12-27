@@ -66,10 +66,20 @@ function FittedMatch({ prefix, match, suffix }: { prefix: string; match: string;
   );
 }
 
+// letters that turn a run around on their own (Hebrew, Arabic)
+const RTL_LETTERS = /[\u0591-\u07FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
+
 function PreviewSide({ text, rtl }: { text: string; rtl?: boolean }) {
-  // no room for an ellipsis: a long side leaves rather than show half a letter
+  // no room for an ellipsis: a long side leaves rather than show half a letter.
+  // The start side is an rtl line so the cut falls at its start. WebKit carries
+  // a trailing space out of an isolate to that cut edge, leaving the browser
+  // ellipsis a gap from the first letter, so plain latin text is not isolated:
+  // a left-to-right mark pins its last space beside the last letter in both
+  // engines. Text with RTL letters keeps the isolate, which is what keeps its
+  // cut at the start whatever the script.
+  const plain = rtl && !RTL_LETTERS.test(text);
   return <span dir={rtl ? "rtl" : undefined} className={cn("overflow-hidden text-ellipsis", text.length > 6 && "max-w-[calc((100%-1.5em)*999)]")}>
-    {rtl ? <bdi dir="ltr">{text}</bdi> : text}
+    {rtl ? (plain ? <>{text}{"\u200E"}</> : <bdi dir="ltr">{text}</bdi>) : text}
   </span>;
 }
 

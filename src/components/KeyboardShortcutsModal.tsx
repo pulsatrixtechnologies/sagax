@@ -9,7 +9,7 @@ import { KeyCap } from "./KeyCap";
 // the one registry (lib/keyboard-shortcuts.ts) and scrolls when it is longer
 // than the window. Up to 852px high: the longest list (the Dots layout's
 // chords, #8717) shows whole in a 900px window; a shorter one keeps its height.
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import {
   isMacPlatform,
@@ -23,6 +23,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { shortcutGroupsForChords } from "@/lib/layout-chords";
 import { useSendKey } from "@/lib/send-key";
 import { DIALOG, DialogCloseButton } from "./SettingsPrimitives";
+import { ShortcutAssign } from "./ShortcutAssign";
 
 /** Props for the KeyboardShortcutsModal component. */
 export interface KeyboardShortcutsModalProps {
@@ -38,6 +39,7 @@ export interface ShortcutRowModel {
   label: string;
   hint?: string;
   wrapHint?: boolean;
+  assignable?: boolean;
   keys: string[];
   /** A second chord for the same row, after a grey slash. */
   altKeys?: string[];
@@ -56,6 +58,7 @@ export function shortcutSheetGroups(groups: readonly ShortcutGroup[], isMac: boo
       ? t("shortcuts.hint.sendNewLine", { keys: shortcutKeysForPlatform(newLine, isMac).join(" ") })
       : item.hint,
     ...(item.wrapHint ? { wrapHint: true } : {}),
+    ...(item.assignable ? { assignable: true } : {}),
     keys: shortcutKeysForPlatform(item, isMac),
     ...(item.alt && shortcutKeysForPlatform(item.alt, isMac).length > 0 ? { altKeys: shortcutKeysForPlatform(item.alt, isMac) } : {}),
   });
@@ -66,7 +69,7 @@ export function shortcutSheetGroups(groups: readonly ShortcutGroup[], isMac: boo
       rows: group.items
         .filter((item) => !(item.id === "new-line" && newLine))
         // a shortcut this platform does not have (Settings is macOS's ⌘,)
-        .filter((item) => shortcutKeysForPlatform(item, isMac).length > 0)
+        .filter((item) => item.assignable || shortcutKeysForPlatform(item, isMac).length > 0)
         .map(toRow),
     }))
     .filter((group) => group.rows.length > 0);
@@ -107,12 +110,16 @@ function KeyCaps({ keys }: { keys: string[] }) {
 }
 
 /** A row: borderless, 34px high, a hairline under it but the last; on a
- * narrow window the hint wraps under the label instead of being cut. */
-function ShortcutRow({ row }: { row: ShortcutRowModel }) {
+ * narrow window the hint wraps under the label instead of being cut, and a
+ * long label wraps instead of running under the keys (#8717). */
+function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: (row: ShortcutRowModel) => ReactNode }) {
+  if (row.assignable) {
+    return <li className="flex border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>{assign(row)}</li>;
+  }
   return (
     <li className="flex min-h-[34px] items-center justify-between gap-3 border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>
       <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5", !row.wrapHint && "md:flex-nowrap md:overflow-hidden md:whitespace-nowrap md:py-0")}>
-        <span className="shrink-0">{row.label}</span>
+        <span className="md:shrink-0">{row.label}</span>
         {row.hint && <span className={cn("min-w-0 text-[13px] leading-[18px] text-ink-tertiary", !row.wrapHint && "md:truncate")} data-shortcut-hint="">{row.hint}</span>}
       </span>
       <span className="inline-flex shrink-0 items-center gap-1.5">
@@ -124,14 +131,14 @@ function ShortcutRow({ row }: { row: ShortcutRowModel }) {
   );
 }
 
-function ShortcutColumn({ groups }: { groups: ReturnType<typeof shortcutSheetGroups> }) {
+function ShortcutColumn({ groups, assign }: { groups: ReturnType<typeof shortcutSheetGroups>; assign: (row: ShortcutRowModel) => ReactNode }) {
   return (
     <div className="flex min-w-0 flex-1 basis-0 flex-col gap-5" data-shortcut-column="">
       {groups.map((group) => (
         <section key={group.id} aria-labelledby={`shortcuts-group-${group.id}`} data-shortcut-group={group.id}>
           <h3 id={`shortcuts-group-${group.id}`} className="pb-1 text-[13px] font-medium leading-[18px] text-ink">{group.title}</h3>
           <ul className="m-0 list-none p-0">
-            {group.rows.map((row) => <ShortcutRow key={row.id} row={row} />)}
+            {group.rows.map((row) => <ShortcutRow key={row.id} row={row} assign={assign} />)}
           </ul>
         </section>
       ))}
@@ -164,7 +171,12 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   if (!open) return null;
 
-  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots), isMac));
+  const groups = shortcutGroupsForChords(sendKey, chords, dots);
+  const [left, right] = splitShortcutColumns(shortcutSheetGroups(groups, isMac));
+  if (chords === "dots" && isMac && window.ogb?.quickBar) {
+    right.push({ id: "dots", title: t("settings.skin.texture.dots"), rows: [{ id: "dot-panel", label: t("dotPanel.open"), assignable: true, keys: [] }] });
+  }
+  const assign = (row: ShortcutRowModel) => <ShortcutAssign panel={row.id === "dot-panel"} label={row.label} groups={groups} isMac={isMac} />;
 
   return (
     <dialog
@@ -188,8 +200,8 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
           className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-4 pt-2 outline-none md:flex-row md:gap-16 md:px-8"
           data-shortcut-columns=""
         >
-          <ShortcutColumn groups={left} />
-          {right.length > 0 && <ShortcutColumn groups={right} />}
+          <ShortcutColumn groups={left} assign={assign} />
+          {right.length > 0 && <ShortcutColumn groups={right} assign={assign} />}
         </div>
       </div>
     </dialog>

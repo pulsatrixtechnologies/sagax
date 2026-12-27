@@ -2,8 +2,8 @@
 // follow and "Jump to latest" pill of src/components/ChatView.tsx: the
 // transcript follows new text while the reader is at the end; scrolling up
 // (a drag, never new content pushing the end down) stops the follow, and
-// reaching the end again re-arms it. While it is off, an accent arrow circle
-// over the transcript takes the reader back to the newest message in one
+// reaching the end again re-arms it. While it is off, an arrow circle at the
+// right of the transcript's end takes the reader back to the newest message in one
 // tap, streaming or not. The model watches the transcript's UIScrollView
 // and publishes only when the follow flips, so scrolling does not redraw
 // the chat.
@@ -20,8 +20,32 @@ final class BottomFollow: ObservableObject {
     /// more on a touch screen, where the end bounces).
     static let threshold: CGFloat = 8
 
+    /// SwiftUI keeps the transcript on its end when its height changes
+    /// (`scrollAnchorCompat(.bottom)`, iOS 17 and later). This model must not
+    /// move it as well: the height is made of estimates for the rows not drawn
+    /// yet, and it changes inside a layout pass. An offset set there draws
+    /// other rows, whose heights change the estimates, which changes the height
+    /// again; SwiftUI answers with its own offset and the pass never ends. The
+    /// app froze on opening a conversation under a tall earlier topic (#10147).
+    var endAnchored = false
+
+    /// Duet [M-20261222-002]: a thread that follows its end rests on it, to
+    /// the point. SwiftUI's own update of the scroll view and a scroll to the
+    /// newest row place the same thread a pixel or two apart; with this on,
+    /// an offset within a point of the end is put on the end where it is set
+    /// (`TranscriptScrollPin.settleOffset`). Less than a point: no row is
+    /// drawn by it, so it is not a second mover in the layout pass (#10147).
+    var settlesAtEnd = false
+    private var settledThisTurn = 0
+
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
+
+    /// The reader is well away from the end: Duet's bottom bar folds. A wider
+    /// step than `following`, with room between the two, so the bar never
+    /// flickers where a finger rests.
+    /// Kept apart: only the bars draw again when it turns, never the conversation.
+    let reading = DuetReading()
 
     /// Set by `hold()`: the end does not re-arm the follow on its own, and
     /// the transcript was moved by the app, not left by the reader, so no
@@ -53,28 +77,71 @@ final class BottomFollow: ObservableObject {
 
     func attach(_ view: UIScrollView) {
         guard scrollView !== view else { return }
+        // A pending correction belongs to the old scroll view. Let the new
+        // transcript start its own wait immediately.
+        landing?.cancel()
+        landing = nil
         observations = []
         scrollView = view
         view.panGestureRecognizer.addTarget(self, action: #selector(dragged(_:)))
         observations.append(view.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
                 self?.check(scroll)
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
+                self?.settleAtEnd(scroll)
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
-        // to the end so open/stream/settle still land on the newest message.
+        // to the end so open/stream/settle still land on the newest message,
+        // unless SwiftUI already keeps the end there (`endAnchored`).
         observations.append(view.observe(\.contentSize, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
-                self?.pinToBottomIfFollowing(scroll)
+                if self?.endAnchored == false { self?.pinToBottomIfFollowing(scroll) }
                 self?.restoreAfterSizeChange(scroll)
                 // drawn rows shorter than their estimates can leave the
                 // offset past the content without the offset moving
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
+                self?.lookAgainOnceStill(scroll)
+                self?.landOnceStill(scroll)
+            }
+        })
+        // The keyboard, a strip above the message bar or a rotation changes
+        // the room the transcript has: the offset follows the new size, so the
+        // newest message stays right above the message bar.
+        viewport = view.bounds.size
+        observations.append(view.layer.observe(\.bounds, options: [.new]) { [weak self, weak view] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, let view else { return }
+                self.viewportChanged(view)
             }
         })
         watchTextSize(view)
         pinToBottomIfFollowing(view)
+        landOnceStill(view)
+    }
+
+    private var viewport: CGSize = .zero
+
+    /// A layer's bounds also change with every scrolled point: only a new
+    /// size is looked at.
+    private func viewportChanged(_ scroll: UIScrollView) {
+        let old = viewport, size = scroll.bounds.size
+        guard size != old else { return }
+        viewport = size
+        landOnceStill(scroll)
+        guard old.height > 0, !FormCardStore.shared.isEditing else { return }
+        if let y = TranscriptScrollPin.resizeOffset(
+            Self.geometry(scroll), previousHeight: old.height, sameWidth: old.width == size.width,
+            following: following, userScrolling: Self.userScrolling(scroll)
+        ) {
+            // The new size is being set inside the keyboard's animation, which
+            // reads the bounds once this returns: the offset set here travels
+            // with the size, in one move. Animated here as well, it counted
+            // twice and the transcript jumped by the keyboard's height first.
+            UIView.performWithoutAnimation {
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            }
+        }
     }
 
     /// Where the reader was (a share of the content) when the text size changed
@@ -116,12 +183,94 @@ final class BottomFollow: ObservableObject {
 
     private func distance(_ scroll: UIScrollView) -> CGFloat {
         let visibleBottom = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
-        return scroll.contentSize.height - visibleBottom
+        let remaining = scroll.contentSize.height - visibleBottom
+        guard settlesAtEnd else { return remaining }
+        // Pulling past the top is rubber-banding. On a fitting Duet thread
+        // it used to break follow and fold the bars despite there being no
+        // earlier content to read. Count only the scrollable distance.
+        let frame = Self.geometry(scroll)
+        return min(remaining, frame.endOffset - frame.topOffset)
     }
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
-        if !following, !held, distance(scroll) <= Self.threshold { following = true }
+        let left = distance(scroll)
+        if reading.away ? left < 24 : left > 60 && !following { reading.away.toggle() }
+        let arrived = arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold)
+        guard !following, !held else { return }
+        if arrived { following = true } else { lookAgainOnceStill(scroll) }
+    }
+
+    private var arrival = TranscriptEndArrival()
+    private var stillCheck: Task<Void, Never>?
+
+    /// The end came to the reader, who had scrolled up a little and touches
+    /// nothing: an earlier message got shorter (a card folded, a picture that
+    /// did not load). `check` cannot tell it from a falling estimate, which
+    /// SwiftUI corrects within a frame or two; an end still under the reader
+    /// once the transcript stands still is the end.
+    private func lookAgainOnceStill(_ scroll: UIScrollView) {
+        guard !following, !held, stillCheck == nil, distance(scroll) <= Self.threshold else { return }
+        stillCheck = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            while let self, let scroll, !self.following, !self.held, self.distance(scroll) <= Self.threshold {
+                let now = Self.geometry(scroll)
+                if now == seen, !Self.userScrolling(scroll) { self.following = true; break }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            self?.stillCheck = nil
+        }
+    }
+
+    private var landing: Task<Void, Never>?
+
+    /// SwiftUI's own anchor can stop short of the end: the rows it drew turn out
+    /// taller than their estimates (an approval card, an earlier topic that
+    /// loads above, a rotation) and the newest message stays under the message
+    /// bar, with no jump button since the transcript still counts as followed.
+    /// Nothing may move inside its layout pass (`endAnchored`), so the end is
+    /// looked for once the transcript stands still, a few times at most.
+    private func landOnceStill(_ scroll: UIScrollView) {
+        guard endAnchored, following, !held, landing == nil else { return }
+        landing = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            var moves = 0
+            while !Task.isCancelled, let self, let scroll, self.endAnchored,
+                  self.following, !self.held, moves < Self.landings {
+                let now = Self.geometry(scroll)
+                if now == seen {
+                    guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
+                          let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
+                    else { break }
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+                    moves += 1
+                }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            if !Task.isCancelled { self?.landing = nil }
+        }
+    }
+
+    /// How many times one wait may move the transcript: rows drawn by a move
+    /// change the height again, and a height that never settles must not turn
+    /// into a loop.
+    private static let landings = 4
+
+    /// With `settlesAtEnd`: a followed transcript a fraction of a point off
+    /// its end is put on it, at most three times in one turn of the run loop
+    /// (whoever keeps answering after that is left the last word).
+    private func settleAtEnd(_ scroll: UIScrollView) {
+        guard settlesAtEnd, following, !held, settledThisTurn < 3,
+              let y = TranscriptScrollPin.settleOffset(Self.geometry(scroll), userScrolling: Self.userScrolling(scroll)) else { return }
+        if settledThisTurn == 0 {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.settledThisTurn = 0 }
+            }
+        }
+        settledThisTurn += 1
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
     }
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
@@ -138,11 +287,31 @@ final class BottomFollow: ObservableObject {
     /// A scroll to the bottom computed on a lazy stack's estimated row
     /// heights can leave the offset past the content: nothing of the
     /// transcript on screen (#3992). Bring it back to the nearest resting
-    /// offset, following or not.
-    private static func rescueBlank(_ scroll: UIScrollView) {
-        if let y = TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll)) {
-            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+    /// offset, following or not. Where SwiftUI anchors the end, only once its
+    /// layout pass is over, and if it left the screen blank: moved inside the
+    /// pass, the offset would be one more answer in it (`endAnchored`).
+    private func rescueBlank(_ scroll: UIScrollView) {
+        guard Self.blankRescue(scroll) != nil else { return }
+        guard endAnchored else { Self.bringBack(scroll); return }
+        guard !rescueWaits else { return }
+        rescueWaits = true
+        DispatchQueue.main.async { [weak self, weak scroll] in
+            MainActor.assumeIsolated {
+                self?.rescueWaits = false
+                if let scroll { Self.bringBack(scroll) }
+            }
         }
+    }
+
+    private var rescueWaits = false
+
+    private static func blankRescue(_ scroll: UIScrollView) -> CGFloat? {
+        TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll))
+    }
+
+    private static func bringBack(_ scroll: UIScrollView) {
+        guard let y = blankRescue(scroll) else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
     }
 
     private static func geometry(_ scroll: UIScrollView) -> TranscriptScrollGeometry {
@@ -172,16 +341,24 @@ final class BottomFollow: ObservableObject {
 /// Finds the scroll view the transcript sits in and hands it to the model.
 struct BottomFollowProbe: UIViewRepresentable {
     let model: BottomFollow
+    /// The scroll view is anchored to its bottom edge by SwiftUI.
+    let endAnchored: Bool
+    /// Duet: the followed thread rests on its end, to the point.
+    var settlesAtEnd = false
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
         view.model = model
+        model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.isUserInteractionEnabled = false
         return view
     }
 
     func updateUIView(_ view: ProbeView, context: Context) {
         view.model = model
+        model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.attachIfPossible()
     }
 
@@ -203,10 +380,11 @@ struct BottomFollowProbe: UIViewRepresentable {
     }
 }
 
-/// The accent circle that takes the reader back to the newest message.
+/// The glass circle that takes the reader back to the newest message: the
+/// other floating controls' material, never the fill of the reader's own
+/// bubbles, which it used to disappear into.
 struct JumpToLatestButton: View {
     @Environment(\.themePalette) var themePalette
-    let paint: (fill: SkinColor, ink: SkinColor)?
     let action: () -> Void
     @State private var taps = 0
 
@@ -216,15 +394,17 @@ struct JumpToLatestButton: View {
             action()
         } label: {
             Image(systemName: "arrow.down")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(paint?.ink.color ?? Theme.primaryInk)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 36, height: 36)
+                .themeGlass(Circle())
+                .chatGlassRim(Circle())
+                // a finger's target around the smaller disc
                 .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
-                .background(paint.map { AnyShapeStyle($0.fill.color) } ?? Theme.primaryFillStyle, in: Circle())
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
-        .chatGlassRim(Circle())
         .accessibilityLabel(Text("Jump to latest messages"))
         .accessibilityIdentifier("jump-to-latest")
         .feedback(.selection, trigger: taps)

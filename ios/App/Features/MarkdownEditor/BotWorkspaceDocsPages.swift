@@ -24,7 +24,7 @@ struct BotWorkspaceShortcuts: View {
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .font(.subheadline.weight(.medium))
-            .sheet(item: $open) { sheet in
+            .themedSheet(item: $open) { sheet in
                 NavigationStack {
                     switch sheet {
                     case .rules: BotWorkspaceDocEditor(bot: bot, path: BotWorkspaceFiles.rulesPath)
@@ -87,7 +87,7 @@ struct BotDocsList: View {
     }
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             Section {
                 if let listing {
                     if listing.entries.isEmpty {
@@ -136,19 +136,18 @@ struct BotDocsList: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { if let entry = renaming { Task { await rename(entry) } } }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             deleteTitle,
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button("Delete", role: .destructive) {
                 if let deleting { Task { await confirmDelete(deleting) } }
             }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(item: $moving) { entry in
+        .themedSheet(item: $moving) { entry in
             NavigationStack {
-                List {
+                ThemedList(ink: false) {
                     Button("Bot folder") { Task { await move(entry, to: nil) } }
                     ForEach(listing?.entries.filter(\.isDirectory) ?? [], id: \.path) { folder in
                         Button("\(folder.path)/") { Task { await move(entry, to: folder.path) } }
@@ -216,10 +215,14 @@ struct BotDocsList: View {
                     Button("New file here") { naming = Naming(kind: .file, parent: entry.path) }
                     Button("New folder here") { naming = Naming(kind: .folder, parent: entry.path) }
                 }
-                Button("Delete", role: .destructive) { Task { await askDelete(entry) } }
             }
             if !entry.isDirectory {
                 Button("Download") { Task { await download(entry) } }
+            }
+            if !entry.isCore {
+                Section {
+                    Button("Delete", role: .destructive) { Task { await askDelete(entry) } }
+                }
             }
         }
     }

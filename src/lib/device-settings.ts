@@ -11,6 +11,7 @@
 import { DEVICE_SETTINGS_FRAME, type DeviceAnswer, type DeviceKind, type DeviceSettingRequestWire } from "../../shared/device-settings";
 import { applyInterfacePreset, INTERFACE_PRESET_APPLY_KEY, INTERFACE_PRESET_IDS, interfacePresetIdOf, wornInterfacePreset } from "./interface-presets";
 import { answerRemoteSwitch } from "../../shared/remote-access-settings";
+import { forgetAllQuestionDrafts } from "./question-drafts";
 
 export const DEVICE_SETTINGS_PATH = "/api/me/device-settings/requests";
 export { DEVICE_SETTINGS_FRAME };
@@ -250,6 +251,7 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
         if (!bridge) return unsupported;
         if (op === "set") {
           if (value !== "leave") return fail(device, "value is leave.");
+          forgetAllQuestionDrafts();
           return { device, value: JSON.stringify(await bridge.leave()) };
         }
         const state = await bridge.state();

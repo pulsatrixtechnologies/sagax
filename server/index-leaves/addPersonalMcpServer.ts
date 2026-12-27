@@ -3,11 +3,13 @@
 import { sharedPersonalNameRefusal } from "../mcp/mcp-personal-shared-guard.ts";
 import { parsePersonalMcpInput, personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
 import { personalTailnetConnected } from "../people/personal-tailnet.ts";
+import { personalViaState } from "./personalViaPath.ts";
 import { personalOwnComputerState } from "./personalOwnComputer.ts";
 export type Host = Record<string, any>;
 
 export function createAddPersonalMcpServer(getHost: () => Host): any {
-async function addPersonalMcpServer(principalId: string, body: unknown, keepSignIn = false) {
+/** `check`: only whether it could be added; nothing is saved. */
+async function addPersonalMcpServer(principalId: string, body: unknown, keepSignIn = false, check?: true) {
   const host = getHost();
   const { PersonConnectionsError } = host;
 
@@ -19,7 +21,7 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
     // tailnet included. The route is the one the mount will take, from the
     // one function both read (personalMcpRoute).
     const lab = personalMcpPrivateAllowed();
-    const onOwnComputer = !lab && personalMcpOwnComputer(server.url);
+    const onOwnComputer = !lab && !server.via && personalMcpOwnComputer(server.url);
     // An OAuth sign-in is probed from this host, and a loopback address is not
     // dialled from here (their computer answers it, through their own tunnel):
     // the probe would ask whatever holds that port on the Sagax host. A token is
@@ -33,7 +35,9 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
       organization: host.IDENTITY?.kind === "perspicax",
       principalId,
     });
-    const answer = await personalMcpAddressAnswer(server.url, { allowPrivate: lab, tailnet, ownComputer, personal: true });
+    const answer = await personalMcpAddressAnswer(server.url, { allowPrivate: lab, tailnet, ownComputer, personal: true,
+      // the path they chose, open for them now or why not
+      ...(server.via ? { via: server.via, pathState: await personalViaState(host, principalId.trim().toLowerCase(), server.via) } : {}) });
     // their network, reached or not: a server with no environment can never
     // reach it, so the person hears that instead of "connect Tailscale"
     const theirNetwork = answer.route === "tailnet" || answer.refusal?.reason === "tailnet_off";
@@ -51,6 +55,7 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
   if (server.kind === "stdio" && !host.userSandbox) {
     throw new PersonConnectionsError("This server has no server environments, so a command cannot run for you here. Add a remote host.server (an https address) instead.", "no_environment", 409);
   }
+  if (check) { host.personConnections.room(principalId, name); return; }
   host.personConnections.add(principalId, name, server);
   if (server.kind === "remote" && server.auth === "oauth" && !keepSignIn) {
     const manager = host.personOAuth(principalId);

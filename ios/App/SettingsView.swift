@@ -63,7 +63,7 @@ struct SettingsView: View {
         .persistentSystemOverlays(ParityMode.isActive ? .hidden : .automatic)
         .environmentObject(model)
         .environmentObject(navigator)
-        .sheet(item: $navigator.sheet) { page in
+        .themedSheet(item: $navigator.sheet) { page in
             SettingsSheetPageView(page: page)
                 .environmentObject(session)
                 .environmentObject(model)
@@ -513,12 +513,11 @@ struct ConnectionSecurityView: View {
         } message: {
             Text("Use the address shown in Phone settings on your computer. Your pairing is kept.")
         }
-        .confirmationDialog(
+        .themedConfirmation(
             "Remove this connection?",
-            isPresented: $confirmingSignOut,
-            titleVisibility: .visible
+            isPresented: $confirmingSignOut
         ) {
-            Button("Remove from this device", role: .destructive) {
+            Button("Remove from this device", role: Theme.undoableRole) {
                 session.signOut()
                 dismiss()
             }

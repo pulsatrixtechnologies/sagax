@@ -11,7 +11,8 @@
 // number, a security code, or an id in its words.
 import { randomBytes } from "node:crypto";
 
-import { formatPhone, ownerCallToPlaceArgs } from "../../../shared/outbound-call.ts";
+import { formatPhone, ownerCallToPlaceArgs, PHONE_CALL_OWNER_TOOL, PLACE_PHONE_CALL_TOOL } from "../../../shared/outbound-call.ts";
+import type { OutboundLayerHooks } from "../../../server/outbound-features.ts";
 import { lineVerifies } from "../../../server/reach-me/sms.ts";
 import { dedupeLiveLines } from "../../../shared/phone-call-live.ts";
 import { PHONE_CALL_CONSENT_APPROVE, PHONE_CALL_CONSENT_DECLINE } from "../../../shared/phone-call-consent.ts";
@@ -21,8 +22,9 @@ import { trackingLine } from "../../../shared/order-tracking.ts";
 import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 import type { PurchaseListing } from "../../../server/vault/credential-vault.ts";
 import {
-  applyResult, callAnswerNote, callCard, callCardText, callResultNote, OutboundCalls, placePhoneCall,
+  applyResult, callAnswerNote, callCard, callCardText, callResultNote, callWords, OutboundCalls, placePhoneCall,
   type IncomingCallResult, type OutboundCallRecord, type PlaceCallDeps,
+  type PlacedCall,
 } from "./outbound-calls.ts";
 import { hangUpLiveCall, sendDtmfLiveCall, takeOverLiveCall, type LiveCallPatch } from "../phone-call-control.ts";
 import { PhoneCallConsentStore } from "../../../server/phone/phone-call-consent.ts";
@@ -62,12 +64,14 @@ export interface OutboundWiringDeps {
   /** The person's Perspicax id (the `sub` Perspicax signs), or null. */
   principalSub?(principalId: string): string | null;
   /** Start the bot's next turn with this note (index.ts dispatchSecretResume). */
-  wake(botId: string, threadId: string, messageId: string, prompt: string): void;
+  wake(botId: string, threadId: string, messageId: string, prompt: string, /** the number talked with, when the note holds what was said */ called?: string): void;
   now?: () => number;
   /** Server log line (never a number or a key). */
   log?(line: string): void;
   /** Person's approval level for this turn: Auto may skip the per-call card. */
   approvalMode?(botId: string, threadId: string): string | undefined;
+  /** Asks the person about a call of a turn something from outside woke, before it leaves (server/outbound-features.ts). */
+  asksCall?: OutboundLayerHooks["asksCall"];
   /** phone_call_owner (#2194): the person's Reach me SMS number for this bot. */
   ownerSmsNumber?(principalId: string, botId: string): string | undefined;
   /** phone_call_owner: read voice_line as the person (turn already mounted). */
@@ -396,7 +400,7 @@ export function outboundWiring(deps: OutboundWiringDeps) {
     },
 
     /** place_phone_call / place_call from the internal route. */
-    async placeCall(context: { principalId: string | null; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean }> {
+    async placeCall(context: { principalId: string | null; botId: string; threadId: string; generation: string; room: boolean }, args: unknown, tool = PLACE_PHONE_CALL_TOOL): Promise<PlacedCall> {
       if (context.room) return { text: "A phone call is placed from a direct conversation, not a room. Nothing was placed.", isError: true };
       if (!context.principalId) return { text: "This conversation has no person to approve a call. Nothing was placed.", isError: true };
       const turn = { threadId: context.threadId, generation: context.generation, botId: context.botId };
@@ -419,13 +423,14 @@ export function outboundWiring(deps: OutboundWiringDeps) {
         consentAllows: allows,
         stageConsent: () => stageConsentCard(context.principalId!, context.botId, context.threadId),
         autoPlace: mode === "auto" || mode === "full",
+        ...(deps.asksCall ? { asksFirst: (call, unasked) => deps.asksCall!(turn, { tool, ...call }, unasked) } : {}),
         ...(deps.now ? { now: deps.now } : {}),
       }, { principalId: context.principalId, botId: context.botId, threadId: context.threadId }, args);
     },
 
     /** phone_call_owner (#2194): call the person on their verified number
      * with structured questions, via place_phone_call conversation mode. */
-    async placeOwnerCall(context: { principalId: string | null; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean }> {
+    async placeOwnerCall(context: { principalId: string | null; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<PlacedCall> {
       if (context.room) return { text: "phone_call_owner is placed from a direct conversation, not a room. Nothing was placed.", isError: true };
       if (!context.principalId) return { text: "This conversation has no person to call. Nothing was placed.", isError: true };
       if (!deps.voice) return { text: "Perspicax Voice is not linked on this server. Nothing was placed.", isError: true };
@@ -454,7 +459,7 @@ export function outboundWiring(deps: OutboundWiringDeps) {
         }
         to = smsNumber;
       }
-      return api.placeCall(context, { ...parsed, to });
+      return api.placeCall(context, { ...parsed, to }, PHONE_CALL_OWNER_TOOL);
     },
 
     ...liveCallControls(deps, calls, patchLive, (row) => rowOf(row.threadId, row.id, row.messageId)?.outbound?.phase),
@@ -504,14 +509,14 @@ export function outboundWiring(deps: OutboundWiringDeps) {
         if (path === "/api/internal/phone-call" || path === "/api/internal/place-call") {
           if (method !== "POST") return json(res, 405, { error: "POST only" });
           if (!context.ownsThread(capability.botId, capability.threadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
-          const body = await readBody();
-          return json(res, 200, await api.placeCall({ ...turn, room: context.inRoom(capability.threadId) }, body));
+          const placed = await api.placeCall({ ...turn, room: context.inRoom(capability.threadId) }, await readBody());
+          return json(res, placed.refused?.status ?? 200, placed.refused?.body ?? placed);
         }
         if (path === "/api/internal/phone-call/owner") {
           if (method !== "POST") return json(res, 405, { error: "POST only" });
           if (!context.ownsThread(capability.botId, capability.threadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
-          const body = await readBody();
-          return json(res, 200, await api.placeOwnerCall({ ...turn, room: context.inRoom(capability.threadId) }, body));
+          const placed = await api.placeOwnerCall({ ...turn, room: context.inRoom(capability.threadId) }, await readBody());
+          return json(res, placed.refused?.status ?? 200, placed.refused?.body ?? placed);
         }
         if (path === "/api/internal/phone-call/dtmf" || path === "/api/internal/send-dtmf") {
           if (method !== "POST") return json(res, 405, { error: "POST only" });
@@ -565,7 +570,8 @@ export function outboundWiring(deps: OutboundWiringDeps) {
           ? { liveTranscript: outcome.result.transcript.map((line) => ({ speaker: line.speaker, text: line.text })) }
           : {}),
       });
-      deps.wake(outcome.row.botId, outcome.row.threadId, messageId ?? outcome.row.id, callResultNote(outcome.row, outcome.result, botName));
+      deps.wake(outcome.row.botId, outcome.row.threadId, messageId ?? outcome.row.id, callResultNote(outcome.row, outcome.result, botName),
+        ...(callWords(outcome.result) ? [outcome.row.request.to] as const : []));
       return "applied";
     },
 

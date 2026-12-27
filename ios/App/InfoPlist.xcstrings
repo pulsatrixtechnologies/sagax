@@ -14,7 +14,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax cherche dans Apple Music et fait jouer, dans l'app Sagax, la chanson, l'album ou la liste de lecture qu'un bot a demandé."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax cherche dans Apple Music et fait jouer, dans l'app Sagax, la chanson, l'album ou la liste de lecture qu'un bot a demandé."
           }
         }
       }
@@ -32,7 +32,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax envoie votre position une seule fois au bot qui l'a demandée. Jamais en arrière-plan."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax envoie ta position une seule fois au bot qui l'a demandée. Jamais en arrière-plan."
           }
         }
       }
@@ -50,7 +50,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax cherche dans vos contacts le nom demandé par un bot et n'envoie que les renseignements demandés."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax cherche dans tes contacts le nom demandé par un bot et n'envoie que les renseignements demandés."
           }
         }
       }
@@ -68,7 +68,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax trouve dans votre photothèque les photos qu'un bot a demandées et n'envoie que celles-là, selon que vous lui laissez voir toutes vos photos ou seulement celles que vous choisissez."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax trouve dans ta photothèque les photos qu'un bot a demandées et n'envoie que celles-là, selon que tu lui laisses voir toutes tes photos ou seulement celles que tu choisis."
           }
         }
       }
@@ -86,7 +86,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit ou ajoute les rappels demandés par un bot."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax lit ou ajoute les rappels demandés par un bot."
           }
         }
       }
@@ -104,7 +104,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit ou ajoute les rappels demandés par un bot."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax lit ou ajoute les rappels demandés par un bot."
           }
         }
       }
@@ -122,7 +122,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit votre calendrier pour les jours demandés par un bot, ou ajoute l'événement demandé."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax lit ton calendrier pour les jours demandés par un bot, ou ajoute l'événement demandé."
           }
         }
       }
@@ -140,7 +140,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit votre calendrier pour les jours demandés par un bot, ou ajoute l'événement demandé."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax lit ton calendrier pour les jours demandés par un bot, ou ajoute l'événement demandé."
           }
         }
       }
@@ -158,7 +158,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit les scènes et les accessoires de votre maison, ou lance la scène demandée par un bot."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax lit les scènes et les accessoires de ta maison, ou lance la scène demandée par un bot."
           }
         }
       }
@@ -176,7 +176,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avec votre permission, Sagax consulte ou ajoute des alarmes et démarre ou annule des minuteries à votre demande."
+            "value": "Avec ta permission, Sagax consulte ou ajoute des alarmes et démarre ou annule des minuteries à ta demande."
           }
         }
       }
@@ -194,7 +194,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax indique au bot qui l'a demandé si un mode de concentration est actif, pour qu'il attende avant de vous déranger."
+            "value": "Quand tu l'autorises sur ton téléphone, Sagax indique au bot qui l'a demandé si un mode de concentration est actif, pour qu'il attende avant de te déranger."
           }
         }
       }
@@ -212,7 +212,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax trouve votre ordinateur sur ce réseau pour que vos bots puissent vous joindre ici."
+            "value": "Sagax trouve ton ordinateur sur ce réseau pour que tes bots puissent te joindre ici."
           }
         }
       }
@@ -230,7 +230,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax utilise l'appareil photo pour lire le code QR de jumelage affiché sur votre ordinateur et, quand vous le choisissez, pour prendre votre photo de profil, une photo à envoyer à un bot ou une photo d'une carte de paiement que vous choisissez d'enregistrer."
+            "value": "Sagax utilise l'appareil photo pour lire le code QR de jumelage affiché sur ton ordinateur et, quand tu le choisis, pour prendre ta photo de profil, une photo à envoyer à un bot ou une photo d'une carte de paiement que tu choisis d'enregistrer."
           }
         }
       }
@@ -248,7 +248,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax écoute pendant que vous dictez un message à un bot, enregistrez une note vocale pour lui ou lui parlez pendant un appel."
+            "value": "Sagax écoute pendant que tu dictes un message à un bot, enregistres une note vocale pour lui ou lui parles pendant un appel."
           }
         }
       }
@@ -266,7 +266,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax utilise Face ID pour afficher un numéro de carte ou un autre secret que vous avez enregistré. Le bot ne le voit jamais."
+            "value": "Sagax utilise Face ID pour afficher un numéro de carte ou un autre secret que tu as enregistré. Le bot ne le voit jamais."
           }
         }
       }
@@ -284,7 +284,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Siri envoie votre message à un bot ou l'appelle quand vous le demandez, aussi en voiture."
+            "value": "Siri envoie ton message à un bot ou l'appelle quand tu le demandes, aussi en voiture."
           }
         }
       }
@@ -302,7 +302,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax convertit votre voix en texte pour que vous puissiez l'envoyer à un bot. La reconnaissance se fait sur ce téléphone quand c'est possible."
+            "value": "Sagax convertit ta voix en texte pour que tu puisses l'envoyer à un bot. La reconnaissance se fait sur ce téléphone quand c'est possible."
           }
         }
       }

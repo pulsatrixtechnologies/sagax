@@ -13,6 +13,7 @@ import SwiftUI
 // or a day Calendar (Features/Automations), and New > Scheduled task.
 struct TasksRoutinesView: View {
     enum Page { case settings, automations }
+    @Environment(\.dynamicTypeSize) private var routineTypeSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @State private var routines: [Routine] = []
@@ -43,7 +44,22 @@ struct TasksRoutinesView: View {
     /// The page column's width: the header folds as the desktop's does
     /// (the side panel, 476 pt, takes its share).
     @Environment(\.automationsPageWidth) private var columnWidth
-    private var pageWidth: CGFloat { columnWidth - (desktop && (pausedOpen || panelRoutine != nil) ? 476.5 : 0) }
+    private var pageWidth: CGFloat { columnWidth - (sidePaneDocked ? Self.sidePaneWidth + 0.5 : 0) }
+    private static let sidePaneWidth: CGFloat = 476
+    @Environment(\.desktopShell) private var shell
+    private var sidePaneOpen: Bool { desktop && (pausedOpen || panelRoutine != nil) }
+    /// Beside the page where both fit; in a narrower window the pane takes
+    /// the page's place until it is closed.
+    private var requestedPaneWidth: CGFloat? {
+        guard sidePaneOpen, let shell, shell.docksPane(Self.sidePaneWidth + 0.5) else { return nil }
+        return Self.sidePaneWidth + 0.5
+    }
+
+    // Keep requesting space while the sidebar folds. A profile sheet can
+    // remain narrower than the window even after the shell has made room.
+    private var sidePaneDocked: Bool {
+        sidePaneOpen && columnWidth >= Self.sidePaneWidth + 0.5 + CGFloat(DesktopColumns.minContent)
+    }
     /// The run logs' bot (RoutineLogs.tsx keeps it in the logs).
     @State private var logBotId: String?
     @State private var confirmClearLogs = false
@@ -327,17 +343,15 @@ struct TasksRoutinesView: View {
             }
             .accessibilityIdentifier("automations-filters")
             Menu {
-                Button {
-                    section = .routines
-                } label: {
-                    Label { Text("Schedule") } icon: { Image(systemName: section == .routines ? "checkmark" : "calendar") }
+                MenuChoice(section == .routines, choose: { section = .routines }) {
+                    Label("Schedule", systemImage: "calendar")
                 }
                 .accessibilityIdentifier("automations-menu-schedule")
-                Button {
+                MenuChoice(section == .logs, choose: {
                     section = .logs
                     routineFilter = nil
-                } label: {
-                    Label { Text("Run logs") } icon: { Image(systemName: section == .logs ? "checkmark" : "doc.text") }
+                }) {
+                    Label("Run logs", systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("automations-logs")
                 Divider()
@@ -358,21 +372,20 @@ struct TasksRoutinesView: View {
             }
             .accessibilityLabel(Text("Routines menu"))
             .accessibilityIdentifier("automations-menu")
-            Menu {
-                Button {
-                    section = .routines
-                    quickSlot = AutomationsSlot(at: RoutineScheduleForm.nextHour())
-                } label: {
-                    Label { Text("Scheduled task") } icon: { Image(systemName: "clock") }
-                    Text("Ask a bot to do something later.")
-                }
-                .accessibilityIdentifier("automations-new-task")
+            // one choice: a button, never a menu of one entry
+            Button {
+                section = .routines
+                quickSlot = AutomationsSlot(at: RoutineScheduleForm.nextHour())
             } label: {
-                DesktopHeaderButtonLabel(labelled: true, accent: true) {
+                // a narrow page keeps the room for "› Run logs"
+                let labelled = !(fit.stacked && section == .logs)
+                DesktopHeaderButtonLabel(labelled: labelled, accent: true) {
                     DesktopIconView(icon: .plus, size: 15)
-                    Text("New")
+                    if labelled { Text("New") }
                 }
             }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Ask a bot to do something later."))
             .accessibilityLabel(Text("Create a routine"))
             .accessibilityIdentifier("automations-new")
     }
@@ -482,6 +495,62 @@ struct TasksRoutinesView: View {
         .accessibilityIdentifier(id)
     }
 
+    private var desktopLogSearch: some View {
+        HStack(spacing: 8) {
+            DesktopIconView(icon: .search, size: 14).foregroundStyle(Theme.textSecondary)
+            TextField(String(localized: "Search run logs"), text: $query)
+                .font(Theme.font(12))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("routines-logs-search")
+        }
+        .padding(.horizontal, 12)
+        .frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, minHeight: 34)
+        .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func desktopLogFilters(_ routineChoices: [(id: String, name: String)]) -> some View {
+        desktopSelect(RoutineRunWording.status(statusFilter), selection: Binding(get: { statusFilter }, set: { statusFilter = $0; logLimit = 50 }), id: "routines-status-filter") {
+            ForEach(RoutineRunStatusFilter.allCases, id: \.self) { filter in
+                Text(verbatim: RoutineRunWording.status(filter)).tag(filter)
+            }
+        }
+        if routineChoices.count > 1 {
+            desktopSelect(routineChoices.first { $0.id == routineFilter }?.name ?? String(localized: "All routines"),
+                          selection: Binding(get: { routineFilter }, set: { routineFilter = $0; logLimit = 50 }), id: "routines-routine-filter") {
+                Text("All routines").tag(String?.none)
+                ForEach(routineChoices, id: \.id) { choice in Text(verbatim: choice.name).tag(String?.some(choice.id)) }
+            }
+        }
+        if desktopLogBots.count > 1 {
+            desktopSelect(desktopLogBots.first { $0.id == logBotId }?.name ?? String(localized: "All bots"),
+                          selection: $logBotId, id: "routines-bot-filter") {
+                Text("All bots").tag(String?.none)
+                ForEach(desktopLogBots, id: \.id) { bot in Text(verbatim: bot.name).tag(String?.some(bot.id)) }
+            }
+        }
+        desktopSelect(periodLabel(logPeriod), selection: Binding(get: { logPeriod }, set: { logPeriod = $0; logLimit = 50 }), id: "routines-period-filter") {
+            ForEach([RoutineRunLog.Period.all, .day, .week, .month], id: \.self) { period in
+                Text(verbatim: periodLabel(period)).tag(period)
+            }
+        }
+        Button { confirmClearLogs = true } label: {
+            Text("Clear logs")
+                .font(Theme.font(12))
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(runs.isEmpty)
+        .opacity(runs.isEmpty ? 0.4 : 1)
+        .accessibilityIdentifier("routines-clear-logs")
+    }
+
     private var desktopLogs: some View {
         let shown = filteredRuns.filter { logBotId == nil || $0.botId == logBotId }
         let routineChoices = RoutineRunLog.routineChoices(botFilter.runs(runs))
@@ -492,56 +561,15 @@ struct TasksRoutinesView: View {
                     Text("Recent saved runs across your bots. Open a run for its result, error, and execution thread.")
                         .font(Theme.font(12)).foregroundStyle(Theme.textSecondary)
                 }
-                HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
-                        DesktopIconView(icon: .search, size: 14).foregroundStyle(Theme.textSecondary)
-                        TextField(String(localized: "Search run logs"), text: $query)
-                            .font(Theme.font(12))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityIdentifier("routines-logs-search")
+                        desktopLogSearch
+                        desktopLogFilters(routineChoices)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(minWidth: 180, maxWidth: .infinity, minHeight: 34)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
-                    desktopSelect(RoutineRunWording.status(statusFilter), selection: Binding(get: { statusFilter }, set: { statusFilter = $0; logLimit = 50 }), id: "routines-status-filter") {
-                        ForEach(RoutineRunStatusFilter.allCases, id: \.self) { filter in
-                            Text(verbatim: RoutineRunWording.status(filter)).tag(filter)
-                        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        desktopLogSearch
+                        PanelFlow(spacing: 8, lineSpacing: 8) { desktopLogFilters(routineChoices) }
                     }
-                    if routineChoices.count > 1 {
-                        desktopSelect(routineChoices.first { $0.id == routineFilter }?.name ?? String(localized: "All routines"),
-                                      selection: Binding(get: { routineFilter }, set: { routineFilter = $0; logLimit = 50 }), id: "routines-routine-filter") {
-                            Text("All routines").tag(String?.none)
-                            ForEach(routineChoices, id: \.id) { choice in Text(verbatim: choice.name).tag(String?.some(choice.id)) }
-                        }
-                    }
-                    if desktopLogBots.count > 1 {
-                        desktopSelect(desktopLogBots.first { $0.id == logBotId }?.name ?? String(localized: "All bots"),
-                                      selection: $logBotId, id: "routines-bot-filter") {
-                            Text("All bots").tag(String?.none)
-                            ForEach(desktopLogBots, id: \.id) { bot in Text(verbatim: bot.name).tag(String?.some(bot.id)) }
-                        }
-                    }
-                    desktopSelect(periodLabel(logPeriod), selection: Binding(get: { logPeriod }, set: { logPeriod = $0; logLimit = 50 }), id: "routines-period-filter") {
-                        ForEach([RoutineRunLog.Period.all, .day, .week, .month], id: \.self) { period in
-                            Text(verbatim: periodLabel(period)).tag(period)
-                        }
-                    }
-                    Button { confirmClearLogs = true } label: {
-                        Text("Clear logs")
-                            .font(Theme.font(12))
-                            .foregroundStyle(Theme.textPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(runs.isEmpty)
-                    .opacity(runs.isEmpty ? 0.4 : 1)
-                    .accessibilityIdentifier("routines-clear-logs")
                 }
                 if routineFilter != nil {
                     HStack(spacing: 8) {
@@ -592,11 +620,28 @@ struct TasksRoutinesView: View {
             .frame(maxWidth: .infinity)
         }
         .background(dtheme.app)
-        .confirmationDialog("Clear run logs?", isPresented: $confirmClearLogs, titleVisibility: .visible) {
+        .themedConfirmation("Clear run logs?", isPresented: $confirmClearLogs) {
             Button("Clear logs", role: .destructive) { Task { await clearAllLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently deletes all the saved runs you can see. Runs in progress are kept.")
+        }
+    }
+
+    /// The paused list or the open routine, at the right of the page.
+    @ViewBuilder
+    private var sidePane: some View {
+        if pausedOpen {
+            desktopPausedPanel
+        } else if let routine = panelRoutine.flatMap({ open in routines.first { $0.id == open.id } ?? open }) {
+            DesktopRoutinePanel(
+                routine: routine, runs: runs,
+                close: { panelRoutine = nil },
+                changed: { await reload() },
+                openRun: { open($0) },
+                openEditor: { editor = .edit($0) },
+                duplicate: { duplicating = $0 }
+            )
         }
     }
 
@@ -624,24 +669,27 @@ struct TasksRoutinesView: View {
                 if desktop { desktopHeader }
                 pageContent
             }
-            if desktop, pausedOpen {
+            .frame(width: desktop ? pageWidth : nil, alignment: .leading)
+            .accessibilityHidden(sidePaneOpen && !sidePaneDocked)
+            if sidePaneDocked {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                desktopPausedPanel
-                    .frame(width: 476)
+                AnyView(sidePane)
+                    .frame(width: Self.sidePaneWidth)
                     .transition(.move(edge: .trailing))
-            } else if desktop, let routine = panelRoutine.flatMap({ open in routines.first { $0.id == open.id } ?? open }) {
-                Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                DesktopRoutinePanel(
-                    routine: routine, runs: runs,
-                    close: { panelRoutine = nil },
-                    changed: { await reload() },
-                    openRun: { open($0) },
-                    openEditor: { editor = .edit($0) },
-                    duplicate: { duplicating = $0 }
-                )
-                .frame(width: 476)
-                .transition(.move(edge: .trailing))
             }
+        }
+        .overlay {
+            if sidePaneOpen, !sidePaneDocked {
+                AnyView(sidePane)
+                    .frame(width: columnWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(dtheme.app)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .desktopSidePane(width: requestedPaneWidth) {
+            pausedOpen = false
+            panelRoutine = nil
         }
         .navigationTitle(automations ? "Routines" : "Threads & Routines")
         .toolbar(desktop ? .hidden : .automatic, for: .navigationBar)
@@ -763,17 +811,17 @@ struct TasksRoutinesView: View {
             Task { await reload() }
         }
         .routineFolderPrompts(folderController, session: session, folders: folderOrder(of:)) { await reload() }
-        .sheet(item: $editor) { target in
+        .themedSheet(item: $editor) { target in
             RoutineEditorView(routine: target.routine, seed: target.seed) { await reload() }
         }
-        .sheet(item: $duplicating) { source in
+        .themedSheet(item: $duplicating) { source in
             RoutineEditorView(routine: nil, copyOf: source) { await reload() }
         }
         .routineRenamePrompt($renaming) { routine, name in
             _ = await session.renameRoutine(routine, name: name)
             await reload()
         }
-        .sheet(item: $quickSlot, onDismiss: {
+        .themedSheet(item: $quickSlot, onDismiss: {
             if let seed = pendingSeed {
                 pendingSeed = nil
                 editor = .seeded(seed)
@@ -784,13 +832,12 @@ struct TasksRoutinesView: View {
                 quickSlot = nil
             }
         }
-        .sheet(item: $rescheduling) { item in
+        .themedSheet(item: $rescheduling) { item in
             AutomationsRescheduleSheet(item: item) { await reload() }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             "Delete \(deleting?.name ?? "this routine")?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button("Delete routine", role: .destructive) {
                 guard let routine = deleting else { return }
@@ -799,6 +846,7 @@ struct TasksRoutinesView: View {
                     deleting = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
@@ -843,18 +891,8 @@ struct TasksRoutinesView: View {
 
     @ViewBuilder
     private var routinesContent: some View {
-        if !desktop {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
-                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.textPrimary)
-        } footer: {
-            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
-        }
-        }
+        // the reference layout opens on the routines, the words come after them
+        if !desktop, !Theme.isGrok { routinesExplained }
 
         // 2026-10-28: routines in no folder stay in "Routines" (every bot
         // mixed, as before); each folder follows as its own section, the
@@ -900,6 +938,20 @@ struct TasksRoutinesView: View {
             RoutineTriggersSection(hooks: triggers, baseURL: triggerBaseURL, busyId: triggerBusy) { hook in
                 Task { await toggleTrigger(hook) }
             }
+            if Theme.isGrok { routinesExplained }
+        }
+    }
+
+    private var routinesExplained: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
+                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.textPrimary)
+        } footer: {
+            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
         }
     }
 
@@ -1073,8 +1125,9 @@ struct TasksRoutinesView: View {
 
     /// The desktop list's row (RoutinesList.tsx): the name, "schedule ·
     /// zone · Next: …", Paused under it, the switch at the right in the
-    /// bot's colour.
+    /// bot's colour, or the skin's amber on Sagax.
     private func desktopRoutineRow(_ routine: Routine) -> some View {
+        let expanded = Theme.isGrok && routineTypeSize.isAccessibilitySize
         let canToggle = routine.mayEdit && routine.canToggle()
         var parts = [RoutineWording.desktop(routine.schedule)]
         if let zone = routine.schedule.timeZone, !zone.isEmpty { parts.append(zone) }
@@ -1086,17 +1139,19 @@ struct TasksRoutinesView: View {
                 : String(localized: "\(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) at \(time)")
             parts.append(String(localized: "Next: \(when)"))
         }
-        let tint = BubbleColors.user(botColor: session.state.bot(routine.botId)?.color)?.fill.color ?? Theme.accent
+        let skin = Theme.palette.id
+        let own = skin.switchesKeepTheAccent ? nil : BubbleColors.user(botColor: session.state.bot(routine.botId)?.color)?.fill.color
+        let tint = own ?? DesktopSwitchColors.of(skin).on
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(routine.name).font(Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                Text(verbatim: parts.joined(separator: " · ")).font(Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(routine.name).font(expanded ? .headline : Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
+                Text(verbatim: parts.joined(separator: " · ")).font(expanded ? .caption : Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 if !routine.enabled { Text("Paused").font(Theme.font(11.5)).foregroundStyle(Theme.textTertiary) }
             }
             Spacer(minLength: 0)
             Button { Task { await toggle(routine) } } label: {
                 ZStack(alignment: routine.enabled ? .trailing : .leading) {
-                    Capsule().fill(routine.enabled ? tint : Theme.textTertiary.opacity(0.5))
+                    Capsule().fill(routine.enabled ? tint : DesktopSwitchColors.of(skin).off)
                     Capsule().fill(Color.white).frame(width: 26, height: 16).padding(.horizontal, 2)
                 }
                 .frame(width: 44, height: 20)
@@ -1129,7 +1184,8 @@ struct TasksRoutinesView: View {
                 routineFilter = routine.id
                 statusFilter = .status("running")
                 section = .logs
-            }
+            },
+            toggle: Theme.isGrok ? { Task { await toggle(routine) } } : nil
         )
         .contentShape(Rectangle())
         .onTapGesture { if routine.mayEdit { editor = .edit(routine) } else { showLogs(of: routine) } }
@@ -1148,7 +1204,7 @@ struct TasksRoutinesView: View {
                 Button(String(localized: "Folder"), systemImage: "folder") { folderController.moving = routine }
                     .tint(Theme.textSecondary)
             }
-            if routine.mayEdit { Button("Rename", systemImage: "pencil") { renaming = routine }.tint(.indigo) }
+            if routine.mayEdit { Button("Rename", systemImage: "pencil") { renaming = routine }.tint(Theme.accent) }
         }
         .contextMenu {
             let live = runs.first { $0.routineId == routine.id && ($0.status == "running" || $0.status == "waiting" || $0.status == "queued") }
@@ -1220,8 +1276,8 @@ struct TasksRoutinesView: View {
             onPauseAll: { confirmPauseAll = true },
             onResumeAll: { Task { await setAll(enabled: true) } }
         )
-        .confirmationDialog("Pause all", isPresented: $confirmPauseAll, titleVisibility: .visible) {
-            Button("Pause all", role: .destructive) { Task { await setAll(enabled: false) } }
+        .themedConfirmation("Pause all", isPresented: $confirmPauseAll) {
+            Button("Pause all", role: Theme.undoableRole) { Task { await setAll(enabled: false) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every routine you can change stops until you resume it.")
@@ -1502,6 +1558,8 @@ private enum RoutineEditorTarget: Identifiable {
 }
 
 private struct RoutineRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     @Environment(\.themePalette) var themePalette
     let routine: Routine
     let bot: Bot?
@@ -1509,19 +1567,23 @@ private struct RoutineRow: View {
     /// 2026-10-28: a run of this routine is in flight; the quiet "Running" word opens it in the run logs.
     var running = false
     var onOpenRunning: () -> Void = {}
+    /// The reference layout: each row has its own switch.
+    var toggle: (() -> Void)?
 
     var body: some View {
         let canToggle = routine.canToggle()
-        HStack(spacing: 12) {
+        let layout = expanded ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if let bot { BotMascotView(bot: bot, size: 34, state: routine.enabled ? .idle : .sleeping, animated: false) }
             else { Image(systemName: "calendar.badge.exclamationmark").frame(width: 34, height: 34) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
                 // the short schedule; the agent and where it runs stay in the
                 // accessibility label and the editor
-                Text(verbatim: RoutineWording.compact(routine.schedule))
+                (Text(verbatim: RoutineWording.compact(routine.schedule))
+                    + (toggle != nil && canToggle && !routine.enabled ? Text(verbatim: " · ") + Text("Paused") : Text(verbatim: "")))
                     .accessibilityLabel(Text(verbatim: "\(bot?.name ?? routine.bot?.name ?? String(localized: "Deleted agent")) · \(RoutineWording.schedule(routine.schedule))"))
-                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 // AU20: someone else's routine names its owner
                 if let owner = routine.foreignOwnerName {
                     Text(String(localized: "Owned by \(owner)"))
@@ -1566,7 +1628,7 @@ private struct RoutineRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Running"))
                 .accessibilityIdentifier("routines-row-running.\(routine.name)")
-            } else if !routine.enabled {
+            } else if toggle == nil, !routine.enabled {
                 if !RoutineAutoPause.isAutoPaused(routine) {
                     Text("Paused").font(.caption).foregroundStyle(Theme.textSecondary)
                         .accessibilityIdentifier("routines-row-paused.\(routine.name)")
@@ -1575,6 +1637,19 @@ private struct RoutineRow: View {
                     .foregroundStyle(canToggle ? Theme.accentText : Theme.textSecondary)
                     .accessibilityLabel(canToggle ? "Paused" : "Completed")
             }
+            if let toggle {
+                if canToggle {
+                    Toggle("", isOn: Binding(get: { routine.enabled }, set: { _ in toggle() }))
+                        .labelsHidden()
+                        .toggleStyle(.switchOnly)
+                        .tint(Theme.toggleOn)
+                        .disabled(!routine.mayEdit)
+                        .accessibilityLabel(Text(verbatim: routine.name))
+                        .accessibilityIdentifier("routines-row-switch.\(routine.name)")
+                } else {
+                    Text("Completed").font(.caption).foregroundStyle(Theme.textSecondary)
+                }
+            }
         }
     }
 }
@@ -1582,8 +1657,8 @@ private struct RoutineRow: View {
 private extension RoutineRunLocation {
     var label: String {
         switch self {
-        case .maus: "This computer"
-        case .cloud: "Cloud VM"
+        case .maus: String(localized: "This computer")
+        case .cloud: String(localized: "Cloud VM")
         }
     }
 }

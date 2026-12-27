@@ -14,6 +14,8 @@ export interface ShortcutItem {
   /** The hint goes under the label when both do not fit on the line, at any
    * width, instead of being cut. */
   wrapHint?: boolean;
+  /** The person gives the row its chord in the sheet; it has none of its own. */
+  assignable?: boolean;
   /** Keys displayed on macOS (e.g. ["⌘", "K"]). */
   macKeys: string[];
   /** Keys displayed on Windows and Linux (e.g. ["Ctrl", "K"]); empty when

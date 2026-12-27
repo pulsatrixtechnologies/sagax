@@ -2,9 +2,11 @@ import { useCallback, useContext, useEffect, useId, useRef, useState, type CSSPr
 import { CornerDownRight } from "lucide-react";
 import { FollowUpComposer, showFollowUps, visibleFollowUp } from "@/lib/follow-up-composer";
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
 import { personalizeEntry } from "@/lib/personalize-preferences";
 import type { Message } from "@/state/store";
 import { widgetString, type WidgetNode } from "../../../shared/widget";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import { WidgetButton } from "./WidgetControls";
 
 export function WidgetSuggestions(props: { root: WidgetNode } | { reply: Message }) {
@@ -16,11 +18,12 @@ function ReplySuggestions({ reply }: { reply: Message }) {
   // M-20261216-012: with the message-box suggestion on, the chips leave the
   // conversation; the empty message box shows them instead (lot L2b).
   const inBox = personalizeEntry("composerSuggestions").choice.use() === "on";
-  if (inBox || !composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
-  return <SuggestionChips choices={reply.followUpSuggestions} conversation={composer.conversation} send={composer.send} />;
+  const place = usePiecePosition("followUpSuggestions");
+  if (inBox || place === "hidden" || !composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
+  return <SuggestionChips choices={reply.followUpSuggestions} conversation={composer.conversation} send={composer.send} end={place === "end"} />;
 }
 
-function SuggestionChips({ choices, conversation, send }: { choices: readonly string[]; conversation: string; send: (text: string) => void }) {
+function SuggestionChips({ choices, conversation, send, end }: { choices: readonly string[]; conversation: string; send: (text: string) => void; end: boolean }) {
   const [selected, setSelected] = useState<string>();
   const hint = useId();
   // A choice is sent once, even on a double click that lands before the next render.
@@ -41,7 +44,7 @@ function SuggestionChips({ choices, conversation, send }: { choices: readonly st
   // choice wraps on as many lines as it needs, never cut and never scrolled
   // sideways. One line draws the pill it always was.
   return (
-    <div role="group" aria-label={t("widget.aria.suggestions")} aria-describedby={hint} className="follow-up-choices mt-2 flex min-w-0 flex-wrap items-start gap-1.5 max-sm:flex-col">
+    <div role="group" aria-label={t("widget.aria.suggestions")} aria-describedby={hint} className={cn("follow-up-choices mt-2 flex min-w-0 flex-wrap items-start gap-1.5 max-sm:flex-col", end && "justify-end max-sm:items-end")}>
       <span id={hint} hidden>{t("widget.aria.suggestionsHint")}</span>
       {choices.slice(0, 3).map((choice, index) => (
         <button
@@ -49,7 +52,7 @@ function SuggestionChips({ choices, conversation, send }: { choices: readonly st
           ref={index === 0 ? firstChip : undefined}
           type="button"
           aria-pressed={selected === choice}
-          className="follow-up-choice inline-flex min-h-8 max-w-full items-center rounded-[16px] border-[0.5px] border-hairline bg-transparent px-3 py-1.5 text-start text-[13px] leading-[18px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-9 max-sm:rounded-[18px] max-sm:text-sm max-sm:leading-5"
+          className="follow-up-choice inline-flex min-h-8 max-w-full items-center rounded-[16px] border-[0.5px] border-hairline bg-transparent px-3 py-1.5 text-start text-[13px] leading-[18px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-9 max-sm:rounded-[18px] max-sm:text-sm max-sm:leading-5 touch:min-h-11 touch:rounded-[22px]"
           style={{ "--follow-up-index": index } as CSSProperties}
           disabled={selected !== undefined && selected !== choice}
           onClick={() => choose(choice)}

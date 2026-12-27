@@ -325,6 +325,7 @@ struct ProactiveChoiceWatchList: View {
                             set: { switches[watch.id] = $0 }
                         )) { Text(verbatim: watch.label) }
                         .labelsHidden()
+                        .toggleStyle(.switchOnly)
                         .tint(Theme.toggleOn)
                         .disabled(!editable)
                         .accessibilityIdentifier("proactive-watch-\(watch.id)")

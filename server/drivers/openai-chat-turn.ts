@@ -1,4 +1,5 @@
 // Turn runner for createOpenAIChatRuntime (extracted for the #1383 function-size budget).
+import { settingsSandbox } from "../workspace/engine-settings-sandbox.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { warmResourcePerson } from "../resources/warm-resources.ts";
 import { newId } from "../contracts.ts";
@@ -11,7 +12,7 @@ import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/ph
 import { ChatToolSessionError, mountChatTools, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, type ChatContentPart } from "./chat-images.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
-import { argumentsDigest } from "../approvals/unproven-rule.ts";
+import { tellCallArguments } from "../harness/call-arguments.ts";
 import { callLineTurn } from "../voice/call-line-check.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 import { appendNative } from "./native.ts";
@@ -19,6 +20,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { endsWithAnnouncement } from "../turns/unfinished-turn.ts";
 import { REASONING_CONTINUE_NUDGE } from "./reasoning-continuation.ts";
 import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
@@ -26,7 +28,7 @@ import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/pr
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
 
 import { ModelUnsupportedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, RejectedToolCallError, StreamTruncatedError } from "./openai-chat-completion.ts";
-import type { Completion, RuntimeOptions, Usage } from "./openai-chat-types.ts";
+import type { Completion, OpenAIChatTurnState, RuntimeOptions, Usage } from "./openai-chat-types.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import {
   MAX_CHAT_ROUNDS,
@@ -143,34 +145,6 @@ type OpenAIChatTurnCtx = {
   safeText: (text: string) => string;
 };
 
-type OpenAIChatTurnState = {
-  tools: ChatToolSession | undefined;
-  mountIntegrations: SendTurnInput["integrations"] | undefined;
-  toolsFp: string;
-  toolsReused: boolean;
-  usage: Usage;
-  hasUsage: boolean;
-  /** Sum of the provider's own per-call costs. Null when none reported one. */
-  costUsd: number | null;
-  /** Sum of cached input tokens, once any call reported the split. */
-  cachedInput?: number;
-  ok: boolean;
-  stopReason: string | null;
-  failure: string | undefined;
-  toolFailed: boolean;
-  toolStopped: boolean;
-  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
-  refusedAfterReply: boolean;
-  correctiveRounds: number;
-  denials: string[];
-  seenCalls: Set<string>;
-  nudged: boolean;
-  unread: Array<{ text: string; steerId?: string }>;
-  /** Steering texts delivered into this turn, for the cap handoff. */
-  deliveredAsides: string[];
-  model: string;
-};
-
 function chatWindow<Config>(options: RuntimeOptions<Config>, turn: SendTurnInput, model?: string) {
   if (!options.localModel) return undefined;
   if (turn.contextWindow != null) return turn.contextWindow;
@@ -222,7 +196,9 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   const original = ctx.originalCompact;
   const tight = tightChatWindow(turn.threadId, window);
   if (compact && original && tight) compact = chatTurnCore(original);
-  let toolsFp = chatToolsFingerprint(mountIntegrations, {
+  const settingsProfile = settingsSandbox(turn);
+  const fingerprint = () => chatToolsFingerprint(mountIntegrations, {
+    settingsProfile,
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
     toolLimit,
@@ -230,9 +206,11 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     schemaProfile: schemaProfile?.id,
     ...(compact ? { compact } : {}),
   });
+  let toolsFp = fingerprint();
   let tools: ChatToolSession;
   let toolsReused = false;
   const resultFolder = turn.cwd ?? turn.toolResultFolder;
+  const mount = () => mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
   const cached = mountIntegrations ? warmToolSessions.get(turn.threadId, toolsFp, warmResourcePerson(turn)) : undefined;
   if (cached) {
     tools = cached;
@@ -243,7 +221,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     warmToolSessions.claim(turn.threadId);
     turnTrace(turn.threadId, "tools-reused");
   } else {
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
+    tools = await mount();
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
       toolsReused = true; // The cache owns cleanup for new mounts too.
@@ -270,15 +248,8 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     if (toolsReused) await warmToolSessions.release(turn.threadId);
     else await tools.close();
     compact = fallback;
-    toolsFp = chatToolsFingerprint(mountIntegrations, {
-      computerUse: Boolean(options.computerUse),
-      toolScope: turn.toolScope,
-      toolLimit,
-      callTimeoutMs: turn.mcpCallTimeoutMs,
-      schemaProfile: schemaProfile?.id,
-      compact,
-    });
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact);
+    toolsFp = fingerprint();
+    tools = await mount();
     toolsReused = false;
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
@@ -367,6 +338,8 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),
     ...(denials.length ? { denials } : {}),
+    ...(options.localModel && state.repeatedRejection ? { answerFailure: "rejected" as const } : {}),
+    ...(options.localModel && state.nudged ? { actionNudged: true } : {}),
     ...(!ok && stopReason === "tool_error" && state.refusedAfterReply ? { refusedAfterReply: true } : {}),
   });
   resolveDone();
@@ -401,6 +374,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   const denials: string[] = [];
   const seenCalls = new Set<string>();
   let nudged = false;
+  let repeatedRejection = false;
   const repeats = options.localModel ? new ChatRepeatGuard() : undefined;
   let unreadable = false, askedAgain = false;
   // Asides spliced into the request that is in flight. Cleared once the
@@ -449,6 +423,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       }
       native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
       let attempt = 0;
+      let rejectedCalls = 0;
       let resized = false;
       let completion: Completion, cutOff = false, busyRetries = 0;
       for (;;) {
@@ -555,12 +530,16 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // the next attempt's. Streamed thinking stays thinking. Each
           // refusal, failed_generation included, goes to the native log.
           if (error instanceof RejectedToolCallError) {
+            rejectedCalls++;
             native("in", { refused: "tool_use_failed", attempt: attempt + 1, error: error.refusal });
             if (!answerStreamed && !abort.signal.aborted && attempt < RETRY_MAX_ATTEMPTS - 1) {
               emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs: 0, reason: "tool_use_failed" });
               continue;
             }
-            if (!abort.signal.aborted) throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            if (!abort.signal.aborted) {
+              repeatedRejection = rejectedCalls >= 2;
+              throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            }
           }
           // Only our optional question changed a previously plain request.
           // A structured parameter rejection has executed nothing; never
@@ -676,7 +655,10 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         if (completion.finishReason && completion.finishReason !== "stop") {
           throw new ChatProtocolError(providerReplyCutMessage("generic"));
         }
-        if (options.nudgeAnnouncedAction && !nudged && tools.definitions.length && announcesAction(completion.text)) {
+        if (!nudged && tools.definitions.length && (
+          (options.nudgeAnnouncedAction && announcesAction(completion.text)) ||
+          (options.localModel && endsWithAnnouncement(completion.text, true))
+        )) {
           // The last allowed step cannot take another round for a nudge.
           if (turnEntry.ending) {
             stopReason = "incomplete_action";
@@ -790,7 +772,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // A phone call's turn asks for Messages too: its reads are the person's (voice/call-line-check.ts).
             // the call's id rides on the ask, so the card pairs with this row
             // by id, never by position (D-20261215-013)
-            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id, argumentsDigest(shown.mcpTool ?? shown.title, shown.input as Record<string, unknown>)) : undefined;
+            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id, shown.input) : undefined;
             const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
@@ -802,7 +784,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               // gets the same approval decision as any call of that tool
               result = await tools.execute(call.function.name, args as Record<string, unknown>, abort.signal, async (renamed) => {
                 const renamedPreview = renamed.input === args ? inputPreview : preview(renamed.input);
-                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id, argumentsDigest(renamed.mcpTool ?? renamed.title, renamed.input as Record<string, unknown>)) : undefined;
+                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id, renamed.input) : undefined;
                 abort.signal.throwIfAborted();
                 if (again?.allowed === false) { denials.push(renamed.title); gateRefused = gateRefusal(again.source); }
                 return again?.allowed ?? true;
@@ -858,7 +840,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   } finally {
     await finalizeOpenAIChatTurn(ctx, {
       tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure,
-      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
+      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, repeatedRejection, unread, deliveredAsides, model,
     });
   }
 }
@@ -953,15 +935,15 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
       // #1982: always emit; Full is answered in index.ts request.opened
       // (org/person rules, safety, isolation still hold). Never short-
       // circuit MCP asks in this driver the way Codex #1977 used to.
-      // full-access: engine-bridge
-      open: (ask) => emit({
+      open: (ask) => { tellCallArguments(turn.threadId, ask.id, ask.args); emit({
+        // full-access: engine-bridge
         ...base(turn.threadId, turnId), type: "request.opened", requestType: "permission",
         requestId: ask.id, tool: ask.tool, summary: ask.summary, allowSession: ask.grant !== undefined,
         ...(ask.mcpTool ? { mcpTool: ask.mcpTool } : {}),
         // the call row this permission card holds (D-20261215-013)
         ...(ask.heldItemId ? { heldItemId: ask.heldItemId } : {}),
         ...(ask.inputDigest ? { inputDigest: ask.inputDigest } : {}),
-      }),
+      }); },
       resolved: (ask, allowed, source) => emit({
         ...base(turn.threadId, turnId), type: "request.resolved", requestId: ask.id,
         behavior: allowed ? "allow" : "deny", source,

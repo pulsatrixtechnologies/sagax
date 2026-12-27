@@ -28,7 +28,9 @@ export const policyKey = (p: { method: string; kind: string; route: string }): s
 const plain = (route: string) => route.replace(/\\\//g, "/").replace(/\\(.)/g, "$1");
 const ADMIN_AREA = /^\^?\/api\/(org|admin|business|billing|usage|license|fleet|operator|engines|providers|keys|sso|scim|audit)(\b|[-/])/;
 const ADMIN_PART = /\/(admin|billing|rights|roles|members|invites?|secrets?|keys?|tokens?|credentials?|wipe|reset|purge|export|import|transfer|owner)(\b|\/|\$|\)|$)/;
-const DEVICE_SESSIONS = /^\^?\/api\/me\/sessions(?:\/|$)/;
+const DEVICE_SESSIONS = /^\^?\/api\/me\/(?:sessions|applications)(?:\/|$)/;
+/** A one-time link that acts as the person in their remote session (#9646). */
+const REMOTE_SESSION_LINK = /\/remote-sessions\/.+\/link\$?$/;
 const DESTRUCTIVE = /\/(delete|remove|wipe|purge|reset|revoke|archive)(\b|\/|\$|\)|$)/;
 const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|checkout|credits)(\b|\/|\$|\)|$)/;
 
@@ -39,6 +41,8 @@ const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|che
 const ID = String.raw`(?:\([^)]*\)|\[[^\]]*\]\+)`;
 const PAGE_SESSION = new RegExp(`^pages/${ID}/session$`);
 const PAGE = new RegExp(`^pages/${ID}$`);
+/** A person's own edits: a bot changes only the shapes they selected for it. */
+const PAGE_BOARD = new RegExp(`^pages/${ID}/board$`);
 const OWNER_SCOPED: readonly RegExp[] = [
   // their bot, and what is in it: files, projects, queue, tasks, task list,
   // its rule sets, the people it is shared with, its saved command rules
@@ -64,11 +68,13 @@ export function ownerScopedRoute(route: string): boolean {
 
 // Routes whose handler binds every operation to the signed-in person and
 // never takes another person's id (server/auth/client-allow.ts lets a member
-// reach them): their provider keys and model servers, their approval rules,
+// reach them): their provider keys and model servers, their iCloud calendar, their approval rules,
 // their custom review rules, their sidebar teams, their routines' "always"
 // answers, the records of their own Memory.
 const PERSONAL: readonly RegExp[] = [
   /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records|memory-records)(?:\/|\(|$)/,
+  // the state and the revoke; its credentials route stays off for tools
+  /^me\/icloud-calendar$/,
   new RegExp(`^approval-rules\\/${ID}$`),
   new RegExp(`^custom-rules(?:\\/${ID})?$`),
   /^sidebar-sections$/,
@@ -105,7 +111,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
   const reads = (method === "GET" && !pageSession) || recordLookup;
   const destructive = method === "DELETE" || DESTRUCTIVE.test(text);
   const billing = BILLING.test(text);
-  const admin = !personalRoute(route) &&(destructive || billing || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
+  const admin = !personalRoute(route) && (destructive || billing || text === "/api/insights" || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
   const tier: ToolTier = admin ? "admin" : reads ? "read" : "write";
   const area = (/^\^?\/api\/(?:\(\?:)?([a-z][a-z0-9-]*)/.exec(text)?.[1] ?? "other");
   const ownerScoped = tier === "admin" && destructive && ownerScopedRoute(route);
@@ -114,7 +120,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
     readOnly: method === "GET" && reads && !destructive,
     scope: `${area}:${tier}`,
     // The Devices page manages live credentials for the person at the keyboard.
-    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !pageSession && !(reads && PAGE.test(resource)),
+    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !REMOTE_SESSION_LINK.test(text) && !pageSession && !(reads && PAGE.test(resource)) && (reads || !PAGE_BOARD.test(resource)),
     ...(destructive ? { destructive: true as const } : {}),
     ...(billing ? { billing: true as const } : {}),
     ...(ownerScoped ? { ownerScoped: true as const } : {}),

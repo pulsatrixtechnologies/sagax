@@ -126,9 +126,9 @@ struct SeenByRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { showingNames = true }
         .accessibilityIdentifier("seen-by")
-        .sheet(isPresented: $showingNames) {
+        .themedSheet(isPresented: $showingNames) {
             NavigationStack {
-                List(entries, id: \.participantId) { entry in
+                ThemedList(ink: false) { ForEach(entries, id: \.participantId) { entry in
                     HStack(spacing: 12) {
                         face(entry, size: 28)
                         Text(verbatim: name(entry))
@@ -136,7 +136,7 @@ struct SeenByRow: View {
                         Text(verbatim: Self.time(entry.at)).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
-                }
+                } }
                 .navigationTitle("Seen by")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingNames = false } } }

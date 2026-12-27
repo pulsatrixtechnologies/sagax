@@ -10,7 +10,7 @@ function operationContracts(operations: OpenApiOperation[]) {
   return new Map(operations.map(({ name, summary: _summary, ...contract }) => [name, contract]));
 }
 
-export function installService(store: OpenApiStore, skills: PersonalSkills, scope: OpenApiScope, person: string, name: string, spec: string) {
+export function installService(store: OpenApiStore, skills: PersonalSkills, scope: OpenApiScope, person: string, name: string, spec: string, check?: true) {
   if (scope.organization && person !== scope.principalId) return { error: "The connection belongs to another person." };
   const parsed = parseOpenApiSpec(spec);
   if (!parsed.ok) return { error: parsed.error };
@@ -27,6 +27,8 @@ export function installService(store: OpenApiStore, skills: PersonalSkills, scop
   const root = skills.root(person);
   const skill = name.replaceAll("_", "-");
   if (skills.list(person).some(row => row.name === skill)) return { error: "Choose a new skill name." };
+  const text = `Installed personal skill ${skill}. Available next turn: ${parsed.operations.map(op => openApiToolName(op.name)).join(", ")}.`;
+  if (check) return { text, service: { address: parsed.baseUrl, operations: parsed.operations.map(op => `${op.method.toUpperCase()} ${op.path}`) } };
   const operations = parsed.operations.map(op => {
     const inputs = [...op.params.map(p => p.name + (p.required ? "" : "?")), ...(op.body ? ["body"] : [])];
     return `- ${openApiToolName(op.name)}(${inputs.join(", ")}): ${op.method.toUpperCase()} ${op.path}`;
@@ -48,7 +50,7 @@ export function installService(store: OpenApiStore, skills: PersonalSkills, scop
       if (typeof saved === "string") return { error: saved };
     }
     complete = true;
-    return { text: `Installed personal skill ${skill}. Available next turn: ${parsed.operations.map(op => openApiToolName(op.name)).join(", ")}.` };
+    return { text };
   } finally {
     if (!complete) {
       if (linked) skills.reference(person, skill, null);

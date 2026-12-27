@@ -149,7 +149,7 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
                       "the bot wizard's Custom keeps its own French word")
     }
     /// D-20261202-012: the iPhone has no mode chip under (or in) the
-    /// capsule; the + sheet's Model row holds it, as the desktop's + menu
+    /// capsule; the + menu's Model row holds it, as the desktop's + menu
     /// does at phone width (ComposerControls.tsx `ComposerModelRow`), and
     /// opens the mode sheet. Build stays out of ComposerModes.
     func testIPhonePlusSheetModelRowOpensTheModeSheetAndNoChipSitsUnderTheCapsule() throws {
@@ -162,12 +162,12 @@ final class ModeMenuCascadeLayoutTests: XCTestCase {
         XCTAssertTrue(row.contains("Text(\"Model\")"), "the desktop's composer.plus.model")
         XCTAssertTrue(row.contains("Text(\"Model: \\(label)\")"), "the desktop's composer.plus.modelAria")
         XCTAssertTrue(row.contains("\"plus-model\""), "stable accessibility id")
-        XCTAssertTrue(row.contains("chevron.right"), "it opens a menu beside it")
+        XCTAssertTrue(row.contains("Text(verbatim: label)"), "the choice, on the row's grey line")
         XCTAssertFalse(row.contains("Build"), "Build stays off the row")
         let list = try member(plus, from: "var plusActionList: some View {")
-        let rows = try XCTUnwrap(list.range(of: "plusRows(actions)"))
+        let rows = try XCTUnwrap(list.range(of: "plusRows(kept.filter { PlusMenuGroups.isAttachment"))
         let model = try XCTUnwrap(list.range(of: "plusModelRow"))
-        XCTAssertLessThan(rows.lowerBound, model.lowerBound, "the Model row sits at the foot")
+        XCTAssertLessThan(rows.lowerBound, model.lowerBound, "the Model row follows the attachments, in sight when the menu opens")
         let chat = try source("App/ChatView.swift")
         XCTAssertTrue(chat.contains("ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)"))
         let modes = try source("Sources/CompanionCore/ComposerModes.swift")

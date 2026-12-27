@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { menuBarIconChoice, botHotkeyModifierChoice, installDesktopShellPreferences, usageMenuBarChoice } from "./desktop-shell-preferences";
+import { menuBarIconChoice, botHotkeyModifierChoice, installDesktopShellPreferences, openProgramsChoice, usageMenuBarChoice } from "./desktop-shell-preferences";
 
 afterEach(() => {
   localStorage.clear();
 });
 
-function shell(kept: { menuBarIcon?: "usage" | "bot"; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }) {
+function shell(kept: { menuBarIcon?: "usage" | "bot"; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; openPrograms?: boolean }) {
   const set = vi.fn(async () => null);
   window.ogb = {
     shellPreferences: {
@@ -55,6 +55,21 @@ describe("usage in the menu bar", () => {
     expect(set).toHaveBeenCalledWith(expect.objectContaining({ usageInMenuBar: false }));
     stop();
   });
+});
+
+it("keeps programs closed until the person turns it on, and adopts what the shell kept", () => {
+  let set = shell({});
+  let stop = installDesktopShellPreferences();
+  expect(openProgramsChoice.get()).toBe("false");
+  openProgramsChoice.set("true");
+  expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ openPrograms: true }));
+  stop();
+  localStorage.clear();
+  set = shell({ openPrograms: true });
+  stop = installDesktopShellPreferences();
+  expect(openProgramsChoice.get()).toBe("true");
+  expect(set).toHaveBeenCalledWith(expect.objectContaining({ openPrograms: true }));
+  stop();
 });
 
 it("defaults to the bot and forwards both icon changes immediately", () => {

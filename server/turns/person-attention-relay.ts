@@ -199,7 +199,7 @@ export function turnAsk(messages: readonly WireMessage[], turnId: string | undef
     const asked = message.role === "user" || (message.role === "bot" && Boolean(message.from));
     const text = asked && typeof message.text === "string" ? askedWords(message.text).replace(/\s+/g, " ").trim() : "";
     if (!text) continue;
-    const by = (message.from?.name || message.sender?.name || opener?.name || "").trim();
+    const by = (message.from?.name || message.application || message.sender?.name || opener?.name || "").trim();
     // #4201: a bot that asked is written by its id, so a client never names
     // it twice (once by id, once by name): the row's own id, else the id of
     // the bot that opened this thread when the asker is that bot by name

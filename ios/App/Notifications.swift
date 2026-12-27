@@ -52,8 +52,8 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
         // a confidential thread's banner never carries its words nor its
         // title (taken from its first message); the bot's name replaces
         // the title below when there is one
-        content.title = confidential ? ConfidentialRedaction.placeholder : notification.title
-        content.body = ConfidentialRedaction.notificationBody(notification.bannerBody, confidential: confidential)
+        content.title = confidential ? ServerText.localized(ConfidentialRedaction.placeholder) : notification.title
+        content.body = confidential ? ServerText.localized(ConfidentialRedaction.placeholder) : notification.bannerBody
         // Settings > Haptics > Notification sounds: off keeps the banner.
         content.sound = sound(for: notification.kind)
         let needsKey = notification.needsKey == true

@@ -285,6 +285,14 @@ describe("absolute local paths in inline code (#5393)", () => {
     expect(host.querySelector("[role='status']")?.textContent).toBe("Ce fichier n'est plus là.");
   });
 
+  it("says why a program was shown in its folder instead of opened", async () => {
+    openLocalFile = vi.fn(async () => "program");
+    (window as unknown as { ogb: { openLocalFile: typeof openLocalFile } }).ogb.openLocalFile = openLocalFile;
+    const host = await render("`/Users/ada/tools/run.command`");
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-file-link]")!.click());
+    expect(host.querySelector("[role='status']")?.textContent).toBe("Ce fichier démarre un programme : je te le montre dans son dossier au lieu de l'ouvrir. Tu peux changer ça dans Réglages > Autorisations.");
+  });
+
   it("opens a Markdown link whose target encodes spaces (#5393)", async () => {
     const host = await render("[Sauvegardes](/Users/ada/Documents/acme/Onboarding/Acme%20Corp%20inc/pages/AcmeCorp_Backups.drawio)");
     // Absolute Markdown destinations use the #5018 reveal control.

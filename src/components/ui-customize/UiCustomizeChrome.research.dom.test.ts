@@ -66,12 +66,12 @@ describe("a saved Research in the Customize mode", () => {
   });
 });
 
-it("offers five movable pieces only in the split layout and saves positions on Save", async () => {
+it("offers every movable piece in the split layout, the suggestions in the others, and saves positions on Save", async () => {
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(5);
+  expect(positions()).toHaveLength(8);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -79,7 +79,7 @@ it("offers five movable pieces only in the split layout and saves positions on S
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect(positions()).toHaveLength(0);
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions"]);
 });
 
 it("shows keyboard focus on each position choice (#10096)", async () => {
@@ -87,7 +87,7 @@ it("shows keyboard focus on each position choice (#10096)", async () => {
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(5);
+  expect(selects).toHaveLength(8);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen
@@ -107,10 +107,68 @@ it("keeps a hidden model saved in Grok and offers it again in Claude", async () 
   expect(getUiLayout().zones.composerBar.hidden).toEqual(["model"]);
 });
 
-it("steps over the absent model when moving usage toward the field in Grok", async () => {
+it("steps over the absent model when moving the context toward the field in Grok", async () => {
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise((resolve) => setTimeout(resolve));
-  flushSync(() => api.nudge("composerBar", "usage", -1));
+  flushSync(() => api.nudge("composerBar", "context", -1));
   expect(api.draft.zones.composerBar.left).toBe(2);
+});
+
+const click = (selector: string) => flushSync(() => document.querySelector<HTMLButtonElement>(selector)!.click());
+
+it("keeps many hidden items scrollable below the reset confirmation (#10745)", async () => {
+  let layout = defaultUiLayout();
+  let hidden = 0;
+  for (const zone of ["conversationHeader", "composerBar"] as const) {
+    const ids = zone === "composerBar" ? ["plus", "voice", "context", "model"] : layout.zones[zone].order;
+    for (const id of ids) layout = hideInZone(layout, zone, id);
+    hidden += layout.zones[zone].hidden.length;
+  }
+  setUiLayout(layout);
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(hidden).toBeGreaterThanOrEqual(10);
+  expect(restorable()).toHaveLength(hidden);
+  click("[data-ui-customize-reset]");
+  const layer = (selector: string) => Number(document.querySelector(selector)!.className.match(/\bz-\[?(\d+)/)?.[1]);
+  expect(layer("[data-ui-customize-chrome]")).toBeLessThan(layer("[data-modal-overlay]"));
+  const tray = document.querySelector("[data-ui-customize-hidden]")!;
+  expect(tray.className).toContain("max-h-");
+  expect(tray.className).toContain("overflow-y-auto");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toEqual([]);
+});
+
+it("restores hidden suggestions in the Dots draft after confirmation (#10748)", async () => {
+  interfaceLayoutChoice.set("dots");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  flushSync(() => api.position("followUpSuggestions", "end"));
+  const position = () => document.querySelector<HTMLSelectElement>('[data-piece-position="followUpSuggestions"]')!.value;
+  expect(position()).toBe("end");
+  click("[data-ui-customize-reset]");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(position()).toBe("hidden");
+});
+
+it("uses the column's Scheduled label when restoring the hidden place", async () => {
+  const { t } = await import("@/lib/i18n");
+  interfaceLayoutChoice.set("claude");
+  setUiLayout(hideInZone(defaultUiLayout(), "places", "routines"));
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(document.querySelector('[data-ui-customize-restore="routines"]')?.closest("li")?.textContent)
+    .toContain(t("sidebar.places.scheduled"));
+});
+
+it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and preset controls back in %s", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const draft = hideInZone(defaultUiLayout(), "appearanceChoices", "classicPalette");
+  setUiLayout(hideInZone(draft, "appearanceChoices", "interfacePresets"));
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
 });

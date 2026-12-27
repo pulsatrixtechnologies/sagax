@@ -4,7 +4,8 @@ import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
-import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
+import { misuseTurnTriage } from "../safety/misuse-guardrails.ts";
+import { IMAGE_PROMPT, mcpPromptParts, securityTriagePart } from "../system-prompt.ts";
 import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
@@ -268,8 +269,9 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   // #6571: pi on the person's own server of this network, read for the
   // person whose servers this room turn's pi home names (piTurnPerson)
   const roomLocalModel = engineOnLocalModel(instance, roomModel, IDENTITY.kind === "perspicax", IDENTITY.kind === "perspicax" ? piTurnPerson(readyBot, ctx.roomAccessSpeaker) : null);
-  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel });
-  const roomLocalRoutes = localModelPrompt({ compact: roomWantsCompact, driverKind: instance.driverKind, model: roomModel });
+  const roomPromptChoice = { ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel };
+  const roomWantsCompact = usesCompactPrompt(roomPromptChoice);
+  const roomLocalRoutes = localModelPrompt(roomPromptChoice);
   // #2037: Claude with localPrompt full still needs agents use for deferral.
   const roomNeedsAgentsUse = roomWantsCompact || instance.driverKind === "claudeAgent";
   const roomPromptLevel = roomTurnApprovalMode(readyBot, threadId, orchestration);
@@ -294,6 +296,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     // #3351: the one connector list, the same text as the person's direct turn
     { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
     { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(roomPromptLevel) },
+    // #10416: what the server says of security.triage for the person this room turn acts for
+    securityTriagePart(misuseTurnTriage(threadId), IDENTITY.kind === "perspicax"),
     // #1819: effective ask-before-contact (Full skips the Sagax peer card)
     { id: "peer-contact", label: "Peer contact", text: peerContactPrompt({
       canContact: Boolean(integrations.agents) && !roomPeerHop,

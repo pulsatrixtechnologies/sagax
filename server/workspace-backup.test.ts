@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { Stats, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,7 +14,7 @@ import { SessionRegistry } from "./auth/sessions.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordTempDir } from "./testing/temp-dirs.ts";
 import {
-  applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
+  applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup, createWorkspaceBackupSnapshot,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
   removeWorkspaceBackupJob, stageWorkspaceBackup, stripConfidentialMessages,
 } from "./workspace-backup.ts";
@@ -142,7 +143,7 @@ describe("encrypted full workspace backups", () => {
     // while the maintenance gate is held. No server mutation can reopen it.
     db.close();
     try {
-      json(join(source, "team-computers.json"), { version: 1, environmentId: "source-environment", computers: [{ id: "source-computer", name: "Source desktop", section: "Design" }] });
+      mkdirSync(join(source, "project-folders"), { recursive: true }); json(join(source, "project-folders", "state.json"), {}); json(join(source, "team-computers.json"), { version: 1, environmentId: "source-environment", computers: [{ id: "source-computer", name: "Source desktop", section: "Design" }] });
       const originalDb = readFileSync(join(source, "messages.db"));
       const originalRuntimeDb = readFileSync(join(source, "runtime.db"));
       const exported = await createWorkspaceBackup(source, {
@@ -174,7 +175,7 @@ describe("encrypted full workspace backups", () => {
       expect(readJson(join(target, "bots.json"))).toEqual([{ id: "old" }]);
       expect(readStagedWorkspaceBackup(target, staged.id)).not.toHaveProperty("credentials");
       const data = join(target, ".backups", staged.id, "staged", "data");
-      expect(existsSync(join(data, "team-computers.json"))).toBe(false);
+      expect(["team-computers.json", "project-folders"].filter((name) => existsSync(join(data, name)))).toEqual([]);
       expect(existsSync(join(data, "bots.json"))).toBe(true);
       expect(existsSync(join(data, "runtime.db"))).toBe(true);
       expect(existsSync(join(data, "cloud-owner.json"))).toBe(false);
@@ -973,7 +974,8 @@ describe("encrypted full workspace backups", () => {
     for (const name of ["connections.enc", "credential-vault.enc", "engine-api-keys.enc", "mcp-oauth.enc", "cloud-agent-credentials.enc"]) put(`principals/pr_ana/${name}`, fake());
     for (const name of ["marketplace-tokens.enc", "idp-revocations.enc", "agent-api.key", "media-proxy.key", "published-pages.key", "template-links.key", "org-github-tokens.enc",
       "engine-api-keys.enc", "mcp-oauth.enc", "mcp-oauth.key", "trigger-poller-credentials.enc", "idp-grants.enc", "idp-grants.key", "browser-engine-key", "workspace-credentials.json",
-      "tunnel-account.json", "comms-tokens/a.token", "hook-tokens/b.token", "providers/chatgpt-plan/x/credentials.json", "push-devices/pr_ana.json", "linked/perspicax-link.json"]) put(name, fake());
+      "tunnel-account.json", "comms-tokens/a.token", "hook-tokens/b.token", "providers/chatgpt-plan/x/credentials.json", "push-devices/pr_ana.json", "linked/perspicax-link.json",
+      "confined-writes.json"]) put(name, fake());
     json(join(source, "published-pages.json"), { version: 2, pages: [{ id: "p1" }, { id: "p2" }] });
     json(join(source, "template-links.json"), { version: 1, links: [{ id: "t1" }] });
     // settings that hold secrets beside the portable ones
@@ -1535,4 +1537,80 @@ describe("encrypted full workspace backups", () => {
     applyPendingWorkspaceRestore(root);
     expect(() => removeWorkspaceBackupJob(root, staged.id)).toThrow(/needed/);
   });
+
+  // A managed desktop leaves runtime files no backup can copy: a browser's
+  // SingletonLock pointing at nothing, its installed programs, its caches. They
+  // belong to this computer; one of them used to fail the whole export.
+  it("leaves out a local desktop's dangling link, installed programs and caches, and keeps them on restore", async () => {
+    const source = directory();
+    const home = join(source, "vm-homes", "desktop");
+    mkdirSync(join(home, ".config", "chromium"), { recursive: true });
+    symlinkSync(join(source, "nowhere"), join(home, ".config", "chromium", "SingletonLock"));
+    for (const path of ["apps/demo/bin", ".cache/fontconfig", ".dbus/session-bus", ".local/share/Trash/files"]) {
+      mkdirSync(join(home, path), { recursive: true });
+      writeFileSync(join(home, path, "runtime"), "stays on this computer");
+    }
+    mkdirSync(join(home, "notes"), { recursive: true });
+    writeFileSync(join(home, "notes", "keep.txt"), "durable desktop note");
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    const data = join(target, ".backups", staged.id, "staged", "data", "vm-homes", "desktop");
+    expect(readFileSync(join(data, "notes", "keep.txt"), "utf8")).toBe("durable desktop note");
+    for (const path of [".config/chromium/SingletonLock", "apps", ".cache", ".dbus", ".local/share/Trash"]) {
+      expect(existsSync(join(data, path)), path).toBe(false);
+    }
+    // The destination keeps its own programs and caches: they are not in the archive.
+    const kept = join(target, "vm-homes", "desktop", "apps", "installed");
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, "bin"), "destination program");
+    mkdirSync(join(target, "vm-homes", "desktop", ".cache"), { recursive: true });
+    writeFileSync(join(target, "vm-homes", "desktop", ".cache", "index"), "destination cache");
+    commitPendingWorkspaceRestore(target, staged.id);
+    expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: true });
+    expect(readFileSync(join(target, "vm-homes", "desktop", "notes", "keep.txt"), "utf8")).toBe("durable desktop note");
+    expect(readFileSync(join(kept, "bin"), "utf8")).toBe("destination program");
+    expect(readFileSync(join(target, "vm-homes", "desktop", ".cache", "index"), "utf8")).toBe("destination cache");
+  });
+
+  it.each(process.platform === "win32" ? ["simulated"] : ["live", "simulated"])(
+    "leaves out a %s socket of a local desktop instead of failing the export", async (kind) => {
+      // A short folder name keeps the socket path inside the platform's limit.
+      const source = mkdtempSync(join(tmpdir(), "sagax-bk-"));
+      scratch.push(source);
+      const home = join(source, "vm-homes", "desktop");
+      mkdirSync(home, { recursive: true });
+      writeFileSync(join(home, "keep.txt"), "desktop note");
+      const socket = join(home, "SingletonSocket");
+      const server = createNetServer();
+      let restore: (() => void) | undefined;
+      try {
+        if (kind === "live") {
+          await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(socket, resolve); });
+        } else {
+          // Windows named pipes never appear in a directory walk. Report just this
+          // entry as a socket and let the real exporter decide whether to copy it.
+          writeFileSync(socket, "must not be copied");
+          const marker = statSync(socket);
+          const original = Stats.prototype.isSocket;
+          const spy = vi.spyOn(Stats.prototype, "isSocket").mockImplementation(function (this: Stats) {
+            return (this.dev === marker.dev && this.ino === marker.ino) || original.call(this);
+          });
+          restore = () => spy.mockRestore();
+        }
+        // Run the worker implementation in this process for the simulated stat.
+        const exportBackup = kind === "live" ? createWorkspaceBackup : createWorkspaceBackupSnapshot;
+        const exported = await exportBackup(source, { password: PASSWORD });
+        expect(exported.summary.warnings.join(" ")).toContain("SingletonSocket");
+        const target = directory();
+        const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+        const desktop = join(target, ".backups", staged.id, "staged", "data", "vm-homes", "desktop");
+        expect(readFileSync(join(desktop, "keep.txt"), "utf8")).toBe("desktop note");
+        expect(existsSync(join(desktop, "SingletonSocket"))).toBe(false);
+      } finally {
+        restore?.();
+        if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
 });

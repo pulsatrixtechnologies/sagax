@@ -171,6 +171,41 @@ remembered, exported, logged or shared beyond its owner
   `src/components/ChatView.confidential.test.ts`,
   `ios/Tests/CompanionCoreTests/ConfidentialThreadTests.swift`.
 
+## Applications a person authorized (#9826)
+
+An application's credential is a session of its person with an `application`
+grant: a space (one of their teams) and actions
+(`server/auth/application-access.ts`). `resolveRequestAuth` opens only
+`POST /api/app/agents/{tool}` to it, for the tools of its actions;
+`SessionRegistry.authenticate` refuses it to every other reader, and it is
+never picked as the person's own session (`forPrincipal`, `liveWhere`,
+`delegate`). `sessions.json` keeps these under `applications`, apart from
+`sessions`. `server/routes/applications.ts` (wired by `applications-host.ts`) holds each call to the space, before
+it and again before its answer.
+
+A line an application sends is not the person's word: it is saved `unproven`,
+with `application` (its name) and a digest of its id as the source
+(`applicationLine`, `server/messages/written-by.ts`), and takes the one verdict
+of texts and unproven calls (`server/index-leaves/botmailConfined.ts`,
+`server/request-pipeline/unproven-action.ts`). `primaryTurnGate` sets such a
+turn aside, so its words answer no card and change no setting.
+Use: `docs/application-sdk.md`. Tests:
+`server/routes/applications-invariant.e2e.test.ts`, `server/routes/applications-host.test.ts`,
+`server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
+`server/routes/applications-org.e2e.test.ts`.
+
+## A one-time link to a remote session (#9646)
+
+`POST /api/bots/:id/remote-sessions/:sid/link` (`server/routes/remote-session-link.ts`)
+opens a pairing window with a `remoteSession` grant. Only an exchange that says
+`remoteSession: true` redeems it, by its credential, never as a cookie. The
+session it creates is narrowed like an application's (`isNarrowed`,
+`server/auth/session-record.ts`): `resolveRequestAuth` opens only the routes of
+`server/auth/remote-session-access.ts`, no other reader takes it for the person,
+it is never renewed, and `sessions.json` keeps it under `remoteSessions`.
+Use: `docs/remote-sessions.md`. Tests: `server/routes/remote-session-link.test.ts`,
+`server/routes/remote-session-link.e2e.test.ts`.
+
 ## Workspace backup: no secret at all (2026-10-18)
 
 The maintainer, 15:55: « Exclure tout ». A workspace backup (`.sagaxbackup`,
@@ -260,7 +295,9 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 `idp_key`, and the rest), destruction of the server, or resource abuse.
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
-a block. Details, the flag, and the French refusals:
+a block. Each turn's prompt says whether the person it acts for holds it
+(section `security-triage`, #10416), from the fact the classifier reads.
+Details, the flag, and the French refusals:
 [`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
@@ -382,7 +419,9 @@ words out. Three locks, each on its own:
   and its channel's picture included. A diagram: Mermaid lays it out in
   `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
   loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
-  addresses out of the SVG before the app draws it.
+  addresses out of the SVG before the app draws it. The page says when it can
+  draw (`DIAGRAM_READY_EVENT`): its load event comes before the language pack
+  (`scripts/testing/diagram-languages-ui.e2e.test.ts`, on the built app).
 - The iPhone and iPad app follows the same rule with its own code. A video card
   (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
   from the person's own server (`ServerAddress` in CompanionCore). The Links list
@@ -779,4 +818,11 @@ delegate_bot: server/index-leaves/agentApiSourceFile.ts), `claude_artifact`
 and `propose_page` `path` in a room. Anyone else gets "not found", never the
 bytes. Tests: PI-5, `server/messages/message-file.test.ts`,
 `server/index-leaves/messageFileRootsForThread.test.ts`.
+
+A click on a file name in a message opens it with the computer's default app
+(`openLocalFile`, electron/save-file.mjs). A program, a script the system would
+run or a shortcut, judged by its real path (electron/starts-program.mjs), is
+shown in its folder instead, with a sentence that says so. The person's switch
+"Open programs from chat links" (Settings > Permissions > This computer, off by
+default, `computer.openPrograms`) opens those too.
 

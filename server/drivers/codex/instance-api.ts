@@ -19,7 +19,7 @@ import { chatgptPlanCodexArgs, codexAccessLaunch, codexReleaseUpdate, managedCod
 export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstance {
   const {
     instanceId, input, config, plan, planUnavailable, planAuth, planDirectory, childEnv,
-    refreshModels, startupModelRefresh, authentication, loginMark, loginAccepted, loginRejected,
+    refreshModels, startupModelRefresh, authentication, forgetLogin, loginMark, loginAccepted, loginRejected,
     active, sessions, listeners, sendTurn, turnReviewers,
   } = bag;
 
@@ -97,6 +97,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
   bag.modelsCliVersion = version;
   if (previousCliVersion !== null && previousCliVersion !== version) await refreshModels();
   const login = await readCodexLogin(config.cli, env), authenticated = login.status === "signed-in";
+  if (login.status === "signed-out") forgetLogin();
   // Signed in as far as the CLI knows, but OpenAI refused it on a real turn.
   if (authenticated && loginRejected()) {
     return { state: "available", version, authenticated: false, reason: CODEX_SIGN_IN_EXPIRED,
@@ -149,6 +150,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
         const stopped = [...await sessions.closeAll(), ...await Promise.all([...active.values()].map(({ stop }: any) => stop()))];
         if (stopped.some(value => !value)) throw new Error("A Codex task could not stop. Stop the task before signing out.");
         const mark = loginMark();
+        forgetLogin();
         await authentication.signOut();
         loginAccepted(mark);
       } finally { bag.planSigningOut = false; }

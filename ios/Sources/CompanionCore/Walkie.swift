@@ -36,7 +36,7 @@ public enum Walkie {
             let line = [card.title, card.subtitle].filter { !$0.isEmpty }.joined(separator: " ")
             return line.isEmpty ? nil : line
         case .secret:
-            return "It needs a credential from you. Open the chat to enter it."
+            return String(localized: "It needs a credential from you. Open the chat to enter it.")
         case .routineRun:
             // The same line the roster shows: which routine, how it ended,
             // and the first thing it said. The full report is on screen.
@@ -76,7 +76,7 @@ public enum Walkie {
         case let .task(_, _, _, text):
             return sentence(piped(plain(text)))
         case .code:
-            return "Code omitted."
+            return String(localized: "Code omitted.")
         case .rule, .footnotes:
             return nil
         case let .callout(_, title, text):
@@ -182,7 +182,7 @@ public enum Walkie {
         } else {
             cut = head + "…"
         }
-        return cut + " The rest is in the chat."
+        return cut + String(localized: " The rest is in the chat.")
     }
 
     private static func replace(_ pattern: String, in text: String, with template: String) -> String {

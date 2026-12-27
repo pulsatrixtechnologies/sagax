@@ -26,7 +26,7 @@
 // conversation. An item of a kind this app does not know is drawn with its
 // text, and "See in the conversation" opens its conversation.
 import { ChevronDown, ChevronUp, CornerLeftUp } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -38,11 +38,14 @@ import { openThread, type Bot, type Message, type useStore } from "@/state/store
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import { groupWaitingCards, type ServedWaitingItem } from "../../../shared/waiting-items";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
+import { dockPinned } from "@/lib/shell-facts";
 import { WaitingCardFold } from "../WaitingCardFold";
 import { FoldedPinnedCard } from "./FoldedPinnedCard";
 import { PendingApprovalActions, PendingApprovalPanel, readOnlyApprovals, Stepper, type Pending } from "../PendingApproval";
 import { XHeldDraft, heldXDraftOf } from "../XHeldDraft";
 import { QuestionCard } from "../QuestionCard";
+import { MeetingCard } from "../MeetingCard";
+import { PhoneCallConsentCard } from "../PhoneCallConsentCard";
 import { PersonRequestCard, ServedItemCard, skipPersonRequest, skipPlace } from "../InputRequestCard";
 import { PinnedCardAction } from "./PinnedCardAction";
 import { CardMarkdown } from "../CardMarkdown";
@@ -67,7 +70,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const [hiddenHere, setHiddenHere] = useState<ReadonlySet<string>>(() => new Set());
   const answered = stillListed(answeredHere, served);
   const hidden = stillListed(hiddenHere, served);
-  const waiting = pinnedItemsFrom(served, threadId, fresh, approvals, answered).filter((item) => !hidden.has(item.key));
+  const open = pinnedItemsFrom(served, threadId, fresh, approvals, answered);
+  const waiting = open.filter((item) => !hidden.has(item.key));
   const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
   const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
   // Alike cards fold under the newest. `items` stays the full list so the
@@ -84,6 +88,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const current = groups[index]?.visible;
   return {
     items,
+    // #9817: an item hidden from the pin still waits, so it still counts
+    sole: open.length === 1,
     groups,
     approvalItems,
     index,
@@ -135,6 +141,11 @@ export function pinnedItemMessageId(item: PinnedItem, threadId: string): string 
   return item.pending.message.id;
 }
 
+// #9817: with a direct action on the row, the title keeps a minimum and the
+// controls wrap under it on a card too narrow for both
+const HEAD_ROW = "@container/pinrow group/pinrow mb-2 flex min-w-0 items-center gap-2 has-[[data-report-done]]:flex-wrap";
+const HEAD_TITLE = "min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary group-has-[[data-report-done]]/pinrow:min-w-[7rem]";
+
 export function PinnedWaitingCard({
   pinned,
   threadId,
@@ -166,7 +177,8 @@ export function PinnedWaitingCard({
   const [openKey, setOpenKey] = useState<string | null>(null);
   if (!current) return null;
   const groupOpen = openKey === current.key;
-  const name = nameFor(current);
+  const app = current.kind === "question" && current.message.card?.personOnly ? current.message.card.title : undefined;
+  const name = app || nameFor(current);
   const messageId = pinnedItemMessageId(current, threadId);
   // #3438: an item of an earlier topic lives in that topic's thread
   const askedIn = current.threadId ?? threadId;
@@ -194,6 +206,9 @@ export function PinnedWaitingCard({
     if (current.kind === "other" && current.threadId && current.threadId !== threadId) openThread(dispatch, { botId: current.item.botId, threadId: current.threadId }, getState(), showThreads);
     if (messageId) dispatch({ type: "focusMessage", threadId: askedIn, messageId });
   };
+  // #9817: a sole request's row also carries the direct action, so its jump
+  // label goes by the card's width, not the window's
+  const byCard = pinned.sole && "item" in current && current.item.kind === "request";
   const jumpButton = messageId || current.kind === "other" ? (
     <button
       type="button"
@@ -204,8 +219,8 @@ export function PinnedWaitingCard({
       data-pinned-jump=""
     >
       {/* narrow: the arrow alone, so the title keeps its room */}
-      <CornerLeftUp className="size-4 sm:hidden" aria-hidden="true" />
-      <span className="hidden sm:inline">{t("pinned.seeInConversation")}</span>
+      <CornerLeftUp className={cn("size-4", byCard ? "@[34rem]/pinrow:hidden" : "sm:hidden")} aria-hidden="true" />
+      <span className={cn("hidden", byCard ? "@[34rem]/pinrow:inline" : "sm:inline")}>{t("pinned.seeInConversation")}</span>
     </button>
   ) : null;
   // #3471: one quiet skip at the end of the top row, for every kind
@@ -215,7 +230,7 @@ export function PinnedWaitingCard({
   const skip = adminPin
     ? () => pinned.hide(current.key)
     : pinnedItemSkip(current, askedIn, cardBotId, dispatch, groupId);
-  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn}
+  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn} sole={pinned.sole}
     onAnswered={() => pinned.answered(current.key)} onSkip={skip} />;
   const controls = <>{jumpButton}{stepper}{foldButton}{skipButton}</>;
   // the chat's ask surface (AskCard): no outline, no shadow at rest
@@ -230,8 +245,9 @@ export function PinnedWaitingCard({
     return (
       <section
         aria-label={t("pinned.aria", { name })}
+        ref={dockPinned}
         data-pinned-waiting="collapsed"
-        className={cn(frame, "flex items-center gap-2 py-1.5 pe-1.5 ps-3")}
+        className={cn(frame, "@container/pinrow flex items-center gap-2 py-1.5 pe-1.5 ps-3")}
       >
         {mark}
         <button
@@ -253,6 +269,7 @@ export function PinnedWaitingCard({
   return (
     <section
       aria-label={t("pinned.aria", { name })}
+      ref={dockPinned}
       data-pinned-waiting="open"
       className={openFrame}
     >
@@ -262,23 +279,27 @@ export function PinnedWaitingCard({
         // answers in words (a routine run's form) takes them here, as a
         // question in words does, never its text alone
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="other">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
-          {servedWidgetMessage(current.item)
+          {/* #10167: a meeting's or a call's consent request answers on its
+              own card, never as words with no button */}
+          {consentCardOf(current.item, askedIn, name)
+            ?? (servedWidgetMessage(current.item)
             ? <WidgetMessage key={current.key} botId={current.item.botId} threadId={askedIn} message={servedWidgetMessage(current.item)!} />
             : servedWordsCard(current.item)
             ? <ServedItemCard key={current.key} item={current.item} />
             // M-20261119-045: the bot's words, drawn as in its bubble
-            : <div data-pinned-text=""><CardMarkdown text={current.item.text || current.item.title} draftId={groupId ? `group:${groupId}:${threadId}` : bot ? `bot:${bot.id}:${threadId}` : undefined} className="text-[14px] leading-5 text-ink" /></div>}
+            : <div data-pinned-text=""><CardMarkdown text={current.item.text || current.item.title} draftId={groupId ? `group:${groupId}:${threadId}` : bot ? `bot:${bot.id}:${threadId}` : undefined} className="text-[14px] leading-5 text-ink" /></div>
+          )}
         </div>
       ) : current.kind === "request" ? (
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="request">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <PersonRequestCard key={current.key} message={current.message} card={current.card} threadId={askedIn} conversationBotId={current.item.botId} embedded />
@@ -287,20 +308,32 @@ export function PinnedWaitingCard({
         // #3512: an offer the bot posted on its own (the daily brief's, a
         // watch domain's), drawn flat as a question is, skipped from the top row
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="offer">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <OptionCard key={current.key} botId={current.message.from?.botId ?? current.item.botId} threadId={askedIn} message={current.message} embedded />
         </div>
       ) : current.kind === "question" ? (
-        <div className="px-4 pb-3 pt-2.5" data-pinned-body="question">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
-            {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
-            {controls}
-          </div>
+        // #10167: Esc folds the pinned card from anywhere on it, its header
+        // row included; a form's own handler runs first and stops propagation
+        <div
+          className="px-4 pb-3 pt-2.5"
+          data-pinned-body="question"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setCollapsed(true);
+          }}
+        >
+          {app ? <div className="flex justify-end gap-1">{controls}</div> : (
+            <div className={HEAD_ROW}>
+              {mark}
+              <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
+              {controls}
+            </div>
+          )}
           {!current.message.card?.questionRequest ? (
             <OptionCard key={current.key} botId={cardBotId} groupId={groupId} threadId={askedIn} message={current.message} embedded />
           ) : (
@@ -320,9 +353,9 @@ export function PinnedWaitingCard({
         // #4638: a bot's own X post call is the draft card, one card, one state
         // (the same component as the Approvals inbox)
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="x-post">
-          <div className="mb-2 flex min-w-0 items-center gap-2">
+          <div className={HEAD_ROW}>
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <XHeldDraft
@@ -427,6 +460,19 @@ export function pinnedItemSkip(item: PinnedItem, askedIn: string, conversationBo
   }
   const where = skipPlace(item.card, item.message, askedIn, conversationBotId);
   return where ? () => { void skipPersonRequest(where, dispatch, item.message).catch(() => undefined); } : undefined;
+}
+
+/** #10167: a meeting's or a phone call's consent request as the
+ * conversation's own card (it answers on its own route, so the server lists
+ * it here as another kind): the same Approve / Decline buttons, never its
+ * words alone. Undefined for every other item. */
+function consentCardOf(item: ServedWaitingItem, threadId: string, name: string): ReactNode | undefined {
+  const message = item.message && typeof item.message === "object" ? (item.message as Message) : undefined;
+  const card = message?.card;
+  if (!message || !card) return undefined;
+  if (card.meetingRequest) return <MeetingCard key={item.id} botId={item.botId} botName={item.botName || name} threadId={threadId} message={message} />;
+  if (card.phoneCallConsent) return <PhoneCallConsentCard key={item.id} botId={item.botId} botName={item.botName || name} threadId={threadId} message={message} />;
+  return undefined;
 }
 
 function questionBot(message: Message, bot: Bot | undefined, name: string): Pick<Bot, "name"> & { id?: string } {

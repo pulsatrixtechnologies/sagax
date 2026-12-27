@@ -21,6 +21,7 @@ import { withRequiredComputer, type RoutineRequirements } from "../shared/routin
 import { STEP_UP_CLASSES, botActClasses, type StepUpClass } from "../shared/step-up.ts";
 import { valueDigest, type ActRuleCandidate, type BotActResult, type BotActService } from "./bots/bot-act.ts";
 import { personWord, readerLanguage } from "./people/person-words.ts";
+import { saysOutside } from "./rules/outside-words.ts";
 
 export type SettingsActionDeps = {
   organization: () => boolean;
@@ -168,6 +169,8 @@ export function askedChange(message: string, key: string, value: unknown, botNam
     const said = intent === "setting" ? ASK_WORDS.test(text) : intent ? checkPersonQuote({ quote: message, message, intent }).ok : false;
     if (!said) return `the person's message does not say ${record.behavior}`;
   }
+  // only their own words turn it on or off, never a rule named for another reason
+  if ("outside" in record && !saysOutside(quote, message, ruleText ?? "", record.outside === true, (words) => namesRule(words, ruleText ?? ""))) return "the person's words (quote) do not say whether this rule also answers requests by email or text";
   if ((key === "rules.customUpdate" || key === "rules.owner") && record.botId === null && !ALL_BOTS.test(text)) return "a rule for every bot needs the person to say every bot";
   if ((key === "rules.customUpdate" || key === "rules.customDelete" || key === "rules.owner" || key === "rules.ownerDelete") && !(ruleText && namesRule(message, ruleText))) {
     return "the person's message does not name that rule";
@@ -785,6 +788,7 @@ export function createSettingsActions(deps: SettingsActionDeps) {
     const subjectBot = spec.target === "bot" || spec.target === "thread" ? ids.botId : undefined;
     // 2026-10-20: any setting of the person's own bot or routine
     const changedBot = spec.family === "routine" ? (typeof named === "string" ? named : ids.botId) : subjectBot;
+    const ruleText = spec.target === "rule" && ids.target ? deps.ruleText?.(speaker, spec.key.startsWith("rules.custom") ? "custom" : "owner", ids.target) : undefined;
     const asked: boolean | string = proof === undefined ? false : typeof proof === "string" ? proof
       : !PERSON_ASKED_KEYS.has(spec.key) ? askedBotChange({
         key: spec.key, family: spec.family, value, quote: typeof args.quote === "string" ? args.quote : proof.message,
@@ -794,14 +798,17 @@ export function createSettingsActions(deps: SettingsActionDeps) {
         ...(spec.key === "bot.harness" ? { valueNames: harnessNames(value) } : {}),
       })
       : askedChange(proof.message, spec.key, value, subjectBot ? deps.targetName?.("bot", subjectBot) : undefined, !subjectBot || subjectBot === input.botId,
-        spec.target === "rule" && ids.target ? deps.ruleText?.(speaker, spec.key.startsWith("rules.custom") ? "custom" : "owner", ids.target) : undefined,
+        ruleText,
         typeof args.quote === "string" ? args.quote : proof.message, input.botName);
     const decided = decideSettingEffect({ classes, mode: deps.turnMode(input.botId, input.threadId), ownerWork, keyProtected, ...(approvalTo ? { approvalTo } : {}), personAsked: asked === true, ...reach });
     const secret = classes.includes("secret");
     // the card says what and where (a name, never an id) and the whole value
     // a person allows, or its keys and fingerprint when it is long; a
     // secret's value never
-    const summary = `${spec.label} (${spec.key}${where ? `, ${where}` : ""})${secret ? `: ${Object.keys(value && typeof value === "object" ? value : {}).join(", ")}` : `: ${describe(value)}`}`;
+    // M-20261224-016: a change of that one setting, in words, with the rule it is about
+    const outside = spec.target === "rule" && value && typeof value === "object" && typeof (value as { outside?: unknown }).outside === "boolean" && Object.keys(value).length === 1
+      ? personWord(readerLanguage(deps.language?.(input)), (value as { outside: boolean }).outside ? "approval.rule.outsideOn" : "approval.rule.outsideOff", { rule: (ruleText ?? ids.target ?? "").replace(/\s+/g, " ").slice(0, 300) }) : undefined;
+    const summary = outside ?? `${spec.label} (${spec.key}${where ? `, ${where}` : ""})${secret ? `: ${Object.keys(value && typeof value === "object" ? value : {}).join(", ")}` : `: ${describe(value)}`}`;
     // 2026-10-19 ("Toujours permettre" on every card): what Always allow
     // keeps: this setting, and its exact value when the change is more than
     // a simple one. #5364 (owner 2026-11-26): a bot setting is remembered
@@ -818,7 +825,7 @@ export function createSettingsActions(deps: SettingsActionDeps) {
     const rule: ActRuleCandidate = {
       tool: "sagax_settings",
       scope,
-      description: `${spec.label}${personWide ? " (all your bots)" : where ? ` (${where})` : ""}${exactValue ? (secret ? ", this exact value" : `: ${describe(value)}`) : ""}`.slice(0, 500),
+      description: outside ?? `${spec.label}${personWide ? " (all your bots)" : where ? ` (${where})` : ""}${exactValue ? (secret ? ", this exact value" : `: ${describe(value)}`) : ""}`.slice(0, 500),
     };
     const result = await deps.acts().handlePlanned({
       facts,

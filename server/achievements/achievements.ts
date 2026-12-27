@@ -103,6 +103,8 @@ export interface AchievementStore {
   publicPoints(people: readonly string[], project?: (owner: string, card: ProfileCard, unlocked: (id: string) => boolean) => PublicProfileCard | undefined): Record<string, PublicAchievementCard>;
   /** A card image `viewer` reads: theirs, or one a public card shows. */
   cardImageSeen(url: string, viewer: string): boolean;
+  /** Whether a card, private or not, uses this image; `except`: not theirs. */
+  cardImageUsed(url: string, except?: string): boolean;
   /** The person's settings and card, without computing a whole snapshot. */
   settingsOf(person: string): AchievementSettings;
   cardOf(person: string): ProfileCard;
@@ -438,6 +440,10 @@ export function createAchievementStore(options: AchievementStoreOptions): Achiev
         if (id === viewer ? profileCardImages(record.card).includes(url) : record.settings.public && profileCardImages(record.card, true).includes(url)) return true;
       }
       return false;
+    },
+
+    cardImageUsed(url, except) {
+      return Object.entries(load()).some(([id, record]) => id !== except && record.card !== undefined && profileCardImages(record.card).includes(url));
     },
 
     publicPoints(ids, project) {

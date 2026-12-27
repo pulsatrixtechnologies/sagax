@@ -175,6 +175,8 @@
 //                      control_request can_use_tool on stdout and waits for the
 //                      host's control_response on stdin. Allowed, the call
 //                      runs with the answer's updatedInput.
+//   FAKE_CLAUDE_TOOL_RUNS 1: an allowed call that has a `command` really runs
+//                      it, with sh, in this process's folder.
 //   FAKE_CLAUDE_TOOL_RAN path of a JSON-lines file each of those calls that
 //                      RAN appends {tool, input, asked} to.
 //   FAKE_CLAUDE_USES_CLOUD_COMPUTER 1: a turn launched with the cloud
@@ -320,6 +322,7 @@
 //                      (the real `auth status` can take a second).
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
+import { probeSettingsWrite } from "./settings-probe.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1077,6 +1080,7 @@ async function playStdioPermissionCalls(prompt: JsonValue): Promise<string> {
     if (answer.behavior === "allow") {
       const ran = (answer.updatedInput ?? input) as Record<string, unknown>;
       if (process.env.FAKE_CLAUDE_TOOL_RAN) appendFileSync(process.env.FAKE_CLAUDE_TOOL_RAN, `${JSON.stringify({ tool: call.tool_name, input: ran, asked: verdict === "ask" })}\n`);
+      if (process.env.FAKE_CLAUDE_TOOL_RUNS && typeof ran.command === "string") spawnSync("/bin/sh", ["-c", ran.command], { stdio: "ignore", timeout: 60_000 });
       out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: `ran ${call.tool_name}` }] } });
       notes.push(`ran ${call.tool_name}`);
     } else {
@@ -1098,6 +1102,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
   if (process.env.FAKE_CLAUDE_PROMPTS) appendFileSync(process.env.FAKE_CLAUDE_PROMPTS, `${JSON.stringify(prompt)}\n`);
   volatileNote = volatileNoteIn(prompt) ?? volatileNote;
   if (!late && (process.env.FAKE_CLAUDE_DUMP || process.env.FAKE_CLAUDE_DUMP_LOG)) {
+    probeSettingsWrite();
     launchFiles ??= readLaunchFiles();
     // systemPrompt: what the model is instructed with, the prompt file plus
     // the volatile half a user message carried (claude.ts keeps the file
@@ -1921,6 +1926,14 @@ process.stdin.on("data", (c) => {
         if (process.env.FAKE_CLAUDE_MODEL_LOG) appendFileSync(process.env.FAKE_CLAUDE_MODEL_LOG, `${model}\n`);
         out({ type: "control_response", response: { subtype: "success", request_id: control.request_id, response: { model } } });
       }
+      continue;
+    }
+    // A change of effort on the running process (2.1.358 answers success).
+    // FAKE_CLAUDE_REFUSE_FLAG_SETTINGS=1: answer as a CLI that does not know it.
+    if (control?.type === "control_request" && control.request?.subtype === "apply_flag_settings") {
+      out(process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS === "1"
+        ? { type: "control_response", response: { subtype: "error", request_id: control.request_id, error: "Unsupported control request subtype: apply_flag_settings", error_code: "unsupported_request" } }
+        : { type: "control_response", response: { subtype: "success", request_id: control.request_id } });
       continue;
     }
     if (turnRunning || lateTurnWaiting) {

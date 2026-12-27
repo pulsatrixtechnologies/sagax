@@ -136,6 +136,20 @@ posixOnly("#4460 team memory stays with its person on a workspace with members a
     if (home) await removeTempDir(home);
   });
 
+  it("reopens a multiline team note and refuses a stale edit without losing the saved version", async () => {
+    const path = "/api/team-memory?section=Dispatch";
+    const created = await api("POST", path, BOB, { kind: "term", name: "Truck", detail: "Before" });
+    expect(created.status).toBe(201);
+    const { id, updatedAt } = created.body.entries[0];
+    const url = `/api/team-memory/${id}?section=Dispatch`;
+    const draft = { kind: "decision", name: "Friday", detail: "North dock. ".repeat(42) + "First trip.\n\nSecond trip." };
+    expect((await api("PATCH", url, BOB, { ...draft, expectedUpdatedAt: updatedAt })).status).toBe(200);
+    const stale = await api("PATCH", url, BOB, { detail: "Stale", expectedUpdatedAt: updatedAt });
+    expect(stale.status).toBe(409);
+    expect(stale.body.entry).toMatchObject(draft);
+    expect((await api("GET", path, BOB)).body.entries[0]).toMatchObject(draft);
+  });
+
   it("keeps what one person's bot saved from the other person's ungrouped bot: prompt, listing, approvals", async () => {
     const adaBot = await makeBot(ADA, "Ada helper");
     const bobBot = await makeBot(BOB, "Bob helper");

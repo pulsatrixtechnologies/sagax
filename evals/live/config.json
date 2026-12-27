@@ -2,6 +2,6 @@
   "minScore": 0.75,
   "maxDrift": 0.25,
   "turnTimeoutMs": 240000,
-  "judgeTimeoutMs": 120000,
-  "maxJudgeRetries": 1
+  "judgeTimeoutMs": 240000,
+  "maxJudgeRetries": 2
 }

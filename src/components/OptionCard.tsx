@@ -8,6 +8,7 @@ import { isPersistentQuestionCard, parseChoices } from "../../shared/ask-questio
 import { isFirstRunQuizCard } from "../../shared/options-card";
 import { otherChoiceIndex } from "../../shared/other-choice";
 import { returnFocusToComposer } from "./AskCard";
+import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
 import { ExpandableText } from "./ExpandableText";
 import { SuggestionFeedback } from "./SuggestionFeedback";
@@ -207,10 +208,13 @@ function OptionCardBody({
   const botOther = freeText ? otherChoiceIndex(options) : -1;
   const choices: SheetChoice[] = [
     // #3515: an old card's English options read in the app's language; it answers with its stored label
+    // #10167: a question that holds no turn carries each option's detail
+    // (#2909), drawn under its row like a raised question's description
     ...options.map((label, index) => {
-      if (index === botOther) return { label, id: OTHER_ROW };
+      const detail = card.details?.[index]?.trim();
+      if (index === botOther) return { label, id: OTHER_ROW, ...(detail ? { description: detail } : {}) };
       const shown = questionCardOptionLabel(card, label);
-      return shown === label ? { label } : { label: shown, id: label };
+      return { label: shown, ...(shown === label ? {} : { id: label }), ...(detail ? { description: detail } : {}) };
     }),
     // a permission ask has no free-text answer: the broker only accepts
     // allow/deny, so typing here used to fail silently
@@ -236,6 +240,9 @@ function OptionCardBody({
       dismissLabel={skip ? t("waitingCard.skipAria") : t("onboarding.card.dismiss")}
       onKeyDown={settled ? undefined : sheetKeyHandler(choices.length, (index) => pick(choices[index]!.id ?? choices[index]!.label))}
     >
+      {/* #10167: the facts the bot attached to the question, above its
+          sentence, as every question card draws them */}
+      <AskFactsTable facts={card.facts} className="-mt-1" />
       {subtitle && <ExpandableText text={subtitle} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" />}
       {terminal && !card.answered && (
         <div className="mb-2.5">

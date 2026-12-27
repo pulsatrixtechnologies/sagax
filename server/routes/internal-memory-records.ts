@@ -30,12 +30,20 @@ export interface MemoryRecordCall {
   today?: string;
 }
 
-export function handleMemoryRecord(input: MemoryRecordCall): { status: number; body: Record<string, unknown> } {
+/** Why this call is refused before any record is opened, or null. */
+export function memoryRecordRefusal(input: MemoryRecordCall): { status: number; body: Record<string, unknown> } | null {
   if (input.confidential) return { status: 409, body: { error: CONFIDENTIAL, code: "confidential_thread" } };
   if (!input.memoryEnabled) return { status: 403, body: { error: "Memory is disabled for this bot." } };
   if (input.narrowerRoom) return { status: 403, body: { error: NARROW_ROOM } };
   const id = typeof input.body.id === "string" ? input.body.id.trim() : "";
   if (!id || !input.records) return { status: 404, body: { error: `no such record: ${id}` } };
+  return null;
+}
+
+export function handleMemoryRecord(input: MemoryRecordCall): { status: number; body: Record<string, unknown> } {
+  const refused = memoryRecordRefusal(input);
+  if (refused || !input.records) return refused!;
+  const id = String(input.body.id).trim();
   // A room stays a room when its id cannot be written as a mark: it then
   // reads no fact, and never reads as the person's own conversation.
   const audience: MemoryDestination | undefined = input.roomId === undefined

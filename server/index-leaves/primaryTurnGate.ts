@@ -1,10 +1,14 @@
 // @ts-nocheck
 /** primaryTurnGate (#1388). Pure move from server/index.ts. */
 import { actorForTurn } from "../../shared/bot-act.ts";
+import { answeredInApp } from "../approvals/answered-in-app.ts";
+import { ownWords, personsText } from "../messages/written-by.ts";
+import { UNPROVEN_LINE_CODE } from "../request-pipeline/unproven-action.ts";
 export type Host = Record<string, any>;
 
 export function createPrimaryTurnGate(getHost: () => Host): any {
-function primaryTurnGate(botId: string, threadId: string, generation: string, purpose: "cards" | "settings" = "cards"): PrimaryTurn & { actor: PerformActor } | { status: number; code: string; error: string } {
+/** `aim`: only to find the card that a request is about, before the person is asked about it. */
+function primaryTurnGate(botId: string, threadId: string, generation: string, purpose: "cards" | "settings" | "aim" = "cards"): PrimaryTurn & { actor: PerformActor } | { status: number; code: string; error: string } {
   const host = getHost();
 
   const bot = host.store.bot(botId);
@@ -25,6 +29,10 @@ function primaryTurnGate(botId: string, threadId: string, generation: string, pu
   const request = host.directRequestOwners.get(threadId);
   const message = request?.messageId ? host.store.messagesFor(threadId).find((row) => row.id === request.messageId) : undefined;
   if (!message || message.role !== "user" || message.peerAsk || typeof message.text !== "string") return { status: 403, code: "no_request", error: "No message of the person started this turn." };
+  // The words of a text, an unproven call or an application (#9826) are not the person's: what they ask is a card, once they answered it this request
+  if (purpose !== "aim" && !answeredInApp(threadId) && !ownWords(message)) {
+    return { status: 403, code: UNPROVEN_LINE_CODE, error: "These words did not come from the person (a text or a call that nothing proves is theirs, an application they authorized, or what came in from outside): they change nothing by themselves. The person answers a card in the app." };
+  }
   let performActor: PerformActor = { kind: "operator" };
   if (actor.kind === "person") {
     const live = host.sessions.liveWhere((session) => host.personKey(session) === actor.personKey);
@@ -34,7 +42,7 @@ function primaryTurnGate(botId: string, threadId: string, generation: string, pu
   }
   // #1643 (2026-10-29): the option the person chose on the bot's question
   // card is their decision, as if typed: it counts with their message
-  const text = host.personWordsForTurn(host.store.messagesFor(threadId), message.id, message.text, (by) => host.questionAnsweredBy(by, person));
+  const text = host.personWordsForTurn(host.store.messagesFor(threadId), message.id, personsText(message), (by) => host.questionAnsweredBy(by, person));
   return { botId: bot.id, botName: bot.name, person, message: { id: message.id, text, at: message.at }, actor: performActor };
 
 }

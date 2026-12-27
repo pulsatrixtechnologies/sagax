@@ -65,7 +65,7 @@ struct WatchWaitingCard: View {
             ForEach(choices.filter { $0 != .review }, id: \.self) { choice in
                 Button(label(choice, actions)) {
                     submit { client in
-                        let decision = ApprovalDockRules.decision(choice, for: pending)
+                        let decision = ApprovalDockRules.decision(choice, for: pending, whole: !rememberOnly)
                         if let key = decision.alwaysAllowKey {
                             try await client.alwaysAllow(botId: item.botId, key: key, threadId: item.threadId)
                         }

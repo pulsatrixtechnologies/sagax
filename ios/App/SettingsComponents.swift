@@ -147,6 +147,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         .padding(.leading, SettingsMetrics.headerInset)
         .padding(.trailing, SettingsMetrics.headerInset)
         .padding(.top, SettingsMetrics.headerInset)
+        .clearsWindowControls()
     }
 }
 
@@ -306,7 +307,7 @@ struct SettingsRow: View {
                 titleText
                     .font(SettingsMetrics.rowFont)
                     .foregroundStyle(titleColor)
-                    .lineLimit(subtitle == nil ? 1 : 2)
+                    .lineLimit(subtitle == nil ? 3 : 2)
                 if let subtitle {
                     Text(verbatim: AppStrings.localized(subtitle))
                         .font(SettingsMetrics.subtitleFont)
@@ -360,9 +361,12 @@ struct SettingsRow: View {
             Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(1)
         case let .valueChevron(text):
             HStack(spacing: SettingsMetrics.valueGap) {
-                Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                    .multilineTextAlignment(.trailing)
                 SettingsChevron()
             }
+            // the value is offered its width first, so it is not cut for a short title
+            .layoutPriority(1)
         case let .toggle(binding):
             Toggle("", isOn: binding)
                 .labelsHidden()
@@ -620,46 +624,67 @@ enum AppStrings {
 // MARK: - Legacy grouped screens
 
 /// The earlier Form and List screens in the active skin: the skin's ground
-/// behind the groups, its card under every row, its ink as the default text.
-/// A later pass restyles these screens; until then they stay token-based.
+/// behind the groups, its card under every row, its ink as the default text
+/// (`ink: false` where the buttons keep the accent instead). A later pass restyles these screens; until then they stay token-based.
 struct ThemedListChrome: ViewModifier {
     @Environment(\.themePalette) var themePalette
+    var ink = true
 
-    func body(content: Content) -> some View {
-        content
+    @ViewBuilder func body(content: Content) -> some View {
+        let ground = content
             .scrollContentBackground(.hidden)
             .background(Theme.bg.ignoresSafeArea())
-            .foregroundStyle(Theme.textPrimary)
+        if ink { ground.foregroundStyle(Theme.textPrimary) } else { ground }
     }
 }
 
 extension View {
-    func themedListChrome() -> some View { modifier(ThemedListChrome()) }
+    func themedListChrome(ink: Bool = true) -> some View { modifier(ThemedListChrome(ink: ink)) }
 }
 
 /// `Form { }` with the skin's row background on every row (a Group hands
 /// its modifiers to each section it holds).
 struct ThemedForm<Content: View>: View {
     @Environment(\.themePalette) var themePalette
+    var ink = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         Form {
             Group(content: content).listRowBackground(Theme.card)
         }
-        .themedListChrome()
+        .themedListChrome(ink: ink)
     }
 }
 
 /// `List { }` with the skin's row background on every row.
 struct ThemedList<Content: View>: View {
     @Environment(\.themePalette) var themePalette
+    var ink = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         List {
             Group(content: content).listRowBackground(Theme.card)
         }
-        .themedListChrome()
+        .themedListChrome(ink: ink)
+    }
+}
+
+/// One choice of several in a menu: the system draws its checkmark and
+/// VoiceOver says it is selected. Choosing it again calls `choose` again.
+struct MenuChoice<Title: View>: View {
+    private let chosen: Bool
+    private let choose: () -> Void
+    private let title: Title
+
+    init(_ chosen: Bool, choose: @escaping () -> Void, @ViewBuilder title: () -> Title) {
+        self.chosen = chosen
+        self.choose = choose
+        self.title = title()
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { chosen }, set: { _ in choose() })) { title }
     }
 }

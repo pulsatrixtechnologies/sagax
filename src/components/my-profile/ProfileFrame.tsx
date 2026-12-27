@@ -89,6 +89,7 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
       tabIndex={-1}
       aria-label={label}
       data-profile-frame=""
+      data-frame-main=""
       data-profile-view={view}
       onKeyDown={onKeyDown}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app text-ink outline-none"

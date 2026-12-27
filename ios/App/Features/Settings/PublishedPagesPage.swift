@@ -40,10 +40,9 @@ struct PublishedPagesPage: View {
             }
         }
         .task { await load() }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(deleting?.title ?? "")?"),
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 if let page = deleting { Task { await delete(page) } }
@@ -57,13 +56,13 @@ struct PublishedPagesPage: View {
         } message: {
             Text(String(localized: "Link copied."))
         }
-        .fullScreenCover(item: $snapshot) { page in
+        .themedFullScreenCover(item: $snapshot) { page in
             if let version = page.versions.map(\.n).max() {
                 PagePreviewSheet(pageID: page.id, version: version, title: page.title) { replace($0) }
                     .environmentObject(session)
             }
         }
-        .sheet(item: $sharing) { page in
+        .themedSheet(item: $sharing) { page in
             if let version = page.versions.map(\.n).max() {
                 PageShareSheet(page: page, version: version, policy: policy) { replace($0) }
                     .environmentObject(session)

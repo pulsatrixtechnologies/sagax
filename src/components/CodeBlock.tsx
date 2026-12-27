@@ -5,7 +5,7 @@
 import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, SlidersHorizontal, WrapText, X } from "lucide-react";
 import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { nearScreenNow, whenNearScreen } from "@/lib/on-screen";
@@ -254,8 +254,11 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   // its own direction rather than inheriting the message's.
   return (
     <div ref={frame} dir="ltr" data-code-block="" data-reveal-tools={revealTools ? "code" : undefined} className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div data-block-tools="" className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
-        <div data-block-part="" className="flex min-w-0 flex-1 items-center gap-2">
+      {/* #10175: a query container has no width of its own, so a reply that
+          shrinks to its content took the code's width and cut the label and
+          the tools of a short block. The intrinsic width gives them room. */}
+      <div data-block-tools="" className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs [contain-intrinsic-inline-size:22rem]">
+        <div data-block-part="" data-block-label="" className="flex min-w-0 flex-1 items-center gap-2">
           {title ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink">
               <FileCode2 size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
@@ -275,8 +278,8 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <BlockActions zone={revealTools ? "codeTools" : undefined}>
+        <div data-code-actions="" className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+          <BlockActions zone={title ? undefined : "codeTools"}>
             <button key="wrap"
               type="button"
               data-block-part=""
@@ -318,8 +321,9 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           </BlockActions>
         </div>
       </div>
+      {revealTools && <span data-block-reveal="" aria-hidden="true"><SlidersHorizontal size={14} /></span>}
       {/* Padding sits outside the fold, so 18rem is sixteen 18px rows. */}
-      <div className="py-2">
+      <div data-code-body="" className="py-2">
         <div
           ref={foldBody}
           className={cn(

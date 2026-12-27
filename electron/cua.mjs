@@ -213,7 +213,12 @@ async function loadEmbeddedSdk() {
       import("@trycua/cua-driver/embedded"),
       import("@trycua/cua-driver/electron"),
     ]);
-    return { ...embedded, ...permissions };
+    // The electron entry only ships the prompting call. The silent reader
+    // lives on the SDK itself; a test double may provide it on the electron entry.
+    const currentMacOSPermissionStatus = typeof permissions.currentMacOSPermissionStatus === "function"
+      ? permissions.currentMacOSPermissionStatus
+      : (await import("@trycua/cua-driver")).currentMacOsPermissionStatus;
+    return { ...embedded, ...permissions, currentMacOSPermissionStatus };
   }
   const isWindows = process.platform === "win32";
   process.env.SAGAX_CUA_SDK_LIBRARY = path.join(
@@ -269,16 +274,25 @@ function embeddedSocketPath() {
   return preferred.length < 100 ? preferred : `/tmp/cua-sagax-${process.pid}.sock`;
 }
 
-async function startEmbedded(binary, signal) {
+/** Read grants, or ask for them. Asking is only for an explicit retry: a normal
+ * start, including one the app does by itself, must not raise a system prompt. */
+function macOSPermissionStatus(sdk, requestPermissions) {
+  if (requestPermissions) return sdk.requestMacOSPermissions();
+  if (typeof sdk.currentMacOSPermissionStatus === "function") return sdk.currentMacOSPermissionStatus();
+  // No silent reader (an older staged SDK): do not fall back to the prompt.
+  return { accessibility: false, screenRecording: false };
+}
+
+async function startEmbedded(binary, signal, { requestPermissions = false } = {}) {
   // Import from the staged Resources tree in production. The app intentionally
   // excludes general node_modules, so a bare package import only works in dev.
   const sdk = await loadEmbeddedSdk();
   signal.throwIfAborted();
-  // CUA's embedding contract requires grants before the child daemon starts;
-  // these SDK calls execute in Electron main so macOS attributes them to
-  // Sagax rather than to a terminal or helper process.
+  // Grants are required before the child daemon starts. The check runs in
+  // Electron main so macOS attributes it to Sagax. Startup only reads what
+  // is already granted; the prompt waits for an explicit retry.
   if (process.platform === "darwin") {
-    const permissionStatus = sdk.requestMacOSPermissions();
+    const permissionStatus = macOSPermissionStatus(sdk, requestPermissions);
     if (!sdk.hasRequiredMacOSPermissions(permissionStatus)) {
       const missing = [
         !permissionStatus.accessibility && "Accessibility",
@@ -323,7 +337,7 @@ async function startEmbedded(binary, signal) {
   }
 }
 
-export async function startCua() {
+export async function startCua({ requestPermissions = false } = {}) {
   if (process.platform === "linux") return ensureLinuxRuntime().initialize();
   lifecycleGeneration++;
   startupAbort?.abort();
@@ -343,7 +357,7 @@ export async function startCua() {
 
   if (wantEmbedded) {
     try {
-      nextConnection = await startEmbedded(binary, signal);
+      nextConnection = await startEmbedded(binary, signal, { requestPermissions });
     } catch (err) {
       signal.throwIfAborted();
       try {
@@ -517,7 +531,7 @@ export function registerCuaIpc() {
           const generation = lifecycleGeneration;
           await stopping;
           if (generation !== lifecycleGeneration) throw new Error("Computer use restart cancelled");
-          const connection = await startCua();
+          const connection = await startCua({ requestPermissions: process.platform === "darwin" });
           const ready = connection?.mode === "embedded" || connection?.mode === "standalone";
           return {
             enabled: ready,

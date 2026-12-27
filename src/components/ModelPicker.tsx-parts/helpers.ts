@@ -2,7 +2,7 @@
 import { isDesktopModelId } from "@/lib/local-models";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
-import { needsCli, hasSavedApiKey } from "../EngineSetup";
+import { needsCli } from "../EngineSetup";
 import { catalogModelId } from "@/lib/model-health";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { saveViewerBotOverride } from "@/lib/viewer-bot-overrides";
@@ -83,12 +83,6 @@ export function engineStatus(instance: InstanceInfo): string {
   return instance.snapshot.version ?? t("model.ready");
 }
 
-/** Sign-in required, no access yet, or not installed: hidden in the rail unless the person asked to see them. */
-export function providerRailUnready(instance: InstanceInfo, status?: { attention: boolean }): boolean {
-  if (status) return status.attention;
-  return needsCli(instance) || needsSignIn(instance);
-}
-
 /** A desktop bridge inject id (desk host, then ::, then the model). Organization mode shows only these in Custom. */
 export function isDesktopLocalModel(id: string): boolean {
   return isDesktopModelId(id);
@@ -115,32 +109,8 @@ export function modelSelectionForPick(selection: ModelSelection, instance: Insta
   return next;
 }
 
-/** The config section of a pasted provider key, for the key engines that run
- * on exactly one (server/config.ts API_KEY_FLEET and the key drivers):
- * removing it is PUT /api/config with an empty key, as Settings does. */
-const KEY_SECTION: Record<string, "anthropic" | "openai" | "xai" | "openrouter" | "mistral" | "cerebras" | "groq"> = {
-  claudeApi: "anthropic", openai: "openai", xaiApi: "xai", openrouter: "openrouter", mistral: "mistral", cerebras: "cerebras", groq: "groq",
-};
-
-export function removableKeySection(instance: InstanceInfo): (typeof KEY_SECTION)[string] | null {
-  return hasSavedApiKey(instance) ? KEY_SECTION[instance.instanceId] ?? null : null;
-}
-
-/** The small action at the end of a provider's row in the model window:
- * Disconnect a signed-in subscription, or remove a saved key. */
-export interface RailRowAction {
-  kind: "signOut" | "removeKey";
-  /** "Disconnect Grok", "Remove the xAI key": the tooltip and the name. */
-  label: string;
-  busy: boolean;
-  run: () => void;
-}
-
 /** What Tab may land on inside the modal, in document order. */
 export const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-
-
-/** The window's rail entry that is not an engine: Auto. */
 
 /** The composer's model menu: a popover above the chip, never wider than the window. */
 /** #2963: larger, flat menu (engines, then their models, all open). */

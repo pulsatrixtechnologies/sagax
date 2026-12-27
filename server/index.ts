@@ -18888,6 +18888,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get scheduleUnfinishedTurn() { return scheduleUnfinishedTurn; },
   get scheduleVoiceCallWatchdog() { return scheduleVoiceCallWatchdog; },
   get screenPollers() { return screenPollers; },
+  get stopScreenPoller() { return stopScreenPoller; },
   get sendRecipientsAllowed() { return sendRecipientsAllowed; },
   get serverApprovalWords() { return serverApprovalWords; },
   get sessionModelByThread() { return sessionModelByThread; },

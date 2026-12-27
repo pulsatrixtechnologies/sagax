@@ -84,13 +84,17 @@ public enum TranscriptScrollPin {
     /// Following, that is the newest row; reading earlier messages, it is the
     /// line the reader had above the message bar. Nil when nothing has to
     /// move, when the reader's finger decides, or when the width changed with
-    /// it (a rotation reflows every row, so a share of points means nothing).
+    /// it. A rotation reflows every row, so a share of the old points means
+    /// nothing, and an offset taken from the estimates inside the layout pass
+    /// leaves the newest rows under the bar. The end is landed once the
+    /// layout stands still (#10615).
     public static func resizeOffset(
         _ geometry: TranscriptScrollGeometry, previousHeight: CGFloat, sameWidth: Bool,
         following: Bool, userScrolling: Bool
     ) -> CGFloat? {
+        guard sameWidth else { return nil }
         if following { return followOffset(geometry, userScrolling: userScrolling) }
-        guard !userScrolling, sameWidth else { return nil }
+        guard !userScrolling else { return nil }
         let moved = geometry.offsetY + previousHeight - geometry.boundsHeight
         let target = min(max(moved, geometry.topOffset), geometry.endOffset)
         return abs(geometry.offsetY - target) > tolerance ? target : nil

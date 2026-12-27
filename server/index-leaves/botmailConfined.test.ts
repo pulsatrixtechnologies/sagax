@@ -2542,7 +2542,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     const { h, chat } = await beside();
     const home = chat();
     h.confined.setOff({ confined: "unproven:a9910119123456789012345678901234" }, home);
-    const row = store.appendMessage(home, { role: "bot", kind: "options", card: { title: "Update", requestId: "request", options: ["Allow", "Deny"], heldCode: "approval.held.confined" } });
+    const row = store.appendMessage(home, { role: "bot", kind: "options", card: { title: "Update", subtitle: "Save notes", requestId: "request", options: ["Allow", "Deny"], heldCode: "approval.held.confined" } });
     expect(row.card?.heldCode).toBe("approval.held.heard");
   });
 

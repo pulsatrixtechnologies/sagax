@@ -2,7 +2,7 @@
 // private desktop (#9879). The choice is kept per desktop (LocalVmTarget.key),
 // and container-computer.ts mounts it in that desktop alone: a desktop whose
 // mounts are not exactly its own choice is never started or used.
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -62,20 +62,42 @@ export function setDesktopSharedFolder(key: string, folder: string | null): void
   save(key, folder ? [{ folder, access: "read", guest: SHARED_FOLDER_GUEST }] : []);
 }
 
+const changedFolder = () => refusal("shared_folder_changed", "The shared folder changed. Choose it again.");
+
+// Do not turn an alias or a traversal into a new edit grant by resolving it.
+export function editIdentity(folder: string): string {
+  try {
+    const stat = lstatSync(folder, { bigint: true });
+    if (stat.isDirectory() && checkSharedFolder(folder).ok && realpathSync.native(folder) === folder) {
+      return `${stat.dev}:${stat.ino}`;
+    }
+  } catch { /* missing or replaced */ }
+  throw changedFolder();
+}
+
+export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
+  if (JSON.stringify(desktopFolders(key)) !== JSON.stringify(rows)) throw changedFolder();
+  for (const row of rows) {
+    if (row.access === "edit" && editIdentity(row.folder) !== row.identity) throw changedFolder();
+    assertSharedFolderAvailable(row.folder);
+  }
+}
+
 function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange): DesktopFolder[] {
   if (!change) rows = rows.slice(1);
   if (!folder) return rows;
   if (change === "remove") return rows.filter(row => row.folder !== folder);
   const access = change ?? "read";
+  const identity = access === "edit" ? editIdentity(folder) : undefined;
   if (rows.some(row => row.folder === folder)) {
-    return rows.map(row => row.folder === folder ? { ...row, access } : row);
+    return rows.map(row => row.folder === folder ? { ...row, access, identity } : row);
   }
   if (rows.some(row => insideFolderRoots(folder, [row.folder]) || insideFolderRoots(row.folder, [folder]))) {
     throw refusal("shared_folder_overlap", "Choose a folder outside existing shares");
   }
   let guest = SHARED_FOLDER_GUEST;
   for (let i = 2; rows.some(row => row.guest === guest); i++) guest = SHARED_FOLDER_GUEST + "-" + i;
-  const added = { folder, access, guest };
+  const added = { folder, access, guest, identity };
   return change ? [...rows, added] : [added, ...rows];
 }
 
@@ -125,12 +147,29 @@ export function appleFolderNeedsQuoting(folder: string | null): boolean {
  * never relabelled and its owner never changed: it is the person's own. */
 export function sharedFolderMountArgs(runtime: Runtime, folder: string | null | undefined, guest = SHARED_FOLDER_GUEST, access: FolderAccess = "read"): string[] {
   if (!folder) return [];
+  if (access === "edit") editIdentity(folder);
   let source = `source=${folder}`;
   if (appleFolderNeedsQuoting(folder)) {
     if (runtime === "container") throw refusal("shared_folder_missing", "Apple container cannot share a folder with a comma or a quote in its path");
     source = `"${source.replaceAll('"', '""')}"`;
   }
   return ["--mount", `type=bind,${source},target=${guest}${access === "read" ? ",readonly" : runtime === "docker" ? ",bind-recursive=disabled" : ""}`];
+}
+
+/** Run inside the mount namespace before the desktop starts, including on
+ * restart. Checking the source path again on the host alone misses a swap
+ * reversed after bind. Never interpolate host paths into this command. */
+export function editMountChecks(rows: DesktopFolder[], platform: NodeJS.Platform): string[] {
+  return rows.filter(row => row.access === "edit").flatMap(({ guest, identity }) => {
+    if (!identity || !/^\d+:\d+$/.test(identity) || !/^\/mnt\/shared(?:-\d+)?$/.test(guest)) throw changedFolder();
+    // VM file sharing translates device numbers. Require the original inode.
+    const native = platform === "linux";
+    const expected = native ? identity : identity.split(":")[1];
+    return [
+      `[ "$(stat -c '${native ? "%d:%i" : "%i"}' ${guest})" = '${expected}' ] || exit 1`,
+      `awk -v root=${guest} '$5 == root && $6 ~ /(^|,)rw(,|$)/ { ok++ } index($5, root "/") == 1 { nested++ } END { exit !(ok == 1 && !nested) }' /proc/self/mountinfo || exit 1`,
+    ];
+  });
 }
 
 /** Whether every mount at or under the folder is read-only, as the desktop
@@ -157,15 +196,23 @@ export async function changeSharedFolder(
   },
   change?: FolderChange,
 ): Promise<ContainerComputerStatus> {
-  const before = await deps.status();
   const previous = desktopFolders(target.key);
   const next = changed(previous, folder, change);
+  // Persist a withdrawal before any runtime call. Neither a failed removal
+  // nor a failed restart may restore write access.
+  const revoking = change === "remove" || previous.some(row => row.access === "edit" &&
+    !next.some(item => item.folder === row.folder && item.access === "edit"));
+  if (revoking) save(target.key, next);
+  const before = await deps.status();
   const exists = before.container !== "missing";
   if (JSON.stringify(previous) === JSON.stringify(next) && (!exists || before.persistence === "durable")) return before;
   if ((change || folder !== null) && !before.daemonUp) throw refusal("runtime_stopped", before.problem ?? "Start the container runtime first");
-  if (before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
+  if (!revoking && before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
   if (change && exists) await deps.act("remove");
-  save(target.key, next);
+  if (!revoking) {
+    if (change === "edit") assertCurrentFolders(target.key, previous);
+    save(target.key, next);
+  }
   const running = before.container === "running" && before.image;
   try {
     if (!before.daemonUp || !exists) return await deps.status();
@@ -178,7 +225,7 @@ export async function changeSharedFolder(
     return started;
   } catch (error) {
     // Sharing failed: back to the desktop the person had. Unsharing is never undone.
-    if (folder !== null && change !== "remove") {
+    if (!revoking && folder !== null) {
       save(target.key, previous);
       if (running) await deps.act("remove").then(() => deps.act("run")).catch(() => undefined);
     }

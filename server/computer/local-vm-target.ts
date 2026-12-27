@@ -16,7 +16,7 @@ export type Runtime = (typeof RUNTIMES)[number];
 export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
 export type FolderAccess = "read" | "edit";
-export type DesktopFolder = { folder: string; access: FolderAccess; guest: string };
+export type DesktopFolder = { folder: string; access: FolderAccess; guest: string; identity?: string };
 
 export interface ContainerComputerStatus {
   platform: NodeJS.Platform;

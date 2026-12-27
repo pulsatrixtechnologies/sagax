@@ -27,6 +27,7 @@ import {
   guestIdsCommand,
   guestIdsFor,
   GUEST_UID,
+  SUPERVISORD,
   podmanSecurityIsHardened,
   type DockerHardeningConfig,
   type HostUser,
@@ -53,7 +54,8 @@ import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
   appleFolderNeedsQuoting,
-  assertSharedFolderAvailable,
+  assertCurrentFolders,
+  editMountChecks,
   desktopFolders,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
@@ -864,7 +866,11 @@ export function containerRunArgs(
       : `127.0.0.1::${INTERNAL_VIEWER_PORT}`,
     IMAGE,
   );
-  if (guestIds) common.push(...guestIdsCommand(guestIds));
+  const checks = editMountChecks(desktop.sharedFolders ?? [], desktop.platform);
+  const boot = guestIds ? guestIdsCommand(guestIds) : [];
+  if (checks.length) {
+    common.push("sh", "-c", [...checks, boot.length ? 'exec "$@"' : `exec ${SUPERVISORD}`].join("\n"), "desktop", ...boot);
+  } else common.push(...boot);
   return common;
 }
 
@@ -936,7 +942,9 @@ export async function containerComputerAction(
   const folderRefusal = action === "run" ? localVmFolderRefusal(target) : null;
   if (folderRefusal) throw Object.assign(new Error(folderRefusal), { status: 409 });
 
-  if (action === "run" || action === "start") for (const row of before.shared_folders ?? []) assertSharedFolderAvailable(row.folder);
+  const launching = action === "run" || action === "start";
+  const folders = before.shared_folders ?? [];
+  if (launching) assertCurrentFolders(target.key, folders);
 
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
@@ -945,6 +953,7 @@ export async function containerComputerAction(
     if (action === "start" && runtime !== "container") {
       await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
     }
+    if (launching) assertCurrentFolders(target.key, folders);
     const args =
       action === "run"
         ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {
@@ -957,11 +966,19 @@ export async function containerComputerAction(
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
     await runner(runtime, args, 2 * 60_000);
-    if (before.shared_folder && runtime !== "container" && (action === "run" || action === "start")) {
+    if (before.shared_folder && runtime !== "container" && launching) {
       const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
       if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
         await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
         throw sharedFolderWritable();
+      }
+    }
+    if (launching && folders.length) {
+      try {
+        assertCurrentFolders(target.key, folders);
+      } catch (error) {
+        await runner(runtime, ["rm", runtime === "container" ? "--force" : "-f", target.containerName], 120_000);
+        throw error;
       }
     }
   }
@@ -1265,6 +1282,7 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
+      sharedFolders.some(row => row.access === "edit" && (!row.identity || sharedFolderProblem(row.folder))) ||
       runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || sharedFolders.some(row => appleFolderNeedsQuoting(row.folder)))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {

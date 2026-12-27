@@ -128,7 +128,11 @@ function folderRequest(input: unknown) {
   }
   // Removal must work even if the original path no longer exists.
   if (change === "remove" && typeof body?.folder === "string") return { ok: true, folder: body.folder, change } as const;
-  return { ...checkSharedFolder(body?.folder), change } as const;
+  const checked = checkSharedFolder(body?.folder);
+  if (change === "edit" && checked.ok && checked.folder !== body?.folder) {
+    return { ok: false, code: "shared_folder_missing", error: "Choose the folder by its full, direct path" } as const;
+  }
+  return { ...checked, change } as const;
 }
 
 export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHandler {

@@ -319,3 +319,24 @@ describe("editable desktop mounts", () => {
     else expect(command).not.toContain(folder);
   });
 });
+
+it("checks the mounted directory before desktop programs can write, even on restart", async () => {
+  const status = async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus);
+  await changeSharedFolder(chosen, folder, { status, act: vi.fn() }, "edit");
+  const command = setupCommands("docker", "linux", chosen).run ?? "";
+  expect(command).toContain("stat -c");
+  expect(command).toContain("/proc/self/mountinfo");
+  expect(command.indexOf("stat -c")).toBeLessThan(command.indexOf("supervisord"));
+});
+
+it("does not mount an edit snapshot after revocation during startup", async () => {
+  const deps = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  await changeSharedFolder(chosen, folder, deps, "edit");
+  const fake = docker(chosen, { mounts: null });
+  const run: CommandRunner = async (cmd, args) => {
+    if (args[0] === "inspect") await changeSharedFolder(chosen, folder, deps, "remove");
+    return fake.run(cmd, args);
+  };
+  await expect(containerComputerAction("run", run, "linux", chosen)).rejects.toMatchObject({ code: "shared_folder_changed" });
+  expect(fake.calls.some(call => call[1] === "run")).toBe(false);
+});

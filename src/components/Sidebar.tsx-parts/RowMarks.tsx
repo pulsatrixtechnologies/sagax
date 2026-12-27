@@ -25,7 +25,7 @@ export function nameDateRowPad(showThreads: boolean): string {
 }
 
 /** The last spoken line's date, at the end of the name's line. */
-export function RowDate({ messages, showThreads = false }: { messages: Message[]; showThreads?: boolean }) {
+export function RowDate({ messages, showThreads, hasActions }: { messages: Message[]; showThreads: boolean; hasActions: boolean }) {
   const at = lastSpokenLine(messages)?.at;
   if (at === undefined) return null;
   return (
@@ -33,7 +33,8 @@ export function RowDate({ messages, showThreads = false }: { messages: Message[]
       data-sidebar-row-date=""
       className={cn(
         "ms-auto shrink-0 ps-1 text-end text-[12px] font-normal leading-4 text-sidebar-ink-secondary",
-        "group-hover:invisible group-focus-within:invisible max-drawer:group-hover:visible max-drawer:group-focus-within:visible touch:group-hover:visible touch:group-focus-within:visible",
+        // Keep the date in the accessible name while a button occupies its space.
+        hasActions && "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:group-hover:opacity-100 max-drawer:group-focus-within:opacity-100 touch:group-hover:opacity-100 touch:group-focus-within:opacity-100",
         // wide enough for New thread and the "..." to take its place
         showThreads && "min-w-12",
       )}

@@ -16,13 +16,13 @@ import { interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-l
 import { StoreProvider, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import type { AchievementSnapshot } from "../../shared/achievements";
 
-const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState> }));
+const fixture = vi.hoisted(() => ({ threads: true, state: {} as Partial<AppState> }));
 vi.mock("@/lib/person-labels", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/person-labels")>(), usePersonLabel: (id?: string | null) => (id === "pr_milo" ? "Supplier" : "") }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({
-  useShowThreads: () => true,
+  useShowThreads: () => fixture.threads,
   useThreadsLocationChoice: () => "header",
-  useThreadsMode: () => "header" as "one" | "header" | "sidebar",
+  useThreadsMode: () => fixture.threads ? "header" : "one",
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -71,6 +71,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
+  fixture.threads = true;
   fixture.state = {};
   resetAchievementsForTests();
   host = document.createElement("div");
@@ -217,12 +218,24 @@ describe("the dates of the list", () => {
     expect(trailing(read.column)).toContain("mr-4");
   });
 
+  it.each([false, true])("keeps the focused room date in the name (threads %s)", (threads) => {
+    wear("grok");
+    fixture.threads = threads;
+    const { date } = roomRow();
+    const row = host.querySelector<HTMLButtonElement>("[data-sidebar-group-row]")!;
+    row.focus();
+    expect(row.querySelector("[data-sidebar-row-date]")!.textContent).toBeTruthy();
+    expect(date).not.toContain("invisible");
+    expect(date.includes("group-focus-within:opacity-0")).toBe(threads);
+    expect(date.includes("group-hover:opacity-0")).toBe(threads);
+  });
+
   it("do not move on hover or focus: the menu shows in the date's place", () => {
     wear("grok");
     const { row, column, date } = botRow(true);
     expect([...trailing(row), ...trailing(column)].filter((name) => name.startsWith("group-"))).toEqual([]);
-    expect(date).toContain("group-hover:invisible");
-    expect(date).toContain("group-focus-within:invisible");
+    expect(date).toContain("group-hover:opacity-0");
+    expect(date).toContain("group-focus-within:opacity-0");
   });
 });
 

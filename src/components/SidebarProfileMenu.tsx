@@ -589,6 +589,12 @@ function FootAvatar({ url, initials, size }: { url?: string | null; initials: st
   );
 }
 
+function footerPoints(points: number | undefined, trophy: boolean) {
+  if (points === undefined) return null;
+  const formatted = formatPoints(points);
+  return trophy ? formatted : t("achievements.panel.points", { points: formatted });
+}
+
 export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
@@ -633,7 +639,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // switch is on. Nothing under the name when both are off.
   const snapshot = memberLine && achievements.status === "ready" ? achievements.snapshot : undefined;
   const titleName = snapshot && snapshot.settings.showTitle !== false ? achievementTitleName(snapshot.settings.title) : null;
-  const pointsText = snapshot && snapshot.settings.showPoints !== false ? formatPoints(snapshot.points) : null;
+  const interfaceLayout = useInterfaceLayout();
+  const trophy = interfaceLayout.footerPoints !== "words";
+  const pointsText = footerPoints(snapshot?.settings.showPoints === false ? undefined : snapshot?.points, trophy);
   const showLine = Boolean(titleName || pointsText);
   const [gamertagSlot, setGamertagSlot] = useState<HTMLElement | null>(null);
   const [footRoot, setFootRoot] = useState<HTMLElement | null>(null);
@@ -705,10 +713,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const updateWaits = !noticesInStack && update?.phase === "downloaded";
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
-  const interfaceLayout = useInterfaceLayout();
-  // #9901: a layout that keeps the footer to words says the points without the trophy
-  const trophy = interfaceLayout.footerPoints !== "words";
-  const footPoints = pointsText && !trophy ? t("achievements.panel.points", { points: pointsText }) : pointsText;
   const placeHandlers = usePlaceHandlers();
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
@@ -858,7 +862,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
               <span data-member-line="" className="flex min-w-0 items-center gap-1.5 text-[12px] leading-[16px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={footPoints!} size={12} slotRef={setGamertagSlot} trophy={trophy} />
+                  <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             </span>
@@ -918,7 +922,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
               <span data-member-line="" className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={footPoints!} size={13} slotRef={setGamertagSlot} trophy={trophy} />
+                  <GamertagSlot points={pointsText} size={13} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             )}
@@ -970,7 +974,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   return (
     <div ref={setFootRoot} className={cn("relative", avatarOnly && withName && "min-w-[3.5rem] flex-1")} data-foot-profile={avatarOnly && withName ? "" : undefined}>
       {pointsText && gamertagSlot && (
-        <GamertagButton points={footPoints!} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} trophy={trophy} />
+        <GamertagButton points={pointsText} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} trophy={trophy} />
       )}
       {avatarOnly && approvalsBadge}
       {avatarOnly ? <div className="relative">{accountRow}{approvalsDot}</div> : (

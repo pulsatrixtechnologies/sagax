@@ -277,6 +277,7 @@ export function GroupListItem({
   const hasThreadList = inSidebar && (group.peopleDm
     ? (group.tasks?.length ?? 1) > 1 || (group.projects?.length ?? 0) > 0 || Boolean(query)
     : (group.tasks?.length ?? 1) > 1 || Boolean(query));
+  const canCreateThread = !group.dm && !group.peopleDm && density !== "icons" && threadsMode !== "one";
   const expanded = !group.dm && threadsOpen && density !== "icons" && hasThreadList;
   // quiet rows keep the line only while the room reports work in progress
   const groupStatus = Boolean(group.busyBotId) || Boolean(group.working);
@@ -337,7 +338,7 @@ export function GroupListItem({
             <span className="min-w-0 truncate">{rowName}</span>
             {peer && !quiet && !nameDate && <PersonLabelTag principalId={peer.id} className="max-w-[46%] shrink" />}
           </span>
-          {nameDate ? !expanded && <RowDate messages={group.messages} showThreads={showThreads} /> : selected && last && !expanded && <span className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{formatTime(last.at)}</span>}
+          {nameDate ? !expanded && <RowDate hasActions={canCreateThread} messages={group.messages} showThreads={showThreads} /> : selected && last && !expanded && <span className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{formatTime(last.at)}</span>}
           {group.unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
         {previewShown && <div className="flex items-center justify-between gap-2">
@@ -357,7 +358,7 @@ export function GroupListItem({
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
     </button>}
     {/* one conversation: no thread is made or opened from the row */}
-    {!group.dm && !group.peopleDm && density !== "icons" && threadsMode !== "one" && <button type="button" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
+    {canCreateThread && <button type="button" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
       onClick={() => { setThreadsOpen(true); dispatch({ type: "newGroupTask", groupId: group.id }); }}
       className="pointer-events-none absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-drawer:pointer-events-auto max-drawer:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></button>}
     </div>
@@ -502,6 +503,7 @@ export function BotListItem({
   const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
   // Grok Bot marks an unread bot with a blue dot at the row's end, the name
   // keeps its weight.
+  const showRowActions = !renaming && !deleting && !iconOnly && !selection?.active;
   const trailingDot = !iconOnly && unread && !renaming && !deleting && !selection?.active;
   const body = (
     <>
@@ -544,7 +546,7 @@ export function BotListItem({
           {!iconOnly && !renaming && !nameDate && instances[0] && bot.modelSelection.model && <RowEngineMark model={bot.modelSelection.model} instance={instances[0]} />}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
-          {nameDate && !renaming && <RowDate messages={visible} showThreads={showThreads} />}
+          {nameDate && !renaming && <RowDate hasActions={showRowActions} messages={visible} showThreads={showThreads} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
         {tight ? <span className="sr-only" role={statusLine ? "status" : undefined}>{tightLine}</span> : (!(quiet || nameDate) || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">
@@ -651,7 +653,7 @@ export function BotListItem({
       {!renaming && iconOnly && unread && (
         <span data-sidebar-unread-icon className={cn("pointer-events-none absolute size-2 rounded-full border border-sidebar bg-unread", iconUnreadDotPosition(Boolean(primary || sharer)))} />
       )}
-      {!renaming && !deleting && !iconOnly && !selection?.active && <>
+      {showRowActions && <>
         {/* direct New thread, beside the "..." (2026-10-15) */}
         {showThreads && <button type="button" data-sidebar-bot-new-thread={bot.id} aria-label={t("task.newShort")} title={t("task.newShort")}
           onClick={() => { if (inSidebar) setThreadsOpen(true); dispatch({ type: "newTask", botId: bot.id }); }}

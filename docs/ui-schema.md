@@ -237,6 +237,42 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 
 | Element | v1 | Label key | Fixed | Hideable | x, y, w, h | Min | Max |
 |---|---|---|---|---|---|---|---|
+| `surfaces.page.boardopen` | `drawing.boardopen` | `pages.board.open` | no | yes | 0, 0, 340, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardback` | `drawing.boardback` | `breadcrumb.back` | no | yes | 18, 8, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardtitle` | `drawing.boardtitle` | `pages.label` | no | yes | 82, 12, 640, 36 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardpeople` | `drawing.boardpeople` | `pages.board.people` | no | yes | 1220, 10, 64, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardbot` | `drawing.boardbot` | `pages.board.bot` | no | yes | 1292, 10, 68, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardmembers` | `drawing.boardmembers` | `pages.board.people` | no | yes | 1378, 8, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardtools` | `drawing.boardtools` | `pages.board.tools` | no | yes | 341, 84, 378, 54 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardselect` | `drawing.boardselect` | `sidebar.select.start` | no | yes | 6, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boarddraw` | `drawing.boarddraw` | `screenMarks.tool.pen` | no | yes | 52, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardshape` | `drawing.boardshape` | `pages.board.shape` | no | yes | 98, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardtext` | `drawing.boardtext` | `approval.fact.text` | no | yes | 144, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardimage` | `drawing.boardimage` | `pages.board.image` | no | yes | 190, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardundo` | `drawing.boardundo` | `common.undo` | no | yes | 236, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardredo` | `drawing.boardredo` | `pages.board.redo` | no | yes | 282, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardmove` | `drawing.boardmove` | `memoryManager.move` | no | yes | 328, 5, 44, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardcaption` | `drawing.boardcaption` | `pages.board.image` | no | yes | 178, 222, 704, 36 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardcanvas` | `drawing.boardcanvas` | `pages.board.canvas` | no | yes | 178, 262, 704, 480 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardselection` | `drawing.boardselection` | `pages.board.selection` | no | yes | 178, 748, 320, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardannotate` | `drawing.boardannotate` | `pages.board.annotate` | no | yes | 740, 748, 142, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardzoom` | `drawing.boardzoom` | `pages.board.zoom` | no | yes | 20, 850, 140, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardout` | `drawing.boardout` | `canvas.zoomOut` | no | yes | 0, 0, 36, 36 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardscale` | `drawing.boardscale` | `pages.board.zoom` | no | yes | 36, 0, 60, 36 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardin` | `drawing.boardin` | `canvas.zoomIn` | no | yes | 96, 0, 36, 36 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardreview` | `drawing.boardreview` | `pages.board.review` | no | yes | 1076, 70, 344, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardonly` | `drawing.boardonly` | `pages.board.only` | no | yes | 1076, 116, 344, 24 | 28 x 24 | 1440 x 900 |
+| `surfaces.page.boardrequest` | `drawing.boardrequest` | `pages.board.request` | no | yes | 1076, 152, 344, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardbefore` | `drawing.boardbefore` | `pages.board.before` | no | yes | 1076, 206, 344, 206 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardafter` | `drawing.boardafter` | `pages.board.after` | no | yes | 1076, 434, 344, 206 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardreject` | `drawing.boardreject` | `pages.board.reject` | no | yes | 1076, 844, 168, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardaccept` | `drawing.boardaccept` | `pages.board.accept` | no | yes | 1252, 844, 168, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardempty` | `drawing.boardempty` | `pages.board.empty` | no | yes | 240, 280, 580, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardhint` | `drawing.boardhint` | `pages.board.hint` | no | yes | 240, 320, 580, 40 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardask` | `drawing.boardask` | `pages.board.ask` | no | yes | 440, 680, 180, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardagain` | `drawing.boardagain` | `pages.board.again` | no | yes | 440, 640, 180, 44 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boarderror` | `drawing.boarderror` | `pages.board.error` | no | yes | 300, 580, 460, 56 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardretry` | `drawing.boardretry` | `pages.panel.retry` | no | yes | 440, 640, 180, 44 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.title` | - | `recordCard.title.label` | no | yes | 642, 10, 156, 36 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.more` | - | `pages.more` | no | yes | 1348, 10, 36, 36 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.close` | - | `common.close` | yes | no | 1392, 10, 36, 36 | 36 x 36 | 36 x 36 |
@@ -271,6 +307,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `waitingActions`: `task.sheet.waiting`
 - `appearanceChoices`: `settings.group.appearance`
 - `accountEmail`: `settings.section.account`
+- `drawing`: `pages.board.open`
 - `usageBreakdown`: `settings.section.usage`
 - `reviewChoices`: `approvalRules.mode.title`
 - `tableTools`: `rich.table.region`
@@ -308,12 +345,12 @@ Light and dark, English and French. Capture each area with registered elements.
 - shell.places
 - settings.general
 - settings.security
+- surfaces.page
 - settings.account
 - settings.usage
 - settings.rail
 - settings.header
 - work.routines
-- surfaces.page
 - surfaces.browser
 - surfaces.computer
 - work.room

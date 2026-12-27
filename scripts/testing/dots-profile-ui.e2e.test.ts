@@ -27,7 +27,7 @@ it("keeps the Dots conversation at least 320px wide with the profile open before
       }, "dots-" + theme);
       await page.route("**/voice/status*", route => route.fulfill({ json: { provider: "xai", available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } } }));
       await page.routeWebSocket("**/voice/realtime*", socket => {
-        socket.send(JSON.stringify({ type: "refused", code: "realtime_key_refused", error: "No call was placed." }));
+        socket.send(JSON.stringify({ type: "ready", sampleRate: 24_000 }));
       });
       await page.goto(ui.previewUrl + "?lang=en", { timeout: 90000 });
       await page.waitForSelector("[data-desktop-strip]");
@@ -38,7 +38,7 @@ it("keeps the Dots conversation at least 320px wide with the profile open before
       for (const call of [false, true]) {
         if (call) {
           await profile.locator("[data-call-target]").first().click();
-          await page.waitForSelector("[data-shell-call] [data-voice-card]");
+          await page.waitForSelector("[data-shell-call] [data-voice-controls]");
         }
         for (const width of [640, 700, 760, 768, 820, 880, 940, 1000, 1060, 1100]) {
           await page.setViewportSize({ width, height: 900 });
@@ -47,6 +47,8 @@ it("keeps the Dots conversation at least 320px wide with the profile open before
           const out = process.env.SAGAX_DOTS_OUT;
           if (out && width === 768) await page.screenshot({ path: join(out, label + ".png"), animations: "disabled" });
           expect(await profile.isVisible(), label).toBe(true);
+          expect(await page.locator("[data-shell-call]").count(), label).toBe(Number(call));
+          expect.soft(await profile.evaluate(el => el.getBoundingClientRect().top), label).toBeGreaterThanOrEqual(0);
           const size = await page.locator("[data-approval-column]").first().evaluate(el => el.clientWidth);
           if (out) console.log(label, size);
           expect.soft(size, label).toBeGreaterThanOrEqual(320);

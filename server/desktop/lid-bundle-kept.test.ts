@@ -6,7 +6,7 @@
 // server/threads/confidential-threads-solo.e2e.test.ts.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
@@ -89,7 +89,7 @@ describe("a bundle at rest", () => {
       if (process.platform !== "win32") expect(statSync(file).mode & 0o077, file).toBe(0);
     }
     // Each under its conversation's folder: the key it is sealed with is that conversation's.
-    expect(files.every((file) => file.includes(`/${THREAD}/`))).toBe(true);
+    expect(files.every((file) => file.split(sep).includes(THREAD))).toBe(true);
 
     // A return cut after its first write ran, before its answer, leaves notes that name a path: sealed too.
     maple.connect();

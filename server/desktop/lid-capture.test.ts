@@ -5,7 +5,7 @@
 import { EventEmitter } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep, win32 } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 // @ts-expect-error the electron app is plain JS without declarations
@@ -14,7 +14,7 @@ import { DesktopBridges } from "./desktop-bridge.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
 import { desktopToolOperation } from "./desktop-bridge-tools.ts";
 import { HeldSleepWork, captureSleepWork, personHandoffRoot } from "./lid-capture.ts";
-import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundlesOnServer, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
+import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundleDirectory, bundlesOnServer, deskFileName, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
 const TEXT = "Week of the maple desk\n";
 const cleanup: Array<() => void> = [];
@@ -31,6 +31,17 @@ function desk(made: LidWorld, person: string, session: string, name: string, pla
   cleanup.push(() => computer.remove());
   return computer;
 }
+
+it("finds completed Windows bundles and ignores incoming ones", () => {
+  const folder = win32.join("C:\\work", THREAD, "turn-1");
+  expect(bundleDirectory(win32.join(folder, "bundle.json"))).toBe(folder);
+  expect(bundleDirectory(win32.join(folder + ".incoming", "bundle.json"))).toBeUndefined();
+});
+
+it("lists nested Windows desk files with the same relative names as on Unix", () => {
+  const root = win32.join("C:\\work", "desk");
+  expect(deskFileName(root, win32.join(root, "notes", "weekly.txt"), win32.sep)).toBe("notes/weekly.txt");
+});
 
 it("a system suspend writes the open work, and a quit does not", async () => {
   const home = mkdtempSync(join(tmpdir(), "lid-suspend-"));
@@ -572,7 +583,7 @@ it("a bundle is kept under its conversation's folder, and one moved under anothe
   void maple.write(maple.path("notes.txt"), TEXT);
   maple.sleep(1);
   const [bundle] = bundlesOnServer(made);
-  expect(bundle!.directory.split("/").slice(-4)).toEqual([basename(personHandoffRoot(made.root, ADA)), THREAD, maple.tag, basename(bundle!.directory)]);
+  expect(bundle!.directory.split(sep).slice(-4)).toEqual([basename(personHandoffRoot(made.root, ADA)), THREAD, maple.tag, basename(bundle!.directory)]);
   // The folder says the conversation: its key, its deletion and a backup go by it.
   const elsewhere = join(personHandoffRoot(made.root, ADA), "thread-other", maple.tag, basename(bundle!.directory));
   mkdirSync(dirname(elsewhere), { recursive: true });

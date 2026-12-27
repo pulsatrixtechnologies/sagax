@@ -101,7 +101,7 @@ it("uses the computer user's rules when a shared bot belongs to someone else", a
   folderRule(ownerApprovals, BOB, maple.path("shared/plan.txt"), "deny");
   maple.connect();
   await maple.work();
-  expect(maple.files()).toEqual([join("shared", "plan.txt")]);
+  expect(maple.files()).toEqual(["shared/plan.txt"]);
   expect(decisions.map((row) => row.rule)).toEqual([tool.id, words.id]);
 });
 
@@ -392,7 +392,7 @@ it("another conversation waits for both rule groups on the same computer", async
   leaf.confirmHeldCard = async card => {
     cards.push(card);
     if (card.threadId === "a") await waiting;
-    return card.toolInput.includes("/two/") ? "deny" : "allow";
+    return JSON.parse(card.toolInput).returnPaths.includes(maple.path("two/a.txt")) ? "deny" : "allow";
   };
   maple.connect();
   await maple.work();

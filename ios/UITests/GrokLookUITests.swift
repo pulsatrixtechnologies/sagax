@@ -2,6 +2,17 @@ import XCTest
 
 /// The reference layout on the iPhone (#9671), on the demo, by taps only.
 final class GrokLookUITests: XCTestCase {
+    @MainActor
+    func testPhonePromptLeavesTheRoleInTheHeader() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch("reference-light")
+        openThread(app)
+        let field = element("message-input", app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.placeholderValue, "Ask Scout")
+        ParityShots.save("grok-phone-prompt", app)
+    }
+
     /// The thread rests at one place [M-20261222-002]: a thread shorter than
     /// its room once came down by the free room above it when the + card
     /// opened (130 points on a 6.3 inch phone).

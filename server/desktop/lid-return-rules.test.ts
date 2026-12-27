@@ -7,7 +7,7 @@
 // code (server/testing/lid-handoff-desk.ts).
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { folderRuleCandidate } from "../approvals/owner-approval.ts";
@@ -101,8 +101,14 @@ it("uses the computer user's rules when a shared bot belongs to someone else", a
   folderRule(ownerApprovals, BOB, maple.path("shared/plan.txt"), "deny");
   maple.connect();
   await maple.work();
-  expect(maple.files()).toEqual([join("shared", "plan.txt")]);
-  expect(decisions.map((row) => row.rule)).toEqual([tool.id, words.id]);
+  // Custom rules fail closed on drive paths, before the tool rule.
+  if (process.platform === "win32") {
+    expect(maple.files()).toEqual([]);
+    expect(decisions.map(row => row.rule)).toEqual([words.id, words.id, words.id]);
+  } else {
+    expect(maple.files()).toEqual(["shared/plan.txt"]);
+    expect(decisions.map(row => row.rule)).toEqual([tool.id, words.id]);
+  }
 });
 
 it("a Refuse rule of the person, set during the sleep, writes nothing, says so once and keeps the file on the server", async () => {
@@ -133,19 +139,38 @@ it("a Refuse rule of the person, set during the sleep, writes nothing, says so o
   expect(bundlesOnServer(made)).toEqual([]);
 });
 
-it("a Refuse rule of the organization holds the same way, and the files it does not cover still arrive", async () => {
+it.each(["native", "windows"])("an organization refusal applies to %s destinations as it does when awake", async (style) => {
   const { made, customRules, rows, cards, decisions } = world();
-  const maple = asleep(made, ["guarded/plan.txt", "free/notes.txt"]);
-  const rule = customRules.addOrgRule({ when: `writing files in ${maple.path("guarded")}`, behavior: "deny" });
+  const maple = desk(made);
+  const path = (name: string) => style === "windows" ? win32.join("C:\\work", name) : maple.path(name);
+  const guarded = path("guarded/plan.txt");
+  const free = path("free/notes.txt");
   maple.connect();
-  await maple.work();
-  expect(maple.files()).toEqual(["free/notes.txt"]);
+  void maple.write(guarded, PLAN);
+  void maple.write(free, PLAN);
+  maple.sleep(1);
+  const rule = customRules.addOrgRule({ when: `writing files in ${path("guarded")}`, behavior: "deny" });
+  maple.connect();
+  const windows = style === "windows" || process.platform === "win32";
+  if (windows) {
+    // As in custom-rules.security.test.ts, a drive path is unknown to
+    // a folder rule. Both writes must stay on the server.
+    expect(await maple.work(() => "drop")).toEqual([]);
+    expect(maple.files()).toEqual([]);
+    expect(rows).toEqual([
+      { ok: false, text: `Not returned to Maple, kept on the server: your organization's rule "${rule.when}" refuses it: ${guarded}, ${free}.` },
+    ]);
+  } else {
+    await maple.work();
+    expect(maple.files()).toEqual(["free/notes.txt"]);
+    expect(rows).toEqual([
+      { ok: true, text: `Back on Maple after its sleep: ${free}.` },
+      { ok: false, text: `Not returned to Maple, kept on the server: ${guarded} (your organization's rule "${rule.when}" refuses it).` },
+    ]);
+  }
   expect(cards).toEqual([]);
-  expect(rows).toEqual([
-    { ok: true, text: `Back on Maple after its sleep: ${maple.path("free/notes.txt")}.` },
-    { ok: false, text: `Not returned to Maple, kept on the server: ${maple.path("guarded/plan.txt")} (your organization's rule "${rule.when}" refuses it).` },
-  ]);
-  expect(decisions).toEqual([expect.objectContaining({ decision: "auto-denied", source: "custom-rule-deny", rule: rule.id })]);
+  const denied = expect.objectContaining({ decision: "auto-denied", source: "custom-rule-deny", rule: rule.id });
+  expect(decisions).toEqual(windows ? [denied, denied] : [denied]);
   expect(bundlesOnServer(made)).toHaveLength(1);
 });
 
@@ -392,7 +417,7 @@ it("another conversation waits for both rule groups on the same computer", async
   leaf.confirmHeldCard = async card => {
     cards.push(card);
     if (card.threadId === "a") await waiting;
-    return card.toolInput.includes("/two/") ? "deny" : "allow";
+    return JSON.parse(card.toolInput).returnPaths.includes(maple.path("two/a.txt")) ? "deny" : "allow";
   };
   maple.connect();
   await maple.work();

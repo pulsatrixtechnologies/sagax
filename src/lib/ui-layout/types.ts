@@ -24,6 +24,7 @@ export const ZONE_IDS = [
   "places",
   "appearanceChoices",
   "reviewChoices",
+  "drawing",
   "accountEmail", "usageBreakdown",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
@@ -80,6 +81,9 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "exportMenu",
   "liveCall",
   "tasks",
+  "pinRail",
+  "threadReturn",
+  "focusPins",
 ] as const;
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 

@@ -1274,7 +1274,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { pageActionsHost, pageReaderBotOf, } from "./index-leaves/pageActionsHost.ts";
+import { pageActionsHost, pageReaderBotOf, pageDrawingBot } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -12963,8 +12963,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageSync } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { freshPersonGithub, localPrincipalId, pageOwnerActive });
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13093,8 +13093,8 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive, sessions: pageSessions,
-  // someone else commented: the page's person hears it (Annotate)
+  live: pageLive, sessions: pageSessions, boards: pageBoards,
+  boardBot: pageDrawingBot(pageReaderBot, botTextEngine),
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
     const who = pageThreadName(by) || "Someone";

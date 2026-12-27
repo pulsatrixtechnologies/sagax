@@ -167,8 +167,11 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.buttons.share` | `botPanelButtons.share` | `botProfile.share` | no | yes | 44, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.close` | `botPanelButtons.close` | `common.close` | no | yes | 88, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsAvatar` | `botPanelButtons.dotsAvatar` | `botPanel.avatar.edit` | no | yes | 175, 64, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsMenu` | `botPanelButtons.dotsMenu` | `dotPanel.menu` | no | yes | 0, 104, 342, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsCall` | `botPanelButtons.dotsCall` | `floatingBots.menu.call` | no | yes | 0, 143, 167, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsChannels` | `botPanelButtons.dotsChannels` | `botProfile.channels` | no | yes | 175, 143, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsRead` | `botPanelButtons.dotsRead` | `dotPanel.read` | no | yes | 0, 187, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsDictate` | `botPanelButtons.dotsDictate` | `shortcuts.item.dictate` | no | yes | 175, 187, 167, 36 | 28 x 28 | 1440 x 900 |
 | `bot.page.close` | - | `common.close` | yes | no | 672, 10, 36, 36 | 36 x 36 | 36 x 36 |
 
 ### settings

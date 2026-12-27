@@ -19907,6 +19907,10 @@ const {
   legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
   routineEffectivePostResults,
 } = createRoutineZoneHelpers(getLeafHost);
+// Recovery can report an interrupted run while the manager is being constructed.
+const routineTimeZone = () => botSettings.server().timeZone
+  ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) : null)
+  ?? hostTimeZone();
 const {
   commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
@@ -20564,9 +20568,6 @@ function drainTeamSetupResumes(): void {
  * or an idle local browser on loopback, an organization admin, or on an
  * organization server the member a member-sized plan belongs to
  * (server/team/team-setup-review.ts). Null: allowed; else the 403 body. */
-const routineTimeZone = () => botSettings.server().timeZone
-  ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) : null)
-  ?? hostTimeZone();
 /** A webhook or email key is shown once, and only to the person who tapped
  * Allow. A bot replaying that tap, or a service on loopback, leaves the key
  * for the app. */

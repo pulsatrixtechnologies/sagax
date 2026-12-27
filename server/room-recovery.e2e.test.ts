@@ -21,9 +21,7 @@ it("boots and reports an interrupted routine back to its source room", async () 
     // Reproduce the persisted state of an interrupted process, not a second
     // live writer. Recovery must emit its group/card changes during startup.
     writeFileSync(join(dataDir, "routines.json"), JSON.stringify({ version: 1, routines: [], runs: [{
-      // A person-launched run reports immediately. Scheduled failures
-      // report by streak (#3990), even after a restart.
-      startedBy: "person", id: "interrupted-room-run", routineId: "interrupted-routine", routineName: "Room report",
+      id: "interrupted-room-run", routineId: "interrupted-routine", routineName: "Room report",
       botId: bot.id, target: "bot", runOn: "maus", sourceThreadId: channel.activeTaskId,
       status: "running", prompt: "Report once", createdAt: Date.now(), scheduledFor: Date.now(),
     }] }));

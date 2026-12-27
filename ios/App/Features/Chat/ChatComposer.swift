@@ -188,23 +188,38 @@ extension ChatView {
                             send: { sendVoiceNote() }
                         )
                     } else {
-                    TextField(
-                        "",
-                        text: draftBinding,
-                        prompt: Text(composerPrompt).foregroundColor(Theme.composerPlaceholder),
-                        axis: .vertical
-                    )
+                    // A vertical TextField still truncates its prompt to one
+                    // line. Let the empty field take the full prompt height
+                    // at accessibility sizes, including the bot's role.
+                    let wrapPrompt = Theme.isGrok && typeSize.isAccessibilitySize
+                    let prompt = composerPrompt
+                    ZStack(alignment: .topLeading) {
+                        if wrapPrompt && draft.isEmpty {
+                            Text(prompt)
+                                .foregroundStyle(Theme.composerPlaceholder)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .contentShape(Rectangle())
+                                .onTapGesture { composerFocused = true }
+                                .accessibilityHidden(true)
+                        }
+                        TextField(
+                            wrapPrompt ? prompt : "",
+                            text: draftBinding,
+                            prompt: wrapPrompt ? Text("") : Text(prompt).foregroundColor(Theme.composerPlaceholder),
+                            axis: .vertical
+                        )
                         .lineLimit(1...5)
+                        .focused($composerFocused)
+                        .accessibilityIdentifier("message-input")
+                    }
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.leading, Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4)
                         .padding(.trailing, Theme.isGrok ? 6 : 0)
                         .padding(.top, Theme.isDuet ? 14.5 : Theme.isGrok ? 15.5 : 12.35)
                         .padding(.bottom, Theme.isDuet ? 15 : Theme.isGrok ? 16.5 : 13.65)
-                        .focused($composerFocused)
                         // an engine at its limit or out of credit: nothing to type (SendState.swift)
                         .disabled(activeSendBlock?.locksComposer == true)
-                        .accessibilityIdentifier("message-input")
                         // Partial transcripts rebuild from a frozen base;
                         // prevent competing edits without dimming the text.
                         .allowsHitTesting(

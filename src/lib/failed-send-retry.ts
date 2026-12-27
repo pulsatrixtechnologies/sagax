@@ -59,8 +59,14 @@ export function composerImageTargetsSupport(
   // composer keeps the picture and says this line, instead of turning it into
   // a file. A room has no model control, so its line names the bot.
   const botReadsTextOnly = (candidate?: Bot) => {
-    const own = candidate && instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
-    return Boolean(own) && candidate!.modelSelection.auto !== true && engineTakesPictures(own) && !mainModelReadsPictures(own, candidate!.modelSelection);
+    if (!candidate) return false;
+    // Auto can choose outside the displayed catalog. Its server answer wins.
+    if (candidate.modelSelection.auto) {
+      const reads = candidate.autoPictures ?? group?.memberImageSupport?.[candidate.id];
+      if (reads !== undefined) return !reads;
+    }
+    const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
+    return engineTakesPictures(own) && !botSupportsImages(candidate);
   };
   const textOnlyLine = (message: string, mode: SendMode): string | null => {
     if (imageTargetsSupport(message, mode)) return null;

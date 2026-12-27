@@ -81,6 +81,21 @@ afterEach(() => {
 });
 
 describe("a picture for a text-only model", () => {
+  it.each([false, true])("respects Auto's picture answer even when the catalog disagrees (%s)", async (reads) => {
+    const auto = { ...bot, modelSelection: { ...bot.modelSelection, auto: true }, autoPictures: reads };
+    fixture.bots = [auto];
+    fixture.instances = [engine(!reads)];
+    flushSync(() => root.render(createElement(Composer, { bot: auto })));
+    await pasteImage();
+    expect(attachedImages()).toHaveLength(1);
+    expect(Boolean(host.querySelector("[data-composer-picture-unread]"))).toBe(!reads);
+    if (reads) return;
+    host.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle();
+    expect(fixture.dispatch.mock.calls.some(([action]) => action.type === "send")).toBe(false);
+    expect(attachedImages()).toHaveLength(1);
+  });
+
   it("keeps its preview and is named unreadable before sending", async () => {
     render();
     expect(host.textContent).not.toContain(warning);

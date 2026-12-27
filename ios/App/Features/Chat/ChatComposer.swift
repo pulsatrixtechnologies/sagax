@@ -214,7 +214,7 @@ extension ChatView {
                     }
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.leading, Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4)
+                        .padding(.leading, Theme.isDuet ? (barItems(beforeField: true).isEmpty ? 16 : 0) : Theme.isGrok ? 8 : 4)
                         .padding(.trailing, Theme.isGrok ? 6 : 0)
                         .padding(.top, Theme.isDuet ? 14.5 : Theme.isGrok ? 15.5 : 12.35)
                         .padding(.bottom, Theme.isDuet ? 15 : Theme.isGrok ? 16.5 : 13.65)
@@ -301,9 +301,9 @@ extension ChatView {
             send: { submit() },
             voice: startVoiceMode
         )
-        .padding(.leading, Theme.isDuet ? 7 : 0)
-        .padding(.trailing, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : 9.3)
-        .padding(.bottom, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+        .padding(.leading, Theme.isDuet ? 3.5 : 0)
+        .padding(.trailing, Theme.isDuet ? 3.5 : Theme.isGrok ? GrokLook.inset : 9.3)
+        .padding(.bottom, Theme.isDuet ? 3.5 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
     }
 
     /// The message row's height at one line.
@@ -327,7 +327,7 @@ extension ChatView {
             }
                 .scaleEffect(recording ? 1.25 : 1)
                 .modifier(GrokRound(on: Theme.isGrok))
-                .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
+                .frame(width: Theme.isDuet ? 44 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
                 .contentShape(Rectangle())
                 .pulseCompat(isActive: dictation.isListening || recording)
                 .gesture(micPress, including: micDisabled ? .subviews : .all)
@@ -586,7 +586,7 @@ extension ChatView {
         if sendingMessage { return String(localized: "Sending…") }
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
-        if Theme.isDuet { return String(localized: "Write to \(current.name)") }
+        if Theme.isDuet { return String(localized: "Message") }
         if typeSize.isAccessibilitySize { return String(localized: "Message") }
         // The header already shows the role. Leave the narrow field for the name.
         if Theme.isGrok { return String(localized: "Ask \(current.name)") }

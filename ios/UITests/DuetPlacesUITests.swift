@@ -31,6 +31,31 @@ final class DuetPlacesUITests: XCTestCase {
     }
 
     @MainActor
+    func testLargeTextMenuAndPlaceBounds() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-store-preview", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
+            "-paritySkin", "duet-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+        app.launch()
+        let computer = element("duet-place-computer", in: app)
+        XCTAssertTrue(computer.waitForExistence(timeout: 60))
+        XCTAssertEqual(computer.frame.maxX, app.frame.maxX - 16, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(element("composer-mic", in: app).frame.width, 44)
+        let plus = element("composer-plus", in: app)
+        plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let more = element("plus-more", in: app)
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let compact = element("plus-compact", in: app)
+        XCTAssertTrue(compact.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(compact.frame.height, element("plus-back", in: app).frame.height)
+        attach("more at the largest size", app)
+    }
+
+    @MainActor
     func testThePlacesOpenTheComputerTasksAndPages() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

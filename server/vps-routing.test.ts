@@ -32,6 +32,7 @@ import {
 } from "./computer/container-computer.ts";
 import { VPS_CONTAINER_LABEL, VPS_IMAGE, VPS_MANAGED_LABEL, VPS_VIEWER_LABEL, vpsContainerName } from "./computer/vps-computer.ts";
 import { CONTROL_BUSY, CONTROL_REFUSAL_PLAIN, controlRefusal, createControlClient } from "./control-client.ts";
+import { waitForServerReady } from "./testing/server-ready.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import type { RoutineSchedule } from "../shared/routines.ts";
@@ -284,18 +285,8 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
     });
     child.stderr!.on("data", (c) => (stderr += c));
 
-    const deadline = Date.now() + 20_000;
-    for (;;) {
-      try {
-        if ((await fetch(`${BASE}/api/health`)).ok) break;
-      } catch {
-        /* not up yet */
-      }
-      if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
-      if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }, 40_000);
+    await waitForServerReady(child, BASE, () => stderr);
+  });
 
   afterAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });

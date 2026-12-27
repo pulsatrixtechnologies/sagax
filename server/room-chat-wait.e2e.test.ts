@@ -327,6 +327,12 @@ describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () 
       };
       await expect.poll(readToken, { timeout: 10_000 }).toBeTruthy();
       expect(readToken()).toMatch(/^[a-f0-9]{48}$/);
+      // The CLI writes its mount dump before the turn has even replied.
+      // Wait for a terminal reply before checking release of the bot.
+      await expect.poll(async () => {
+        const page = await api("GET", `/api/threads/${pen.threadId}/messages?limit=20`);
+        return page.body.messages.some((row: { role: string; turnTerminal?: boolean }) => row.role === "bot" && row.turnTerminal);
+      }, { timeout: 15_000 }).toBe(true);
       await expect.poll(() => botBusy(pen.id)).toBe(false);
       // A settled turn has no requester engine to resume. The external
       // runtime owns completion and polls the real consultation instead.

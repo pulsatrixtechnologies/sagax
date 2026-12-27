@@ -167,6 +167,7 @@ const LEDGER: Record<string, string> = {
   "server/org/org-library.ts": "nothing",
   "server/org/org-problem-log.ts": "kept:audit",
   "server/org/org-teams.ts": "nothing",
+  "server/pages/page-board.ts": "pages",
   "server/pages/page-data-approvals.ts": "page-data-approvals",
   "server/pages/page-design-systems.ts": "pages",
   "server/pages/page-files.ts": "kept:page-submissions",

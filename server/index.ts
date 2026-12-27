@@ -12959,8 +12959,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive);
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13056,7 +13056,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
+  sync: pageSync, pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -22015,7 +22015,7 @@ const dispatchKpiRefreshedRuns = new Set<string>();
 // when it needs no approval (server/artifacts/artifact-sources.ts).
 const artifactRefresher = createArtifactRefresher({
   store: artifactStore,
-  alsoTick: () => pageDataRefresh.tick(),
+  alsoTick: async () => { await Promise.all([pageDataRefresh.tick(), pageSync.tick()]); },
   log: (line) => console.warn(line),
   // dispatch_kpi keeps its own cache: run it as soon as the dashboard opens
   refreshOnOpen: (artifact) => artifact.source?.kind === "tool" && isDispatchKpi(artifact.source.tool),

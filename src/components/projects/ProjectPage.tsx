@@ -103,21 +103,21 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
             </form>
             {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
             <ProjectTabs projectId={project.id}>
-            {conversations.length === 0 ? (
-              <p data-project-conversations-empty="" className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("projects.conversations.empty")}</p>
-            ) : (
-              <ul data-project-conversations="" className="flex flex-col">
-                {conversations.map((task) => (
-                  <li key={task.threadId}>
-                    <button type="button" data-project-conversation={task.threadId} onClick={() => openProjectConversation(dispatch, bot.id, task.threadId)}
-                      className={cn("flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60")}>
-                      <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{task.title?.trim() || t("projects.conversation.untitled")}</span>
-                      <span className="shrink-0 text-[12.5px] text-ink-tertiary">{relativeTime(task.updatedAt ?? task.createdAt ?? Date.now())}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+              {conversations.length === 0 ? (
+                <p data-project-conversations-empty="" className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("projects.conversations.empty")}</p>
+              ) : (
+                <ul data-project-conversations="" className="flex flex-col">
+                  {conversations.map((task) => (
+                    <li key={task.threadId}>
+                      <button type="button" data-project-conversation={task.threadId} onClick={() => openProjectConversation(dispatch, bot.id, task.threadId)}
+                        className={cn("flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60")}>
+                        <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{task.title?.trim() || t("projects.conversation.untitled")}</span>
+                        <span className="shrink-0 text-[12.5px] text-ink-tertiary">{relativeTime(task.updatedAt ?? task.createdAt ?? Date.now())}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </ProjectTabs>
           </div>
           <div className="flex min-w-0 flex-col gap-3">

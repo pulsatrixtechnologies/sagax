@@ -504,6 +504,27 @@ describe("P8 and P9: a project's page", () => {
     expect(host.querySelector("[data-project-page]")).toBeNull();
   });
 
+  it("honors saved control order and visibility, ignoring controls from a newer client", async () => {
+    const { defaultUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+    const layout = defaultUiLayout();
+    layout.zones.projectTabs = { order: ["creations"], hidden: ["conversations"] };
+    layout.zones.creationTools = { order: ["filters", "results"], hidden: ["search"] };
+    layout.zones.creationFilters = { order: ["page", "future", "all", "file"], hidden: ["artifact"] };
+    layout.zones.creationRow = { order: ["source", "open"], hidden: [] };
+    setUiLayout(layout);
+    try {
+      await render(undefined, open);
+      expect(host.querySelector("[data-page-search]")).toBeNull();
+      expect([...host.querySelectorAll("[data-project-filter]")].map(node => node.getAttribute("data-project-filter")))
+        .toEqual(["page", "all", "file"]);
+      expect(host.querySelector("[data-project-deliverable] button")?.hasAttribute("data-project-source")).toBe(true);
+      await click(host.querySelector('[data-project-filter="page"]'));
+      expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(1);
+    } finally {
+      act(() => setUiLayout(defaultUiLayout()));
+    }
+  });
+
   it("omits even catalog results for an inaccessible conversation", async () => {
     listingStatus = 403;
     await render([nimbusBot(), second()], open);

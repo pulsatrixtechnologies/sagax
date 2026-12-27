@@ -8,7 +8,8 @@ import { setLibraryPage } from "@/lib/library-page";
 import { relativeTime } from "@/lib/memory";
 import { openProjectConversation } from "@/lib/project-view";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { zoneComponent } from "@/lib/ui-layout/registry";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { defaultZoneOrder, zoneComponent } from "@/lib/ui-layout/registry";
 import { viewerActorId } from "@/lib/viewer";
 import type { LocaleKey } from "@/locales";
 import { FileGlyph, PageRowGlyph } from "../bot-settings/LibraryGlyph";
@@ -24,7 +25,7 @@ function useControls(zoneId: Zone) {
   const saved = useUiLayout();
   const { active, draft } = useUiCustomize();
   const props = useUiZoneProps(zoneId);
-  const list = (active ? draft : saved).zones[zoneId].order;
+  const list = orderedOf((active ? draft : saved).zones[zoneId], defaultZoneOrder(zoneId));
   const render = (draw: (id: string, label: string) => ReactNode) => list.map(id => {
     const label = t(zoneComponent(zoneId, id)!.labelKey as LocaleKey);
     const control = draw(id, label);
@@ -54,7 +55,7 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
     <div {...tabs.props} className="flex flex-wrap gap-4 border-b border-border">
       {tabs.render((id, label) => (
         <button type="button" data-project-tab={id} aria-pressed={tab === id} onClick={() => choose(id)}
-          className="min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent motion-safe:transition-colors">
+          className="min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent-text motion-safe:transition-colors">
           {label}{id === "creations" && rows.length > 0 ? ` (${rows.length})` : ""}
         </button>
       ))}
@@ -87,7 +88,7 @@ function Creations({ rows }: { rows: Creation[] }) {
   const search = tools.list.includes("search") ? query.trim().toLocaleLowerCase() : "";
   const visible = rows.filter(row => (filter === "all" || filter === row.item.kind)
     && [row.name, row.bot].some(value => value.toLocaleLowerCase().includes(search)));
-  return <div {...tools.props} className="@container flex min-w-0 flex-col gap-2.5">
+  return <div {...tools.props} className="@container -mt-0.5 flex min-w-0 flex-col gap-2.5">
     {tools.render((id, label) => {
       if (id === "search") return <div className="flex [&>label]:h-11 [&>label]:max-w-none [&>label]:gap-4 [&>label]:rounded-xl [&>label]:bg-hover">
         <PageSearch label={label} placeholder={label} value={query} onChange={setQuery} />
@@ -112,7 +113,7 @@ function RowAction({ row, source }: { row: Creation; source: boolean }) {
   const dispatch = useStoreDispatch();
   const { item, botId, threadId, name } = row;
   if (source) return <button type="button" data-project-source={threadId} onClick={() => openProjectConversation(dispatch, botId, threadId)}
-    className="flex min-h-11 min-w-0 items-center gap-2 pl-8 text-left text-[13px] font-medium text-accent hover:underline @[580px]:max-w-[38%] @[580px]:pl-0">
+    className="flex min-h-11 min-w-0 items-center gap-2 pl-8 text-left text-[13px] font-medium text-accent-text hover:underline @[580px]:max-w-[38%] @[580px]:pl-0">
     <MessageCircle size={14} className="shrink-0" aria-hidden />
     <span className="wrap-anywhere">{row.conversation || t("projects.conversation.untitled")}</span>
     <ChevronRight size={14} className="shrink-0" aria-hidden />

@@ -21,7 +21,7 @@ import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
-/** The zones a message repeats: each tool wears its page id. */
+/** Tools and project controls carry their page id even in repeated rows. */
 const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["projectTabs", "creationTools", "creationFilters", "creationRow", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the

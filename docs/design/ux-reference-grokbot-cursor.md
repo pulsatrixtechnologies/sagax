@@ -5096,3 +5096,11 @@ requests the person can answer; the Organization, Team and bot filters and
 the Ignored view are in its Filters menu. Ignore is the eye-off control of
 the open card and Restore the pill of an ignored row. Ignored requests stay
 available in their view and leave the Waiting and bell counts.
+
+### Créations du projet (#9670)
+
+Sous le champ de départ, les onglets Conversations et Créations partagent la colonne principale.
+Créations remplace la carte Livrables. La recherche par titre ou bot précède les filtres Tout,
+Documents, Fichiers et Pages. Chaque titre reste entier et ouvre la création. Le lien vers
+la conversation se place à droite ou, dans une colonne étroite, sous le titre et les détails.
+Personnaliser règle les onglets, les blocs de la liste, les filtres et les deux actions de chaque ligne.

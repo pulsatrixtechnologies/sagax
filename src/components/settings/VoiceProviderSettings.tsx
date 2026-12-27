@@ -105,10 +105,15 @@ export function useVoicePicker(botId?: string) {
   const voiceOptions: Array<PillOption<string>> = [
     { value: "", label: t(onlyDefault ? "voiceProviders.localDefault" : "voiceProviders.default") },
     ...(!staleLocalVoice && unlistedVoice ? [{ value: savedVoice, label: shownVoiceName(savedVoice, { provider: speaking }) }] : []),
-    ...(voices ?? []).filter((voice) => voice.id).map((voice) => ({
-      value: voice.id,
-      label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${shownVoiceName(voice.label, { provider: speaking })} (${voice.description})` : voiceOptionLabel(voice, speaking),
-    })),
+    ...(voices ?? []).filter((voice) => voice.id).map((voice) => {
+      // a Mac voice: the language on its own line and after the closed name, never cut with it
+      const locale = voice.locale?.replace("_", "-");
+      if (locale) return { value: voice.id, label: voiceOptionLabel(voice, speaking), hint: locale, triggerSuffix: locale };
+      return {
+        value: voice.id,
+        label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${shownVoiceName(voice.label, { provider: speaking })} (${voice.description})` : voiceOptionLabel(voice, speaking),
+      };
+    }),
   ];
 
   return { settings, view, status, currentResolution, failed, voices, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions, staleLocalVoice };
@@ -207,7 +212,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
               onClick={() => void test()}
               disabled={testing || !speaking || !offeredTts.length}
               aria-label={t("voiceProviders.test")}
-              className={cn(PILL, "gap-1.5 disabled:cursor-not-allowed")}
+              className={cn(PILL, "shrink-0 gap-1.5 whitespace-nowrap disabled:cursor-not-allowed")}
             >
               <Volume2 size={13} aria-hidden="true" /> {t("voiceProviders.test")}
             </button>

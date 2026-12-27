@@ -82,15 +82,6 @@ describe("the real server's usage ledger books the turn that ran (#10557)", () =
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ instanceId: "openaiCompat", model: "sight-model" });
   }, 150_000);
-  it.skip("P2 other engine, photo turn ok", async () => {
-    const bot = await compatBot("P2", { instanceId: "claude", model: "claude-opus-5-6" });
-    const n = ran().length;
-    await control("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", await attach("What is this?"));
-    const rows = await settleRow(bot.activeTaskId);
-    process.stderr.write(`P2 compat ran=[${ran().slice(n)}] booked=${show(rows)}\n`);
-    expect(ran().slice(n)).toEqual([]);
-    expect(rows[0]).toMatchObject({ instanceId: "claude", model: "claude-opus-5-6" });
-  }, 150_000);
   it("P3 same engine, photo turn fails", async () => {
     const bot = await compatBot("P3", { instanceId: "openaiCompat", model: "sight-model" });
     const n = ran().length; fail = true;

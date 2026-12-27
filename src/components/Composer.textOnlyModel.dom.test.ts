@@ -118,6 +118,37 @@ describe("a picture for a text-only model", () => {
     restoreComposerDraft(roomDraft, { text: "", attachments: [] });
   });
 
+  // Auto picks the model on the server: its answer says no model there reads pictures
+  const onAuto = { ...bot, modelSelection: { ...bot.modelSelection, auto: true }, autoPictures: false } as Bot;
+
+  it("holds the picture when Auto has no model that reads it", async () => {
+    fixture.bots = [onAuto];
+    flushSync(() => root.render(createElement(Composer, { bot: onAuto })));
+    await pasteImage();
+    expect(attachedImages()).toHaveLength(1);
+    expect(host.querySelector("[data-composer-picture-unread]")?.textContent).toBe("Auto has no model that reads pictures here. Remove the picture or choose a model that can.");
+    host.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle();
+    expect(fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "send")).toEqual([]);
+    expect(attachedImages()).toHaveLength(1);
+  });
+
+  it("names the bot on Auto in a room", async () => {
+    fixture.bots = [onAuto];
+    const group = {
+      id: "room-2", threadId: "room-2-thread", name: "Room", memberIds: ["ada"], humanIds: [],
+      defaultResponder: { kind: "member", botId: "ada" }, bulletin: "", unread: false, createdAt: 1,
+      tasks: [{ threadId: "room-2-thread", title: "Room", createdAt: 1 }], messages: [],
+    } as unknown as Group;
+    fixture.groups = [group];
+    const roomDraft = "group:room-2:room-2-thread";
+    restoreComposerDraft(roomDraft, { text: "", attachments: [] });
+    flushSync(() => root.render(createElement(Composer, { group, members: [onAuto] })));
+    await pasteImage();
+    expect(host.querySelector("[data-composer-picture-unread]")?.textContent).toBe("Ada is on Auto, with no model that reads pictures. Remove the picture or mention another bot.");
+    restoreComposerDraft(roomDraft, { text: "", attachments: [] });
+  });
+
   it("says nothing for a model that reads pictures", async () => {
     fixture.instances = [engine(true)];
     render();

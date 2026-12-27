@@ -43,6 +43,8 @@ export interface VoiceOption {
   isDefault?: boolean;
   id: string;
   label: string;
+  /** A Mac voice's language ("en_US"). */
+  locale?: string;
   description?: string;
   /** ElevenLabs: one of the person's own voices (cloned or designed) */
   own?: boolean;

@@ -55,21 +55,22 @@ export function composerImageTargetsSupport(
     }
     return roomTakesImages(group, roomRespondersForComposer(message, members, group, viewerId), botSupportsImages);
   };
-  // The engine takes pictures but the model in use reads text only: the
-  // composer keeps the picture and says this line, instead of turning it into
-  // a file. A room has no model control, so its line names the bot.
+  // The engine takes pictures but the model in use reads text only, or Auto
+  // has none that reads them: the composer keeps the picture and says this
+  // line, instead of turning it into a file. A room has no model control, so
+  // its line names the bot.
   const botReadsTextOnly = (candidate?: Bot) => {
     const own = candidate && instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
-    return Boolean(own) && candidate!.modelSelection.auto !== true && engineTakesPictures(own) && !mainModelReadsPictures(own, candidate!.modelSelection);
+    return Boolean(own) && engineTakesPictures(own) && !mainModelReadsPictures(own, candidate!.modelSelection, undefined, candidate!.autoPictures ?? group?.memberImageSupport?.[candidate!.id]);
   };
   const textOnlyLine = (message: string, mode: SendMode): string | null => {
     if (imageTargetsSupport(message, mode)) return null;
-    if (!group) return botReadsTextOnly(bot) ? t("composer.error.modelTextOnly") : null;
+    if (!group) return botReadsTextOnly(bot) ? t(bot!.modelSelection.auto ? "composer.error.autoTextOnly" : "composer.error.modelTextOnly") : null;
     const targets = mode === "goal"
       ? [goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined]
       : roomRespondersForComposer(message, members, group, viewerId);
     const reader = targets.find(botReadsTextOnly);
-    return reader ? t("composer.error.roomTextOnly", { bot: reader.name }) : null;
+    return reader ? t(reader.modelSelection.auto ? "composer.error.roomAutoTextOnly" : "composer.error.roomTextOnly", { bot: reader.name }) : null;
   };
   return { botSupportsImages, imageTargetsSupport, textOnlyLine };
 }

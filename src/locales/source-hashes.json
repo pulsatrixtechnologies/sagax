@@ -22174,7 +22174,9 @@
       "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
       "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
-      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9"
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
+      "composer.error.autoTextOnly": "41f0c53c880847e04d39ae76407a7a8cb7d0b7da6c131cf8c951db385b21d536",
+      "composer.error.roomAutoTextOnly": "880ed92fc01f6f131de9473b951afd2ae0ca64b4ccc2afedb56c267ac827e3d2"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -30805,7 +30807,9 @@
       "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
       "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
-      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9"
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
+      "composer.error.autoTextOnly": "41f0c53c880847e04d39ae76407a7a8cb7d0b7da6c131cf8c951db385b21d536",
+      "composer.error.roomAutoTextOnly": "880ed92fc01f6f131de9473b951afd2ae0ca64b4ccc2afedb56c267ac827e3d2"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

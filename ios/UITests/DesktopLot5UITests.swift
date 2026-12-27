@@ -25,8 +25,8 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ screen: String) -> XCUIApplication {
-        XCUIDevice.shared.orientation = .landscapeLeft
+    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft) -> XCUIApplication {
+        XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.terminate()
         var arguments = [
@@ -72,6 +72,24 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     // MARK: Routine panel
+
+    @MainActor
+    func testRoutineActionsStayInsideTheWindow() {
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            let app = launch("routine-edit", orientation: orientation)
+            let panel = element(app, "desktop-routine-panel")
+            XCTAssertTrue(panel.waitForExistence(timeout: 30))
+            let trash = element(app, "desktop-routine-panel.delete")
+            XCTAssertTrue(trash.waitForExistence(timeout: 5))
+            XCTAssertTrue(trash.isHittable)
+            XCTAssertTrue(app.frame.contains(trash.frame))
+            XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX + 1)
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = orientation == .portrait ? "routine-portrait" : "routine-landscape"
+            image.lifetime = .keepAlways
+            add(image)
+        }
+    }
 
     /// The panel opens on a routine with its rows and the bar; Edit turns
     /// the name into a field with Save, Cancel comes back; Disable pauses

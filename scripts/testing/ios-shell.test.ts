@@ -40,3 +40,7 @@ test("French thread, computer and built-in reply labels are available", () => {
     expect(french(key)).not.toBe(key);
   }
 });
+
+test("thread suggestions translate the server placeholder", () => {
+  expect(source("App/Composer/ComposerStrips.swift").includes("ThreadTitle.shown(thread.title")).toBe(true);
+});

@@ -53,18 +53,19 @@ export function confinedWords(card: OptionCardData, botName?: string) {
   if (!kind) return;
   const input = parseArgs(card.toolInput);
   if (!input) return;
+  const context = t(`approval.confined.${card.confinedRequest?.context ?? "received"}`);
   const name = botName?.trim() || t("approval.someone");
   if (kind === "person-message" && typeof input.user === "string" && typeof input.text === "string") {
-    const intro = t("approval.confined.toRecipient", { name, recipient: input.user });
+    const intro = t("approval.confined.toRecipient", { context, name, recipient: input.user });
     const quote = t("approval.confined.quote", { text: input.text });
     return { summary: intro + "\n" + quote, messageStart: intro.length + 1 };
   }
-  if (kind === "page-delete") return { summary: t("approval.confined.pageDelete", { name, text: String(input.title ?? input.page_id ?? "") }) };
+  if (kind === "page-delete") return { summary: t("approval.confined.pageDelete", { context, name, text: String(input.title ?? input.page_id ?? "") }) };
   if (kind !== "page-source") return;
   const text = refresh({ ...parseArgs(card.confinedRequest?.effective), ...input }, card.subtitle ?? "");
   const create = !("page_id" in input);
   return {
     action: create ? t("approval.tool.createPage") : undefined,
-    summary: text === undefined ? card.subtitle : t(create ? "approval.confined.pageCreate" : "approval.confined.pageSource", { name, text }),
+    summary: text === undefined ? card.subtitle : t(create ? "approval.confined.pageCreate" : "approval.confined.pageSource", { context, name, text }),
   };
 }

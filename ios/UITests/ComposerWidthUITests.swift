@@ -28,7 +28,7 @@ final class ComposerWidthUITests: XCTestCase {
     func testPlusMenuKeepsItsEdgesInsideTheScreen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone menu")
         for keyboard in [false, true] {
-            let app = openChat(chips: false, row: "chat-row.preview-scout")
+            let app = openChat(extra: ["-paritySkin", "system"], chips: false, row: "chat-row.preview-scout")
             continueAfterFailure = false
             if keyboard { openKeyboard(in: app) }
             let state = keyboard ? "keyboard open" : "keyboard closed"
@@ -46,8 +46,8 @@ final class ComposerWidthUITests: XCTestCase {
             // Long system menus scroll on a small phone. Check the final
             // action once it is reachable, including its bottom padding.
             let last = app.buttons["Customize"].firstMatch
-            let scroll = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                .withOffset(CGVector(dx: 0, dy: 150))
+            let scroll = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: first.frame.midX, dy: first.frame.midY + 150))
             for _ in 0..<5 {
                 if last.exists && last.isHittable && last.frame.maxY < screen.maxY { break }
                 scroll.press(forDuration: 0.05, thenDragTo: scroll.withOffset(CGVector(dx: 0, dy: -145)))

@@ -73,7 +73,7 @@ final class AppIconUITests: XCTestCase {
         app.terminate()
         let language = env["APP_ICON_LANG"] ?? "en"
         app.launchArguments = [
-            "-parityEndpoint", endpoint, "-parityToken", token,
+            "-paritySkin", "system", "-parityEndpoint", endpoint, "-parityToken", token,
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",

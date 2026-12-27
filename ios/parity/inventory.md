@@ -1,6 +1,6 @@
 # Passe iPhone • #9616
 
-Inventaire statique. Une entrée identifie une destination ou un état à vérifier, sans attester de son rendu. Grand iPhone et SE, Sagax, Grok Bot et Duet, clair et sombre, français. Ajouter anglais et Dynamic Type AX XXXL pour les principaux (accueil, fil, réglages, recherche, profil, appel et contrôle à distance).
+Inventaire statique. Une entrée identifie une destination ou un état à vérifier, sans attester de son rendu. Grand iPhone et SE, Sagax, apparence de référence et Duet, clair et sombre, français. Ajouter anglais et Dynamic Type AX XXXL pour les principaux (accueil, fil, réglages, recherche, profil, appel et contrôle à distance).
 
 ## Navigation et panneaux
 
@@ -8,7 +8,7 @@ Inventaire statique. Une entrée identifie une destination ou un état à vérif
 * Accueil, favoris, groupes, dossiers, historique, recherche et résultats, menu +, nouveau chat, création de bot et import.
 * Fil court, long, vide, hors ligne, envoi différé, activité, citations, actions, pièces jointes, aperçu, transcription, audio, mode et modèle, personnalisation, clavier, cartes et widgets.
 * Appel entrant, en cours, sourdine, choix de voix et fin. Ordinateur, sélection, écrans, trackpad, clavier et déconnexion.
-* Dot, entrée et retour au fil. Duet, lieux, fil, réglages, personnalisation. Grok Bot, fil, carte + et personnalisation.
+* Dot, entrée et retour au fil. Duet, lieux, fil, réglages, personnalisation. Apparence de référence, fil, carte + et personnalisation.
 * Profil, identité, instructions, modèles, outils, accès, skills, liens, médias, fichiers, routines, automatisations et équipe.
 * Réglages, compte, apparence, notifications, connexions, plugins, mémoire, avancé, à propos, notes de version.
 * Watch (cible distincte du même build), accueil, bot, historique, chat, carte, voix, appel, réunion, enregistrement et complication.

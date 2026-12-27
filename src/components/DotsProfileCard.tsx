@@ -7,6 +7,8 @@ import { botConfirmCopy } from "./Sidebar.tsx-parts/helpers";
 import { splitBotNameTitle } from "./bot-settings/bot-name-title";
 import { ChannelsCard, type Channel } from "./bot-profile/BotProfilePage.tsx-parts/cards";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useDotMenu } from "./quick-bar/useDotMenu";
+import { isMacPlatform } from "@/lib/is-mac-platform";
 import { cn } from "@/lib/cn";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
@@ -59,6 +61,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   const [channel, setChannel] = useState<Channel | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canDelete = useStoreSelector((state) => showBotDelete(state.config, bot));
+  const menu = useDotMenu();
   const deleting = useStoreSelector((state) => state.deletingBots[bot.id] === true);
   const identity = splitBotNameTitle(bot.name, bot.title);
   const working = Boolean(bot.busy) || (bot.tasks ?? []).some((task) => task.activity === "working");
@@ -106,6 +109,12 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
                   onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}>
                   <Pencil size={15} aria-hidden="true" />{t("botPanel.editBot")}
                 </button>
+              ),
+              dotsMenu: window.ogb?.quickBar && isMacPlatform() && menu.owns(bot) && (
+                <label className={PILL}>{t("dotPanel.menu")}
+                  <input type="checkbox" role="switch" checked={menu.id === bot.id && menu.visible}
+                    onChange={event => menu.set(bot.id, event.target.checked)} />
+                </label>
               ),
               dotsAvatar: (
                 <button type="button" data-dots-appearance="" className={PILL}

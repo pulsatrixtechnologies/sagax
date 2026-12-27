@@ -173,7 +173,10 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   const groups = shortcutGroupsForChords(sendKey, chords, dots);
   const [left, right] = splitShortcutColumns(shortcutSheetGroups(groups, isMac));
-  const assign = (label: string) => <ShortcutAssign label={label} groups={groups} isMac={isMac} />;
+  if (chords === "dots" && isMac && window.ogb?.quickBar) {
+    right.push({ id: "dots", title: "Dots", rows: [{ id: "dot-panel", label: t("dotPanel.open"), assignable: true, keys: [] }] });
+  }
+  const assign = (label: string) => <ShortcutAssign panel={label === t("dotPanel.open")} label={label} groups={groups} isMac={isMac} />;
 
   return (
     <dialog

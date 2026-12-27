@@ -535,6 +535,14 @@ describe("the Claude layout's left column", () => {
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
   });
 
+  it("never comes back from New to an empty conversation the person archived (#10941)", async () => {
+    const atlas = state.bots.find((each) => each.id === "atlas")!;
+    atlas.tasks = [...atlas.tasks!, { threadId: "t-blank", title: "New thread", createdAt: at(17, 11), updatedAt: at(17, 11), archivedAt: at(17, 12) }] as Bot["tasks"];
+    await draw();
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
   it("folds Recents, opens the library and reaches published pages", async () => {
     await draw();
     expect(q("[data-sidebar-thread-row='t-old']")).not.toBeNull();

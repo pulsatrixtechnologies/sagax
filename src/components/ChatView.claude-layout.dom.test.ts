@@ -115,6 +115,18 @@ describe("the Claude layout's conversation", () => {
     expect(first.className).not.toContain("basis-full");
   });
 
+  it("writes replies on the page, in a 750 px column, where the default layout draws a bubble in 960 px (#10941)", async () => {
+    const reply = () => [...host.querySelectorAll<HTMLElement>("[data-retro-role='bot'] [data-chat-bubble]")].at(-1)!;
+    await render("claude");
+    expect(reply().className).not.toContain("bg-bubble-bot");
+    expect(q("[data-transcript-viewport] .max-w-\\[750px\\]")).not.toBeNull();
+    expect(q("[data-composer-shell]")!.className).toContain("100%-750px");
+    await render("sagax");
+    expect(reply().className).toContain("bg-bubble-bot");
+    expect(q("[data-transcript-viewport] .max-w-\\[750px\\]")).toBeNull();
+    expect(q("[data-composer-shell]")!.className).toContain("100%-960px");
+  });
+
   it("draws the page card as a file: its glyph, title and state, no preview", async () => {
     await render("claude");
     const card = q("[data-page-card]")!;

@@ -64,7 +64,6 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "create-markdown",
   "create-presentation",
   "create-design",
-  "threadOwner",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 

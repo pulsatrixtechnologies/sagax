@@ -41,6 +41,12 @@ export function lidReturnAskSummary(input: { count?: number; path: string; compu
     : `Write ${path} on ${clean(input.computer)}, a file that returns after its sleep. ${input.org ? "Your organization's rule" : "Your rule"} "${words}" asks first.`;
 }
 
+export function lidRoomUpdate(language: string): string {
+  return returnLabels(language)?.roomUpdate ?? (language.toLowerCase().startsWith("fr")
+    ? "Mets à jour l’application pour récupérer les fichiers sur le serveur."
+    : "Update the app to retrieve the files from the server.");
+}
+
 /** One row per kind of news: what is back, what was kept beside a file that
  * was there, what stays on the server (the computer refused it, or a rule
  * keeps it there), what waits on the person's answer. */

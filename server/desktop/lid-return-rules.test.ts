@@ -616,3 +616,50 @@ it("does not send a pending write to an older app that connects during rule revi
   expect(notices).toEqual([expect.stringContaining("Update the app")]);
   expect(bundlesOnServer(made)).toHaveLength(1);
 });
+
+it.each(["deny", "ask"] as const)("resumes the sibling after a %s rule and a lost write reply", async behavior => {
+  const { made, ownerApprovals, answers } = world();
+  const maple = asleep(made);
+  mkdirSync(maple.path("guarded"));
+  writeFileSync(maple.path("guarded/plan.txt"), "original");
+  const rule = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), behavior);
+  if (behavior === "ask") answers.push("deny", "allow", "allow");
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  const [file] = made.bridges.keptFiles(ADA, THREAD);
+  if (behavior === "deny") {
+    ownerApprovals.remove(ADA, rule.id);
+    maple.connect();
+  } else {
+    expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "retry")).toBe(true);
+  }
+  await maple.work(async operation => {
+    if (operation.action === "write_file" && operation.path === maple.path("guarded/plan-2.txt")) {
+      await maple.run(operation);
+      return "drop";
+    }
+  });
+  expect(maple.text("guarded/plan-2.txt")).toBe(PLAN);
+  maple.quit();
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["guarded/plan-2.txt", "guarded/plan.txt"]);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("records Refuse without asking for computer access to check a sent file", async () => {
+  const { made, ownerApprovals, rows, decisions } = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("guarded/plan.txt"), PLAN);
+  expect(await maple.take()).toBeTruthy();
+  maple.sleep(1);
+  const rule = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), "deny");
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.asked).toHaveLength(0);
+  expect(rows[0]?.text).toContain(rule.description);
+  expect(decisions).toMatchObject([{ decision: "auto-denied", rule: rule.id }]);
+});

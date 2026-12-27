@@ -142,7 +142,8 @@ it.each(["en", "fr"])("states a grouped refusal once and counts omitted files in
 it("names the bot in room activity and explains why an update is required", () => {
   const { host, rows } = server({ room: true });
   host.announce({ person: "ada", botId: "bot-1", threadId: "t", report: report({ updateRequired: true }) });
-  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, kind: "text", text: expect.stringMatching(/update.*Maple/i) });
+  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, kind: "text", text: expect.stringMatching(/update/i) });
+  expect(JSON.stringify(rows)).not.toContain("Maple");
 });
 
 it.each(["de", "es", "hi", "ja", "pt-BR", "uk", "zh", "zh-TW"])("uses the app language %s for every activity and card", language => {

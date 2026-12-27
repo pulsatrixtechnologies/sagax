@@ -132,6 +132,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   const save = () => saveJournal(directory, journal, bundle.threadId, atRest);
   const note = (file: LidFileReturn, state: FileState) => {
     journal.files[file.path] = { ...journal.files[file.path], ...state };
+    if (state.intended !== undefined) delete journal.files[file.path]!.rule;
     save();
   };
   const open = () => !input.host || input.host.threadOpen(where);
@@ -178,7 +179,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       const state = journal.files[file.path] ?? {};
       // The conversation was deleted meanwhile: nothing more is written, said or kept.
       if (!open()) { closed = true; break; }
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write, state, input.chunked);
+      const outcome = await returnFile({ send, access: input.access, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write, state, input.chunked);
       if (!outcome) {
         if (state.queued && open()) note(file, { queued: false, again: true, declined: true });
         continue;
@@ -229,6 +230,7 @@ function settled(before: FileState, outcome: { at: string } | { refused: string 
 }
 
 type FileRun = {
+  access: LidReturnInput["access"];
   send: (operation: DesktopBridgeOperation) => Promise<unknown>;
   platform: string;
   note: (state: FileState) => void;
@@ -282,7 +284,7 @@ async function returnFile(run: FileRun, file: LidFileReturn, write: LidWrite, st
     const held = await run.review(candidate);
     if (held === "timeout" || !run.open()) return;
     if (held) {
-      if (held.behavior === "deny" && file.sent && candidate === file.to && await sameOnComputer(run.send, candidate, size, expected)) return { at: candidate };
+      if (held.behavior === "deny" && run.access() === "always" && file.sent && candidate === file.to && await sameOnComputer(run.send, candidate, size, expected)) return { at: candidate };
       return { rule: held };
     }
     run.note({ intended: candidate, n });

@@ -22,7 +22,7 @@ import { reviewCustomRules, serverHome, type CustomRuleCall } from "../rules/cus
 import type { CustomRule } from "../../shared/custom-rules.ts";
 import { LID_HANDOFF_DIR_NAME } from "../lid-handoff.ts";
 import type { LidReturnHost, LidRule, LidWrite } from "./lid-return.ts";
-import { lidReturnAskSummary, lidReturnLines } from "./lid-return-text.ts";
+import { lidReturnAskSummary, lidReturnLines, lidRoomUpdate } from "./lid-return-text.ts";
 
 /** The tool a bot writes a file on a person's computer with, as rules name it. */
 const DESKTOP_WRITE = "mcp__sagax-desktop__write_file";
@@ -114,7 +114,11 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const { store, languageOfPerson, appendDecision, DATA_DIR } = host();
       const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
       const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
-      for (const line of bot && !input.report.updateRequired ? [] : lidReturnLines(input.report, languageOfPerson(input.person))) {
+      const language = languageOfPerson(input.person);
+      const lines = bot
+        ? (input.report.updateRequired ? [{ text: lidRoomUpdate(language), ok: false }] : [])
+        : lidReturnLines(input.report, language);
+      for (const line of lines) {
         // The person needs to act even with tool calls hidden. Technical
         // notices are filtered out of the chat (shared/chat-notices.ts).
         if (input.report.updateRequired) {

@@ -395,7 +395,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
         className="shrink-0 rounded px-1 font-mono text-[11px] text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink outline-none focus-visible:ring-1 focus-visible:ring-accent/60 [unicode-bidi:isolate]">{threadLinkLabel(task.link) ?? t("task.link")}</a>}
-      {!renaming && <span className={cn("flex shrink-0 items-center gap-2", bubble ? "pr-2" : "px-1")} onClick={() => onSelect(task)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}>
+      {!renaming && <span data-thread-trailing="" className={cn("flex shrink-0 items-center gap-2", bubble ? "pr-2" : "px-1")} onClick={() => onSelect(task)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}>
         {!bubble && updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}
         {task.pinned === true && <Pin size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("sidebar.bot.pin")} />}

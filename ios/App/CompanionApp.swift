@@ -496,7 +496,7 @@ private var parityHarnessActive: Bool {
     #if DEBUG
     // `-demo-skip-terms`: the demo's screenshots open on the home, not on
     // the terms sheet (DEBUG only; Release always shows it)
-    if DemoLaunch.opensAtLaunch, ProcessInfo.processInfo.arguments.contains("-demo-skip-terms") { return true }
+    if DemoLaunch.skipsTerms { return true }
     return ParityLaunch.current != nil
     #else
     return false

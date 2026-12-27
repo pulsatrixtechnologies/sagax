@@ -3,8 +3,8 @@
 exports[`prompt size by engine and turn kind (#1997) > measures each section and both cache halves using the production builders 1`] = `
 [
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "claudeAgent",
     "kind": "chat",
     "sections": [
@@ -41,7 +41,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -110,12 +110,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24821,
+    "stableBytes": 24879,
     "volatileBytes": 1251,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "claudeAgent",
     "kind": "routine",
     "sections": [
@@ -152,7 +152,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -217,12 +217,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13473,
+    "stableBytes": 13531,
     "volatileBytes": 1227,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "claudeAgent",
     "kind": "room",
     "sections": [
@@ -259,7 +259,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -324,12 +324,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 23420,
+    "stableBytes": 23478,
     "volatileBytes": 1251,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "claudeAgent",
     "kind": "sub-agent",
     "sections": [
@@ -366,7 +366,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -435,12 +435,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24409,
+    "stableBytes": 24467,
     "volatileBytes": 1199,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "codex",
     "kind": "chat",
     "sections": [
@@ -477,7 +477,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -546,12 +546,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "codex",
     "kind": "routine",
     "sections": [
@@ -588,7 +588,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -653,12 +653,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "codex",
     "kind": "room",
     "sections": [
@@ -695,7 +695,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -760,12 +760,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "codex",
     "kind": "sub-agent",
     "sections": [
@@ -802,7 +802,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -871,12 +871,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "piAgent",
     "kind": "chat",
     "sections": [
@@ -913,7 +913,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -982,12 +982,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "piAgent",
     "kind": "routine",
     "sections": [
@@ -1024,7 +1024,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1089,12 +1089,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "piAgent",
     "kind": "room",
     "sections": [
@@ -1131,7 +1131,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1196,12 +1196,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "piAgent",
     "kind": "sub-agent",
     "sections": [
@@ -1238,7 +1238,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1307,12 +1307,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "grokAgent",
     "kind": "chat",
     "sections": [
@@ -1349,7 +1349,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1418,12 +1418,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "grokAgent",
     "kind": "routine",
     "sections": [
@@ -1460,7 +1460,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1525,12 +1525,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "grokAgent",
     "kind": "room",
     "sections": [
@@ -1567,7 +1567,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1632,12 +1632,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "grokAgent",
     "kind": "sub-agent",
     "sections": [
@@ -1674,7 +1674,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1743,12 +1743,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "geminiAgent",
     "kind": "chat",
     "sections": [
@@ -1785,7 +1785,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1854,12 +1854,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "geminiAgent",
     "kind": "routine",
     "sections": [
@@ -1896,7 +1896,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -1961,12 +1961,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "geminiAgent",
     "kind": "room",
     "sections": [
@@ -2003,7 +2003,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2068,12 +2068,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "geminiAgent",
     "kind": "sub-agent",
     "sections": [
@@ -2110,7 +2110,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2179,12 +2179,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "kimiAgent",
     "kind": "chat",
     "sections": [
@@ -2221,7 +2221,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2290,12 +2290,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "kimiAgent",
     "kind": "routine",
     "sections": [
@@ -2332,7 +2332,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2397,12 +2397,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "kimiAgent",
     "kind": "room",
     "sections": [
@@ -2439,7 +2439,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2504,12 +2504,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "kimiAgent",
     "kind": "sub-agent",
     "sections": [
@@ -2546,7 +2546,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2615,12 +2615,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "opencodeGo",
     "kind": "chat",
     "sections": [
@@ -2657,7 +2657,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2726,12 +2726,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "opencodeGo",
     "kind": "routine",
     "sections": [
@@ -2768,7 +2768,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2833,12 +2833,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "opencodeGo",
     "kind": "room",
     "sections": [
@@ -2875,7 +2875,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -2940,12 +2940,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "opencodeGo",
     "kind": "sub-agent",
     "sections": [
@@ -2982,7 +2982,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3051,12 +3051,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "antigravityAgent",
     "kind": "chat",
     "sections": [
@@ -3093,7 +3093,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3162,12 +3162,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "antigravityAgent",
     "kind": "routine",
     "sections": [
@@ -3204,7 +3204,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3269,12 +3269,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "antigravityAgent",
     "kind": "room",
     "sections": [
@@ -3311,7 +3311,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3376,12 +3376,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "antigravityAgent",
     "kind": "sub-agent",
     "sections": [
@@ -3418,7 +3418,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3487,12 +3487,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "droidAgent",
     "kind": "chat",
     "sections": [
@@ -3529,7 +3529,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3598,12 +3598,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "droidAgent",
     "kind": "routine",
     "sections": [
@@ -3640,7 +3640,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3705,12 +3705,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "droidAgent",
     "kind": "room",
     "sections": [
@@ -3747,7 +3747,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3812,12 +3812,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "droidAgent",
     "kind": "sub-agent",
     "sections": [
@@ -3854,7 +3854,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -3923,12 +3923,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "cursorAgent",
     "kind": "chat",
     "sections": [
@@ -3965,7 +3965,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4034,12 +4034,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "cursorAgent",
     "kind": "routine",
     "sections": [
@@ -4076,7 +4076,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4141,12 +4141,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "cursorAgent",
     "kind": "room",
     "sections": [
@@ -4183,7 +4183,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4248,12 +4248,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "cursorAgent",
     "kind": "sub-agent",
     "sections": [
@@ -4290,7 +4290,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4359,12 +4359,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "qwenAgent",
     "kind": "chat",
     "sections": [
@@ -4401,7 +4401,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4470,12 +4470,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "qwenAgent",
     "kind": "routine",
     "sections": [
@@ -4512,7 +4512,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4577,12 +4577,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "qwenAgent",
     "kind": "room",
     "sections": [
@@ -4619,7 +4619,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4684,12 +4684,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "qwenAgent",
     "kind": "sub-agent",
     "sections": [
@@ -4726,7 +4726,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4795,12 +4795,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "hermesAgent",
     "kind": "chat",
     "sections": [
@@ -4837,7 +4837,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -4906,12 +4906,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "hermesAgent",
     "kind": "routine",
     "sections": [
@@ -4948,7 +4948,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5013,12 +5013,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "hermesAgent",
     "kind": "room",
     "sections": [
@@ -5055,7 +5055,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5120,12 +5120,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "hermesAgent",
     "kind": "sub-agent",
     "sections": [
@@ -5162,7 +5162,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5231,12 +5231,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "clineAgent",
     "kind": "chat",
     "sections": [
@@ -5273,7 +5273,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5342,12 +5342,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "clineAgent",
     "kind": "routine",
     "sections": [
@@ -5384,7 +5384,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5449,12 +5449,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "clineAgent",
     "kind": "room",
     "sections": [
@@ -5491,7 +5491,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5556,12 +5556,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "clineAgent",
     "kind": "sub-agent",
     "sections": [
@@ -5598,7 +5598,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5667,12 +5667,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6518,
-    "bytes": 26072,
+    "approxTokens": 6533,
+    "bytes": 26130,
     "engine": "customAcp",
     "kind": "chat",
     "sections": [
@@ -5709,7 +5709,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5778,12 +5778,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25880,
+    "stableBytes": 25938,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3675,
-    "bytes": 14700,
+    "approxTokens": 3690,
+    "bytes": 14758,
     "engine": "customAcp",
     "kind": "routine",
     "sections": [
@@ -5820,7 +5820,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5885,12 +5885,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14073,
+    "stableBytes": 14131,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6168,
-    "bytes": 24671,
+    "approxTokens": 6183,
+    "bytes": 24729,
     "engine": "customAcp",
     "kind": "room",
     "sections": [
@@ -5927,7 +5927,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -5992,12 +5992,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24479,
+    "stableBytes": 24537,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6402,
-    "bytes": 25608,
+    "approxTokens": 6417,
+    "bytes": 25666,
     "engine": "customAcp",
     "kind": "sub-agent",
     "sections": [
@@ -6034,7 +6034,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "shell",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6103,12 +6103,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25468,
+    "stableBytes": 25526,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "grok",
     "kind": "chat",
     "sections": [
@@ -6141,7 +6141,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6210,12 +6210,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "grok",
     "kind": "routine",
     "sections": [
@@ -6248,7 +6248,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6313,12 +6313,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "grok",
     "kind": "room",
     "sections": [
@@ -6351,7 +6351,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6416,12 +6416,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "grok",
     "kind": "sub-agent",
     "sections": [
@@ -6454,7 +6454,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6523,12 +6523,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "openai-compat",
     "kind": "chat",
     "sections": [
@@ -6561,7 +6561,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6630,12 +6630,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "openai-compat",
     "kind": "routine",
     "sections": [
@@ -6668,7 +6668,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6733,12 +6733,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "openai-compat",
     "kind": "room",
     "sections": [
@@ -6771,7 +6771,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6836,12 +6836,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "openai-compat",
     "kind": "sub-agent",
     "sections": [
@@ -6874,7 +6874,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -6943,12 +6943,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "minimax",
     "kind": "chat",
     "sections": [
@@ -6981,7 +6981,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7050,12 +7050,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "minimax",
     "kind": "routine",
     "sections": [
@@ -7088,7 +7088,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7153,12 +7153,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "minimax",
     "kind": "room",
     "sections": [
@@ -7191,7 +7191,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7256,12 +7256,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "minimax",
     "kind": "sub-agent",
     "sections": [
@@ -7294,7 +7294,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7363,12 +7363,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "mistral",
     "kind": "chat",
     "sections": [
@@ -7401,7 +7401,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7470,12 +7470,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "mistral",
     "kind": "routine",
     "sections": [
@@ -7508,7 +7508,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7573,12 +7573,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "mistral",
     "kind": "room",
     "sections": [
@@ -7611,7 +7611,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7676,12 +7676,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "mistral",
     "kind": "sub-agent",
     "sections": [
@@ -7714,7 +7714,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7783,12 +7783,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "cerebras",
     "kind": "chat",
     "sections": [
@@ -7821,7 +7821,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7890,12 +7890,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "cerebras",
     "kind": "routine",
     "sections": [
@@ -7928,7 +7928,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -7993,12 +7993,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "cerebras",
     "kind": "room",
     "sections": [
@@ -8031,7 +8031,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8096,12 +8096,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "cerebras",
     "kind": "sub-agent",
     "sections": [
@@ -8134,7 +8134,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8203,12 +8203,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "groq",
     "kind": "chat",
     "sections": [
@@ -8241,7 +8241,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8310,12 +8310,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "groq",
     "kind": "routine",
     "sections": [
@@ -8348,7 +8348,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8413,12 +8413,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "groq",
     "kind": "room",
     "sections": [
@@ -8451,7 +8451,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8516,12 +8516,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "groq",
     "kind": "sub-agent",
     "sections": [
@@ -8554,7 +8554,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8623,12 +8623,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6462,
-    "bytes": 25847,
+    "approxTokens": 6477,
+    "bytes": 25905,
     "engine": "meta",
     "kind": "chat",
     "sections": [
@@ -8661,7 +8661,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8730,12 +8730,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25655,
+    "stableBytes": 25713,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 3619,
-    "bytes": 14475,
+    "approxTokens": 3634,
+    "bytes": 14533,
     "engine": "meta",
     "kind": "routine",
     "sections": [
@@ -8768,7 +8768,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8833,12 +8833,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13848,
+    "stableBytes": 13906,
     "volatileBytes": 627,
   },
   {
-    "approxTokens": 6112,
-    "bytes": 24446,
+    "approxTokens": 6126,
+    "bytes": 24504,
     "engine": "meta",
     "kind": "room",
     "sections": [
@@ -8871,7 +8871,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -8936,12 +8936,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24254,
+    "stableBytes": 24312,
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6346,
-    "bytes": 25383,
+    "approxTokens": 6361,
+    "bytes": 25441,
     "engine": "meta",
     "kind": "sub-agent",
     "sections": [
@@ -8974,7 +8974,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "files-cwd",
       },
       {
-        "bytes": 1157,
+        "bytes": 1215,
         "id": "computer",
       },
       {
@@ -9043,7 +9043,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25243,
+    "stableBytes": 25301,
     "volatileBytes": 140,
   },
 ]

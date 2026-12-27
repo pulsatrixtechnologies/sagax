@@ -9,6 +9,12 @@ enum DemoLaunch {
     /// `-demo` opens the demo at launch (screenshots, UI tests).
     static var opensAtLaunch: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
 
+    #if DEBUG
+    static var skipsTerms: Bool {
+        opensAtLaunch && ProcessInfo.processInfo.arguments.contains("-demo-skip-terms")
+    }
+    #endif
+
     /// `-demo-clock <epoch seconds>` pins the demo's clock so every capture
     /// shows the same times.
     static var clock: Date? {

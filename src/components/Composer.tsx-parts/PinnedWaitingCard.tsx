@@ -25,6 +25,8 @@
 // same list Today and the connector read: the app builds none from the
 // conversation. An item of a kind this app does not know is drawn with its
 // text, and "See in the conversation" opens its conversation.
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ChevronDown, ChevronUp, CornerLeftUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -172,6 +174,8 @@ export function PinnedWaitingCard({
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const showThreads = useShowThreads();
+  const { questionBubble } = useInterfaceLayout();
+  const widths = useChatBubbleWidthClasses();
   const { groups, index, current, go, collapsed, setCollapsed } = pinned;
   const folded = current ? groups[index]?.folded ?? [] : [];
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -271,7 +275,7 @@ export function PinnedWaitingCard({
       aria-label={t("pinned.aria", { name })}
       ref={dockPinned}
       data-pinned-waiting="open"
-      className={openFrame}
+      className={cn(openFrame, questionBubble && current.kind === "question" && widths.fit)}
     >
       {current.kind === "other" ? (
         // #3543: a kind this app does not know: its text, and its

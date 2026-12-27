@@ -12662,6 +12662,8 @@
   "pinned.collapse": "Collapse the pinned card",
   "pinned.expand": "Expand the pinned card",
   "pinned.aria": "What {name} is waiting on",
+  "question.app.failed": "Sending failed. Your answers are still here.",
+  "question.app.example": "E.g. {value}",
   "question.answerFailed": "Your answer didn't go through. Check your connection and try again.",
   "notifications.invite.title": "Let your bots notify you when something needs your attention",
   "notifications.invite.enable": "Enable",

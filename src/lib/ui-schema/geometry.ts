@@ -5,6 +5,10 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  appForm: {
+    app: [12, 12, 536, 20], prompt: [12, 44, 536, 22], field1: [12, 78, 536, 114],
+    error: [12, 392, 536, 40], decline: [383, 444, 83, 44], send: [470, 444, 78, 44],
+  },
   waitingActions: { done: [0, 0, 112, 28] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],

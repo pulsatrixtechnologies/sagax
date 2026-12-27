@@ -50,6 +50,7 @@ export function defaultUiLayout(): LoadedLayout {
         hidden: [],
       },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
+      appForm: { order: defaultZoneOrder("appForm"), hidden: [] },
       waitingActions: { order: defaultZoneOrder("waitingActions"), hidden: [] },
       appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
       accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },

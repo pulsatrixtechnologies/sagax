@@ -164,6 +164,18 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  appForm: {
+    id: "appForm",
+    labelKey: "approvals.kind.form",
+    components: [
+      { id: "app", labelKey: "composer.mention.app", hideable: true, fixed: false },
+      { id: "prompt", labelKey: "approvals.kind.question", hideable: true, fixed: false },
+      { id: "field1", labelKey: "teach.field.field", hideable: true, fixed: false },
+      { id: "error", labelKey: "computerScreen.state.error", hideable: true, fixed: false },
+      { id: "decline", labelKey: "pages.decline", hideable: true, fixed: false },
+      { id: "send", labelKey: "chat.send", hideable: true, fixed: false },
+    ],
+  },
   // one place, on the pinned card's top row: it hides, it does not move
   waitingActions: {
     id: "waitingActions",
@@ -294,6 +306,7 @@ export function zoneComponent(zoneId: ZoneId, componentId: string): ComponentSpe
 export function isHideable(zoneId: ZoneId, componentId: string): boolean {
   const spec = zoneComponent(zoneId, componentId);
   if (spec) return spec.hideable && !spec.fixed;
+  if (zoneId === "appForm" && /^field[0-9]+$/.test(componentId)) return true;
   // Dynamic personal sections (section:Name) are hideable in the sidebar zone.
   if (zoneId === "sidebar" && componentId.startsWith("section:")) return true;
   return false;

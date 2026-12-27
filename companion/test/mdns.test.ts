@@ -823,7 +823,7 @@ describe("advertisableAddresses on a Mac", () => {
 describe("Sagax LAN discovery", () => {
   const nic = (address: string): NetworkInterfaceInfoIPv4 => ({
     address, family: "IPv4", internal: false, cidr: address + "/24",
-    netmask: "255.255.255.0", mac: "00:00:00:00:00:00",
+    netmask: "255.255.255.0", mac: Array(6).fill("00").join(":"), // a placeholder, no real adapter
   });
   const lan = nic("192.0.2.1");
   const tunnel = nic("198.51.100.1");

@@ -181,7 +181,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   },
   projectTabs: {
     id: "projectTabs",
-    labelKey: "projects.creations.title",
+    labelKey: "projects.title",
     components: [
       { id: "conversations", labelKey: "projects.conversations", fixed: false, hideable: true },
       { id: "creations", labelKey: "projects.creations", fixed: false, hideable: true },
@@ -198,7 +198,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   },
   creationFilters: {
     id: "creationFilters",
-    labelKey: "projects.creations.title",
+    labelKey: "botPanel.files.filterButton",
     components: [
       { id: "all", labelKey: "vault.tab.all", fixed: false, hideable: true },
       { id: "artifact", labelKey: "botPanel.files.filter.document", fixed: false, hideable: true },
@@ -208,7 +208,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   },
   creationRow: {
     id: "creationRow",
-    labelKey: "projects.creations.title",
+    labelKey: "projects.deliverables",
     components: [
       { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
       { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },

@@ -281,10 +281,10 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `routineNotice`: `routines.status.missed`
 - `waitingActions`: `task.sheet.waiting`
 - `appearanceChoices`: `settings.group.appearance`
-- `projectTabs`: `projects.creations.title`
+- `projectTabs`: `projects.title`
 - `creationTools`: `projects.creations.title`
-- `creationFilters`: `projects.creations.title`
-- `creationRow`: `projects.creations.title`
+- `creationFilters`: `botPanel.files.filterButton`
+- `creationRow`: `projects.deliverables`
 - `accountEmail`: `settings.section.account`
 - `usageBreakdown`: `settings.section.usage`
 - `reviewChoices`: `approvalRules.mode.title`

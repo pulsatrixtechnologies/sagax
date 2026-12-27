@@ -67,6 +67,14 @@ describe("a diagram on a phone (#10754)", () => {
     expect(under()).toBeNull();
   });
 
+  it("keeps a wide timeline clickable while it pans", async () => {
+    await show("timeline\n  2024 : Open");
+    const target = drawing().querySelector("button");
+    expect(target).toBeTruthy();
+    await act(async () => { target!.click(); await import("./DiagramViewer"); });
+    expect(document.querySelector("dialog")).toBeTruthy();
+  });
+
   it("offers Expand under a drawing that cannot move and reads under 11 px", async () => {
     // 330 - 24 of padding over 400 is 0.77 of its size: 7.7 px words
     draw.mockResolvedValue('<svg data-text-px="10" width="100%" viewBox="0 0 400 300"><g/></svg>');

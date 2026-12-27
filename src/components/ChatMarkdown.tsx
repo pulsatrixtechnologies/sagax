@@ -636,14 +636,14 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
           >
             {full ? <OutsideDrawing svg={full} className={fitted ? "size-full" : "aspect-[4/3] w-full"} /> : <div className="size-full" dangerouslySetInnerHTML={markup} />}
-            {fitted?.cramped && (
+            {(fitted?.cramped || pans) && (
               <button
                 type="button"
                 onClick={openViewer}
                 className="absolute inset-0 flex items-end justify-end rounded bg-transparent p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 aria-label={t("diagram.tooSmall")}
                 title={t("diagram.tooSmall")}
-                // on a phone the button under the drawing is the named one; a tap on the drawing still opens it
+                // Phone users can also open it with the header or the button below.
                 {...(phone ? { tabIndex: -1, "aria-hidden": true } : {})}
               >
                 {!phone && (

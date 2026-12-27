@@ -2,20 +2,20 @@ import { approvalLine } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
-import { calendarCheckBacks, calendarWaits, routineStatistics, routineSwitches } from "./routine-appearance";
+import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
 // Calendar entries have a fixed position at their scheduled time.
 export function visibilityOnly(id: Piece) {
-  return id === "calendarWaits" || id === "calendarCheckBacks";
+  return id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions", "calendarWaits", "calendarCheckBacks"];
+  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks"];
 }
 
 export function defaultPosition(id: Piece) {
@@ -33,6 +33,7 @@ export const positions = {
   searchDates: positionChoice("searchDates"),
   routineSwitches: positionChoice("routineSwitches"),
   routineStatistics: positionChoice("routineStatistics"),
+  routineCalendarView: positionChoice("routineCalendarView"),
   calendarWaits: positionChoice("calendarWaits"),
   calendarCheckBacks: positionChoice("calendarCheckBacks"),
   approvalLine: positionChoice("approvalLine"),
@@ -50,5 +51,5 @@ export function savePositions(draft: PositionDraft) {
 }
 
 export function defaultPositions(ids: readonly Piece[] = pieceIds): PositionDraft {
-  return Object.fromEntries(ids.map(id => [id, defaultPosition(id)]));
+  return Object.fromEntries(ids.map(id => [id, id === "routineCalendarView" ? "hidden" : defaultPosition(id)]));
 }

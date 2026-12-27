@@ -66,7 +66,9 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const [section, setSection] = useState<"calendar" | "logs" | "webhooks">(state.routinesFocus?.section === "logs" || state.routinesFocus?.section === "webhooks" ? state.routinesFocus.section : "calendar");
   const [requestedScheduleView, setScheduleView] = useState<"calendar" | "list">(state.routinesFocus?.view ?? "list");
-  const scheduleView = ROUTINES_CALENDAR_ENABLED ? requestedScheduleView : "list";
+  const calendarPosition = usePiecePosition("routineCalendarView");
+  const calendarEnabled = ROUTINES_CALENDAR_ENABLED || calendarPosition !== "hidden";
+  const scheduleView = calendarEnabled ? requestedScheduleView : "list";
   const profileDetail = useStoreSelector((current) => current.profileView?.view === "routine-detail");
   // Open details keep their record when a status change moves it out of the List filter.
   const scoped = useRoutineScope({ config: state.config, routines: state.routines ?? [], runs: state.routineRuns ?? [],
@@ -432,7 +434,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     onOpenRoom, onBack, embedded, fill,
     confirm, state, dispatch, capabilities, advanced, routinesOnly,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
-    section, setSection, scheduleView, setScheduleView, scoped, viewDays, setViewDays,
+    section, setSection, calendarEnabled, scheduleView, setScheduleView, scoped, viewDays, setViewDays,
     anchor, setAnchor, botFilter, setBotFilter, setBotFilterState, routineFilter, setRoutineFilter,
     statusFilter, setStatusFilter, calls, setCalls, quick, setQuick, editor, setEditor,
     selected, setSelected, botsOpen, setBotsOpen,

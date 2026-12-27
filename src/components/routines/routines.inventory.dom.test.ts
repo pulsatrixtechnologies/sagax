@@ -241,6 +241,21 @@ describe("Routines in My profile: the toolbar", () => {
     expect(view()).toBe("routines-logs");
   });
 
+  it("opens Calendar from the saved Customize choice and returns to List when hidden", async () => {
+    const key = "sagax.routineCalendarView.v1";
+    localStorage.setItem(key, "on");
+    await mount();
+    await click('[data-page-tab="calendar"]');
+    expect(view()).toBe("routines-calendar");
+    expect(find('[data-routines-body="calendar"]')).not.toBeNull();
+    await act(async () => {
+      localStorage.setItem(key, "off");
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+    await settle();
+    expectListWithoutCalendar();
+  });
+
   it("opens a legacy Calendar link on List", async () => {
     const target = profileHashTarget("#profile/routines-calendar");
     expect(target).toEqual({ view: "routines-calendar" });

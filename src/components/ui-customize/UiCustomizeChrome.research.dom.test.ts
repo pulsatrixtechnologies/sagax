@@ -71,7 +71,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(10);
+  expect(positions()).toHaveLength(11);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -79,14 +79,17 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "calendarWaits", "calendarCheckBacks"]);
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks"]);
   for (const control of [...positions()].slice(1)) {
     expect([...control.options].map(option => option.value)).toEqual(["start", "hidden"]);
   }
+  expect(positions()[1]?.value).toBe("hidden");
+  flushSync(() => api.position("routineCalendarView", "start"));
   flushSync(() => api.position("calendarWaits", "hidden"));
   flushSync(() => api.save());
   flushSync(() => api.begin());
-  expect([...positions()].slice(1).map(control => control.value)).toEqual(["hidden", "start"]);
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start"]);
+  flushSync(() => api.position("routineCalendarView", "hidden"));
   flushSync(() => api.position("calendarWaits", "start"));
   flushSync(() => api.save());
 });
@@ -96,7 +99,7 @@ it("shows keyboard focus on each position choice (#10096)", async () => {
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(10);
+  expect(selects).toHaveLength(11);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen

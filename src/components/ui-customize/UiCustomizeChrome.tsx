@@ -33,6 +33,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
   routineStatistics: "settings.routineStatistics",
+  routineCalendarView: "connectApps.capabilities.calendar",
   calendarWaits: "settings.calendarWaits",
   calendarCheckBacks: "settings.calendarCheckBacks",
   approvalLine: "settings.approvalLine",

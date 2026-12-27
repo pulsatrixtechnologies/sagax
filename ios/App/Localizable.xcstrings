@@ -32719,34 +32719,82 @@
         }
       }
     },
-    "Enter it securely on this phone.": {
+    "Approval needed": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisis-le de façon sécurisée sur ce téléphone."
+            "value": "Approbation requise"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digite com segurança neste telefone."
+            "value": "Aprovação necessária"
           }
         }
       }
     },
-    "Enter securely on this phone": {
+    "Enter securely on this iPad": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisir de façon sécurisée sur ce téléphone"
+            "value": "Saisir de façon sécurisée sur cet iPad"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digitar com segurança neste telefone"
+            "value": "Digitar com segurança neste iPad"
+          }
+        }
+      }
+    },
+    "Enter it securely on this iPad.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisis-le de façon sécurisée sur cet iPad."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite com segurança neste iPad."
+          }
+        }
+      }
+    },
+    "Enter securely on this iPhone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisir de façon sécurisée sur cet iPhone"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digitar com segurança neste iPhone"
+          }
+        }
+      }
+    },
+    "Enter it securely on this iPhone.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisis-le de façon sécurisée sur cet iPhone."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite com segurança neste iPhone."
           }
         }
       }

@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const source = (file: string) => readFileSync("ios/" + file, "utf8");
+const catalog = JSON.parse(source("App/Localizable.xcstrings")).strings;
+const french = (key: string) => catalog[key]?.localizations.fr.stringUnit.value;
+
+test("routine docking accounts for the measured page and divider even outside the shell", () => {
+  const page = source("App/TasksRoutinesView.swift");
+  expect(page.includes("columnWidth >= Self.sidePaneWidth + 0.5 + CGFloat(DesktopColumns.minContent)")).toBe(true);
+  expect(page.includes(".frame(width: desktop ? pageWidth : nil")).toBe(true);
+});
+
+test("routine actions wrap inside a narrow bot column", () => {
+  expect(source("App/Desktop/DesktopRoutinePanel.swift").split("private var bottomBar")[1].includes("PanelFlow(")).toBe(true);
+});
+
+test.each(["iPad", "iPhone"])("secure entry names the %s in both places", (device) => {
+  for (const key of ["Enter securely on this " + device, "Enter it securely on this " + device + "."]) {
+    expect(french(key)).toContain(device);
+    expect(source("App/Cards/CredentialRequestCardView.swift").includes(key)).toBe(true);
+  }
+});
+
+test("the artifact bubble uses the catalog for server receipts", () => {
+  expect(french("Page saved: %@")).toContain("%@");
+  expect(source("App/Features/Chat/TextBubble.swift").includes("ServerText.savedPage")).toBe(true);
+});
+
+test("the generic approval header is translated in the card and its detail", () => {
+  expect(french("Approval needed")).toBe("Approbation requise");
+  for (const file of ["CardView", "ApprovalDetailSheet"]) {
+    expect(source("App/Cards/" + file + ".swift").includes("card.displayTitle")).toBe(true);
+  }
+});
+
+test("French thread, computer and built-in reply labels are available", () => {
+  for (const key of ["New thread", "Bot's computer", "Show diff", "Run tests", "Explain steps", "What's next?"]) {
+    expect(french(key)).toBeTruthy();
+    expect(french(key)).not.toBe(key);
+  }
+});

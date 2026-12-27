@@ -351,7 +351,7 @@ struct DesktopRoutinePanel: View {
     /// The action row: Run now (the primary pill), Edit, Disable or
     /// Enable, and the round trash at the far right; editing: Cancel, Save.
     private var bottomBar: some View {
-        HStack(spacing: 8) {
+        PanelFlow(spacing: 8, lineSpacing: 8) {
             if editing {
                 pill(Text("Cancel"), icon: nil) { editing = false; seed() }
                 pill(Text("Save"), icon: nil, primary: true) { Task { await save() } }
@@ -369,7 +369,6 @@ struct DesktopRoutinePanel: View {
                         .disabled(!routine.canToggle())
                 }
             }
-            Spacer(minLength: 0)
             if routine.mayEdit {
                 Button { confirmingDelete = true } label: {
                     Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(Theme.textSecondary).frame(width: 36, height: 36)

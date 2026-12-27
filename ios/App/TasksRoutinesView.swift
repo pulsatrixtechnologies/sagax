@@ -49,7 +49,16 @@ struct TasksRoutinesView: View {
     private var sidePaneOpen: Bool { desktop && (pausedOpen || panelRoutine != nil) }
     /// Beside the page where both fit; in a narrower window the pane takes
     /// the page's place until it is closed.
-    private var sidePaneDocked: Bool { sidePaneOpen && shell?.docksPane(Self.sidePaneWidth) != false }
+    private var requestedPaneWidth: CGFloat? {
+        guard sidePaneOpen, let shell, shell.docksPane(Self.sidePaneWidth + 0.5) else { return nil }
+        return Self.sidePaneWidth + 0.5
+    }
+
+    // Keep requesting space while the sidebar folds. A profile sheet can
+    // remain narrower than the window even after the shell has made room.
+    private var sidePaneDocked: Bool {
+        sidePaneOpen && columnWidth >= Self.sidePaneWidth + 0.5 + CGFloat(DesktopColumns.minContent)
+    }
     /// The run logs' bot (RoutineLogs.tsx keeps it in the logs).
     @State private var logBotId: String?
     @State private var confirmClearLogs = false
@@ -659,6 +668,8 @@ struct TasksRoutinesView: View {
                 if desktop { desktopHeader }
                 pageContent
             }
+            .frame(width: desktop ? pageWidth : nil, alignment: .leading)
+            .accessibilityHidden(sidePaneOpen && !sidePaneDocked)
             if sidePaneDocked {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
                 AnyView(sidePane)
@@ -669,11 +680,13 @@ struct TasksRoutinesView: View {
         .overlay {
             if sidePaneOpen, !sidePaneDocked {
                 AnyView(sidePane)
+                    .frame(width: columnWidth)
+                    .frame(maxHeight: .infinity)
                     .background(dtheme.app)
                     .transition(.move(edge: .trailing))
             }
         }
-        .desktopSidePane(width: sidePaneDocked ? Self.sidePaneWidth : nil) {
+        .desktopSidePane(width: requestedPaneWidth) {
             pausedOpen = false
             panelRoutine = nil
         }

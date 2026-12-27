@@ -168,7 +168,7 @@ struct ApprovalDetailSheet: View {
     /// The card's title under the question, when the server sent no plain
     /// line and it says more than the question.
     private var titleLine: String? {
-        let text = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = card.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || text == title ? nil : text
     }
 

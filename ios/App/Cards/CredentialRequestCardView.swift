@@ -49,7 +49,10 @@ struct CredentialRequestCardView: View {
         }
         if secret.dismissed == true { return Text("Not provided.") }
         if submitted { return onServer ? Text("Saved securely on your server.") : Text("Encrypted and sent to your computer.") }
-        if canEnterOnPhone { return Text("Enter it securely on this phone.") }
+        if canEnterOnPhone {
+            return UIDevice.current.userInterfaceIdiom == .pad
+                ? Text("Enter it securely on this iPad.") : Text("Enter it securely on this iPhone.")
+        }
         switch entry {
         case .preparing: return Text("Getting secure entry ready…")
         case .needsTailscaleOrCode: return Text("This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.")
@@ -199,7 +202,13 @@ struct CredentialRequestCardView: View {
                     .foregroundStyle(Theme.success)
             } else if canEnterOnPhone {
                 VStack(alignment: .leading, spacing: 5) {
-                    Label("Enter securely on this phone", systemImage: "lock.shield.fill")
+                    Label {
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            Text("Enter securely on this iPad")
+                        } else {
+                            Text("Enter securely on this iPhone")
+                        }
+                    } icon: { Image(systemName: "lock.shield.fill") }
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.readable(tint))
 

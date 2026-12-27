@@ -66,6 +66,11 @@ public struct ProposalRequestMarker: Codable, Hashable, Sendable {
 }
 
 extension OptionCard {
+    /// The server uses this placeholder for permission requests.
+    public var displayTitle: String {
+        title == "Approval needed" ? String(localized: "Approval needed") : title
+    }
+
     /// What a routine card needs read whole before it is confirmed: its
     /// print. Nil on every other card.
     public var reviewPrint: String? {

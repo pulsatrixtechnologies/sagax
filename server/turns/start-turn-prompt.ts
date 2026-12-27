@@ -56,16 +56,20 @@ function fillToolPurposes(state: TurnState): void {
 function createNoteTurnDispatch(host: StartTurnHost) {
   const { autoPayerKey, isLocalModelId, limitFailover, limitScopeFor, ownerPaysForMember } = host;
 
-  return function noteTurnDispatch(state: TurnState): void {
+  return function noteTurnDispatch(state: TurnState, localModel: boolean): void {
     const payer = autoPayerKey(state.bot, state.speaker);
     const scope = limitScopeFor(payer, state.instance.instanceId);
+    // Successful turns release the limit dispatch before answer checks run.
+    const local = isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true;
+    const request = host.directRequestOwners.get(state.threadId);
+    if (request) request.localModel = local || localModel;
     limitFailover.noteDispatch(state.threadId, {
       botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
       payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
       // A `host::model` row, or an engine pointed at a server on this network
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
-      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+      ...(local ? { local: true } : {}),
       ...(state.fastDetour ? { detour: true as const } : {}),
       ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
       ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
@@ -438,7 +442,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) noteTurnDispatch(state);
+    if (!state.warmOnly) noteTurnDispatch(state, localModel);
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

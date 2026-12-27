@@ -19,15 +19,17 @@ describe("layoutCalendarDay", () => {
     expect(day.crowded.size).toBe(0);
   });
 
-  it("lets one wait take the free column beside one routine", () => {
-    const day = layoutCalendarDay([item("a", "routine", at(13, 0)), item("w", "wait", at(13, 0))], 2);
-    expect(ids(day.shown)).toEqual(["a", "w"]);
-    expect(day.overflow).toEqual([]);
+  it.each([1, 2, 4])("never splits a column with a routine, whatever the %i column room", (maxColumns) => {
+    const day = layoutCalendarDay([item("a", "routine", at(13, 0)), item("b", "call", at(13, 0)), item("w", "wait", at(13, 0))], maxColumns);
+    expect(ids(day.shown)).toEqual(["a", "b"]);
+    expect(day.layouts.get("a")!.columns).toBe(2);
+    expect(ids(day.overflow[0]!.items)).toEqual(["w"]);
+    expect(day.overflow[0]!.top).toBe(at(13, 30));
   });
 
-  it("draws every one of them where there is width", () => {
-    const day = layoutCalendarDay([item("a", "routine", at(13, 0)), item("b", "routine", at(13, 0)), item("w", "wait", at(12, 47)), item("c", "wait", at(13, 0))], 4);
-    expect(ids(day.shown).sort()).toEqual(["a", "b", "c", "w"]);
+  it("puts waits side by side only among themselves, where there is width", () => {
+    const day = layoutCalendarDay([item("w", "wait", at(9, 0)), item("c", "wait", at(9, 0))], 2);
+    expect(ids(day.shown)).toEqual(["c", "w"]);
     expect(day.overflow).toEqual([]);
   });
 
@@ -41,7 +43,7 @@ describe("layoutCalendarDay", () => {
   });
 
   it("draws one of many waits and lists the rest", () => {
-    const day = layoutCalendarDay(["p", "q", "r", "s"].map((id) => item(id, "wait", at(9, 0))), 2);
+    const day = layoutCalendarDay(["p", "q", "r", "s"].map((id) => item(id, "wait", at(9, 0))), 1);
     expect(ids(day.shown)).toEqual(["p"]);
     expect(ids(day.overflow[0]!.items)).toEqual(["q", "r", "s"]);
   });

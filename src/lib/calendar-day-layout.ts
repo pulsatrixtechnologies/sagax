@@ -5,8 +5,8 @@ export type CalendarOverflow<T> = { id: string; at: number; top: number; items: 
 
 /**
  * One day's cards. Routines and calls are placed first, as if there were no
- * wait; a wait (#9814) takes a column only while the cluster stays within
- * `maxColumns`, else it is listed in a "+N".
+ * wait. A wait (#9814) never shares their width: it is drawn where nothing
+ * stands, up to `maxColumns` waits side by side, else listed in a "+N".
  */
 export function layoutCalendarDay<T extends CalendarCollisionItem & { kind: string }>(items: readonly T[], maxColumns: number) {
   const grouped = groupCalendarSlots(items.filter((item) => item.kind !== "wait"));
@@ -16,17 +16,18 @@ export function layoutCalendarDay<T extends CalendarCollisionItem & { kind: stri
   const slot = (item: T) => Math.floor(item.at / SLOT_GROUP_MS);
   const waits = items.filter((item) => item.kind === "wait").sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const hidden: T[] = [];
-  for (const key of new Set(waits.map(slot))) {
-    const here = waits.filter((wait) => slot(wait) === key);
-    const full = overflow.find((group) => !group.own && Math.floor(group.at / SLOT_GROUP_MS) === key);
-    if (full) { full.items = [...full.items, ...here]; continue; }
-    // when some will not fit, leave one column's worth of room for their marker
-    const free = maxColumns - grouped.shown.filter((item) => slot(item) === key).length;
-    let room = here.length > free ? Math.max(0, free - 1) : here.length;
-    for (const wait of here) {
-      const fits = room > 0 && [...packCalendarCollisions([...shown, wait]).values()].every((layout) => layout.columns <= maxColumns);
-      if (fits) { shown.push(wait); room -= 1; } else hidden.push(wait);
-    }
+  const end = (item: T) => item.at + Math.max(15, item.durationMinutes) * 60_000;
+  // where a routine or a call stands, a wait takes none of its width
+  const busy = [
+    ...grouped.shown.map((item) => ({ from: item.at, to: end(item) })),
+    ...overflow.map((group) => ({ from: group.at, to: group.at + SLOT_GROUP_MS })),
+  ];
+  for (const wait of waits) {
+    const full = overflow.find((group) => Math.floor(group.at / SLOT_GROUP_MS) === slot(wait));
+    if (full) { full.items = [...full.items, wait]; continue; }
+    const fits = !busy.some((span) => span.from < end(wait) && wait.at < span.to)
+      && packCalendarCollisions([...shown, wait]).get(wait.id)!.columns <= maxColumns;
+    if (fits) shown.push(wait); else hidden.push(wait);
   }
   // markers closer than a card's height become one
   for (const wait of hidden.sort((a, b) => a.at - b.at)) {
@@ -36,7 +37,7 @@ export function layoutCalendarDay<T extends CalendarCollisionItem & { kind: stri
   }
   // a row of waits takes no card's width: it goes under whatever already stands at its time
   const taken = [
-    ...shown.map((item) => ({ from: item.at, to: item.at + Math.max(15, item.durationMinutes) * 60_000 })),
+    ...shown.map((item) => ({ from: item.at, to: end(item) })),
     ...overflow.filter((group) => !group.own).map((group) => ({ from: group.at, to: group.at + SLOT_GROUP_MS })),
   ].sort((a, b) => a.from - b.from);
   for (const marker of overflow.filter((group) => group.own)) {

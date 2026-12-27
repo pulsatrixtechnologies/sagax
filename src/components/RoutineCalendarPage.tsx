@@ -508,8 +508,8 @@ type DayLayout = ReturnType<typeof layoutCalendarDay<CalendarEventItem>> & { sta
 function layoutDays(items: readonly CalendarEventItem[], starts: readonly number[]): DayLayout[] {
   const byDay = new Map<number, CalendarEventItem[]>(starts.map((start) => [start, []]));
   for (const item of items) byDay.get(startOfDay(item.at))?.push(item);
-  // a week's columns are narrow: two cards side by side, a Day or 3 days hold more
-  const maxColumns = starts.length === 7 ? 2 : 4;
+  // how many waits fit side by side: one in a week's narrow column, more in 3 days or a Day
+  const maxColumns = starts.length === 7 ? 1 : starts.length === 3 ? 2 : 4;
   return starts.map((start) => ({ start, ...layoutCalendarDay(byDay.get(start) ?? [], maxColumns) }));
 }
 

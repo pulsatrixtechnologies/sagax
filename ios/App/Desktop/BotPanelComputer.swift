@@ -36,7 +36,7 @@ struct BotPanelComputer: View {
     init(bot: Bot) {
         self.bot = bot
         _controller = StateObject(wrappedValue: ComputerController(botId: bot.id, client: { nil }))
-        _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(botId: bot.id))
+        _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
         _liveScreen = ObservedObject(wrappedValue: ScreenStore.shared.screen(bot.id))
     }
 

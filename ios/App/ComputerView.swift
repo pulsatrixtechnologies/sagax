@@ -55,7 +55,7 @@ struct ComputerView: View {
         self.bot = bot
         self.embeddedWidth = embeddedWidth
         self.onFullScreen = onFullScreen
-        _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(botId: bot.id))
+        _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
         _controller = StateObject(wrappedValue: ComputerController(botId: bot.id, remoteSession: remoteSession, client: { nil }))
         _screen = ObservedObject(wrappedValue: ScreenStore.shared.screen(bot.id))
     }

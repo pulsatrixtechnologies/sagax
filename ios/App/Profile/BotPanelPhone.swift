@@ -730,7 +730,7 @@ private struct PhoneBotPanelContent: View {
                 codingActivity
             }
         case "remoteSessions":
-            PhonePanelRemoteSessions(botId: bot.id)
+            PhonePanelRemoteSessions(bot: current)
                 .environment(\.desktopTheme, DesktopTheme.of(themePalette))
         case "permissions":
             if prefs.showPanelPermissions, session.surfaceGate.organization { BotPanelPermissionRefusals(botId: bot.id).id(bot.id) }

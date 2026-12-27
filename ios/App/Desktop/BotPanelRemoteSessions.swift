@@ -10,14 +10,15 @@ final class BotRemoteSessionsModel: ObservableObject {
     @Published private(set) var catalog: [UnattendedHostRow] = []
     @Published private(set) var attached: [UnattendedHostRow] = []
 
-    let botId: String
+    let bot: Bot
+    private var botId: String { bot.id }
     @Published var viewer: RemoteSessionView?
     @Published var failure: String?
     private var opening = false
     private var client: CompanionClient?
     private var loop: Task<Void, Never>?
 
-    init(botId: String) { self.botId = botId }
+    init(bot: Bot) { self.bot = bot }
 
     func start(client: CompanionClient?) {
         self.client = client
@@ -178,14 +179,12 @@ struct BotPanelRemoteSessions: View {
 }
 
 struct RemoteViewerPresentation: ViewModifier {
-    @EnvironmentObject private var session: Session
     @ObservedObject var model: BotRemoteSessionsModel
 
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $model.viewer) { row in
-            if let bot = session.state.bot(model.botId) {
-                ComputerView(bot: bot, remoteSession: row)
-            }
+            // The live roster can be empty during a refresh. ComputerView follows updates itself.
+            ComputerView(bot: model.bot, remoteSession: row)
         }
         .alert("Remote sessions", isPresented: Binding(
             get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }

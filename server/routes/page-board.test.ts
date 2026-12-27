@@ -37,6 +37,7 @@ function world() {
   const open = () => new PageBoards(join(dir, "published-pages"), pages, live);
   const routes = createPublishedPageRoutes({
     pages, boards, live,
+    boardBot: () => ({ name: "Pico", ask: async () => JSON.stringify([[[0,0],[10,0],[20,20]],[[0,0],[10,0],[20,20]]]) }),
     owner: (who) => who.kind === "session" ? who.session.principalId : undefined,
     isPerson: () => true,
     origin: () => "http://127.0.0.1",
@@ -178,4 +179,69 @@ describe("who reaches a drawing, and what is kept", () => {
     expect(await w.edit("pr_ada", create("new", 1))).toMatchObject({ status: 409, body: { code: "board_unreadable" } });
     expect(readFileSync(file, "utf8")).toBe("{ cut");
   });
+});
+
+it("previews without writing, accepts only selected strokes and refuses a stale batch", async () => {
+  const { edit, call } = world();
+  const stroke = { type: "stroke", points: [[0, 0], [20, 20]] };
+  const ids = ["first", "second", "other"];
+  await edit("pr_ada", ...ids.map(id => ({ ...create(id, 0), art: stroke })));
+  const selection = ["first", "second"];
+  const post = (body: unknown) => call("pr_ada", "POST", "board", body);
+  const proposal = await post({ selection, request: "Bend both lines" });
+  expect(proposal.status).toBe(200);
+  expect(proposal.body.operations).toHaveLength(2);
+  // Refusal discards the preview without a write.
+  expect((await call("pr_bo", "GET")).body.revision).toBe(3);
+  const again = await post({ selection, request: "Bend both lines" });
+  await edit("pr_bo", move("m", "second", 5));
+  expect((await post({ selection, operations: again.body.operations })).body.revision).toBe(4);
+  const fresh = await post({ selection, request: "Bend both lines" });
+  const accepted = await post({ selection, operations: [...fresh.body.operations, move("bad", "other", 8)] });
+  expect(accepted.body.shapes.other.x).toBe(0);
+  expect(accepted.body.shapes.first.art.points[1]).toEqual([10, 0]);
+  expect(accepted.body.revision).toBe(6);
+});
+
+it("keeps drawing presence separate and identifies who moved a reviewed stroke", async () => {
+  const w = world();
+  const enter = (who: string) => w.call(who, "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  const ada = await enter("pr_ada");
+  await enter("pr_bo");
+  const reader = await w.call("pr_ada", "GET", "live");
+  expect(ada.frames.join("")).toContain("pr_bo");
+  expect(reader.frames.join("")).not.toContain("pr_bo");
+  await w.edit("pr_ada", create("road", 0));
+  await w.edit("pr_bo", move("west", "road", -1));
+  expect(ada.frames.at(-1)).toContain('"movedBy":"pr_bo"');
+  expect(ada.frames.at(-1)).toContain('"road"');
+});
+
+it("removes the drawing with its owner's pages on account erasure", async () => {
+  const w = await drawn();
+  expect(w.boards.bytes(w.pageId)).toBeGreaterThan(0);
+  w.pages.forgetPerson("pr_ada");
+  expect(w.boards.bytes(w.pageId)).toBe(0);
+});
+
+it("stops board events and cursors for removed editors while the owner stays connected", async () => {
+  const w = await drawn();
+  const enter = (who: string) => w.call(who, "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  const owner = await enter("pr_ada");
+  const editor = await enter("pr_bo");
+  w.pages.setEditors(w.pageId, [], "pr_ada");
+  await w.call("pr_ada", "POST", "board", { cursor: [[3, 4]] });
+  await w.edit("pr_ada", move("a1", "box", 4));
+  expect(editor.frames.join("")).not.toMatch(/event: (cursor|board)/);
+  expect(owner.frames.join("")).toContain("event: cursor");
+  expect(owner.frames.join("")).toContain("event: board");
+});
+
+it("refreshes the open board for a direct selection edit and closes it on deletion", async () => {
+  const w = await drawn();
+  const owner = await w.call("pr_ada", "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  w.boards.editSelection(w.pageId, ["box"], [move("s1", "box", 5)]);
+  expect(owner.frames.filter(frame => frame.startsWith("event: board"))).toHaveLength(1);
+  w.pages.forgetPerson("pr_ada");
+  expect(w.live.isOpen("board:" + w.pageId, "pr_ada")).toBe(false);
 });

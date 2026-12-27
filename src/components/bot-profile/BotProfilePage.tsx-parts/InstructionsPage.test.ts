@@ -46,6 +46,7 @@ vi.mock("@/lib/rule-sets", async (importOriginal) => ({
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
+  api: async () => ({ name: null, external: false, failed: false }),
   useStore: () => ({ state: { bots: [], config: fixture.config }, dispatch: fixture.dispatch, flushBotPatches: fixture.flush }),
 }));
 import { useManagedSkills } from "../../bot-settings/SkillsSection";

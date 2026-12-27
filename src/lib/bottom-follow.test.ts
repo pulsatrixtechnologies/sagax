@@ -72,10 +72,10 @@ describe("shouldResumeBottomFollow", () => {
   });
 
   it("glides only while a reply is arriving and motion is allowed", () => {
-    expect(smoothBottomFollow("Voici le plan.", false)).toBe(true);
-    expect(smoothBottomFollow("", false)).toBe(false);
-    expect(smoothBottomFollow(undefined, false)).toBe(false);
-    expect(smoothBottomFollow("Voici le plan.", true)).toBe(false);
+    expect(smoothBottomFollow(true, false)).toBe(true);
+    expect(smoothBottomFollow(false, false)).toBe(false);
+    expect(smoothBottomFollow(false, true)).toBe(false);
+    expect(smoothBottomFollow(true, true)).toBe(false);
   });
 
   it("does nothing when bottom-follow is already active", () => {
@@ -135,6 +135,32 @@ describe("follow glide", () => {
     return { el, calls };
   }
 
+  it("measures the growing end once per frame and lands with one write", () => {
+    const { el, calls } = pane(1_000, 400, 598);
+    // The fake browser clamps without going through the instrumented getter.
+    el.scrollTo = (options) => { calls.push({ ...options }); el.scrollTop = 600; };
+    const read = vi.fn(() => 1_000);
+    Object.defineProperty(el, "scrollHeight", { get: read });
+    let top = 598;
+    const position = vi.fn(() => top);
+    const writes = vi.fn((next: number) => { top = next; });
+    Object.defineProperty(el, "scrollTop", { get: position, set: writes });
+    followBottomGrowth(el, true, true);
+    followBottomGrowth(el, true, true);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 4 && frames.length; i++) {
+      read.mockClear();
+      position.mockClear();
+      writes.mockClear();
+      calls.length = 0;
+      flush();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(position).toHaveBeenCalledTimes(1);
+      expect(writes).toHaveBeenCalledTimes(1);
+    }
+    expect(el.scrollTop).toBe(600);
+  });
+
   it("glides to the last line and stops", () => {
     const { el, calls } = pane(2_000, 400, 1_400);
     expect(followBottomGrowth(el, true, true)).toBe(true);
@@ -178,6 +204,8 @@ describe("follow glide", () => {
     const frozen = 500;
     Object.defineProperty(el, "scrollTop", { get: () => frozen, set: () => {} });
     followBottomGrowth(el, true, true);
+    flush();
+    expect(calls).toEqual([]);
     flush();
     expect(calls).toEqual([{ top: 1_000 }]);
   });

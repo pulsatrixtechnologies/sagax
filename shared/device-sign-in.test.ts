@@ -27,3 +27,25 @@ describe("device sign-in prompt", () => {
     expect(deviceSignInPrompt("grok", "https://accounts.x.ai/oauth2/device\nWDJB-MJ")).toBeNull();
   });
 });
+
+describe("MiniMax Code device page", () => {
+  const page = "https://account.minimax.io/oauth2/device/authorize";
+  const prompt = (url: string, code = "ABCD-EF12\n") =>
+    deviceSignInPrompt("minimax", `Open: ${url}\nCode: ${code}`);
+
+  it("waits for the complete code and accepts the CLI's fixed attribution", () => {
+    const url = page + "?user_code=ABCD-EF12&client_surface=tui&download_source=mcode-internal";
+    expect(prompt(url, "ABCD")).toBeNull();
+    expect(prompt(url)).toEqual({ authorizationUrl: url, userCode: "ABCD-EF12" });
+  });
+
+  it.each([
+    page.replace("https:", "http:"), page.replace(".io/", ".io.example.org/"),
+    page.replace(".io/", ".io:8080/"), page.replace("account", "name@account"),
+    page + "/other", page + "#fragment", page + "?redirect=https://example.org",
+    page + "?user_code=OTHER-CODE", page + "?user_code=ABCD-EF12&user_code=OTHER-CODE",
+    page + "?client_surface=other", page + "?download_source=other",
+  ])("refuses %s", (url) => {
+    expect(prompt(url)).toBeNull();
+  });
+});

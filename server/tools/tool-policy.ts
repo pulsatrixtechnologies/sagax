@@ -111,7 +111,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
   const reads = (method === "GET" && !pageSession) || recordLookup;
   const destructive = method === "DELETE" || DESTRUCTIVE.test(text);
   const billing = BILLING.test(text);
-  const admin = !personalRoute(route) &&(destructive || billing || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
+  const admin = !personalRoute(route) && (destructive || billing || text === "/api/insights" || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
   const tier: ToolTier = admin ? "admin" : reads ? "read" : "write";
   const area = (/^\^?\/api\/(?:\(\?:)?([a-z][a-z0-9-]*)/.exec(text)?.[1] ?? "other");
   const ownerScoped = tier === "admin" && destructive && ownerScopedRoute(route);

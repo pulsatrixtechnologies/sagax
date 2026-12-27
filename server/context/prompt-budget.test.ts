@@ -121,9 +121,12 @@ describe("prompt size by engine and turn kind (#1997)", () => {
       // Raised again (#4490, each by 500): the one-question-per-control rule adds
       // 292 bytes to every prompt (routine 24000 to 24500 and 23700 to 24200,
       // room 53800 to 54300 and 48400 to 48900).
+      // Raised again (#11031): the sandbox line names the folder the person may share read-only at /mnt/shared
+      // (57 bytes). The routine prompt measures 14758 bytes (files engines) and 14533 (others): routine 24500 to
+      // 24800 and 24200 to 24500, room 54300 to 54500 and 48900 to 49100.
       const before = engineWorksInFiles(engine)
-        ? { chat: 62102, routine: 24500, room: 54300, "sub-agent": 59893 }
-        : { chat: 56278, routine: 24200, room: 48900, "sub-agent": 54069 };
+        ? { chat: 62102, routine: 24800, room: 54500, "sub-agent": 59893 }
+        : { chat: 56278, routine: 24500, room: 49100, "sub-agent": 54069 };
       expect(bytes).toBeLessThanOrEqual(before[kind] * 0.6);
       const oldSkills = engineWorksInFiles(engine) ? 30306 : 25249;
       expect(skills.index.bytes).toBeLessThanOrEqual(oldSkills * 0.6);

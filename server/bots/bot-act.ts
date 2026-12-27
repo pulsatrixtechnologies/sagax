@@ -20,6 +20,8 @@ import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-
  * route (method and exact path), and the exact value when the change is
  * more than a simple one (a secret, another person, a deletion, a widening,
  * the organization). Never "anything this bot does". */
+/** The rule kept with an answer, as its receipt names it (shared/wire.ts `ruleSaved`). */
+type KeptRule = { id: string; behavior: "allow" | "ask" | "deny"; description: string };
 export type ActRuleCandidate = { tool: "sagax_settings" | "sagax_act"; scope: Record<string, string>; description: string; /** kept from the card of an unproven request: that very one only */ from?: "unproven" };
 
 /** Not shared/canonical-json.ts. A missing field stays in the digest as
@@ -140,14 +142,14 @@ export type BotActDeps = {
    * wider (approvals/unproven-rule.ts). The candidate itself on any other turn. */
   narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget, planned: boolean) => ActRuleCandidate;
   /** Save the person's Always allow from an act card. Null, or the refusal. */
-  saveActRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate }) => { status: number; error: string } | null;
+  saveActRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate }) => { status: number; error: string } | { saved: KeptRule } | null;
   /** The line of that act's card, as the person reads it (approvals/aimed-answer.ts actCard). Unknown, nothing it says is theirs. */
   cardLine?: (threadId: string, target: ActTarget) => string;
   /** A route or screen command in plain words for a rule (names, never ids). */
   describeAct?: (target: ActTarget) => string;
   /** One journal row for an act a saved rule allowed. */
   journalRule?: (input: { threadId: string; botId: string; botName: string; summary: string; rule: string }) => void;
-  patchCard: (threadId: string, messageId: string, patch: { answered?: "allow" | "deny"; expired?: true }) => void;
+  patchCard: (threadId: string, messageId: string, patch: { answered?: "allow" | "deny"; expired?: true; ruleSaved?: KeptRule }) => void;
   findCard: (threadId: string, requestId: string) => CardState | null;
   /** #3637: when each marketplace's clone was last pulled (one read), for a bot's plugin listing. */
   marketplacesPulledAt?: () => ReadonlyMap<string, number>;
@@ -344,11 +346,13 @@ export function createBotActService(deps: BotActDeps): BotActService {
       if (input.behavior !== "allow") return { handled: true, status: 400, body: { error: "behavior must be allow or deny." } };
       const replay = replayActor(item, input.answerer, input.sharedServer, deps.neededScope);
       if ("error" in replay) return { handled: true, status: replay.status, body: { error: replay.error } };
+      let kept: KeptRule | undefined;
       if (input.rule === "allow") {
         // kept before the change runs, as the person who answers, for this bot
         if (!item.rule || !deps.saveActRule) return { handled: true, status: 409, body: { error: "This approval cannot be remembered as a rule." } };
         const refused = deps.saveActRule({ person: replay.kind === "person" ? replay.personKey : null, botId: item.botId, candidate: item.rule });
-        if (refused) return { handled: true, status: refused.status, body: { error: refused.error } };
+        if (refused && "saved" in refused) kept = refused.saved;
+        else if (refused) return { handled: true, status: refused.status, body: { error: refused.error } };
       }
       item.running = true;
       try {
@@ -364,7 +368,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
         }
         item.planned?.onDone?.("allowed");
         pending.delete(item.requestId);
-        deps.patchCard(item.threadId, item.messageId, { answered: "allow" });
+        // the receipt names the rule kept with this answer
+        deps.patchCard(item.threadId, item.messageId, { answered: "allow", ...(kept ? { ruleSaved: kept } : {}) });
         return { handled: true, status: 200, body: { ok: true, outcome: "allowed-once" } };
       } catch {
         item.running = false;

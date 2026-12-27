@@ -10,3 +10,45 @@ export interface LocalVmTarget {
   /** Set only for one bot's own desk. Shared and pool desks have none. */
   botId?: string;
 }
+
+export const RUNTIMES = ["docker", "podman", "container"] as const;
+export type Runtime = (typeof RUNTIMES)[number];
+export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
+
+export interface ContainerComputerStatus {
+  platform: NodeJS.Platform;
+  runtime: Runtime | null;
+  available: Runtime[];
+  daemonUp: boolean;
+  image: boolean;
+  imageMatches: boolean;
+  managed: boolean;
+  container: "running" | "stopped" | "missing";
+  network: "loopback" | "unsafe" | "unknown";
+  security: "hardened" | "unsafe" | "unknown";
+  persistence: "durable" | "unsafe" | "unknown";
+  desktopReady: boolean;
+  desktop_error: string | null;
+  /** Runtime timestamp used to match an idle-stop record, never an inferred cause. */
+  stopped_at?: string | null;
+  /** The running desktop's boot (local-vm-boot.ts). */
+  started_at?: string | null;
+  /** A stopped desktop whose only problem is that it is stopped. */
+  resumable: boolean;
+  create_supported: boolean;
+  ready: boolean;
+  problem: string | null;
+  image_ref: string;
+  image_id: string | null;
+  base_image_ref: string;
+  driver_version: string;
+  container_name: string;
+  target_key: string;
+  workspace_path: string;
+  workspace_guest_path: string;
+  /** The folder of this computer the person shared with this desktop, read-only. */
+  shared_folder: string | null;
+  shared_folder_guest_path: string;
+  viewer_port: number | null;
+  viewer_url: string;
+}

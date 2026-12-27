@@ -112,9 +112,9 @@ function KeyCaps({ keys }: { keys: string[] }) {
 /** A row: borderless, 34px high, a hairline under it but the last; on a
  * narrow window the hint wraps under the label instead of being cut, and a
  * long label wraps instead of running under the keys (#8717). */
-function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: (label: string) => ReactNode }) {
+function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: (row: ShortcutRowModel) => ReactNode }) {
   if (row.assignable) {
-    return <li className="flex border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>{assign(row.label)}</li>;
+    return <li className="flex border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>{assign(row)}</li>;
   }
   return (
     <li className="flex min-h-[34px] items-center justify-between gap-3 border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>
@@ -131,7 +131,7 @@ function ShortcutRow({ row, assign }: { row: ShortcutRowModel; assign: (label: s
   );
 }
 
-function ShortcutColumn({ groups, assign }: { groups: ReturnType<typeof shortcutSheetGroups>; assign: (label: string) => ReactNode }) {
+function ShortcutColumn({ groups, assign }: { groups: ReturnType<typeof shortcutSheetGroups>; assign: (row: ShortcutRowModel) => ReactNode }) {
   return (
     <div className="flex min-w-0 flex-1 basis-0 flex-col gap-5" data-shortcut-column="">
       {groups.map((group) => (
@@ -173,7 +173,10 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   const groups = shortcutGroupsForChords(sendKey, chords, dots);
   const [left, right] = splitShortcutColumns(shortcutSheetGroups(groups, isMac));
-  const assign = (label: string) => <ShortcutAssign label={label} groups={groups} isMac={isMac} />;
+  if (chords === "dots" && isMac && window.ogb?.quickBar) {
+    right.push({ id: "dots", title: t("settings.skin.texture.dots"), rows: [{ id: "dot-panel", label: t("dotPanel.open"), assignable: true, keys: [] }] });
+  }
+  const assign = (row: ShortcutRowModel) => <ShortcutAssign panel={row.id === "dot-panel"} label={row.label} groups={groups} isMac={isMac} />;
 
   return (
     <dialog

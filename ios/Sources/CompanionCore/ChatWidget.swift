@@ -231,6 +231,7 @@ public struct ChatWidgetPayload: Hashable, Sendable, Codable {
     public var rev: Int
     public var settled: ChatWidgetSettled?
     public var booking: ChatWidgetBookingState?
+    public var updatedAt: Double? { raw.object?["updatedAt"]?.number }
     public var routineScheduleId: String? { raw.object?["routineScheduleId"]?.string }
     /// Kept whole so a re-encoded message (the app's cache) loses nothing.
     private var raw: WidgetJSON

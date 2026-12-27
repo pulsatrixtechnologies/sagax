@@ -96,8 +96,8 @@ struct AccountSettingsView: View {
         }
         // Each saved account's own photo, read through its own server.
         .task { await session.refreshSavedAccountPhotos() }
-        .confirmationDialog("Sign out of this computer?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) {
+        .themedConfirmation("Sign out of this computer?", isPresented: $confirmingSignOut) {
+            Button("Sign Out", role: Theme.undoableRole) {
                 closeSheet?()
                 session.signOut()
             }
@@ -105,7 +105,7 @@ struct AccountSettingsView: View {
         } message: {
             Text("This phone forgets this computer. Pair it again to come back.")
         }
-        .confirmationDialog("Delete your account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation("Delete your account?", isPresented: $confirmingDelete) {
             Button("Delete Account", role: .destructive) { Task { await deleteAccount() } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -288,7 +288,7 @@ struct BotComputerSettingsView: View {
                 try? await Task.sleep(nanoseconds: UInt64(ComputerWorkingBots.pollSeconds * 1_000_000_000))
             }
         }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+        .themedConfirmation(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             if let action = confirming {
                 Button(confirmLabel(action), role: action == .reset ? .destructive : nil) {
                     Task { await run(action) }

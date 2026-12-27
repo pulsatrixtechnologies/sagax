@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildWidgetDocument, WIDGET_CSP } from "./rich-blocks";
-import { safeTokenValue, WIDGET_KIT_CSS, WIDGET_THEME_LISTENER, WIDGET_THEME_MESSAGE, widgetFontFace, widgetThemeFromTokens } from "./widget-kit";
+import { onSpacingScale, safeTokenValue, WIDGET_KIT_CSS, WIDGET_THEME_LISTENER, WIDGET_THEME_MESSAGE, widgetFontFace, widgetThemeFromTokens } from "./widget-kit";
 
 const MIDNIGHT = {
   "--code-color-scheme": "dark",
@@ -156,8 +156,8 @@ describe("widget kit pieces", () => {
     ]) {
       expect(WIDGET_KIT_CSS, selector).toContain(selector);
     }
-    expect(WIDGET_KIT_CSS).toContain(".group-body{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-inline-start:12px");
-    expect(WIDGET_KIT_CSS).toContain(".meters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:start}");
+    expect(WIDGET_KIT_CSS).toContain(onSpacingScale(".group-body{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-inline-start:12px"));
+    expect(WIDGET_KIT_CSS).toContain(onSpacingScale(".meters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:start}"));
     expect(WIDGET_KIT_CSS).toContain(".meter .stat-delta{margin-top:0;min-height:16px}");
   });
 });

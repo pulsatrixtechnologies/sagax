@@ -126,7 +126,18 @@ describe("trust controls in the real renderer", () => {
     await type("Detail", "Mission Control HQ");
     await click("Add");
     await expect.poll(memory, { timeout: 10_000 }).toMatchObject([{ name: "MCHQ", detail: "Mission Control HQ" }]);
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("MCHQ detail");
+    // #11065: an entry now opens the full note editor (#11052 replaced the
+    // inline detail field), so the smoke edits through that editor.
+    const openNote = async () => {
+      await evaluate(`(() => {
+        const row = [...document.querySelectorAll('[data-team-memory-panel] button')].find(node => node.textContent?.includes('MCHQ'));
+        if (!row) throw new Error('No MCHQ row');
+        row.click();
+        return true;
+      })()`);
+      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-memory-panel] textarea'))"), { timeout: 10_000 }).toBe(true);
+    };
+    await openNote();
     await evaluate(`(() => {
       const original = window.fetch.bind(window);
       window.memoryEditRequests = 0;
@@ -139,23 +150,26 @@ describe("trust controls in the real renderer", () => {
       };
       return true;
     })()`);
-    await type("MCHQ detail", "Reviewed HQ");
-    await ui("press", "--keys", "Tab");
+    await evaluate(`(() => {
+      const area = document.querySelector('[data-team-memory-panel] textarea');
+      if (!area) throw new Error('No note text field');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, 'Reviewed HQ');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await click("Save");
     await expect.poll(() => evaluate("window.memoryEditRequests"), { timeout: 10_000 }).toBe(1);
-    expect(await evaluate("document.querySelector('[aria-label=\"Remove MCHQ\"]')?.disabled")).toBe(true);
-    await evaluate("document.querySelector('[aria-label=\"Remove MCHQ\"]').click(); true");
-    expect(await memory()).toHaveLength(1);
-    await click("Close team memory");
-    await openMemory();
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("MCHQ detail");
+    // While the save is in flight the editor stays open and locked, so edits
+    // are serialized behind the single pending PATCH.
+    expect(await evaluate("document.querySelector('[data-team-memory-panel] fieldset')?.disabled")).toBe(true);
     await evaluate("window.releaseMemoryEdit(); true");
     await expect.poll(memory, { timeout: 10_000 }).toMatchObject([{ name: "MCHQ", detail: "Reviewed HQ" }]);
     // An old dialog's completion must not write its response into the new
     // dialog; reopen reads the current persisted value.
-    await click("Close team memory");
-    await openMemory();
-    await expect.poll(() => evaluate("document.querySelector('[aria-label=\"MCHQ detail\"]')?.value"), { timeout: 10_000 }).toBe("Reviewed HQ");
+    await openNote();
+    await expect.poll(() => evaluate("document.querySelector('[data-team-memory-panel] textarea')?.value"), { timeout: 10_000 }).toBe("Reviewed HQ");
     await ui("screenshot", "--out", `${info.logPath}.team-memory.png`);
+    await click("Cancel");
     await click("Remove MCHQ");
     await click("Confirm removal");
     await expect.poll(memory, { timeout: 10_000 }).toEqual([]);

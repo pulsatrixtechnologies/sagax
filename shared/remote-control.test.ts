@@ -228,3 +228,10 @@ describe("parseViewerBinary", () => {
     expect(parseViewerBinary(new Uint8Array(0), true)).toBeNull();
   });
 });
+
+it("keeps the active display and the host list while rejecting unsafe and duplicate ids", () => {
+  const screens = [{ id: "A", name: "Left" }, { id: "B", name: "Right" }];
+  const meta = { w: 800, h: 600, screen: "B", screens };
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...meta, screens: [...screens, screens[1], { id: " " }] }));
+  expect(createHelperFrameDecoder()(frame(HELPER_FRAME_META, bytes))).toEqual([{ kind: "meta", meta }]);
+});

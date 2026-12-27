@@ -175,6 +175,15 @@ fun MessageRow(
             val runRef = remember(state, message.routineRun?.executionThreadId) {
                 message.routineRun?.let { state.routineExecutionRef(it) }
             }
+            if (mine && !message.application.isNullOrBlank()) {
+                Text(
+                    text = message.application.orEmpty(),
+                    fontSize = 12.sp,
+                    color = secondaryTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             MessageContent(
                 chat = chat,
                 message = message,

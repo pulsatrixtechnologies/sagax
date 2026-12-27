@@ -26,6 +26,8 @@ import { CustomColourEditor } from "./CustomColourEditor";
 import {
   canFollowSystem,
   carryMode,
+  findFamily,
+  findVariant,
   isCustomVariant,
   isSkinTint,
   defaultVariant,
@@ -43,6 +45,7 @@ import {
   type SkinFamily,
   type SkinDepth,
   type SkinModeChoice,
+  type SkinScheme,
   type SkinTexture,
   type SkinVariant,
   type SkinVariantGroup,
@@ -51,7 +54,9 @@ import { readRetroUnlocked } from "@/lib/retro98";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { ChoiceTiles } from "./settings/ChoiceTiles";
-import { CompactRow, PillSelect } from "./SettingsPrimitives";
+import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
+import { SegmentedChoice } from "./SegmentedChoice";
+import { CompactRow, DescribedRow, PillSelect } from "./SettingsPrimitives";
 
 /**
  * The app's own layout at roughly 1/14 scale: rail, sidebar with a selected
@@ -119,6 +124,9 @@ function SkinMiniature() {
 
 const familyTagline = (family: SkinFamily) => t(`settings.skin.family.${family.id}.tagline`);
 const variantName = (variant: SkinVariant) => t(`settings.skin.variant.${variant.id}`);
+const studio = findFamily("studio")!;
+const classic = findVariant(studio, "basic")!;
+
 const MODES: readonly SkinModeChoice[] = ["light", "dark", "auto"];
 /** The swatch rows, in order; a family shows the ones it has variants in. */
 const GROUPS: readonly SkinVariantGroup[] = ["color", "duo", "ambiance", "edition"];
@@ -309,9 +317,8 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
   );
 
   if (only === "mode") return modeRow;
-  return (
-    <div data-skin-picker="" className="flex flex-col gap-1">
-      {modeFirst && modeRow}
+  const presets = (
+    <>
       {/* 0.5.6: the reference design's tiles inside the Appearance card: the picture,
           the name and a check. The tagline is the tile's tooltip and its
           accessible description, so the grid fits four across. */}
@@ -366,6 +373,26 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
           ) : t("settings.presets.intro")}
         </p>
       )}
+    </>
+  );
+  return (
+    <div data-skin-picker="" className="flex flex-col gap-1">
+      {modeFirst && modeRow}
+      {appearance ? (
+        <SettingsChoiceBlocks zoneId="appearanceChoices" items={{
+          interfacePresets: presets,
+          classicPalette: (
+            <DescribedRow label={t("settings.presets.classic")} description={t("settings.presets.classicHint")} rowId="classicPalette">
+              <SegmentedChoice<SkinScheme>
+                label={t("settings.presets.classic")}
+                value={place.variant === classic && !auto ? place.scheme : undefined}
+                options={schemesOf(classic).map((value) => ({ value, label: t(`settings.skin.mode.${value}`) }))}
+                onPick={(scheme) => wear(studio, classic, scheme)}
+              />
+            </DescribedRow>
+          ),
+        }} />
+      ) : presets}
       {GROUPS.filter((group) => {
         if (!showCustomize && group !== "color") return false;
         if (!showFamilies && group === "color") return false;

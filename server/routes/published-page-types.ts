@@ -73,6 +73,7 @@ export interface PublicPageOptions {
 }
 
 export interface PublishedPageRouteDeps {
+  sync?: import("../pages/page-sync-job.ts").PageSyncJob;
   pages: PublishedPages;
   /** The person's principal id on an organization server; undefined for the
    * owner of a one-person server (who manages every page). */
@@ -117,6 +118,7 @@ export interface PublishedPageRouteDeps {
   sessions?: PageSessions;
   /** The drawing people share on a page. Absent: no such route. */
   boards?: PageBoards;
+  boardBot?(viewer: NonNullable<PageViewer>): { name: string; ask(prompt: string): Promise<string> } | undefined;
   /** Someone other than the page's person commented or replied: tell its
    * person (a notification). */
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;

@@ -141,7 +141,8 @@ const UNGRANT = '{"t":"grant","on":false}';
 
 describe("which stream a computer gets", () => {
   it.each(["windows", "macos", "linux"] as const)("opens the app's own port when a %s computer joined with the app", async (os) => {
-    const { procs, take } = await connected({ client: "app", os });
+    const { procs, take, service } = await connected({ client: "app", os });
+    expect(service.list(A, BOT)[0]).toMatchObject({ os, client: "app" });
     take();
     expect(procs).toHaveLength(1);
     expect(procs[0]!.argv.slice(1)).toEqual(["--key", expect.stringContaining("technician.private.json"), ADDRESS, "7417"]);

@@ -202,9 +202,9 @@ struct MessageRow: View {
                     .environmentObject(session)
             }
         }
-        .confirmationDialog(blockTitle, isPresented: $confirmingBlock, titleVisibility: .visible) {
+        .themedConfirmation(blockTitle, isPresented: $confirmingBlock) {
             if let author = session.personAuthor(of: message, in: chat) {
-                Button("Block", role: .destructive) { Task { _ = await session.block(author) } }
+                Button("Block", role: Theme.undoableRole) { Task { _ = await session.block(author) } }
                     .accessibilityIdentifier("block-confirm")
             }
             Button("Cancel", role: .cancel) {}
@@ -249,7 +249,7 @@ struct MessageRow: View {
         if case let .bot(bot) = chat, gate.allows(.regenerate), context.regenerableMessageId == message.id {
             set.regenerate = { Task { await session.regenerate(for: bot) } }
         }
-        if quotable, gate.allows(.messagePin) {
+        if quotable || (chat.isBot && MessageActionRules.canPinList(message)), gate.allows(.messagePin) {
             let pinned = context.pinnedMessageId == message.id
             set.pinned = pinned
             let target = chat

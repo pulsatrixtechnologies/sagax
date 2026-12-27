@@ -1,12 +1,12 @@
 import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
 
 export const PAGE_MAP = {
-  chat: ["header", "composer", "routineNotice", "waitingActions", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"],
-  shell: ["sidebar", "places"],
+  chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "appForm", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptParts", "keptTools", "keptBulk", "keptRow", "diagramTools"],
+  shell: ["sidebar", "places", "inbox"],
   bot: ["page", "sections", "buttons"],
-  settings: ["rail", "general", "header", "security", "account", "usage"],
-  work: ["routines", "room"],
-  windows: ["record"],
+  settings: ["rail", "general", "header", "security", "account", "usage", "apps", "applicationGrant"],
+  work: ["routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
+  windows: ["record", "connections"],
   surfaces: ["page", "browser", "computer"],
   phone: ["chat", "sidebar", "bot"],
 } as const;
@@ -15,13 +15,26 @@ export type Page = keyof typeof PAGE_MAP;
 export type Area = { [P in Page]: `${P}.${typeof PAGE_MAP[P][number]}` }[Page];
 
 export const ZONE_AREAS = {
+  projectTabs: "work.projectTabs",
+  creationTools: "work.creationTools",
+  creationFilters: "work.creationFilters",
+  creationRow: "work.creationRow",
+  applicationGrant: "settings.applicationGrant",
+  appAccess: "settings.apps",
+  appConnections: "windows.connections",
+  drawing: "surfaces.page",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
-  waitingActions: "chat.waitingActions",
+  inbox: "shell.inbox",
+  waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
+  keptParts: "chat.keptParts",
+  keptTools: "chat.keptTools",
+  keptBulk: "chat.keptBulk",
+  keptRow: "chat.keptRow",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
-  composerBar: "chat.composer",
+  composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library",
   conversationHeader: "chat.header",
   sidebar: "shell.sidebar",
   appearanceChoices: "settings.general",

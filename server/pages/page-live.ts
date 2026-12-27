@@ -25,6 +25,8 @@ import { pageHasEditor } from "../../shared/published-pages.ts";
 import type { PageRecord } from "./page-record-types.ts";
 import type { PageChangedFrame } from "../../shared/page-changed.ts";
 
+export const boardRoom = (pageId: string) => "board:" + pageId;
+
 export interface LiveReader {
   id: string;
   name: string;
@@ -137,14 +139,24 @@ export class PageLive {
     this.send(pageId, sseEvent("state", {}));
   }
 
+  point(room: string, id: string, point: [number, number]): void {
+    this.send(room, sseEvent("cursor", { id, point }));
+  }
+
   /** The page's drawing changed: every open editor reads it again. */
-  boardChanged(page: PageRecord): void {
+  boardChanged(page: PageRecord, move?: { movedBy: string; ids: string[] }): void {
+    this.send(boardRoom(page.id), sseEvent("board", move ?? {}));
     this.send(page.id, sseEvent("board", {}), (entry) => entry.owner || pageHasEditor(page.editors, entry.id));
   }
 
   /** A draft editor admitted solely by the editors list loses the stream with that access. */
   refreshEditors(page: PageRecord): void {
-    const room = this.rooms.get(page.id);
+    this.refreshRoom(page.id, page);
+    this.refreshRoom(boardRoom(page.id), page);
+  }
+
+  private refreshRoom(roomId: string, page: PageRecord): void {
+    const room = this.rooms.get(roomId);
     if (!room) return;
     const before = room.size;
     for (const entry of room) {
@@ -153,8 +165,8 @@ export class PageLive {
       entry.res.end();
     }
     if (room.size === before) return;
-    if (!room.size) this.rooms.delete(page.id);
-    else this.presence(page.id);
+    if (!room.size) this.rooms.delete(roomId);
+    else this.presence(roomId);
     this.stopWhenEmpty();
   }
 
@@ -204,10 +216,13 @@ export class PageLive {
 
   /** The page is gone or no longer readable: every stream closes. */
   close(pageId: string): void {
-    for (const entry of this.rooms.get(pageId) ?? []) entry.res.end();
+    for (const id of [pageId, boardRoom(pageId)]) {
+      for (const entry of this.rooms.get(id) ?? []) entry.res.end();
+      this.rooms.delete(id);
+    }
     for (const res of this.links.get(pageId) ?? []) res.end();
-    this.rooms.delete(pageId);
     this.links.delete(pageId);
+    this.stopWhenEmpty();
   }
 
   private presence(pageId: string): void {

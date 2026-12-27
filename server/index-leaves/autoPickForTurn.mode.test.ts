@@ -108,7 +108,7 @@ describe("a mode in the turn's pick", () => {
       real({ bot: { ...bot(mode), modelSelection: { ...bot(mode).modelSelection, ...(effort ? { effort } : {}) } }, threadId: "t1", speaker, role, text })?.pick;
 
     it("nothing clicked: Auto decides, turn by turn (no level of the person's is added)", () => {
-      // a turn Auto hands to Heavy runs at Heavy's level, an ordinary one at the model's own (none sent)
+      // a turn Auto hands to Heavy runs at Heavy's level, an ordinary one on Grok Build at the engine's own (none sent)
       expect(ask(RISKY)).toMatchObject({ autoHeavy: "risky", selection: { effort: "high" } });
       expect(ask("hello there")?.selection.effort).toBeUndefined();
     });

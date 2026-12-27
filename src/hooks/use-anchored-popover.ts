@@ -8,14 +8,14 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 import { composerFloor, composerDock } from "@/lib/composer-floor";
-import { placePopover } from "@/lib/popover-placement";
+import { placeBeside, placePopover } from "@/lib/popover-placement";
 import { scrollParent } from "@/lib/scroll-parent";
 
 export function useAnchoredPopover(
   open: boolean,
   anchorRef: RefObject<HTMLElement | null>,
   popupRef: RefObject<HTMLElement | null>,
-  { prefer, align, gap }: { prefer: "above" | "below"; align: "start" | "end"; gap?: number },
+  { prefer, align, gap, beside }: { prefer: "above" | "below"; align: "start" | "end"; gap?: number; /** at the anchor's side while the window has the room */ beside?: boolean },
 ) {
   useLayoutEffect(() => {
     if (!open) return;
@@ -38,6 +38,12 @@ export function useAnchoredPopover(
       const viewport = window.visualViewport?.height ?? window.innerHeight;
       const floor = transcript && composerFloor(anchor);
       const view = { width: window.innerWidth, height: Math.min(viewport, floor ?? viewport) };
+      const side = beside ? placeBeside(box, { width: popup.offsetWidth, height }, view, { rtl }) : null;
+      if (side) {
+        Object.assign(popup.style, { left: `${side.left}px`, top: `${side.top}px`, maxHeight: "" });
+        popup.dataset.side = "beside";
+        return;
+      }
       const spot = placePopover(box, { width: popup.offsetWidth, height }, view, { prefer, edge, gap });
       popup.style.left = `${spot.left}px`;
       popup.style.top = `${spot.top}px`;
@@ -65,5 +71,5 @@ export function useAnchoredPopover(
       window.visualViewport?.removeEventListener("resize", place);
       observer?.disconnect();
     };
-  }, [open, anchorRef, popupRef, prefer, align, gap]);
+  }, [open, anchorRef, popupRef, prefer, align, gap, beside]);
 }

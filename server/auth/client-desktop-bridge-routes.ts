@@ -14,4 +14,7 @@ export const CLIENT_DESKTOP_BRIDGE_ROUTES: ReadonlyArray<ClientRoute> = [
   // #4471: access (always, ask or never) is set on the person's own computer, like rename and remove
   // #8610: rotate revokes one of their own computers' bridge key; pick() keeps it to their own bridges
   { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access|order|rotate)$/ },
+  // the files a computer refused, for the person whose conversation wrote them
+  { methods: ["GET", "POST"], path: /^\/api\/me\/kept-files\/[a-zA-Z0-9._-]+$/ },
+  { methods: ["GET"], path: /^\/api\/me\/kept-files\/[a-zA-Z0-9._-]+\/[a-f0-9]{64}$/ },
 ];

@@ -1,3 +1,5 @@
+import { githubAuthorizedFetch } from "../github/github-connect.ts";
+import { PageSyncJob } from "./page-sync-job.ts";
 import { join } from "node:path";
 import type { Store } from "../store.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -9,9 +11,13 @@ import type { PageLive } from "./page-live.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
 import { PageSessions } from "./page-session.ts";
 import { PageStore } from "./page-store.ts";
-import type { PublishedPages } from "./published-pages.ts";
+import type { PageRecord, PublishedPages } from "./published-pages.ts";
 
-export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: PageLive) {
+export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: PageLive, github?: {
+  freshPersonGithub(person: string): Promise<{ token: string } | undefined>;
+  localPrincipalId(): string;
+  pageOwnerActive(page: PageRecord): boolean;
+}) {
   // Ask first answers of page data reads: "Always allow" kept on disk per person
   // (the organization's Always allow policy, as for a bot's card: off, no
   // page card offers or keeps "Always allow")
@@ -31,12 +37,14 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   publishedPages.bindLive(pageSessions);
   publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId) + pageSessions.bytes(pageId) + pageBoards.bytes(pageId));
   publishedPages.onRevoked((pageId) => {
+    live?.close(pageId);
     pageLinkApprovals.forgetPage(pageId);
     pageStore.forget(pageId);
     pageFiles.forget(pageId);
   });
   // a deleted page takes its link and data approvals with it
   publishedPages.onRemoved((pageId) => {
+    live?.close(pageId);
     pageLinkApprovals.forgetPage(pageId);
     pageDataApprovals.forgetPage(pageId);
     pageStore.forget(pageId);
@@ -55,5 +63,15 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
       console.warn(`[research] the runs of a deleted conversation could not be removed: ${error instanceof Error ? error.message : String(error)}`);
     }
   });
-  return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards };
+  const pageSync = new PageSyncJob({
+    dir: dataDir, pages: publishedPages, store: pageStore, active: github?.pageOwnerActive,
+    busy: (id) => pageSessions.holds(id),
+    connect: async (person) => {
+      if (!github) return undefined;
+      const principal = publishedPages.organizationServer() ? person : github.localPrincipalId();
+      const connection = await github.freshPersonGithub(principal);
+      return connection?.token ? githubAuthorizedFetch(connection.token) : undefined;
+    },
+  });
+  return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync };
 }

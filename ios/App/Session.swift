@@ -234,9 +234,10 @@ final class Session: ObservableObject {
     private var rosterFactsSummaries: [ChatSummary] = []
     private var rosterFactsWaiting = Set<String>()
     private lazy var streamFlush = FrameCoalescer(maxRate: 30) { [weak self] in self?.flushStream() }
+    @Published var pendingDot: DotRequest?
     @Published private(set) var connection: Connection? {
         didSet {
-            if oldValue?.id != connection?.id { chatLatency = nil }
+            if oldValue?.id != connection?.id { chatLatency = nil; pendingDot = nil }
             watchPublisher.scheduleUpdate()
         }
     }
@@ -302,6 +303,7 @@ final class Session: ObservableObject {
     /// update." until the next connection (2026-10-28).
     @Published var routineFoldersMissing = false
     /// One exact message the next opened chat should reveal.
+    @Published private(set) var pinnedFocus: (message: String, index: Int)?
     @Published private(set) var focusedMessageId: String?
     /// Fresh topic drafts (Session+FreshTopic.swift): per bot, the thread a
     /// new, empty topic is drawn over until its first message creates it.
@@ -616,7 +618,7 @@ final class Session: ObservableObject {
             // right" instead of loading).
             let preview = Connection(
                 id: "preview-current",
-                name: "Milind’s MacBook Pro",
+                name: "Studio Mac",
                 host: "preview.tailnet.ts.net",
                 port: 8810,
                 allowedTailnetHost: "preview.tailnet.ts.net"
@@ -669,6 +671,22 @@ final class Session: ObservableObject {
                 // One set of the outbound call cards per screenshot (OutboundPreview.json).
                 let keep = "preview-outbound-\(arguments[flag + 1])"
                 state.bots.removeAll { $0.id != keep }
+            }
+            if let flag = arguments.firstIndex(of: "-duet-primary"), arguments.indices.contains(flag + 1) {
+                // Duet captures: the fixture bot that holds the Primary Bot
+                // role, so its conversation is Duet's first screen
+                // (`-duet-empty`: with nothing said yet, read to its start).
+                let id = arguments[flag + 1]
+                for index in state.bots.indices {
+                    state.bots[index].chiefOfStaff = state.bots[index].id == id
+                    guard state.bots[index].id == id, arguments.contains("-duet-empty") else { continue }
+                    let thread = state.bots[index].threadId
+                    state.messages[thread] = []
+                    state.hasMore[thread] = false
+                    state.activeLeafIds[thread] = nil
+                    state.bots[index].activeLeafId = nil
+                    state.bots[index].busy = false
+                }
             }
             if arguments.contains("-chat-focus-preview") {
                 // Put the requested reply several screens inside the fold.
@@ -1305,6 +1323,14 @@ final class Session: ObservableObject {
             pairingRequested = true
         case let .chat(threadId):
             openChat(threadId: threadId)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            if let id = query?.first(where: { $0.name == "pin" })?.value,
+               let value = query?.first(where: { $0.name == "item" })?.value, let index = Int(value),
+               let pin = state.pinnedWidgets.first(where: { $0.threadID == threadId && $0.messageID == id }),
+               pin.items.indices.contains(index) {
+                pinnedFocus = (id, index)
+                Task { await jump(to: id, inThread: threadId) }
+            }
         case let .bot(id):
             openBot(id: id)
         case let .page(id):
@@ -3608,6 +3634,12 @@ final class Session: ObservableObject {
 
     func consumeFocus(_ messageId: String) {
         if focusedMessageId == messageId { focusedMessageId = nil }
+        if pinnedFocus?.message == messageId {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                if pinnedFocus?.message == messageId { pinnedFocus = nil }
+            }
+        }
     }
 
     @discardableResult

@@ -25,6 +25,7 @@ import {
 import { DATA_DIR } from "../config.ts";
 import { tokenForInsightsAuth } from "../insights/session-tokens.ts";
 import { appendInsightEvent, insightsCaptureEnabled } from "../insights/events-store.ts";
+import { isInsightDimension, readInsights } from "../insights/read.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface InsightsEventsRouteDeps {
@@ -107,7 +108,18 @@ function rowFromEvent(value: unknown, token: string, now: string): Record<string
 
 export function createInsightsEventRoutes(deps: InsightsEventsRouteDeps = {}): RouteHandler {
   const fits = createEventRate(deps.now ?? Date.now);
-  return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
+  return async ({ req, res, path, method, auth, url, json, readBody }: RouteContext) => {
+    // GET remains admin scope by default, outside both CLIENT_ALLOW and usage.view.
+    if (path === "/api/insights" && method === "GET") {
+      if (!insightsCaptureEnabled()) return json(res, 404, { error: "not found" });
+      const params = url.searchParams;
+      const groupBy = params.get("groupBy") ?? "product";
+      if (!isInsightDimension(groupBy) || params.size > 1 || (params.size === 1 && !params.has("groupBy"))) {
+        return json(res, 400, { error: "invalid insights grouping" });
+      }
+      const rows = await readInsights(deps.dataDir ?? DATA_DIR, groupBy, deps.now?.() ?? Date.now());
+      return json(res, 200, { groupBy, rows });
+    }
     if (path !== "/api/insights/events" || method !== "POST") return PASS;
     // A small ceiling of its own, not the shared send ceiling: 256 KiB is
     // room for a full batch of 50 catalog events with margin; anything over

@@ -9,7 +9,9 @@ final class MascotShadowTests: XCTestCase {
     private func styles() throws -> String {
         // ios/Tests/CompanionCoreTests/<this file> -> the repository root
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("src/styles.css"), encoding: .utf8)
+        // the reference theme has a sheet of its own
+        return try ["src/styles.css", "src/styles/skins/reference.css"]
+            .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
     }
 
     /// `rgba(r,g,b,a)` of a custom property inside one skin's block.
@@ -33,6 +35,8 @@ final class MascotShadowTests: XCTestCase {
                 continue
             }
             let shadow = try XCTUnwrap(tone, "\(id.rawValue) is light: a shadow")
+            // the phone's own layout has no block in the desktop's stylesheet
+            if id.isDuet { continue }
             let color = try XCTUnwrap(rgba("--mascot-shadow-color", skin: id.rawValue, in: css), "\(id.rawValue) in styles.css")
             let wide = try XCTUnwrap(rgba("--mascot-shadow-wide", skin: id.rawValue, in: css))
             XCTAssertEqual(shadow.color.hex, color.0, id.rawValue)

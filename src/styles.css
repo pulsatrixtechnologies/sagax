@@ -24,6 +24,9 @@
 @import "./styles/skin-switch.css";
 /* The conversation bubbles per skin and variant, generated (pnpm gen:bubble). Its selectors outweigh the skin blocks' own --color-bubble-user. */
 @import "./styles/skin-bubble.css";
+/* The focus rail and split layout: unscoped layout rules, not a skin, so
+   ahead of the family sheets, which styles.css holds last. */
+@import "./styles/focus-pins.css";
 
 /* Schibsted Grotesk (OFL-1.1, the Schibsted-Grotesk Project Authors; variable,
    Latin subset): the closest free face of the Claude family
@@ -4389,6 +4392,35 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
+/* A row of tabs that scrolls sideways (src/lib/tab-wheel-scroll.ts TAB_ROW):
+   a 24px fade at an edge only while that edge hides something. It follows the
+   scroll itself; a row that fits has no scroll, so no fade. A browser without
+   scroll timelines cuts the row at its edge. */
+@property --tab-row-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --tab-row-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes tab-row-edges {
+  0% { --tab-row-left: 0px; --tab-row-right: 24px; }
+  12%, 88% { --tab-row-left: 24px; --tab-row-right: 24px; }
+  100% { --tab-row-left: 24px; --tab-row-right: 0px; }
+}
+/* Keep all four short Usage labels visible in a narrow card. */
+@container (width < 320px) {
+  [data-usage-segments] .tab-row button { padding-inline: 0.3125rem; }
+}
+/* A keyboard focus ring sits outside its control, where a row that scrolls
+   cuts it: in a tab row it is drawn inward. */
+.tab-row button:focus-visible:not([data-pointer-focus]) { outline-offset: -2px; --tw-ring-inset: inset; }
+@supports (animation-timeline: scroll(self inline)) {
+  .tab-row,
+  :root[data-reduced-motion="true"] .tab-row {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
+    /* This mask reports overflow even under the global reduced-motion reset.
+       Only scrolling changes it, never elapsed time. */
+    animation: tab-row-edges linear both !important;
+    animation-timeline: scroll(self inline) !important;
+  }
+}
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after
    another closed only fades (`instant`). A pinned record window opens like
@@ -4766,6 +4798,11 @@ html[data-morph]::view-transition-new(.morph-resting) {
     min-height: 44px;
   }
   .tool-call-line [data-step-source] { display: none; }
+  /* #9901: a counted row whose calls share no target has no second line */
+  [data-testid="activity-run-repeat"] > .tool-call-line:not(:has([data-step-target])) {
+    grid-template-areas: "icon label time chevron";
+    align-content: center;
+  }
 }
 .thinking-shimmer {
   position: relative;
@@ -6012,9 +6049,18 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    character reads on a light surface without any disc or tile behind it.
    The owl is not in this list (#10188): its svg breathes, and a blurred filter
    around a moving child is blurred again on every frame. Its shadow is a still
-   element under it (src/components/OwlShadow.tsx). */
+   element under it (src/components/OwlShadow.tsx). A shape that lives in the
+   sidebar, and a small character that breathes, draw their own
+   (`data-own-shadow`, src/components/mascot-shadow.ts): this same shadow,
+   blurred once and moved with the body. */
 :is(.shape-mascot, .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
   filter: var(--mascot-filter, none);
+}
+.shape-mascot[data-own-shadow],
+:is(.bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot)[data-own-shadow] {
+  filter: none;
+  /* a filter makes one layer of what it holds: keep that without it */
+  isolation: isolate;
 }
 
 /* Window drag regions. The whole top strip of the window moves the window:
@@ -7005,6 +7051,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+/* #9901: the reference skins' groups stand further from the window's ground
+   than the shared mix above draws them (1.2:1 and more). */
+[data-skin="reference-light"]:root,
+[data-skin="reference-dark"]:root {
+  --settings-card: color-mix(in srgb, var(--color-ink) 9.5%, var(--color-app));
+  --settings-card-line: color-mix(in srgb, var(--color-ink) 17%, var(--color-app));
+}
 /* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
    the theme's own colour here; the other themes name none and keep the blue. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {
@@ -7481,8 +7534,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     }
     &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
     /* When tools stay open for filtering or focus, keep the rows clickable. */
-    &:not(:has(.ui-movable))[data-tools-pinned] thead::after,
-    &[data-filtered] thead::after {
+    &:not(:has(.ui-movable))[data-tools-pinned] [data-block-head]::after,
+    &[data-filtered] [data-block-head]::after {
       content: "";
       display: table-row;
       height: 38px;
@@ -7573,6 +7626,17 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
   & .code-gutter { opacity: 1; }
 }
+
+/* The answers of a floating card in a low window (#10796): Deny and Allow
+   once side by side, as easy to reach; what is wider reads under them. */
+.approval-low [data-approval-actions] {
+  & > div { display: contents; }
+  & > div > *, & > [data-mail-tool-covers] { order: 3; flex: 1 0 100%; margin: 0; }
+  & > [data-mail-tool-covers] { order: 2; }
+  & > div > :is([data-decision="deny"], [data-decision="allow"], [data-decision="review"]) { order: 1; flex: 1 1 0; }
+}
+/* the keyboard brings each answer up by itself: the line that says more stays out of its way */
+.approval-low:has(button:focus-visible) + [data-approval-more] { visibility: hidden; }
 
 /* A diagram wider than a phone's column (#10173): a shade at the edge where it
    goes on, gone once that end is reached. Drawn by the scroll itself. */

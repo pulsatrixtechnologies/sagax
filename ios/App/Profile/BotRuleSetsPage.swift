@@ -62,7 +62,7 @@ struct BotRuleSetsPage: View {
             Button("Save") { commitName() }
                 .disabled(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .confirmationDialog(
+        .themedConfirmation(
             Text("Delete"),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .hidden,
@@ -316,8 +316,8 @@ struct BotRuleSetEditor: View {
                     .accessibilityIdentifier("rule-set-editor.save")
             }
         }
-        .confirmationDialog(Text("Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) {
+        .themedConfirmation(Text("Discard changes?"), isPresented: $confirmingDiscard) {
+            Button("Discard changes", role: Theme.undoableRole) {
                 draft = base
                 dismiss()
             }

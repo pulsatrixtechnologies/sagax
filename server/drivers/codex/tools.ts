@@ -240,7 +240,7 @@ s.handleServerRequest = (msg: any) => {
     choices,
     ...(protocolQuestions ? { questions: protocolQuestions.map((pair) => pair.question) } : {}),
     // A connected server's form: no mode and no note of Sagax's answers it for the person.
-    ...(form ? { personOnly: true as const } : {}),
+    ...(form ? { personOnly: true as const, askTitle: boundedLabel(params.serverName) ?? "An MCP server" } : {}),
     approvalScope: s.controlsHost ? "local-computer" : undefined,
     requiresExplicitApproval: isAdditionalPermission || (
       (method === "execCommandApproval" || method === "item/commandExecution/requestApproval") &&

@@ -84,7 +84,7 @@ public enum CronDescribe {
     }
 
     /// "8 AM" / "8 h" on the hour, "8:30 AM" / "8 h 30" otherwise.
-    private static func clock(_ hour: Int, _ minute: Int, _ language: Language, forceMinutes: Bool = false) -> String {
+    static func clock(_ hour: Int, _ minute: Int, _ language: Language, forceMinutes: Bool = false) -> String {
         let mm = String(format: "%02d", minute)
         if language == .fr { return minute == 0 && !forceMinutes ? "\(hour) h" : "\(hour) h \(mm)" }
         let h12 = hour % 12 == 0 ? 12 : hour % 12

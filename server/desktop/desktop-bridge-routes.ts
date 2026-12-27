@@ -25,6 +25,8 @@
 // session, never from the body, and a private secret (x-sagax-bridge-secret,
 // held by the desktop's main process only) binds poll and results to the
 // exact desktop that registered.
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
 import { z } from "zod";
@@ -202,7 +204,8 @@ export function createDesktopBridgeRoutes(deps: {
       return json(res, 200, { offered: true });
     }
     const publishMatch = LOCAL_MODELS_PUBLISH.exec(path);
-    if (path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && path !== LOCAL_MODEL_PULL_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
+    const kept = /^\/api\/me\/kept-files\/([a-zA-Z0-9._-]+)(?:\/([a-f0-9]{64}))?$/.exec(path);
+    if (!kept && path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && path !== LOCAL_MODEL_PULL_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
     res.setHeader("cache-control", "no-store");
     // Organization: Pulsatrix principal required, same key as before (#4856 review).
     // Solo paired workspace: personKey (principal or legacy hashed session/email).
@@ -212,6 +215,25 @@ export function createDesktopBridgeRoutes(deps: {
         error: deps.organization() ? "Sign in with Pulsatrix to connect your computer." : "Pair this desktop first.",
         code: deps.organization() ? "identity_perspicax" : "identity_session",
       });
+    }
+    if (kept) {
+      const thread = kept[1]!;
+      if (method === "GET") {
+        if (!kept[2]) return json(res, 200, { files: deps.bridges.keptFiles(person, thread) });
+        const content = deps.bridges.keptContent(person, thread, kept[2]);
+        if (!content) return json(res, 404, { error: "File unavailable" });
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("Content-Disposition", "attachment");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        await pipeline(Readable.from(content), res);
+        return;
+      }
+      if (method !== "POST" || kept[2]) return json(res, 405, { error: "method not allowed" });
+      if (!/^application\/json\b/i.test(String(req.headers["content-type"]))) return json(res, 415, { error: "JSON required" });
+      const parsed = z.object({ ids: z.array(z.string()), action: z.enum(["retry", "saved", "remove"]) }).safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Invalid selection" });
+      const ok = deps.bridges.changeKept(person, thread, parsed.data.ids, parsed.data.action);
+      return json(res, ok ? 200 : 409, { ok });
     }
     if (path === "/api/me/desktop-bridge") {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
@@ -332,6 +354,7 @@ export function createDesktopBridgeRoutes(deps: {
         const parsed = connectBody.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
         const { sleepReplay, ...registration } = parsed.data;
+        if (req.headers["x-sagax-chunked-return"] === "1") registration.capabilities.chunkedReturn = true;
         const power = deps.bridges.register(registration, auth.session.id, secret, sleepReplay);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
         return json(res, 200, { ok: true, person, ...power });

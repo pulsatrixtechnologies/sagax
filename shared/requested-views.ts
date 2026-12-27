@@ -8,6 +8,10 @@
 // (RICH_OUTPUT_PROMPT, WIDGET_PROMPT). Approval cards, connection cards and
 // attachments the person asked for are not views and are never held back.
 //
+// One exception (#9883): a finished computer or browser session leaves its
+// last frame as one compact row (`finalCapture`), never a picture in the
+// thread until the person opens it.
+//
 // The server applies it when a row is created (server/index.ts) and marks
 // the rows it lets through `requested: true`; clients draw a video or screen
 // row only with that mark, so rows stored before this rule stay hidden.

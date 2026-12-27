@@ -118,6 +118,25 @@ describe("the approval rule card in French", () => {
   beforeAll(async () => { await loadLocale("fr"); });
   afterAll(async () => { await loadLocale("en"); });
 
+  const change = (action: string, answered?: string) => card({
+    title: "Rules update", subtitle: "Change this bot's rules? · Alexandria", tool: "rules_update", answered,
+    rulesChangeRequest: { action, requestedBy: "member", requestedByName: "Alexandria", set: "Atlas", oldText: "Avant", text: "Après" },
+  });
+
+  it.each([["append", "Ajouter la règle : Après"], ["replace", "Remplacer :\nAvant\npar :\nAprès"], ["remove", "Retirer : Avant"]])("shows the member's %s in the reader's language", (action, words) => {
+    show(approval(change(action)));
+    expect(host.textContent).toContain("Changer les règles de ce bot ?");
+    expect(host.textContent).toContain("Alexandria");
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).toContain("Liste de règles : Atlas");
+    expect(host.textContent).not.toMatch(/Rules update|rules_update|Change this/);
+  });
+
+  it.each(["allow", "deny"])("names the member's change on the %s receipt", (answer) => {
+    show(approval(change("append", answer)));
+    expect(host.querySelector("[data-testid='proposal-receipt']")?.textContent).toContain("Ajouter la règle : Après");
+  });
+
   const sentence = "lire les fichiers de Documents et en faire un résumé pour la réunion du lundi";
   const request: RuleRequestCardData = {
     version: 1, requestId: "r1", botId: bot.id, threadId: "t1", ownerId: "person", scopeBotId: bot.id, scopeBotName: bot.name,

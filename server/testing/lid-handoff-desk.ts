@@ -80,10 +80,11 @@ export class Desk {
 
   /** Connect (a fresh registration, as the app does on every start). With
    * `replay`, the app replays a sleep the server did not acknowledge. */
+  chunked = true;
   connect(replay?: number) {
     this.registration = {
       id: randomUUID(), name: this.name, platform: this.platform, attachmentsDir: join(this.disk, ".attachments"),
-      capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, ...(this.older ? {} : { exclusiveWrite: true }) } as DesktopBridgeRegistration["capabilities"],
+      capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, ...(this.older ? {} : { exclusiveWrite: true, chunkedReturn: this.chunked }) } as DesktopBridgeRegistration["capabilities"],
     };
     const power = this.world.bridges.register(this.registration, this.session, SECRET, replay === undefined ? undefined : { person: this.person, computerId: this.tag, sequence: replay });
     this.tag = power.computerId;

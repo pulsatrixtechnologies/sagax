@@ -67,14 +67,6 @@ it("casts the shadows the skin's filter casts", () => {
   expect(cast).toEqual(SHADOW_LAYERS);
 });
 
-it("keeps the small moving shadow off the accelerated canvas path", () => {
-  const canvas = mascot("drop-shadow(0 0 1px black)");
-  paintShadow(canvas, "sidebar", breath(0), BOX, 2);
-  const contexts = vi.mocked(HTMLCanvasElement.prototype.getContext).mock;
-  const first = contexts.contexts.indexOf(canvas);
-  expect(contexts.calls[first]).toEqual(["2d", { willReadFrequently: true }]);
-});
-
 it("does not resubmit the shadow for a frame with only an eye change", () => {
   const canvas = mascot("drop-shadow(0 0 1px black)");
   const frame = breath(0);

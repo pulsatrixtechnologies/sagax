@@ -117,9 +117,7 @@ export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: Stil
   const key = place && colors ? `${name}|${place.turn}|${box.size}|${ratio}|${colors.join("|")}` : "";
   // The eyes can change without moving the body. Keep the exact previous pixels in that case.
   if (place && previous?.key === key && place.at.every((value, i) => value === previous.at[i])) return;
-  // Chromium can spend more submitting these small copies than sampling the
-  // cached picture in software. Prefer a CPU surface for the shadow alone.
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);

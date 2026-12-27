@@ -2308,9 +2308,7 @@ const windowNudger = createWindowNudger(undefined, () => {
     app.focus();
   }
 }, process.platform);
-// Presence (shared/presence.ts): whether the person is at this computer.
-// The main window only, its top frame only; the answer is a state and a
-// number of seconds, so an organization server's page may ask too.
+// Presence (shared/presence.ts) gives only state and idle seconds to the main window top frame, including organization pages.
 ipcMain.handle("desktop:system-idle", (event) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return null;
@@ -2320,8 +2318,7 @@ ipcMain.handle("desktop:system-idle", (event) => {
   return systemIdleSnapshot(powerMonitor);
 });
 
-/** The main window's top frame, the only page that may ask for attention:
- * any account's page (a hidden account still notifies, as a chat app does). */
+/** Only the main window's top frame may request attention, including hidden accounts on saved servers. */
 function fromMainWindowTop(event) {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed() || !isMainWindowPage(event.sender)) return false;
@@ -2329,17 +2326,12 @@ function fromMainWindowTop(event) {
   const mainFrame = event.sender?.mainFrame;
   return !(frame && mainFrame && frame !== mainFrame);
 }
-
-// Hidden accounts on saved servers also need to reconnect for notifications.
 ipcMain.handle("desktop:retry-delay", (event, ms) => {
-  if (!fromMainWindowTop(event) || !Number.isInteger(ms) || ms < 500 || ms > 10_000) {
-    throw new Error("Invalid desktop retry request");
-  }
+  if (!fromMainWindowTop(event) || !Number.isInteger(ms) || ms < 500 || ms > 10_000) throw new Error("Invalid desktop retry request");
   return new Promise((resolve) => setTimeout(resolve, ms));
 });
 
-/** Which account's page asked for each notification still on screen, so a
- * click opens that account and tells its page (bounded, oldest first). */
+/** Track on-screen notifications by account so clicks open and notify its page. Evict oldest first. */
 const notificationAccounts = new Map();
 function rememberNotificationAccount(event, request) {
   const id = typeof request?.id === "string" ? request.id : null;

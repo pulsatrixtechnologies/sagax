@@ -1,10 +1,9 @@
-import { DeviceAuthController } from "../device-auth.ts";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
-import { MINIMAX_DEVICE_SIGN_IN, MinimaxCodeAgentDriver } from "./minimaxCode.ts";
+import { MinimaxCodeAgentDriver, MinimaxDeviceAuthController } from "./minimaxCode.ts";
 import { expect, it, vi } from "vitest";
 import { instanceConfigs } from "../../config.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
@@ -50,7 +49,7 @@ dir="$MINIMAX_DATA_DIR/auth/prod/en/mcode-public"
 mkdir -p "$dir"
 echo '{"status":"${status}"}' > "$dir/auth-state.json"
 `, { mode: 0o700 });
-    const controller = new DeviceAuthController(MINIMAX_DEVICE_SIGN_IN, {
+    const controller = new MinimaxDeviceAuthController({
       cli, environment: () => ({ HOME: home, MINIMAX_DATA_DIR: join(home, "data"), PATH: process.env.PATH }),
       startupTimeoutMs: 3000,
     });

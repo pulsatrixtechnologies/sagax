@@ -289,7 +289,6 @@ export function desktopToolOperation(name: string, args: Record<string, unknown>
       };
     case "write_file": {
       if (typeof args.content !== "string") throw new Error("content must be a string");
-      if (args.content.length > 1_400_000) throw new Error("content is larger than 1 MiB; write it in parts or generate it with run_command");
       const path = str(args.path, "path", 4096);
       if (args.encoding !== "base64") return { action: "write_file", path, content: args.content, encoding: "utf8" };
       // #2740: a script sent in base64 is written as the text it is, so the

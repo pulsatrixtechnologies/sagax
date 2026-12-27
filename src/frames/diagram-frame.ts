@@ -22,14 +22,37 @@ window.Image = function (width?: number, height?: number) {
   return image;
 } as unknown as typeof Image;
 
-const draw: DrawDiagram = async (id, code, configJson) => {
+/** The SVG with the size of its smallest words on it, in its own units: a phone
+ * never draws them too small to read (#10173). Read here, where it is laid out. */
+function withTextSize(svg: string): string {
+  const page = document.createElement("div");
+  page.innerHTML = svg;
+  document.body.append(page);
+  const sizes = [...page.querySelectorAll("svg *")]
+    .filter((element) => !["style", "title", "desc"].includes(element.localName) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
+    .map((element) => Number.parseFloat(getComputedStyle(element).fontSize))
+    .filter((size) => size > 0);
+  page.remove();
+  return sizes.length ? svg.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : svg;
+}
+
+const drawOne: DrawDiagram = async (id, code, configJson) => {
   const [{ default: mermaid }] = await Promise.all([
     import("mermaid"),
     // a face not loaded yet would measure as another one
     document.fonts.load('14px "Geist Variable"').catch(() => undefined),
   ]);
   mermaid.initialize(JSON.parse(configJson));
-  return (await mermaid.render(id, code)).svg;
+  return withTextSize((await mermaid.render(id, code)).svg);
 };
-window.drawDiagram = draw;
+
+// Mermaid holds one configuration for the page and queues its drawings: set
+// while another one waits, it would colour that one. A diagram that names its
+// own theme differs from its neighbours, so each has its turn whole (#10173).
+let turn: Promise<unknown> = Promise.resolve();
+window.drawDiagram = (...diagram) => {
+  const drawn = turn.then(() => drawOne(...diagram));
+  turn = drawn.catch(() => undefined);
+  return drawn;
+};
 window.frameElement?.dispatchEvent(new Event(DIAGRAM_READY_EVENT));

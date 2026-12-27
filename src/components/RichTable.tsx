@@ -14,7 +14,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, Table2, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -329,6 +329,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           )}
         </BlockActions>
       </div>
+      {revealTools && <span data-block-reveal="" aria-hidden="true"><SlidersHorizontal size={13} /></span>}
       <div className="relative min-w-0">
         <div
           ref={scroll.ref}

@@ -5,7 +5,7 @@
 import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, SlidersHorizontal, WrapText, X } from "lucide-react";
 import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { nearScreenNow, whenNearScreen } from "@/lib/on-screen";
@@ -321,6 +321,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           </BlockActions>
         </div>
       </div>
+      {revealTools && <span data-block-reveal="" aria-hidden="true"><SlidersHorizontal size={14} /></span>}
       {/* Padding sits outside the fold, so 18rem is sixteen 18px rows. */}
       <div data-code-body="" className="py-2">
         <div

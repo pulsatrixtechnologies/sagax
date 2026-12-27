@@ -138,7 +138,7 @@ describe("a table in a reply", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
     return css.split("[data-reveal-tools] {")[1]!.split("/* ── Skin families with a sheet")[0]!;
   };
-  const mouse = () => reveal().split("@media (hover: hover) and (pointer: fine) {")[1]!;
+  const mouse = () => reveal().split("@media (hover: hover) and (pointer: fine) {").slice(1).join("");
 
   it("floats the tools over the content for a mouse, with no band kept above it (#10175)", () => {
     const blocks = reveal().split('[data-reveal-tools="table"]')[0]!;
@@ -169,9 +169,20 @@ describe("a table in a reply", () => {
     expect(reveal()).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*& > \[data-code-body\] \{ min-height: 44px; \}/);
   });
 
-  it("reveals tools for keyboard focus and open menus without pinning them after Copy", () => {
-    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    expect(css).toContain(':not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools]');
+  // The strip covers content while it shows, so only its own corner opens it.
+  it("opens the tools from their corner, never from the content (#10175)", () => {
+    const css = mouse();
+    expect(css).toContain(":not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded=\"true\"])) > [data-block-tools]");
+    // not the pointer on the block, nor a focused link or an expanded fold inside it
+    expect(css).not.toContain(":not(:hover, :has(:focus-visible)");
+  });
+
+  it("keeps the tools button where there is no text (#10175)", () => {
+    const css = mouse();
+    expect(css).toMatch(/:has\(\[data-code-copy\]\) \.code-fence \{ margin-right: 68px; \}/);
+    // one column beside the table, which the fit measures: the cells are not padded as well
+    expect(css).toMatch(/& \[data-table-scroll\] \{ margin-inline-end: 28px; \}/);
+    expect(css).not.toContain("th:last-child");
   });
 
   it("keeps prose beside a chat table at reading width", () => {

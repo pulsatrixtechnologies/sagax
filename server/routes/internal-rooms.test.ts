@@ -163,6 +163,7 @@ function call(
     method?: string;
     body?: Record<string, unknown>;
     capability?: InternalRouteContext["capability"];
+    reachOut?: InternalRouteContext["reachOut"];
   },
 ) {
   const sent: Array<{ status: number; body: unknown }> = [];
@@ -172,6 +173,7 @@ function call(
     method: opts.method ?? "POST",
     url: new URL(`http://x${opts.path}`),
     headers: {},
+    ...(opts.reachOut ? { reachOut: opts.reachOut } : {}),
     json: ((_r, status, body) => {
       sent.push({ status, body });
     }) as InternalRouteContext["json"],
@@ -221,6 +223,24 @@ describe("createInternalRoomsRoutes", () => {
     expect(sent[0]?.status).toBe(201);
     expect(sent[0]?.body).toMatchObject({ ok: true, roomName: ROOM.name });
     expect(offerRoomPostToBots).toHaveBeenCalled();
+  });
+
+  it("asks first when somebody else reads the room, where the turn says to ask, and draws no other card", async () => {
+    for (const [humanIds, answer, status, asks] of [
+      [["pr_owner", "pr_ben"], "allowed", 201, 1], [["pr_owner", "pr_ben"], { status: 403, body: { error: "no", code: "unproven_not_allowed" } }, 403, 1],
+      [["pr_owner", "pr_ben"], null, 201, 1], [["PR_OWNER"], "allowed", 201, 0], [undefined, "allowed", 201, 0],
+    ] as const) {
+      const reachOut = vi.fn(async () => answer as never), peer = vi.fn(() => false);
+      const deps = baseDeps({ effectiveBotOwner: () => "pr_owner", peerReviewRequired: peer });
+      const room = { ...ROOM, humanIds };
+      deps.store.group = () => room as never;
+      const { sent, run } = call(createInternalRoomsRoutes(deps), { path: "/api/internal/post-to-room", body: { groupId: ROOM.id, message: "hello room" }, reachOut });
+      await run();
+      expect(sent[0]?.status, JSON.stringify([humanIds, answer])).toBe(status);
+      expect(reachOut).toHaveBeenCalledTimes(asks);
+      if (asks) expect(reachOut).toHaveBeenCalledWith({ room: ROOM.name, message: "hello room", group_id: ROOM.id });
+      expect(peer, "the other card is not even considered after her yes").toHaveBeenCalledTimes(asks && answer === "allowed" ? 0 : status === 403 ? 0 : 1);
+    }
   });
 
   it("titles the post from stored text and directs notifications and bot replies to its thread", async () => {

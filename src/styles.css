@@ -2876,6 +2876,11 @@
 .chat-md > [role="heading"]:first-child {
   margin-top: 0;
 }
+/* A reply being written draws each block apart: its sections keep the gap they
+   have once it is done (LiveReply.tsx, #10178). */
+[data-live-reply] :not(:first-child) > .chat-md > [role="heading"]:first-child {
+  margin-top: 1rem;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);
@@ -7472,6 +7477,17 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     & .code-fence { margin-left: 36px; margin-right: 0; }
   }
   & .code-gutter { opacity: 1; }
+}
+
+/* A diagram wider than a phone's column (#10173): a shade at the edge where it
+   goes on, gone once that end is reached. Drawn by the scroll itself. */
+.diagram-pan {
+  --pan-shade: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--color-inset) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--color-inset) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to right, var(--pan-shade), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--pan-shade), transparent) right / 12px 100% no-repeat scroll;
 }
 
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────

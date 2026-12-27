@@ -77,6 +77,10 @@ public extension CompanionClient {
         parts.scheme = parts.scheme == "https" ? "wss" : "ws"
         guard let socketURL = parts.url else { throw APIError.badURL }
         request.url = socketURL
+        // An idle timeout, as for the event stream: the 20 seconds of an
+        // ordinary call would cut a screen that merely stays still.
+        // RemoteHeartbeat finds a real loss well before this.
+        request.timeoutInterval = 90
         let socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = 8 * 1024 * 1024 + 1
         return socket

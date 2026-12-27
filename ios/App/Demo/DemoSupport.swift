@@ -124,7 +124,7 @@ struct DemoBanner: View {
     }
 
     private var sentence: some View {
-        Text("Made-up data, nothing leaves this phone.")
+        Text("Made-up data, nothing leaves this device.")
             .font(Theme.Font.label)
             .foregroundStyle(Theme.textSecondary)
     }

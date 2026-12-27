@@ -59,11 +59,11 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Design
 
-- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
-- Classic light and dark use Studio without applying a layout preset or changing focus (#9855).
+- Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
-- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.
+- Pulsatrix, Studio and Atelier share Appearance > Conversation > Message bar (default Compact, model in +).
+- Studio classics keep the layout (2026-12-27, #9855).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).

@@ -580,6 +580,7 @@ struct ChatView: View {
         AnyView(screenLifecycle)
         .task {
             takePendingPanelDoor(session.pendingPanelDoor)
+            takeDotAction()
         }
         .onAppear { voiceNote.onCapped = { sendVoiceNote() } }
         .observeBeside {
@@ -608,6 +609,7 @@ struct ChatView: View {
                     panelSection = .access
                     showingPanel = true
                 }
+                .onValueChange(of: session.pendingDot) { _ in takeDotAction() }
                 .onValueChange(of: session.pendingPanelDoor) { door in
                     takePendingPanelDoor(door)
                 }

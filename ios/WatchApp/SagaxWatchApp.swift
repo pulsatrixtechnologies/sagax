@@ -70,7 +70,7 @@ enum WatchDemo {
         return server
     }()
 
-    static var offersCall: Bool { ["call", "rise", "dim-more"].contains(screen ?? "") }
+    static var offersCall: Bool { ["call", "rise", "dim-more", "dot"].contains(screen ?? "") }
 
     static var opensInboxReply: Bool { screen == "inbox-reply" }
 
@@ -107,6 +107,7 @@ extension EnvironmentValues {
 enum WatchDestination: Hashable {
     /// A display card opens live chat. History supplies a past thread.
     case chat(String, threadId: String?)
+    case dot(String, DotAction)
     case call(String)
     case history(String)
     case waiting
@@ -121,6 +122,7 @@ private struct WatchHome: View {
     @ObservedObject private var call = WatchCallModel.shared
     @Environment(\.scenePhase) private var phase
     @AppStorage(WatchChosenBot.storageKey) private var chosenBotId = ""
+    @State private var pendingDot: DotAction?
     @State private var path: [WatchDestination] = []
     @State private var rows: [WatchBotRow] = []
     @State private var displayCards: [WatchDisplayCard] = []
@@ -173,6 +175,12 @@ private struct WatchHome: View {
                     if let row = rows.first(where: { $0.id == id }) {
                         WatchChat(bot: row.bot, threadId: threadId, session: session)
                     }
+                case .dot(let id, let action):
+                    if let row = rows.first(where: { $0.id == id }) {
+                        WatchChat(bot: row.bot, session: session, dotAction: action) { next in
+                            if next == .call { path.append(.call(id)) }
+                        }
+                    }
                 case .history(let id):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchHistoryView(bot: bot, session: session)
@@ -204,7 +212,10 @@ private struct WatchHome: View {
             meeting.resume(session: session)
             #if DEBUG
             if path.isEmpty {
-                if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
+                if WatchDemo.screen == "dot" {
+                    pendingDot = .read
+                    openDot()
+                } else if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     open(pixel.id)
                 } else if WatchDemo.screen == "call", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
@@ -274,6 +285,10 @@ private struct WatchHome: View {
             }
         }
         .onOpenURL { url in
+            if let action = DotAction(watchURL: url) {
+                pendingDot = action
+                openDot()
+            }
             if url == WatchWaitingLink.url { notifications.openInbox = true }
         }
         .onChange(of: notifications.openInbox, initial: true) { _, open in
@@ -288,6 +303,12 @@ private struct WatchHome: View {
         .onChange(of: session.phoneCallEndedAt) { _, _ in
             call.phoneEnded()
         }
+    }
+
+    private func openDot() {
+        guard let action = pendingDot, let bot = PrimaryBotChoice.bot(chosenId: nil, bots: rows.map(\.bot)) else { return }
+        pendingDot = nil
+        path = action == .call ? [.call(bot.id)] : [.dot(bot.id, action)]
     }
 
     private var cardExpirations: [Date] {
@@ -529,6 +550,7 @@ private struct WatchHome: View {
             try Task.checkCancellation()
             if let asks { waitingCount = asks.waiting.count }
             rows = WatchRoster.rows(mine, transcripts: transcripts, cardBots: cardBots)
+            openDot()
             displayCards = snapshot.watchCards
             // A bot that left the person's list clears the kept choice.
             if let kept = WatchChosenBot.retainedId(storedId: chosenBotId, rows: rows) {

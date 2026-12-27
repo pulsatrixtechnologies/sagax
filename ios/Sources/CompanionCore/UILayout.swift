@@ -10,7 +10,7 @@ public struct UILayout {
     public static let legacyUsageKey = "sagax.usagePillPlacement.v1"
 
     public enum Zone: String, CaseIterable {
-        case botPage, botPanelSections, botPanelButtons, composerBar, pinnedWidget
+        case botPage, botPanelSections, botPanelButtons, composerBar, pinnedWidget, dotWidget
         /// The iPhone's Duet layout (#9616): the top of the screen and the bar
         /// of places. The other clients keep both as they are stored.
         case duetHeader, duetPlaces
@@ -33,6 +33,7 @@ public struct UILayout {
 
         public var items: [String] {
             switch self {
+            case .dotWidget: ["dotIdentity", "dotWrite", "dotDictate", "dotCall"]
             case .pinnedWidget: ["pinHeader", "pinFirst", "pinSecond", "pinRetry"]
             case .botPage: ["panel:activity", "panel:library", "panel:coding"]
             case .botPanelSections: ["routines", "suggestions", "computer", "voiceChat", "taskList",

@@ -234,9 +234,10 @@ final class Session: ObservableObject {
     private var rosterFactsSummaries: [ChatSummary] = []
     private var rosterFactsWaiting = Set<String>()
     private lazy var streamFlush = FrameCoalescer(maxRate: 30) { [weak self] in self?.flushStream() }
+    @Published var pendingDot: DotRequest?
     @Published private(set) var connection: Connection? {
         didSet {
-            if oldValue?.id != connection?.id { chatLatency = nil }
+            if oldValue?.id != connection?.id { chatLatency = nil; pendingDot = nil }
             watchPublisher.scheduleUpdate()
         }
     }

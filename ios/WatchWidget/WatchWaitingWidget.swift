@@ -30,6 +30,46 @@ private struct WaitingProvider: TimelineProvider {
 }
 
 @main
+struct WatchWidgets: WidgetBundle {
+    var body: some Widget {
+        WatchWaitingWidget()
+        DotComplication(action: .read)
+        DotComplication(action: .dictate)
+        DotComplication(action: .call)
+    }
+}
+
+private struct DotEntry: TimelineEntry { let date = Date() }
+
+private struct DotProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DotEntry { DotEntry() }
+    func getSnapshot(in context: Context, completion: @escaping (DotEntry) -> Void) { completion(DotEntry()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DotEntry>) -> Void) {
+        completion(Timeline(entries: [DotEntry()], policy: .never))
+    }
+}
+
+private struct DotComplication: Widget {
+    let action: DotAction
+    var label: LocalizedStringKey {
+        switch action {
+        case .read: "Read thread"
+        case .dictate: "Dictate"
+        case .call: "Call"
+        }
+    }
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "Dot." + action.rawValue, provider: DotProvider()) { _ in
+            Image(systemName: action.symbol)
+                .accessibilityLabel(Text(label))
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(action.watchURL)
+        }
+        .configurationDisplayName(Text(label))
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
 struct WatchWaitingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WatchWaitingLink.widgetKind, provider: WaitingProvider()) { entry in

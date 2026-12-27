@@ -120,9 +120,12 @@ final class WidgetSyncBridge {
             // During a switch the state stream can still contain the previous
             // account. Only a snapshot for this connection may bridge the gap.
             let previous = store.read() ?? lastWritten
+            snapshot.dot = previous?.connectionID == connectionID ? previous?.dot : nil
             snapshot.pins = previous?.connectionID == connectionID ? previous?.pins : nil
             snapshot.pinRefreshFailed = previous?.connectionID == connectionID ? previous?.pinRefreshFailed : nil
             if case .offline = status { snapshot.pinRefreshFailed = true }
+        } else if let bot = DotIdentity.primary(state.bots, viewer: self.session?.account?.principalId) {
+            snapshot.dot = DotIdentity(bot: bot, order: SidebarPrefsModel.shared.uiLayout.visible(.dotWidget))
         }
         snapshot.pinOrder = SidebarPrefsModel.shared.uiLayout.visible(.pinnedWidget)
         let frozen = snapshot

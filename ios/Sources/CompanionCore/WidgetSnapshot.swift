@@ -46,6 +46,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public let rows: [Row]
     public var pins: [PinnedWidgetContent]? = nil
     public var pinRefreshFailed: Bool? = nil
+    public var dot: DotIdentity? = nil
     public var pinOrder: [String]? = nil
 }
 
@@ -105,7 +106,7 @@ extension WidgetSnapshot {
             writtenAt: writtenAt,
             connectionID: connectionID,
             rows: rows.filter { $0.chat.threadId != threadId },
-            pins: pins, pinRefreshFailed: pinRefreshFailed, pinOrder: pinOrder
+            pins: pins, pinRefreshFailed: pinRefreshFailed, dot: dot, pinOrder: pinOrder
         )
     }
 }

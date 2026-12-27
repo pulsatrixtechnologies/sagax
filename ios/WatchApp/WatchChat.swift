@@ -10,6 +10,9 @@ struct WatchChat: View {
     var presence: WatchBotRow?
     var waitingCount = 0
     var flight = WatchFlight(elapsed: WatchRise.duration, returning: false)
+    var dotAction: DotAction? = nil
+    @State private var readingDot = false
+    @State private var beganDictation = false
     var navigate: ((WatchMore) -> Void)?
     @State private var more = false
     @State private var pending: WatchMore?
@@ -67,7 +70,7 @@ struct WatchChat: View {
         return String(localized: "Thanks!")
     }
 
-    var body: some View {
+    private var conversation: some View {
         VStack(spacing: WatchCardTokens.compactSpace) {
             if presence != nil {
                 VStack(spacing: 1) {
@@ -105,7 +108,7 @@ struct WatchChat: View {
                 WatchTalkStatus(talk: talk)
             }
 
-            if presence == nil {
+            if presence == nil && (dotAction == nil || !call.isActive) {
                 HStack(spacing: WatchCardTokens.smallSpace) {
                     Button("Reply") { compose() }
                         .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
@@ -127,6 +130,46 @@ struct WatchChat: View {
                 .offset(y: 60 * (1 - flight.travel))
             }
         }
+    }
+
+    private var dotActions: some View {
+        VStack(spacing: 8) {
+            Spacer(minLength: 0)
+            if let unsent {
+                ScrollView { Text(verbatim: unsent.text) }
+                Text("Send failed").foregroundStyle(.red).font(.caption)
+                Button("Retry") { Task { await send(unsent) } }.tint(.accentColor)
+            } else if sending {
+                ProgressView()
+            } else {
+                Button("Read thread", systemImage: "message") { readingDot = true }
+                Spacer(minLength: 0)
+                HStack {
+                    if !call.isActive {
+                        Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
+                    }
+                    if call.offered || call.isActive {
+                        Button("Call", systemImage: "phone") { navigate?(.call) }
+                            .labelStyle(.iconOnly).frame(width: 44)
+                    }
+                }
+            }
+        }
+        .font(.caption.bold())
+        .task {
+            if dotAction == .dictate && !beganDictation && !call.isActive {
+                beganDictation = true
+                compose()
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if dotAction != nil && !readingDot { dotActions }
+            else { conversation }
+        }
+
         .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
         .sheet(isPresented: $more, onDismiss: {
             if let pending { navigate?(pending) }
@@ -412,6 +455,7 @@ struct WatchChat: View {
             _ = try await client.send(text: draft.text, to: .bot(id: bot.id, threadId: draft.threadId), sendId: draft.sendId, options: SendOptions(typed: draft.typed))
             guard session.identity == identity else { return }
             unsent = nil
+            if dotAction != nil { readingDot = true }
             await refresh()
         } catch {
             guard session.identity == identity else { return }

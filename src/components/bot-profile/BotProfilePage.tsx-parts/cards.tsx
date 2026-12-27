@@ -115,7 +115,8 @@ function SlackLogo() {
  * server does not offer is not drawn (Slack without its Admin link: Slack
  * as a channel is removed for now, shared/team-chat-channels.ts), and a
  * card with no channel left is not drawn. */
-export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
+export function ChannelsCard({ bot, slackUrl, open, onOpen, dots }: {
+  dots?: boolean;
   bot: Bot;
   slackUrl: string | null | undefined;
   open: Channel | null;
@@ -137,9 +138,9 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
       data-bot-profile-action={channel}
       aria-haspopup="dialog"
       onClick={() => onOpen(channel)}
-      className={cn(PILL, "shrink-0")}
+      className={dots ? "min-h-11 text-sm font-medium hover:underline" : cn(PILL, "shrink-0")}
     >
-      {connected ? t("botProfile.manage") : t("botProfile.connect")}
+      {dots && channel === "email" ? t("model.simple.setUp") : connected ? t("botProfile.manage") : t(dots ? "common.add" : "botProfile.connect")}
     </button>
   );
   // A channel's settings, in its modal: its name, the state under it, then the same controls.
@@ -176,22 +177,23 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
         rowId="email"
         icon={<Mail />}
         label={t("botProfile.channel.email")}
-        state={mail === null ? null : mail.address ?? t("botProfile.state.noAddress")}
+        state={dots || mail === null ? null : mail.address ?? t("botProfile.state.noAddress")}
         action={mail?.address ? pill("email", true) : undefined}
       >
         {mail?.address ? modal("email", t("botProfile.channel.email"), mail.address, <BotEmailAddress botId={bot.id} />) : null}
       </CardRow>,
     );
   }
+  const sms = dots && reach?.channels.sms.ready;
   const reachState = reach === null ? null : reachOn.length > 0 ? reachOn.join(", ") : t("botProfile.state.notConnected");
   rows.push(
     <CardRow
       key="reachMe"
       rowId="reachMe"
-      icon={<BellRing />}
-      label={t("botPanel.reachMe.label")}
-      state={reachState}
-      action={reach === null ? undefined : pill("reachMe", reachOn.length > 0)}
+      icon={sms ? <MessageCircle /> : <BellRing />}
+      label={t(sms ? "dots.texts" : "botPanel.reachMe.label")}
+      state={sms ? null : reachState}
+      action={reach === null ? undefined : pill("reachMe", sms ? reach.settings.channels.includes("sms") : reachOn.length > 0)}
     >
       {modal("reachMe", t("botPanel.reachMe.label"), reachState, <BotReachMe botId={bot.id} />)}
     </CardRow>,
@@ -202,7 +204,7 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
           key="messages"
           rowId="messages"
           icon={<MessageCircle />}
-          label={t("botProfile.channel.messages")}
+          label={t(dots && !sms ? "dots.texts" : "botProfile.channel.messages")}
           state={messages === undefined ? null : messages!.useMessages ? t("botProfile.state.on") : t("botProfile.state.notConnected")}
           action={messagesHere ? (
             <button
@@ -218,13 +220,17 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
               }}
               className={cn(PILL, "shrink-0")}
             >
-              {messages!.useMessages ? t("botProfile.manage") : t("botProfile.connect")}
+              {messages!.useMessages ? t("botProfile.manage") : t(dots ? "common.add" : "botProfile.connect")}
             </button>
           ) : undefined}
         />,
     );
   }
   if (rows.length === 0) return null;
+  if (dots) return <div className="w-full">
+    <h3 className="text-[13px] font-semibold text-ink-secondary">{t("dots.contact")}</h3>
+    {rows}
+  </div>;
 
   return (
     <ProfileCard title={t("botProfile.channels")} groupId="bot-profile-channels">

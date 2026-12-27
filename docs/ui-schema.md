@@ -189,9 +189,16 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.buttons.gear` | `botPanelButtons.gear` | `botPanel.editPersona` | no | yes | 0, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.share` | `botPanelButtons.share` | `botProfile.share` | no | yes | 44, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.close` | `botPanelButtons.close` | `common.close` | no | yes | 88, 0, 36, 36 | 28 x 28 | 1440 x 900 |
-| `bot.buttons.dotsAvatar` | `botPanelButtons.dotsAvatar` | `botPanel.avatar.edit` | no | yes | 175, 64, 167, 36 | 28 x 28 | 1440 x 900 |
-| `bot.buttons.dotsCall` | `botPanelButtons.dotsCall` | `floatingBots.menu.call` | no | yes | 0, 143, 167, 36 | 28 x 28 | 1440 x 900 |
-| `bot.buttons.dotsChannels` | `botPanelButtons.dotsChannels` | `botProfile.channels` | no | yes | 175, 143, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsCall` | `botPanelButtons.dotsCall` | `floatingBots.menu.call` | no | yes | 0, 64, 167, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsAvatar` | `botPanelButtons.dotsAvatar` | `botPanel.avatar.edit` | no | yes | 175, 64, 167, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsChannels` | `botPanelButtons.dotsChannels` | `botProfile.channels` | no | yes | 0, 116, 342, 94 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsWork` | `botPanelButtons.dotsWork` | `botWork.title` | no | yes | 0, 0, 40, 40 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsName` | `botPanelButtons.dotsName` | `persona.group.profile` | no | yes | 48, 0, 94, 40 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsRetry` | `botPanelButtons.dotsRetry` | `botProfile.retry` | no | yes | 12, 158, 115, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsPause` | `botPanelButtons.dotsPause` | `botPanel.routines.pause` | no | yes | 131, 158, 151, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsResume` | `botPanelButtons.dotsResume` | `botPanel.routines.resume` | no | yes | 12, 158, 115, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsPlan` | `botPanelButtons.dotsPlan` | `dots.checkPlan` | no | yes | 16, 192, 153, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsVisit` | `botPanelButtons.dotsVisit` | `dots.visit` | no | yes | 175, 192, 160, 44 | 28 x 28 | 1440 x 900 |
 | `bot.page.close` | - | `common.close` | yes | no | 672, 10, 36, 36 | 36 x 36 | 36 x 36 |
 
 ### settings

@@ -37,6 +37,7 @@ import { ChatRowsContext } from "./types";
 import { ChatBusyContext } from "../MessageActions";
 import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { MessagesList } from "./MessagesList";
+import { useDotsMeet } from "../DotsThread";
 import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
@@ -108,7 +109,8 @@ export function ChatViewShell(m: Record<string, any>) {
     </RailAligned>
   ) : null;
   const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
-  const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
+  const dotsMeet = useDotsMeet();
+  const emptyShown = askedFresh || (windowedMessages.length === 0 && (dotsMeet || !bot.busy) && (!streamHasEarlier || !streamDrawn));
   const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
 <GreetingHomeProvider value={greetingHost}>

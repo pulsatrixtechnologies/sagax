@@ -473,7 +473,7 @@ export function localVmResumable(
   status: ContainerComputerStatus,
 ): status is ContainerComputerStatus & { runtime: Runtime } {
   return Boolean(status.runtime) && status.daemonUp && status.image && status.container === "stopped"
-    && existingContainerProblem(status) === null
+    && existingContainerProblem(status) === null && sharedFolderProblem(status.shared_folder) === null
     && status.network === "loopback" && status.security === "hardened" && status.persistence === "durable";
 }
 

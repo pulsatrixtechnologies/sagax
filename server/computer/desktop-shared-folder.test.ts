@@ -132,6 +132,19 @@ describe("the folder shared with one desktop", () => {
     expect(leaky.calls.some((call) => call[1] === "rm")).toBe(true);
   });
 
+  it("does not resume a desktop after another folder takes the place of the chosen one through a link", async () => {
+    setDesktopSharedFolder(chosen.key, folder);
+    const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder)] });
+    expect(localVmResumable(await containerComputerStatus(fake.run, "linux", chosen))).toBe(true);
+    rmSync(folder, { recursive: true });
+    const replacement = join(root, "Other");
+    mkdirSync(replacement);
+    symlinkSync(replacement, folder, "junction");
+    expect(localVmResumable(await containerComputerStatus(fake.run, "linux", chosen))).toBe(false);
+    await expect(containerComputerAction("start", fake.run, "linux", chosen)).rejects.toMatchObject({ status: 409 });
+    expect(fake.calls.some((call) => call[1] === "start")).toBe(false);
+  });
+
   it("says the folder is gone instead of creating a desktop without it", async () => {
     setDesktopSharedFolder(chosen.key, folder);
     rmSync(folder, { recursive: true });

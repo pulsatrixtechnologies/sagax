@@ -13893,7 +13893,6 @@
   "serverError.adminRoute.moderationReports": "Seul un administrateur peut faire ça : les signalements portent sur les messages d'autres personnes.",
   "serverError.adminRoute.fleet": "Seul un administrateur peut faire ça : la flotte, c'est chaque installation que celle-ci gère.",
   "serverError.adminRoute.decisions": "Seul un administrateur peut faire ça : le journal des décisions couvre les demandes de chaque personne sur ce serveur.",
-  "serverError.adminRoute.insights": "Seul un administrateur peut faire ça : les statistiques d’utilisation incluent l’activité de toutes les personnes sur ce serveur.",
   "serverError.adminRoute.toolGrants": "Seul un administrateur peut faire ça : ces autorisations d'outils s'appliquent à tout le serveur (les tiennes sont dans tes réglages).",
   "serverError.adminRoute.insights": "Seul un administrateur peut faire ça : les chiffres d'utilisation comptent ce que tout le monde fait sur ce serveur.",
   "serverError.adminRoute.instances": "Seul un administrateur peut faire ça : les moteurs du serveur sont partagés par tout le monde (tes propres comptes sont dans tes réglages).",

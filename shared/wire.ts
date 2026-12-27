@@ -1280,10 +1280,10 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
   /** On a conversational bot's user line: the picker label of the quick model
    * its reply ran on. Cleared when a saved-steps replay answers instead. */
   quickModel?: string;
-  /** screen and video messages: the person's message of that turn asked
-   * for this view (shared/requested-views.ts). A client draws a screen or a
-   * video row only with it; rows from before 2026-10-20 have none. */
+  /** screen and video: asked for in that turn (shared/requested-views.ts). */
   requested?: boolean;
+  /** screen: a finished session's last frame, drawn as one row (#9883). */
+  finalCapture?: boolean;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;
   mime?: string;

@@ -30,7 +30,7 @@ export function BlockActions({ zone, children }: {
 }
 
 /** What stands under a message or a picture and has only that place: it hides, it does not move. */
-export function MessageExtra({ id, className, children }: { id: "time" | "caption"; className?: string; children: ReactNode }) {
+export function MessageExtra({ id, className, children }: { id: "time" | "caption" | "finalCapture"; className?: string; children: ReactNode }) {
   const { draft } = useUiCustomize();
   if (draft.zones.messageExtras.hidden.includes(id)) return null;
   const label = ZONE_REGISTRY.messageExtras.components.find(item => item.id === id)!.labelKey as LocaleKey;

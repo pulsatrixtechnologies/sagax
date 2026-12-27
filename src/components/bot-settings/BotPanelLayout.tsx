@@ -36,16 +36,24 @@ export function usePanelButtonDetails(id: BotPanelButtonId) {
 
 /** The Activity tab's sections, top to bottom in the person's order; the
  * Dots profile card draws its own through this too, `className` its measure. */
-export function BotPanelSections({ offered, className }: { offered: Offered<BotPanelSectionId>; className?: string }) {
+export function BotPanelSections({ offered, className, workReview }: { workReview?: boolean; offered: Offered<BotPanelSectionId>; className?: string }) {
   const { zone } = useZone("botPanelSections");
   const zoneProps = useUiZoneProps("botPanelSections");
   const visibility = useBotPanelSectionVisibility();
   const ids = (orderedOf(zone, PANEL_SECTIONS) as BotPanelSectionId[]).filter((id) => offered[id] !== undefined);
+  // A saved order takes priority over the work review's initial reading order.
+  const initial = ids.every((id, i) => !i || PANEL_SECTIONS.indexOf(id) > PANEL_SECTIONS.indexOf(ids[i - 1]!));
+  const preset = zone.order.slice(0, 4).join() === "dotsProfile,dotsContact,computer,taskList";
+  if (workReview && (initial || preset)) {
+    if (preset && ids.includes("taskList")) ids.push(...ids.splice(ids.indexOf("taskList"), 1));
+    const main = ids.indexOf("unfinishedWork");
+    if (main > 0) ids.unshift(...ids.splice(main, 1));
+  }
   return (
     <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (
         <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
-          nestedControls={id === "desktopFolders" || id === "dotsProfile" || id === "dotsContact"} list={ids} visibility={visibility[id]}>
+          nestedControls={id === "desktopFolders" || id === "dotsProfile" || id === "dotsContact" || (workReview && id === "unfinishedWork")} list={ids} visibility={visibility[id]}>
           {offered[id]}
         </UiMovableBlock>
       ))}
@@ -56,13 +64,14 @@ export function BotPanelSections({ offered, className }: { offered: Offered<BotP
 /** The round buttons at the panel's top right, left to right in the
  * person's order. In the Customize mode a button only moves: a press on
  * Close closes nothing then. */
-export function BotPanelHeadButtons({ offered, children, pills }: { pills?: boolean; offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
+export function BotPanelHeadButtons({ offered, children, pills, inline }: { inline?: boolean; pills?: boolean; offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
   const { zone } = useZone("botPanelButtons");
   const zoneProps = useUiZoneProps("botPanelButtons");
   const ids = (orderedOf(zone, PANEL_BUTTONS) as BotPanelButtonId[]).filter((id) => offered[id] != null);
+  const Container = inline ? "span" : "div";
   return (
-    <div data-bot-panel-buttons="" {...zoneProps} onDragStart={pills ? (event) => event.stopPropagation() : undefined}
-      className={pills ? "relative flex flex-wrap items-stretch gap-2" : "pointer-events-auto flex items-center gap-2"}>
+    <Container data-bot-panel-buttons="" {...zoneProps} onDragStart={pills || inline ? (event) => event.stopPropagation() : undefined}
+      className={inline ? "contents" : pills ? "relative flex flex-wrap items-stretch gap-2" : "pointer-events-auto flex items-center gap-2"}>
       {ids.map((id) => (
         <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(pills && id === "gear" ? "botPanel.editBot" : BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids} inertContent
           // in the mode, the handle and the eye sit on the panel's colour, readable over the banner
@@ -71,6 +80,6 @@ export function BotPanelHeadButtons({ offered, children, pills }: { pills?: bool
         </UiMovable>
       ))}
       {children}
-    </div>
+    </Container>
   );
 }

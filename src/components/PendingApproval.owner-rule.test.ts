@@ -73,6 +73,15 @@ describe("owner rule buttons", () => {
     expect(result.html).not.toContain("Cancel turn");
   });
 
+  it("names the configured tool, app and bot separately from the exact choice", () => {
+    const description = "Always allow Cora to use write_file in Parcels";
+    const result = view({ ownerRuleTool: { tool: "parcels__write_file", scope: { providerTool: "key" }, description } });
+    expect(result.buttons.map((button) => button.props.children)).toEqual(["Deny", "Always allow this request", description, "Allow once"]);
+    expect(result.html).not.toContain("by email");
+    click(result, description);
+    expect(fixture.dispatch.mock.lastCall![0]).toMatchObject({ rule: "allow", ruleScope: "tool" });
+  });
+
   // M-20261224-016: a request that came by email
   describe("a request that came by email", () => {
     const exact = { tool: "parcels__write_file", scope: { call: "x", source: "email" }, description: "This request", from: "unproven" as const };

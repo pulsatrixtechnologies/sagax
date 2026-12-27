@@ -6,7 +6,7 @@ import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "../browser/browser-engine.ts";
 import { chiefOfStaffSystemPrompt } from "../chief-of-staff.ts";
 import { localVmMode, builtInBrowserEnabled, skillAuthoringEnabled } from "../config.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { localModelPrompt, parseLocalPromptMode, usesCompactPrompt } from "../context/compact-prompt.ts";
+import { localModelPrompt, parseLocalPromptMode } from "../context/compact-prompt.ts";
 import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { finishUntilPrompt } from "../finish-until.ts";
 import { reachablePeers, peerRosterSystemPrompt } from "../peers/peer-roster.ts";
@@ -112,15 +112,11 @@ function previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: stri
   const previewHidden = instance && host.withholdHostToolsFor(instance) ? hideServerPathsInSections(previewParts, host.serverPathView(bot.id)).sections : previewParts;
   // The preview is what the model is sent, including a local model's routes (#6572).
   const previewLocal = localModelPrompt({
-    compact: usesCompactPrompt({
-      driverKind: instance?.driverKind,
-      model: bot.modelSelection?.model,
-      localModel: instance?.localModel === true,
-      bot: parseLocalPromptMode(bot.localPrompt),
-      engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT),
-    }),
     driverKind: instance?.driverKind,
     model: bot.modelSelection?.model,
+    localModel: instance?.localModel === true,
+    bot: parseLocalPromptMode(bot.localPrompt),
+    engine: parseLocalPromptMode(process.env.SAGAX_LOCAL_PROMPT),
   });
   const previewRefs = promptReferencesAvailable(agentsMounted, bot.toolScope);
   const previewBuilt = buildSystemPrompt(persona, bot.soul ?? "", onDemandPromptParts(previewHidden, previewRefs, { local: previewLocal }), instance?.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : undefined);

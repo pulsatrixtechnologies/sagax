@@ -1,8 +1,9 @@
+import { MENU_ROW } from "./menu-look";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { focusPlacement } from "@/lib/ui-layout/conversation-header-order";
 import { openBotThread } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { ArrowLeft, ArrowUpRight, Users } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { changeFocus, useFocusPins } from "@/lib/focus-pins";
@@ -30,11 +31,11 @@ function Face({ bot, unread }: { bot?: Bot; unread?: boolean }) {
 
 const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-panel px-3 py-1 text-xs font-semibold text-ink shadow-sm hover:bg-raised";
 
-export function FocusToggle() {
+export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   const focused = useFocusPins();
   const { bots, pins } = usePins();
   const first = pins.find(pin => pin.task.unread) ?? pins[0];
-  return <button type="button" data-pin-toggle="" aria-pressed={focused} className={pill} onClick={() => changeFocus(!focused)}>
+  return <button type="button" data-pin-toggle="" aria-pressed={focused} role={closeMenu ? "menuitem" : undefined} className={closeMenu ? MENU_ROW : pill} onClick={() => { changeFocus(!focused); closeMenu?.(); }}>
     {focused ? <><ArrowLeft size={14} />{t("task.switch")}</> : <>
       {first && <Face bot={first.kind === "bot" ? bots.find(bot => bot.id === first.botId) : undefined} unread={first.task.unread} />}
       {t("ui.customize.item.focusPins")}<ArrowUpRight size={14} />
@@ -44,11 +45,20 @@ export function FocusToggle() {
 
 export function FocusRail() {
   const { bots, pins } = usePins();
+  // The row says the rail is over it, the way shell-facts writes the other facts (#11045): :has() on the row
+  // would restyle the whole app at every change. The value rides along for the padding rules in focus-pins.css.
+  const railHost = useRef<HTMLDivElement | null>(null);
+  const rail = focusPlacement(useUiLayout().zones.conversationHeader, "pinRail");
+  useLayoutEffect(() => {
+    const row = railHost.current?.parentElement?.closest<HTMLElement>(".app-shell-row");
+    if (!row) return;
+    row.setAttribute("data-focus-mode", rail);
+    return () => row.removeAttribute("data-focus-mode");
+  }, [rail]);
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const selected = useStoreSelector(s => s.selectedId);
-  const rail = focusPlacement(useUiLayout().zones.conversationHeader, "pinRail");
   const groupThread = useStoreSelector(s => s.groups.find(group => group.id === selected)?.threadId);
   const home = bots.find(bot => !bot.hidden && isViewersPrimaryBot(bot, viewer));
   function item(name: string, bot?: Bot, pin?: AttentionThread) {
@@ -68,7 +78,7 @@ export function FocusRail() {
       <span className="max-w-14 truncate text-[11px] font-medium max-drawer:hidden">{name}</span>
     </button>;
   }
-  return <div data-focus-rail={rail} className="pointer-events-none absolute inset-0 z-30">
+  return <div ref={railHost} data-focus-rail={rail} className="pointer-events-none absolute inset-0 z-30">
     <div className="pointer-events-auto absolute right-3 top-3"><FocusToggle /></div>
     {rail !== "hidden" && (home || pins.length > 0) && <nav aria-label={t("sidebar.pinnedThreads.title")}
       className="window-no-drag pointer-events-auto absolute left-3 top-1/2 flex max-h-[80%] -translate-y-1/2 flex-col gap-1 overflow-auto rounded-3xl border border-hairline bg-panel p-1 shadow-md max-drawer:top-1 max-drawer:max-w-[calc(100%-9rem)] max-drawer:translate-y-0 max-drawer:flex-row">

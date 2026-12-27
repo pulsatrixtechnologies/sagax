@@ -165,15 +165,22 @@ struct PrimaryBotSection: View {
 /// the viewer's other bots give it up (`withPrimaryBot`).
 @MainActor
 enum PrimaryBotActions {
+    /// Hands the role over; throws when the server did not keep it.
+    static func take(_ botId: String, session: Session) async throws -> Bot {
+        guard let client = session.profileClient else { throw URLError(.notConnectedToInternet) }
+        let primary = try await client.makePrimaryBot(botId: botId)
+        for bot in PrimaryBotRules.withPrimary(session.state.bots, primary: primary) where bot != session.state.bot(bot.id) {
+            session.applyProfileBot(bot)
+        }
+        return primary
+    }
+
     static func make(_ botId: String, session: Session, done: (String) -> Void, working: Binding<Bool>) async {
-        guard let client = session.profileClient else { return }
+        guard session.profileClient != nil else { return }
         working.wrappedValue = true
         defer { working.wrappedValue = false }
         do {
-            let primary = try await client.makePrimaryBot(botId: botId)
-            for bot in PrimaryBotRules.withPrimary(session.state.bots, primary: primary) where bot != session.state.bot(bot.id) {
-                session.applyProfileBot(bot)
-            }
+            let primary = try await take(botId, session: session)
             done(String(localized: "\(primary.name) is now your primary bot."))
         } catch {
             session.actionError = error.localizedDescription

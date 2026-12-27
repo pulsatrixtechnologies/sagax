@@ -4,7 +4,7 @@ export const TASK_LIST_TOOL_DEFINITIONS = [
   {
     name: "task_list",
     description:
-      "The person's to-do list you keep for them (shown in your panel). States: doing, waiting (needs them), done. list reads it. add: title, state, optional note. advance: doing to waiting. complete: to done. note: your note on a task. Name a task by task_id or exact title. Only the person reopens or removes. For multi-step skills, use step after each step: skill name, same title, step number from 1, label, status, optional note. After a failure or pause wait for the person, then continue at the requested step.",
+      "The person's to-do list you keep for them (shown in your panel). States: doing, waiting (needs them), done. list reads it. add: title, state, optional note. advance: doing to waiting. complete: to done. note: your note on a task. Name a task by task_id or exact title. Only the person reopens or removes.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

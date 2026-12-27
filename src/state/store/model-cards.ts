@@ -4,6 +4,7 @@ import type { CardAnswerer } from "../../../shared/wire";
 import type { QuestionRequestCardData } from "../../../shared/ask-question";
 import type { ProfileRequestCardData } from "../../../shared/profile-request";
 import type { ModelRequestCardData } from "../../../shared/model-request";
+import type { RulesChangeRequestCardData } from "../../../shared/rules-change-request";
 import type { RuleRequestCardData } from "../../../shared/rule-request";
 import type { RoutineRequestCardData } from "../../../shared/routine-request";
 import type { SkillRequestCardData } from "../../../shared/skill-request";
@@ -98,8 +99,8 @@ export interface OptionCardData {
   ownerRule?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-26 (#1065): the second "Always allow", the whole folder of the file this card reads (and its subfolders). */
   ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; writes?: boolean; from?: "admin" | "hold" | "origin" | "unproven" };
-  /** The second "Always allow" of a request that came by email: that whole tool, by email only (shared/wire-confined.ts). */
-  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" };
+  /** Separate Always allow for one configured tool or for that tool by email. */
+  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" | "hold" | "origin" };
   /** The person's own "Ask first" rule that kept this card (shared/wire.ts). */
   heldRule?: { description: string };
   /** The owner's rule saved when answering this card. */
@@ -139,6 +140,7 @@ export interface OptionCardData {
   modelRequest?: ModelRequestCardData;
   /** Persisted approval-rule proposal (propose_rule: add / change / remove). */
   ruleRequest?: RuleRequestCardData;
+  rulesChangeRequest?: RulesChangeRequestCardData;
   teamSetupRequest?: import("../../../shared/team-setup").TeamSetupRequest;
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */

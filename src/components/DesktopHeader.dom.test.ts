@@ -164,16 +164,19 @@ describe("desktop conversation controls", () => {
         click("[data-history-back]");
         expect(moved).toHaveBeenCalledOnce();
       }
-      const label = find(toggle)?.getAttribute("aria-label");
-      click(toggle);
-      expect(find(toggle)?.getAttribute("aria-expanded")).toBe("true");
-      expect(find(toggle)?.getAttribute("aria-label")).not.toBe(label);
+      // Dots draws its head as its own buttons in a span (#11052): the name
+      // button carries the panel's open state and label.
+      const panelToggle = layout === "dots" ? "[data-dots-open-profile]" : toggle;
+      const label = find(panelToggle)?.getAttribute("aria-label");
+      click(panelToggle);
+      expect(find(panelToggle)?.getAttribute("aria-expanded")).toBe("true");
+      expect(find(panelToggle)?.getAttribute("aria-label")).not.toBe(label);
       expect(find("[data-bot-panel-close]")).toBeNull();
       act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
       expect(dispatch).toHaveBeenCalledWith({ type: "toggleSettings", open: false });
-      expect(find(toggle)?.getAttribute("aria-expanded")).toBe("false");
+      expect(find(panelToggle)?.getAttribute("aria-expanded")).toBe("false");
       expect(find("[data-panel-bot], [data-panel-card]")).toBeNull();
-      expect(document.activeElement).toBe(find(toggle));
+      expect(document.activeElement).toBe(find(panelToggle));
       expect(find("[data-share-pill=shared]")).toBeTruthy();
       click("[data-live-chip=call]");
       expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ id: "other" }));

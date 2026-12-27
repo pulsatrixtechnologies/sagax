@@ -23,6 +23,16 @@ final class CardActionsTests: XCTestCase {
         """#)
     }
 
+    func testSharedBotRulesProposal() throws {
+        let message = try ask("change", tool: "rules_update", subtitle: "Rules update",
+            extra: #","rulesChangeRequest":{"action":"replace","requestedByName":"Alexandria","oldText":"First","text":"Next","set":"Atlas"}"#)
+        let card = try XCTUnwrap(message.card)
+        XCTAssertTrue(ApprovalDockRules.isProposal(card))
+        let detail = try XCTUnwrap(ApprovalHeading.detail(card))
+        for word in ["Alexandria", "First", "Next", "Atlas"] { XCTAssertTrue(detail.contains(word)) }
+        XCTAssertNotEqual(ApprovalHeading.of(card), .wantsTo(.of(tool: card.tool)))
+    }
+
     func testSkillBatchConfirmsAllActionsAndKeepsIndividualResults() throws {
         let message = try ask("group", tool: "stage_skill", subtitle: "Enable alpha (waiting). Update beta (waiting).",
                               extra: #","skillRequest":{"version":1,"requestId":"group","botId":"b","threadId":"t","stagedId":"a","action":"create","name":"alpha","gist":"Notes","warnings":[],"createdAt":1,"batch":[{"name":"alpha","action":"create"},{"name":"beta","action":"update"}]}"#)

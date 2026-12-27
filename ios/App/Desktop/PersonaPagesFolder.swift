@@ -292,10 +292,9 @@ private struct PersonaBotFolderBody: View {
             }
             .presentationDetents([.medium])
         }
-        .confirmationDialog(
+        .themedConfirmation(
             removing.map { $0.paths.count > 1 ? L("Delete") : LF("Delete %@", $0.name) } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { target in
             Button(L("Delete"), role: .destructive) { Task { await confirmDelete(target) } }

@@ -47,9 +47,15 @@ extension ChatView {
     }
 
     var pinnedPreview: PinnedPreview? {
-        PinnedPreview.resolve(
+        let pinned: [Message]
+        if case let .bot(bot) = current, let pin = bot.pinnedWidget, pin.id == pinnedMessageId {
+            pinned = messages.first(where: { $0.id == pin.id }).map { [$0] } ?? [pin]
+        } else {
+            pinned = messages
+        }
+        return PinnedPreview.resolve(
             pinnedMessageId,
-            in: messages,
+            in: pinned,
             fallbackName: current.isBot ? current.name : String(localized: "A bot")
         )
     }
@@ -100,7 +106,7 @@ extension ChatView {
                     : nil
             )
             .padding(.horizontal, Theme.Chat.bubbleLeading)
-            .padding(.top, Self.topBarHeight + confidentialBandInset + 2)
+            .padding(.top, barHeight + confidentialBandInset + 2)
             .frame(maxWidth: CompanionLayout.chatWidth)
             .frame(maxWidth: .infinity)
             .transition(.opacity)

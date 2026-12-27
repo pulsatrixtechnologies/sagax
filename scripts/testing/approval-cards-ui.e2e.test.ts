@@ -7,7 +7,8 @@
 //   - a sign-in card's fields share one height;
 //   - a week-long approval reads in days, and its three answers share one
 //     resting style;
-//   - with reduced motion, a card that just arrived is answered in the thread.
+//   - with reduced motion, a card that just arrived is answered in the thread;
+//   - in every layout, the end of the conversation always shows a whole answer.
 // Each case runs its own server and raises its own card.
 //
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
@@ -37,6 +38,7 @@ const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_sit
 /** The element says `text` and stays inside its card. */
 async function expectInside(card: Locator, selector: string, text: string) {
   const line = card.locator(selector);
+  expect(await line.isVisible()).toBe(true);
   expect(await line.textContent()).toContain(text);
   const past = await line.evaluate((node) => ({
     scrolls: node.scrollWidth - node.clientWidth,
@@ -72,14 +74,22 @@ async function openChat(browser: Browser, engine: Record<string, string>, approv
     localStorage.setItem("omb-show-threads", "0");
     localStorage.setItem("omb-language", "en");
   });
-  await page.goto(ui.previewUrl);
-  await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
-  const skip = page.getByText("Skip tour");
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+  const close = async () => { await page.close(); await ui.close(); await fixture.close(); };
+  try {
+    // Let the chat readiness check below cover a cold preview build.
+    await page.goto(ui.previewUrl, { waitUntil: "commit" });
+    await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
+    const skip = page.getByText("Skip tour");
+    if (await skip.isVisible().catch(() => false)) await skip.click();
+  } catch (error) {
+    // A preview timeout happens before withChat can take over cleanup.
+    await close();
+    throw error;
+  }
   return {
     page,
     ask: async () => { await say("[card] please do it"); },
-    close: async () => { await page.close(); await ui.close(); await fixture.close(); },
+    close,
   };
 }
 
@@ -123,6 +133,43 @@ const covered = (page: Page, card: string) => page.evaluate(async (selector) => 
   }
   return { hits: [...hits], shown, present };
 }, card);
+
+/** Scroll through the last `reach` pixels and list the places where no answer
+ * of the card is whole on screen. What the dock covers is read from its box:
+ * the ground it draws behind the message box takes no pointer (#10936). */
+const withoutAnswer = (page: Page, reach: number) => page.evaluate(async (limit) => {
+  const scroller = document.querySelector('[role="log"]')!.parentElement!;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const whole = (button: HTMLElement) => {
+    if (!button.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    const box = button.getBoundingClientRect();
+    if (box.height <= 0 || box.top < 0 || box.bottom > document.querySelector("[data-composer-dock]")!.getBoundingClientRect().top) return false;
+    return [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]].every(([x, y]) =>
+      button.contains(document.elementFromPoint(box.left + box.width * x!, box.top + box.height * y!)));
+  };
+  const lost: number[] = [];
+  const copies = new Set<string>();
+  // a person's wheel: it is what turns "follow the end" off
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+  const bottom = () => scroller.scrollHeight - scroller.clientHeight;
+  const stopAt = async (top: number) => {
+    scroller.scrollTop = top;
+    for (let settled = 0; settled < 4; settled++) await frame();
+  };
+  // a row takes its real height the first time it comes near the window: go
+  // through once, so no row changes size under the positions read below
+  for (let up = 0; up <= limit + 100; up += 20) await stopAt(bottom() - up);
+  await stopAt(bottom());
+  await stopAt(bottom());
+  const end = bottom();
+  for (let up = 0; up <= limit; up += 4) {
+    await stopAt(end - up);
+    const shown = [...document.querySelectorAll<HTMLElement>("[data-inline-approval] [data-approval-buttons] button")].filter(whole);
+    if (!shown.length) lost.push(up);
+    for (const button of shown) copies.add(button.closest("[data-approval-fallback]") ? "floating" : "thread");
+  }
+  return { reach: end, lost, copies: [...copies].sort() };
+}, reach);
 
 suite("the waiting cards of a chat", () => {
   let browser: Browser;
@@ -176,7 +223,13 @@ suite("the waiting cards of a chat", () => {
 
   it("shows a week-long approval in days, one resting style, its command inside the card", () => withApproval(async (chat) => {
     const card = await raise(chat, APPROVAL);
-    expect(await card.locator("time").textContent()).toBe("Expires in 7 days");
+    // The broker now sets a 15-minute deadline (#10228). Check that clock,
+    // then view the same deadline from a week earlier for the days display.
+    const time = card.locator("time");
+    expect(await time.textContent()).toMatch(/^Expires in (15:00|14:[0-5][0-9])$/);
+    const deadline = await time.evaluate((node: HTMLTimeElement) => Date.parse(node.dateTime));
+    await chat.page.clock.setFixedTime(deadline - 7 * 86_400_000);
+    await expect.poll(() => time.textContent(), { timeout: 5_000 }).toBe("Expires in 7 days");
     const borders = await card.locator("[data-approval-actions] button").evaluateAll((buttons) =>
       buttons.map((button) => getComputedStyle(button).borderTopColor));
     expect(borders).toHaveLength(3);
@@ -203,7 +256,7 @@ suite("the waiting cards of a chat", () => {
     FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__acme_desk__create_report", input: { name: RECORD }, when: "[card]" }]),
   }, "ask", async (chat) => {
     const card = await raise(chat, APPROVAL);
-    await expectInside(card, "[data-approval-summary] > span:last-child", RECORD);
+    await expectInside(card, "[data-approval-summary] [data-approval-line]", RECORD);
   }), 180_000);
 
   it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {
@@ -218,6 +271,25 @@ suite("the waiting cards of a chat", () => {
       expect(result.hits).toEqual([]);
     }
   }), 180_000);
+
+  // The ground behind the message box let the pointer through, so answers
+  // scrolled under it still read as in reach and nothing floated (#10936).
+  it("always shows a whole answer over the last 300 px, in the four layouts", () => withApproval(async (chat) => {
+    const { page } = chat;
+    await raise(chat, APPROVAL);
+    for (const layout of ["sagax", "grok", "claude", "dots"]) {
+      await page.evaluate((id) => localStorage.setItem("sagax.interfaceLayout.v1", id), layout);
+      await page.reload({ waitUntil: "commit" });
+      await page.locator("[data-inline-approval] [data-approval-buttons] button").first().waitFor({ state: "attached", timeout: 60_000 });
+      await settle(page);
+      await toEnd(page);
+      await settle(page);
+      const result = await withoutAnswer(page, 300);
+      expect(result.reach, layout).toBeGreaterThan(300);
+      expect(result.lost, `${layout}: no whole answer this far from the end`).toEqual([]);
+      expect(result.copies, layout).toEqual(["floating", "thread"]);
+    }
+  }), 240_000);
 
   it("never leaves a focusable Jump to latest out of sight in a short pane", () => withApproval(async (chat) => {
     const { page } = chat;

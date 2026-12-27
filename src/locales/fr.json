@@ -11354,6 +11354,8 @@
   "settings.searchTiles": "Icônes des résultats de recherche",
   "settings.searchDates": "Dates des résultats de recherche",
   "settings.routineSwitches": "Interrupteurs des routines",
+  "settings.calendarWaits": "Attentes des bots au calendrier",
+  "settings.calendarCheckBacks": "Rappels promis au calendrier",
   "settings.routineStatistics": "Statistiques des routines",
   "settings.approvalLine": "Ligne d'autorisation en attente",
   "settings.jumpLatest": "Bouton Aller au plus récent",

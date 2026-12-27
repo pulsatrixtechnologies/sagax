@@ -7,6 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, sy
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
+import { captureSleepWork } from "./lid-capture.ts";
 import { readLidHandoff } from "../lid-handoff.ts";
 import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
@@ -70,7 +71,7 @@ it("Ask every time raises one card for the whole return, and writes only after t
   expect(made.asked).toHaveLength(1);
 });
 
-it("a refused card keeps the bundle, says so once, and is not raised again until the setting changes", async () => {
+it("a refused card keeps the bundle, says so once, and stays quiet on a quick reconnect", async () => {
   const made = world();
   const maple = asleep(made, { "one.txt": "1\n" });
   made.bridges.setAccess(ADA, "Maple", "ask");
@@ -513,4 +514,122 @@ it("the return's notes are the server account's own file", async () => {
   const notes = join(bundlesOnServer(made)[0]!.directory, "return.json");
   expect(existsSync(notes)).toBe(true);
   if (process.platform !== "win32") expect(statSync(notes).mode & 0o777).toBe(0o600);
+});
+
+it("a pending card stays single and a no lasts just one accepted wake", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let decline!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>((resolve) => { decline = resolve; });
+  maple.connect();
+  await maple.work();
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  decline(false);
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  maple.sleep(2);
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+  maple.sleep(3);
+  made.state.answer = true;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(3);
+  expect(maple.text("one.txt")).toBe(TEXT);
+});
+
+it("short drops do not accumulate into a new wake, a full offline interval does", async () => {
+  const clock = { home: world().home, now: 1000000 };
+  const made = lidWorld(clock);
+  cleanup.push(made.close);
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  for (let i = 0; i < 5; i++) {
+    maple.quit();
+    clock.now += 10000;
+    maple.connect();
+    await maple.work();
+  }
+  expect(made.asked).toHaveLength(1);
+  maple.quit();
+  clock.now += 40000;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+});
+
+it("an answer pending through a short reconnect still covers the same files", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let approve!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
+  maple.connect();
+  await maple.work();
+  maple.connect();
+  await maple.work();
+  approve(true);
+  await maple.work();
+  expect(maple.text("one.txt")).toBe(TEXT);
+  expect(made.asked).toHaveLength(1);
+});
+
+function capturedSleeps(made: LidWorld, names: string[]): Desk {
+  const maple = desk(made);
+  maple.connect();
+  maple.quit();
+  names.forEach((name, index) => {
+    captureSleepWork({
+      handoffRoot: made.root, person: ADA, computerId: maple.tag, sequence: index + 1,
+      jobs: [{ id: `write-${index}`, botId: BOT, threadId: THREAD, sent: false,
+        operation: { action: "write_file", path: maple.path(name), content: String(index), encoding: "utf8" } }],
+    });
+  });
+  expect(bundlesOnServer(made)).toHaveLength(names.length);
+  return maple;
+}
+
+it("two sleeps targeting the same file never open concurrent computer cards", async () => {
+  const made = world();
+  const maple = capturedSleeps(made, ["notes.txt", "notes.txt"]);
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let approve!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  approve(true);
+  await maple.work();
+  expect(maple.text("notes.txt")).toBe("0");
+  expect(maple.text("notes-2.txt")).toBe("1");
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("returns all twelve sleep bundles in one connection beyond the bridge queue limit", async () => {
+  const made = world();
+  const names = Array.from({ length: 12 }, (_, i) => `report-${i}.txt`);
+  const maple = capturedSleeps(made, names);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toHaveLength(12);
+  names.forEach((name, i) => expect(maple.text(name)).toBe(String(i)));
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("waits for a bridge slot when ordinary jobs fill the queue on wake", async () => {
+  const made = world();
+  const maple = capturedSleeps(made, ["saved.txt"]);
+  maple.connect();
+  const jobs = Array.from({ length: 8 }, (_, i) => maple.write(maple.path(`live-${i}.txt`), TEXT));
+  await maple.work();
+  await Promise.all(jobs);
+  expect(maple.has("saved.txt")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
 });

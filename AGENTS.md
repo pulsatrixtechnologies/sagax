@@ -219,7 +219,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Pages
 
-- A published page is reached only within its sharing; never replace an unreadable registry with an empty one (2026-10-16).
+- Honor page sharing. Never reset an unreadable registry (2026-10-16).
+- Never sync reader rows (2026-12-26, #6453).
 
 ## Reach and notifications
 

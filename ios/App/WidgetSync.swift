@@ -117,11 +117,11 @@ final class WidgetSyncBridge {
         }
         sinceClock.forget(absentFrom: state.widgetUpdates.map(\.chat))
         if let status = self.session?.status, status != .live {
-            let previous = lastWritten ?? store.read()
-            if previous?.connectionID == connectionID {
-                snapshot.pins = previous?.pins
-                snapshot.pinRefreshFailed = previous?.pinRefreshFailed
-            }
+            // During a switch the state stream can still contain the previous
+            // account. Only a snapshot for this connection may bridge the gap.
+            let previous = store.read() ?? lastWritten
+            snapshot.pins = previous?.connectionID == connectionID ? previous?.pins : nil
+            snapshot.pinRefreshFailed = previous?.connectionID == connectionID ? previous?.pinRefreshFailed : nil
             if case .offline = status { snapshot.pinRefreshFailed = true }
         }
         snapshot.pinOrder = SidebarPrefsModel.shared.uiLayout.visible(.pinnedWidget)

@@ -1,15 +1,15 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions: `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
-Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
+Rules only. Code: `docs/code/<domain>.md` (index: `docs/code/repository.md`).
+Appearance: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
 ## How to add to this file
 
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
+- Keep dated sections, fix logs and history in PRs and issues.
 - Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` holds this file to these rules and to its size ceiling.
+- `scripts/testing/agents-md.guard.test.ts` checks these rules and file size.
 
 ## Precedence
 
@@ -232,7 +232,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Apps
 
-- A pinned comparison shows one item per row, keeps its last successful time on failure and clears on sign-out (2026-12-26, #9872, #9874).
+- Pinned lists clear on sign-out and retain dated rows on error (2026-12-26, #9872).
 - Every release has its notes in `docs/releases/X.Y.Z.md`, shown in the app before and after an update.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).

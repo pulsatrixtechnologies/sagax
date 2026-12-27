@@ -168,6 +168,10 @@ final class DesktopShellModel: ObservableObject {
         UserDefaults.standard.object(forKey: DesktopShellModel.panelWidthKey) as? Double))
     /// The window's width, measured by the shell; 0 before.
     @Published var windowWidth: CGFloat = 0
+    @Published var accessibilityText = false
+    private var panelMinimum: Double {
+        accessibilityText ? DesktopPanelPlacement.accessibilityWidth : DesktopPanelPlacement.minWidth
+    }
     /// A pane open at the right of the content other than the bot or group
     /// panel (the Inspector, a routine, a page's rail): see `desktopSidePane`.
     @Published fileprivate(set) var sidePane: SidePane?
@@ -185,12 +189,14 @@ final class DesktopShellModel: ObservableObject {
 
     /// What the sidebar, the content and the open pane each get. A page's
     /// own pane is drawn by the page, inside the content's column.
-    var columns: DesktopColumns {
+    var columns: DesktopColumns { columns(at: windowWidth) }
+
+    func columns(at width: CGFloat) -> DesktopColumns {
         DesktopColumns.at(
-            window: Double(windowWidth),
+            window: Double(width),
             sidebar: Double(chosenDensity == .icons ? DesktopShellRules.railWidth : sidebarExpandedWidth),
-            pane: panelShown ? Double(panelWidth) : Double(sidePane?.width ?? 0),
-            paneMin: panelShown ? DesktopPanelPlacement.minWidth : Double(sidePane?.width ?? 0)
+            pane: panelShown ? max(panelMinimum, Double(panelWidth)) : Double(sidePane?.width ?? 0),
+            paneMin: panelShown ? panelMinimum : Double(sidePane?.width ?? 0)
         )
     }
 
@@ -204,8 +210,8 @@ final class DesktopShellModel: ObservableObject {
     /// the drag ends.
     func resizePanel(to width: CGFloat, save: Bool) {
         // never past what the window can draw, or the next drag starts dead
-        let most = max(DesktopPanelPlacement.minWidth, Double(windowWidth - sidebarWidth) - DesktopColumns.minContent)
-        panelWidth = CGFloat(min(most, DesktopPanelPlacement.clampedWidth(Double(width))))
+        let most = max(panelMinimum, Double(windowWidth - sidebarWidth) - DesktopColumns.minContent)
+        panelWidth = CGFloat(min(most, max(panelMinimum, DesktopPanelPlacement.clampedWidth(Double(width)))))
         if save { UserDefaults.standard.set(Double(panelWidth), forKey: Self.panelWidthKey) }
     }
     @Published var modal: Modal?
@@ -512,6 +518,7 @@ final class DesktopShellModel: ObservableObject {
 // MARK: - Shell
 
 struct DesktopShell: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @StateObject private var model = DesktopShellModel()
@@ -541,6 +548,7 @@ struct DesktopShell: View {
         let theme = DesktopTheme.of(themePalette)
         return GeometryReader { geometry in
             AnyView(content(width: geometry.size.width, theme: theme))
+                .onValueChange(of: textSize.isAccessibilitySize, initial: true) { model.accessibilityText = $0 }
                 .onValueChange(of: geometry.size.width, initial: true) { model.windowWidth = $0 }
         }
         // under the status bar: the time and the battery stay in sight, the
@@ -623,7 +631,7 @@ struct DesktopShell: View {
     }
 
     private func columns(width: CGFloat, theme: DesktopTheme) -> some View {
-        let columns = model.columns
+        let columns = model.columns(at: width)
         // the bot and group panels are a column of this row; a page draws its
         // own pane inside the content's column
         let panel = model.panelShown ? CGFloat(columns.pane) : 0
@@ -665,6 +673,7 @@ struct DesktopShell: View {
                         .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
             }
+            .frame(width: width, alignment: .leading)
             // the computer window's veil blurs what it covers
             // (SandboxDesktopModal: `bg-black/60 backdrop-blur-[2px]`)
             .blur(radius: model.computerWindow != nil ? 2 : 0)
@@ -1440,11 +1449,11 @@ private struct DesktopPanelResizeHandle: View {
             )
             .accessibilityElement()
             .accessibilityLabel(Text("Resize settings"))
-            .accessibilityValue(Text(verbatim: "\(Int(model.panelWidth))"))
+            .accessibilityValue(Text(verbatim: "\(Int(model.columns.pane))"))
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: model.resizePanel(to: model.panelWidth + 24, save: true)
-                case .decrement: model.resizePanel(to: model.panelWidth - 24, save: true)
+                case .increment: model.resizePanel(to: CGFloat(model.columns.pane) + 24, save: true)
+                case .decrement: model.resizePanel(to: CGFloat(model.columns.pane) - 24, save: true)
                 @unknown default: break
                 }
             }

@@ -167,7 +167,20 @@ describe("the chat screen card", () => {
     expect($("[data-remote-screen-card]")!.className).toContain("max-w-md");
   });
 
-  it("has no Take control on a Mac (view only), and says why when the screen is not there", async () => {
+  it.each(["macos", "linux"] as const)("offers control over an enrolled %s app picture but not a script picture", async (os) => {
+    const render = (client: "app" | "script") => act(() => root.render(createElement(RemoteScreenCard, {
+      botId: "wren", view: { ...view, os, client },
+    })));
+    render("script");
+    await flush();
+    expect($("[data-remote-session-shot]")).not.toBeNull();
+    expect($("[data-take-control]")).toBeNull();
+    render("app");
+    await flush();
+    expect($("[data-take-control]")).not.toBeNull();
+  });
+
+  it("says why a Mac without a tunnel has no picture", async () => {
     screenOk = false;
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "macos", inventory: "no-tunnel" } })));
     await flush();
@@ -193,9 +206,9 @@ describe("the chat screen card", () => {
     (window as unknown as { ogb?: unknown }).ogb = undefined;
   });
 
-  it("shows Read only with Retry on a Wayland-only computer (mockup B)", async () => {
+  it.each([false, true])("shows Read only with Retry on Wayland (asks each time: %s)", async (screenAsks) => {
     screenOk = false;
-    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "linux", screenReadOnly: true } })));
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "linux", screenReadOnly: true, screenAsks } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
     expect($("[data-power=custom]")!.textContent).toContain(t("remoteSession.readOnlyState"));
@@ -342,8 +355,8 @@ describe("a computer whose person accepts each viewing", () => {
     expect(pictures()).toBe(0);
   });
 
-  it("keeps Take control on the card without a picture, and opens the window with it", async () => {
-    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+  it.each(["windows", "macos", "linux"] as const)("opens Take control on %s without requesting a picture first", async (os) => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...asks, os } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
     expect($("[data-remote-session-shot]")).toBeNull();

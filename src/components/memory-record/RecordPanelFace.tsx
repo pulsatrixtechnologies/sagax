@@ -7,6 +7,7 @@ import { Check, ChevronRight, History, MoreHorizontal, Trash2, Undo2, X } from "
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
+import { shellTopbar } from "@/lib/shell-facts";
 import { DockedPanelResizeHandle, type DockedPanelSize } from "@/components/DockedPanelResize";
 import { PAGE_MENU_IN_PAGE, PAGE_PRIMARY_SMALL_BUTTON, PageMenuItem } from "@/components/content-page";
 import { ViewerDialog } from "@/components/ViewerDialog";
@@ -88,7 +89,7 @@ export function RecordPanelFace({
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) actions.onClose(); }}
     >
       <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={panel} />
-      <div className="content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end gap-2 px-3">
+      <div ref={shellTopbar} className="content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end gap-2 px-3">
         <div className="relative">
           <button ref={menuRef} type="button" className={cn(CIRCLE_BUTTON, model.menu && "bg-circle-hover")} aria-label={t("memoryManager.record.menu")} aria-expanded={model.menu} aria-haspopup="menu" onClick={actions.onMenu} data-record-menu="">
             <MoreHorizontal size={18} strokeWidth={1.75} />

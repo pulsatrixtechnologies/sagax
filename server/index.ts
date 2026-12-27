@@ -6472,6 +6472,8 @@ bindLeafHost({
   get companyMemory() { return companyMemory; },
   get memoryPromptFor() { return memoryPromptFor; },
   get userSandbox() { return userSandbox; },
+  get userSandboxAvailable() { return () => Boolean(userSandbox); },
+  get signInCards() { return signInCards; },
   get sandboxBotFolders() { return sandboxBotFolders; },
   get attributeSandboxEntries() { return attributeSandboxEntries; },
   get updateRoutinePathsAfterTidy() { return updateRoutinePathsAfterTidy; },

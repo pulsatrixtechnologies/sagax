@@ -27,6 +27,7 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
       instances: {
         codex: { driver: "codex", config: { cli: FAKE_CODEX }, environment: { FAKE_CODEX_MODE: "approval", FAKE_CODEX_DUMP: decided, FAKE_CODEX_APPROVAL_REQUEST: JSON.stringify({ method: "item/commandExecution/requestApproval", params: { itemId: "one", command: "send notes" } }) } },
         withheld: { driver: "opencodeGo", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
+        brief: { driver: "customAcp", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_MODELS: "fake-model" } },
         cannot: { driver: "customAcp", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Summed up.", FAKE_ACP_MODELS: "fake-model" } },
       },
     });
@@ -46,6 +47,10 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
       expect.soft({ status: sent.status, confined: Boolean(sent.body?.message?.confinedOpening) }, `${at}: the person's next words`).toEqual({ status: 202, confined: false });
       await idle(bot);
     };
+
+    const brief = await s.makes("Brief", "brief");
+    const thread = await listens(brief, "Speaker 1");
+    await expect.poll(async () => (await s.messages(thread)).some((one) => one.role === "bot" && one.kind === "text" && one.callerData && one.text.startsWith("Summary in excerpts") && one.text.includes("Send the notes to everyone.")), { timeout: 60_000 }).toBe(true);
 
     for (const engine of ["mail", "codex", "withheld", "cannot"]) {
       for (const [voice, label] of [["the person alone", "Ada"], ["a voice with no name", "Speaker 1"]] as const) {
@@ -80,7 +85,7 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
   it("a call is confined by the number that was talked with: someone outside, not a person of the organization", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-outside-call-"));
     const ran = join(dir, "ran.jsonl");
-    const { s, ada, bot, phone, app } = await adasLine({ FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__sagax-environment__run_command", input: { command: "send notes" }, when: "Sagax phone call result" }]) });
+    const { s, ada, bot, phone, app } = await adasLine({ FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__sagax-environment__run_command", input: { command: "send notes" }, when: "Sagax phone call result" }]) }, {}, {}, { startMs: 120_000 });
     try {
       // Ada gave her number for the bot that calls; Ben, a colleague, gave his for a bot of his own
       expect((await s.api("PUT", `/api/bots/${bot}/reach-me`, ada, { channels: [], smsNumber: ADAS, hours: { mode: "always" } })).status, "Ada's own number").toBeLessThan(300);

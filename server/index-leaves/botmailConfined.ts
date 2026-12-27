@@ -50,7 +50,8 @@ import { listedRun } from "../routines/routine-lookup.ts";
 import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
-import type { ConfinedBy } from "../../shared/confined-by.ts";
+import { HELD_NOTE } from "../approvals/auto-approve.ts";
+import { heardSource, type ConfinedBy } from "../../shared/confined-by.ts";
 import type { LineProvenance, WorkSource } from "../../shared/line-provenance.ts";
 export type Host = Record<string, any>;
 
@@ -386,6 +387,12 @@ function reachAsks(getHost: () => Host, threadId: string, confined: (threadId: s
   } catch { return true; }
 }
 
+function withSummaryNote<T extends Record<string, any>>(message: T): T {
+  if (message.card?.heldCode !== "approval.held.confined" || !heardSource(message.unprovenBy)) return message;
+  const heldCode = "approval.held.heard";
+  return { ...message, card: { ...message.card, heldCode, held: HELD_NOTE[heldCode] } };
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -691,7 +698,7 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
   // what "Always allow" keeps there, whatever wrote the card and however wide its rule is on any other turn (D-20261222-102)
   const narrowed = offersWider(message) ? exactCard(message, keptBy(threadId, before), words) : message;
   // an email's card offers its whole tool too, said apart (M-20261224-016)
-  return marked(threadId, withMailTool(narrowed, words), before);
+  return withSummaryNote(marked(threadId, withMailTool(narrowed, words), before));
 };
 /** The source of the card written there. An ordinary turn's card already drawn stays as it was offered while an email's
  * work goes on beside it. What a turn that is not confined shows elsewhere is read by the conversation it is written in. */

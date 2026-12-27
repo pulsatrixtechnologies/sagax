@@ -650,8 +650,9 @@ only wakes a routine, like bot email. Covered by
   `confinedSource`) until the person writes. On an engine that can run no such
   turn, the summary alone is written, by one text of the bot's own model with no
   tool at all (`written` in `server/index-leaves/startMeetingSummary.ts`,
-  `drivers/acp/background-text.ts`); if that fails, the line says why and the
-  meeting's transcript is posted for the person.
+  `drivers/acp/background-text.ts`); if that fails, the person gets a short recap in the
+  speakers' own words. For an online meeting, the full transcript is posted
+  as well, with a line explaining why the model could not write the notes.
   Tests: `server/listening/outside-voice.e2e.test.ts`.
   It joins a running turn only when that one already asks the
   same way; else it waits for its own. When the turn ends, the

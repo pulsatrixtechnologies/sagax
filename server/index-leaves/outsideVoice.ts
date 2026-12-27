@@ -20,7 +20,7 @@ export interface Heard {
 }
 export interface OutsideVoiceDeps {
   /** The people of this server's organization, as they are now. */
-  people(): readonly { id: string; names: readonly (string | undefined)[] }[];
+  people(): readonly { id: string; disabledAt?: number; consoleDisabled?: { at: number; by: string }; mergedInto?: string; names: readonly (string | undefined)[] }[];
   /** Every number that person gave as their own, whichever bot it was for. */
   numbersOf(principalId: string): readonly (string | undefined)[];
 }
@@ -35,7 +35,7 @@ export function createOutsideVoice(deps: OutsideVoiceDeps) {
     try {
       const names = heard.names ?? [], numbers = heard.numbers ?? [];
       if (!names.length && !numbers.length) return verdict;
-      const people = deps.people();
+      const people = deps.people().filter((one) => one.disabledAt === undefined && !one.consoleDisabled && !one.mergedInto);
       const inside = names.every((name) => folded(name) && people.some((person) => person.names.some((one) => folded(one) === folded(name))))
         && numbers.every((number) => digits(number) && people.some((person) => deps.numbersOf(person.id).some((own) => digits(own) === digits(number))));
       return inside ? undefined : verdict;

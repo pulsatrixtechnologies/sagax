@@ -8416,7 +8416,7 @@ const revokeEngineCapabilities = createRevokeEngineCapabilities(getLeafHost);
 const reloadProviders = createReloadProviders(getLeafHost);
 const meetingBrowserRefusal = createMeetingBrowserRefusal(getLeafHost);
 const openMeetingBrowser = createOpenMeetingBrowser(getLeafHost);
-const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().filter((one) => one.disabledAt === undefined && !one.mergedInto).map((one) => ({ id: one.id, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
+const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().map((one) => ({ id: one.id, disabledAt: one.disabledAt, consoleDisabled: one.consoleDisabled, mergedInto: one.mergedInto, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
 const resolveAndSendMeeting = createResolveAndSendMeeting(getLeafHost);
 const resolveAndSendPhoneCallConsent = createResolveAndSendPhoneCallConsent(getLeafHost);
 const perspicaxReadAlone = createPerspicaxReadAlone(getLeafHost);
@@ -28229,7 +28229,7 @@ const listeningSessions = new ListeningSessions({
   // at the person's stop the bot gets the transcript as data, in one turn
   // that speaks for that person (server/listening/listening-turn.ts)
   onEnded: listeningEndedTurn({
-    startTurn: ({ botId, threadId, prompt, principalId, heard }) => startMeetingSummary(botId, threadId, prompt, { confined: outsideVoice(heard), speaker: personSpeaker(principalId) }),
+    startTurn: ({ botId, threadId, prompt, transcript, principalId, heard }) => startMeetingSummary(botId, threadId, prompt, { listeningTranscript: transcript, confined: outsideVoice(heard), speaker: personSpeaker(principalId) }),
   }),
   log: (line) => console.warn(line),
 });

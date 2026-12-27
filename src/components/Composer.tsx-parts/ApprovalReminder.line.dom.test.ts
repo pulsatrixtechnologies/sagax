@@ -527,7 +527,7 @@ it.each(["en", "fr"] as const)("asks to delete a page in the words of the app in
     subtitle: "While it handled an email or a phone message it received, Ada asks to delete this page: “Colis”",
     toolInput: JSON.stringify({ page_id: "packages", title: "Colis" }),
   }, "Ada");
-  expect(view.summary).toBe(t("approval.confined.pageDelete", { name: "Ada", text: "Colis" }));
+  expect(view.summary).toBe(t("approval.confined.pageDelete", { context: t("approval.confined.received"), name: "Ada", text: "Colis" }));
 });
 
 it("opens only the sent arguments on an interval change", async () => {
@@ -626,4 +626,15 @@ it.each([
   expect(answers.style.bottom).toBe(bottom);
   // Deny and Allow once then share the first row, which never goes under
   expect(answers.classList.contains("approval-low")).toBe(bottom !== "");
+});
+
+it.each(["person-message", "page-source", "page-delete"])("keeps the meeting context for %s", (kind) => {
+  setLocale("fr");
+  const view = toolApprovalView({
+    title: "Approval", options: [], tool: kind === "person-message" ? "message_user" : "update_artifact",
+    confinedRequest: { kind, context: "heard" },
+    toolInput: JSON.stringify({ user: "Ada", text: "Vendredi", title: "Colis", source }),
+  }, "Nimbus");
+  expect(view.summary).toContain("Pendant le résumé de la réunion ou de la conversation");
+  expect(view.summary).toContain(kind === "person-message" ? "Ada" : "Colis");
 });

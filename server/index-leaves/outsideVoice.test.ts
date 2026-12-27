@@ -21,3 +21,11 @@ it("what cannot be read is from outside", () => {
   const broken = createOutsideVoice({ people: () => { throw new Error("no directory"); }, numbersOf: () => [] });
   expect(broken({ from: "m", names: ["Ada"] })).toBe(verdict("m"));
 });
+
+it("uses the current directory for names and numbers", () => {
+  for (const state of [{ consoleDisabled: { at: 1, by: "admin" } }, { disabledAt: 0 }]) {
+    const check = createOutsideVoice({ people: () => [{ ...PEOPLE[0]!, ...state }], numbersOf: () => ["+15145550142"] });
+    expect.soft(check({ from: "m", names: ["Ada"] })).toBe(verdict("m"));
+    expect.soft(check({ from: "n", numbers: ["+15145550142"] })).toBe(verdict("n"));
+  }
+});

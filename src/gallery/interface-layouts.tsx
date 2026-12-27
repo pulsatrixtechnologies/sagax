@@ -82,7 +82,7 @@ const at = Date.UTC(2026, 10, 1, 13, 0);
 const pageSummary = () => ({
   id: pageId, title: pageTitle, status: "published", access: "private", expiresAt: null, currentVersion: 1,
   botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: params.has("pins") ? at + 420_000 : at, expired: false, comments: 0,
-  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: at, state: "published", bytes: 1200, botId: "atlas" }],
+  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: params.has("pins") ? at + 420_000 : at, state: "published", bytes: 1200, botId: "atlas" }],
 });
 document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
 const realFetch = window.fetch.bind(window);

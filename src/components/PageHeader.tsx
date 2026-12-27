@@ -54,7 +54,7 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
         {lead}
         {!closeLast && close}
       </div>
-      <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">{title}</div>
+      <div className={cn("window-no-drag flex min-w-0 max-w-full", thread ? "justify-self-end" : "justify-self-center")}>{title}</div>
       <div className="flex items-center gap-2 justify-self-end">
         {actions}
         {closeLast && close}

@@ -38,7 +38,7 @@ function HomePage({ page, look }: { page: PublishedPageSummary; look: { theme: "
           <PageFrame src={drawing} theme={look.theme} thumbnail className="pointer-events-none absolute left-0 top-0 h-[320px] w-[286%] origin-top-left scale-[0.35]" />
         </span>}
       </span>
-      <span className="flex h-10 shrink-0 items-center gap-3 px-3 text-[14px]">
+      <span data-home-page-words="" className="flex h-10 shrink-0 items-center gap-3 px-3 text-[14px]">
         <span className="min-w-0 flex-1 truncate text-ink">{title}</span>
         <time dateTime={new Date(page.updatedAt).toISOString()} className="shrink-0 text-ink-secondary">{day(page.updatedAt)}</time>
       </span>

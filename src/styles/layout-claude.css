@@ -451,6 +451,7 @@
   & [data-places-list="places"] .ui-movable[data-ui-zone="places"] {
     display: flex;
     align-items: flex-start;
+    border-radius: 8px;
     & > :is(.ui-movable-handle, .ui-movable-hide) {
       margin-top: 8px;
     }
@@ -462,6 +463,10 @@
       flex: 1;
       min-width: 0;
     }
+  }
+  & [data-library-head] [role="tablist"]:has(.ui-movable) {
+    flex-wrap: wrap;
+    overflow: visible;
   }
   /* the box is taller by its drop zones */
   &[data-ui-customize="1"],
@@ -500,8 +505,11 @@
   & [data-page-header]:not([data-page-look]) [data-page-title] {
     flex: 1 1 auto;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg:not([data-page-back] svg), [data-page-count]) {
+  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
     display: none;
+  }
+  & [data-page-header]:not([data-page-look]) [data-page-title] [data-page-back] svg {
+    display: block;
   }
   & [data-page-header]:not([data-page-look]) [data-page-subtitle] {
     position: absolute;
@@ -828,7 +836,7 @@
     background-position: right 12px center;
     background-repeat: no-repeat;
   }
-  & [data-dialog-frame] [data-dialog-body] select:dir(rtl) {
+  &[dir="rtl"] [data-dialog-frame] [data-dialog-body] select {
     background-position-x: 12px;
   }
   & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select):focus {

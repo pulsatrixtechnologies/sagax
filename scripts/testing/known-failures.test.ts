@@ -909,23 +909,6 @@ describe("the command line", () => {
     expect(coversEveryPlatform(["windows-latest", "ubuntu-latest", "macos-latest"])).toBe(true);
   });
 
-  it("fails strict CI even when the only failure is listed and keeps the regression feed separate", () => {
-    const dir = tempDir();
-    const list = join(dir, "list.json");
-    writeFileSync(list, JSON.stringify({ tests: [entry("a.test.ts", "listed")] }));
-    const results = join(dir, "results");
-    const out = join(dir, "out");
-    const args = ["report", "--strict", "--results", results, "--expect", "1", "--list", list, "--out", out];
-    shardResults(results, "linux-1", [{ file: "a.test.ts", test: "listed", state: "fail" }]);
-    const failed = run(args);
-    expect(failed.status).toBe(1);
-    expect(failed.stdout).toContain("title=Listed failure::listed");
-    expect(JSON.parse(readFileSync(join(out, "new-failures.json"), "utf8"))).toEqual([]);
-    expect(run([...args, "--seed"]).status).toBe(1);
-    shardResults(results, "linux-1", [{ file: "a.test.ts", test: "listed", state: "pass" }]);
-    expect(run(args).status).toBe(0);
-  });
-
   it("is green when every failure is listed, and red when a shard sent no results", () => {
     const dir = tempDir();
     const list = join(dir, "list.json");

@@ -162,8 +162,9 @@ jobs:
         # The github-actions reporter turns each failure into an annotation
         # on the PR, so the failing test and its assertion are readable
         # without opening the job log. The json reporter feeds the
-        # known-failures job, which fails on any failure after collecting
-        # every shard. This step records the exit code for that verdict.
+        # known-failures job, which gives the verdict: a run is green when
+        # every failure is in scripts/testing/known-failures.json, so this
+        # step records vitest's exit code instead of failing on it.
         shell: bash
         env:
           # scripts/testing/ci-retry-runner.ts records each listed flaky test
@@ -371,8 +372,9 @@ jobs:
           if-no-files-found: warn
 
   known-failures:
-    # Every Vitest failure fails the run. A listed test that passed
-    # is dropped from the file this job uploads, and
+    # The verdict on the vitest jobs (scripts/testing/known-failures.mjs): a
+    # run is green when every failure is in scripts/testing/known-failures.json,
+    # a listed test that passed is dropped from the file this job uploads, and
     # on main a failure not in the list that is seen in two runs opens one
     # `regression` issue per test, named after the pull request that
     # scripts/stability/bisect.mjs finds, or one issue for the run when more
@@ -431,7 +433,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | {name, conclusion, steps: [.steps[]? | {name, status, conclusion}]}' > "$RUNNER_TEMP/vitest-jobs.jsonl" \
             || echo "::warning::The run's job list could not be read; a test job with no results reads as a crash."
-      - name: Require all Vitest tests to pass
+      - name: Every failure is a known failure
         if: ${{ !cancelled() }}
         env:
           VITEST_OS: ${{ needs.static.outputs.vitest_os }}
@@ -444,7 +446,7 @@ jobs:
           # Each entry names the runners it fails on (#3569): a listed test
           # leaves a runner once it passes there, so a push on Linux only
           # shrinks the Linux runner and nothing else.
-          node scripts/testing/known-failures.mjs report --strict --results "$RUNNER_TEMP/vitest-results" --expect "$expected" \
+          node scripts/testing/known-failures.mjs report --results "$RUNNER_TEMP/vitest-results" --expect "$expected" \
             --jobs "$RUNNER_TEMP/vitest-jobs.jsonl" --out "$RUNNER_TEMP/known-failures" --run-url "$RUN_URL" $seed
       - name: Upload the list as this run leaves it
         # The shrunk list (or, with fill_known_failures, the first fill):

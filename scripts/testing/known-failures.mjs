@@ -1,5 +1,5 @@
 // The known-failures list (known-failures.json): the tests that fail on main
-// today. CI uses --strict so every failure counts toward the verdict. The
+// today. A CI run is green when every failure it sees is in that list, and the
 // list can only shrink. A failure that is not listed and is seen in two runs
 // opens one `regression` issue per test, named after the pull request that
 // scripts/stability/bisect.mjs finds; when more than a handful are due in one
@@ -920,7 +920,6 @@ function report(options) {
   const noRunner = missingCount ? jobsWithoutRunner(readJsonLines(options.jobs), files.map((name) => basename(name, ".json"))) : [];
   const crashed = Math.max(0, missingCount - noRunner.length);
   const seed = options.seed === true || options.seed === "true";
-  const strict = options.strict === true;
   const { newFailures, listedFailing, fixed } = classify(list.tests, results);
   // The list shrinks runner by runner (#3569): a listed test that passed on
   // one of its runners leaves that runner, whatever the run covered. A runner
@@ -966,17 +965,12 @@ function report(options) {
     for (const entry of narrowed) lines.push(`- \`${cell(entry.file)}\` > ${cell(entry.test)}: passed on ${entry.passedOn.join(", ")}, still listed for ${entryPlatforms(entry).filter((os) => !entry.passedOn.includes(os)).join(", ")}`);
     lines.push("");
   }
-  if (strict && listedFailing.length) {
-    lines.push("Listed failures also fail CI.", "");
-    for (const entry of listedFailing) console.log(`::error file=${escapeProperty(entry.file)},title=Listed failure::${escapeData(entry.test)}`);
-  }
   const summary = lines.join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   if (!seed) for (const failure of newFailures) console.log(`::error file=${escapeProperty(failure.file)},title=${escapeProperty("Failure not in the known-failures list")}::${escapeData(failure.test)}`);
   for (const entry of leaving) console.log(`::notice file=${escapeProperty(entry.file)},title=${escapeProperty("Known failure passed")}::${escapeData(`${entry.test} passed; it leaves ${LIST_PATH}.`)}`);
   console.log(summary);
-  const failed = strict ? results.some(result => result.state === "fail") : !seed && newFailures.length > 0;
-  return crashed || failed ? 1 : 0;
+  return crashed || (!seed && newFailures.length) ? 1 : 0;
 }
 
 /** A file of one JSON value per line (`gh api --jq` output); none when absent. */

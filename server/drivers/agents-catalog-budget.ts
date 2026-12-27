@@ -21,7 +21,7 @@
 //   - Tool count: 128 (Grok, OpenAI-compat, Groq, Mistral, Cerebras, MiniMax;
 //     same bound as server/drivers/chat-mcp-tools.ts DEFAULT_TOOL_LIMIT)
 //   - Per-server MCP catalog bytes: 1 MiB (CATALOG_BYTES there)
-//   - Agents soft ceiling: 164_000 UTF-8 bytes for a tools/list result.
+//   - Agents soft ceiling: 165_000 UTF-8 bytes for a tools/list result.
 //     Deliberate raise above the ~97 KB baselines that forced description
 //     cuts in #1655, #1649 and #1689. Still far under 1 MiB.
 //     2026-11-06: raised to 160_000 on purpose. message_user / message_person
@@ -58,8 +58,11 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * 2026-12-19 (#8526): re-measured; that 163,977 figure is stale, the widest
  * profile measures 162,027 now, 1,973 bytes under the ceiling.
  * 2026-12-23 (#9743): list_org_members joins the rooms family. Its description
- * stays short so the widest profile remains under this frozen ceiling. */
-export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
+ * stays short so the widest profile remains under this frozen ceiling.
+ * 2026-12-27 (#11031): 165_000. After trimming the same descriptions,
+ * widest+perspicax measures 164,350 bytes with private page refresh and
+ * readback, skill progress and pinned comparisons restored. */
+export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 165_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
 export const AGENTS_CATALOG_BUDGET_TOLERANCE = 0.02;

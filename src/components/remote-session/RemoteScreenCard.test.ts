@@ -199,8 +199,9 @@ describe("the chat screen card", () => {
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "macos", screenDenied: true } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
-    expect($("[data-computer-screen]")!.textContent).toContain(t("remoteSession.screenDenied"));
+    expect($("[data-screen-empty] [role=status]")!.textContent).toBe("Le Mac refuse la capture : deux permissions manquent.");
     expect($("[data-screen-hint]")!.textContent).toBe(t("remoteSession.screenDeniedHint"));
+    expect($("[data-computer-screen] [data-controls]")!.className).not.toContain("aspect-[16/10]");
     const settings = button(t("remoteSession.openMacSettings"));
     expect(settings).toBeDefined();
     await act(async () => { settings!.click(); });

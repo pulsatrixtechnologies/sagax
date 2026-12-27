@@ -60,9 +60,9 @@ import {
   sharedFolderProblem,
   sharedFolderWritable,
 } from "./desktop-shared-folder.ts";
-import type { LocalVmTarget } from "./local-vm-target.ts";
+import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
-export type { LocalVmTarget } from "./local-vm-target.ts";
+export type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
 import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsAreLocal, dockerViewerPort } from "./local-vm-viewer-ports.ts";
 
@@ -113,10 +113,6 @@ export { VM_WORKSPACE_GUEST };
 export const DISPLAY = ":1";
 export const CUA_SOCKET = "/run/user/1000/openmausbot-cua.sock";
 export const CUA_EXECUTABLE = "/usr/local/libexec/openmausbot/cua-driver";
-
-const RUNTIMES = ["docker", "podman", "container"] as const;
-export type Runtime = (typeof RUNTIMES)[number];
-export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
 const HOST_VIEWER_PORT = 6080;
 
@@ -381,44 +377,6 @@ export async function containerRuntimeStatus(
     available,
     daemonUp: healthyIndex >= 0,
   };
-}
-
-export interface ContainerComputerStatus {
-  platform: NodeJS.Platform;
-  runtime: Runtime | null;
-  available: Runtime[];
-  daemonUp: boolean;
-  image: boolean;
-  imageMatches: boolean;
-  managed: boolean;
-  container: "running" | "stopped" | "missing";
-  network: "loopback" | "unsafe" | "unknown";
-  security: "hardened" | "unsafe" | "unknown";
-  persistence: "durable" | "unsafe" | "unknown";
-  desktopReady: boolean;
-  desktop_error: string | null;
-  /** Runtime timestamp used to match an idle-stop record, never an inferred cause. */
-  stopped_at?: string | null;
-  /** The running desktop's boot (local-vm-boot.ts). */
-  started_at?: string | null;
-  /** A stopped desktop whose only problem is that it is stopped. */
-  resumable: boolean;
-  create_supported: boolean;
-  ready: boolean;
-  problem: string | null;
-  image_ref: string;
-  image_id: string | null;
-  base_image_ref: string;
-  driver_version: string;
-  container_name: string;
-  target_key: string;
-  workspace_path: string;
-  workspace_guest_path: string;
-  /** The folder of this computer the person shared with this desktop, read-only. */
-  shared_folder: string | null;
-  shared_folder_guest_path: string;
-  viewer_port: number | null;
-  viewer_url: string;
 }
 
 function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): ContainerComputerStatus {

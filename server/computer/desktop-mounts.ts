@@ -4,7 +4,7 @@
 // the desktop's persistence.
 import { resolve } from "node:path";
 
-import type { Runtime } from "./container-computer.ts";
+import type { Runtime } from "./local-vm-target.ts";
 import { SHARED_FOLDER_GUEST } from "./desktop-shared-folder.ts";
 
 /** The durable folder in the desktop. */

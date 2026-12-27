@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { PILL, PLAIN_FIELD } from "../SettingsPrimitives";
+import { DescribedRow, PILL, PLAIN_FIELD } from "../SettingsPrimitives";
 
 /** Choose, change or stop sharing the one folder of this computer a private
  * desktop reads: the system's folder picker in the desktop app, its full path
@@ -68,5 +68,17 @@ export function SharedFolderText({ folder, guestPath }: { folder: string | null;
       <span className="block break-all font-mono text-ink" data-shared-folder-path="">{folder}</span>
       <span className="block">{t("vm.sharedFolder.on", { path: guestPath })}</span>
     </>
+  );
+}
+
+export function SharedFolderRow({ guestPath, ...control }: Parameters<typeof SharedFolderControl>[0] & { guestPath: string }) {
+  return (
+    <DescribedRow
+      label={t("vm.sharedFolder.title")}
+      rowId="localVmSharedFolder"
+      description={<SharedFolderText folder={control.folder} guestPath={guestPath} />}
+    >
+      <SharedFolderControl {...control} />
+    </DescribedRow>
   );
 }

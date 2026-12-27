@@ -30,7 +30,7 @@ import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
 import { ComputerBrowserSettings } from "./settings/ComputerBrowserSettings";
-import { SharedFolderControl, SharedFolderText } from "./LocalComputerSection.tsx-parts/SharedFolderControl";
+import { SharedFolderControl, SharedFolderRow, SharedFolderText } from "./LocalComputerSection.tsx-parts/SharedFolderControl";
 import { LocalVmResourcesSetting } from "./LocalComputerSection.tsx-parts/LocalVmResourcesSetting";
 import { LocalVmAutoStatus } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
 import { SubPageEntry } from "./settings/sub-page-entry";
@@ -1312,13 +1312,7 @@ function LocalComputerSectionView({
             )}
           </DescribedRow>
           {status?.mode === "shared" && (
-            <DescribedRow
-              label={t("vm.sharedFolder.title")}
-              rowId="localVmSharedFolder"
-              description={<SharedFolderText folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} />}
-            >
-              <SharedFolderControl folder={status.shared_folder ?? null} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
-            </DescribedRow>
+            <SharedFolderRow folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
           )}
         </div>
         {cloudCard}

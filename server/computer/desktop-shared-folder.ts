@@ -10,8 +10,7 @@ import { personalSecretPaths } from "../../electron/personal-secret-paths.mjs";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { insideFolderRoots } from "../people/member-folders.ts";
-import type { ContainerComputerStatus, LifecycleAction, Runtime } from "./container-computer.ts";
-import type { LocalVmTarget } from "./local-vm-target.ts";
+import type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 
 /** Where the folder is in the desktop, outside the home its programs write. */
 export const SHARED_FOLDER_GUEST = "/mnt/shared";

@@ -198,6 +198,7 @@ struct ComposerVoiceSendButton: View {
             .frame(width: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.height)
             .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : grok ? AnyShapeStyle(botFill) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
+            .padding(duet ? 3.5 : 0)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

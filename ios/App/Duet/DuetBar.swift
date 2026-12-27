@@ -333,6 +333,15 @@ struct DuetThreadObservers: View {
 
 // MARK: - In the conversation
 
+// Hardware keyboards do not post a software keyboard notification.
+struct DuetAnswerFocus: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        let focused = nextValue()
+        value = value || focused
+    }
+}
+
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.

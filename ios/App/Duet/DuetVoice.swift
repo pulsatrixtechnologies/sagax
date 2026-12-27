@@ -64,6 +64,7 @@ struct DuetCallPage: ViewModifier, Animatable {
     var progress: CGFloat
     let bot: Bot
     let mood: DuetMood
+    let headerBusy: Bool
     let status: String
     let interrupt: (() -> Void)?
 
@@ -111,7 +112,7 @@ struct DuetCallPage: ViewModifier, Animatable {
         let heard = Double(duetSpan(progress, 0.7, 1))
         let radius = 27 + 72 * way, reach = 3 + 13 * way
         return ZStack {
-            DuetFace(bot: bot, size: 50 + 94 * way, mood: mood, animated: true)
+            DuetFace(bot: bot, size: duetMix(DuetHead.faceSize(live: headerBusy), 144, way), mood: mood, animated: true)
             DuetLive { phase in DuetRing(mood: mood == .idle ? .listening : mood, phase: phase, radius: radius, reach: reach) }
                 .opacity(heard)
         }
@@ -331,7 +332,7 @@ struct DuetCallStage: View {
     private func page(_ progress: CGFloat, status: String) -> some View {
         ZStack {
             Color.clear.modifier(DuetCallPage(
-                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), headerBusy: chat.busy, status: status,
                 interrupt: call.state.botAudible ? { call.interrupt() } : nil))
             DuetCallNotes(call: call, name: bot.name, status: status)
                 .opacity(Double(duetSpan(progress, 0.6, 1)))

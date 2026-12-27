@@ -2494,7 +2494,7 @@ final class Session: ObservableObject {
         latency: ChatLatency? = nil
     ) async -> Bool {
         guard let client else {
-            actionError = "This computer is offline."
+            actionError = String(localized: "This computer is offline.")
             return false
         }
         let connectionID = client.connection.id

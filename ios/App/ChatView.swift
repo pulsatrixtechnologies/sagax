@@ -76,7 +76,9 @@ struct ChatView: View {
     @State var duetPlusMore = false
     /// Duet: the keyboard is up for a field of the conversation (an answer in
     /// a card): the places leave, as they do for the message bar.
-    @State var duetTyping = false
+    @State private var duetKeyboardUp = false
+    @State private var duetAnswerFocused = false
+    var duetTyping: Bool { duetKeyboardUp || duetAnswerFocused }
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -1056,6 +1058,7 @@ struct ChatView: View {
                     // as before for every other layout (no height asked there): not
                     // one more level above a row (#5159).
                     .frame(maxWidth: .infinity, minHeight: duetThreadRoom, alignment: .bottom)
+                    .onPreferenceChange(DuetAnswerFocus.self) { duetAnswerFocused = $0 }
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1293,14 +1296,14 @@ struct ChatView: View {
                         },
                         typing: { up in
                             if up {
-                                guard Theme.isDuet, desktopChat == nil, !duetTyping else { return }
+                                guard Theme.isDuet, desktopChat == nil, !duetKeyboardUp else { return }
                                 Task {
                                     // the message bar's own focus is known a moment later
                                     try? await Task.sleep(nanoseconds: 30_000_000)
-                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = true } }
                                 }
-                            } else if duetTyping {
-                                withAnimation(.easeOut(duration: 0.2)) { duetTyping = false }
+                            } else if duetKeyboardUp {
+                                withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = false }
                             }
                         }
                     )

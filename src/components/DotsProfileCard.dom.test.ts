@@ -285,7 +285,7 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
-    expect(blocks).toEqual(["dotsProfile", "dotsContact", "computer", "dotsLibrary", "dotsDelete"]);
+    expect(blocks).toEqual(["dotsProfile", "dotsContact", "computer", "desktopFolders", "dotsLibrary", "dotsDelete"]);
     const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
     expect(parts).toEqual(["computer"]);
     await showWork();

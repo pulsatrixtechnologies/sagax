@@ -84,7 +84,7 @@ const LINES: Record<string, number> = {
   "src/components/ChatMarkdown.tsx": 1635,
   "src/components/LocalComputerSection.tsx": 1563,
   "server/computer/vps-computer.ts": 1628,
-  "src/components/CursorAvatar.tsx": 1607,
+  "src/components/CursorAvatar.tsx": 624,
   "server/voice/voice-mode.ts": 1534,
   "server/computer/boat.ts": 1520,
   "server/drivers/pi.ts": 1513,

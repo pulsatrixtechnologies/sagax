@@ -18,7 +18,13 @@ export function themeTemplate(scheme: "light" | "dark"): string {
   const tokens: WidgetThemeTokens = { "--code-color-scheme": scheme };
   for (const name of FILLED) tokens[name] = tokenPlaceholder(name);
   // the web resolves the step to px; the phone writes its skin's as it is
-  return cssDeclarations({ ...contentThemeVars(tokens, "chat").vars, "--space-unit": tokenPlaceholder("--spacing") });
+  // The corner is still a placeholder at generation time. Resolve square
+  // pills on the phone when the actual radius is available.
+  return cssDeclarations({
+    ...contentThemeVars(tokens, "chat").vars,
+    "--space-unit": tokenPlaceholder("--spacing"),
+    "--radius-pill": tokenPlaceholder("--radius-pill"),
+  });
 }
 
 function swiftString(value: string): string {

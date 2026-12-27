@@ -173,7 +173,9 @@ let host: HTMLElement;
 function Viewer(): ReactNode {
   const [granted, setGranted] = useState(false);
   giveControl = setGranted;
-  live = useRemoteControl(BOT, SESSION, { live: true, granted });
+  // The stand-in pipe is the script session. The viewer is told the computer
+  // is Linux, so Command leaves as Control on the way to the agent.
+  live = useRemoteControl(BOT, SESSION, { live: true, granted, os: "linux" });
   return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
 }
 
@@ -270,6 +272,22 @@ it("sends nothing until control is granted, then the pointer, the wheel and the 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
   await until(() => agentLines().includes('x "a"'), "the typed letter");
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true }));
+
+  // Command itself never arrives (focus landed while it was already held).
+  // Select-all and copy still leave as one Control chord each, and a repeat does not.
+  const chord = (type: "keydown" | "keyup", key: string, repeat = false) => {
+    window.dispatchEvent(new KeyboardEvent(type, { key, code: `Key${key.toUpperCase()}`, metaKey: true, repeat, bubbles: true, cancelable: true }));
+  };
+  chord("keydown", "a");
+  chord("keydown", "a", true);
+  chord("keyup", "a");
+  chord("keydown", "c");
+  chord("keyup", "c");
+  await until(() => agentLines().filter((line) => line.startsWith("k ")).length >= 8, "Control+A and Control+C");
+  expect(agentLines().filter((line) => line.startsWith("k "))).toEqual([
+    "k 17 1", "k 65 1", "k 65 0", "k 17 0",
+    "k 17 1", "k 67 1", "k 67 0", "k 17 0",
+  ]);
 });
 
 it("lifts a held button when the window loses focus", async () => {

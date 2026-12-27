@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/state/store";
+import type { RemoteSessionOs } from "../../../shared/remote-session";
 import { useRemoteControl } from "./use-remote-control";
 
 const api = vi.hoisted(() => vi.fn());
@@ -24,9 +25,10 @@ class Link {
 
 let live: ReturnType<typeof useRemoteControl>;
 let root: Root;
+let hostOs: RemoteSessionOs | undefined;
 const host = document.createElement("div");
 function Viewer() {
-  live = useRemoteControl("bot", "abcdef123456", { live: true });
+  live = useRemoteControl("bot", "abcdef123456", { live: true, os: hostOs });
   return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
 }
 async function tick(ms: number) {
@@ -39,6 +41,7 @@ beforeEach(() => {
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:picture");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   api.mockReset().mockResolvedValue({ session: { id: "abcdef123456", state: "connected" } });
+  hostOs = undefined;
   sockets.length = 0;
   document.body.append(host);
   root = createRoot(host);
@@ -331,6 +334,33 @@ it.each([false, true])("sends Cmd+A and Cmd+C once with letter keyup present: %s
     { t: "k", k: 67, d: 1 }, { t: "k", k: 67, d: 0 },
     { t: "k", k: 17, d: 0 },
   ]);
+});
+
+it.each(["windows", "linux"] as const)("sends a bare Command+A and Command+C to %s as Control, once", (os) => {
+  hostOs = os;
+  act(() => root.render(createElement(Viewer)));
+  live.surfaceRef.current?.focus();
+  for (const key of ["a", "c"]) {
+    const code = "Key" + key.toUpperCase();
+    dispatchKey("keydown", key, code, { metaKey: true });
+    dispatchKey("keydown", key, code, { metaKey: true, repeat: true });
+    dispatchKey("keyup", key, code, { metaKey: true });
+  }
+  const vk = { a: 65, c: 67 };
+  expect(sentEvents()).toEqual([
+    { t: "k", k: 17, d: 1 }, { t: "k", k: vk.a, d: 1 }, { t: "k", k: vk.a, d: 0 }, { t: "k", k: 17, d: 0 },
+    { t: "k", k: 17, d: 1 }, { t: "k", k: vk.c, d: 1 }, { t: "k", k: vk.c, d: 0 }, { t: "k", k: 17, d: 0 },
+  ]);
+});
+
+it("does not send Command as Control when the computer is a Mac", () => {
+  hostOs = "macos";
+  act(() => root.render(createElement(Viewer)));
+  live.surfaceRef.current?.focus();
+  dispatchKey("keydown", "Meta", "MetaLeft", { metaKey: true });
+  dispatchKey("keydown", "c", "KeyC", { metaKey: true });
+  dispatchKey("keyup", "Meta", "MetaLeft", {});
+  expect(sentEvents()).toEqual([]);
 });
 
 it.each([

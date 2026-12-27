@@ -2,6 +2,166 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "No rules yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rules yet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune règle"
+          }
+        }
+      }
+    },
+    "My rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My rules"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes règles"
+          }
+        }
+      }
+    },
+    "Light or dark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light or dark"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clair ou sombre"
+          }
+        }
+      }
+    },
+    "Choose a default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a default"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un mode par défaut"
+          }
+        }
+      }
+    },
+    "Bots without their own mode can act without asking, subject to the rules below.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode can act without asking, subject to the rules below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre peuvent agir sans te demander, selon les règles ci-dessous."
+          }
+        }
+      }
+    },
+    "Bots without their own mode ask before acting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode ask before acting."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre te demandent avant d'agir."
+          }
+        }
+      }
+    },
+    "Bot color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot color"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur du bot"
+          }
+        }
+      }
+    },
+    "Always refuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always refuse"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours refuser"
+          }
+        }
+      }
+    },
+    "Always ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always ask"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander"
+          }
+        }
+      }
+    },
+    "Allow without asking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow without asking"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permettre sans demander"
+          }
+        }
+      }
+    },
     "Photo or video": {
       "localizations": {
         "en": {
@@ -14,6 +174,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photo ou vidéo"
+          }
+        }
+      }
+    },
+    "Sagax reviews actions for bots without their own mode and asks when it needs your approval.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax reviews actions for bots without their own mode and asks when it needs your approval."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax vérifie les actions des bots sans mode propre et te demande quand il a besoin de ton accord."
+          }
+        }
+      }
+    },
+    "Review mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review mode"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode de révision"
           }
         }
       }
@@ -112,6 +304,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nenhum app de e-mail neste dispositivo"
+          }
+        }
+      }
+    },
+    "Skin accent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin accent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent du thème"
           }
         }
       }
@@ -276,6 +484,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Carvão quente iluminado em âmbar, as cores do site da Pulsatrix."
+          }
+        }
+      }
+    },
+    "Your bots stop and ask when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots stop and ask when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots s'arrêtent et te demandent quand une action correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots never do what matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots never do what matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots ne font jamais ce qui correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots continue when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots continue when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots continuent quand une action correspond à ces règles."
           }
         }
       }

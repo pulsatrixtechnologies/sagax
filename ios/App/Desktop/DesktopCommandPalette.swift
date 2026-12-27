@@ -27,6 +27,8 @@ struct DesktopCommandPalette: View {
     @State private var hits: [SearchHit] = []
     @State private var searching = false
     @State private var cursor = 0
+    /// The reference layout's pills: one kind of result, or all of them.
+    @State private var only: DesktopPaletteGroup?
     @FocusState private var focused: Bool
     @AppStorage("sagax.palette.recent.v1") private var recentsRaw = ""
     let close: () -> Void
@@ -34,7 +36,8 @@ struct DesktopCommandPalette: View {
     private typealias Item = DesktopPaletteItem<DesktopPaletteAction>
 
     var body: some View {
-        let sections = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)
+        let all = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)
+        let sections = shownSections(all)
         let entries = sections.flatMap(\.items)
         GeometryReader { geometry in
             ZStack(alignment: .top) {
@@ -44,6 +47,7 @@ struct DesktopCommandPalette: View {
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {
                     field
+                    if Theme.isGrok { groupPills(all.map(\.group)) }
                     Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1)
                     ScrollViewReader { reader in
                         ScrollView {
@@ -104,6 +108,44 @@ struct DesktopCommandPalette: View {
 
     // MARK: Pieces
 
+    /// A kind that has no result any more filters nothing.
+    private func shownSections(_ all: [(group: DesktopPaletteGroup, items: [Item])]) -> [(group: DesktopPaletteGroup, items: [Item])] {
+        guard Theme.isGrok, let only, all.contains(where: { $0.group == only }) else { return all }
+        return all.filter { $0.group == only }
+    }
+
+    private func groupPills(_ groups: [DesktopPaletteGroup]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                groupPill(String(localized: "All"), on: only.map { !groups.contains($0) } ?? true, id: "all") { only = nil }
+                ForEach(groups, id: \.self) { group in
+                    groupPill(Self.label(group), on: only == group, id: group.rawValue) { only = group }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private func groupPill(_ title: String, on: Bool, id: String, choose: @escaping () -> Void) -> some View {
+        Button {
+            cursor = 0
+            choose()
+        } label: {
+            Text(verbatim: title)
+                .font(theme.font(12.5, .medium))
+                .foregroundStyle(on ? theme.app : theme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(on ? theme.ink : theme.raised, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("desktop-palette-filter.\(id)")
+    }
+
     private var field: some View {
         HStack(spacing: 12) {
             DesktopIconView(icon: .search, size: 20)
@@ -121,7 +163,7 @@ struct DesktopCommandPalette: View {
             .autocorrectionDisabled()
             .submitLabel(.go)
             .onSubmit {
-                let entries = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems).flatMap(\.items)
+                let entries = shownSections(DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)).flatMap(\.items)
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
@@ -205,6 +247,10 @@ struct DesktopCommandPalette: View {
                             iconChip(.messageSquare)
                             Text(verbatim: hit.title).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
                             if let task = hit.task { Text(verbatim: "· \(task)").font(theme.font(13)).foregroundStyle(theme.inkSecondary) }
+                            if Theme.isGrok {
+                                Spacer(minLength: 8)
+                                Text(verbatim: RelativeStamp.list(hit.at)).font(theme.font(12)).foregroundStyle(theme.inkSecondary).fixedSize()
+                            }
                         }
                         .lineLimit(1)
                         .frame(height: 28)

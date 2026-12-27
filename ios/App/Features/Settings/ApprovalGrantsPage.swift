@@ -76,6 +76,8 @@ struct ApprovalGrantsPage: View {
 
     private var list: some View {
         ThemedList(ink: false) {
+            // the reference layout opens on the person's own mode and rules
+            if botId == nil, !recipientsOnly, Theme.isGrok { GrokReviewSections() }
             if botId == nil {
                 Section {
                     if bots.isEmpty {

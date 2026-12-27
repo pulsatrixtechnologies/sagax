@@ -21,6 +21,9 @@ public struct UILayout {
         /// The reference layout's message bar: the microphone is a button like
         /// the others there. Until it is edited it follows `composerBar`.
         case grokBar
+        /// The desktop's own zones for the choices its settings open on: the
+        /// reference layout draws them the same way.
+        case appearanceChoices, reviewChoices
 
         /// The buttons stand on the two sides of the message field.
         public var hasField: Bool { self == .composerBar || self == .grokBar }
@@ -42,6 +45,8 @@ public struct UILayout {
             case .duetDrawer: ["topics", "bots"]
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
             case .grokBar: ["plus", "usage", "dictation", "voice"]
+            case .appearanceChoices: ["skinMode", "botAccent"]
+            case .reviewChoices: ["reviewMode", "exceptions"]
             }
         }
 

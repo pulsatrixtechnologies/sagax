@@ -90,12 +90,11 @@ struct DesktopOrganizationSettings: View {
                 .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             Text(verbatim: String(format: AppStrings.localized("Forget %@? This app stops connecting to it; the server and its bots stay as they are."), pendingRemoval?.name ?? "")),
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })
         ) {
-            Button("Forget", role: .destructive) {
+            Button("Forget", role: Theme.undoableRole) {
                 if let pendingRemoval { session.forgetConnection(id: pendingRemoval.id) }
                 pendingRemoval = nil
             }
@@ -293,6 +292,8 @@ struct DesktopAppearanceSettings: View {
 
     var body: some View {
         let advanced = mode.advanced
+        let tiles = Theme.isGrok ? prefs.uiLayout.visible(.appearanceChoices) : []
+        if !tiles.isEmpty { DesktopSkinFamilies(tilesOnly: true) }
         DesktopSettingsGroup(Text("Interface"), identifier: "interface") {
             DesktopCompactRow(Text("Interface font"), identifier: "font") {
                 let font = themes.effective.mode == .computer ? (themes.effective.computerFont ?? .skin) : themes.effective.font
@@ -308,9 +309,11 @@ struct DesktopAppearanceSettings: View {
         DesktopSettingsGroup(Text("Skin"), identifier: "skin") {
             // the families and their variants, as the iPhone's picker (#1126) and the desktop's SkinPicker
             DesktopSkinFamilies()
-            DesktopDescribedRow(Text("Use bot color as accent"), description: Text("The accent follows the open bot's color."), identifier: "botAccent") {
-                DesktopSwitch(isOn: prefs.botAccent, label: Text("Use bot color as accent"), identifier: "desktop-settings.bot-accent") {
-                    prefs.setBotAccent(session, !prefs.botAccent)
+            if !tiles.contains("botAccent") {
+                DesktopDescribedRow(Text("Use bot color as accent"), description: Text("The accent follows the open bot's color."), identifier: "botAccent") {
+                    DesktopSwitch(isOn: prefs.botAccent, label: Text("Use bot color as accent"), identifier: "desktop-settings.bot-accent") {
+                        prefs.setBotAccent(session, !prefs.botAccent)
+                    }
                 }
             }
             DesktopAppIconRow()
@@ -1055,8 +1058,8 @@ struct DesktopThisDeviceCard: View {
                 Spacer(minLength: 0)
             }
         }
-        .confirmationDialog(Text("Forget this computer?"), isPresented: $confirming, titleVisibility: .visible) {
-            Button("Forget", role: .destructive) {
+        .themedConfirmation(Text("Forget this computer?"), isPresented: $confirming) {
+            Button("Forget", role: Theme.undoableRole) {
                 if let id = session.connection?.id { session.forgetConnection(id: id) }
             }
             Button("Cancel", role: .cancel) {}
@@ -2078,7 +2081,7 @@ struct DesktopComputerTopRows: View {
                     DesktopText(verbatim: careError, size: 12, line: 16, color: \.danger).padding(.horizontal, 14).padding(.bottom, 8)
                 }
             }
-            .confirmationDialog(Text(verbatim: confirmText), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            .themedConfirmation(Text(verbatim: confirmText), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
                 Button(confirming == "clean" ? AppStrings.localized("Delete") : confirming == "reset" ? AppStrings.localized("Reset") : AppStrings.localized("Confirm"), role: .destructive) {
                     let what = confirming
                     confirming = nil
@@ -2252,7 +2255,7 @@ struct DesktopComputerSettings: View {
             }
         }
         .task { await load() }
-        .confirmationDialog(Text("Replace the Local VM?"), isPresented: $confirmingRecreate, titleVisibility: .visible) {
+        .themedConfirmation(Text("Replace the Local VM?"), isPresented: $confirmingRecreate) {
             Button("Delete and recreate", role: .destructive) { Task { await recreate() } }
             Button("Cancel", role: .cancel) {}
         } message: {

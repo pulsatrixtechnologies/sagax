@@ -16,6 +16,9 @@ struct DesktopSecuritySettings: View {
     @EnvironmentObject private var session: Session
     @State private var keys: SecurityKeysList?
     @State private var rules: [OwnerApprovalRule]?
+    /// The reference layout: the person's default mode, as rows.
+    @StateObject private var review = GrokReviewModel()
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     @State private var grants: [OwnToolGrant]?
     @State private var error: String?
 
@@ -111,6 +114,26 @@ struct DesktopSecuritySettings: View {
                     }
                 }
             }
+        }
+
+        if Theme.isGrok, prefs.uiLayout.shows("reviewMode", in: .reviewChoices) {
+            DesktopSettingsGroup(Text("Approvals"), identifier: "security.review-mode") {
+                ForEach(PersonApprovalMode.allCases, id: \.self) { mode in
+                    Button { Task { await review.choose(mode, client: session.settingsClient) } } label: {
+                        DesktopDescribedRow(Text(mode.title), description: Text(mode.hint), identifier: "review-mode.\(mode.rawValue)") {
+                            if review.mode == mode {
+                                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.ink)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(review.saving)
+                    .accessibilityAddTraits(review.mode == mode ? .isSelected : [])
+                }
+                if let error = review.error { DesktopSettingsTextRow(Text(verbatim: error), color: \.danger) }
+            }
+            .task { await review.load(session.settingsClient) }
         }
 
         DesktopSettingsGroup(Text("Your approval rules")) {

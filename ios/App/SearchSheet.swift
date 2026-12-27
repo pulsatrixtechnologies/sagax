@@ -34,7 +34,7 @@ struct SearchSheetMetrics {
         let size = pt(Theme.Metric.glassLarge)
         return quickSearch ? max(Theme.Metric.glassLarge, size) : size
     }
-    var fieldHeight: CGFloat { quickSearch ? max(control, pt(52)) : control }
+    var fieldHeight: CGFloat { quickSearch && !Theme.isGrok ? max(control, pt(52)) : control }
     var headerGap: CGFloat { pt(7.7) }
     /// The header's top inside the sheet (y 80 on screen).
     var headerTop: CGFloat { pt(80 - SearchSheet.top) }
@@ -125,15 +125,16 @@ struct SearchSheet: View {
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: 0) {
-                    header(metrics)
-                    if metrics.quickSearch {
+                    if grok { scopePills(metrics) } else { header(metrics) }
+                    if metrics.quickSearch, !grok {
                         Divider().overlay(Theme.hairline)
                             .padding(.top, metrics.pt(8))
                             .accessibilityHidden(true)
                     }
                     results(metrics)
                         // the quick search has its own rule under the field
-                        .themedEdgeFades(top: metrics.quickSearch ? 0 : 14, bottom: 0)
+                        .themedEdgeFades(top: metrics.quickSearch && !grok ? 0 : 14, bottom: 0)
+                        .overlay(alignment: .bottom) { if grok { bottomField(metrics) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(metrics.quickSearch ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
@@ -175,6 +176,58 @@ struct SearchSheet: View {
         openTask = nil
         focused = false
         close()
+    }
+
+    // MARK: The reference layout
+
+    /// The scopes as pills at the top, the field over the keyboard.
+    private var grok: Bool { mode == .search && themePalette.id.isGrok }
+
+    private func scopePills(_ m: SearchSheetMetrics) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                pill("All", on: active.count == available.count, id: "search-scope.all") { scopes = nil }
+                ForEach(available) { scope in
+                    pill(scope.titleResource, on: active == [scope], id: "search-scope.\(scope.id)") { scopes = [scope] }
+                }
+            }
+            .padding(.horizontal, m.edge)
+        }
+        .padding(.top, m.headerTop)
+        .padding(.bottom, m.pt(6))
+    }
+
+    private func pill(_ title: LocalizedStringResource, on: Bool, id: String, choose: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.snappy(duration: 0.2)) { choose() }
+        } label: {
+            Text(title)
+                .font(Theme.font(12.5 * typeScale, .medium))
+                .foregroundStyle(on ? Theme.bg : Theme.textPrimary)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 32)
+                .background(on ? Theme.textPrimary : Theme.cardRaised, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    private func bottomField(_ m: SearchSheetMetrics) -> some View {
+        HStack(spacing: 10) {
+            searchField(m)
+                .themeGlass(Capsule(), interactive: false)
+                .chatGlassRim(Capsule())
+            circleButton(systemImage: "xmark", size: m.control, weight: .regular, label: "Close", id: "search-close", action: dismiss)
+                .grokRim(Circle())
+        }
+        .padding(.horizontal, m.edge)
+        .padding(.top, 8)
+        .padding(.bottom, max(keyboardHeight, 24) + 10)
+        .background(alignment: .bottom) { ScrollEdgeGround(edge: .bottom, solid: max(keyboardHeight, 24) + 30, tail: 40) }
     }
 
     // MARK: Header
@@ -387,7 +440,7 @@ struct SearchSheet: View {
             }
             .padding(.horizontal, m.listEdge)
             .padding(.top, m.listTop)
-            .padding(.bottom, 24 + keyboardHeight)
+            .padding(.bottom, 24 + keyboardHeight + (grok ? 64 : 0))
           }
         }
         .environment(\.desktopTheme, DesktopTheme.of(themePalette))
@@ -577,7 +630,7 @@ struct SearchResultRow: View {
                         .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(large ? 2 : 1)
-                    if m.quickSearch, !large, case let .message(hit) = entry {
+                    if m.quickSearch, !Theme.isGrok, !large, case let .message(hit) = entry {
                         Text(verbatim: RelativeStamp.list(hit.at))
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.textSecondary)
@@ -586,6 +639,13 @@ struct SearchResultRow: View {
                     Spacer(minLength: 8)
                     if busy {
                         ProgressView().controlSize(.mini)
+                    } else if m.quickSearch, Theme.isGrok, !large {
+                        // the date of a message, the kind of the rest, at the right
+                        Text(verbatim: Self.trailing(entry))
+                            .font(Theme.font(12 * typeScale))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize()
                     } else if !m.quickSearch, !large, let label = Self.typeLabel(entry) {
                         Text(verbatim: label)
                             .font(Theme.font(12 * typeScale))
@@ -747,6 +807,11 @@ struct SearchResultRow: View {
         case let .message(hit):
             return hit.plainSnippet
         }
+    }
+
+    static func trailing(_ entry: SearchEntry) -> String {
+        if case let .message(hit) = entry { return RelativeStamp.list(hit.at) }
+        return entry.scope?.typeLabel ?? ""
     }
 
     static func typeLabel(_ entry: SearchEntry) -> String? {

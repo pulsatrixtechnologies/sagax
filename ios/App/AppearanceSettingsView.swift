@@ -21,7 +21,12 @@ struct AppearanceSettingsView: View {
     private var client: CompanionClient? { session.settingsClient }
 
     var body: some View {
+        let tiles = Theme.isGrok ? prefs.uiLayout.visible(.appearanceChoices) : []
         SettingsPage(title: "Appearance") {
+            if !tiles.isEmpty {
+                let state = current
+                GrokAppearanceTiles(mode: state.mode, offers: { offers($0, state.place.variant) }) { wear(state.place.variant, mode: $0) }
+            }
             // Skin families (2026-10-19, the desktop's model): the family,
             // its variant (swatches) and Light, Dark or Auto, in one place.
             // "Same as my computer" is where the choice comes from, not a
@@ -60,9 +65,9 @@ struct AppearanceSettingsView: View {
                 }
                 if current.place.family.id != .retro98, current.place.family.id != .duet {
                     textureRow
-                    CardHairline(leadingInset: SettingsMetrics.rowInset)
+                    if !tiles.contains("skinMode") { CardHairline(leadingInset: SettingsMetrics.rowInset) }
                 }
-                modeRow
+                if !tiles.contains("skinMode") { modeRow }
             }
 
             SettingsSectionLabel(text: "Font")
@@ -87,13 +92,15 @@ struct AppearanceSettingsView: View {
             // the run card moved to Developer, as on the desktop (#2729)
             SettingsSectionLabel(text: "Chat")
             SettingsCard {
-                SettingsRow(
-                    title: "Use bot color as accent",
-                    subtitle: "The accent follows the open bot's color.",
-                    accessory: .toggle(Binding(get: { prefs.botAccent }, set: { prefs.setBotAccent(session, $0) })),
-                    identifier: "settings.botAccent"
-                )
-                CardHairline(leadingInset: SettingsMetrics.rowInset)
+                if !tiles.contains("botAccent") {
+                    SettingsRow(
+                        title: "Use bot color as accent",
+                        subtitle: "The accent follows the open bot's color.",
+                        accessory: .toggle(Binding(get: { prefs.botAccent }, set: { prefs.setBotAccent(session, $0) })),
+                        identifier: "settings.botAccent"
+                    )
+                    CardHairline(leadingInset: SettingsMetrics.rowInset)
+                }
                 SettingsRow(
                     title: "Show bot replies in bubbles",
                     subtitle: "Off draws a bot's replies as plain text, without the bubble.",
@@ -381,11 +388,10 @@ struct AppearanceSettingsView: View {
             Spacer(minLength: 8)
             Menu {
                 ForEach(modes) { mode in
-                    let available = mode == .auto ? variant.followsSystem : variant.schemes.contains(mode == .light ? .light : .dark)
                     MenuChoice(mode == state.mode, choose: { wear(variant, mode: mode) }) {
                         Text(modeTitle(mode))
                     }
-                    .disabled(!available)
+                    .disabled(!offers(mode, variant))
                     .accessibilityIdentifier("theme.mode.\(mode.rawValue)")
                 }
             } label: {
@@ -400,6 +406,11 @@ struct AppearanceSettingsView: View {
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .frame(minHeight: 52)
+    }
+
+    private func offers(_ mode: SkinModeChoice, _ variant: SkinVariant) -> Bool {
+        if mode == .auto { return selection.mode != .computer && variant.followsSystem }
+        return variant.schemes.contains(mode == .light ? .light : .dark)
     }
 
     private func modeTitle(_ mode: SkinModeChoice) -> LocalizedStringKey {

@@ -15,6 +15,22 @@ public struct OwnerApprovalRule: Decodable, Equatable, Identifiable, Sendable {
     public var botName: String?
 }
 
+/// The three default modes a person can give their bots
+/// (`PERSON_APPROVAL_MODES`, shared/approval-mode.ts), in the desktop's order.
+public enum PersonApprovalMode: String, CaseIterable, Codable, Sendable {
+    case ask, auto, full
+
+    struct Answer: Decodable {
+        var mode: PersonApprovalMode?
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: Key.self)
+            // a mode this version does not know reads as none chosen
+            mode = try box.decodeIfPresent(String.self, forKey: .mode).flatMap(PersonApprovalMode.init)
+        }
+        private enum Key: String, CodingKey { case mode }
+    }
+}
+
 /// Access the person gave themselves beyond the defaults (`GET /api/me/tool-grants`).
 public struct OwnToolGrant: Decodable, Equatable, Identifiable, Sendable {
     public var id: String

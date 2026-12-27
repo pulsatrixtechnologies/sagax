@@ -104,13 +104,14 @@ struct DesktopTeamComputers: View {
             request(computer, section: drop.section)
             self.drop = nil
         }
-        .confirmationDialog(assignTitle, isPresented: Binding(get: { assignment != nil }, set: { if !$0 { assignment = nil } }), titleVisibility: .visible) {
+        .themedConfirmation(assignTitle, isPresented: Binding(get: { assignment != nil }, set: { if !$0 { assignment = nil } })) {
             Button(assignment?.section == nil ? String(localized: "Unassign computer") : String(localized: "Assign computer")) {
                 guard let target = assignment else { return }
                 assignment = nil
                 viewer = nil
                 mutate(target.computer.id) { try await $0.assignTeamComputer(id: target.computer.id, section: target.section) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(assignment?.section == nil
                  ? String(localized: "This removes the team default. It does not stop or delete the machine, its files, or its logins. Review the bots' Auto routing before their next task.")

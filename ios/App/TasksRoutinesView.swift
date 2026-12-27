@@ -610,7 +610,7 @@ struct TasksRoutinesView: View {
             .frame(maxWidth: .infinity)
         }
         .background(dtheme.app)
-        .confirmationDialog("Clear run logs?", isPresented: $confirmClearLogs, titleVisibility: .visible) {
+        .themedConfirmation("Clear run logs?", isPresented: $confirmClearLogs) {
             Button("Clear logs", role: .destructive) { Task { await clearAllLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -821,10 +821,9 @@ struct TasksRoutinesView: View {
         .themedSheet(item: $rescheduling) { item in
             AutomationsRescheduleSheet(item: item) { await reload() }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             "Delete \(deleting?.name ?? "this routine")?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button("Delete routine", role: .destructive) {
                 guard let routine = deleting else { return }
@@ -833,6 +832,7 @@ struct TasksRoutinesView: View {
                     deleting = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
@@ -1165,7 +1165,8 @@ struct TasksRoutinesView: View {
                 routineFilter = routine.id
                 statusFilter = .status("running")
                 section = .logs
-            }
+            },
+            toggle: Theme.isGrok ? { Task { await toggle(routine) } } : nil
         )
         .contentShape(Rectangle())
         .onTapGesture { if routine.mayEdit { editor = .edit(routine) } else { showLogs(of: routine) } }
@@ -1256,8 +1257,8 @@ struct TasksRoutinesView: View {
             onPauseAll: { confirmPauseAll = true },
             onResumeAll: { Task { await setAll(enabled: true) } }
         )
-        .confirmationDialog("Pause all", isPresented: $confirmPauseAll, titleVisibility: .visible) {
-            Button("Pause all", role: .destructive) { Task { await setAll(enabled: false) } }
+        .themedConfirmation("Pause all", isPresented: $confirmPauseAll) {
+            Button("Pause all", role: Theme.undoableRole) { Task { await setAll(enabled: false) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every routine you can change stops until you resume it.")
@@ -1545,6 +1546,8 @@ private struct RoutineRow: View {
     /// 2026-10-28: a run of this routine is in flight; the quiet "Running" word opens it in the run logs.
     var running = false
     var onOpenRunning: () -> Void = {}
+    /// The reference layout: each row has its own switch.
+    var toggle: (() -> Void)?
 
     var body: some View {
         let canToggle = routine.canToggle()
@@ -1555,7 +1558,8 @@ private struct RoutineRow: View {
                 Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
                 // the short schedule; the agent and where it runs stay in the
                 // accessibility label and the editor
-                Text(verbatim: RoutineWording.compact(routine.schedule))
+                (Text(verbatim: RoutineWording.compact(routine.schedule))
+                    + (toggle != nil && canToggle && !routine.enabled ? Text(verbatim: " · ") + Text("Paused") : Text(verbatim: "")))
                     .accessibilityLabel(Text(verbatim: "\(bot?.name ?? routine.bot?.name ?? String(localized: "Deleted agent")) · \(RoutineWording.schedule(routine.schedule))"))
                     .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 // AU20: someone else's routine names its owner
@@ -1602,7 +1606,7 @@ private struct RoutineRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Running"))
                 .accessibilityIdentifier("routines-row-running.\(routine.name)")
-            } else if !routine.enabled {
+            } else if toggle == nil, !routine.enabled {
                 if !RoutineAutoPause.isAutoPaused(routine) {
                     Text("Paused").font(.caption).foregroundStyle(Theme.textSecondary)
                         .accessibilityIdentifier("routines-row-paused.\(routine.name)")
@@ -1610,6 +1614,19 @@ private struct RoutineRow: View {
                 Image(systemName: canToggle ? "pause.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(canToggle ? Theme.accentText : Theme.textSecondary)
                     .accessibilityLabel(canToggle ? "Paused" : "Completed")
+            }
+            if let toggle {
+                if canToggle {
+                    Toggle("", isOn: Binding(get: { routine.enabled }, set: { _ in toggle() }))
+                        .labelsHidden()
+                        .toggleStyle(.switchOnly)
+                        .tint(Theme.toggleOn)
+                        .disabled(!routine.mayEdit)
+                        .accessibilityLabel(Text(verbatim: routine.name))
+                        .accessibilityIdentifier("routines-row-switch.\(routine.name)")
+                } else {
+                    Text("Completed").font(.caption).foregroundStyle(Theme.textSecondary)
+                }
             }
         }
     }

@@ -449,10 +449,9 @@ struct ChatView: View {
                 .presentationDragIndicator(.visible)
         }
         // Stays on the screen: on the iPad the dialog points at it.
-        .confirmationDialog(
+        .themedConfirmation(
             Text(deleteBotConfirmTitle),
-            isPresented: $confirmingDeleteBot,
-            titleVisibility: .visible
+            isPresented: $confirmingDeleteBot
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 Task { await deleteBotFromChat() }

@@ -388,7 +388,7 @@ extension ChatView {
 
     var composerLayoutEditor: some View {
         NavigationStack {
-            UILayoutEditor(zones: desktopChat == nil ? UILayout.Zone.conversation : [UILayout.composerZone]) { customizingComposer = false }
+            UILayoutEditor(zones: desktopChat == nil || Theme.isGrok ? UILayout.Zone.conversation : [.composerBar]) { customizingComposer = false }
         }
     }
 

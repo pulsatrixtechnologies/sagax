@@ -69,4 +69,17 @@ final class DuetSeamsTests: XCTestCase {
         let chrome = try source("App/ChatChrome.swift")
         XCTAssertTrue(chrome.contains("blocked && (canSend || !(onCall || stop != nil))"), "a blocked bot can still be stopped")
     }
+
+    // MARK: - The keyboard
+
+    /// The bars leave a moment after the keyboard shows. A keyboard gone
+    /// before that moment cancels it, or the bars would stay away.
+    func testAKeyboardThatLeavesAtOnceBringsTheBarsBack() throws {
+        let typing = try part(try source("App/ChatView.swift"), from: "typing: { up in", to: "// Long markdown replies")
+        let cancel = try XCTUnwrap(typing.range(of: "duetKeyboardRise?.cancel()"))
+        let rise = try XCTUnwrap(typing.range(of: "if up {"))
+        XCTAssertLessThan(cancel.lowerBound, rise.lowerBound, "both ways cancel the pending one")
+        XCTAssertTrue(typing.contains("duetKeyboardRise = Task {"))
+        XCTAssertTrue(typing.contains("if !Task.isCancelled, !composerFocused"), "a cancelled sleep returns early: it must not act")
+    }
 }

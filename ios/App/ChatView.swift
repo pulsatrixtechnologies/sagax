@@ -77,6 +77,7 @@ struct ChatView: View {
     /// Duet: the keyboard is up for a field of the conversation (an answer in
     /// a card): the places leave, as they do for the message bar.
     @State private var duetKeyboardUp = false
+    @State private var duetKeyboardRise: Task<Void, Never>?
     @State private var duetAnswerFocused = false
     var duetTyping: Bool { duetKeyboardUp || duetAnswerFocused }
     /// Duet: the message field holds words (`workingLineStop`).
@@ -1297,12 +1298,15 @@ struct ChatView: View {
                             }
                         },
                         typing: { up in
+                            // a keyboard gone within that moment never came up
+                            duetKeyboardRise?.cancel()
+                            duetKeyboardRise = nil
                             if up {
                                 guard Theme.isDuet, desktopChat == nil, !duetKeyboardUp else { return }
-                                Task {
+                                duetKeyboardRise = Task {
                                     // the message bar's own focus is known a moment later
                                     try? await Task.sleep(nanoseconds: 30_000_000)
-                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = true } }
+                                    if !Task.isCancelled, !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = true } }
                                 }
                             } else if duetKeyboardUp {
                                 withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = false }

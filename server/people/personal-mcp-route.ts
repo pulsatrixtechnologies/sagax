@@ -22,6 +22,11 @@
 // while the server it stands for is still saved as it was: removed, turned off
 // or given another address, it answers 404 from the next call on.
 //
+// The two paths a person chooses for a server (`via`, #9928) use the same
+// listener, keys and checks, each with its own wiring: a computer they enrolled
+// for remote access, over their remote session there, and their private network,
+// over their own desktop tunnel (server/index-leaves/personalViaPath.ts).
+//
 // No answer of their server can stop or hold this process: every error of
 // their socket and of the parser that reads their answer ends that one call
 // (`forwardCall`, server/people/personal-mcp-response.ts).
@@ -32,20 +37,29 @@ import { PassThrough, type Duplex } from "node:stream";
 
 import { personalMcpHostRefusal, personalMcpPrivateAllowed } from "./person-connections.ts";
 import type { PersonalMcpFetchPerson } from "./personal-mcp-fetch.ts";
-import { TAILNET_ROUTE_KEY_HEADER, urlOnTailnet } from "./personal-mcp-path.ts";
+import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
+import { personalMcpViaKey, TAILNET_ROUTE_KEY_HEADER, urlOnOwnComputer, urlOnTailnet } from "./personal-mcp-path.ts";
 import { PERSONAL_MCP_RESPONSE_MS, personalMcpResponseTooLarge, pipePersonalMcpResponse } from "./personal-mcp-response.ts";
 import { sseEndpointRewriter } from "./sse-endpoint-rewriter.ts";
 
 /** Opens a byte connection that ends inside one person's server environment, at
  * their proxy. Provided by the boot wiring (their own sandbox handle); tests
- * hand a fake. */
-export type TailnetDialer = (input: { principalId: string; url: string }) => Promise<Duplex>;
+ * hand a fake. `conversation`: the one whose route key the call presents, so a
+ * path with a rule per bot asks it for the bot that calls. */
+export type TailnetDialer = (input: { principalId: string; url: string; conversation: string; via?: PersonalMcpVia }) => Promise<Duplex>;
 /** Wraps a tunneled socket in TLS. The proxy carries `CONNECT` for an https
  * address; everything after that is end to end with their server. */
 export type TailnetTlsWrapper = (socket: Duplex, servername: string) => Promise<Duplex>;
 
 export interface TailnetRouteWiring {
   dial: TailnetDialer;
+  /** The stream ends at their server itself, not at a proxy that dials it. */
+  direct?: boolean;
+  /** The path carries one call at a time: the stream a client keeps open to
+   * listen (a GET) is answered 405, as a server without one answers it. */
+  oneAtATime?: boolean;
+  /** How long this path may take to open (`OPEN_MS`). */
+  openMs?: number;
   /** A call came back through their node: their own network is up right now
    * (server/people/personal-tailnet.ts bounds the answer by this). */
   sighted?: (principalId: string) => void;
@@ -58,13 +72,15 @@ export interface TailnetRouteWiring {
    * and under that name. Asked at every call: a server they removed, turned off
    * or moved to another address stops answering at once, even for an engine
    * kept warm with its path. */
-  saved?: (principalId: string, server: string, url: string) => boolean;
+  saved?: (principalId: string, server: string, url: string, via?: PersonalMcpVia) => boolean;
 }
 
 interface TailnetMount {
   principalId: string;
   server: string;
   url: string;
+  /** The path the person chose; absent for their tailnet. */
+  via?: PersonalMcpVia;
   /** The last call that went through: a mount nobody uses is dropped. */
   lastSeen: number;
   /** Its address was named by one of their answers, not saved by the person: it
@@ -111,7 +127,9 @@ const OPEN_MS = 20_000;
 const DROP_REQUEST = new Set(["connection", "keep-alive", "keepalive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "expect", "host", ROUTE_KEY_HEADER]);
 const DROP_RESPONSE = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "date"]);
 
-let wiring: TailnetRouteWiring | null = null;
+type RoutePath = "tailnet" | PersonalMcpVia["path"];
+const wirings = new Map<RoutePath, TailnetRouteWiring>();
+const wiringOf = (via: PersonalMcpVia | undefined): TailnetRouteWiring | undefined => wirings.get(via?.path ?? "tailnet");
 let listener: Server | null = null;
 let listening: Promise<number> | null = null;
 /** token -> the mount it was issued for. A token is 16 random bytes: guessing
@@ -131,13 +149,23 @@ const keys = new Map<string, { principalId: string; conversation: string; lastSe
 /** Called once at boot, with the handle of this install's server environments.
  * Without it the route is not ready and no turn mounts a tailnet address. */
 export function attachTailnetRoute(next: TailnetRouteWiring): void {
-  wiring = next;
+  wirings.set("tailnet", next);
+}
+
+/** The same for a path a person chooses. */
+export function attachViaRoute(path: PersonalMcpVia["path"], next: TailnetRouteWiring): void {
+  wirings.set(path, next);
+}
+
+/** Whether that chosen path is wired on this launch. */
+export function viaRouteReady(path: PersonalMcpVia["path"]): boolean {
+  return wirings.has(path);
 }
 
 /** Whether this launch can dial a tailnet address for a person: the second half
  * of the mount's answer (server/index-leaves/personalHostRefusalCached.ts). */
 export function tailnetRouteReady(): boolean {
-  return wiring !== null;
+  return wirings.has("tailnet");
 }
 
 /** The loopback origin this route serves, starting the listener on demand. An
@@ -210,25 +238,26 @@ function keyFor(principalId: string, conversation: string, now: number): string 
   return key;
 }
 
-/** Whether a call presents the route key of this path's person. */
-function presentsKey(req: IncomingMessage, mount: TailnetMount, now: number): boolean {
+/** The conversation whose route key a call presents, when that key is one of
+ * this path's person; null for anyone else's, or none. */
+function presentsKey(req: IncomingMessage, mount: TailnetMount, now: number): string | null {
   const presented = req.headers[ROUTE_KEY_HEADER];
   const held = typeof presented === "string" ? keys.get(presented) : undefined;
-  if (!held || held.principalId !== mount.principalId) return false;
+  if (!held || held.principalId !== mount.principalId) return null;
   held.lastSeen = now;
   held.presented = true;
-  return true;
+  return held.conversation;
 }
 
 /** The token of one person's own server, kept while nothing about it changed so
  * an engine that stays warm between turns keeps the address it already has. */
-function tokenFor(input: { principalId: string; server: string; url: string; saved?: TailnetMount["saved"] }, now: number): string {
+function tokenFor(input: { principalId: string; server: string; url: string; via?: PersonalMcpVia; saved?: TailnetMount["saved"] }, now: number): string {
   for (const [token, mount] of mounts) {
     // A path issued for an address one of their answers named stands beside
     // this one: it never takes the place of the path an engine holds for a
     // server name, and it is never replaced by it.
     if (mount.advertised || mount.principalId !== input.principalId || mount.server !== input.server) continue;
-    if (mount.url !== input.url) mounts.delete(token);
+    if (mount.url !== input.url || personalMcpViaKey(mount.via) !== personalMcpViaKey(input.via)) mounts.delete(token);
     else { mount.lastSeen = now; return token; }
   }
   return issueMount(input, now);
@@ -237,7 +266,7 @@ function tokenFor(input: { principalId: string; server: string; url: string; sav
 /** A path of this route for one address, and the token that names it. Every new
  * path sweeps first, so the map stays in its bounds whoever asks for one: a
  * turn's mount, a sign-in's fetch, or an address one of their answers named. */
-function issueMount(input: { principalId: string; server: string; url: string; advertised?: boolean; saved?: TailnetMount["saved"] }, now: number): string {
+function issueMount(input: { principalId: string; server: string; url: string; via?: PersonalMcpVia; advertised?: boolean; saved?: TailnetMount["saved"] }, now: number): string {
   sweep(now, input.principalId);
   const token = randomBytes(16).toString("hex");
   mounts.set(token, { ...input, lastSeen: now });
@@ -268,18 +297,19 @@ function advertisedToken(input: { principalId: string; server: string; url: stri
   return issueMount({ ...input, advertised: true }, now);
 }
 
-/** What a turn mounts instead of a tailnet address: the loopback url, and the
+/** What a turn mounts instead of an address only one person's path reaches
+ * (their tailnet, or the path they chose, `via`): the loopback url, and the
  * headers that carry its person's route key for this conversation (merged into
  * the server's own headers). Null when this launch has no path to their
  * network: the address then stays out of the turn. */
-export function mountTailnetUrl(input: { principalId: string; server: string; url: string; conversation: string }): Promise<{ url: string; headers: Record<string, string> } | null> {
+export function mountTailnetUrl(input: { principalId: string; server: string; url: string; conversation: string; via?: PersonalMcpVia }): Promise<{ url: string; headers: Record<string, string> } | null> {
   return routeFor(input, { server: input.server, url: input.url });
 }
 
 /** The path of one address, for a server they saved (`saved`, checked at every
  * call) or for a sign-in's own fetch (none). */
-async function routeFor(input: { principalId: string; server: string; url: string; conversation: string }, saved?: TailnetMount["saved"]): Promise<{ url: string; headers: Record<string, string> } | null> {
-  if (!wiring) return null;
+async function routeFor(input: { principalId: string; server: string; url: string; conversation: string; via?: PersonalMcpVia }, saved?: TailnetMount["saved"]): Promise<{ url: string; headers: Record<string, string> } | null> {
+  if (!wiringOf(input.via)) return null;
   let target: URL;
   try {
     target = new URL(input.url);
@@ -288,7 +318,7 @@ async function routeFor(input: { principalId: string; server: string; url: strin
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return null;
   const now = Date.now();
-  const token = tokenFor({ principalId: input.principalId, server: input.server, url: input.url, ...(saved ? { saved } : {}) }, now);
+  const token = tokenFor({ principalId: input.principalId, server: input.server, url: input.url, ...(input.via ? { via: input.via } : {}), ...(saved ? { saved } : {}) }, now);
   const key = keyFor(input.principalId, input.conversation, now);
   const port = await listenOnce();
   // Only the token is on the path: the address, its port and its path stay in
@@ -408,8 +438,10 @@ async function advertisedPath(value: string, mount: TailnetMount, token: string,
   const path = `${next.pathname}${next.search}`;
   // this mount's own address is its origin: the same name on another scheme or
   // port is another address, with a path of its own (or the check below)
-  if (next.origin === target.origin) return { path: mountPathFor(path, token) };
-  if (urlOnTailnet(next.href)) {
+  // (on an enrolled computer every spelling of its loopback is one address)
+  const samePort = next.protocol === target.protocol && next.port === target.port;
+  if (next.origin === target.origin || (mount.via?.path === "enrolled" && samePort && urlOnOwnComputer(next.href))) return { path: mountPathFor(path, token) };
+  if (!mount.via && urlOnTailnet(next.href)) {
     // the token stands for the address (scheme, machine, port); the path their
     // answer named rides after it, so a stream that names a new session in every
     // answer keeps one path per machine
@@ -430,9 +462,9 @@ function mountPathFor(advertised: string, token: string): string {
  * server names a path of its own for the posts that follow, and a trailing
  * slash or an empty segment is part of it). Written the way their proxy reads
  * it. */
-function upstreamPath(target: URL, rest: string, search: string): string {
+function upstreamPath(target: URL, rest: string, search: string, direct: boolean): string {
   const suffix = rest ? `${rest}${search}` : `${target.pathname}${search || target.search}`;
-  if (target.protocol === "https:") return suffix;
+  if (direct || target.protocol === "https:") return suffix;
   return `${target.protocol}//${authority(target)}${suffix}`;
 }
 
@@ -508,9 +540,9 @@ const plainTls: TailnetTlsWrapper = (socket, servername) => new Promise<Duplex>(
 
 /** A byte stream that ends at their saved address: inside their environment,
  * through their proxy, inside TLS when they saved an https address. */
-async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, signal: AbortSignal): Promise<Duplex> {
+async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, conversation: string, signal: AbortSignal): Promise<Duplex> {
   const target = new URL(mount.url);
-  const source = await attach.dial({ principalId: mount.principalId, url: mount.url });
+  const source = await attach.dial({ principalId: mount.principalId, url: mount.url, conversation, ...(mount.via ? { via: mount.via } : {}) });
   const cancel = () => { source.destroy(); };
   source.on("error", cancel);
   source.once("close", () => signal.removeEventListener("abort", cancel));
@@ -521,7 +553,7 @@ async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, signa
   }
   if (target.protocol !== "https:") return asSocket(source);
   try {
-    const tunneled = await expectTunnel(source, target);
+    const tunneled = attach.direct ? source : await expectTunnel(source, target);
     const secure = await (attach.tls ?? plainTls)(tunneled, target.hostname);
     secure.on("error", cancel);
     if (signal.aborted) {
@@ -538,7 +570,7 @@ async function openSocket(mount: TailnetMount, attach: TailnetRouteWiring, signa
 /** Whether the server a path stands for is still theirs as they saved it. A
  * sign-in's own path stands for none and is not asked. */
 function stillSaved(attach: TailnetRouteWiring, mount: TailnetMount): boolean {
-  return !mount.saved || !attach.saved || attach.saved(mount.principalId, mount.saved.server, mount.saved.url);
+  return !mount.saved || !attach.saved || attach.saved(mount.principalId, mount.saved.server, mount.saved.url, mount.via);
 }
 
 /** Every path that stands for that one server of that one person. */
@@ -563,12 +595,13 @@ function splitRequest(url: string): { token: string; rest: string; search: strin
 /** One call of one mount: the engine's request, spoken again where their node
  * can answer it. */
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const attach = wiring;
   const asked = splitRequest(req.url ?? "/");
   const token = asked?.token ?? "";
   const mount = asked ? mounts.get(token) : undefined;
+  const attach = mount && wiringOf(mount.via);
   const now = Date.now();
-  if (!attach || !asked || !mount || !presentsKey(req, mount, now)) {
+  const conversation = mount ? presentsKey(req, mount, now) : null;
+  if (!attach || !asked || !mount || conversation === null) {
     // A path nobody issued, or one asked without its person's route key, is no
     // one's business, and says nothing back.
     refuse(res, 404, "not found");
@@ -582,6 +615,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
   mount.lastSeen = now;
+  if (attach.oneAtATime && req.method === "GET") {
+    res.setHeader("allow", "POST, DELETE");
+    refuse(res, 405, "this path keeps no listening stream open");
+    return;
+  }
   // What the engine asked past this mount's token, and its own query: an SSE
   // server advertises a path of its own, and its posts come to it here.
   const { rest, search } = asked;
@@ -596,7 +634,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   res.once("close", cancelOpening);
   let socket: Duplex;
   try {
-    socket = await within(openSocket(mount, attach, opening.signal), OPEN_MS, "your server environment did not open a path to your network", cancelOpening);
+    socket = await within(openSocket(mount, attach, conversation, opening.signal), attach.openMs ?? OPEN_MS, mount.via ? "your computer did not open a path to your MCP server in time" : "your server environment did not open a path to your network", cancelOpening);
   } catch (error) {
     refuse(res, 502, error instanceof Error ? error.message : "the tailnet call could not be opened");
     return;
@@ -632,7 +670,7 @@ function forwardCall(req: IncomingMessage, res: ServerResponse, socket: Duplex, 
     // connection alive here: every call ends with its pipe).
     createConnection: (_connectOptions: ClientRequestArgs) => socket,
     method: req.method,
-    path: upstreamPath(target, rest, search),
+    path: upstreamPath(target, rest, search, attach.direct === true),
     headers: forwardedHeaders(req, target),
   }, (answer) => {
     answer.on("error", () => fail(502, INTERRUPTED));
@@ -699,7 +737,7 @@ function forwardCall(req: IncomingMessage, res: ServerResponse, socket: Duplex, 
     };
     pipePersonalMcpResponse(answer, res, streamed ? sseEndpointRewriter(endpointSaid) : undefined, timeoutMs);
   };
-  const timer = setTimeout(() => fail(504, "your MCP server on your Tailscale network did not answer"), timeoutMs);
+  const timer = setTimeout(() => fail(504, mount.via ? "your MCP server did not answer" : "your MCP server on your Tailscale network did not answer"), timeoutMs);
   timer.unref();
   // An error of their socket or of the parser reading their answer (a byte past
   // its declared length, a broken chunk, a header block too long) arrives here,
@@ -725,7 +763,7 @@ export function tailnetMountCount(): number {
 
 /** Stop listening and forget every path: a restart, or a test worker ending. */
 export async function closeTailnetRoute(): Promise<void> {
-  wiring = null;
+  wirings.clear();
   mounts.clear();
   keys.clear();
   listening = null;

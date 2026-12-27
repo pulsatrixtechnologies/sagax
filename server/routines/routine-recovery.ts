@@ -17,6 +17,7 @@ import { isEngineEmptyFailure } from "../peers/incidents.ts";
 import {
   routineBusyStoppedText, routineBusyWaitingText, routineLimitCreditsText, routineLimitStoppedText, routineLimitSwitchedText,
   routineLimitUnknownEngineText, routineLimitWaitingText, routineRetryFailedText, routineRetryText,
+  isStreamIdleFailure, routineStreamIdleRetryText, routineStreamIdleRetryFailedText,
   type RoutineLimitWordsOptions, type RoutineUsageLimit,
 } from "./routine-limit-words.ts";
 import type { RoutineRun } from "./routine-run-types.ts";
@@ -162,7 +163,8 @@ export function requeueOnce(run: RoutineRun, cause: RoutineRetryCause, failure: 
   run.retryAt = at;
   run.attention = (attention ?? (cause === "usage_limit"
     ? routineLimitUnknownEngineText({ ...words, timeZone: words.timeZone ?? hostTimeZone() }, at)
-    : routineRetryText(cause, failure, words))).slice(0, 500);
+    : isStreamIdleFailure(failure) ? routineStreamIdleRetryText(words) // #10558: said plainly, not the raw engine words
+      : routineRetryText(cause, failure, words))).slice(0, 500);
   delete run.error;
   return true;
 }
@@ -249,7 +251,10 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
   let verdict: RoutineFailureClass = run.target === "bot" ? classifyRoutineFailure(failure, facts) : { kind: "final" };
   // A spent quota the host read from the engine (its words, its stop, its reset) is one, whatever the words say.
   if (limit?.kind === "quota" && verdict.kind !== "owner") verdict = { kind: "owner", cause: "usage_limit" };
-  const again = usedRetry(run) ? routineRetryFailedText(failure, said) : failure;
+  // #10558: a quiet stream is said plainly, not as a raw engine error.
+  const again = usedRetry(run)
+    ? (isStreamIdleFailure(failure) ? routineStreamIdleRetryFailedText(said) : routineRetryFailedText(failure, said))
+    : failure;
   if (verdict.kind === "busy") {
     run.deferredAt ??= now;
     if (now - run.deferredAt >= ROUTINE_BUSY_WAIT_MS) return { queued: false, error: routineBusyStoppedText(ROUTINE_BUSY_WAIT_MS / 60_000, failure, said) };

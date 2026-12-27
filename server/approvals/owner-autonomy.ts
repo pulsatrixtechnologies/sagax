@@ -159,7 +159,7 @@ const PERSPICAX_LEASES: ReadonlySet<string> = new Set(["claim", "claim_renew", "
 
 /** The Perspicax tool a provider's name designates on Sagax's fixed account
  * mount, or a legacy profile mount from an already-open turn. */
-function perspicaxTool(name: string | undefined): string | null {
+export function perspicaxTool(name: string | undefined): string | null {
   const match = /^(?:mcp__)?(perspicax(?:_[a-z0-9-]+)*)__([a-z0-9][a-z0-9_]{0,127})$/i.exec(name?.trim() ?? "");
   return match ? match[2]!.toLowerCase() : null;
 }

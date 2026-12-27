@@ -39,3 +39,12 @@ describe("lastSpokenLine (#3990)", () => {
     expect(lastSpokenLine([reply, nothing])).toBe(reply);
   });
 });
+
+describe("a finished session's final row (#9883)", () => {
+  it("leaves the bot's answer as the preview and the last reply", () => {
+    const answer = { kind: "text" };
+    const capture = { kind: "screen", finalCapture: true };
+    expect(lastSpokenLine([answer, capture])).toBe(answer);
+    expect(lastNonReceipt([answer, capture])).toBe(answer);
+  });
+});

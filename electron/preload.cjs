@@ -275,7 +275,7 @@ const bridge = {
     retry: () => ipcRenderer.invoke("cua:linux-retry"),
   },
   /** Arms exactly one display-media request from the current renderer frame. */
-  beginScreenPreviewIntent: () => ipcRenderer.sendSync("screen:preview-intent"),
+  beginScreenPreviewIntent: (displayId) => ipcRenderer.sendSync("screen:preview-intent", displayId),
   /** #4100: the one-shot intent before getDisplayMedia asks for the computer's sound. */
   beginListeningComputerIntent: () => ipcRenderer.sendSync("listening:computer-intent"),
   /** One frame of this computer's screen as a data: URL when supported. */
@@ -544,6 +544,13 @@ const bridge = {
   ...(process.platform === "darwin" ? { quickBar: {
     ...(!process.mas ? { permissions: () => ipcRenderer.send("quick:permissions") } : {}),
     snapshot: data => ipcRenderer.send("quick:snapshot", data),
+    // Starting to point from the composer, and the key to show beside it (null: pointing cannot start).
+    ...(!process.mas ? {
+      point: botId => ipcRenderer.send("quick:point", botId),
+      pointing: () => {
+        try { return ipcRenderer.sendSync("quick:pointing") ?? null; } catch { return null; }
+      },
+    } : {}),
     subscribe(cb) {
       const listener = (_, action) => cb(action);
       ipcRenderer.on("quick:action", listener);

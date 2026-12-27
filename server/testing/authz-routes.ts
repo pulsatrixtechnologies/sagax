@@ -83,6 +83,7 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "phone-calls/call_": "phoneCall",
   "webhooks/": "webhook",
   "pages/": "page",
+  "sync/": "page",
   "versions/": "pageVersion",
   "custom-rules/": "customRule",
   "approval-rules/": "approvalRule",
@@ -90,6 +91,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "default/": "bot",
   "sets/": "ruleSet",
   "skills/": "skill",
+  // a skill folder of the bot that its registry does not list (#10561)
+  "orphans/": "skill",
   "projects/": "project",
   "artifacts/art_": "artifact",
   "workers/": "worker",

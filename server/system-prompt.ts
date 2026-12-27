@@ -6,7 +6,7 @@
 // The sentences that both the direct-turn and room-turn paths use live
 // here too, so neither path can drift from the other or from the preview.
 import { BUILTIN_PLUGINS, REA_VERSION, type BuiltinPluginId } from "../shared/builtin-plugins.ts";
-import { MISUSE_POLICY_PROMPT } from "../shared/misuse-guardrails.ts";
+import { MISUSE_POLICY_PROMPT, SECURITY_TRIAGE_SECTION, securityTriagePrompt } from "../shared/misuse-guardrails.ts";
 import { soulSystemPrompt } from "./bots/bot-folder.ts";
 import { CHIEF_ROSTER_HEADER } from "./chief-of-staff.ts";
 import { ROSTER_OPEN, teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-roster.ts";
@@ -57,7 +57,9 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // relaunched an engine that keeps its process on the stable half.
 // "project-files" (M-20261216-012) is the project's own docs index: volatile
 // like "docs", since a file dropped on the project's page lands mid-conversation.
-const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "files-remote", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+// "security-triage" (#10416) follows who speaks: two people of one bot, or two
+// speakers of one room, do not hold the same permissions.
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "files-remote", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions", SECURITY_TRIAGE_SECTION]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -89,6 +91,13 @@ const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files"
 // M-20261216-012: "project" differs between two conversations of one bot (one
 // in a project, one not), for the same reason.
 export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory", "project"]);
+
+/** #10416: what the server says about `security.triage` for this turn, defined
+ * once for the direct turn and the room turn. The policy section above every
+ * persona makes defensive security work depend on it. */
+export function securityTriagePart(triage: boolean, organization: boolean): PromptPart {
+  return { id: SECURITY_TRIAGE_SECTION, label: "Security permission", text: securityTriagePrompt(triage, organization) };
+}
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call
@@ -298,9 +307,9 @@ export const SIGN_IN_PROMPT =
 
 const COMPUTER_PARAGRAPH: Record<ComputerPromptKind, string> = {
   "vm-private":
-    " You have your own isolated Cua sandbox: a Linux desktop in a container reserved for this bot. Only /home/cua/workspace is durable; save downloads, repositories, working files, and browser profiles there because everything else inside the VM is disposable. No other host folder is mounted. Run every command with vm_exec, which returns the exit code and the output as text; do not type commands into a terminal window and read screenshots. Create files there with vm_exec too (a shell heredoc or a script it runs); your host file tools cannot reach the VM. To give the user a file you made there (a report, image, audio, video, spreadsheet or slides), call attach_file with its path once it is saved; it reports an error if the file is missing. A path inside the VM cannot be opened from chat, so do not paste one as a link. Use the computer tools for the desktop, accessibility and windows. Inspect the desktop state before acting, prefer accessibility targets over raw coordinates, and work carefully.",
+    " You have your own isolated Cua sandbox: a Linux desktop in a container reserved for this bot. Only /home/cua/workspace is durable; save downloads, repositories, working files, and browser profiles there because everything else inside the VM is disposable. No other host folder is mounted, except one the person may share with this desktop: when /mnt/shared exists, read it there; it is read-only, so copy what you need to change into the workspace. Run every command with vm_exec, which returns the exit code and the output as text; do not type commands into a terminal window and read screenshots. Create files there with vm_exec too (a shell heredoc or a script it runs); your host file tools cannot reach the VM. To give the user a file you made there (a report, image, audio, video, spreadsheet or slides), call attach_file with its path once it is saved; it reports an error if the file is missing. A path inside the VM cannot be opened from chat, so do not paste one as a link. Use the computer tools for the desktop, accessibility and windows. Inspect the desktop state before acting, prefer accessibility targets over raw coordinates, and work carefully.",
   "vm-shared":
-    " You have a shared, isolated Cua sandbox: a Linux desktop in a container on this machine. Only /home/cua/workspace is durable; save downloads, repositories, working files, and browser profiles there because everything else inside the VM is disposable. No other host folder is mounted. Run every command with vm_exec, which returns the exit code and the output as text; do not type commands into a terminal window and read screenshots. Create files there with vm_exec too (a shell heredoc or a script it runs); your host file tools cannot reach the VM. To give the user a file you made there (a report, image, audio, video, spreadsheet or slides), call attach_file with its path once it is saved; it reports an error if the file is missing. A path inside the VM cannot be opened from chat, so do not paste one as a link. Use the computer tools for the desktop, accessibility and windows. Inspect the desktop state before acting, prefer accessibility targets over raw coordinates, and work carefully.",
+    " You have a shared, isolated Cua sandbox: a Linux desktop in a container on this machine. Only /home/cua/workspace is durable; save downloads, repositories, working files, and browser profiles there because everything else inside the VM is disposable. No other host folder is mounted, except one the person may share with this desktop: when /mnt/shared exists, read it there; it is read-only, so copy what you need to change into the workspace. Run every command with vm_exec, which returns the exit code and the output as text; do not type commands into a terminal window and read screenshots. Create files there with vm_exec too (a shell heredoc or a script it runs); your host file tools cannot reach the VM. To give the user a file you made there (a report, image, audio, video, spreadsheet or slides), call attach_file with its path once it is saved; it reports an error if the file is missing. A path inside the VM cannot be opened from chat, so do not paste one as a link. Use the computer tools for the desktop, accessibility and windows. Inspect the desktop state before acting, prefer accessibility targets over raw coordinates, and work carefully.",
   box: " You control the assigned cloud computer. Inspect it with screenshots; click coordinates refer to the full image. Use the advertised computer tools for desktop actions and shell commands.",
   vps:
     " You have your own self-hosted remote Linux computer through the official Cua tools. This is the user's own VPS; using it does not require a Boat API key. Its filesystem is disposable: everything on it is wiped whenever its container is recreated, so keep long-lived work somewhere durable (push it to a remote, or hand the results back in chat) instead of leaving it only on that computer. Inspect the desktop state before acting, prefer accessibility targets over raw coordinates, and act carefully.",
@@ -340,6 +349,10 @@ export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
   computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
   computer_network_off: "it runs on their own computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
   computer_outdated: "it runs on their own computer, where the Sagax app is too old to reach it (they update Sagax on that computer)",
+  enrolled_off: "it runs on a computer they enrolled for remote access, which is not answering right now (they turn that computer on)",
+  path_not_allowed: "their rule for the computer that reaches it keeps you out of that computer (they change that computer's access for their bots)",
+  network_computer_off: "it is on their private network, reached through Sagax on their computer, which is not connected right now (they start Sagax on that computer)",
+  network_routing_off: "it is on their private network, reached through their computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
   computer_only: "it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it",
   computer_engine: "it runs on their own computer, and the engine you run on cannot reach that computer from Sagax; a bot on another engine, such as Claude Code or Codex, reaches it",
 };

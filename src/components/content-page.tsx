@@ -21,7 +21,9 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { ArrowLeft, Check, ChevronRight, Menu, MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
+import { showFocusedTab, TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
+import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider } from "./menu-look";
@@ -185,6 +187,7 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
   return (
     <header
       {...rest}
+      ref={topbar ? shellTopbar : undefined}
       {...{ [`data-${name}-header`]: "" }}
       data-page-header=""
       className={cn(topbar && "content-topbar", "@container/page-header shrink-0 border-b border-hairline/40 bg-app py-4 pr-6", inset ? "pl-[86px]" : "relative pl-6 max-sm:px-4 max-sm:pb-3 max-sm:pt-12", rest.className)}
@@ -274,6 +277,8 @@ export function PageSegment<T extends string | number>({ label, value, options, 
   disabled?: boolean;
 } & DataAttributes) {
   const framed = useProfileLook() && !compact;
+  const row = useRef<HTMLDivElement>(null);
+  useTabRow(row, value, compact);
   if (framed) {
     // My profile (the mock-up's segment): a soft track (the segments' 6% of the ink) 3px around, 14/20 words 14px
     // inside, the chosen one on the page's ground with a hairline ring; the count in the words, the badge after them.
@@ -295,10 +300,11 @@ export function PageSegment<T extends string | number>({ label, value, options, 
     );
   }
   return (
-    <div {...rest} role="group"
+    <div {...rest} ref={row} role="group" onFocus={compact ? showFocusedTab : undefined}
       className={compact
-        ? cn("flex h-6 shrink-0 items-center rounded-full", SEGMENT_TRACK)
+        ? cn("flex h-6 items-center rounded-full *:shrink-0", TAB_ROW, SEGMENT_TRACK)
         : "flex shrink-0 items-center rounded-lg border border-hairline/50 bg-panel p-0.5"}
+      data-native-scrollbar={compact ? "" : undefined}
       aria-label={label}>
       {options.map((option) => {
         const Icon = option.icon;

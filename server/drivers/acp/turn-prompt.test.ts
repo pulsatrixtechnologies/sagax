@@ -1,4 +1,9 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+
+import { DATA_DIR } from "../../config.ts";
+import { promptSplitFingerprints } from "../prompt-split.ts";
 import { acpRpcError } from "./helpers.ts";
 import { createStreamHandlers } from "./session-stream.ts";
 import type { AcpTurnCtx } from "./turn-context.ts";
@@ -75,5 +80,20 @@ describe("Antigravity ACP prompt recovery", () => {
     request.mockReset().mockRejectedValue(error);
     await expect(promptAcpTurn(ctx)).rejects.toBe(error);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles a completed answer when the split receipt cannot be written", async () => {
+    const { ctx, settle } = fixture();
+    const receiptDir = join(DATA_DIR, "prompt-split");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(receiptDir, "an ordinary file stands where the receipt folder belongs");
+    ctx.pendingSplitReceipt = { key: "sample-receipt", receipt: promptSplitFingerprints("stable", "volatile"), previous: null };
+    try {
+      await promptAcpTurn(ctx);
+    } finally {
+      rmSync(receiptDir, { force: true });
+    }
+    // session/prompt already resolved: a receipt I/O failure is logged, never a lost answer.
+    expect(settle).toHaveBeenCalledWith(ctx.threadId, ctx.session, true, null);
   });
 });

@@ -10,11 +10,19 @@ import { describe, expect, it } from "vitest";
 const root = join(__dirname, "..", "..");
 const read = (...path: string[]) => JSON.parse(readFileSync(join(root, ...path), "utf8"));
 const map = read("ios", "parity", "desktop-wording.json") as Record<string, string>;
+type Unit = { stringUnit?: { value?: string } };
+type Localization = Unit & { substitutions?: Record<string, { variations?: { plural?: { other?: Unit } } }> };
 const catalog = read("ios", "App", "Localizable.xcstrings") as {
-  strings: Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
+  strings: Record<string, { localizations?: Record<string, Localization> }>;
 };
 const desktop = { en: read("src", "locales", "en.json"), fr: read("src", "locales", "fr.json") } as Record<string, Record<string, string>>;
 const placeholders = (value: string) => value.replace(/\{\w+\}/g, "%@");
+// A counted label (%lld) keeps plural forms; the flat "other" form is the one
+// the desktop's sentence is compared with, every argument read as %@.
+const flat = (loc: Localization | undefined) =>
+  loc?.stringUnit?.value
+    ?.replace(/%#@(\w+)@/g, (whole, name: string) => loc.substitutions?.[name]?.variations?.plural?.other?.stringUnit?.value ?? whole)
+    .replace(/%arg|%(?:\d+\$)?lld/g, "%@");
 
 describe("iPad desktop shell wording", () => {
   for (const [key, desktopKey] of Object.entries(map)) {
@@ -27,12 +35,12 @@ describe("iPad desktop shell wording", () => {
         const translated = desktop[lang]![desktopKey];
         const want = translated ?? desktop.en![desktopKey];
         expect(desktop.en![desktopKey], `${desktopKey} in src/locales/en.json`).toBeTypeOf("string");
-        const explicit = entry?.localizations?.[lang]?.stringUnit?.value;
-        const english = entry?.localizations?.en?.stringUnit?.value ?? key;
+        const explicit = flat(entry?.localizations?.[lang]);
+        const english = flat(entry?.localizations?.en) ?? key.replace(/%lld/g, "%@");
         // English with no catalog entry is the key. A dropped locale with no
         // iPad translation is that English. A locale that still has the key
         // must carry its own translation.
-        const got = explicit ?? (translated === undefined ? english : (lang === "en" ? key : undefined));
+        const got = explicit ?? (translated === undefined ? english : (lang === "en" ? english : undefined));
         expect(got, `${key} (${lang})`).toBe(placeholders(want!));
       }
     });

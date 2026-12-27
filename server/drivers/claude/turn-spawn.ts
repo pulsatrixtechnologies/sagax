@@ -202,7 +202,7 @@ try {
     cwd,
     env,
     stdio: ["pipe", "pipe", "pipe"],
-  }, "bot");
+  }, "bot", ctx.settingsProfile);
 } catch (error) {
   cleanupUnownedLaunch();
   throw error;
@@ -286,7 +286,7 @@ child.once("close", () => retireClosedWarmProcess(session.budget, child));
 // system prompt is the file this process was launched with (the stable half
 // of a split turn), byte for byte: the whole prompt never matched the
 // session's prefix, so every ping re-wrote the conversation [D-20261210-015].
-if (turn.guestConfined) warmContracts.delete(threadId);
+if (turn.guestConfined || ctx.settingsProfile) warmContracts.delete(threadId);
 else {
   warmContracts.set(threadId, {
     args: [...args], env: { ...env }, cwd, system: launchSystem || null,

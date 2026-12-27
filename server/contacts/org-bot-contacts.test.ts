@@ -2,11 +2,12 @@
 // CONTACT_RULES in shared/contacts.ts): a new organization is closed, an admin
 // opens it once for the whole org, personal bots are unaffected, and a member
 // cannot change the flag.
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 import { ORG_BOT_CONTACTS_FILE, OrgBotContactsStore } from "./org-bot-contacts.ts";
 
 let dir: string;
@@ -35,7 +36,7 @@ describe("organization flag for sharing bots to contacts (#10252)", () => {
     expect(store.mayShareBot({ onOrganizationServer: true })).toBe(false);
     const saved = JSON.parse(readFileSync(fileOf(), "utf8")) as Record<string, unknown>;
     expect(Object.keys(saved).sort()).toEqual(["openToOutsideContacts", "version"]);
-    expect(statSync(fileOf()).mode & 0o777).toBe(0o600);
+    expect(isOwnerOnlyProtected(fileOf())).toBe(true);
   });
 
   it("a member's personal bot can be shared while the organization flag is still closed", () => {

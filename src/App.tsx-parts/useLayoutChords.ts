@@ -32,17 +32,17 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   stepBot: (delta: -1 | 1) => boolean;
   setDrawerOpen: (open: boolean) => void;
 }): (event: KeyboardEvent) => boolean {
-  const chords = useInterfaceLayout().chords;
+  const { chords, left } = useInterfaceLayout();
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   // back and forward (#8697, #9858): one history for every layout
-  const { move, answer: historyChord } = usePlaceHistory({ chords, setDrawerOpen });
+  const { move, answer: historyChord, underWindow } = usePlaceHistory({ chords, arrows: chords === "grok" || left === "places", setDrawerOpen });
 
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();
 
   return useCallback((event: KeyboardEvent): boolean => {
-    if (chords === "dots" && dotsChord(event)) return true;
+    if (dotsChord(event, chords === "dots")) return true;
     if (chords !== "grok") return historyChord(event);
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
     if (isOwnSwitchBotChord(event)) return true;
@@ -59,9 +59,9 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
       return true;
     }
     if (chord === "history-back" || chord === "history-forward") {
-      // a window with pages keeps its own back step (src/lib/back-shortcut.ts)
-      const current = getState();
-      if (modal || current.pluginsOpen || current.botCatalogOpen || current.botWizard) return false;
+      // a window with pages keeps its own back step (src/lib/back-shortcut.ts);
+      // the key it leaves is consumed after it (usePlaceHistory)
+      if (underWindow()) return false;
       const delta = chord === "history-forward" ? 1 : -1;
       event.preventDefault();
       move(delta);
@@ -85,5 +85,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [chords, dispatch, getState, stepBot, move, historyChord, dotsChord]);
+  }, [chords, dispatch, getState, stepBot, move, historyChord, underWindow, dotsChord]);
 }

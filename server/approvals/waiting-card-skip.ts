@@ -123,12 +123,12 @@ export interface PersonRequestDeps {
 export function closePersonRequest(deps: PersonRequestDeps, threadId: string, message: Message, how: PersonRequestClose): boolean {
   if (!personRequestOpen(message)) return false;
   const work = personRequestWorkThread(message);
-  const closed = how.kind === "skipped" || how.kind === "expired" ? how.kind : undefined;
+  const closed = how.kind === "answered" ? undefined : how.kind;
   if (message.inputRequest) {
     deps.patch(threadId, message.id, {
-      inputRequest: closed
+      inputRequest: closed === "skipped" || closed === "expired"
         ? { ...message.inputRequest, expired: true, ...(closed === "skipped" ? { skipped: true } : {}) }
-        : { ...message.inputRequest, answered: true },
+        : { ...message.inputRequest, answered: true, ...(closed === "handled" ? { handled: true } : {}) },
     });
   }
   if (message.attention) {

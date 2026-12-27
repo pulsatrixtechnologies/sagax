@@ -25,6 +25,7 @@ import {
 } from "@/lib/personal-sections";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { SIDEBAR_DEFAULT_WIDTH } from "@/lib/sidebar-preferences";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot, Group } from "@/state/store";
 
 export const GENERAL_SECTION_ID = "builtin:general";
@@ -92,7 +93,8 @@ export function readSidebarWidth(): number {
     const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
     if (Number.isFinite(stored) && stored >= SIDEBAR_MIN_WIDTH && stored <= SIDEBAR_MAX_WIDTH) return stored;
   } catch { /* default width */ }
-  return SIDEBAR_DEFAULT_WIDTH;
+  // the layout's own column until the person drags it (Claude, #10941)
+  return INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].leftPx ?? SIDEBAR_DEFAULT_WIDTH;
 }
 
 /** Bot-to-bot threads and People are automatic views, not folders to file into. */

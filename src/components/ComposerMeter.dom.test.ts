@@ -230,17 +230,17 @@ describe("Claude's layout: two rings, each with its panel", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "scout", patch: { compactAt: null } });
   });
 
-  it("nothing measured: the context's ring stays, empty, and its panel says why; no plan, no plan ring", async () => {
+  it("nothing measured: no ring at all until there is one to draw (#10941); no plan, no plan ring", async () => {
     fixture.plan = [];
     engineLimits([]);
     await mount({ bot: bot({ tasks: [{ threadId: "t-1" }] }) });
     expect(half("usage")).toBeNull();
-    expect([label("context"), drawn("context")]).toEqual(["Context not measured", "0"]);
-    await click(half("context"));
-    expect(text()).toContain("Context is measured at the next reply.");
-    expect(text()).not.toMatch(/\d%/);
+    expect(half("context")).toBeNull();
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 84_000 } } }] }) });
-    expect(text()).toContain("This engine does not report the context's size.");
+    expect(half("context")).toBeNull();
+    // the first measure brings it
+    await mount();
+    expect(half("context")).not.toBeNull();
   });
 
   it("the plan's panel: one account, its two limits each with its own reset, its plan and its star; See all opens Usage", async () => {

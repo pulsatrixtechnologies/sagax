@@ -15,6 +15,7 @@ import {
   CalendarClock,
   CircleStop,
   Compass,
+  Folder,
   History,
   Keyboard,
   MessageSquare,
@@ -34,6 +35,7 @@ import { openBot, type Bot, type Group } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useProjectsOn } from "@/lib/project-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
@@ -71,6 +73,7 @@ import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-ope
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { PersonAvatar } from "@/components/MessageAuthor";
+import { TypedSearch, openTyped } from "./CommandPalette.tsx-parts/TypedSearch";
 import { GroupAvatarStack } from "@/components/GroupPanel";
 import { groupPictureUrl } from "../../shared/bot-avatar";
 
@@ -82,9 +85,13 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   message: MessageSquare,
   olderMessages: History,
   artifact: AppWindow,
+  conversation: MessageSquare,
+  page: AppWindow,
+  project: Folder,
   newConversation: SquarePen,
   newBot: UserPlus,
   routines: CalendarClock,
+  projects: Folder,
   teamMap: Network,
   myProfile: UserRound,
   connectApps: Puzzle,
@@ -120,6 +127,18 @@ function Keys({ keys }: { keys: string[] }) {
     </span>
   );
 }
+
+function requestedScope(event: Event): PaletteScope {
+  const asked = (event as CustomEvent<PaletteScope>).detail;
+  return asked === "bots" || asked === "chats" ? asked : "all";
+}
+
+/** The dialog's name and its field's words, by what it lists. */
+const PALETTE_NAMES = {
+  all: { aria: "palette.aria", placeholder: "palette.placeholder" },
+  bots: { aria: "palette.bots.aria", placeholder: "palette.bots.placeholder" },
+  chats: { aria: "shortcuts.item.searchPastChats", placeholder: "shortcuts.item.searchPastChats" },
+} as const;
 
 /** Soft round chip behind an action icon (reference quick search).
  * Uses raised-hover: on the default skins raised equals card, so a raised
@@ -206,6 +225,15 @@ function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<type
   return <IconChip icon={Icon} />;
 }
 
+/** The day a row of the split search shows. */
+function rowDate(action: PaletteAction, artifacts: ReturnType<typeof useAllArtifacts>["artifacts"]): number | undefined {
+  if (action.kind === "message") return action.hit.at;
+  if (action.kind === "bot") return action.bot.messages.at(-1)?.at;
+  if (action.kind === "room") return action.group.messages.at(-1)?.at;
+  if (action.kind === "artifact") return artifacts?.find(file => file.id === action.artifactId)?.updatedAt;
+  return action.kind === "routines" ? action.at : undefined;
+}
+
 export function CommandPalette({
   onOpenChange,
   onNewConversation,
@@ -218,6 +246,7 @@ export function CommandPalette({
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
+  const projects = useProjectsOn();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
   const layout = useInterfaceLayout();
@@ -242,7 +271,7 @@ export function CommandPalette({
   const dialogRef = useRef<HTMLDivElement>(null);
   // the split search keeps Tab inside and hears Escape from anywhere in it;
   // the other layouts hand the hook nothing and keep their keyboard
-  useModalDialog(open && split ? dialogRef : NO_DIALOG, () => setOpen(false));
+  useModalDialog(open && layout.search !== "one" ? dialogRef : NO_DIALOG, () => setOpen(false));
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -251,17 +280,17 @@ export function CommandPalette({
     const onKey = (e: KeyboardEvent) => {
       if (isPaletteToggle(e)) {
         e.preventDefault();
-        // from the bots search, ⌘K shows everything instead of closing
-        const fromBots = scopeNow.current === "bots";
+        // from a narrowed search, ⌘K shows everything instead of closing
+        const narrowed = scopeNow.current !== "all";
         setScope("all");
-        setOpen((o) => fromBots || !o);
+        setOpen((o) => narrowed || !o);
       }
     };
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
-      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
-      setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-list] [data-sidebar-place="search"]') ?? null;
+      setScope(requestedScope(event));
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -327,19 +356,20 @@ export function CommandPalette({
           messageHits: q ? messageHits : [],
           scope,
           everyArtifact: split,
-          olderMessages: split && Boolean(q) && older !== undefined && !searching,
+          olderMessages: (split || scope === "chats") && Boolean(q) && older !== undefined && !searching,
           recents,
           isMac,
           desktop: Boolean(window.ogb),
           canCreateBots: viewerCanCreateBots(state.config),
           advanced,
+          projects,
           ...(selectedBot ? { currentBotId: selectedBot.id } : {}),
           ...(goalGroup
             ? { goal: { groupId: goalGroup.id, threadId: goalGroup.threadId, latest: latestGoalRun(goalGroup) } }
             : {}),
         })
         : [],
-    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
+    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, projects, selectedBot, goalGroup, scope, split, older, searching],
   );
 
   const sections = useMemo(() => split && open && scope === "all"
@@ -374,6 +404,9 @@ export function CommandPalette({
       case "room":
         navigate(() => dispatch({ type: "select", id: action.group.id }));
         return;
+      case "conversation": case "page": case "project":
+        openTyped(action, dispatch, state.bots);
+        return;
       case "newConversation":
         onNewConversation?.();
         return;
@@ -383,6 +416,9 @@ export function CommandPalette({
         return;
       case "routines":
         dispatch(action.routineId ? { type: "showRoutines", routineId: action.routineId, botId: action.botId } : { type: "showRoutines" });
+        return;
+      case "projects":
+        dispatch({ type: "showProjects" });
         return;
       case "teamMap":
         dispatch({ type: "showTeamMap" });
@@ -437,7 +473,7 @@ export function CommandPalette({
       void run(item.action);
       return;
     }
-    if (!item.id.startsWith("file:") && !item.id.startsWith("routine:")) setRecents(rememberPaletteRecent(item.id));
+    if (!/^(file|routine|thread|page|project):/.test(item.id)) setRecents(rememberPaletteRecent(item.id));
     setOpen(false);
     void run(item.action);
   };
@@ -465,12 +501,7 @@ export function CommandPalette({
 
   const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
-    const action = item.action;
-    const at = !split || dates === "hidden" ? undefined : action.kind === "message" ? action.hit.at
-      : action.kind === "bot" ? action.bot.messages.at(-1)?.at
-      : action.kind === "room" ? action.group.messages.at(-1)?.at
-      : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
-      : action.kind === "routines" ? action.at : undefined;
+    const at = !split || dates === "hidden" ? undefined : rowDate(item.action, artifacts);
     const label = recent ? paletteCategoryLabel(item) : item.label;
     // A message hit of the split search: the mascot alone fills the tile's
     // slot and a sent message names the bot's role (reference).
@@ -539,6 +570,8 @@ export function CommandPalette({
     );
   };
 
+  if (layout.search === "typed" && scope === "all") return <TypedSearch dialogRef={dialogRef} query={query} onQuery={setQuery} base={baseSections} searching={searching} state={state} projects={projects} viewerId={viewerId} onActivate={activate} onClose={() => setOpen(false)} />;
+
   let index = 0;
   return (
     <div
@@ -551,7 +584,7 @@ export function CommandPalette({
         tabIndex={split ? -1 : undefined}
         role="dialog"
         aria-modal="true"
-        aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
+        aria-label={t(PALETTE_NAMES[scope].aria)}
         data-command-palette=""
         data-palette-scope={scope}
         className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
@@ -563,8 +596,8 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
-            aria-label={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
+            placeholder={t(PALETTE_NAMES[scope].placeholder)}
+            aria-label={t(PALETTE_NAMES[scope].placeholder)}
             aria-controls="command-palette-list"
             aria-activedescendant={entries.length ? `command-palette-option-${selected}` : undefined}
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
@@ -575,9 +608,9 @@ export function CommandPalette({
           setCursor(0);
           input.current?.focus();
         }} />}
-        <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
+        <div id="command-palette-list" role="listbox" aria-label={t(PALETTE_NAMES[scope].aria)} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <PaletteEmpty query={query} searching={searching} hint={scope !== "bots" && category === "all"} />
+            <PaletteEmpty query={query} searching={searching} hint={scope === "all" && category === "all"} prompt={scope === "chats" ? t("palette.empty.chats") : undefined} />
           )}
           {sections.map((section, sectionIndex) => (
             <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>

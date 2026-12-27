@@ -253,14 +253,18 @@ describe("Bot email: the owner's full-tools switch (v2, S2)", () => {
     expect(html).toContain("no shell, and every change or send asks you first");
     expect(html).toMatch(/data-botmail-full-tools=""[^>]*aria-checked="false"|aria-checked="false"[^>]*data-botmail-full-tools=""/);
     const github = renderToStaticMarkup(createElement(TypedSourceFields, { type: "github", draft: empty, onChange: vi.fn(), creating: true }));
-    expect(github).not.toContain("data-botmail-full-tools");
+    expect(github, "every source from outside has it [D-20261226-006]").toContain("data-botmail-full-tools");
+    expect(github).toContain("a run woken by GitHub has no shell");
+    const product = renderToStaticMarkup(createElement(TypedSourceFields, { type: "perspicax", draft: empty, onChange: vi.fn(), creating: true }));
+    expect(product, "the person's own server: its runs have the bot's tools").not.toContain("data-botmail-full-tools");
   });
 
-  it("is saved with the source and read back, for bot email only", async () => {
+  it("is saved with the source and read back, wherever it is offered", async () => {
     const { typedSourceConfig, draftFromConfig } = await import("./TypedTriggers");
     expect(typedSourceConfig("botmail", { ...empty, allowFullTools: true })).toEqual({ type: "botmail", events: [], filters: {}, allowFullTools: true });
     expect(typedSourceConfig("botmail", empty)).toEqual({ type: "botmail", events: [], filters: {} });
-    expect(typedSourceConfig("github", { ...empty, allowFullTools: true })).not.toHaveProperty("allowFullTools");
+    expect(typedSourceConfig("github", { ...empty, allowFullTools: true })).toHaveProperty("allowFullTools", true);
+    expect(typedSourceConfig("perspicax", { ...empty, allowFullTools: true })).not.toHaveProperty("allowFullTools");
     expect(draftFromConfig({ type: "botmail", events: [], filters: {}, allowFullTools: true }).allowFullTools).toBe(true);
   });
 });

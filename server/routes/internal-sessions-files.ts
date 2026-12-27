@@ -1,6 +1,6 @@
 // attach-file and vm-exec for internal session routes (#1383).
 import { ATTACHMENTS_DIR, deleteAttachment } from "../attachments/attachments.ts";
-import { attachAnyReadable, botAttachmentMaxBytes, saveBotAttachment, saveBotAttachmentBytes, type SaveBotAttachmentInput } from "../bots/bot-attachment.ts";
+import { attachAnyReadable, botAttachmentMaxBytes, fileFullAccessGives, saveBotAttachment, saveBotAttachmentBytes, type SaveBotAttachmentInput } from "../bots/bot-attachment.ts";
 import type { Message } from "../store.ts";
 import { createAttachmentDelivery } from "../bots/attachment-delivery.ts";
 import { VM_WORKSPACE_GUEST } from "../computer/container-computer.ts";
@@ -20,36 +20,42 @@ export async function handleInternalSessionsFiles(
   if (method === "POST" && path === "/api/internal/attach-file") {
     const from = internalSender;
     const threadId = capability.threadId;
-    const source = deps.ownsThread(from.id, threadId);
-    if (!source) return json(res, 403, { error: "source conversation does not belong to sender" });
+    const conversation = deps.ownsThread(from.id, threadId);
+    if (!conversation) return json(res, 403, { error: "source conversation does not belong to sender" });
     const body = await readBody();
-    const requestedPath = typeof body.path === "string" ? body.path : "";
+    let requestedPath = typeof body.path === "string" ? body.path : "";
     const requestedName = typeof body.name === "string" ? body.name : undefined;
     try {
       const vm = await deps.attachmentVm(capability);
       const max = deps.personDirectTurn(from, threadId) ? Number.POSITIVE_INFINITY : MAX_ATTACHED_FILES_PER_TURN;
+      const source = {
+        name: requestedName,
+        // The attachment store is never a source.
+        roots: deps.messageFileRoots(from.id, threadId).filter((root) => root !== ATTACHMENTS_DIR),
+        // a project's folder stays its person's (M-20261216-012)
+        closedProjects: deps.closedProjectsForThread(from.id, threadId, [deps.turnSpeaker(threadId)]),
+        ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
+        ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
+          ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }
+          : {}),
+        ...(attachAnyReadable({
+          anyReadableFiles: capability.anyReadableFiles,
+          deliversSavedFiles: capability.deliversSavedFiles,
+          guest: Boolean(vm),
+        })
+          ? { anyReadable: { refuse: [deps.dataDir()] } }
+          : {}),
+      };
+      // in a turn something from outside woke, a file only Full access gives asks the person first, by its real path [D-20261226-003]
+      const outside = await fileFullAccessGives({ path: requestedPath, ...source });
+      if (outside !== null) {
+        const answer = await ctx.reachOut?.({ path: outside, ...(requestedName ? { name: requestedName } : {}) });
+        if (answer === "allowed") requestedPath = outside;
+        else if (answer) return json(res, answer.status, answer.body);
+      }
       const save = async (progress: Pick<SaveBotAttachmentInput, "onStart" | "onBytes">) => {
         try {
-          return await saveBotAttachment({
-            path: requestedPath,
-            name: requestedName,
-            ...progress,
-            // The attachment store is never a source.
-            roots: deps.messageFileRoots(from.id, threadId).filter((root) => root !== ATTACHMENTS_DIR),
-            // a project's folder stays its person's (M-20261216-012)
-            closedProjects: deps.closedProjectsForThread(from.id, threadId, [deps.turnSpeaker(threadId)]),
-            ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
-            ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
-              ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }
-              : {}),
-            ...(attachAnyReadable({
-              anyReadableFiles: capability.anyReadableFiles,
-              deliversSavedFiles: capability.deliversSavedFiles,
-              guest: Boolean(vm),
-            })
-              ? { anyReadable: { refuse: [deps.dataDir()] } }
-              : {}),
-          });
+          return await saveBotAttachment({ path: requestedPath, ...source, ...progress });
         } catch (error) {
           // #5138: the connector may have saved the file in the person's own place.
           const { status, code } = error as { status?: unknown; code?: unknown };
@@ -65,7 +71,7 @@ export async function handleInternalSessionsFiles(
       const append = (patch: Pick<Message, "text" | "attachmentDelivery" | "attachments">) =>
         deps.appendMessage(threadId, {
           role: "bot", kind: "text", ...patch,
-          ...(source.group ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
+          ...(conversation.group ? { from: { botId: from.id, name: from.name, color: from.color } } : {}),
         }) as { id: string };
       const person = deps.isPerspicax() ? deps.turnSpeaker(threadId) ?? deps.vaultPrincipal(threadId) ?? "" : deps.localPrincipalId();
       const principal = person.trim().toLowerCase();

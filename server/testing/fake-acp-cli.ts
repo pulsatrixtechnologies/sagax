@@ -16,6 +16,10 @@
 //   FAKE_ACP_CACHED_LIVE_LOAD  acknowledge session/load of a live session but
 //                       keep its original MCP credentials, matching Qwen.
 //   FAKE_ACP_TEXT_REPLY  answer every session/prompt with only this text.
+//   FAKE_ACP_TEXT_USAGE  JSON usage at the root of that answer's result, in
+//                        place of its default counts (background-text tests).
+//   FAKE_ACP_VERSION     answer `--version` with this string instead of
+//                        "fake-acp 1.0.0" (OpenCode version probes).
 //   FAKE_ACP_MODEL_MS  #4456: a model's own timing and prompt cache. Each
 //                       prompt answers after this many ms (the model's time
 //                       to its first token) plus FAKE_ACP_PREFILL_MS_PER_KCHAR
@@ -498,6 +502,7 @@ const dumpEnv = Object.fromEntries(
     "EXAMPLE_API_KEY",
     "OPENCODE_API_KEY",
     "OPENCODE_PERMISSION",
+    "OPENCODE_CONFIG_CONTENT",
     "OPENAI_API_KEY",
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
@@ -631,7 +636,7 @@ if (launchTraceFile) {
   } catch {}
 }
 if (argv.includes("--version")) {
-  console.log("fake-acp 1.0.0");
+  console.log(process.env.FAKE_ACP_VERSION ?? "fake-acp 1.0.0");
   process.exit(0);
 }
 // Cursor's driver probes `agent status` / `agent models` on the same binary
@@ -1665,7 +1670,9 @@ function handle(msg: any) {
       // memory upkeep's one-shot call (drivers/acp/background-text.ts)
       if (process.env.FAKE_ACP_TEXT_REPLY !== undefined) {
         out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params?.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_ACP_TEXT_REPLY } } } });
-        result(msg.id, { stopReason: "end_turn", _meta: { inputTokens: 12, outputTokens: 4 } });
+        result(msg.id, process.env.FAKE_ACP_TEXT_USAGE
+          ? { stopReason: "end_turn", usage: JSON.parse(process.env.FAKE_ACP_TEXT_USAGE), _meta: {} }
+          : { stopReason: "end_turn", _meta: { inputTokens: 12, outputTokens: 4 } });
         return;
       }
       if (mode === "hang") {

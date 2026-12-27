@@ -857,13 +857,12 @@ function lastOf<T>(items: readonly T[], match: (item: T) => boolean): T | undefi
 
 /** What a row is called: its first Title or Text, on one line. A text held
  * to a fixed width is a column label ("TO"), or can be squeezed to nothing,
- * so it never names the row; and the name stops at the label limit, so what
- * is recorded for a press is what fits on the row the person pressed. */
-function firstText(node: WidgetNode): string {
+ * so it never names the row. Only the recorded label has a length limit. */
+function firstText(node: WidgetNode, limit: number = WIDGET_LIMITS.label): string {
   let found = "";
   walk(node, (inner) => {
     if (found || (inner.type !== "Title" && inner.type !== "Text") || typeof inner.value !== "string" || typeof inner.width === "number") return;
-    found = inner.value.replace(/\s+/g, " ").trim().slice(0, WIDGET_LIMITS.label);
+    found = inner.value.replace(/\s+/g, " ").trim().slice(0, limit);
   });
   return found;
 }
@@ -991,11 +990,11 @@ export function widgetFields(scope: WidgetNode, root: WidgetRoot = scope): Widge
 
 /** What a choice field offers: a Select's or RadioGroup's options, or the
  * rows of a list with a name (each row's name, and the value it stands for). */
-export function widgetFieldOptions(node: WidgetNode): Array<{ label: string; value: string }> {
+export function widgetFieldOptions(node: WidgetNode, format: "record" | "display" = "record"): Array<{ label: string; value: string }> {
   if (node.type === "ListView") {
     return (Array.isArray(node.children) ? node.children : []).filter(isRecord).map((row) => {
       const value = String((row as WidgetNode).value ?? "");
-      return { label: firstText(row as WidgetNode) || value, value };
+      return { label: firstText(row as WidgetNode, format === "display" ? WIDGET_LIMITS.text : WIDGET_LIMITS.label) || value, value };
     });
   }
   return Array.isArray(node.options) ? node.options as Array<{ label: string; value: string }> : [];

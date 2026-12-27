@@ -114,7 +114,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
       return { threadId: run.threadId, cards };
     };
     const first = await asks();
-    expect(first.cards[0].card.subtitle).toContain("While it handled an email or a phone message it received, Nimbus asks to write this in its memory");
+    expect(first.cards[0].card.subtitle).toContain("While it handled an email, a phone message or an event it received, Nimbus asks to write this in its memory");
     expect(first.cards[0].card.subtitle).toContain("Parcels go to the blue door.");
     expect(await read()).toEqual([]);
     for (const row of first.cards) expect((await s.respond(first.threadId, row.card.requestId, "deny")).body).toMatchObject({ outcome: "rejected" });

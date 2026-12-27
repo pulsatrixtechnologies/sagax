@@ -1,14 +1,19 @@
 import { approvalLine } from "./approval-appearance";
+import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
 import { routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, approvalLine, jumpLatest };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, approvalLine, jumpLatest, followUpSuggestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
+/** The suggestions under a reply are in every layout; the others are the split one's. */
+export function layoutPieces(split: boolean): readonly Piece[] {
+  return split ? pieceIds : ["followUpSuggestions"];
+}
 
 export function defaultPosition(id: Piece) {
   return id === "searchDates" ? "end" : id === "jumpLatest" ? "center" : "start";
@@ -27,6 +32,7 @@ export const positions = {
   routineStatistics: positionChoice("routineStatistics"),
   approvalLine: positionChoice("approvalLine"),
   jumpLatest: positionChoice("jumpLatest"),
+  followUpSuggestions: positionChoice("followUpSuggestions"),
 };
 
 export function savePositions(draft: PositionDraft) {
@@ -38,6 +44,6 @@ export function savePositions(draft: PositionDraft) {
   }
 }
 
-export function defaultPositions(): PositionDraft {
-  return Object.fromEntries(pieceIds.map(id => [id, defaultPosition(id)]));
+export function defaultPositions(ids: readonly Piece[] = pieceIds): PositionDraft {
+  return Object.fromEntries(ids.map(id => [id, defaultPosition(id)]));
 }

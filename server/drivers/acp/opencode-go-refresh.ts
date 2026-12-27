@@ -63,10 +63,15 @@ const ACCOUNT_ERROR_TEXT: ReadonlyArray<readonly [RegExp, AccountErrorCode]> = [
  * rather than the whole OpenCode account. */
 const FREE_MODEL_LIMIT = /\bfree(?:UsageLimitError|\s+usage\s+limit)\b/iu;
 
+/** A provider's own weekly/monthly window ("[1310][Weekly/Monthly Limit
+ * Exhausted. Your limit will reset tomorrow]"): it holds the refused model,
+ * while the engine's other providers stay eligible for the fallback. */
+const PROVIDER_WINDOW_LIMIT = /\bweekly\/monthly limit exhausted\b/iu;
+
 /** How far a usage limit OpenCode reported reaches: this model only, or the
  * whole account. Sagax emits `limitScope: "model"` for the model case. */
 export function openCodeLimitFacts(text: string, _model?: string): { limit: "engine" | "model" } {
-  return FREE_MODEL_LIMIT.test(text) ? { limit: "model" } : { limit: "engine" };
+  return FREE_MODEL_LIMIT.test(text) || PROVIDER_WINDOW_LIMIT.test(text) ? { limit: "model" } : { limit: "engine" };
 }
 
 export function classifyOpenCodeError(error: unknown): ProviderErrorCode | undefined {

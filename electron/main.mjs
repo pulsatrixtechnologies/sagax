@@ -2329,8 +2329,8 @@ function desktopWorkspaceForEvent(event, create = false) {
   return ensureDesktopWorkspace(owner);
 }
 
-ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
-  event.returnValue = displayMediaGuard.begin(event.senderFrame);
+ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event, displayId) => {
+  event.returnValue = displayMediaGuard.begin(event.senderFrame, "preview", displayId);
 }));
 
 // #4100: listening to a conversation, the computer's sound: the same one-shot
@@ -2859,6 +2859,7 @@ function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
       quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
+      pointItem: quickBar.pointItem(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -4802,7 +4803,7 @@ const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: 
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
-  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  nativeImage, menuChanged: () => refreshApplicationMenu(),
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });
@@ -5883,7 +5884,8 @@ app.whenReady().then(async () => {
     session.defaultSession.setDisplayMediaRequestHandler(
       (request, callback) => {
         displayMediaRequestCount += 1;
-        const kind = displayMediaGuard.consumeKind(request, rendererOrigin());
+        const intent = displayMediaGuard.consumeIntent(request, rendererOrigin());
+        const kind = intent?.kind;
         if (kind === "listen") {
           desktopCapturer
             .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
@@ -5917,6 +5919,7 @@ app.whenReady().then(async () => {
             const source = selectCaptureSource({
               sources,
               host: captureHost,
+              displayId: intent.displayId,
               primaryDisplayId:
                 process.platform === "linux" && captureHost === "x11"
                   ? screen.getPrimaryDisplay().id

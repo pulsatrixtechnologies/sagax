@@ -253,6 +253,18 @@ describe("OutboundCard, live call card look (lot 2)", () => {
   const started = Date.now() - 80_000;
   const live = { ...base, status: "done" as const, phase: "in_call" as const, liveStartedAt: started - 20_000, liveAnsweredAt: started, calleeName: "Marie" };
 
+  it("uses the shared card surface and gives a long callee name two lines and a tooltip", () => {
+    const calleeName = "Nimbus customer support and appointment scheduling";
+    const host = mount({ ...live, calleeName });
+    const card = host.querySelector('[data-outbound-card="call"]')!;
+    expect(card.className).toContain("w-full rounded-3xl bg-composer");
+    const title = card.querySelector("[data-outbound-title]")!;
+    expect(title.textContent).toBe(calleeName);
+    expect(title.getAttribute("title")).toBe(calleeName);
+    expect(title.classList.contains("line-clamp-2")).toBe(true);
+    expect(title.classList.contains("break-words")).toBe(true);
+  });
+
   it("heads the card with the callee, the number under it and a timer that runs from the pickup", () => {
     const host = mount({ ...live, liveTranscript: [{ speaker: "bot", text: "Hello", at: started + 1_000 }] });
     expect(host.querySelector("[data-outbound-title]")?.textContent).toBe("Marie");

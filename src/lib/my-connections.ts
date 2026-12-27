@@ -7,6 +7,7 @@ import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { readableError } from "./plain-error";
+import type { PersonalMcpVia } from "../../shared/personal-mcp-via";
 import type { MarketplaceCredentialView } from "../../shared/github-credentials";
 
 export type GithubStatus =
@@ -29,10 +30,12 @@ export type PersonalAuthState = "connected" | "ready" | "needs_sign_in" | "needs
 // Why a saved address is out of the turns right now, as the server's own
 // address check says it: their Tailscale network is not connected, this launch
 // has no path into it yet, their own computer is not connected to this server,
-// routes no traffic for their bots or runs an app too old to open the port, or
+// routes no traffic for their bots or runs an app too old to open the port, the
+// path they chose (an enrolled computer, their private network) is closed, or
 // the address is private to this server. The same codes the capabilities
 // list words (shared/capabilities.ts).
-export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready" | "computer_off" | "computer_network_off" | "computer_outdated";
+export type PersonalMcpPathState = "private_address" | "tailnet_off" | "route_not_ready" | "computer_off" | "computer_network_off" | "computer_outdated"
+  | "enrolled_off" | "path_not_allowed" | "network_computer_off" | "network_routing_off";
 
 /** The refusals of a personal server's address, worded here from the code the
  * server sends (server/people/person-connections.ts): the same sentences as
@@ -50,6 +53,14 @@ const ADDRESS_REFUSAL_KEY: Readonly<Record<string, LocaleKey>> = {
   computer_outdated: "capabilities.reason.computerOutdated",
   https_on_computer: "capabilities.reason.httpsOnComputer",
   oauth_on_computer: "capabilities.reason.oauthOnComputer",
+  enrolled_off: "capabilities.reason.enrolledOff",
+  path_not_allowed: "capabilities.reason.pathNotAllowed",
+  network_computer_off: "capabilities.reason.networkComputerOff",
+  network_routing_off: "capabilities.reason.networkRoutingOff",
+  enrolled_address: "capabilities.reason.enrolledAddress",
+  network_address: "capabilities.reason.networkAddress",
+  oauth_on_path: "capabilities.reason.oauthOnPath",
+  sse_on_enrolled: "capabilities.reason.sseOnEnrolled",
 };
 
 /** What the add and edit forms of a personal server show for a failure. */
@@ -62,12 +73,13 @@ export function personalServerError(failure: unknown): string {
 // `tailnet`: the server's address is on a Tailscale network, so the person's
 // bots reach it through their own node and nobody else's. `ownComputer`: the
 // address is a port on the person's own computer, so their bots reach it
-// through their own desktop tunnel and nobody else's. The server answers both,
+// through their own desktop tunnel and nobody else's. `via`: the path the person
+// chose, with the enrolled computer's name in `computer`. The server answers them,
 // per person; the row says which path the server takes. `pathState`: that
 // address is out of the turns, with the reason; absent: nothing to say, the
 // row shows its sign-in state.
 export type PersonalServer =
-  | { callTimeoutMinutes?: number; name: string; kind: "remote"; type: "http" | "sse"; url: string; redirectUri?: string; domain: string; tailnet: boolean; ownComputer: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
+  | { callTimeoutMinutes?: number; name: string; kind: "remote"; type: "http" | "sse"; url: string; redirectUri?: string; domain: string; tailnet: boolean; ownComputer: boolean; via?: PersonalMcpVia; computer?: string; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
   | { callTimeoutMinutes?: number; name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState; /** Technical status and scrubbed stderr from the last failed start. */ startError?: { status: string; tail?: string } };
 
 export interface MyConnections {
@@ -85,7 +97,7 @@ export const connectGithubToken = (token: string) => api<{ github: GithubStatus 
 export const disconnectGithub = () => api<{ github: GithubStatus }>("/api/me/github", { method: "DELETE" });
 
 export type NewPersonalServer =
-  | { callTimeoutMinutes?: number; name: string; url: string; redirectUri?: string; auth: "none" | "token" | "oauth" | "github"; token?: string; headerName?: string }
+  | { callTimeoutMinutes?: number; name: string; url: string; via?: PersonalMcpVia | null; redirectUri?: string; auth: "none" | "token" | "oauth" | "github"; token?: string; headerName?: string }
   | { callTimeoutMinutes?: number; name: string; command: string; args: string[]; env: Record<string, string> };
 
 export const addPersonalServer = (server: NewPersonalServer) => api<{ servers: PersonalServer[] }>("/api/me/mcp/servers", { method: "POST", body: JSON.stringify(server) });

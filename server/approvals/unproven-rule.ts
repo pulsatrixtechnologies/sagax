@@ -8,9 +8,11 @@
 import { createHash } from "node:crypto";
 
 import { canonicalJson } from "../../shared/canonical-json.ts";
-import { parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
+import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
+import { ENGLISH_WORDS, parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { heardSource } from "../../shared/confined-by.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
-import { coversWholeTool, MAIL_SOURCE } from "./mail-rule.ts";
+import { coversWholeTool, fromEvent, MAIL_SOURCE } from "./mail-rule.ts";
 
 /** The scope keys of such a rule. A rule that lacks one of them answers nothing. */
 export const EXACT_CALL_KEY = "call";
@@ -62,8 +64,18 @@ export const beforeNarrowed = <T extends { tool: string; scope: Record<string, s
 /** A skill's candidate already says its whole content: nothing else of its card tells two of them apart. */
 export const saysAll = (candidate: { tool: string; scope: Record<string, string> }): boolean => candidate.tool === "sagax:skill" && Boolean(candidate.scope.content || candidate.scope.batch);
 
-/** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. */
+/** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. A routine's
+ * card says its request whole in `operation`; beside it, its lines tell the runs to come as the clock has them, and its
+ * print (`shown`, routines/routine-origin.ts routineCardPrint) holds the card's own id: neither is the request (#10519). */
 export function cardProposal(card: Record<string, unknown>): unknown {
+  const said = wholeCard(card) as Record<string, unknown>;
+  if (!card.routineRequest || typeof said.routineRequest !== "object") return said;
+  const { subtitle: _lines, wholeText: _length, routineRequest, ...rest } = said;
+  const { shown: _print, ...request } = routineRequest as Record<string, unknown>;
+  return { ...rest, routineRequest: request };
+}
+/** All that a card says, but its own ids, its state and how it is offered. */
+function wholeCard(card: Record<string, unknown>): unknown {
   const kept = Object.fromEntries(Object.entries(card).filter(([key]) => !DRAWN_ANEW.has(key)));
   return withoutIds(kept);
 }
@@ -97,12 +109,13 @@ export function cardAsks(threadId: string, card: Record<string, any>): string | 
   return whole ? digest({ card: cardProposal(card), scope: card.ownerRule?.scope ?? null }) : null;
 }
 /** What a card says now: another value, and it is no more the one that was read. */
-export const cardState = (card: Record<string, unknown>): string => digest(cardProposal(card));
+export const cardState = (card: Record<string, unknown>): string => digest(wholeCard(card));
 
 /** How such a rule reads, on the card and where rules are listed. */
 export function exactWords(action: string, words?: ApprovalWords, source?: string): string {
   const named = action.slice(0, 380);
-  const [key, english] = source === MAIL_SOURCE ? ["approval.rule.confined", "asked while the bot handles an email"] : ["approval.rule.unproven", "from the same number by text or phone, or from the same application"];
+  const [key, english] = fromEvent(source) ? ["approval.rule.event", "asked while the bot handles an event of the same kind"] : source === MAIL_SOURCE ? ["approval.rule.confined", "asked while the bot handles an email"]
+    : heardSource(source) ? ["approval.rule.heard", "asked about the same meeting or conversation"] : ["approval.rule.unproven", "from the same number by text or phone, or from the same application"];
   const said = words?.t(key, { action: named });
   return said && said !== key ? said : `${named}: this exact request only, ${english}`;
 }
@@ -114,5 +127,14 @@ export const offersWider = (message: Record<string, any>): boolean => message.ki
 export function exactCard<T extends Record<string, any>>(message: T, source: string | null | undefined, words: () => ApprovalWords | undefined): T {
   if (!source) return message;
   const { ownerRuleFolder: _folder, allowKey: _key, allowSession: _session, commandAllowlist: _command, customRuleCandidate: _words, ...card } = message.card;
-  return { ...message, card: { ...card, ownerRule: exactCandidate(card.ownerRule, saysAll(card.ownerRule) ? null : cardProposal(message.card), source, words()) } };
+  const language = words();
+  const operation: RoutineRequestOperation | undefined = card.routineRequest?.operation;
+  // Only the exact choice is for one routine. The ordinary creation rule covers any name.
+  let candidate = card.ownerRule;
+  if (candidate.tool === "sagax:routine" && operation?.action === "create" && operation.routine?.name) {
+    const action = (language ?? ENGLISH_WORDS).t("approval.act.routine.create", { name: operation.routine.name });
+    const target = operation.forBot ? ` (@${operation.forBot.name})` : "";
+    candidate = { ...candidate, description: action.charAt(0).toUpperCase() + action.slice(1) + target };
+  }
+  return { ...message, card: { ...card, ownerRule: exactCandidate(candidate, saysAll(candidate) ? null : cardProposal(message.card), source, language) } };
 }

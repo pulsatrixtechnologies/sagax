@@ -275,6 +275,77 @@ describe("formatted skills and personal links", () => {
   });
 });
 
+describe("#9759: one bot's switch of a shared skill", () => {
+  const text = (name: string) => `---\nname: ${name}\ndescription: Check orders.\n---\nReview orders.\n`;
+  const patch = async (deps: Partial<BotsContentRouteDeps>, name: string, enabled: boolean) => {
+    const req = context(`/api/bots/b1/skills/${name}`, "PATCH", sessionOwner, { enabled });
+    await createBotsContentRoutes(baseDeps(deps))(req.ctx);
+    return req.json.mock.calls[0]!.slice(1) as [number, Record<string, unknown>];
+  };
+
+  it("does not turn on a learned skill the person declined", async () => {
+    const { listSkills, rejectStagedSkillWrite, stageSkillWrite } = await import("../skills/skills.ts");
+    const staged = stageSkillWrite("b1", { action: "create", files: [{ path: "SKILL.md", content: text("declined-steps") }], source: "conversation" });
+    if ("error" in staged) throw new Error(staged.error);
+    expect(rejectStagedSkillWrite("b1", staged.id)).toEqual({ rejected: true });
+    expect((await patch({}, "declined-steps", true))[0]).toBe(404);
+    expect(listSkills("b1").some((skill) => skill.name === "declined-steps")).toBe(false);
+  });
+
+  it("leaves an unattached library skill alone while the engine loads one of that name, and ignores the library when it is off", async () => {
+    const { deleteLibrarySkill } = await import("../skills/skill-library.ts");
+    expect(installLibrarySkill({ name: "weekly-check", instructions: text("weekly-check"), source: "local", reviewState: "approved" })).not.toHaveProperty("error");
+    try {
+      const store = storeStub();
+      const native = { ...baseDeps().listBotSkills(bot)[0]!, name: "weekly-check", origin: "native" as const };
+      expect((await patch({ store, listNativeBotSkills: () => [native] }, "weekly-check", true))[0]).toBe(200);
+      expect((await patch({ store, skillsLibraryEnabled: () => false }, "weekly-check", true))[0]).toBe(404);
+      expect(store.patchBot).not.toHaveBeenCalled();
+      expect((await patch({ store }, "weekly-check", true))[0]).toBe(200);
+      expect(store.patchBot).toHaveBeenCalledWith("b1", { assignedSkills: ["order-audit", "weekly-check"] });
+    } finally {
+      deleteLibrarySkill("weekly-check");
+    }
+  });
+
+  it("turns off the engine's skill of the same name too, then puts both back as they were", async () => {
+    const { deleteLibrarySkill, setLibrarySkillReviewState } = await import("../skills/skill-library.ts");
+    const { isNativeSkillEnabled, setNativeSkillEnabled } = await import("../skills/native-skill-choices.ts");
+    const name = "same-name";
+    expect(installLibrarySkill({ name, instructions: text(name), source: "local", reviewState: "approved" })).not.toHaveProperty("error");
+    const row = { ...bot, assignedSkills: [name] } as BotRecord;
+    const store = storeStub({ bots: [row], bot: () => row, patchBot: (_id, change) => Object.assign(row, change) });
+    const natives = () => [name, "engine-only"].map((one) => ({ ...baseDeps().listBotSkills(bot)[0]!, name: one, origin: "native" as const, enabled: isNativeSkillEnabled("b1", one) }));
+    const set = (enabled: boolean, one = name) => patch({ store, listNativeBotSkills: natives }, one, enabled);
+    const state = () => [row.assignedSkills!.includes(name), isNativeSkillEnabled("b1", name)];
+    try {
+      for (const engineOn of [true, false]) {
+        setNativeSkillEnabled("b1", name, engineOn);
+        expect((await set(false))[0]).toBe(200);
+        expect(state()).toEqual([false, false]);
+        // said twice, and another engine skill switched in between: still remembered
+        expect((await set(false))[0]).toBe(200);
+        await set(false, "engine-only");
+        await set(true, "engine-only");
+        expect((await set(true))[0]).toBe(200);
+        expect(state()).toEqual([true, engineOn]);
+      }
+      // no longer approved meanwhile: it stays off
+      expect((await set(false))[0]).toBe(200);
+      setLibrarySkillReviewState(name, "disabled");
+      expect((await set(true))[0]).toBe(409);
+      expect(state()).toEqual([false, false]);
+      // gone from the library: only the engine's own is left to switch
+      deleteLibrarySkill(name);
+      expect((await set(true))[0]).toBe(200);
+      expect(state()).toEqual([false, true]);
+    } finally {
+      deleteLibrarySkill(name);
+      for (const one of [name, "engine-only"]) setNativeSkillEnabled("b1", one, true);
+    }
+  });
+});
+
 it("keeps legacy row order and ignores hidden assignments when the library is off", async () => {
   const { INDEX_MAX_SKILLS } = await import("../skills/skills.ts");
   const { deleteLibrarySkill } = await import("../skills/skill-library.ts");
@@ -392,6 +463,75 @@ it("sorts linked personal skills by last use and counts them in the library over
   } finally {
     resetWorkspaceUsageCache();
   }
+});
+
+describe("#10561: recovering an orphaned skill folder through the route", () => {
+  it("lists an orphan with either library setting and archives it", async () => {
+    const { existsSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const orphansDir = join(workspaceDir(bot.id), "skills");
+    mkdirSync(join(orphansDir, "alpha"), { recursive: true });
+    writeFileSync(join(orphansDir, "alpha", "SKILL.md"), "---\nname: alpha\ndescription: A skill the person wrote by hand.\n---\n\nDo the thing.\n", "utf8");
+    const handler = createBotsContentRoutes(baseDeps());
+    try {
+      for (const enabled of [true, false]) {
+        const list = createBotsContentRoutes(baseDeps({ skillsLibraryEnabled: () => enabled }));
+        const request = context("/api/bots/b1/skills", "GET", sessionOwner);
+        await list(request.ctx);
+        expect(request.json, `library enabled: ${enabled}`).toHaveBeenCalledWith(expect.anything(), 200, expect.objectContaining({
+          orphans: expect.arrayContaining([{ name: "alpha", hasSkillMd: true, fileCount: 1, unsafe: false }]),
+        }));
+      }
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/alpha/recover", "POST", sessionOwner, { action: "archive" });
+      expect(await handler(ctx), "the route answers, it is not passed on").not.toBe(PASS);
+      expect(json).toHaveBeenCalledWith(json.mock.calls[0]![0], 200, expect.objectContaining({ archived: true }));
+      expect(existsSync(join(orphansDir, "alpha"))).toBe(false);
+    } finally {
+      rmSync(join(orphansDir, "alpha"), { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a person who is neither owner nor manager and leaves the folder untouched", async () => {
+    const { mkdirSync, rmSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const folder = join(workspaceDir(bot.id), "skills", "beta");
+    mkdirSync(folder, { recursive: true });
+    const handler = createBotsContentRoutes(baseDeps({
+      identity: { kind: "perspicax" },
+      botSkillsRefusal: () => ({ status: 403, body: { code: "skills_owner_only" } }),
+    }));
+    try {
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/beta/recover", "POST", sessionOther, { action: "archive" });
+      await handler(ctx);
+      expect(json).toHaveBeenCalledWith(expect.anything(), 403, expect.objectContaining({ code: "skills_owner_only" }));
+      expect(statSync(folder).isDirectory()).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("answers 404 for another bot's folder and never touches it", async () => {
+    const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { workspaceDir } = await import("../workspace/workspace.ts");
+    const otherId = "b2";
+    const otherBot = { ...bot, id: otherId } as unknown as BotRecord;
+    const store = storeStub({ bots: [bot, otherBot], bot: (id) => (id === bot.id ? bot : id === otherId ? otherBot : null) });
+    const folder = join(workspaceDir(otherId), "skills", "gamma");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\nname: gamma\ndescription: Someone else's folder.\n---\n\nDo not touch.\n", "utf8");
+    const handler = createBotsContentRoutes(baseDeps({ store }));
+    try {
+      const { ctx, json } = context("/api/bots/b1/skills/orphans/gamma/recover", "POST", sessionOwner, { action: "archive" });
+      await handler(ctx);
+      expect(json.mock.calls[0]?.[1]).toBe(404);
+      expect(json.mock.calls.filter((call) => call[1] === 200), "never archived").toHaveLength(0);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });
 
 it("counts a personal skill read once when both fields contain its recorded path", async () => {

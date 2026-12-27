@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { contextSizeForTurn, offeredContextSizes } from "../../shared/context-size.ts";
+import { applyClaudeContextSize } from "./claude/config.ts";
 import { DATA_DIR } from "../config.ts";
 import { readStartupModelCache, startupModelCachePath, writeStartupModelCache } from "../models/startup-model-catalog.ts";
-import { ClaudeDriver, readClaudeModelCatalog, STATIC_CLAUDE_MODELS } from "./claude.ts";
+import { autoCompactWindow, ClaudeDriver, readClaudeModelCatalog, STATIC_CLAUDE_MODELS } from "./claude.ts";
 import { encodeInjectId, setDesktopInjectModels } from "./local-inject.ts";
 
 const scratchDirs: string[] = [];
@@ -387,4 +389,56 @@ it("keeps older Opus and Sonnet choices after current fallback models", () => {
   expect(ids.slice(-5)).toEqual(["claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5", "claude-sonnet-4-6"]);
   const account = { default: "iris", options: [{ id: "iris", label: "Iris" }] };
   expect(readClaudeModelCatalog({ HOME: join(tmpdir(), "demo-claude-missing-home") }, account)).toEqual(account);
+});
+
+it("preserves the Claude Code catalog, turn choices and launch settings from before #10840", () => {
+  const selectable = {
+    contextWindow: 1_000_000,
+    contextWindows: [200_000, 1_000_000],
+    effortLevels: ["low", "medium", "high", "xhigh", "max"],
+  };
+  const expected = [
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2", ...selectable },
+    { id: "claude-fable-5-1", label: "Claude Fable 5.1", ...selectable },
+    { id: "claude-fable-5", label: "Claude Fable 5", ...selectable },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6", ...selectable },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", ...selectable },
+    { id: "claude-opus-5", label: "Claude Opus 5", ...selectable },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", ...selectable },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", ...selectable },
+    { id: "claude-sonnet-5", label: "Claude Sonnet 5", ...selectable },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", ...selectable },
+    { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", effortLevels: [] },
+    { id: "claude-opus-4-8", label: "Claude Opus 4.8" },
+    { id: "claude-opus-4-7", label: "Claude Opus 4.7" },
+    { id: "claude-opus-4-6", label: "Claude Opus 4.6" },
+    { id: "claude-opus-4-5", label: "Claude Opus 4.5" },
+    { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
+  ];
+  const catalog = readClaudeModelCatalog({ HOME: join(tmpdir(), "demo-claude-missing-home") });
+  expect(catalog).toStrictEqual({ default: "claude-sonnet-5", options: expected });
+  const instance = { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude" };
+  for (const [index, option] of catalog.options.entries()) {
+    const row = expected[index];
+    const sizes = "contextWindows" in row ? row.contextWindows : [];
+    expect(offeredContextSizes(option), option.id).toEqual(sizes);
+    const defaults = { anthropic: 200_000 };
+    const turns = [
+      contextSizeForTurn({ instance, option, chosen: 1_000_000, defaults }),
+      contextSizeForTurn({ instance, option, defaults }),
+      contextSizeForTurn({ instance, option, defaults: {} }),
+    ];
+    expect(turns, option.id).toEqual(sizes.length ? [1_000_000, 200_000, undefined] : [undefined, undefined, undefined]);
+    const compact = option.id === "claude-opus-5-6" ? "1000000" : "200000";
+    const launch = turns.map((size) => {
+      const env: NodeJS.ProcessEnv = {};
+      applyClaudeContextSize(env, size);
+      return [env, autoCompactWindow(env, option.id)];
+    });
+    expect(launch, option.id).toEqual([
+      [{}, compact],
+      [sizes.length ? { CLAUDE_CODE_DISABLE_1M_CONTEXT: "1" } : {}, "200000"],
+      [{}, compact],
+    ]);
+  }
 });

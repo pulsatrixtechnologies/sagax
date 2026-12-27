@@ -44,6 +44,8 @@ describe("InputRequestCard", () => {
   it.each([
     [{ expired: true }, "expired without your answer"],
     [{ expired: true, defaulted: true }, "default answer was used"],
+    // #9817: marked handled from the card, nothing was sent
+    [{ answered: true, handled: true }, "Marked as handled"],
   ])("says an unanswered question expired, never that an answer was sent (%j)", (state, line) => {
     const html = renderToStaticMarkup(createElement(InputRequestCard, { threadId: "conv",
       message: { id: "m3", role: "bot", kind: "activity", tool: { name: "x", ok: true }, inputRequest: { botId: BOT_ID, threadId: THREAD_ID, botName: "Mira", question: "Which one?", ...state } } as never,

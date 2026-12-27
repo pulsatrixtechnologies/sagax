@@ -116,6 +116,7 @@ vi.mock("./lazy-bot-catalog", async () => {
 });
 
 const { PluginsPanel } = await import("./PluginsPanel");
+const { PluginsMainView } = await import("./plugins/plugins-page");
 
 let host: HTMLDivElement;
 let root: Root;
@@ -210,6 +211,44 @@ const openFromBot = async () => {
   await open(true);
 };
 const fromBotDone = () => { (state as { pluginsBotId: string | null }).pluginsBotId = null; };
+
+describe("Plugins in the Claude layout (#10941)", () => {
+  const draw = async (mainView: boolean) => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    await act(async () => { interfaceLayoutChoice.set("claude"); });
+    await act(async () => { root.render(mainView ? createElement(PluginsMainView, null, createElement(PluginsPanel)) : createElement(PluginsPanel)); });
+    await settle();
+  };
+  afterEach(async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    act(() => interfaceLayoutChoice.set("sagax"));
+  });
+  const panel = () => $("[data-tour='apps-panel']")!;
+
+  it("is a page of the main column as the shell's view: named after its place, keeping no focus to itself, left with Escape", async () => {
+    await draw(true);
+    expect(panel().getAttribute("role")).toBe("region");
+    expect(panel().hasAttribute("aria-modal")).toBe(false);
+    expect(panel().parentElement!.className).not.toContain("fixed");
+    expect(title()).toBe("Plugins");
+    const last = [...panel().querySelectorAll<HTMLElement>("button:not([disabled])")].at(-1)!;
+    last.focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    await act(async () => { last.dispatchEvent(tab); });
+    expect(tab.defaultPrevented).toBe(false);
+    dispatch.mockClear();
+    await act(async () => { last.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(dispatch).toHaveBeenCalled();
+  });
+
+  it("stays the centred window when a profile opens it over itself", async () => {
+    await draw(false);
+    expect(panel().getAttribute("role")).toBe("dialog");
+    expect(panel().getAttribute("aria-modal")).toBe("true");
+    expect(panel().parentElement!.className).toContain("fixed");
+    expect(title()).toBe("Connections");
+  });
+});
 
 describe("Plugins, driven like the owner does", () => {
   it("opens on Me without an organization permission and keeps its installs separate", async () => {
@@ -629,6 +668,18 @@ describe("Plugins, driven like the owner does", () => {
     // GitHub, Code Review, Frontend Design, Ops Flow are plugins; Twilio Docs and the engine accounts' rows connectors
     expect(section("plugins")!.querySelectorAll("[data-installed-entry]")).toHaveLength(4);
     expect(section("connectors")!.querySelectorAll("[data-installed-entry]").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("opens a pinned account connector directly over Manage", async () => {
+    try {
+      Object.assign(state, { pluginsPage: "manage", pluginsFocusApps: ["account:Gmail"] });
+      await open(true);
+      expect($('[data-account-page="claude:Gmail"]')).not.toBeNull();
+      await click($("[data-plugins-back]"));
+      expect(selected()).toBe("installed");
+    } finally {
+      Object.assign(state, { pluginsPage: null, pluginsFocusApps: null });
+    }
   });
 
   it("an old link to My accounts or Providers opens Manage, with the Providers section; a link to the pages opens Pages", async () => {

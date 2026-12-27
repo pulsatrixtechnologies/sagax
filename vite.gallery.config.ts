@@ -1,3 +1,4 @@
+import { gardenPage } from "./src/gallery/garden-page.ts";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -47,6 +48,10 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
         const cookie = /(?:^|;\s*)sagax-gallery-lang=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
         const lang = new URL(req.url, "http://gallery").searchParams.get("lang") ?? cookie;
         res.setHeader("content-type", "text/html; charset=utf-8");
+        if (req.url.startsWith("/pages/preview/gardenPage01/")) {
+          res.end(gardenPage(theme !== "light", lang === "fr"));
+          return;
+        }
         // annotation mode (src/gallery/page-viewer.html): the app only takes a
         // note from the frame inside the preview, so the synthetic page sits
         // in one and a click on a line posts the numbered note the server's

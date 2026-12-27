@@ -6,7 +6,9 @@ import { inheritCustomProperties } from "./mascot-shadow.fixture";
 import { SHADOW_LAYERS } from "./mascot-shadow";
 import { bodyPlace, paintShadow } from "./shape-shadow";
 import { MASCOT_SHAPES, type MascotShape } from "../../shared/mascot-look";
-import { skinFace, skinRims } from "./ShapeMascot";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { ShapeMascot, skinFace, skinRims } from "./ShapeMascot";
 import { shapeSkinBase, shapeSkinLayers } from "./skin-fx/shape-skins";
 
 const css = skinBlockSheets();
@@ -136,4 +138,22 @@ it("draws nothing in a skin that casts no shadow", () => {
 
 it("the skin's filter leaves a shape that draws its own shadow alone", () => {
   expect(css).toMatch(/\[data-own-shadow\]\s*\{\s*filter:\s*none;/);
+});
+
+it("shares a custom shadow only across matching outlines even when IDs match", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("IntersectionObserver", undefined);
+  const root = createRoot(mascot("drop-shadow(0 0 1px black)").parentElement!);
+  const square = "M10 10 L90 10 L90 90 L10 90 Z";
+  const bar = "M10 18 L90 18 L90 82 L10 82 Z";
+  const shape = (path: string) => createElement(ShapeMascot, {
+    shape: "circle", color: "blue", size: 40, alive: true, animated: false,
+    avatarDef: { version: 1, id: "sample", name: "Sample", body: { path }, eyes: { x: 50, y: 50, spacing: 18, scale: 0.7 } },
+  });
+  try {
+    act(() => root.render(createElement("div", null, shape(square), shape(bar), shape(square))));
+    expect(blurs).toHaveLength(2 * SHADOW_LAYERS.length);
+  } finally {
+    act(() => root.unmount());
+  }
 });

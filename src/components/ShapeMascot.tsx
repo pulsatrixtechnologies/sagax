@@ -667,6 +667,8 @@ export function ShapeMascot({
   const stillName = `${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}`;
   const ratio = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
   const box: ShadowBox = { size: Math.ceil((drawSize ?? size) * 1.26 * ratio), edge: Math.ceil(SHADOW_REACH * ratio) };
+  // Custom IDs can repeat across bots. Use the validated outline for the shared shadow.
+  const shadowName = avatarDef && !bakedId ? `custom:${definition.body.path}|${stillName}` : stillName;
   const shade = (now: StillFrame) => {
     if (!refs.shadow.current) return;
     // a premium skin draws past the body: its lines along the face cast with it
@@ -675,7 +677,7 @@ export function ShapeMascot({
       // a body of several parts is outlined outside their union only (SkinFace), so twice as wide
       return face && { d: face.union, matrix: face.matrix, rims: skinRims(layers, paint).map((rim) => ({ ...rim, width: rim.width * (face.parts.length > 1 ? 2 : 1) })) };
     };
-    paintShadow(refs.shadow.current, flatSkin ? stillName : `${stillName}|${knownSkin}`, now, box, ratio, outline);
+    paintShadow(refs.shadow.current, flatSkin ? shadowName : `${shadowName}|${knownSkin}`, now, box, ratio, outline);
   };
   const initial = useRef({ frame, body, ink, shade });
   initial.current = { frame, body, ink, shade };

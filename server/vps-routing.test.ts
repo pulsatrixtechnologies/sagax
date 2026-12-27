@@ -214,6 +214,9 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
     chmodSync(FAKE_CLI, 0o755);
     home = mkdtempSync(join(tmpdir(), "omb-vps-routing-"));
     mkdirSync(join(home, ".sagax"), { recursive: true });
+    // Routine readiness checks the fake CLI's sign-in marker before dispatch.
+    mkdirSync(join(home, ".grok"));
+    writeFileSync(join(home, ".grok", "auth.json"), "{}", { mode: 0o600 });
     const fakeBin = join(home, "fakebin");
     mkdirSync(fakeBin, { recursive: true });
     gateFile = join(home, "turn.gate");
@@ -651,6 +654,9 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
         let completed: any;
         await until(async () => {
           completed = (await api("GET", "/api/routines")).body.runs.find((run: any) => run.id === started.body.run.id);
+          if (["failed", "blocked", "cancelled"].includes(completed?.status)) {
+            throw new Error(`VPS routine ${completed.status}: ${completed.readiness?.map((check: any) => check.code).join(", ")}`);
+          }
           return completed?.status === "completed";
         }, "the routine on the existing VPS");
         const routineTools = mounts(`${acpDump}.mcp.json`);

@@ -19906,7 +19906,6 @@ const {
   legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
   routineEffectivePostResults,
 } = createRoutineZoneHelpers(getLeafHost);
-// Recovery can report an interrupted run while the manager is being constructed.
 const routineTimeZone = () => botSettings.server().timeZone
   ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) : null)
   ?? hostTimeZone();

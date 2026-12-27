@@ -2,6 +2,39 @@ import XCTest
 @testable import CompanionCore
 
 final class PinnedWidgetTests: XCTestCase {
+    func testPinnedSnapshotsOnSeparateDevicesAndSharedDesktop() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let desktop = WidgetSnapshotStore(directory: directory.appendingPathComponent("desktop"))
+        let phone = WidgetSnapshotStore(directory: directory.appendingPathComponent("phone"))
+        func snapshot(_ account: String, value: String) throws -> WidgetSnapshot {
+            let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"\#(value)"}]}]}}}"#.utf8)
+            let message = try JSONDecoder().decode(Message.self, from: data)
+            var result = WidgetSnapshot.empty(connectionID: account)
+            result.pins = [try XCTUnwrap(PinnedWidgetContent(message: message, threadID: "shared", name: "Studio", color: "blue"))]
+            return result
+        }
+
+        let second = try snapshot("second", value: "420")
+        try phone.write(second)
+        try desktop.write(snapshot("first", value: "840"))
+        XCTAssertEqual(desktop.read()?.pins?.first?.items.first?.value, "840")
+        try desktop.write(snapshot("first", value: "970"))
+        XCTAssertEqual(desktop.read()?.pins?.first?.items.first?.value, "970")
+        XCTAssertEqual(phone.read()?.pins, second.pins)
+        try desktop.write(.empty(connectionID: "first"))
+        XCTAssertNil(desktop.read()?.pins)
+        XCTAssertEqual(phone.read()?.pins, second.pins)
+
+        try desktop.write(snapshot("first", value: "970"))
+        desktop.remove()
+        XCTAssertNil(desktop.read())
+        try desktop.write(second)
+        XCTAssertEqual(desktop.read()?.connectionID, "second")
+        XCTAssertEqual(desktop.read()?.pins, second.pins)
+        XCTAssertNil(desktop.read()?.failedRefresh(for: "first"))
+    }
+
     func testReplaceRemoveSwitchAndFailure() throws {
         let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"text":"Wood 840","widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"840"}]}]}}}"#.utf8)
         let message = try JSONDecoder().decode(Message.self, from: data)

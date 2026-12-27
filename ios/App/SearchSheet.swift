@@ -73,6 +73,8 @@ extension SearchScope {
         case .people: String(localized: "Member")
         case .threads: String(localized: "Thread")
         case .messages: String(localized: "Message")
+        case .files: String(localized: "Files")
+        case .routines: String(localized: "Routines")
         }
     }
 }
@@ -93,6 +95,8 @@ struct SearchSheet: View {
     @ObservedObject private var directory = PeopleDirectory.shared
     /// Show threads off: no Threads scope and no thread result.
     @ObservedObject private var sidebarPrefs = SidebarPrefsModel.shared
+    @State private var routines: [Routine] = []
+    @State private var selectedRoutine: Routine?
     @State private var query = ""
     @State private var scopes: Set<SearchScope>?
     @State private var hits: [SearchHit] = []
@@ -112,7 +116,7 @@ struct SearchSheet: View {
     private static let radius: CGFloat = Theme.continuous(38)
 
     private var organization: Bool { session.surfaceGate.allows(.people) }
-    private var available: [SearchScope] { SearchCatalog.scopes(mode: mode, organization: organization, showThreads: sidebarPrefs.threads.allows(.search)) }
+    private var available: [SearchScope] { SearchCatalog.scopes(mode: mode, organization: organization, showThreads: sidebarPrefs.threads.allows(.search), includeLibrary: grok) }
     private var active: Set<SearchScope> { (scopes ?? Set(available)).intersection(available) }
     private var trimmed: String { SearchCatalog.normalized(query) }
 
@@ -136,7 +140,7 @@ struct SearchSheet: View {
                     results(metrics)
                         // the quick search has its own rule under the field
                         .themedEdgeFades(top: metrics.quickSearch && !grok ? 0 : 14, bottom: 0)
-                        .overlay(alignment: .bottom) { if grok { bottomField(metrics) } }
+                        .safeAreaInset(edge: .bottom, spacing: 0) { if grok { bottomField(metrics) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(metrics.quickSearch && !grok ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded || page ? 0 : Self.radius))
@@ -167,6 +171,14 @@ struct SearchSheet: View {
         }
         .task(id: SearchTaskKey(query: trimmed, messages: active.contains(.messages))) { await runSearch() }
         .task { await directory.load(session) }
+        .task(id: grok) {
+            if grok { routines = await session.loadRoutines().routines }
+        }
+        .themedSheet(item: $selectedRoutine) { routine in
+            NavigationStack {
+                RoutineDetailView(routine: routine) { routines = await session.loadRoutines().routines }
+            }
+        }
         .onDisappear { openTask?.cancel() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(mode == .newChat ? "new-chat-sheet" : "search-sheet")
@@ -370,6 +382,10 @@ struct SearchSheet: View {
     private var entries: [SearchEntry] {
         let state = session.state
         let people = organization ? (directory.directory?.messageable(viewer: session.roomViewer.actorId) ?? []) : []
+        let library = grok && (!trimmed.isEmpty || scopes != nil)
+            ? SearchCatalog.library(query: trimmed, scopes: active, bots: state.bots, rooms: state.rooms,
+                                    routines: routines, transcript: { state.visibleTranscript(forThread: $0) },
+                                    schedule: { RoutineWording.compact($0) }) : []
         return SearchCatalog.entries(
             mode: mode,
             query: query,
@@ -384,7 +400,7 @@ struct SearchSheet: View {
         .filter { entry in
             if case .createGroup = entry { return createGroup != nil }
             return true
-        }
+        } + library
     }
 
     private func results(_ m: SearchSheetMetrics) -> some View {
@@ -455,7 +471,7 @@ struct SearchSheet: View {
             }
             .padding(.horizontal, m.listEdge)
             .padding(.top, m.listTop)
-            .padding(.bottom, 24 + keyboardHeight + (grok ? 64 : 0))
+            .padding(.bottom, grok ? 12 : 24 + keyboardHeight)
           }
         }
         .environment(\.desktopTheme, DesktopTheme.of(themePalette))
@@ -552,6 +568,7 @@ struct SearchSheet: View {
         case let (_, .room(room)): "search-row.\(room.id)"
         case let (_, .person(person)): "search-person.\(person.principalId)"
         case let (_, .thread(bot, task)): "search-thread.\(bot.id).\(task.threadId)"
+        case (_, .file), (_, .routine): "search-\(entry.id)"
         case let (_, .message(hit)): "search-hit.\(hit.id)"
         }
     }
@@ -571,7 +588,10 @@ struct SearchSheet: View {
             run(entry) { await PeopleDirectory.shared.openConversation(with: person.principalId, session: session) }
         case let .thread(bot, task):
             run(entry) { await session.switchTask(task, for: bot).map(Chat.bot) }
-        case let .message(hit):
+        case let .routine(routine, _):
+            focused = false
+            selectedRoutine = routine
+        case let .message(hit), let .file(hit, _):
             run(entry) { await session.open(hit) }
         }
     }
@@ -624,6 +644,8 @@ extension SearchScope {
         case .people: "Members"
         case .threads: "Threads"
         case .messages: "Messages"
+        case .files: "Files"
+        case .routines: "Routines"
         }
     }
 }
@@ -656,7 +678,7 @@ struct SearchResultRow: View {
                     Text(Self.highlighted(Self.title(entry), range: titleRange, bold: true))
                         .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(large ? 2 : 1)
+                        .lineLimit(large ? nil : 1)
                     if m.quickSearch, !Theme.isGrok, !large, case let .message(hit) = entry {
                         Text(verbatim: RelativeStamp.list(hit.at))
                             .font(Theme.font(12 * typeScale))
@@ -689,7 +711,6 @@ struct SearchResultRow: View {
                     Text(verbatim: label)
                         .font(Theme.font(12 * typeScale))
                         .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
                 }
             }
             .padding(.leading, m.textGap)
@@ -720,12 +741,14 @@ struct SearchResultRow: View {
         Text(Self.highlighted(text, range: subtitleRange(text), bold: false))
             .font(Theme.font((metrics.quickSearch ? 12 : 12.5) * typeScale))
             .foregroundStyle(metrics.quickSearch ? Theme.textSecondary : Theme.textSecondaryHome)
-            .lineLimit(large ? 2 : 1)
+            .lineLimit(large ? nil : 1)
     }
 
     @ViewBuilder
     private var avatar: some View {
         switch entry {
+        case .file: actionGlyph("doc")
+        case .routine: actionGlyph("calendar")
         case .createBot:
             actionGlyph("plus")
         case .createGroup:
@@ -804,6 +827,8 @@ struct SearchResultRow: View {
         case let .room(room): room.name
         case let .person(person): People.displayName(person)
         case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : ThreadTitle.shown(task.title)
+        case let .file(hit, _): hit.snippet
+        case let .routine(routine, _): routine.name
         case let .message(hit): hit.task.map { "\(hit.title) · \(ThreadTitle.shown($0))" } ?? hit.title
         }
     }
@@ -832,6 +857,8 @@ struct SearchResultRow: View {
             return person.email ?? person.login
         case let .thread(bot, _):
             return bot.name
+        case let .file(hit, _): return hit.name
+        case let .routine(_, detail): return detail
         case let .message(hit):
             return hit.plainSnippet
         }

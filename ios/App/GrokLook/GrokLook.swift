@@ -102,15 +102,14 @@ extension ChatView {
                     .accessibilityAddTraits(.isButton)
 
                 ViewThatFits(in: .vertical) {
-                    grokPlusList
+                    grokPlusList.fixedSize(horizontal: false, vertical: true)
                     ScrollView(showsIndicators: false) { grokPlusList }
                 }
-                .frame(width: GrokLook.cardWidth)
-                .background(Theme.menuGlass.opacity(0.82), in: RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
+                .frame(maxWidth: GrokLook.cardWidth)
                 // the edge is in the glass: the system's menu takes the card's
                 // glass as it opens, and an edge drawn over it stayed behind
                 .chatGlassRim(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous))
-                .themeGlass(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous), interactive: false)
+                .themeGlass(RoundedRectangle(cornerRadius: GrokLook.cardRadius, style: .continuous), fill: Theme.menuGlass.opacity(0.82), interactive: false)
                 .padding(.top, 70)
                 .padding(.leading, desktopChat == nil ? composerSide : 16)
                 .padding(.bottom, desktopChat == nil ? composerBottomSpace : DesktopChatMetrics.composerBottomSpace)
@@ -151,7 +150,7 @@ extension ChatView {
                         .font(.system(size: 16, weight: .medium))
                         .frame(width: GrokLook.round, height: 40)
                         .padding(.leading, 17)
-                    Text("More").font(Theme.font(14)).padding(.leading, 14)
+                    Text("More").font(Theme.font(14 * callBarScale)).padding(.leading, 14)
                     Spacer(minLength: 12)
                 }
                 .foregroundStyle(Theme.textSecondary)
@@ -198,10 +197,9 @@ extension ChatView {
                     .background(disc, in: Circle())
                     .padding(.leading, 17)
                 Text(title)
-                    .font(Theme.font(14))
+                    .font(Theme.font(14 * callBarScale))
                     .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 14)
                 Spacer(minLength: 12)
             }

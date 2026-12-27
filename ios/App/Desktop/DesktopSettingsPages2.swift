@@ -18,6 +18,7 @@ struct DesktopSecuritySettings: View {
     @State private var rules: [OwnerApprovalRule]?
     /// The reference layout: the person's default mode, as rows.
     @StateObject private var review = GrokReviewModel()
+    @State private var addingRule = false
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     @State private var grants: [OwnToolGrant]?
     @State private var error: String?
@@ -149,6 +150,13 @@ struct DesktopSecuritySettings: View {
                 DesktopText(Text("No rules yet. Answer a card with Always allow or Always deny to add one."), size: 12.5, line: 18, color: \.inkSecondary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
+            }
+            if Theme.isGrok, prefs.uiLayout.shows("exceptions", in: .reviewChoices) {
+                Button("Add a rule") { addingRule = true }
+                    .padding(14)
+                    .themedSheet(isPresented: $addingRule) {
+                        NavigationStack { ApprovalGrantsPage(showsDone: true, creatingRule: true) }
+                    }
             }
         }
 

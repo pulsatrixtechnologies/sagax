@@ -1543,6 +1543,8 @@ private enum RoutineEditorTarget: Identifiable {
 }
 
 private struct RoutineRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     @Environment(\.themePalette) var themePalette
     let routine: Routine
     let bot: Bot?
@@ -1555,17 +1557,18 @@ private struct RoutineRow: View {
 
     var body: some View {
         let canToggle = routine.canToggle()
-        HStack(spacing: 12) {
+        let layout = expanded ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if let bot { BotMascotView(bot: bot, size: 34, state: routine.enabled ? .idle : .sleeping, animated: false) }
             else { Image(systemName: "calendar.badge.exclamationmark").frame(width: 34, height: 34) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
                 // the short schedule; the agent and where it runs stay in the
                 // accessibility label and the editor
                 (Text(verbatim: RoutineWording.compact(routine.schedule))
                     + (toggle != nil && canToggle && !routine.enabled ? Text(verbatim: " · ") + Text("Paused") : Text(verbatim: "")))
                     .accessibilityLabel(Text(verbatim: "\(bot?.name ?? routine.bot?.name ?? String(localized: "Deleted agent")) · \(RoutineWording.schedule(routine.schedule))"))
-                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 // AU20: someone else's routine names its owner
                 if let owner = routine.foreignOwnerName {
                     Text(String(localized: "Owned by \(owner)"))

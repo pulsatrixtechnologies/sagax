@@ -87,7 +87,7 @@ final class GrokLookTests: XCTestCase {
         layout.toggle(.grokCard, "camera")
         XCTAssertEqual(UILayout(layout.encoded).visible(.grokCard), ["files", "photos", "scan"])
         layout.toggle(.grokSearch, "people")
-        XCTAssertEqual(UILayout(layout.encoded).visible(.grokSearch), ["bots", "groups", "threads", "messages"])
+        XCTAssertEqual(UILayout(layout.encoded).visible(.grokSearch), ["bots", "groups", "threads", "messages", "files", "routines"])
         XCTAssertFalse(UILayout.Zone.grokParts.ordered)
         for part in UILayout.Zone.grokParts.items {
             XCTAssertTrue(layout.shows(part, in: .grokParts), part)

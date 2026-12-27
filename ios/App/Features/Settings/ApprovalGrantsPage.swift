@@ -16,6 +16,7 @@ struct ApprovalGrantsPage: View {
     /// Permissions, where the bot is already known.
     var botId: String?
     var showsDone = false
+    var creatingRule = false
     /// The phone's "Allowed recipients" row (When it acts alone): only that list.
     var recipientsOnly = false
 
@@ -74,10 +75,32 @@ struct ApprovalGrantsPage: View {
         }
     }
 
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+    private var review: Bool { botId == nil && !recipientsOnly && Theme.isGrok && !creatingRule }
+    private var earlyEditor: Bool { creatingRule || (review && prefs.uiLayout.shows("exceptions", in: .reviewChoices)) }
+
+    @ViewBuilder private var addRule: some View {
+        if let bot, ApprovalGrantGate.managesRules(role: role, principalId: principalId, ownerUserId: bot.ownerUserId) {
+            Section {
+                if editor == .new {
+                    form(bot)
+                } else {
+                    addButton
+                }
+            }
+        }
+    }
+
+    private var addButton: some View {
+        Button("Add a rule") { beginNew() }
+            .disabled(saving || rules == nil)
+            .accessibilityIdentifier("custom-rule-add")
+    }
+
     private var list: some View {
         ThemedList(ink: false) {
             // the reference layout opens on the person's own mode and rules
-            if botId == nil, !recipientsOnly, Theme.isGrok { GrokReviewSections() }
+            if review { GrokReviewSections { addRule } }
             if botId == nil {
                 Section {
                     if bots.isEmpty {
@@ -93,6 +116,7 @@ struct ApprovalGrantsPage: View {
                     }
                 }
             }
+            if creatingRule { addRule }
             if let bot {
                 if recipientsOnly {
                     recipientsSection(bot)
@@ -108,7 +132,10 @@ struct ApprovalGrantsPage: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .accessibilityIdentifier("approval-grants")
-        .task(id: activeId) { await load() }
+        .task(id: activeId) {
+            await load()
+            if creatingRule && !Task.isCancelled { beginNew() }
+        }
         .onChange(of: activeId) { _ in editor = nil }
     }
 
@@ -142,12 +169,8 @@ struct ApprovalGrantsPage: View {
                     ruleRow(rule, bot: bot, canEdit: canEdit)
                 }
             }
-            if editor == .new, canEdit {
-                form(bot)
-            } else if canEdit {
-                Button("Add a rule") { beginNew() }
-                    .disabled(saving)
-                    .accessibilityIdentifier("custom-rule-add")
+            if canEdit, !earlyEditor {
+                if editor == .new { form(bot) } else { addButton }
             }
             if let error {
                 Text(verbatim: error)

@@ -67,7 +67,8 @@ extension PersonApprovalMode {
 }
 
 /// The two blocks of the Approvals page, in the person's order.
-struct GrokReviewSections: View {
+struct GrokReviewSections<AddRule: View>: View {
+    @ViewBuilder let addRule: () -> AddRule
     @Environment(\.themePalette) private var themePalette
     @EnvironmentObject private var session: Session
     @ObservedObject private var prefs = SidebarPrefsModel.shared
@@ -122,6 +123,7 @@ struct GrokReviewSections: View {
         rules("ask", title: "Always ask", hint: "Your bots stop and ask when an action matches these rules.")
         rules("allow", title: "Allow without asking", hint: "Your bots continue when an action matches these rules.")
         rules("deny", title: "Always refuse", hint: "Your bots never do what matches these rules.")
+        addRule()
     }
 
     @ViewBuilder

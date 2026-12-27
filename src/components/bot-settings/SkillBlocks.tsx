@@ -52,9 +52,9 @@ export function SkillBlocks({ botId, folders, writable, refresh, children }: {
     const canImport = folder.hasSkillMd && !folder.unsafe;
     const actions = orderedOf(layout, SKILL_ACTION_IDS).filter(id => canImport || id === "skills:archive");
     return (
-      <div key={name} data-skill-recovery={name} className={`${PLAIN_PANE_CARD} flex min-w-0 flex-col gap-3 !p-4 text-[13px] leading-[18px] [overflow-wrap:anywhere]`}>
+      <div key={name} data-skill-recovery={name} className={`${PLAIN_PANE_CARD} flex min-w-0 flex-col gap-3 !px-3.5 !py-4 md:!px-[18px] md:!py-[19px] md:gap-3.5 text-[13px] leading-[18px] [overflow-wrap:anywhere]`}>
         <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-panel"><Folder aria-hidden size={20} /></span>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink/5"><Folder aria-hidden size={20} /></span>
           <div className="min-w-0">
             <div className="text-[15px] font-semibold leading-5">{name}</div>
             <div className="text-ink-secondary">{t(fileCount === 1 ? "skills.import.files.one" : "skills.import.files.other", { count: fileCount })}</div>
@@ -73,7 +73,7 @@ export function SkillBlocks({ botId, folders, writable, refresh, children }: {
           <div {...zone} className="flex flex-col gap-2 md:flex-row-reverse">
             {actions.map(id => {
               const archive = id === "skills:archive";
-              const label = t(archive ? "task.archive" : error === "reimport" ? "chat.retry" : "ui.customize.item.skills.reimport");
+              const label = t(archive ? "ui.customize.item.skills.archive" : error === "reimport" ? "chat.retry" : "ui.customize.item.skills.reimport");
               return (
                 <UiMovableBlock key={id} zoneId="botPage" id={id} list={actions} label={label}>
                   <button type="button" disabled={busy} className={archive ? PILL : PRIMARY_PILL}

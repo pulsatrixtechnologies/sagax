@@ -70,7 +70,8 @@ interface StagedSkillSummary {
 export function useManagedSkills(bot: Bot, libraryOn = true) {
   const confirm = useConfirm();
   const { request: api } = useBotEditor();
-  const [orphans, setOrphans] = useState<OrphanSkillSummary[]>([]);
+  const [recovery, setRecovery] = useState<{ botId: string; folders: OrphanSkillSummary[] }>();
+  const orphans = recovery?.botId === bot.id ? recovery.folders : [];
   const [skills, setSkills] = useState<ManagedSkill[]>([]);
   const [assignedSkills, setAssignedSkills] = useState<string[]>([]);
   const [remaining, setRemaining] = useState<number>();
@@ -98,7 +99,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
       };
       if (cancelled?.()) return;
       setRemaining(result.remaining);
-      setOrphans(result.orphans ?? []);
+      setRecovery({ botId: bot.id, folders: result.orphans ?? [] });
       setSkills(result.skills ?? []);
       setStaged(result.staged ?? []);
       setLibraryPool(result.library ?? []);
@@ -516,6 +517,7 @@ export function SkillsSection({ bot, focus }: {
         onChoose: () => setAdding("import"),
       }] : []),
     ] : [];
+    const learningRow = learning && <div data-skill-learning="">{learning}</div>;
     const empty = !loading && skills.length === 0;
     const add = (className: string) => <AddMenu className={className} items={addItems} disabled={Boolean(working)} />;
     const allAssigned = skillWrites && libraryOn && libraryPool.length === 0 && assignedSkills.length > 0;
@@ -524,7 +526,7 @@ export function SkillsSection({ bot, focus }: {
         <PaneSection title={t("botSettings.nav.skills")} help={help} action={empty ? undefined : add("")} plain data-skills-section="">
           <SkillBlocks key={bot.id} botId={bot.id} folders={managed.orphans} writable={skillWrites} refresh={refresh}>
           <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={!skillWrites || Boolean(working)}>
-            {learning && <div data-skill-learning="">{learning}</div>}
+            {!managed.orphans.length && learningRow}
             {filter}
             {adding === "library" && skillWrites && libraryPool.length > 0 && (
               <div data-skills-library="" className="flex flex-col">
@@ -606,6 +608,7 @@ export function SkillsSection({ bot, focus }: {
             {error && <p role="alert" className="px-4 py-2.5 text-[12px] text-danger">{error}</p>}
           </ExtensionDrop>
           </SkillBlocks>
+          {managed.orphans.length > 0 && learningRow}
         </PaneSection>
         <div ref={tailRef} className="contents">{tail}</div>
       </>

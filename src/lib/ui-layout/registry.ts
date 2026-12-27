@@ -107,7 +107,6 @@ export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
   dotsCall: "floatingBots.menu.call",
   dotsChannels: "botProfile.channels",
   dotsWork: "botWork.title",
-  dotsName: "persona.group.profile",
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",

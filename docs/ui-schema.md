@@ -194,7 +194,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.buttons.dotsMenu` | `botPanelButtons.dotsMenu` | `dotPanel.menu` | no | yes | 0, 216, 342, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsChannels` | `botPanelButtons.dotsChannels` | `botProfile.channels` | no | yes | 0, 116, 342, 94 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsWork` | `botPanelButtons.dotsWork` | `botWork.title` | no | yes | 0, 0, 40, 40 | 28 x 28 | 1440 x 900 |
-| `bot.buttons.dotsName` | `botPanelButtons.dotsName` | `persona.group.profile` | no | yes | 48, 0, 94, 40 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsName` | `botPanelButtons.dotsName` | `botPanel.identity.name` | no | yes | 48, 0, 94, 40 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsWrite` | `botPanelButtons.dotsWrite` | `settings.messageBar.title` | no | yes | 0, 260, 342, 48 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsRead` | `botPanelButtons.dotsRead` | `dotPanel.read` | no | yes | 0, 316, 167, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsDictate` | `botPanelButtons.dotsDictate` | `shortcuts.item.dictate` | no | yes | 175, 316, 167, 36 | 28 x 28 | 1440 x 900 |

@@ -3,12 +3,15 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { status, action } = vi.hoisted(() => ({ status: vi.fn(), action: vi.fn() }));
+const { status, action, removeCloud } = vi.hoisted(() => ({ status: vi.fn(), action: vi.fn(), removeCloud: vi.fn() }));
 vi.mock("../computer/container-computer.ts", async original => ({
   ...await original<typeof import("../computer/container-computer.ts")>(), containerComputerStatus: status, containerComputerAction: action,
 }));
 vi.mock("../computer/vps-computer.ts", () => ({ listManagedVpsComputers: async () => ({ configured: false, instances: [] }) }));
-vi.mock("../computer/boat.ts", () => ({ boatConfigured: () => false, listManagedBoats: async () => ({ configured: false, instances: [] }) }));
+vi.mock("../computer/boat.ts", () => ({
+  boatConfigured: () => false, deleteManagedBoat: removeCloud,
+  listManagedBoats: async () => ({ configured: true, available: true, instances: [{ ownerBotId: "ada", boxId: "b1", name: "box" }] }),
+}));
 
 import { DATA_DIR } from "../config.ts";
 import { perBotLocalVmTarget } from "../computer/container-computer.ts";
@@ -41,6 +44,7 @@ const mayEdit = () => writeFileSync(join(DATA_DIR, SHARED_FOLDERS_FILE), JSON.st
 beforeEach(() => {
   status.mockReset();
   action.mockReset();
+  removeCloud.mockReset().mockResolvedValue({ pending: false });
   mkdirSync(DATA_DIR, { recursive: true });
   for (const path of [engines, join(DATA_DIR, SHARED_FOLDERS_FILE), target.workspaceDir]) rmSync(path, { recursive: true, force: true });
 });
@@ -73,4 +77,30 @@ it("forgets the engines of the deleted bot's desktop", async () => {
   await expect(remove()).rejects.toThrow(PAST_LOCAL_VM);
   expect(action).toHaveBeenCalledWith("remove", undefined, undefined, target);
   expect(JSON.parse(readFileSync(engines, "utf8"))).toEqual({ shared: ["docker"] });
+});
+
+it("removes nothing while an engine still has to confirm, and names it", async () => {
+  mayEdit();
+  status.mockResolvedValue(vm({ container: "running", managed: true, unanswered: ["podman"] }));
+  action.mockResolvedValue({ container: "unknown" });
+  expect(await remove()).toEqual({ status: 409, body: {
+    error: expect.stringContaining("Start Podman"), code: "local_vm_unconfirmed", engines: ["podman"],
+  } });
+  expect(action).not.toHaveBeenCalled();
+  expect(removeCloud).not.toHaveBeenCalled();
+});
+
+it("removes the desktop from each engine that still holds it", async () => {
+  mayEdit();
+  status.mockResolvedValue(vm({ container: "running", managed: true, unanswered: [] }));
+  action.mockResolvedValueOnce({ container: "stopped", managed: true }).mockResolvedValue({ container: "missing" });
+  await expect(remove()).rejects.toThrow(PAST_LOCAL_VM);
+  expect(action).toHaveBeenCalledTimes(2);
+  expect(removeCloud).toHaveBeenCalledTimes(1);
+});
+
+it("names the stopped engine of a desktop that has files", async () => {
+  mkdirSync(target.workspaceDir, { recursive: true });
+  status.mockResolvedValue(vm({ container: "unknown", daemonUp: false, available: ["docker"] }));
+  expect(await remove()).toMatchObject({ status: 409, body: { code: "local_vm_unconfirmed", engines: ["docker"] } });
 });

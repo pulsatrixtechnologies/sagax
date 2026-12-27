@@ -145,16 +145,15 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Capabilities
 
-- An editable skill page changes recipients through the same links as each bot's skill list. Keep approval separate from assignment (D-20261227-008, #11167).
-
-- One resolved list per bot feeds every screen; add fields, never rename one without saying so in the PR (2026-10-30).
+- One resolved list per bot feeds all screens. Add fields. Disclose renames in the PR (2026-10-30).
 - No Capabilities tab in the bot panel: the resolved list lives in Plugins > Installed (2026-11-01).
 - References past the prompt budget are named with their route, never dropped; never restore the plugin scanner's silent 40-file cutoff (2026-10-31, #3295).
 - A person's or a bot's root never goes through the installation bridge (2026-11-01).
-- A person and a bot's owner manage their own plugins, skills and connections without an admin permission (2026-10-30).
-- A bot reaches every connector of the person from its own turn; another engine is never a relay to a connector (#3356).
-- An outward connector card offers Always allow like every card (#3294).
-- A bot receives only the plugin skills of the products its Perspicax connection serves it; one place, never a filter per engine (2026-11-20, #5105).
+- People and bot owners manage their own plugins, skills and connections without admin rights (2026-10-30).
+- Skill pages and bot lists share assignments, separate from approval (2026-12-27, #11167).
+- Bots reach all their person's connectors directly on their turn. Never relay via another engine (#3356).
+- Outward connector cards offer Always allow like all cards (#3294).
+- Give bots plugin skills only for products their Perspicax connection serves them. Filter once across engines (2026-11-20, #5105).
 
 ## Voice
 

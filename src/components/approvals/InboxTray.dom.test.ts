@@ -663,3 +663,19 @@ it("keeps the chat button of a handed-work card inside the card, whatever the bo
   expect(label.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
   expect(label.textContent).toBe(`Open ${botName}'s chat`);
 });
+
+it("shows the site without repeating the bot in a folded sign-in row", async () => {
+  const botName = "Quarterly Compliance Reporting Assistant";
+  fixture.payload = { ...fixture.payload, pending: [permission("old", "b2", "Nova", 3000, "git status"), {
+    key: "t-h:handoff:m-h", threadId: "t-h", requestId: "handoff:m-h", messageId: "m-h", botId: "b1", botName,
+    scope: "mine", kind: "handoff", at: Date.now(), decidable: true, bulk: "special",
+    message: { id: "m-h", role: "bot", kind: "signin", at: Date.now(), signIn: { url: "https://example.com/", site: "example.com", place: "browser" } },
+  }] };
+  await open();
+
+  const row = q('[data-approval-row="handoff"]')!;
+  expect(row.textContent).toContain("Sign in to example.com");
+  expect(row.textContent!.split(botName)).toHaveLength(2);
+  await click(row);
+  expect(tray()?.textContent).toContain(`${botName} needs you to sign in to example.com`);
+});

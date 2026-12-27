@@ -2,7 +2,7 @@
 // group is listed in that person's inbox only, through the real server, the
 // fake provider and the fake Claude CLI.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,7 +83,7 @@ async function start() {
   });
   child.stdout!.on("data", (c) => (log += c));
   child.stderr!.on("data", (c) => (log += c));
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + 50_000;
   for (;;) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;
@@ -100,6 +100,7 @@ posixOnly("Organization: work handed to a person in a group", () => {
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: ALICE });
+    idp.providerKeys.set(`${ALICE.sub}/anthropic`, ORG_KEY);
     idp.directoryPeople = [ALICE, BOB].map((user) => idp.personOf(user));
     PORT = await freePortBlock([0, 1]);
     BASE = `http://127.0.0.1:${PORT}`;
@@ -149,5 +150,35 @@ posixOnly("Organization: work handed to a person in a group", () => {
       .filter((row) => row.kind === "handoff").map((row) => row.messageId);
     expect(await listed(bob)).toEqual([asked.body.messageId]);
     expect(await listed(alice)).toEqual([]);
+  }, 60_000);
+
+  it("lists a key request only for the member running a routine on another person's bot", async () => {
+    const created = await api("POST", "/api/bots", alice, { name: "Atlas" });
+    expect(created.status).toBe(201);
+    const botId = created.body.bot.id as string;
+    expect((await api("PUT", `/api/bots/${botId}/grants`, alice, { target: `user:${ids.bob}`, level: "run" })).status).toBe(200);
+    const bob = await signIn(BOB);
+    const routine = await api("POST", "/api/routines", bob, {
+      name: "Digest", botId, prompt: "Write the digest.", enabled: false,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    });
+    expect(routine.status, routine.text).toBe(201);
+    const started = await api("POST", `/api/routines/${routine.body.routine.id}/run`, bob);
+    expect(started.status, started.text).toBe(201);
+    const threadId = await waitFor(async () => {
+      const { runs } = JSON.parse(readFileSync(join(home, ".sagax", "routines.json"), "utf8")) as {
+        runs: Array<{ id: string; threadId?: string; resultsThreadId?: string }>;
+      };
+      const match = runs.find((run) => run.id === started.body.run.id);
+      return match?.threadId ?? match?.resultsThreadId;
+    });
+    const token = await mintInternalCapability(BASE, CAPABILITY_KEY, { botId, threadId, kind: "agents" });
+    const asked = await api("POST", "/api/internal/request-credential", undefined,
+      { label: "Digest key", reason: "Read the report.", delivery: "ref" }, { authorization: `Bearer ${token}` });
+    expect(asked.status, asked.text).toBe(201);
+    const rows = async (auth: Auth) => ((await api("GET", "/api/approvals", auth)).body.pending as Array<{ messageId: string }>)
+      .filter((row) => row.messageId === asked.body.messageId);
+    expect(await rows(alice)).toHaveLength(0);
+    expect(await rows(bob)).toHaveLength(1);
   }, 60_000);
 });

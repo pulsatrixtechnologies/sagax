@@ -75,6 +75,16 @@ describe("work handed to a person", () => {
     expect(handedRows(deps([signIn()], {}, "grace"), [])).toEqual([]);
   });
 
+  it("passes over a saved person and an asker who cannot answer in the run", () => {
+    const path = [asked("eve"), key({ savedFor: "ada" }), signIn()];
+    const access: Partial<HandedDeps> = {
+      starterId: () => "grace",
+      mayAnswer: (_threadId, person) => !person || person === "grace",
+    };
+    expect(handedRows(deps(path, access, "grace"), []).map((row) => row.messageId)).toEqual(["key", "card"]);
+    expect(handedRows(deps(path, access, "ada"), [])).toEqual([]);
+  });
+
   it("follows the person a saved key belongs to", () => {
     const card = key({ savedFor: "grace" });
     expect(handedRows(deps([asked("ada"), card], {}, "grace"), [])).toHaveLength(1);

@@ -72,6 +72,8 @@ const LEDGER: Record<string, string> = {
   "server/computer/computer-care.ts": "computer-care",
   "server/computer/computer-order-store.ts": "desktop-computers",
   "server/computer/container-computer.ts": "bot",
+  // Personal servers only. Deleting a bot clears its desktop's saved folder.
+  "server/computer/desktop-shared-folder.ts": "bot",
   "server/computer/project-folder.ts": "project-folder-copies",
   // #10243: a person's contact keys and signed device list live in their own folder
   "server/contacts/keys.ts": "principal-folder",

@@ -5,7 +5,9 @@ import { boatCreateRecoverySnapshot } from "../computer/boat-create-idempotency.
 import { boatDeletionSnapshot } from "../computer/boat-delete-journal.ts";
 import * as boat from "../computer/boat.ts";
 import { perBotLocalVmTarget, containerComputerStatus, containerComputerAction } from "../computer/container-computer.ts";
-import { setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
+import { forgetEngines } from "../computer/container-presence.ts";
+import { desktopMayEdit, setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
+import { desktopExists } from "../computer/local-vm-target.ts";
 import * as vps from "../computer/vps-computer.ts";
 import { vpsSshAlias, localVmMode } from "../config.ts";
 import { finishBotResourceDeletion } from "../bots/bot-deletion-resources.ts";
@@ -13,6 +15,8 @@ import { cancelPeerApprovalsFor } from "../peers/peer-approval.ts";
 import { existsSync } from "node:fs";
 import { rm as removeDirectory } from "node:fs/promises";
 export type Host = Record<string, any>;
+
+const LOCAL_VM_UNCONFIRMED = "Could not confirm that this bot's Local VM is gone. Start every container engine installed on this computer, then delete the bot again";
 
 export function createDeleteBotWithLifecycle(getHost: () => Host): any {
 async function deleteBotWithLifecycle(botId: string, revalidate: () => void = () => {}, setupRequest?: TeamSetupRequest) {
@@ -68,7 +72,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
       }
       let claimedLocalVmTarget: LocalVmTarget | null = null;
       try {
-        let localVmCleanup: { target: LocalVmTarget; removeContainer: boolean } | null = null;
+        let localVmCleanup: { target: LocalVmTarget; removeContainer: boolean; verifyAbsence: boolean } | null = null;
         if (localVmMode(host.cfg) === "per-bot") {
           const target = perBotLocalVmTarget(bot.id);
           if (host.localVmActiveThreads.has(target.key) || host.localVmLifecycleBusy.has(target.key)) {
@@ -82,20 +86,24 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           // after we checked it and before its bot owner disappears.
           host.localVmLifecycleBusy.add(target.key);
           claimedLocalVmTarget = target;
-          const vm = await containerComputerStatus(undefined, undefined, target);
+          // A desktop that may write in a folder has to be confirmed gone, in every engine.
+          const verifyAbsence = desktopMayEdit(target.key);
+          const vm = await containerComputerStatus(undefined, undefined, target, { verifyAbsence });
           if (!vm.daemonUp && existsSync(target.workspaceDir)) {
             return deletionResponse( 409, {
               error: "start the container runtime so Sagax can remove this bot's Local VM while deleting it"
             });
           }
-          if (vm.container !== "missing" && !vm.managed) {
+          if (vm.daemonUp && vm.container === "unknown") return deletionResponse(409, { error: LOCAL_VM_UNCONFIRMED });
+          if (desktopExists(vm) && !vm.managed) {
             return deletionResponse(409, {
               error: `The container named ${vm.container_name} was not created by Sagax. Remove it manually before deleting this bot`
             });
           }
           localVmCleanup = {
             target,
-            removeContainer: vm.container !== "missing"
+            verifyAbsence,
+            removeContainer: desktopExists(vm)
           };
         }
 
@@ -149,7 +157,10 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           }
           if (localVmCleanup) {
             if (localVmCleanup.removeContainer) {
-              await containerComputerAction("remove", undefined, undefined, localVmCleanup.target);
+              const removed = await containerComputerAction("remove", undefined, undefined, localVmCleanup.target);
+              if (localVmCleanup.verifyAbsence && removed.container !== "missing") {
+                throw Object.assign(new Error(LOCAL_VM_UNCONFIRMED), { status: 409 });
+              }
             }
             // Unlike the standalone "Delete VM" action, deleting the bot is
             // a complete erasure: its now-ownerless desktop files and browser
@@ -187,6 +198,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           host.localVmIdles.get(target.key)?.cancel();
           host.localVmIdles.delete(target.key);
           setDesktopSharedFolder(target.key, null);
+          forgetEngines(target.key);
           // Provider and local-computer teardown above can await for an
           // arbitrary amount of time. A reviewed Primary Bot deletion is bound to
           // the exact target profile it presented; re-check that receipt at

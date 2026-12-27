@@ -51,7 +51,7 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
-import { containerAbsent, findDesktop, inspectContainer, noticeEngine, rememberEngine } from "./container-presence.ts";
+import { containerAbsent, enginesToConfirm, findDesktop, inspectContainer, noticeEngine, rememberEngine } from "./container-presence.ts";
 import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
@@ -59,6 +59,7 @@ import {
   assertCurrentFolders,
   chooseAgainProblem,
   editMountChecks,
+  markFolders,
   desktopFolders,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
@@ -70,7 +71,7 @@ import {
   sharedFolderUnverified,
   staleFolder,
 } from "./desktop-shared-folder.ts";
-import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
+import { desktopExists, RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
 export type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
@@ -738,6 +739,8 @@ export async function containerComputerStatus(
     }
   }
   if (status.managed) noticeEngine(target.key, status.runtime);
+  const retry = status.shared_folder_retry;
+  if (retry && retry.change !== "edit" && !desktopExists(status)) retry.engines = enginesToConfirm(target.key, status.available);
 
   if (status.persistence === "durable" && staleFolder(status.shared_folders ?? [])) status.persistence = "unsafe";
   const canProbe = options.probeDesktop !== false &&
@@ -987,14 +990,16 @@ export async function containerComputerAction(
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
   } else {
+    const first = !localVmWorkspaceExists(target);
     if (action === "run") await ensureVmWorkspace(platform, target, runtime);
     if (action === "start" && runtime !== "container") {
       await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
     }
     if (launching) {
       assertCurrentFolders(target.key, folders);
-      rememberEngine(target.key, runtime);
+      rememberEngine(target.key, runtime, first);
     }
+    const marks = markFolders(launching ? folders : [], platform);
     const args =
       action === "run"
         ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {
@@ -1006,21 +1011,26 @@ export async function containerComputerAction(
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
-    await runner(runtime, args, 2 * 60_000);
-    if (before.shared_folder && runtime !== "container" && launching) {
-      const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
-      if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
-        await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
-        throw sharedFolderWritable();
+    try {
+      await runner(runtime, args, 2 * 60_000);
+      if (before.shared_folder && runtime !== "container" && launching) {
+        const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
+        if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
+          await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
+          throw sharedFolderWritable();
+        }
       }
-    }
-    if (launching && folders.length) {
-      try {
-        assertCurrentFolders(target.key, folders);
-      } catch (error) {
-        await runner(runtime, ["rm", runtime === "container" ? "--force" : "-f", target.containerName], 120_000);
-        throw error;
+      if (launching && folders.length) {
+        try {
+          await marks.confirm(script => runner(runtime, ["exec", "-u", "cua", target.containerName, "sh", "-c", script]));
+          assertCurrentFolders(target.key, folders);
+        } catch (error) {
+          await runner(runtime, ["rm", runtime === "container" ? "--force" : "-f", target.containerName], 120_000);
+          throw error;
+        }
       }
+    } finally {
+      marks.remove();
     }
   }
   return containerComputerStatus(runner, platform, target, { verifyAbsence: action === "remove" });

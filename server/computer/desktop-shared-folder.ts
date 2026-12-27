@@ -2,7 +2,8 @@
 // private desktop (#9879). The choice is kept per desktop (LocalVmTarget.key),
 // and container-computer.ts mounts it in that desktop alone: a desktop whose
 // mounts are not exactly its own choice is never started or used.
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -104,6 +105,12 @@ export function setDesktopSharedFolder(key: string, folder: string | null): void
   save(key, folder ? [{ folder, access: "read", guest: SHARED_FOLDER_GUEST, identity }] : [], []);
 }
 
+/** Whether this desktop may write in a folder, or was not confirmed without
+ * that right yet. */
+export function desktopMayEdit(key: string): boolean {
+  return (choices()[key] ?? []).some(row => row.access !== "read");
+}
+
 /** Every engine confirmed that the desktop is gone, and its mounts with it. */
 export function settleWithdrawals(key: string): void {
   if (withdrawals(key).length) save(key, desktopFolders(key), []);
@@ -115,8 +122,7 @@ const changedFolder = () => refusal("shared_folder_changed", "The shared folder 
 const unchosen = (rows: DesktopFolder[]) => rows.find(row => row.access === "edit" && !row.identity);
 
 export function chooseAgainProblem(rows: DesktopFolder[]): string | null {
-  const row = unchosen(rows);
-  return row ? `Choose ${row.folder} again to let this desktop edit it` : null;
+  return unchosen(rows) ? "Choose the shared folder again to let this desktop edit it" : null;
 }
 
 const staleRefusal = (rows: DesktopFolder[]) => {
@@ -214,7 +220,7 @@ export function sharedFolderProblem(folder: string | null): string | null {
   const checked = checkSharedFolder(folder);
   return checked.ok && checked.folder === folder
     ? null
-    : `The folder shared with this desktop is not available: ${folder}. Choose it again or stop sharing it`;
+    : "A folder shared with this desktop is not available. Choose it again or stop sharing it";
 }
 
 export function assertSharedFolderAvailable(folder: string | null): void {
@@ -240,22 +246,52 @@ export function sharedFolderMountArgs(runtime: Runtime, folder: string | null | 
   return ["--mount", `type=bind,${source},target=${guest}${access === "read" ? ",readonly" : runtime === "docker" ? ",bind-recursive=disabled" : ""}`];
 }
 
+/** File sharing of an engine that runs in a virtual machine: the inode seen in
+ * the desktop is the machine's own, never the folder's. */
+const VM_FILE_SHARING = "fuse*|virtiofs|fakeowner|9p";
+
 /** Run inside the mount namespace before the desktop starts, including on
- * restart. Checking the source path again on the host alone misses a swap
- * reversed after bind. Never interpolate host paths into this command. */
+ * restart. An engine on this computer's own kernel shows the folder's device
+ * and inode; elsewhere markFolders proves the mount. Never interpolate host
+ * paths into this command. */
 export function editMountChecks(rows: DesktopFolder[], platform: NodeJS.Platform): string[] {
   return rows.flatMap(({ guest, identity, access }) => {
     if (!identity || !/^\d+:\d+$/.test(identity) || !/^\/mnt\/shared(?:-\d+)?$/.test(guest)) throw changedFolder();
-    // VM file sharing translates device numbers. Require the original inode.
-    const native = platform === "linux";
-    const expected = native ? identity : identity.split(":")[1];
-    const check = `[ "$(stat -c '${native ? "%d:%i" : "%i"}' ${guest})" = '${expected}' ] || exit 1`;
-    if (access === "read") return [check];
-    return [
-      check,
-      `awk -v root=${guest} '$5 == root && $6 ~ /(^|,)rw(,|$)/ { ok++ } index($5, root "/") == 1 { nested++ } END { exit !(ok == 1 && !nested) }' /proc/self/mountinfo || exit 1`,
-    ];
+    const same = `case "$(awk -v root=${guest} '$5 == root { for (i = 7; i < NF; i++) if ($i == "-") { print $(i + 1); exit } }' /proc/self/mountinfo)" in ${VM_FILE_SHARING}) ;; *) [ "$(stat -c '%d:%i' ${guest})" = '${identity}' ] || exit 1 ;; esac`;
+    const alone = `awk -v root=${guest} '$5 == root && $6 ~ /(^|,)rw(,|$)/ { ok++ } index($5, root "/") == 1 { nested++ } END { exit !(ok == 1 && !nested) }' /proc/self/mountinfo || exit 1`;
+    return [...platform === "linux" ? [same] : [], ...access === "edit" ? [alone] : []];
   });
+}
+
+/** On macOS and Windows every engine runs in a virtual machine, so the proof
+ * that a desktop holds the chosen folder is a file: written in the folder under
+ * a name nobody knows before the mount, looked for from inside, then removed. A
+ * folder shared for reading that this app cannot write in goes without it. */
+export function markFolders(rows: DesktopFolder[], platform: NodeJS.Platform) {
+  const marked: { path: string; guest: string }[] = [];
+  const remove = () => { for (const { path } of marked) try { rmSync(path, { force: true }); } catch { /* the folder went away */ } };
+  if (platform !== "linux") for (const { folder, guest, access } of rows) {
+    const name = `.sagax-check-${randomBytes(16).toString("hex")}`;
+    try {
+      writeFileSync(join(folder, name), "", { flag: "wx", mode: 0o600 });
+      marked.push({ path: join(folder, name), guest: `${guest}/${name}` });
+    } catch {
+      if (access === "read") continue;
+      remove();
+      throw mountsUnconfirmed();
+    }
+  }
+  return {
+    remove,
+    /** `exec` runs a shell command in the desktop, as its programs' user. A
+     * folder that user cannot open gives it nothing to read or write. */
+    async confirm(exec: (script: string) => Promise<{ stdout: string }>): Promise<void> {
+      if (!marked.length) return;
+      const looks = marked.map(({ guest }) => `[ ! -x ${guest.slice(0, guest.lastIndexOf("/"))} ] || [ -e ${guest} ] || exit 0`);
+      const seen = await exec([...looks, "echo confirmed"].join("\n")).catch(() => { throw mountsUnconfirmed(); });
+      if (seen.stdout.trim() !== "confirmed") throw changedFolder();
+    },
+  };
 }
 
 /** Whether every mount at or under the folder is read-only, as the desktop
@@ -267,6 +303,8 @@ export function sharedFolderIsSealed(mountinfo: string, { guest, access }: Deskt
   if (access === "edit") return mounts.length === 1 && mounts[0]?.[4] === guest && mounts[0]?.[5]?.split(",").includes("rw") === true;
   return mounts.some(fields => fields[4] === guest) && mounts.every((fields) => fields[5]?.split(",").includes("ro"));
 }
+
+const mountsUnconfirmed = () => refusal("shared_folder_unverified", "The desktop did not confirm its mounts");
 
 export const sharedFolderUnverified = () =>
   refusal("shared_folder_unverified", "The desktop did not confirm removal of the old mounts");
@@ -325,7 +363,7 @@ export async function changeSharedFolder(
     const result = await deps.act("remove").catch(unverified);
     if (result.runtime !== before.runtime || result.container !== "missing") throw sharedFolderUnverified();
     const confirmed = await deps.status(true).catch(unverified);
-    if (!confirmed.daemonUp || confirmed.container !== "missing" || confirmed.runtime !== before.runtime ||
+    if (!confirmed.daemonUp || confirmed.container !== "missing" ||
         before.available?.some(engine => !confirmed.available?.includes(engine))) throw sharedFolderUnverified();
     settleWithdrawals(target.key);
     if (added) add(before.runtime);
@@ -358,7 +396,7 @@ export async function changeSharedFolder(
     if (!running) return removed;
     const started = await deps.act("run");
     if (change && (started.container !== "running" || started.persistence !== "durable")) {
-      throw refusal("shared_folder_unverified", "The desktop did not confirm its mounts");
+      throw mountsUnconfirmed();
     }
     return started;
   } catch (error) {

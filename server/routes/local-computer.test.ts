@@ -407,7 +407,7 @@ describe("createLocalComputerRoutes", () => {
       }
     });
 
-    it("changes nothing for a wrong folder, a desktop in use, another mode or an organization server", async () => {
+    it("refuses a wrong folder, a busy desktop, another mode or an organization server, and asks a busy one only to save the end of a share", async () => {
       const shared = "/api/local-computer/shared-folder";
       const bot = "/api/bots/b1/local-computer/shared-folder";
       const grant = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));

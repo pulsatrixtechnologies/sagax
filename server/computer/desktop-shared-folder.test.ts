@@ -1,6 +1,6 @@
 // Private desktop folder permissions (#9879, #9880).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,8 +13,9 @@ import {
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
-  SHARED_FOLDERS_FILE, SHARED_FOLDER_GUEST, desktopFolders, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
+  SHARED_FOLDERS_FILE, SHARED_FOLDER_GUEST, desktopFolders, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks, markFolders,
 } from "./desktop-shared-folder.ts";
+import { forgetEngines } from "./container-presence.ts";
 
 const chosen = perBotLocalVmTarget("ada");
 const other = perBotLocalVmTarget("nimbus");
@@ -388,15 +389,23 @@ it("rejects an old writable mount after its directory is replaced", async () => 
 it.skipIf(process.platform === "win32")("runs the desktop startup check against a swapped bind and nested drives", () => {
   const guest = SHARED_FOLDER_GUEST;
   const script = editMountChecks([{ guest, folder, identity: "7:42", access: "edit" }], "linux").join("\n");
-  const run = (identity: string, mounts: string) => spawnSync("sh", ["-c",
-    'stat() { echo "$seen"; }\n' + script.replace("/proc/self/mountinfo", "/dev/stdin") + "\necho ready",
-  ], { input: mounts, encoding: "utf8", env: { seen: identity, PATH: "/bin:/usr/bin" } });
+  const mountinfo = join(root, "mountinfo");
+  const run = (identity: string, mounts: string) => {
+    writeFileSync(mountinfo, mounts);
+    return spawnSync("sh", ["-c",
+      'stat() { echo "$seen"; }\n' + script.replaceAll("/proc/self/mountinfo", `'${mountinfo}'`) + "\necho ready",
+    ], { encoding: "utf8", env: { seen: identity, PATH: "/bin:/usr/bin" } });
+  };
   const line = (point: string) => `36 35 98:0 / ${point} rw,relatime - ext4 /dev/a rw\n`;
   expect(run("7:42", line(guest)).stdout).toBe("ready\n");
   expect(run("7:43", line(guest)).status).toBe(1);
   expect(run("8:42", line(guest)).status).toBe(1);
   expect(run("7:42", line(guest) + line(guest + "/drive")).status).toBe(1);
   expect(run("7:42", line(guest).replace("rw,", "ro,")).status).toBe(1);
+  // an engine in a virtual machine on Linux shows an inode of its own
+  const shared = line(guest).replace("- ext4", "master:4 - virtiofs");
+  expect(run("50:28", shared).stdout).toBe("ready\n");
+  expect(run("50:28", shared + line(guest + "/drive")).status).toBe(1);
 });
 
 it("cannot report removal while the runtime still has the old writable desktop", async () => {
@@ -471,11 +480,12 @@ describe("confirming withdrawals", () => {
     for (const target of [other, chosen]) {
       const rows = desktopFolders(target.key);
       expect(rows[0].identity).toMatch(/^\d+:\d+$/);
-      const expected = platform === "linux" ? rows[0].identity : rows[0].identity!.split(":")[1];
       const checks = editMountChecks(rows, platform).join("\n");
-      expect(checks).toContain(platform === "linux" ? "stat -c '%d:%i'" : "stat -c '%i'");
-      expect(checks).toContain(`= '${expected}'`);
-      expect(setupCommands("docker", platform, target).run).toContain("stat -c");
+      // The inode in the desktop is the folder's own only on this kernel.
+      expect(checks.includes(`= '${rows[0].identity}'`)).toBe(platform === "linux");
+      expect(checks.includes("stat -c")).toBe(platform === "linux");
+      expect(checks.includes("nested++")).toBe(rows[0].access === "edit");
+      expect(setupCommands("docker", platform, target).run?.includes("stat -c")).toBe(platform === "linux");
     }
     renameSync(folder, join(root, "old"));
     mkdirSync(folder);
@@ -615,10 +625,13 @@ describe("computers with more than one engine", () => {
   };
   const grant = () => changeSharedFolder(chosen, folder,
     { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() }, "edit");
-  beforeEach(() => rmSync(join(DATA_DIR, "desktop-engines.json"), { force: true }));
+  const record = join(DATA_DIR, "desktop-engines.json");
+  const makers = (engines: string[]) => writeFileSync(record, JSON.stringify({ [chosen.key]: engines }));
+  beforeEach(() => rmSync(record, { force: true }));
 
   it("confirms a withdrawal and a plain removal while the other engine is stopped", async () => {
     await grant();
+    makers(["docker"]);
     const { calls, ...deps } = engines({ docker: editable(), podman: refuse(podmanDown) });
     await expect(changeSharedFolder(chosen, folder, deps, "remove")).resolves.toMatchObject({ container: "missing" });
     expect(calls.some(call => call.startsWith("docker rm"))).toBe(true);
@@ -661,4 +674,114 @@ describe("computers with more than one engine", () => {
     const answers = engines({ docker: { mounts: null }, podman: { mounts: null } }, { podman: error });
     await expect(changeSharedFolder(chosen, folder, answers, "remove")).resolves.toMatchObject({ container: "missing" });
   });
+
+  it.each([["missing", null], ["unreadable", "{"], ["wrong", JSON.stringify({ [chosen.key]: ["lxc"] })]])("asks every installed engine when the record is %s", async (_case, saved) => {
+    await grant();
+    if (saved) writeFileSync(record, saved);
+    const pending = engines({ docker: editable(), podman: refuse(podmanDown) });
+    await expect(changeSharedFolder(chosen, folder, pending, "remove")).rejects.toMatchObject({ code: "shared_folder_unverified" });
+    // what is left to do is named, never a turn
+    expect((await pending.status()).shared_folder_retry).toEqual({ folder, change: "remove", engines: ["podman"] });
+    await expect(changeSharedFolder(chosen, folder, engines({ docker: { mounts: null }, podman: { mounts: null } }), "remove"))
+      .resolves.toMatchObject({ container: "missing", shared_folder_retry: null });
+  });
+
+  it("keeps an engine it could not ask when another one makes the desktop", async () => {
+    await grant();
+    makers(["docker"]);
+    const mountinfo = `36 35 98:0 / ${SHARED_FOLDER_GUEST} rw - ext4 /dev/a rw\n`;
+    await engines({ docker: refuse(dockerDown), podman: { mounts: null, mountinfo } as never }).act("run");
+    await expect(changeSharedFolder(chosen, folder, engines({ docker: refuse(dockerDown), podman: editable() }), "remove"))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
+    // docker is back, and still holds the first desktop
+    const back = engines({ docker: editable(), podman: { mounts: null } });
+    await expect(changeSharedFolder(chosen, folder, back, "remove")).resolves.toMatchObject({ container: "missing" });
+    expect(back.calls.some(call => call.startsWith("docker rm"))).toBe(true);
+    expect(JSON.parse(readFileSync(record, "utf8"))[chosen.key]).not.toContain("docker");
+  });
+
+  it("only asks the engine of a desktop this computer never had before", async () => {
+    await grant();
+    rmSync(chosen.workspaceDir, { recursive: true, force: true });
+    const mountinfo = `36 35 98:0 / ${SHARED_FOLDER_GUEST} rw - ext4 /dev/a rw\n`;
+    await engines({ docker: { mounts: null, mountinfo } as never, podman: refuse(podmanDown) }).act("run");
+    await expect(changeSharedFolder(chosen, folder, engines({ docker: editable(), podman: refuse(podmanDown) }), "remove"))
+      .resolves.toMatchObject({ container: "missing" });
+  });
+
+  it("forgets the engines of a deleted bot's desktop, and only those", () => {
+    writeFileSync(record, JSON.stringify({ [chosen.key]: ["docker"], [other.key]: ["podman"] }));
+    forgetEngines(chosen.key);
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ [other.key]: ["podman"] });
+  });
+});
+
+describe("the proof that a desktop on macOS or Windows holds the chosen folder", () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  /** An engine that mounts `held`, whatever the path leads to afterwards. */
+  const engine = (held: () => string, access: "read" | "edit") => {
+    const mode = access === "edit" ? "rw" : "ro";
+    const fake = docker(chosen, { mounts: null, mountinfo: `36 35 0:52 / ${SHARED_FOLDER_GUEST} ${mode} - fakeowner /run/host_mark rw\n` });
+    let mounted = "";
+    const run: CommandRunner = async (command, args) => {
+      if (args[0] === "run") mounted = held();
+      if (args[0] === "exec" && args.includes("cua")) {
+        const script = args.at(-1)!.replaceAll(SHARED_FOLDER_GUEST, `'${mounted}'`);
+        return { stdout: spawnSync("sh", ["-c", script], { encoding: "utf8" }).stdout };
+      }
+      return fake.run(command, args);
+    };
+    return { run, calls: fake.calls };
+  };
+
+  it.skipIf(process.platform === "win32").each(["read", "edit"] as const)("starts, and leaves nothing in the folder (%s)", async access => {
+    await changeSharedFolder(chosen, folder, idle, access);
+    const { run, calls } = engine(() => folder, access);
+    await containerComputerAction("run", run, "darwin", chosen);
+    expect(calls.some(call => call[1] === "rm")).toBe(false);
+    // no inode is compared: a virtual machine shows its own
+    expect(calls.find(call => call[1] === "run")!.join(" ")).not.toContain("stat -c");
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32").each(["read", "edit"] as const)("removes a desktop given another folder, even when the path was put back (%s)", async access => {
+    await changeSharedFolder(chosen, folder, idle, access);
+    const decoy = join(root, "decoy");
+    mkdirSync(decoy);
+    const { run, calls } = engine(() => decoy, access);
+    await expect(containerComputerAction("run", run, "darwin", chosen)).rejects.toMatchObject({ code: "shared_folder_changed" });
+    expect(calls.some(call => call[1] === "rm")).toBe(true);
+    expect([...readdirSync(folder), ...readdirSync(decoy)]).toEqual([]);
+  });
+
+  it("leaves nothing in the folder when the engine fails, and refuses a silent desktop", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const { run } = engine(() => { throw new Error("mount denied"); }, "edit");
+    await expect(containerComputerAction("run", run, "darwin", chosen)).rejects.toThrow("mount denied");
+    expect(readdirSync(folder)).toEqual([]);
+    const marks = markFolders(desktopFolders(chosen.key), "win32");
+    expect(readdirSync(folder)).toHaveLength(1);
+    await expect(marks.confirm(async () => { throw new Error("not running"); })).rejects.toMatchObject({ code: "shared_folder_unverified" });
+    marks.remove();
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("writes nothing where the folder's own inode can be read", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    markFolders(desktopFolders(chosen.key), "linux");
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});
+
+it("never names a host path in the refusal of a start", async () => {
+  const file = join(DATA_DIR, SHARED_FOLDERS_FILE);
+  writeFileSync(file, JSON.stringify({ [chosen.key]: [{ folder, access: "edit", guest: SHARED_FOLDER_GUEST }] }));
+  const start = () => containerComputerAction("run", docker(chosen, { mounts: null }).run, "linux", chosen).catch((error: Error) => error.message);
+  expect(await start()).toMatch(/choose the shared folder again/i);
+  expect(await start()).not.toContain(root);
+  setDesktopSharedFolder(chosen.key, folder);
+  rmSync(folder, { recursive: true });
+  expect(existsSync(folder)).toBe(false);
+  expect(await start()).toMatch(/not available/);
+  expect(await start()).not.toContain(root);
 });

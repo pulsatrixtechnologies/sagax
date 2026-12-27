@@ -40,59 +40,81 @@ function engineStopped(error: unknown): boolean {
   return /cannot connect to the docker daemon|failed to connect to the docker api|error during connect:.*docker|cannot connect to podman|unable to connect to podman|XPC connection error: connection invalid/is.test(reply);
 }
 
-/** Which engine made each desktop (LocalVmTarget.key), and whether that desktop
- * was confirmed gone since. True for this computer only: never exported
- * (workspace-backup-policy.ts). */
-type Maker = { engine: Runtime; gone?: boolean };
+/** The engines that may still hold each desktop (LocalVmTarget.key): each one
+ * that made it and was not confirmed without it since. True for this computer
+ * only: never exported (workspace-backup-policy.ts). */
 const file = () => join(DATA_DIR, "desktop-engines.json");
 
-function makers(): Record<string, Maker> {
+function records(): Record<string, Runtime[]> {
   try {
-    const saved = JSON.parse(readFileSync(file(), "utf8")) as Record<string, Maker>;
-    return Object.fromEntries(Object.entries(saved).filter(([, row]) => RUNTIMES.includes(row?.engine)));
+    const saved = JSON.parse(readFileSync(file(), "utf8")) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(saved).flatMap(([key, engines]) =>
+      Array.isArray(engines) && engines.every(engine => RUNTIMES.includes(engine)) ? [[key, engines as Runtime[]]] : []));
   } catch {
     return {};
   }
 }
 
-function saveMaker(key: string, maker: Maker): void {
+/** Without a readable record, any engine may have made the desktop. */
+const makersOf = (key: string): Runtime[] => records()[key] ?? [...RUNTIMES];
+
+function save(all: Record<string, Runtime[]>): void {
   mkdirSync(DATA_DIR, { recursive: true });
-  writeFileAtomic(file(), JSON.stringify({ ...makers(), [key]: maker }), { mode: 0o600 });
+  writeFileAtomic(file(), JSON.stringify(all), { mode: 0o600 });
 }
 
-export function rememberEngine(key: string, engine: Runtime): void {
-  const known = makers()[key];
-  if (known?.engine !== engine || known.gone) saveMaker(key, { engine });
+/** Before an engine creates or starts the desktop. `first`: this computer never
+ * had one for this key, so no other engine can hold it. */
+export function rememberEngine(key: string, engine: Runtime, first = false): void {
+  const all = records();
+  const known = all[key] ?? (first ? [] : [...RUNTIMES]);
+  if (!all[key] || !known.includes(engine)) save({ ...all, [key]: [...new Set([...known, engine])] });
 }
 
-/** A desktop made before engines were remembered: the one that shows it. */
+/** A desktop this app did not start itself: the engine that shows it. */
 export function noticeEngine(key: string, engine: Runtime): void {
-  const known = makers()[key];
-  if (known && !known.gone) return;
-  try { saveMaker(key, { engine }); } catch { /* noticed again at the next look */ }
+  if (makersOf(key).includes(engine)) return;
+  try { rememberEngine(key, engine); } catch { /* noticed again at the next look */ }
 }
 
-/** Look for one desktop in every engine, its maker first. `absent` only when
- * each gave a definite answer. A stopped engine runs no desktop, unless it is
- * the maker: that one is asked, so it has to answer. */
+/** The desktop's owner is gone, and its desktop with it. */
+export function forgetEngines(key: string): void {
+  const { [key]: known, ...others } = records();
+  if (known) save(others);
+}
+
+/** The installed engines that still have to say the desktop is gone. */
+export const enginesToConfirm = (key: string, installed: Runtime[]): Runtime[] =>
+  makersOf(key).filter(engine => installed.includes(engine));
+
+/** Look for one desktop in every engine, its makers first. `absent` only when
+ * each gave a definite answer. A stopped engine runs no desktop, unless it may
+ * have made this one: that one is asked, so it has to answer. */
 export async function findDesktop(
   runner: CommandRunner,
   target: { key: string; containerName: string },
   engines: { preferred: Runtime; up: Runtime[]; installed: Runtime[] },
 ): Promise<{ engine: Runtime; absent: boolean }> {
-  const maker = makers()[target.key];
-  const first = maker && engines.up.includes(maker.engine) ? maker.engine : engines.preferred;
+  const makers = makersOf(target.key);
+  const first = makers.includes(engines.preferred) ? engines.preferred
+    : makers.find(engine => engines.up.includes(engine)) ?? engines.preferred;
+  const gone: Runtime[] = [];
+  const confirmGone = () => {
+    if (!makers.some(engine => gone.includes(engine))) return;
+    // Not saved: these engines are only asked again.
+    try { save({ ...records(), [target.key]: makers.filter(engine => !gone.includes(engine)) }); } catch { /* see above */ }
+  };
   let absent = true;
   for (const engine of new Set([first, engines.preferred, ...engines.installed])) {
     try {
       await inspectContainer(runner, engine, target.containerName);
+      confirmGone();
       return { engine, absent: false };
     } catch (error) {
-      if (containerAbsent(error, engine, target.containerName)) continue;
-      if (engineStopped(error) && (maker?.engine !== engine || maker.gone)) continue;
-      absent = false;
+      if (containerAbsent(error, engine, target.containerName)) gone.push(engine);
+      else if (!engineStopped(error) || makers.includes(engine)) absent = false;
     }
   }
-  if (absent && maker && !maker.gone) saveMaker(target.key, { ...maker, gone: true });
+  confirmGone();
   return { engine: first, absent };
 }

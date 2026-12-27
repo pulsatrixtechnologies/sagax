@@ -36,6 +36,22 @@ describe("action tool classes", () => {
     }
   });
 
+  it("recognizes a Windows drive only on a Windows host and keeps folder boundaries", () => {
+    const context = {
+      windows: true, threadFolders: ["D:/tasks/current"],
+      resolve: (path: string) => path.replaceAll("\\", "/"),
+      freshPath: () => true, exists: () => true,
+    };
+    const write = (path: string, windows = true) =>
+      actionToolClasses({ tool: "Write", input: json({ file_path: path }) }, { ...context, windows });
+    expect(write("D:\\tasks\\current\\new.txt")).toEqual([]);
+    expect(write("D:\\tasks\\current\\.git\\config")).toEqual(["irreversible"]);
+    for (const path of ["D:notes", "\\notes", "D:\\tasks\\current2\\file", "E:\\tasks\\current\\file"]) {
+      expect(write(path)).toEqual(["destructive", "irreversible"]);
+    }
+    expect(write("D:\\tasks\\current\\new.txt", false)).toEqual(["destructive", "irreversible"]);
+  });
+
   it("a write on this server: a new file in the thread's folder in no class, an overwrite there irreversible, destructive when it replaces a file elsewhere", () => {
     const context = actionClassContext([thread]);
     const write = (path: string) => callStepUpClasses({ tool: "Write", input: json({ file_path: path, content: "x" }) }, context);

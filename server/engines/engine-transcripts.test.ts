@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -73,12 +73,12 @@ describe("engine homes", () => {
     const data = temp();
     for (const dir of ["principals/pr_ana/claude", "principals/pr_ana/codex", "org/grokAgent-key", "engine-policies/hermes-org", "providers/hosted"]) mkdirSync(join(data, dir), { recursive: true });
     writeFileSync(join(data, "engine-policies", "claude-settings.json"), "{}");
-    expect(dataEngineHomes(data).map((path) => path.slice(data.length + 1)).sort()).toEqual([
+    expect(dataEngineHomes(data).map((path) => path.slice(data.length + 1).split(sep).join("/")).sort()).toEqual([
       "engine-policies/hermes-org", "org/grokAgent-key", "principals/pr_ana/claude", "principals/pr_ana/codex", "providers",
     ]);
     const home = temp();
     for (const dir of [".claude", ".codex", ".grok", ".pi/agent", ".local/share/opencode", "elsewhere/hermes"]) mkdirSync(join(home, dir), { recursive: true });
-    expect(environmentEngineHomes({ HOME: home, HERMES_HOME: join(home, "elsewhere", "hermes") }).map((path) => path.slice(home.length + 1)).sort())
+    expect(environmentEngineHomes({ HOME: home, HERMES_HOME: join(home, "elsewhere", "hermes") }).map((path) => path.slice(home.length + 1).split(sep).join("/")).sort())
       .toEqual([".claude", ".codex", ".grok", ".local/share/opencode", ".pi/agent", "elsewhere/hermes"]);
     expect(distinctHomes([join(home, ".claude"), home, join(home, ".claude")])).toEqual([home]);
   });

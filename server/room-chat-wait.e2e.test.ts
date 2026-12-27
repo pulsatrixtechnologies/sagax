@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -119,7 +119,7 @@ store.appendMessage(channel.threadId, { role: "bot", kind: "text", from: { botId
 store.appendMessage(channel.threadId, { role: "bot", kind: "text", from: { botId: ink.id, name: ink.name, color: ink.color }, text: "An Ink answer kept from the old conversation." });
 writeFileSync(${JSON.stringify(legacyFile)}, JSON.stringify({ pen, ink, channel }));
 `);
-  child = spawn(process.execPath, ["--import", preload, join(SERVER_DIR, "index.ts")], {
+  child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, join(SERVER_DIR, "index.ts")], {
     cwd: ROOT,
     env: {
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),

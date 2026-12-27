@@ -192,9 +192,14 @@ export function actionClassContext(threadFolders: readonly string[]): ActionClas
       first = false;
     }
   };
+  // Shared folder boundary and sensitive segment checks use slash paths.
+  // Preserve literal backslashes in POSIX filenames.
+  const windows = process.platform === "win32";
+  const canonical = (path: string) => windows ? real(path).replaceAll("\\", "/") : real(path);
   return {
-    threadFolders: threadFolders.map((folder) => real(folder)),
-    resolve: real,
+    windows,
+    threadFolders: threadFolders.map(canonical),
+    resolve: canonical,
     exists: (absolute) => existsSync(absolute),
     freshPath: fresh,
   };

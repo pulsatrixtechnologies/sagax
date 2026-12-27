@@ -57,7 +57,10 @@ describe("Store membership by section id (#2045)", () => {
     vi.resetModules();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Close the same registry the fresh Store opened before resetting modules.
+    (await import("../atomic.ts")).flushOwnedFilesSync();
+    (await import("../messages/message-db.ts")).closeMessageDb();
     const dir = process.env.SAGAX_DATA_DIR;
     if (previous === undefined) delete process.env.SAGAX_DATA_DIR;
     else process.env.SAGAX_DATA_DIR = previous;

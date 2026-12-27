@@ -136,7 +136,7 @@ describe("runClaudeArtifact", () => {
     });
     expect(result).toMatchObject({ ok: true, result: { url: "https://claude.ai/artifact/abcdefgh12" } });
     expect(seen?.staged).toBe("<p>hi</p>");
-    expect(child?.prompt).toContain(`"file_path":"${join(seen!.cwd, "page.html")}"`);
+    expect(child?.prompt).toContain(`"file_path":${JSON.stringify(join(seen!.cwd, "page.html"))}`);
     expect(seen?.env.CLAUDE_CODE_ARTIFACT).toBe("1");
     expect(existsSync(seen!.cwd)).toBe(false);
   });

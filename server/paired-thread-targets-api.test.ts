@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
@@ -178,7 +179,7 @@ describe("paired thread targets through an isolated HTTP fixture", () => {
       model: { patch: { modelSelection: selection(models[1]) } },
       permissions: { patch: { approvalMode: "edits" } },
       voice: { patch: { speakReplies: true } },
-      access: { patch: { cwd: "/tmp" } },
+      access: { patch: { cwd: realpathSync(tmpdir()) } },
     }, { request: (path: string, init?: RequestInit) => paired(init?.method ?? "GET", path, init?.body ? JSON.parse(String(init.body)) : undefined).then((r) => r.body), saveBot });
     for (const outcome of run.outcomes) {
       expect(outcome, JSON.stringify(outcome)).toMatchObject({ ok: true });
@@ -190,7 +191,7 @@ describe("paired thread targets through an isolated HTTP fixture", () => {
       expect(now.modelSelection).toEqual(selection(models[1]));
       expect(now.approvalMode).toBe("edits");
       expect(now.speakReplies).toBe(true);
-      expect(now.cwd).toBe("/tmp");
+      expect(now.cwd).toBe(realpathSync(tmpdir()));
     }
   }, 60_000);
 });

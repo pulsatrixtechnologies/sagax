@@ -142,14 +142,12 @@ const LINES: Record<string, number> = {
   // The client route table crossed 1,000 lines when the routine adoption
   // routes were classed here, with the reason beside the row.
   "server/auth/client-allow.ts": 1006,
-  // written by a script, one line per route
-  "server/tool-policy.generated.ts": 1200,
 };
 
 function sourceFiles(): string[] {
   const out = execFileSync("git", ["ls-files", "server", "shared", "business", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
   return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
+    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.includes(".generated.") && !file.startsWith("electron/vendor/"));
 }
 
 function readBasePins(): ReadonlyMap<string, number> | undefined {

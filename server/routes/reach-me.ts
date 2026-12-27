@@ -22,6 +22,12 @@
 //                                            appSecret?, businessAccountId? } without
 //                                            the token again; a template set is
 //                                            checked with Meta again (also {} alone)
+//   POST   /api/bots/:id/reach-me/teams-channel  { address }  a Teams channel's
+//                                            Workflows webhook: checked against
+//                                            the accepted list, sent a
+//                                            confirmation, sealed; the channel
+//                                            is then on for this bot
+//   DELETE /api/bots/:id/reach-me/teams-channel  forget that address
 //   DELETE /api/bots/:id/reach-me/whatsapp  forget the token, app secret, number
 //   POST   /api/bots/:id/reach-me/whatsapp/link  {} a fresh wa.me code;
 //                                            { number } the code by template to
@@ -37,6 +43,7 @@
 import { parseReachMe, type ReachChannelId } from "../../shared/reach-me.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { ReachMeStore } from "../reach-me/store.ts";
+import type { ReachTeamsChannel } from "../reach-me/teams-channel.ts";
 import type { ReachTelegram } from "../reach-me/telegram.ts";
 import type { ReachWhatsApp, WhatsAppView } from "../reach-me/whatsapp.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -45,9 +52,11 @@ export type ReachChannelView = { ready: boolean; reason?: string; devices?: numb
 
 export interface ReachMeRouteDeps {
   person(auth: RequestAuth): string | undefined;
-  bot(id: string): { id: string } | null | undefined;
+  bot(id: string): { id: string; name?: string } | null | undefined;
   settings: ReachMeStore;
-  channelStatus(person: string, botId: string): Record<ReachChannelId, ReachChannelView>;
+  /** Every channel but the Teams channel, which `teamsChannel` answers. */
+  channelStatus(person: string, botId: string): Record<Exclude<ReachChannelId, "teamschannel">, ReachChannelView>;
+  teamsChannel: Pick<ReachTeamsChannel, "connect" | "disconnect" | "view">;
   telegram: Pick<ReachTelegram, "connect" | "disconnect" | "refreshGroups" | "chooseGroup"> & {
     groups: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink" | "choices"> | null;
   };
@@ -59,7 +68,8 @@ const text = (value: unknown) => typeof value === "string" ? value : undefined;
 export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
   const view = (person: string, botId: string) => {
     const saved = deps.settings.get(person, botId);
-    return { saved: saved !== null, settings: saved ?? deps.settings.effective(person, botId), channels: deps.channelStatus(person, botId) };
+    const channels = { ...deps.channelStatus(person, botId), teamschannel: deps.teamsChannel.view(person, botId) };
+    return { saved: saved !== null, settings: saved ?? deps.settings.effective(person, botId), channels };
   };
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path === "/api/me/telegram-groups") {
@@ -83,13 +93,29 @@ export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
       } else if (body.action !== "status") return json(res, 400, { error: "Invalid selection." });
       return json(res, 200, { groups: telegram.groups?.choices(person, team).filter(group => group.linked) ?? [] });
     }
-    const m = /^\/api\/bots\/([\w-]+)\/reach-me(\/telegram|\/whatsapp|\/whatsapp\/link)?$/.exec(path);
+    const m = /^\/api\/bots\/([\w-]+)\/reach-me(\/telegram|\/teams-channel|\/whatsapp|\/whatsapp\/link)?$/.exec(path);
     if (!m) return PASS;
     const bot = deps.bot(m[1]!);
     if (!bot) return json(res, 404, { error: "no such bot" });
     res.setHeader("cache-control", "no-store");
     const person = deps.person(auth);
     if (!person) return json(res, 403, { error: "Only a signed-in person chooses how a bot reaches them.", code: "session_required" });
+    if (m[2] === "/teams-channel") {
+      if (method === "POST") {
+        const body = await readBody(req) as Record<string, unknown> | null;
+        const result = await deps.teamsChannel.connect(person, bot.id, text(body?.address) ?? "", bot.name?.trim() || "Sagax");
+        if (!result.ok) return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}) });
+        // "Connected" means it posts: the channel is on for this bot, without a Save
+        const current = deps.settings.effective(person, bot.id);
+        if (!current.channels.includes("teamschannel")) deps.settings.set(person, bot.id, { ...current, channels: [...current.channels, "teamschannel"] });
+        return json(res, 200, { ok: true, ...view(person, bot.id) });
+      }
+      if (method === "DELETE") {
+        deps.teamsChannel.disconnect(person, bot.id);
+        return json(res, 200, { ok: true, ...view(person, bot.id) });
+      }
+      return json(res, 405, { error: "POST or DELETE" });
+    }
     if (m[2] === "/whatsapp/link") {
       if (method !== "POST") return json(res, 405, { error: "POST" });
       const body = await readBody(req) as Record<string, unknown> | null;

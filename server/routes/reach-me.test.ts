@@ -30,6 +30,7 @@ async function serve(person: string | null = "pr_member", live?: (store: ReturnT
   const tokens: string[] = [];
   const whatsapp: Array<{ call: string; args: unknown }> = [];
   const groups: unknown[] = [];
+  const channels: unknown[] = [];
   const routes = [createReachMeRoutes({
     person: () => person ?? undefined,
     bot: (id) => (id === "bot_abc" ? { id } : null),
@@ -45,6 +46,11 @@ async function serve(person: string | null = "pr_member", live?: (store: ReturnT
         link: (...args) => { groups.push(["link", ...args]); return args[2] === "team-design" ? { ok: true, link: "https://t.me/my_bot?startgroup=abc" } : { ok: false, status: 404, error: "No such team, or you may not post in it." }; },
         unlink: (...args) => { groups.push(["unlink", ...args]); },
       },
+    },
+    teamsChannel: {
+      view: () => ({ ready: false, connected: false }),
+      connect: async (...args) => { channels.push(["connect", ...args]); return args[2].includes("logic.azure.com") ? { ok: true } : { ok: false, status: 400, error: "This address is not accepted." }; },
+      disconnect: (...args) => { channels.push(["disconnect", ...args]); },
     },
     whatsapp: {
       connect: async (_person, _bot, input) => { whatsapp.push({ call: "connect", args: input }); return { ok: true }; },
@@ -67,7 +73,7 @@ async function serve(person: string | null = "pr_member", live?: (store: ReturnT
     const response = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
-  return { call, settings, tokens, whatsapp, groups };
+  return { call, settings, tokens, whatsapp, groups, channels };
 }
 
 describe("Reach me routes", () => {
@@ -85,6 +91,26 @@ describe("Reach me routes", () => {
     expect((await call("GET", "/api/bots/bot_nope/reach-me")).status).toBe(404);
     const anonymous = await serve(null);
     expect((await anonymous.call("GET", "/api/bots/bot_abc/reach-me")).status).toBe(403);
+  });
+  it("a Teams channel: the address goes in, never comes back; a refused one says why", async () => {
+    const { call, channels } = await serve();
+    const address = "https://prod-1.westus.logic.azure.com/workflows/a?sig=FAKE";
+    const path = "/api/bots/bot_abc/reach-me/teams-channel";
+    const connected = await call("POST", path, { address });
+    expect(connected).toMatchObject({ status: 200, body: { ok: true } });
+    expect(JSON.stringify(connected.body)).not.toContain("sig=");
+    expect(await call("POST", path, { address: "https://example.com" })).toMatchObject({ status: 400, body: { error: "This address is not accepted." } });
+    expect((await call("DELETE", path)).status).toBe(200);
+    expect(channels).toEqual([["connect", "pr_member", "bot_abc", address, "Sagax"], ["connect", "pr_member", "bot_abc", "https://example.com", "Sagax"], ["disconnect", "pr_member", "bot_abc"]]);
+  });
+  it("a Teams channel that connects is on for this bot at once, no Save needed; a refused one changes nothing", async () => {
+    const { call, settings } = await serve();
+    const path = "/api/bots/bot_abc/reach-me/teams-channel";
+    await call("POST", path, { address: "https://example.com" });
+    expect(settings.get("pr_member", "bot_abc")).toBeNull();
+    const connected = await call("POST", path, { address: "https://prod-1.westus.logic.azure.com/workflows/a?sig=FAKE" });
+    expect(connected).toMatchObject({ body: { saved: true, settings: { channels: ["push", "teamschannel"] } } });
+    expect(settings.get("pr_member", "bot_abc")?.channels).toEqual(["push", "teamschannel"]);
   });
   it("Telegram: the token goes in, never comes back", async () => {
     const { call, tokens } = await serve();

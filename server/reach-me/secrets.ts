@@ -1,6 +1,7 @@
 // "Me joindre" secrets: the token of the person's own Telegram bot (from
 // BotFather), and the access token and app secret of their own WhatsApp
-// Business number (WhatsApp Cloud API, from their Meta app). Sealed like the other local secrets with the vault key
+// Business number (WhatsApp Cloud API, from their Meta app), and the webhook
+// address of a Teams channel they chose (it carries its signature). Sealed like the other local secrets with the vault key
 // (AES-256-GCM, AAD `sagax reach-me secrets v1`), file mode 0600, kept out
 // of reach-me.json, workspace backups and bot exports. Write only from the
 // API: the screen only learns whether one is set and the bot's @username
@@ -31,7 +32,7 @@ export interface ReachWhatsAppSecret {
   appSecret?: string;
 }
 
-type Document = { version: 1; telegram: Record<string, string>; whatsapp?: Record<string, ReachWhatsAppSecret> };
+type Document = { version: 1; telegram: Record<string, string>; whatsapp?: Record<string, ReachWhatsAppSecret>; teamsWebhook?: Record<string, string> };
 
 const slot = (person: string, botId: string) => createHash("sha256").update(`${person.trim().toLowerCase()}\u0000${botId}`).digest("hex").slice(0, 32);
 
@@ -69,6 +70,7 @@ export class ReachMeSecrets {
       decipher.setAAD(AAD);
       const parsed = JSON.parse(Buffer.concat([decipher.update(Buffer.from(body, "base64")), decipher.final()]).toString("utf8")) as Document;
       if (parsed.version !== 1 || !parsed.telegram || typeof parsed.telegram !== "object") throw new Error("schema");
+      if (parsed.teamsWebhook !== undefined && (!parsed.teamsWebhook || typeof parsed.teamsWebhook !== "object")) throw new Error("schema");
       if (parsed.whatsapp !== undefined && (!parsed.whatsapp || typeof parsed.whatsapp !== "object")) throw new Error("schema");
       this.cached = parsed;
       return parsed;
@@ -79,7 +81,7 @@ export class ReachMeSecrets {
   }
 
   private write(document: Document): void {
-    if (!Object.keys(document.telegram).length && !Object.keys(document.whatsapp ?? {}).length) {
+    if (!Object.keys(document.telegram).length && !Object.keys(document.whatsapp ?? {}).length && !Object.keys(document.teamsWebhook ?? {}).length) {
       rmSync(this.file, { force: true });
       this.cached = document;
       return;
@@ -98,13 +100,15 @@ export class ReachMeSecrets {
   forgetPerson(person: string, botIds: Iterable<string>): void {
     const document = structuredClone(this.read());
     const whatsapp = { ...document.whatsapp };
+    const teamsWebhook = { ...document.teamsWebhook };
     let changed = false;
     for (const botId of botIds) {
       const key = slot(person, botId);
       if (key in document.telegram) { delete document.telegram[key]; changed = true; }
       if (key in whatsapp) { delete whatsapp[key]; changed = true; }
+      if (key in teamsWebhook) { delete teamsWebhook[key]; changed = true; }
     }
-    if (changed) this.write({ ...document, whatsapp });
+    if (changed) this.write({ ...document, whatsapp, teamsWebhook });
   }
 
   telegramToken(person: string, botId: string): string | undefined {
@@ -144,5 +148,23 @@ export class ReachMeSecrets {
     if (secret) whatsapp[slot(person, botId)] = { token: secret.token, ...(secret.appSecret ? { appSecret: secret.appSecret } : {}) };
     else delete whatsapp[slot(person, botId)];
     this.write({ ...document, whatsapp });
+  }
+
+  /** The person's Teams channel webhook address for this bot. */
+  teamsWebhook(person: string, botId: string): string | undefined {
+    try {
+      return this.read().teamsWebhook?.[slot(person, botId)];
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Saves the address (already checked); undefined removes it. */
+  setTeamsWebhook(person: string, botId: string, address: string | undefined): void {
+    const document = structuredClone(this.read());
+    const teamsWebhook = { ...document.teamsWebhook };
+    if (address) teamsWebhook[slot(person, botId)] = address;
+    else delete teamsWebhook[slot(person, botId)];
+    this.write({ ...document, teamsWebhook });
   }
 }

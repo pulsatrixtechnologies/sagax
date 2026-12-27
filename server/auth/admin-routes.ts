@@ -34,6 +34,7 @@ export const ADMIN_ROUTES: readonly HeldRoute[] = [
   { methods: ALL, path: /^\/api\/moderation\/reports(?:\/|$)/, key: "serverError.adminRoute.moderationReports", reserved: "reports are about other people's messages" },
   { methods: ALL, path: /^\/api\/fleet(?:\/|$)/, key: "serverError.adminRoute.fleet", reserved: "the fleet is every installation this one manages" },
   { methods: ALL, path: /^\/api\/decisions(?:\.csv)?$/, key: "serverError.adminRoute.decisions", reserved: "the decision log covers every person's requests on this server" },
+  { methods: ["GET"], path: /^\/api\/insights$/, key: "serverError.adminRoute.insights", reserved: "the usage figures count what everyone does on this server" },
   { methods: ALL, path: /^\/api\/tool-grants(?:\/|$)/, key: "serverError.adminRoute.toolGrants", reserved: "these tool grants apply across the whole server (your own are under your settings)" },
   { methods: ALL, path: /^\/api\/instances(?:\/|$)/, key: "serverError.adminRoute.instances", reserved: "the server's engines are shared by everyone on it (your own accounts are under your settings)" },
   { methods: ["DELETE"], path: /^\/api\/bot-presets\/[\w-]+$/, key: "serverError.adminRoute.botPresets", reserved: "the bot presets are what everyone starts a new bot from" },

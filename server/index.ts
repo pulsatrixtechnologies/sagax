@@ -26966,7 +26966,7 @@ function reachMePerson(person: string): string {
 }
 const {
   reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
-  reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
+  reachMeTelegram, reachMeTeamsChannel, reachMeChannelPost, reachMeWhatsApp, reachMeService, reachMeTeams,
   grokBridgeStore, grokBridgeSecrets, grokBridgeService,
 } = createReachMeHost({
   identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
@@ -26991,7 +26991,7 @@ ROUTES.push(createReachMeRoutes({
     telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
     whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
   }),
-  telegram: reachMeTelegram,
+  teamsChannel: reachMeChannelPost, telegram: reachMeTelegram,
   whatsapp: reachMeWhatsApp
 }));
 if (IDENTITY.kind === "perspicax") setInterval(() => presence.sweep(), PRESENCE_SWEEP_MS).unref();

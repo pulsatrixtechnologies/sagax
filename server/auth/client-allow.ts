@@ -169,7 +169,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // "Me joindre": the person's own channels and hours for this bot (each
   // person chooses for themself, no admin); Telegram's token is write only
   { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/reach-me$/ },
-  { methods: ["POST", "DELETE"], path: /^\/api\/(?:bots\/[\w-]+\/reach-me\/telegram|me\/telegram-groups)$/ },
+  { methods: ["POST", "DELETE"], path: /^\/api\/(?:bots\/[\w-]+\/reach-me\/(?:telegram|teams-channel)|me\/telegram-groups)$/ },
   { methods: ["POST", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp\/link$/ },
   // Watch and take over the bot's saved browser. The handler checks the
@@ -796,8 +796,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/instances$/, feature: "orgDirectory" },
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/reset$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/(?:update|power)$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/me\/server-environment\/(?:reset|update|power)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
   // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },

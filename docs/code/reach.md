@@ -687,7 +687,7 @@ the bot reaches them outside the app the way THEY chose for THAT bot, and
 the turn picks up when they answer from that channel. Each person chooses
 for themself, for every bot they can see: no admin, no owner check.
 
-- Setting: `shared/reach-me.ts` (`channels`: push, sms, teams, telegram,
+- Setting: `shared/reach-me.ts` (`channels`: push, sms, teams, teamschannel, telegram,
   whatsapp; `smsNumber`, the person's own E.164 number; `hours`: always, or
   ranges of days and HH:MM in a time zone, a range past midnight belongs to
   the day it starts). Stored per person and bot in `<data>/reach-me.json`
@@ -782,6 +782,15 @@ for themself, for every bot they can see: no admin, no owner check.
     came from Telegram (`group.viaTelegram`), and an export quotes its words.
     Telegram hands ordinary group messages to a bot only with BotFather's
     privacy mode off, or the bot an admin of the group.
+  - teamschannel (`server/reach-me/teams-channel.ts`): a Teams channel's
+    Workflows webhook the person pastes (`POST/DELETE
+    .../reach-me/teams-channel`), one way (no reply code in the message).
+    The accepted list is `shared/teams-webhook.ts`, checked on the page as
+    the address is entered, on save and before every send; save posts a
+    confirmation first, so a dead address is not kept. The address is sealed
+    (`secrets.ts`), never in an answer, a log or an audit row. A channels per
+    level choice records the channels it knew (`known`): one saved before a
+    channel existed leaves that channel on.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own
     WhatsApp Business number (Cloud API): access token and Phone Number ID
     checked with Meta, token and app secret sealed (`secrets.ts`). Their own

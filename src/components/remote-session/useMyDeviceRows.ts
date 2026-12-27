@@ -15,6 +15,7 @@ import type { DeviceListRow, DeviceSession, PairedPhone } from "./MyDevicesList"
 import { companionPhones, deviceRowsModel, type ServerSession } from "./my-device-rows";
 
 interface ServerSessions {
+  addSession: (session: ServerSession) => void;
   /** The person's own sessions on this server. */
   sessions: ServerSession[];
   /** This window's session, null on the server's own computer. */
@@ -42,7 +43,9 @@ function useServerSessions(enabled: boolean): ServerSessions {
       .then((body) => {
         if (signal.aborted) return;
         setCurrent(typeof body?.current === "string" ? body.current : null);
-        setSessions(Array.isArray(body?.sessions) ? body.sessions : []);
+        // An authorization can finish before this initial list arrives.
+        const loaded = Array.isArray(body?.sessions) ? body.sessions : [];
+        setSessions(items => [...loaded, ...items.filter(item => !loaded.some(row => row.id === item.id))]);
       })
       .catch(() => {
         if (!signal.aborted) setError(t("myDevices.sessions.loadFailed"));
@@ -64,10 +67,14 @@ function useServerSessions(enabled: boolean): ServerSessions {
       .finally(() => setEnding(null));
   };
 
-  return { sessions, current, error, loading, ending, signOut };
+  const addSession = (session: ServerSession) => {
+    setSessions(items => [...items.filter(item => item.id !== session.id), session]);
+  };
+  return { addSession, sessions, current, error, loading, ending, signOut };
 }
 
 export interface MyDeviceRows {
+  addSession: (session: ServerSession) => void;
   devices: DeviceListRow[];
   /** By row key: what the phone paired to this computer may do, and its unpairing. */
   paired: Record<string, PairedPhone>;
@@ -126,5 +133,5 @@ export function useMyDeviceRows(c: Pick<PhoneSetupController, "state" | "busy" |
   for (const [rowKey, sessionId] of Object.entries(model.signedInOn)) {
     signedIn[rowKey] = { busy: served.ending !== null, onSignOut: () => served.signOut(sessionId) };
   }
-  return { devices: model.devices, paired, signedIn, error: served.error, loading: served.loading, hasBridge: bridge !== null, order: bridge?.order ?? null };
+  return { addSession: served.addSession, devices: model.devices, paired, signedIn, error: served.error, loading: served.loading, hasBridge: bridge !== null, order: bridge?.order ?? null };
 }

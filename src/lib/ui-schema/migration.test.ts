@@ -10,6 +10,7 @@ const prefixes = {
   creationTools: "work.creationTools",
   creationFilters: "work.creationFilters",
   creationRow: "work.creationRow",
+  applicationGrant: "settings.applicationGrant",
   appAccess: "settings.apps",
   appConnections: "windows.connections",
   drawing: "surfaces.page",
@@ -79,4 +80,19 @@ it("accepts qualified v1 and page ids without double prefixes or loss of synced 
   expect(layout[PAGE_ELEMENTS]?.composerBar.order).toEqual(["chat.composer.plus", "chat.composer.voice", "chat.composer.model"]);
   expect(layout[PAGE_ELEMENTS]?.botPage.hidden).toEqual(["bot.page.tab:general"]);
   expect(JSON.parse(serializeUiLayout(layout)).elements).toEqual({ future: true });
+});
+
+it("restores the application controls in the person's order and keeps hidden controls out", () => {
+  const layout = load({ version: 1, zones: {
+    applicationGrant: {
+      order: ["settings.applicationGrant.team", "settings.applicationGrant.name", "settings.applicationGrant.send", "settings.applicationGrant.read"],
+      hidden: ["settings.applicationGrant.launch", "settings.applicationGrant.copy"],
+    },
+  } });
+  const zone = layout.zones.applicationGrant;
+  expect(zone.order.indexOf("team")).toBeLessThan(zone.order.indexOf("name"));
+  expect(zone.order.indexOf("send")).toBeLessThan(zone.order.indexOf("read"));
+  expect(zone.order).not.toContain("launch");
+  expect(zone.order).not.toContain("copy");
+  expect(zone.hidden).toEqual(["launch", "copy"]);
 });

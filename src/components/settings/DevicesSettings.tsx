@@ -28,6 +28,7 @@ import { MyDevicesList } from "../remote-session/MyDevicesList";
 import { useMyDeviceRows } from "../remote-session/useMyDeviceRows";
 import { SettingsGroup, SettingsNotice, SettingsTextRow } from "../SettingsPrimitives";
 import { pairingCodeShown, usePairingCodeAccess } from "../usePairingCodeAccess";
+import { ApplicationAccess } from "./ApplicationAccess";
 import { AddDeviceGroup, type AddMethod } from "./AddDeviceGroup";
 import { RemoteAccessGroup } from "./RemoteAccessGroup";
 import { SubPageEntry } from "./sub-page-entry";
@@ -71,10 +72,7 @@ export function DevicesSettings({ listOnly = false }: { /** Only the list (the C
   const remoteBlocked = managed?.remoteAccess === false ? t("policy.remoteBlocked", { organization: managed.organizationName }) : null;
   const managedBy = managed?.remoteAccess === false ? t("policy.managedBy", { organization: managed.organizationName }) : null;
 
-  return (
-    <div className="flex flex-col gap-3" data-devices-page="">
-      {remoteBlocked && <SettingsNotice tone="neutral">{remoteBlocked}</SettingsNotice>}
-
+  const list = (
       <SettingsGroup title={t("myDevices.title")} groupId="devicesList">
         {rows.devices.length === 0 ? (
           !rows.error && <SettingsTextRow live>{t(rows.loading ? "common.checking" : "remote.devices.empty")}</SettingsTextRow>
@@ -91,8 +89,11 @@ export function DevicesSettings({ listOnly = false }: { /** Only the list (the C
         {listOnly && actionError && <SettingsTextRow tone="danger" live>{actionError}</SettingsTextRow>}
         {listOnly && <SubPageEntry id="computer.devices" summary={t("settings.sub.devices.summary")} />}
       </SettingsGroup>
-
-      {!listOnly && (<>
+  );
+  return (
+    <div className="flex flex-col gap-3" data-devices-page="">
+      {listOnly ? list : <ApplicationAccess list={list} addSession={rows.addSession}>
+        {remoteBlocked && <SettingsNotice tone="neutral">{remoteBlocked}</SettingsNotice>}
         <AddDeviceGroup controller={c} access={access} method={method} onMethod={setMethod} flowRef={pairingFlow} focusRequest={focusRequest}
           phoneOffered={phoneOffered} phoneVisible={phoneVisible} actionError={actionError} showRemoteAccess={showRemoteAccess} />
 
@@ -101,7 +102,7 @@ export function DevicesSettings({ listOnly = false }: { /** Only the list (the C
             actionError={phoneVisible ? null : actionError} phoneVisible={phoneVisible}
             onPair={() => { setMethod("phone"); revealPhonePairing(pairingFlow.current); }} />
         )}
-      </>)}
+      </ApplicationAccess>}
     </div>
   );
 }

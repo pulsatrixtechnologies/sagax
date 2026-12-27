@@ -56,7 +56,7 @@ const ACCOUNT: CompanionAccountState = { available: true, status: "ready", email
 
 const f = vi.hoisted(() => ({
   advanced: true,
-  api: vi.fn(), addSession: vi.fn(), copy: vi.fn(),
+  api: vi.fn(), addSession: vi.fn(),
   phonePairing: 0,
   error: null as string | null,
 }));
@@ -147,6 +147,7 @@ const renderPage = async (listOnly: boolean) => {
 const list = () => page.querySelector('[data-settings-group="devicesList"]')!;
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   f.advanced = true; f.phonePairing = 0; f.error = null;
   page = document.createElement("div");
@@ -182,14 +183,10 @@ describe("the Computer page's inline device list shows a paired phone's failure"
     expect(list().textContent).not.toContain(FAULT);
   });
 });
-vi.mock("@/lib/copy-text", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/copy-text")>(), copyText: f.copy,
-}));
-
 it("authorizes only the reviewed actions, retries, copies once shown and keeps only the public row", async () => {
   const session = { id: "new", label: "Plumier" };
   f.api.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ session, token: "example-only" });
-  f.copy.mockResolvedValue("copied");
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const click = async (selector: string) => {
     const target = page.querySelector<HTMLElement>(selector);
     expect(target, selector).toBeTruthy();
@@ -221,7 +218,7 @@ it("authorizes only the reviewed actions, retries, copies once shown and keeps o
   }));
   expect(f.addSession).toHaveBeenCalledExactlyOnceWith(session);
   await click("[data-copy-application]");
-  expect(f.copy).toHaveBeenCalledWith("example-only");
+  expect(write).toHaveBeenCalledWith("example-only");
   await click("[data-close-application]");
   expect(page.textContent).not.toContain("example-only");
   await click("[data-add-application]");

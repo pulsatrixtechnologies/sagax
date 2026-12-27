@@ -74,10 +74,11 @@ it.each(["one", ""])("finishes a withdrawal from the panel once the turn ends (d
     await act(async () => root.render(createElement(DesktopFolders, { bot: { id: "one", name: "Ada" } })));
     return { host, close: () => act(async () => root.unmount()) };
   };
-  const retry = (host: HTMLElement) => act(async () => host.querySelector<HTMLButtonElement>("[data-share-folder]")!.click());
+  const retry = (host: HTMLElement) => act(async () => host.querySelector<HTMLButtonElement>("[data-folder-retry]")!.click());
   let panel = await open();
   await act(async () => [...panel.host.querySelectorAll("button")].find(button => button.className.includes("text-danger"))!.click());
   expect(panel.host.querySelector("[role=alert]")?.textContent).toContain("Plans");
+  expect(panel.host.querySelector("[role=alert]")?.textContent).toContain("Stop that turn first");
   await retry(panel.host);
   expect(panel.host.querySelector("[role=alert]")).toBeTruthy();
   // still offered after the panel is opened again
@@ -138,5 +139,37 @@ it("lets the person choose an edit folder of an earlier version again", async ()
   await act(async () => host.querySelector<HTMLButtonElement>("[data-share-folder]")!.click());
   expect(chosen).toBe(true);
   expect(host.querySelector("[role=alert]")).toBeNull();
+  await act(async () => root.unmount());
+});
+
+it("names the engine a withdrawal waits for, and still shares another folder", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const folder = "/Documents/Stage/Plans";
+  const second = "/Documents/Stage/Notes";
+  let rows: object[] = [];
+  const sent: unknown[] = [];
+  vi.stubGlobal("ogb", { pickFolder: async () => second });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/instances")) return Response.json({ instances: [] });
+    if (init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      if (body.change === "remove") return Response.json({ error: "unconfirmed", code: "shared_folder_unverified" }, { status: 409 });
+      rows = [{ folder: second, access: "read" }];
+    }
+    return Response.json({ mode: "per-bot", daemonUp: true, container: "missing", persistence: "unknown", shared_folders: rows,
+      shared_folder_retry: { folder, change: "remove", engines: ["podman"] } });
+  }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(DesktopFolders, { bot: { id: "one", name: "Ada" } })));
+  const alert = () => host.querySelector("[role=alert]")?.textContent ?? "";
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-folder-retry]")!.click());
+  expect(alert()).toContain("Podman");
+  expect(alert()).not.toMatch(/turn|unconfirmed/);
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-share-folder]")!.click());
+  expect(sent).toEqual([{ folder, change: "remove" }, { folder: second, change: "read" }]);
+  expect(host.textContent).toContain("Notes");
+  expect(alert()).toContain("Plans");
   await act(async () => root.unmount());
 });

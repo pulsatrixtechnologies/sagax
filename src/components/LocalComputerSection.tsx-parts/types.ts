@@ -37,8 +37,9 @@ export interface Status {
   workspace_guest_path: string;
   /** The folder of this computer this desktop reads, or null. */
   shared_folders?: { folder: string; access: "read" | "edit"; guest: string }[];
-  /** A folder change to send again: a withdrawal not confirmed yet, or an edit share to choose again. */
-  shared_folder_retry?: { folder: string; change: "read" | "edit" | "remove" } | null;
+  /** A folder change to send again: a withdrawal not confirmed yet, or an edit share to choose again.
+   * `engines`: the container engines that still have to say the desktop is gone. */
+  shared_folder_retry?: { folder: string; change: "read" | "edit" | "remove"; engines?: string[] } | null;
   shared_folder?: string | null;
   shared_folder_guest_path?: string;
   idle_timeout_ms: number;

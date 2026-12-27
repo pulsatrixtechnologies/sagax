@@ -9,6 +9,7 @@ import type {
   ComputerApiRequest,
   ComputerInventoryRequest,
   LocalVmInventoryInstance,
+  Status,
   VpsComputerInventoryInstance,
 } from "./types";
 
@@ -104,6 +105,10 @@ export function perBotLocalVmDeletePlan(instance: LocalVmInventoryInstance): Com
   };
 }
 
+/** Whether a desktop is there. "unknown" is not one: no engine is installed or
+ * running, or it did not answer. */
+export const desktopCreated = (container: Status["container"] | undefined) => container === "running" || container === "stopped";
+
 /** Share one folder read-only with a bot's own desktop (or the shared one,
  * botId null), or stop. An existing desktop is created again, so ask first. */
 export function sharedFolderPlan(
@@ -125,7 +130,10 @@ export function sharedFolderPlan(
 export async function requestSharedFolder(request: ComputerApiRequest): Promise<unknown> {
   const response = await fetch(...request);
   const body = await response.json().catch(() => ({})) as { error?: string };
-  if (!response.ok) throw new Error(serverErrorMessage(body) ?? body.error ?? t("vm.sharedFolder.error"));
+  if (!response.ok) {
+    const localized = serverErrorMessage(body);
+    throw Object.assign(new Error(localized ?? body.error ?? t("vm.sharedFolder.error")), { localized });
+  }
   return body;
 }
 

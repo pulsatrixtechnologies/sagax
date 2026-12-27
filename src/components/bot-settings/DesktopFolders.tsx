@@ -10,6 +10,7 @@ import type { LocalVmInventoryPayload, Status } from "../LocalComputerSection.ts
 
 type Desktop = { id: string; name: string };
 type Share = { folder: string; access: "read" | "edit" };
+const ENGINES: Record<string, string> = { docker: "Docker", podman: "Podman", container: "Apple container" };
 type Change = { folder: string; change: Share["access"] | "remove" };
 const selectClass = "min-h-11 min-w-0 max-w-full appearance-none rounded-lg border border-hairline bg-transparent pl-2 pr-6 text-[13px] text-ink";
 const arrow = <ChevronDown aria-hidden size={12} className="pointer-events-none absolute right-2 text-ink-secondary" />;
@@ -74,6 +75,9 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
   const [failed, setFailed] = useState<Change>();
   // The change the desktop itself still waits for: failed is that one.
   const [waiting, setWaiting] = useState(false);
+  /** The engines it waits for, and why the last request was refused. */
+  const [engines, setEngines] = useState<string[]>([]);
+  const [refused, setRefused] = useState<string>();
   const [unknown, setUnknown] = useState(false);
   const [path, setPath] = useState<string>();
   const [reload, setReload] = useState(0);
@@ -81,14 +85,17 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
   function show(status: Status, otherwise?: (rows: Share[]) => Change | undefined) {
     const actual = confirmed(status);
     setRows(actual);
-    setWaiting(!!status.shared_folder_retry);
-    setFailed(status.shared_folder_retry ?? otherwise?.(actual));
+    const retry = status.shared_folder_retry;
+    setWaiting(!!retry);
+    setEngines(retry?.engines ?? []);
+    setFailed(retry ? { folder: retry.folder, change: retry.change } : otherwise?.(actual));
     setUnknown(false);
   }
   useEffect(() => {
     const controller = new AbortController();
     setRows(undefined);
     setFailed(undefined);
+    setRefused(undefined);
     setUnknown(false);
     void requestSharedFolder([url, { signal: controller.signal, cache: "no-store" }])
       .then(status => show(status as Status))
@@ -98,10 +105,12 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
 
   async function save(action: Change) {
     setBusy(true);
+    setRefused(undefined);
     try {
       const result = await requestSharedFolder(jsonPostRequest(url + "/shared-folder", action));
       show(result as Status);
-    } catch {
+    } catch (error) {
+      setRefused((error as { localized?: string }).localized);
       // A lost reply can mean the change succeeded. Read back before saying it failed.
       try {
         show(await requestSharedFolder([url, { cache: "no-store" }]) as Status, actual => {
@@ -128,8 +137,12 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
   if (!rows) return null;
   const pending = failed && !waiting && !rows.some(row => row.folder === failed.folder) && failed.change !== "remove" ? failed : undefined;
   const visible: Share[] = pending ? [...rows, { folder: pending.folder, access: pending.change === "edit" ? "edit" : "read" }] : rows;
+  // A withdrawal still to confirm: retried beside whatever else the person shares.
+  const withdrawing = waiting && failed && failed.change !== "edit" ? failed : undefined;
+  const cause = refused ?? (engines.length ? t("desktopFolders.waitingEngines", { engines: engines.map(engine => ENGINES[engine] ?? engine).join(", ") }) : t("desktopFolders.retryEnds"));
   const message = !failed ? null
-    : waiting ? t(failed.change === "edit" ? "desktopFolders.chooseAgain" : "desktopFolders.withdrawing", { folder: failed.folder })
+    : withdrawing ? `${t("desktopFolders.withdrawing", { folder: withdrawing.folder })} ${cause}`
+    : waiting ? t("desktopFolders.chooseAgain", { folder: failed.folder })
     : t(pending ? "desktopFolders.failed" : "vm.sharedFolder.error");
   return <>
     {!rows.length && <p className="text-[14px] text-ink-secondary">{t("desktopFolders.empty", { name: desktop.name })}</p>}
@@ -167,10 +180,13 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
         shareFolder: <>
           {message && <p role="alert" className="rounded-xl border border-hairline px-3 py-2.5 text-danger [overflow-wrap:anywhere]">{message}</p>}
           {path !== undefined && <input aria-label={t("vm.sharedFolder.placeholder")} placeholder={t("vm.sharedFolder.placeholder")} className={PLAIN_FIELD} value={path} onChange={event => setPath(event.target.value)} />}
-          <button type="button" data-share-folder="" className={PRIMARY_PILL + " w-full gap-1.5 min-h-11!"} disabled={busy}
-            onClick={() => void (failed ? save(failed) : pick())}>
-            <FolderPlus size={16} aria-hidden />{t(waiting && failed?.change === "edit" ? "desktopFolders.allowEdit" : failed ? "chat.retry" : rows.length ? "desktopFolders.another" : "desktopFolders.add")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {withdrawing && <button type="button" data-folder-retry="" className={PILL + " min-h-11!"} disabled={busy} onClick={() => void save(withdrawing)}>{t("chat.retry")}</button>}
+            <button type="button" data-share-folder="" className={PRIMARY_PILL + " flex-1 gap-1.5 min-h-11!"} disabled={busy}
+              onClick={() => void (failed && !withdrawing ? save(failed) : pick())}>
+              <FolderPlus size={16} aria-hidden />{t(waiting && !withdrawing ? "desktopFolders.allowEdit" : failed && !withdrawing ? "chat.retry" : rows.length ? "desktopFolders.another" : "desktopFolders.add")}
+            </button>
+          </div>
         </>,
       }} />
     </div>

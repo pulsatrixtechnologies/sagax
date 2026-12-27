@@ -34,6 +34,7 @@ class FixtureEventSource {
   close() {} addEventListener() {} removeEventListener() {}
 }
 
+let active = false;
 const fixture = editBotFixture(false);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const { StoreProvider, useStore } = await import("@/state/store");
@@ -50,9 +51,10 @@ function Shell() {
   now = state;
   const { bot, neighbours } = fixture;
   useEffect(() => {
-    send!({ type: "hydrate", bots: [bot, ...neighbours], groups: [], sections: [], computerControl: {} } as never);
+    send!({ type: "hydrate", bots: [active ? { ...bot, busy: true, tasks: [{ title: "Measure", threadId: bot.threadId, busy: true }, { threadId: "weekly", routineRunId: "weekly", busy: true }] } : bot, ...neighbours], groups: [], sections: [], computerControl: {} } as never);
     send!({ type: "select", id: bot.id } as never);
     send!({ type: "toggleSettings", open: true });
+    if (active) send!({ type: "routinesHydrated", routines: [{ id: "weekly", botId: bot.id, name: "Inventory", canEdit: true, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } }], runs: [] } as never);
   }, []);
   const current = state.bots.find((candidate) => candidate.id === bot.id);
   return current ? createElement("div", null, createElement("button", { type: "button", "data-outside": "" }, "outside"), createElement(BotSettingsDialog, { bot: current })) : null;
@@ -61,7 +63,11 @@ function Shell() {
 let host: HTMLDivElement;
 let root: Root;
 const settle = async () => { for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
-const card = () => host.querySelector<HTMLElement>("[data-dots-profile-card]");
+const card = () => host.querySelector<HTMLElement>("[data-dots-profile-card], [data-dots-work-card]");
+const showWork = async () => {
+  await act(async () => send!({ type: "toggleSettings", open: true, dotsWork: true }));
+  await settle();
+};
 const press = async (node: Element) => { await act(async () => { node.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); }); };
 
 beforeAll(() => {
@@ -71,7 +77,18 @@ beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
-    if (url.pathname.endsWith("/task-list") && url.searchParams.has("work")) return Promise.resolve(json({ work: [] }));
+    if (active && url.pathname === "/api/me/desktop-bridge") return Promise.resolve(json({
+      connected: true, desktops: [], devices: [
+        { key: "here", name: "Here", current: true, kind: "computer", access: "never", desktopId: "here" },
+        { key: "desk", name: "Studio", current: false, kind: "computer", access: "ask", desktopId: "desk" },
+      ],
+    }));
+    if (active && url.pathname.endsWith("/reach-me")) return Promise.resolve(json({
+      settings: { channels: [] }, channels: { sms: { ready: true } },
+    }));
+    if (url.pathname.endsWith("/task-list") && url.searchParams.has("work")) return Promise.resolve(json({ work: active ? [{ threadId: fixture.bot.threadId, id: "one", title: "Measure", failedAt: 2, steps: [
+      { step: 1, at: 1, label: "Read", status: "done" }, { step: 2, at: 2, label: "Missing file", status: "failed" },
+    ] }] : [] }));
     if (url.pathname.endsWith("/task-list")) return Promise.resolve(json({ tasks: [{ id: "task-1", botId: fixture.bot.id, title: "Weekly tickets", state: "doing", createdAt: 1, updatedAt: 2 }] }));
     return Promise.resolve(fixture.answer(url.pathname) ?? json({ error: "not in this gallery" }, 404));
   });
@@ -82,6 +99,7 @@ beforeEach(() => { localStorage.clear(); resetUiLayoutStoreForTests(); host_.pla
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  active = false;
   send = null;
   interfaceLayoutChoice.set("sagax");
   resetUiLayoutStoreForTests();
@@ -107,7 +125,31 @@ describe("the Dots profile card", () => {
     expect(work.querySelector("[data-work-action=pause]")).toBeNull();
   });
 
-  it("is the bot's panel under Dots: its face, name and state, Call, its computers and its recent work", async () => {
+  it("dates failed steps and pauses only the current direct conversation", async () => {
+    active = true;
+    interfaceLayoutChoice.set("dots");
+    await render();
+    await showWork();
+    expect(card()!.querySelectorAll("time")).toHaveLength(2);
+    expect(card()!.textContent).toMatch(/Measure.*Read.*Missing file.*Try again.*Pause.*Inventory.*Weekly tickets/);
+    const requests = vi.spyOn(window, "fetch");
+    try {
+      await act(async () => card()!.querySelector<HTMLButtonElement>("[data-work-action=pause]")!.click());
+      expect(requests).toHaveBeenCalledWith(`/api/bots/${fixture.bot.id}/interrupt`, expect.objectContaining({
+        body: JSON.stringify({ threadId: fixture.bot.threadId, mainOnly: true }),
+      }));
+      expect(requests.mock.calls.some(([url]) => String(url).includes("/routines/"))).toBe(false);
+    } finally { requests.mockRestore(); }
+  });
+
+  it("lists available contact and computer actions in the profile", async () => {
+    active = true;
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.textContent).toMatch(/Contact details.*Email.*Set up.*Texts.*Add.*Computers.*This computer.*Allow.*Studio.*Remove access/);
+  });
+
+  it("is the bot's panel under Dots: its face, name and state, Call, its computers without recent work", async () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const shown = card()!;
@@ -115,7 +157,7 @@ describe("the Dots profile card", () => {
     expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(fixture.bot.name);
     expect(shown.querySelector(`[data-call-target="${fixture.bot.id}"]`)).not.toBeNull();
     expect(shown.querySelector('[data-bot-settings-section="computer"]')).not.toBeNull();
-    expect(shown.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
+    expect(shown.querySelector('[data-bot-settings-section="task-list"]')).toBeNull();
     // the bot's page stays one click away, as the column's gear
     await act(async () => { shown.querySelector<HTMLButtonElement>("[data-bot-panel-gear]")!.click(); });
     expect(now!.personaEditor?.botId).toBe(fixture.bot.id);
@@ -140,9 +182,9 @@ describe("the Dots profile card", () => {
   it("groups contact separately and gives both edit actions an icon", async () => {
     interfaceLayoutChoice.set("dots");
     await render();
-    const contact = card()!.querySelector("[data-call-target]")!.closest("section");
-    expect(contact?.querySelector("h3")?.textContent).toBe("Contact");
-    expect(contact?.textContent).toContain("Channels");
+    const contact = card()!.querySelector('[data-ui-movable="dotsContact"]');
+    expect(contact?.querySelector("h3")?.textContent).toBe("Contact details");
+    expect(contact?.textContent).toContain("Reach me");
     expect(card()!.querySelector("[data-dots-appearance] svg")).not.toBeNull();
   });
 
@@ -153,12 +195,12 @@ describe("the Dots profile card", () => {
     setUiLayout(layout);
     await render();
     const pills = [...card()!.querySelectorAll('[data-ui-zone="botPanelButtons"][data-ui-movable]')];
-    expect(pills.map((pill) => pill.getAttribute("data-ui-movable"))).toEqual(["dotsAvatar", "gear", "dotsChannels", "dotsCall"]);
+    expect(pills.map((pill) => pill.getAttribute("data-ui-movable"))).toEqual(["close", "gear", "dotsAvatar", "dotsCall", "dotsChannels"]);
     for (const id of ["gear", "dotsAvatar", "dotsChannels"]) layout = hideInZone(layout, "botPanelButtons", id);
     layout = hideInZone(layout, "botPanelSections", "dotsDelete");
     await act(async () => { setUiLayout(layout); });
     expect(card()!.querySelector("[data-bot-panel-gear], [data-dots-appearance], [data-dots-delete]")).toBeNull();
-    expect(card()!.textContent).not.toContain("Channels");
+    expect(card()!.textContent).not.toContain("Reach me");
     expect(card()!.querySelector("[data-call-target]")).not.toBeNull();
   });
 
@@ -166,10 +208,7 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const shown = card()!;
-    expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(`@${fixture.bot.name}`);
-    const channels = [...shown.querySelectorAll("button")].find((button) => button.textContent === "Channels")!;
-    await act(async () => { channels.click(); });
-    expect(channels.getAttribute("aria-expanded")).toBe("true");
+    expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(`@${fixture.bot.name.toLowerCase()}`);
     expect(shown.textContent).toContain("Reach me");
     await act(async () => { shown.querySelector<HTMLButtonElement>("[data-dots-delete]")!.click(); });
     const confirm = document.querySelector<HTMLButtonElement>("[data-confirm-action]")!;
@@ -184,15 +223,16 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const computers = card()!.querySelector("[data-dots-card-computers]")!;
-    expect([...computers.children].map((part) => part.getAttribute("data-bot-settings-section") ?? part.getAttribute("data-settings-card"))).toEqual(["computer", "computer.macControl"]);
+    expect([...computers.querySelectorAll(":scope > [data-bot-settings-section], :scope > [data-settings-card]")].map((part) => part.getAttribute("data-bot-settings-section") ?? part.getAttribute("data-settings-card"))).toEqual(["computer", "computer.macControl"]);
   });
 
   it("keeps hidden the recent work the person hid in the panel's sections", async () => {
     setUiLayout(hideInZone(defaultUiLayout(), "botPanelSections", "taskList"));
     interfaceLayoutChoice.set("dots");
     await render();
+    await showWork();
     expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).toBeNull();
-    expect(card()!.querySelector('[data-bot-settings-section="computer"]')).not.toBeNull();
+    expect(card()!.querySelector('[data-bot-settings-section="computer"]')).toBeNull();
   });
 
   it("keeps hidden the computers the person hid in the panel's sections, this computer's row with them", async () => {
@@ -203,6 +243,7 @@ describe("the Dots profile card", () => {
     expect(card()!.querySelector("[data-dots-card-computers]")).toBeNull();
     expect(card()!.querySelector('[data-bot-settings-section="computer"]')).toBeNull();
     expect(card()!.querySelector('[data-settings-card="computer.macControl"]')).toBeNull();
+    await showWork();
     expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
   });
 
@@ -211,6 +252,7 @@ describe("the Dots profile card", () => {
     setUiLayout(layout);
     interfaceLayoutChoice.set("dots");
     await render();
+    await showWork();
     expect(card()!.querySelector('[data-ui-zone="botPanelSections"][data-ui-movable]')?.getAttribute("data-ui-movable")).toBe("unfinishedWork");
     expect(card()!.querySelector('[data-bot-settings-section="unfinished-work"]')).not.toBeNull();
     await act(async () => setUiLayout(hideInZone(layout, "botPanelSections", "unfinishedWork")));
@@ -224,9 +266,22 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
-    expect(blocks).toEqual(["taskList", "dotsProfile", "dotsContact", "computer", "unfinishedWork", "dotsLibrary", "dotsDelete"]);
+    expect(blocks).toEqual(["dotsProfile", "dotsContact", "computer", "dotsLibrary", "dotsDelete"]);
     const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
-    expect(parts).toEqual(["task-list", "computer"]);
+    expect(parts).toEqual(["computer"]);
+    await showWork();
+    expect(card()!.querySelector("[data-bot-panel-sections] [data-ui-movable]")?.getAttribute("data-ui-movable")).toBe("taskList");
+  });
+
+  it("asks before removing a one-off task", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    await showWork();
+    await act(async () => card()!.querySelector<HTMLButtonElement>("[data-bot-task-menu]")!.click());
+    const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === "Remove")!;
+    await act(async () => remove.click());
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Weekly tickets");
+    expect(card()!.textContent).toContain("Weekly tickets");
   });
 
   it("opens the bot's Library in place", async () => {

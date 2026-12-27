@@ -20,7 +20,8 @@
 // 403, an invalid answer) shows nothing at all, like an empty one: no red
 // line. The cause goes to the console, the last known list stays on screen,
 // and the section reads again by itself (backoff) until a read works.
-import { Check, CircleDashed, Hourglass, ListTodo, MessageCircleQuestion, MoreHorizontal, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { ChevronRight, CircleCheck, Check, CircleDashed, Hourglass, ListTodo, MessageCircleQuestion, MoreHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -196,7 +197,7 @@ export function useBotTaskList(botId: string, scope?: BotTaskScope) {
   return { tasks, waits, state, setTasks, setState, load };
 }
 
-export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTaskScope }) {
+export function BotTaskSection({ botId, scope, dots }: { dots?: boolean; botId: string; scope?: BotTaskScope }) {
   const store = useOptionalBotStore(botId);
   const threadsShown = useShowThreads();
   const bot = store?.bot;
@@ -288,7 +289,10 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
     setTasks((current) => current?.map((item) => item.id === task.id ? { ...item, state: next, updatedAt: Date.now() } : item) ?? current);
     void api(`${listPath(task.botId || botId)}/${encodeURIComponent(task.id)}/${action}`, { method: "POST", body: "{}" }).then(load).catch((error: unknown) => { fail(error); load(); });
   };
+  const [removing, setRemoving] = useState<BotTask | null>(null);
   const remove = (task: BotTask) => {
+    if (dots && !removing) { setRemoving(task); return; }
+    setRemoving(null);
     setTasks((current) => current?.filter((item) => item.id !== task.id) ?? current);
     if (openId === task.id) setOpenId(null);
     void api(`${listPath(task.botId || botId)}/${encodeURIComponent(task.id)}`, { method: "DELETE" }).then(load).catch((error: unknown) => { fail(error); load(); });
@@ -330,17 +334,18 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
         className={cn("group/task grid transition-[grid-template-rows,opacity] ease-out-quint", folding ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
           waiting ? "bg-accent/[0.07] hover:bg-accent/[0.11]" : "hover:bg-hover", "border-b border-hairline-weak last:border-b-0")}>
       <div className="flex min-h-0 items-center gap-2.5 overflow-hidden px-3 py-2">
-        <StateIcon state={task.state} />
+        {dots && !waiting && !done ? <CircleCheck size={17} aria-hidden="true" /> : <StateIcon state={task.state} />}
         <button type="button" data-bot-task-open={task.id} onClick={() => openTask(task)}
           onKeyDown={(event) => {
             if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) { event.preventDefault(); openMenu(task, event.currentTarget); }
           }}
           aria-keyshortcuts="Shift+F10"
           aria-label={`${task.title}, ${t(STATE_LABEL[task.state])}`}
-          className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+          className={cn("min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", dots && !waiting && "flex min-h-8 items-center gap-2 [&>span]:text-[15px]")}>
           <span title={task.title} className={cn("line-clamp-2 break-words text-[13px] leading-[18px]", done ? "text-ink-tertiary" : "text-ink", waiting && "font-medium")}>{task.title}</span>
           {waiting && task.note ? <span data-bot-task-note-preview="true" title={task.note} className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-ink">{task.note}</span> : null}
-          <span className={cn("block truncate text-[12px] leading-4", done ? "text-ink-tertiary" : "text-ink-secondary")}>{subtitle}</span>
+          {(!dots || waiting) && <span className={cn("block truncate text-[12px] leading-4", done ? "text-ink-tertiary" : "text-ink-secondary")}>{subtitle}</span>}
+          {dots && !waiting && <ChevronRight size={16} className="ml-auto shrink-0" aria-hidden="true" />}
         </button>
         {waiting && canAnswer ? (
           <button type="button" data-bot-task-answer="true" onClick={() => answer(task)}
@@ -369,12 +374,12 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
   return (
     <section data-bot-settings-section="task-list" aria-labelledby={`bot-tasks-${botId}`} className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <ListTodo size={16} aria-hidden="true" className="text-ink-secondary" />
-        <h2 id={`bot-tasks-${botId}`} className="min-w-0 flex-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t("botTasks.title")}</h2>
+        {!dots && <ListTodo size={16} aria-hidden="true" className="text-ink-secondary" />}
+        <h2 id={`bot-tasks-${botId}`} className="min-w-0 flex-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t(dots ? "dots.once" : "botTasks.title")}</h2>
       </div>
       {state === "needsUpdate" ? <p data-bot-tasks-needs-update="true" className="text-[12px] text-ink-tertiary">{t("serverRoute.needsUpdate")}</p> : null}
       {state !== "needsUpdate" && listed && total > 0 ? (
-        <ul data-bot-task-list="true" className={cn(GROUPED_CARD, listed.some((task) => task.state === "waiting") && "border-accent/40")}>
+        <ul data-bot-task-list="true" className={cn(dots ? "border-b border-hairline [&_li>div]:px-0" : GROUPED_CARD, listed.some((task) => task.state === "waiting") && "border-accent/40")}>
           {listed.map(row)}
           {[...waits, ...leaving].map((wait) => (
             <li key={wait.id} data-bot-wait={wait.id} aria-hidden={leaving.includes(wait) || undefined}
@@ -390,6 +395,8 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
         </ul>
       ) : null}
 
+      {removing && <ConfirmDialog open title={t("sidebar.confirm.deleteTitle", { name: removing.title })}
+        confirmLabel={t("botTasks.remove")} onCancel={() => setRemoving(null)} onConfirm={() => remove(removing)} />}
       {menu && createPortal(
         <div className="fixed inset-0 z-40" onMouseDown={() => closeMenu(false)} onContextMenu={(event) => { event.preventDefault(); closeMenu(false); }}>
           <div ref={menuRef} role="menu" data-bot-task-menu-open={menu.task.id} aria-label={menu.task.title}

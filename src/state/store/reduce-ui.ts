@@ -123,6 +123,7 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         botPanelRestored: false,
         selectedId,
         settingsOpen: open,
+        dotsWorkBotId: open && action.dotsWork ? selectedId : null,
         panelOwner: open ? owner : null,
         // The pointer persists across bots and rooms (select) and across
         // switches to another bot's profile; a deep link names its target.

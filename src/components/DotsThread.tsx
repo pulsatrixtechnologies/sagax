@@ -1,15 +1,6 @@
-// The Dots layout's conversation (interface presets, lot D5b of
-// M-20261217-036, #8353), as the thread of Dots in ChatGPT: the dot at the
-// head of its thread, its name in a small pill under its mascot, inside the
-// top bar so it never covers the thread's first line; at the bar's right end
-// "…" (the conversation's own menu) and the profile (the bot's panel) in the
-// header zone's order, then Call (the voice conversation) and the side pane
-// (the bot's screen); an
-// empty conversation starts with a suggestion based on the bot's project or
-// profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
-// `top` and `empty`; this file holds only what Dots dresses them with.
 import { useDesktopStrip } from "./DesktopCapabilities";
-import { PanelRight, UserRound } from "lucide-react";
+import { appendComposerDraft } from "@/lib/drafts";
+import { Map, CalendarDays, ChevronDown, PanelRight, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { clipAtWord } from "../../shared/plain-text";
 import { plainPreviewText } from "@/lib/plain-preview";
@@ -24,7 +15,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { toggleScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 import type { Bot } from "@/state/store";
 import { DOTS_RENAME_CHAT } from "@/lib/layout-chords";
-import { useStoreDispatch } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { RenameTitle } from "./RenameTitle";
 import { BotAvatar } from "./Avatar";
 import { MENU_ROW } from "./menu-look";
@@ -48,6 +39,7 @@ const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>bu
 export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: boolean; bot: Bot; panelOpen: boolean; onOpen: () => void }) {
   const dispatch = useStoreDispatch();
   const strip = useDesktopStrip();
+  const work = useStoreSelector(state => panelOpen && state.dotsWorkBotId === bot.id);
   const [renaming, setRenaming] = useState<string | null>(null);
   useEffect(() => {
     const rename = (event: Event) => {
@@ -73,26 +65,37 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
       onCommit={(title) => dispatch({ type: "renameTask", botId: bot.id, threadId: task.threadId, title })}
     />
   );
-  const identity = (
-    <>
-      <BotAvatar bot={bot} size={34} fillBox />
-      <span className={cn(!strip && "-mt-1", "relative z-[1] max-w-full truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]")}>{bot.name}</span>
-    </>
-  );
-  if (passive) return <span className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center">{identity}</span>;
+  const face = <BotAvatar bot={bot} size={34} fillBox />;
+  const dress = "flex min-w-0 max-w-[200px] items-center gap-2 text-[15px] font-medium text-ink";
+  if (passive) return <span className={dress}>{face}<span className="max-w-full truncate">{bot.name}</span></span>;
   return (
-    <button type="button" aria-label={strip ? t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : undefined} data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
-      className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
-      {identity}
-    </button>
+    <span data-dots-thread-head="" className={dress}>
+      <button type="button" data-dots-open-work="" aria-expanded={work} aria-label={dotsTitle(bot.name, true)}
+        className="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-circle-hover"
+        onClick={() => dispatch({ type: "toggleSettings", open: !work, dotsWork: true, owner: null })}>{face}</button>
+      <button type="button" data-dots-open-profile="" aria-expanded={panelOpen && !work}
+        aria-label={strip ? t(panelOpen && !work ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : dotsTitle(bot.name, false)}
+        onClick={() => work ? dispatch({ type: "toggleSettings", open: true }) : onOpen()}
+        className="flex min-h-10 min-w-0 max-w-full items-center gap-1 rounded-xl hover:bg-circle-hover">
+        <span className="truncate">{bot.name}</span><ChevronDown size={13} aria-hidden="true" />
+      </button>
+    </span>
   );
+}
+
+export function dotsTitle(name: string, work: boolean) {
+  const elide = /^[aeiouyàâéèêëîïôùûüœ]/i.test(name);
+  return t(work ? elide ? "dots.workVowel" : "delegation.workOf" : elide ? "dots.profileVowel" : "personProfile.title", { name });
 }
 
 /** The profile (the bot's panel), the header zone's `botPanel` under Dots. */
 export function DotsProfileButton({ panelOpen, onTogglePanel }: { panelOpen: boolean; onTogglePanel: () => void }) {
+  const dispatch = useStoreDispatch();
+  const work = useStoreSelector(state => panelOpen && state.dotsWorkBotId === state.selectedId);
+  panelOpen = panelOpen && !work;
   const profile = t(panelOpen ? "chat.closePanel" : "chat.openPanel");
   return (
-    <button type="button" data-chat-bot-panel="" aria-expanded={panelOpen} aria-label={profile} title={profile} onClick={onTogglePanel} className={cn(DOTS_BAR_BUTTON, panelOpen && "bg-circle-hover text-ink")}>
+    <button type="button" data-chat-bot-panel="" aria-expanded={panelOpen} aria-label={profile} title={profile} onClick={work ? () => dispatch({ type: "toggleSettings", open: true }) : onTogglePanel} className={cn(DOTS_BAR_BUTTON, panelOpen && "bg-circle-hover text-ink")}>
       <UserRound size={18} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
@@ -154,6 +157,13 @@ export function DotsWelcome({ bot }: { bot: Bot }) {
         className={cn(CHAT_BUBBLE_TEXT_CLASS, widths.fit, bubble, "self-start rounded-[18px] text-ink [overflow-wrap:anywhere]")}>
         {t("chat.welcome.intro")} {bot.name}. {description && description + " "}{suggestion}
       </div>
+      {project && <div className="hidden flex-wrap gap-2 sm:flex">
+        {([["dots.checkPlan", Map], ["dots.visit", CalendarDays]] as const).map(([key, Icon]) =>
+          <button key={key} type="button" data-dots-suggestion="" className="flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 text-sm hover:bg-hover"
+            onClick={() => appendComposerDraft(`bot:${bot.id}:${bot.threadId}`, t(key) + " · " + project)}>
+            <Icon size={16} aria-hidden="true" />{t(key)}
+          </button>)}
+      </div>}
     </div>
   );
 }

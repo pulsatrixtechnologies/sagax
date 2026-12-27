@@ -36,11 +36,16 @@ export function usePanelButtonDetails(id: BotPanelButtonId) {
 
 /** The Activity tab's sections, top to bottom in the person's order; the
  * Dots profile card draws its own through this too, `className` its measure. */
-export function BotPanelSections({ offered, className }: { offered: Offered<BotPanelSectionId>; className?: string }) {
+export function BotPanelSections({ offered, className, workReview }: { workReview?: boolean; offered: Offered<BotPanelSectionId>; className?: string }) {
   const { zone } = useZone("botPanelSections");
   const zoneProps = useUiZoneProps("botPanelSections");
   const visibility = useBotPanelSectionVisibility();
   const ids = (orderedOf(zone, PANEL_SECTIONS) as BotPanelSectionId[]).filter((id) => offered[id] !== undefined);
+  // A saved order takes priority over the work review's initial reading order.
+  if (workReview && ids.every((id, i) => !i || PANEL_SECTIONS.indexOf(id) > PANEL_SECTIONS.indexOf(ids[i - 1]!))) {
+    const main = ids.indexOf("unfinishedWork");
+    if (main > 0) ids.unshift(...ids.splice(main, 1));
+  }
   return (
     <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (

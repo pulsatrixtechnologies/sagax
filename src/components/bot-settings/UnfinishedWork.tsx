@@ -22,55 +22,7 @@ const labelOf = (step: WorkStep) => step.label || t("botWork.step", { step: step
 const actionClass = "flex min-h-11 items-center justify-center gap-1 rounded-full px-2 font-medium hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent";
 
 export function UnfinishedWork({ botId, onOpen }: { botId: string; onOpen: (threadId: string) => void }) {
-  const [items, setItems] = useState<UnfinishedRun[]>();
-  const [selected, select] = useState<string | null>();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const seq = useRef(0);
-  const load = useCallback(async () => {
-    const current = ++seq.current;
-    try {
-      const { work } = await api<{ work?: UnfinishedRun[] }>(listPath(botId) + "?work=1");
-      if (seq.current === current && Array.isArray(work)) setItems(work);
-    } catch {
-      // Keep the last successful read. Older servers have no work list.
-    }
-  }, [botId]);
-  useEffect(() => {
-    void load();
-    const refresh = (event: Event) => {
-      if ((event as CustomEvent<BotTasksEventDetail>).detail?.botId === botId) void load();
-    };
-    window.addEventListener(BOT_TASKS_EVENT, refresh);
-    window.addEventListener("focus", load);
-    return () => {
-      seq.current++;
-      window.removeEventListener(BOT_TASKS_EVENT, refresh);
-      window.removeEventListener("focus", load);
-    };
-  }, [botId, load]);
-
-  const send = async (item: UnfinishedRun, action: "resume" | "restart") => {
-    const last = item.steps.at(-1);
-    if (pending || !last) return;
-    setPending(true);
-    setFailed(false);
-    const text = action === "restart" ? t("botWork.restartRequest", { title: item.title })
-      : t("botWork.continueRequest", { title: item.title, step: last.step, label: labelOf(last) });
-    try {
-      await api("/api/bots/" + encodeURIComponent(botId) + "/messages", {
-        method: "POST", body: JSON.stringify({ text, typed: false, threadId: item.threadId, busyMode: "after", work: { id: item.id, action, failedAt: item.failedAt } }),
-      });
-      setItems((current) => current?.filter((row) => row.id !== item.id));
-      select(undefined);
-    } catch {
-      setFailed(true);
-    } finally {
-      setPending(false);
-      void load();
-    }
-  };
-
+  const { items, selected, select, pending, failed, send } = useUnfinishedWork(botId);
   if (!items) return null;
   const active = selected === null ? null : items.find((item) => item.id === selected) ?? items[0];
   return (
@@ -136,4 +88,62 @@ export function UnfinishedWork({ botId, onOpen }: { botId: string; onOpen: (thre
       {failed && <p role="alert" className="text-danger">{t("botTasks.startFailed")}</p>}
     </section>
   );
+}
+
+export function useUnfinishedWork(botId: string) {
+  const [unavailable, setUnavailable] = useState(false);
+  const [items, setItems] = useState<UnfinishedRun[]>();
+  const [selected, select] = useState<string | null>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    const current = ++seq.current;
+    try {
+      const { work } = await api<{ work?: UnfinishedRun[] }>(listPath(botId) + "?work=1");
+      if (seq.current === current) {
+        setUnavailable(!Array.isArray(work));
+        if (Array.isArray(work)) setItems(work);
+      }
+    } catch {
+      if (seq.current === current) setUnavailable(true);
+      // Keep the last successful read. Older servers have no work list.
+    }
+  }, [botId]);
+  useEffect(() => {
+    void load();
+    const refresh = (event: Event) => {
+      if ((event as CustomEvent<BotTasksEventDetail>).detail?.botId === botId) void load();
+    };
+    window.addEventListener(BOT_TASKS_EVENT, refresh);
+    window.addEventListener("focus", load);
+    return () => {
+      seq.current++;
+      window.removeEventListener(BOT_TASKS_EVENT, refresh);
+      window.removeEventListener("focus", load);
+    };
+  }, [botId, load]);
+
+  const send = async (item: UnfinishedRun, action: "resume" | "restart") => {
+    const last = item.steps.at(-1);
+    if (pending || !last) return;
+    setPending(true);
+    setFailed(false);
+    const text = action === "restart" ? t("botWork.restartRequest", { title: item.title })
+      : t("botWork.continueRequest", { title: item.title, step: last.step, label: labelOf(last) });
+    try {
+      await api("/api/bots/" + encodeURIComponent(botId) + "/messages", {
+        method: "POST", body: JSON.stringify({ text, typed: false, threadId: item.threadId, busyMode: "after", work: { id: item.id, action, failedAt: item.failedAt } }),
+      });
+      setItems((current) => current?.filter((row) => row.id !== item.id));
+      select(undefined);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+      void load();
+    }
+  };
+
+  return { items, selected, select, pending, failed, send, load, unavailable };
 }

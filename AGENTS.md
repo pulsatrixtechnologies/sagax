@@ -183,6 +183,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Bots
 
+- The Primary Bot sets ordered backup AIs for existing bots in one team plan. The server rechecks each target and its model permissions before applying any change (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).

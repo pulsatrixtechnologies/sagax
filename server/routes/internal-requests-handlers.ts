@@ -905,6 +905,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
       title: bot.title,
       section: bot.section ?? "",
       modelSelection: bot.modelSelection,
+      fallback: bot.fallback ?? [],
       chiefOfStaff: Boolean(bot.chiefOfStaff),
       ...(bot.temporary ? { temporary: true } : {}),
     }));

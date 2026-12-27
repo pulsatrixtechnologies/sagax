@@ -65,6 +65,7 @@ import {
   sharedFolderMountArgs,
   sharedFolderProblem,
   sharedFolderRetry,
+  settleWithdrawals,
   sharedFolderWritable,
   sharedFolderUnverified,
   staleFolder,
@@ -421,7 +422,7 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     workspace_path: target.workspaceDir,
     workspace_guest_path: VM_WORKSPACE_GUEST,
     shared_folders: folders,
-    shared_folder_retry: sharedFolderRetry(folders),
+    shared_folder_retry: sharedFolderRetry(target.key),
     shared_folder: folders[0]?.folder ?? null,
     shared_folder_guest_path: folders[0]?.guest ?? SHARED_FOLDER_GUEST,
     viewer_port: target.viewerPort,
@@ -723,6 +724,10 @@ export async function containerComputerStatus(
         }
         status.container = "unknown";
         break;
+      }
+      if (status.container === "missing") {
+        settleWithdrawals(target.key);
+        status.shared_folder_retry = sharedFolderRetry(target.key);
       }
     }
   }

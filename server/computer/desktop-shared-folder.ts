@@ -23,20 +23,26 @@ const refusal = (code: string, message: string) => Object.assign(new Error(messa
 
 export type FolderChange = FolderAccess | "remove";
 
-function choices(): Record<string, DesktopFolder[]> {
+/** A right the person withdrew that no engine confirmed gone yet. Saved with
+ * the choices, so the withdrawal can be finished after a turn or a restart. */
+type Withdrawn = { folder: string; access: "withdrawn" };
+type SavedRow = DesktopFolder | Withdrawn;
+
+function choices(): Record<string, SavedRow[]> {
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8"));
-    const result: Record<string, DesktopFolder[]> = {};
+    const result: Record<string, SavedRow[]> = {};
     for (const [key, value] of Object.entries(saved)) {
       // Upgrade the original single read-only mount without changing its path.
       if (typeof value === "string" && isAbsolute(value)) {
         result[key] = [{ folder: value, access: "read", guest: SHARED_FOLDER_GUEST }];
       } else if (Array.isArray(value)) {
-        result[key] = value.filter(row => typeof row?.folder === "string" && isAbsolute(row.folder)
-          && (row.access === "read" || row.access === "edit")
+        const known = value.filter(row => typeof row?.folder === "string" && isAbsolute(row.folder));
+        result[key] = [...known.filter(row => (row.access === "read" || row.access === "edit")
           && typeof row.guest === "string" && /^\/mnt\/shared(?:-\d+)?$/.test(row.guest))
           .map(({ folder, access, guest, identity }) => ({ folder, access, guest,
-            ...typeof identity === "string" && /^\d+:\d+$/.test(identity) ? { identity } : {} }));
+            ...typeof identity === "string" && /^\d+:\d+$/.test(identity) ? { identity } : {} })),
+          ...known.filter(row => row.access === "withdrawn").map(({ folder }) => ({ folder, access: "withdrawn" as const }))];
       }
     }
     return result;
@@ -46,7 +52,7 @@ function choices(): Record<string, DesktopFolder[]> {
 }
 
 export function desktopFolders(key: string): DesktopFolder[] {
-  const rows = choices()[key] ?? [];
+  const rows = (choices()[key] ?? []).filter(row => row.access !== "withdrawn");
   if (!rows.some(row => row.access === "read" && !row.identity)) return rows;
   // A read share saved before identities were kept: record its directory on
   // first use. An edit share is never completed here, the person chooses it again.
@@ -69,9 +75,16 @@ export function desktopSharedFolder(key: string): string | null {
   return desktopFolders(key)[0]?.folder ?? null;
 }
 
-function save(key: string, rows: DesktopFolder[]) {
+function withdrawals(key: string): string[] {
+  return (choices()[key] ?? []).filter(row => row.access === "withdrawn").map(row => row.folder);
+}
+
+function save(key: string, rows: DesktopFolder[], withdrawn = withdrawals(key)) {
   const all = choices();
-  if (rows.length) all[key] = rows;
+  // Letting a folder be edited again ends its withdrawal.
+  const pending = [...new Set(withdrawn)].filter(folder => !rows.some(row => row.folder === folder && row.access === "edit"));
+  const saved: SavedRow[] = [...rows, ...pending.map(folder => ({ folder, access: "withdrawn" as const }))];
+  if (saved.length) all[key] = saved;
   else delete all[key];
   writeFileAtomic(file(), JSON.stringify(all), { mode: 0o600 });
 }
@@ -81,7 +94,12 @@ export function setDesktopSharedFolder(key: string, folder: string | null): void
   if (folder) {
     try { identity = folderIdentity(folder); } catch { /* keep unavailable choices visible */ }
   }
-  save(key, folder ? [{ folder, access: "read", guest: SHARED_FOLDER_GUEST, identity }] : []);
+  save(key, folder ? [{ folder, access: "read", guest: SHARED_FOLDER_GUEST, identity }] : [], []);
+}
+
+/** Every engine confirmed that the desktop is gone, and its mounts with it. */
+export function settleWithdrawals(key: string): void {
+  if (withdrawals(key).length) save(key, desktopFolders(key), []);
 }
 
 const changedFolder = () => refusal("shared_folder_changed", "The shared folder changed. Choose it again.");
@@ -100,7 +118,10 @@ const staleRefusal = (rows: DesktopFolder[]) => {
 };
 
 /** The folder change the person can send again to put this desktop right. */
-export function sharedFolderRetry(rows: DesktopFolder[]): { folder: string; change: FolderChange } | null {
+export function sharedFolderRetry(key: string): { folder: string; change: FolderChange } | null {
+  const rows = desktopFolders(key);
+  const [folder] = withdrawals(key);
+  if (folder) return { folder, change: rows.some(item => item.folder === folder) ? "read" : "remove" };
   const row = unchosen(rows);
   return row ? { folder: row.folder, change: "edit" } : null;
 }
@@ -133,10 +154,11 @@ export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
   if (!stillSaved(key, rows) || staleFolder(rows)) throw staleRefusal(rows);
 }
 
-function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange): DesktopFolder[] {
+function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange, pending: string[] = []): DesktopFolder[] {
   if (!change) rows = rows.slice(1);
   if (change === "remove") {
     const kept = rows.filter(row => row.folder !== folder);
+    if (kept.length === rows.length && folder && pending.includes(folder)) return rows;
     if (kept.length === rows.length) throw changedFolder();
     return kept;
   }
@@ -263,23 +285,30 @@ export async function changeSharedFolder(
     if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400, code: checked.code });
     folder = checked.folder;
   }
-  const next = changed(previous, folder, change);
+  const pending = withdrawals(target.key);
+  const next = changed(previous, folder, change, pending);
   // Persist a withdrawal before any runtime call. Neither a failed removal
   // nor a failed restart may restore write access.
-  const revoking = folder === null || change === "remove" || previous.some(row =>
-    !next.some(item => item.folder === row.folder && (row.access === "read" || item.access === "edit")));
-  if (revoking) save(target.key, next);
+  const lost = previous.filter(row =>
+    !next.some(item => item.folder === row.folder && (row.access === "read" || item.access === "edit"))).map(row => row.folder);
+  const revoking = folder === null || change === "remove" || lost.length > 0 ||
+    (change === "read" && folder !== null && pending.includes(folder));
+  if (revoking) save(target.key, next, [...pending, ...lost]);
   if (deps.busy) throw refusal("in_use", "The Local VM is busy. Stop the turn first");
   if (revoking) {
     const unverified = (): never => { throw sharedFolderUnverified(); };
     const before = await deps.status(true).catch(unverified);
     if (!before.daemonUp || before.container === "unknown") throw sharedFolderUnverified();
-    if (before.container === "missing") return before;
+    if (before.container === "missing") {
+      settleWithdrawals(target.key);
+      return before;
+    }
     const result = await deps.act("remove").catch(unverified);
     if (result.runtime !== before.runtime || result.container !== "missing") throw sharedFolderUnverified();
     const confirmed = await deps.status(true).catch(unverified);
     if (!confirmed.daemonUp || confirmed.container !== "missing" || confirmed.runtime !== before.runtime ||
         before.available?.some(engine => !confirmed.available?.includes(engine))) throw sharedFolderUnverified();
+    settleWithdrawals(target.key);
     if (before.container !== "running" || !before.image) return confirmed;
     const started = await deps.act("run");
     if (started.container !== "running" || started.persistence !== "durable") throw sharedFolderUnverified();

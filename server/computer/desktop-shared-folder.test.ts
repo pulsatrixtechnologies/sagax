@@ -516,3 +516,54 @@ describe("choices saved by an earlier version", () => {
     expect((await containerComputerStatus(running.run, "linux", chosen)).persistence).toBe("durable");
   });
 });
+
+describe("a withdrawal that was saved but not confirmed", () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  /** The real status and actions, on a Docker that holds the editable desktop. */
+  const live = () => {
+    const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder, true)] });
+    const status = (verifyAbsence?: boolean) => containerComputerStatus(fake.run, "linux", chosen, { verifyAbsence, probeDesktop: false });
+    const act = (action: "remove" | "run") => containerComputerAction(action, fake.run, "linux", chosen);
+    return { fake, status, deps: { status, act } };
+  };
+
+  it.each(["remove", "read"] as const)("is finished by the same request after the turn (%s)", async change => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const { fake, status, deps } = live();
+    for (let i = 0; i < 2; i++) {
+      await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, change)).rejects.toMatchObject({ code: "in_use" });
+    }
+    expect((await status()).shared_folder_retry).toEqual({ folder, change });
+    expect(fake.calls.some(call => call[1] === "rm")).toBe(false);
+
+    const done = await changeSharedFolder(chosen, folder, deps, change);
+    expect(done).toMatchObject({ container: "missing", shared_folder_retry: null });
+    expect(fake.calls.some(call => call[1] === "rm")).toBe(true);
+    expect(desktopFolders(chosen.key).map(row => row.access)).toEqual(change === "read" ? ["read"] : []);
+    // finished: the name is unknown again
+    if (change === "remove") await expect(changeSharedFolder(chosen, folder, deps, change)).rejects.toMatchObject({ code: "shared_folder_changed" });
+  });
+
+  it("is finished after an unverified reply, and still refuses another name", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const { fake, deps } = live();
+    const act = async () => { throw new Error("runtime unavailable"); };
+    await expect(changeSharedFolder(chosen, folder, { ...deps, act }, "remove")).rejects.toMatchObject({ code: "shared_folder_unverified" });
+    await expect(changeSharedFolder(chosen, root, deps, "remove")).rejects.toMatchObject({ code: "shared_folder_changed" });
+    expect(fake.calls.some(call => call[1] === "rm")).toBe(false);
+    await expect(changeSharedFolder(chosen, folder, deps, "remove")).resolves.toMatchObject({ container: "missing" });
+  });
+
+  it("is over once the desktop is removed another way, or the person lets it edit again", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const { status, deps } = live();
+    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, "remove")).rejects.toMatchObject({ code: "in_use" });
+    await deps.act("remove");
+    expect((await status()).shared_folder_retry).toBeNull();
+
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, "read")).rejects.toMatchObject({ code: "in_use" });
+    await changeSharedFolder(chosen, folder, deps, "edit");
+    expect((await status()).shared_folder_retry).toBeNull();
+  });
+});

@@ -489,11 +489,14 @@ private extension ComputerController {
                         try await Task.sleep(nanoseconds: 12_000_000_000)
                         if !ready { connection.cancel() }
                     }
-                    defer { timeout.cancel() }
+                    let heartbeat = RemoteHeartbeat()
+                    let watching = Task { await heartbeat.watch(connection) }
+                    defer { timeout.cancel(); watching.cancel() }
                     try await connection.send(.string(#"{"t":"hello","caps":["typed","screens"]}"#))
                     try await connection.send(.string(#"{"t":"grant","on":false}"#))
                     while !Task.isCancelled {
                         let message = try await connection.receive()
+                        heartbeat.heard()
                         guard socket === connection else { return }
                         switch message {
                         case let .data(bytes):

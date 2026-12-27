@@ -10,7 +10,6 @@
 import { createHash } from "node:crypto";
 
 import { buildArtifactDocument } from "../../src/lib/artifact-document.ts";
-import { encodeSkinTokens } from "../../src/lib/page-theme.ts";
 import { WIDGET_SANDBOX } from "../../src/lib/rich-blocks.ts";
 import { fallbackWidgetTokens, widgetThemeFromTokens } from "../../src/lib/widget-kit.ts";
 import type { Artifact } from "../../shared/artifacts.ts";
@@ -39,7 +38,7 @@ export function createArtifactThumbnails(capture: ThumbnailCapture, font: () => 
       const skin = look.skin;
       // one still per document, data and look: a refresh that changes
       // nothing answers the kept one
-      const key = `${artifact.id}:${digest(JSON.stringify([scheme, encodeSkinTokens(skin), artifact.html, artifact.data ?? null]))}`;
+      const key = `${artifact.id}:${digest(JSON.stringify([scheme, skin ?? null, artifact.html, artifact.data ?? null]))}`;
       const known = kept.get(key);
       if (known) {
         kept.delete(key);

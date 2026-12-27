@@ -349,6 +349,10 @@ export const MCP_LEFT_OUT_WHY: Record<PersonalMcpLeftOutReason, string> = {
   computer_off: "it runs on their own computer, which is not connected to Sagax right now (they start Sagax on that computer)",
   computer_network_off: "it runs on their own computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
   computer_outdated: "it runs on their own computer, where the Sagax app is too old to reach it (they update Sagax on that computer)",
+  enrolled_off: "it runs on a computer they enrolled for remote access, which is not answering right now (they turn that computer on)",
+  path_not_allowed: "their rule for the computer that reaches it keeps you out of that computer (they change that computer's access for their bots)",
+  network_computer_off: "it is on their private network, reached through Sagax on their computer, which is not connected right now (they start Sagax on that computer)",
+  network_routing_off: "it is on their private network, reached through their computer, where their option \"Route traffic through this computer\" is off (they turn it on in their computer's settings in Sagax)",
   computer_only: "it runs on their own computer, and this turn does not work on that computer; a conversation whose Workspace is their computer reaches it",
   computer_engine: "it runs on their own computer, and the engine you run on cannot reach that computer from Sagax; a bot on another engine, such as Claude Code or Codex, reaches it",
 };

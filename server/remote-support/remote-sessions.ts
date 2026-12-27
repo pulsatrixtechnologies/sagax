@@ -65,6 +65,8 @@ import type { AdminSessionInput } from "../../shared/remote-session-admin.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
 import { remoteCommandReadOnly } from "./remote-session-exec.ts";
 import { HOST_SESSION_LIFE_MS, HOST_GATEWAY_CLOSE_MS, HOST_OS_READ_WAIT_MAX_MS, withinLimit } from "./host-gateway-bound.ts";
+import { connectSessionPort } from "./remote-port-connect.ts";
+import type { SpawnPortStream } from "./remote-port-stream.ts";
 import { createTunnelQueue, isTunnelRefusal, SESSION_STOP_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, type TunnelRefusal } from "./tunnel-queue.ts";
 
 /** A call the tunnel queue never sent. `closed` starts with the words the
@@ -161,6 +163,8 @@ export type RemoteSessionDeps = {
   controlAudit?: { write(event: ControlAuditEvent): void };
   /** How the control helper is spawned (default: tailcat ssh over the tunnel). Tests inject a fake. */
   controlSpawn?: SpawnControl;
+  /** The same for a stream to a port of the computer (`connectPort`). */
+  portSpawn?: SpawnPortStream;
   /** The system ssh client tailcat execs (default: looked up on this host). */
   systemSsh?: () => string | null;
   /** How long a tailcat call waits for its turn on a busy tunnel (tests). */
@@ -209,6 +213,8 @@ export type RemoteSessionEnv = {
   sshQueued: (session: StoredSession, command: string, timeoutMs: number, force?: boolean) => Promise<CommandResult | TunnelRefusal | null>;
   /** One tailcat call for a session, after the ones already on its tunnel. */
   tunnelRun: (session: StoredSession, argv: (tunnel: { keyPath: string; address: string }) => string[], timeoutMs: number, force?: boolean, ownWaitMs?: number) => Promise<CommandResult | TunnelRefusal | null>;
+  /** The tunnel held for a stream that stays open (`connectPort`). */
+  holdTunnel: (session: StoredSession, keyPath: string) => ReturnType<ReturnType<typeof createTunnelQueue>["hold"]>;
   /** The session closed: drop its queue and stop its running call. */
   endTunnel: (session: StoredSession) => Promise<void>;
   reading: Map<string, Promise<void>>;
@@ -328,6 +334,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     if (!tunnel) return Promise.resolve(null);
     return queue.submit(tunnel.keyPath, argv(tunnel), timeoutMs, force ? () => true : stillLive(session, tunnel.keyPath), ownWaitMs);
   };
+  /** The tunnel itself, for a stream that stays open: same queue, same rule. */
+  const holdTunnel = (session: StoredSession, keyPath: string) => queue.hold(keyPath, stillLive(session, keyPath));
   /** The session closed: its waiting calls are refused (never sent) and the
    * running one stopped; resolves once the tunnel is free. */
   const endTunnel = async (session: StoredSession): Promise<void> => {
@@ -490,6 +498,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     ssh,
     sshQueued,
     tunnelRun,
+    holdTunnel,
     endTunnel,
     reading,
     inspect,
@@ -1025,6 +1034,10 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
         timedOut: Boolean(result.timedOut),
       };
     },
+    /** One byte stream to a port of that computer (#9928): remote-port-connect.ts. */
+    connectPort: (input: { principalId: string; botId: string; id: string; port: number; actor?: string }) =>
+      connectSessionPort(env, ops.target({ ...input, threadId: "" }), { port: input.port, actor: input.actor, refusal: refusalText, spawn: deps.portSpawn,
+        readOs: (session) => withinLimit(inspect(session), deps.osReadWaitMaxMs ?? HOST_OS_READ_WAIT_MAX_MS, undefined) }),
     /** Whether the tunnel still answers (#3492) and the card's bounded
      * measurement (remote-session-latency.ts): one tailcat ping per ask. */
     reachable: (input: { principalId: string; botId: string; id: string }) => pings.reachable(input),

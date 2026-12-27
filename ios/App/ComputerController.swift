@@ -96,6 +96,7 @@ final class ComputerController: ObservableObject {
     }
 
     private var wire = RemoteWire()
+    private var lifecycle = RemoteViewerLifecycle()
     @Published private(set) var ready = false
     var canDrive: Bool { remoteSession == nil || (ready && remoteSession?.screenReadOnly != true) }
 
@@ -149,6 +150,34 @@ final class ComputerController: ObservableObject {
             let client = clientProvider()
             let botId = botId, leaseId = leaseId
             Task { _ = try? await client?.releaseComputerControl(botId: botId, controlLeaseId: leaseId) }
+        }
+    }
+
+    /// The remote viewer's scene changed (`RemoteViewerLifecycle`).
+    func sceneChanged(_ scene: RemoteViewerLifecycle.Scene) {
+        guard remoteSession != nil else { return }
+        switch lifecycle.scene(scene) {
+        case .none: break
+        case .liftInputs: if isHeld { enqueue(translator.events(for: .dragEnded)) }
+        case .releaseControl: releaseForBackground()
+        }
+    }
+
+    /// Asks for the moment it takes to tell the server before iOS suspends
+    /// the app: nothing may stay pressed on the other computer.
+    private func releaseForBackground() {
+        guard phase != .idle else { return }
+        let app = UIApplication.shared
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        let finish = {
+            guard assertion != .invalid else { return }
+            app.endBackgroundTask(assertion)
+            assertion = .invalid
+        }
+        assertion = app.beginBackgroundTask(withName: "remote-control-release") { finish() }
+        Task {
+            await releaseControl()
+            finish()
         }
     }
 
@@ -343,7 +372,8 @@ final class ComputerController: ObservableObject {
             do {
                 for message in try wire.messages(batch, width: Double(remoteSize.width), height: Double(remoteSize.height)) {
                     guard phase == .held, self.socket === socket, !Task.isCancelled else { break }
-                    try await socket.send(.string(message))
+                    try await socket.send(.string(message.text))
+                    if message.pauseNanoseconds > 0 { try? await Task.sleep(nanoseconds: message.pauseNanoseconds) }
                 }
             } catch { socket.cancel() }
             return

@@ -16,11 +16,25 @@ public struct RemoteWire {
         return jpeg.starts(with: [0xff, 0xd8]) ? Data(jpeg) : nil
     }
 
-    public mutating func messages(_ input: [ComputerInputEvent], width: Double, height: Double) throws -> [String] {
+    /// One socket message, and how long to wait before the next one.
+    public struct Message: Sendable {
+        public let text: String
+        public let pauseNanoseconds: UInt64
+    }
+
+    /// The server drops what passes 200 events a second, moves aside: a long
+    /// paste would lose lines. At 120, a full message still fits on top.
+    private static let eventsPerSecond: UInt64 = 120
+
+    public mutating func messages(_ input: [ComputerInputEvent], width: Double, height: Double) throws -> [Message] {
         let events = translate(input, width: width, height: height)
         return try stride(from: 0, to: events.count, by: 64).map { offset in
             let batch = Array(events.dropFirst(offset).prefix(64))
-            return String(decoding: try JSONSerialization.data(withJSONObject: ["t": "ev", "e": batch]), as: UTF8.self)
+            let counted = UInt64(batch.filter { $0["t"] as? String != "m" }.count)
+            return Message(
+                text: String(decoding: try JSONSerialization.data(withJSONObject: ["t": "ev", "e": batch]), as: UTF8.self),
+                pauseNanoseconds: counted * 1_000_000_000 / Self.eventsPerSecond
+            )
         }
     }
 

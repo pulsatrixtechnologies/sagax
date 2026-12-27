@@ -120,7 +120,7 @@ struct ComputerView: View {
         Group { screens }
             .modifier(RemoteViewerPresentation(model: remoteHosts))
             .onValueChange(of: scenePhase) { phase in
-                if remote, phase != .active { Task { await controller.releaseControl() } }
+                controller.sceneChanged(phase == .active ? .active : phase == .background ? .background : .inactive)
             }
             .onAppear {
                 guard !remote else { return }

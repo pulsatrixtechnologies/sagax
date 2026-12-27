@@ -40,10 +40,10 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     const second = initial.find(bot => bot.id !== first.id)!;
     const selectBot = async (name: string) => {
       await dismissOverlays({ evaluate, snapshot });
-      return evaluate(`(() => {
-      const button = [...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}));
-      if (!button) throw new Error('Missing fixture bot'); button.click(); return true;
-    })()`);
+      // The fixture API can list bots before the renderer has populated its buttons.
+      const button = `[...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}))`;
+      await expect.poll(() => evaluate(`Boolean(${button})`), { timeout: 30_000 }).toBe(true);
+      await evaluate(`${button}.click(); true`);
     };
     // #6954 stopped drawing the per-bot card of General > Advanced, the one
     // screen with a bot's tool selection (M-20261208-050, M-20261208-051: the

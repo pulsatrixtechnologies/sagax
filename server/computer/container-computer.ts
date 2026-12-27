@@ -12,6 +12,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { shellQuote } from "../../electron/script-pty.mjs";
 import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { DATA_DIR } from "../config.ts";
 import { commandVariablesScript, withStdinCommandVariables } from "../vault/credential-command-env.ts";
@@ -27,6 +28,7 @@ import {
   guestIdsCommand,
   guestIdsFor,
   GUEST_UID,
+  SUPERVISORD,
   podmanSecurityIsHardened,
   type DockerHardeningConfig,
   type HostUser,
@@ -49,19 +51,29 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import { containerAbsent, enginesToConfirm, findDesktop, inspectContainer, noticeEngine, rememberEngine } from "./container-presence.ts";
 import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
   appleFolderNeedsQuoting,
-  assertSharedFolderAvailable,
+  assertCurrentFolders,
+  chooseAgainProblem,
+  editMountChecks,
+  markFolders,
   desktopFolders,
+  renewReadFolders,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
   sharedFolderMountArgs,
+  sharedFolderNotSeen,
   sharedFolderProblem,
+  sharedFolderRetry,
+  settleWithdrawals,
   sharedFolderWritable,
+  sharedFolderUnverified,
+  staleFolder,
 } from "./desktop-shared-folder.ts";
-import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
+import { desktopExists, RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
 export type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
@@ -70,11 +82,8 @@ import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsA
 const run = execChildAsync;
 const SCREENSHOT_STATUS_TTL_MS = 10_000;
 
-export type CommandRunner = (
-  command: string,
-  args: string[],
-  timeout?: number,
-) => Promise<{ stdout: string }>;
+import type { CommandRunner } from "./command-runner.ts";
+export type { CommandRunner };
 
 export const CUA_DRIVER_VERSION = "0.58.1";
 export const BASE_IMAGE_REPOSITORY = "docker.io/trycua/xfce-cua";
@@ -324,12 +333,14 @@ async function installed(
   cmd: string,
   runner: CommandRunner,
   platform: NodeJS.Platform,
-): Promise<boolean> {
+): Promise<boolean | "unknown"> {
   try {
     await runner(platform === "win32" ? "where.exe" : "/usr/bin/which", [cmd], 4000);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // Both programs exit with 1 when there is none. A timeout says nothing.
+    const { code, killed } = error as { code?: unknown; killed?: boolean };
+    return code === 1 && !killed ? false : "unknown";
   }
 }
 
@@ -345,6 +356,12 @@ export async function containerRuntimeStatus(
   runner: CommandRunner = sh,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ContainerRuntimeStatus> {
+  const { runtime, available, daemonUp } = await probeEngines(runner, platform);
+  return { runtime, available, daemonUp };
+}
+
+/** `up`: the engines that answered. `unsure`: those that may be installed. */
+async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): Promise<ContainerRuntimeStatus & { up: Runtime[]; unsure: Runtime[] }> {
   // Podman is the supported Windows VM lane and owns the pinned managed image.
   // Docker may also be installed and healthy on the same host, so the generic
   // Docker-first order would silently select an empty, unrelated image store.
@@ -352,7 +369,7 @@ export async function containerRuntimeStatus(
     ? ["podman", "docker"]
     : RUNTIMES.filter((runtime) => runtime !== "container" || platform === "darwin");
   const present = await Promise.all(candidates.map((runtime) => installed(runtime, runner, platform)));
-  const available = candidates.filter((_, index) => present[index]);
+  const available = candidates.filter((_, index) => present[index] === true);
   const healthy = await Promise.all(
     available.map(async (candidate) => {
       try {
@@ -377,6 +394,8 @@ export async function containerRuntimeStatus(
     runtime: healthyIndex >= 0 ? available[healthyIndex] : (available[0] ?? null),
     available,
     daemonUp: healthyIndex >= 0,
+    up: available.filter((_, index) => healthy[index]),
+    unsure: candidates.filter((_, index) => present[index] === "unknown"),
   };
 }
 
@@ -394,7 +413,7 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     image: false,
     imageMatches: false,
     managed: false,
-    container: "missing",
+    container: "unknown",
     network: "unknown",
     security: "unknown",
     persistence: "unknown",
@@ -413,6 +432,7 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     workspace_path: target.workspaceDir,
     workspace_guest_path: VM_WORKSPACE_GUEST,
     shared_folders: folders,
+    shared_folder_retry: sharedFolderRetry(target.key),
     shared_folder: folders[0]?.folder ?? null,
     shared_folder_guest_path: folders[0]?.guest ?? SHARED_FOLDER_GUEST,
     viewer_port: target.viewerPort,
@@ -461,11 +481,12 @@ export function autoLocalVmAttachable(status: ContainerComputerStatus): boolean 
 function statusProblem(status: ContainerComputerStatus): string | null {
   if (!status.runtime) return "Install a supported container runtime first";
   if (!status.daemonUp) return `Start ${status.runtime} first`;
+  if (status.container === "unknown") return "Could not inspect the Local VM";
   if (!status.image) return `Prepare the Cua desktop image with Driver ${CUA_DRIVER_VERSION}`;
   if (status.container === "missing" && !status.create_supported) {
     return "Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port";
   }
-  const shared = status.container === "running" ? null : folderProblem(status);
+  const shared = chooseAgainProblem(status.shared_folders ?? []) ?? (status.container === "running" ? null : folderProblem(status));
   if (shared) return shared;
   if (status.container === "missing") return "Create the Local VM";
   const existing = existingContainerProblem(status);
@@ -593,17 +614,28 @@ export async function containerComputerStatus(
   platform: NodeJS.Platform = process.platform,
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
   /** `sameBootDesktop`: local-vm-boot.ts */
-  options: { probeDesktop?: boolean; sameBootDesktop?: boolean } = {},
+  options: { probeDesktop?: boolean; sameBootDesktop?: boolean; verifyAbsence?: boolean } = {},
 ): Promise<ContainerComputerStatus> {
   const status = emptyStatus(platform, target);
-  const runtimeStatus = await containerRuntimeStatus(runner, platform);
+  const runtimeStatus = await probeEngines(runner, platform);
   status.available = runtimeStatus.available;
   status.runtime = runtimeStatus.runtime;
   status.daemonUp = runtimeStatus.daemonUp;
-  status.create_supported = target.key === SHARED_LOCAL_VM_TARGET.key || status.runtime !== "container";
+  const createSupported = () => target.key === SHARED_LOCAL_VM_TARGET.key || status.runtime !== "container";
+  status.create_supported = createSupported();
   if (!status.runtime || !status.daemonUp) {
     status.problem = statusProblem(status);
     return status;
+  }
+  // The preferred engine can change between probes, so a removal or a
+  // withdrawal looks in every engine, the one that made the desktop first.
+  const found = options.verifyAbsence
+    ? await findDesktop(runner, target, { preferred: status.runtime, up: runtimeStatus.up, installed: [...status.available, ...runtimeStatus.unsure] })
+    : null;
+  if (found) {
+    status.runtime = found.engine;
+    status.unanswered = found.unanswered;
+    status.create_supported = createSupported();
   }
 
   try {
@@ -616,7 +648,7 @@ export async function containerComputerStatus(
   }
 
   try {
-    const { stdout } = await runner(status.runtime, ["inspect", target.containerName]);
+    const { stdout } = await inspectContainer(runner, status.runtime, target.containerName);
     if (status.runtime === "container") {
       const inspected = JSON.parse(stdout) as Array<{
         configuration?: {
@@ -631,6 +663,7 @@ export async function containerComputerStatus(
         status?: { state?: string };
       }>;
       const detail = inspected[0];
+      if (!detail) throw new Error("Empty desktop inspection");
       status.container = detail?.status?.state === "running" ? "running" : "stopped";
       status.network = applePortsAreLocal(detail?.configuration?.publishedPorts) ? "loopback" : "unsafe";
       status.viewer_port = appleViewerPort(detail?.configuration?.publishedPorts, target.viewerPort);
@@ -672,6 +705,7 @@ export async function containerComputerStatus(
         Image?: string;
       }>;
       const detail = inspected[0];
+      if (!detail) throw new Error("Empty desktop inspection");
       status.container = detail?.State?.Running ? "running" : "stopped";
       status.stopped_at = status.container === "stopped" ? detail?.State?.FinishedAt ?? null : null;
       status.started_at = status.container === "running" ? detail?.State?.StartedAt ?? null : null;
@@ -697,10 +731,18 @@ export async function containerComputerStatus(
       ) ? "hardened" : "unsafe";
       status.viewer_url = viewerUrl(viewerPassword(detail?.Config?.Env), status.viewer_port);
     }
-  } catch {
-    // No container with this name.
+  } catch (error) {
+    status.container = containerAbsent(error, status.runtime, target.containerName) && found?.absent !== false ? "missing" : "unknown";
+    if (found && status.container === "missing") {
+      settleWithdrawals(target.key);
+      status.shared_folder_retry = sharedFolderRetry(target.key);
+    }
   }
+  if (status.managed) noticeEngine(target.key, status.runtime);
+  const retry = status.shared_folder_retry;
+  if (retry && retry.change !== "edit" && !desktopExists(status)) retry.engines = enginesToConfirm(target.key, status.available);
 
+  if (status.persistence === "durable" && staleFolder(status.shared_folders ?? [])) status.persistence = "unsafe";
   const canProbe = options.probeDesktop !== false &&
     status.container === "running" &&
     status.imageMatches &&
@@ -864,7 +906,11 @@ export function containerRunArgs(
       : `127.0.0.1::${INTERNAL_VIEWER_PORT}`,
     IMAGE,
   );
-  if (guestIds) common.push(...guestIdsCommand(guestIds));
+  const checks = editMountChecks(desktop.sharedFolders ?? [], desktop.platform);
+  const boot = guestIds ? guestIdsCommand(guestIds) : [];
+  if (checks.length) {
+    common.push("sh", "-c", [...checks, boot.length ? 'exec "$@"' : `exec ${SUPERVISORD}`].join("\n"), "desktop", ...boot);
+  } else common.push(...boot);
   return common;
 }
 
@@ -903,7 +949,7 @@ export async function containerComputerAction(
   resources: DesktopResources = DEFAULT_DESKTOP_RESOURCES,
 ): Promise<ContainerComputerStatus> {
   if (runner === sh && platform === process.platform) screenshotStatusCache.delete(target.key);
-  const before = await containerComputerStatus(runner, platform, target);
+  const before = await containerComputerStatus(runner, platform, target, { verifyAbsence: action === "remove" });
   const runtime = before.runtime;
   if (!runtime) throw Object.assign(new Error(before.problem ?? "No container runtime is installed"), { status: 409 });
   if (!before.daemonUp) throw Object.assign(new Error(before.problem ?? `${runtime} is not running`), { status: 409 });
@@ -923,6 +969,7 @@ export async function containerComputerAction(
   if (action === "stop" && before.container !== "running") {
     throw Object.assign(new Error("The Local VM is not running"), { status: 409 });
   }
+  if (action === "remove" && before.container === "unknown") throw sharedFolderUnverified();
   if (action === "remove" && before.container === "missing") return before;
   if (action === "remove" && !before.managed) {
     throw Object.assign(
@@ -936,14 +983,21 @@ export async function containerComputerAction(
   const folderRefusal = action === "run" ? localVmFolderRefusal(target) : null;
   if (folderRefusal) throw Object.assign(new Error(folderRefusal), { status: 409 });
 
-  if (action === "run" || action === "start") for (const row of before.shared_folders ?? []) assertSharedFolderAvailable(row.folder);
+  const launching = action === "run" || action === "start";
+  const folders = launching ? renewReadFolders(target.key, before.shared_folders ?? []) : [];
+  if (launching) assertCurrentFolders(target.key, folders);
 
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
   } else {
+    const first = !localVmWorkspaceExists(target);
     if (action === "run") await ensureVmWorkspace(platform, target, runtime);
     if (action === "start" && runtime !== "container") {
       await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
+    }
+    if (launching) {
+      assertCurrentFolders(target.key, folders);
+      rememberEngine(target.key, runtime, first);
     }
     const args =
       action === "run"
@@ -951,21 +1005,36 @@ export async function containerComputerAction(
           platform,
           resources,
           hostUser: currentHostUser(platform),
-          sharedFolders: before.shared_folders,
+          sharedFolders: folders,
         })
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
-    await runner(runtime, args, 2 * 60_000);
-    if (before.shared_folder && runtime !== "container" && (action === "run" || action === "start")) {
-      const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
-      if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
-        await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
-        throw sharedFolderWritable();
+    const marks = markFolders(folders, platform); // nothing may fail between this and its removal
+    try {
+      await runner(runtime, args, 2 * 60_000);
+      if (folders.length && runtime !== "container") {
+        const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
+        const open = folders.filter(row => !seen || !sharedFolderIsSealed(seen.stdout, row));
+        if (open.length) {
+          await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
+          throw open.some(row => row.access === "edit") ? sharedFolderNotSeen() : sharedFolderWritable();
+        }
       }
+      if (folders.length) {
+        try {
+          await marks.confirm(script => runner(runtime, ["exec", "-u", "cua", target.containerName, "sh", "-c", script]));
+          assertCurrentFolders(target.key, folders);
+        } catch (error) {
+          await runner(runtime, ["rm", runtime === "container" ? "--force" : "-f", target.containerName], 120_000);
+          throw error;
+        }
+      }
+    } finally {
+      marks.remove();
     }
   }
-  return containerComputerStatus(runner, platform, target);
+  return containerComputerStatus(runner, platform, target, { verifyAbsence: action === "remove" });
 }
 
 /** Cheap capacity probe used by the per-bot pool. It deliberately checks an
@@ -1257,7 +1326,8 @@ export function setupCommands(
     };
   }
   const sharedFolders = desktopFolders(target.key);
-  const command = (args: string[]) => [runtime, ...args].join(" ");
+  const command = (args: string[]) => [runtime, ...args.map(arg =>
+    sharedFolders.length && /[^a-zA-Z0-9_./:=,@+-]/.test(arg) ? shellQuote(arg) : arg)].join(" ");
   return {
     install,
     runtimeStart,
@@ -1265,10 +1335,11 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
+      staleFolder(sharedFolders) ||
       runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || sharedFolders.some(row => appleFolderNeedsQuoting(row.folder)))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {
-          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolders,
+          platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolders,
         })),
     start: command(["start", target.containerName]),
     stop: command(["stop", target.containerName]),

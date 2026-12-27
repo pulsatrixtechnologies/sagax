@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Folder, FolderPlus, Monitor } from "lucide-react";
 import { PANEL_CARD, PANEL_LABEL } from "@/lib/grouped-card";
 import { t } from "@/lib/i18n";
+import { containerEngineNames } from "@/lib/server-error-text";
 import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { PILL, PLAIN_FIELD, PRIMARY_PILL } from "../SettingsPrimitives";
 import { computerInventoryRequest, jsonPostRequest, requestSharedFolder } from "../LocalComputerSection.tsx-parts/inventoryApi";
@@ -16,7 +17,7 @@ const arrow = <ChevronDown aria-hidden size={12} className="pointer-events-none 
 
 function confirmed(status: Status) {
   if (!status.daemonUp || !Array.isArray(status.shared_folders)
-    || (status.container !== "missing" && status.persistence !== "durable")) throw new Error();
+    || (!status.shared_folder_retry && status.container !== "missing" && status.persistence !== "durable")) throw new Error();
   return status.shared_folders;
 }
 
@@ -72,34 +73,52 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
   const url = desktop.id ? `/api/bots/${encodeURIComponent(desktop.id)}/local-computer` : "/api/local-computer";
   const [rows, setRows] = useState<Share[]>();
   const [failed, setFailed] = useState<Change>();
+  // The change the desktop itself still waits for: failed is that one.
+  const [waiting, setWaiting] = useState(false);
+  /** The engines it waits for, and why the last request was refused. */
+  const [engines, setEngines] = useState<string[]>([]);
+  const [refused, setRefused] = useState<string>();
   const [unknown, setUnknown] = useState(false);
   const [path, setPath] = useState<string>();
   const [reload, setReload] = useState(0);
+  /** Keep what the desktop still waits for in view, whatever a reply said. */
+  function show(status: Status, otherwise?: (rows: Share[]) => Change | undefined) {
+    const actual = confirmed(status);
+    setRows(actual);
+    const retry = status.shared_folder_retry;
+    setWaiting(!!retry);
+    setEngines(retry?.engines ?? []);
+    setFailed(retry ? { folder: retry.folder, change: retry.change } : otherwise?.(actual));
+    setUnknown(false);
+  }
   useEffect(() => {
     const controller = new AbortController();
     setRows(undefined);
     setFailed(undefined);
+    setRefused(undefined);
     setUnknown(false);
     void requestSharedFolder([url, { signal: controller.signal, cache: "no-store" }])
-      .then(status => setRows(confirmed(status as Status)))
+      .then(status => show(status as Status))
       .catch(() => { if (!controller.signal.aborted) setUnknown(true); });
     return () => controller.abort();
   }, [url, reload]);
 
   async function save(action: Change) {
     setBusy(true);
+    setRefused(undefined);
     try {
       const result = await requestSharedFolder(jsonPostRequest(url + "/shared-folder", action));
-      setRows(confirmed(result as Status));
-      setFailed(undefined);
-    } catch {
+      show(result as Status);
+    } catch (error) {
+      setRefused((error as { localized?: string }).localized);
       // A lost reply can mean the change succeeded. Read back before saying it failed.
       try {
-        const actual = confirmed(await requestSharedFolder([url, { cache: "no-store" }]) as Status);
-        setRows(actual);
-        const current = actual.find(row => row.folder === action.folder);
-        setFailed((action.change === "remove" ? !current : current?.access === action.change) ? undefined : action);
+        show(await requestSharedFolder([url, { cache: "no-store" }]) as Status, actual => {
+          const current = actual.find(row => row.folder === action.folder);
+          return (action.change === "remove" ? !current : current?.access === action.change) ? undefined : action;
+        });
       } catch {
+        setFailed(action);
         setUnknown(true);
       }
     } finally {
@@ -113,10 +132,18 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
     setPath(undefined);
     if (!rows?.some(row => row.folder === folder)) await save({ folder, change: "read" });
   }
-  if (unknown) return <div role="alert" className={PANEL_LABEL}>{t("desktopFolders.unknown")} <button type="button" className={PILL} onClick={() => setReload(n => n + 1)}>{t("chat.retry")}</button></div>;
+  if (unknown) return <div role="alert" className={PANEL_LABEL}>{t("desktopFolders.unknown")} <button type="button" className={PILL} disabled={busy}
+    onClick={() => void (failed && failed.change !== "edit" && rows?.some(row => row.folder === failed.folder) ? save(failed) : setReload(n => n + 1))}>{t("chat.retry")}</button></div>;
   if (!rows) return null;
-  const pending = failed && !rows.some(row => row.folder === failed.folder) && failed.change !== "remove" ? failed : undefined;
+  const pending = failed && !waiting && !rows.some(row => row.folder === failed.folder) && failed.change !== "remove" ? failed : undefined;
   const visible: Share[] = pending ? [...rows, { folder: pending.folder, access: pending.change === "edit" ? "edit" : "read" }] : rows;
+  // A withdrawal still to confirm: retried beside whatever else the person shares.
+  const withdrawing = waiting && failed && failed.change !== "edit" ? failed : undefined;
+  const cause = refused ?? (engines.length ? t("desktopFolders.waitingEngines", { engines: containerEngineNames(engines) }) : t("desktopFolders.retryEnds"));
+  const message = !failed ? null
+    : withdrawing ? `${t("desktopFolders.withdrawing", { folder: withdrawing.folder })} ${cause}`
+    : waiting ? t("desktopFolders.chooseAgain", { folder: failed.folder })
+    : refused ?? t(pending ? "desktopFolders.failed" : "vm.sharedFolder.error");
   return <>
     {!rows.length && <p className="text-[14px] text-ink-secondary">{t("desktopFolders.empty", { name: desktop.name })}</p>}
     <div className={PANEL_CARD + " gap-3 p-3 text-[13px] empty:hidden"}>
@@ -151,12 +178,15 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
           </div>;
         }) : null,
         shareFolder: <>
-          {failed && <p role="alert" className="rounded-xl border border-hairline px-3 py-2.5 text-danger">{t(pending ? "desktopFolders.failed" : "vm.sharedFolder.error")}</p>}
+          {message && <p role="alert" className="rounded-xl border border-hairline px-3 py-2.5 text-danger [overflow-wrap:anywhere]">{message}</p>}
           {path !== undefined && <input aria-label={t("vm.sharedFolder.placeholder")} placeholder={t("vm.sharedFolder.placeholder")} className={PLAIN_FIELD} value={path} onChange={event => setPath(event.target.value)} />}
-          <button type="button" data-share-folder="" className={PRIMARY_PILL + " w-full gap-1.5 min-h-11!"} disabled={busy}
-            onClick={() => void (failed ? save(failed) : pick())}>
-            <FolderPlus size={16} aria-hidden />{t(failed ? "chat.retry" : rows.length ? "desktopFolders.another" : "desktopFolders.add")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {withdrawing && <button type="button" data-folder-retry="" className={PILL + " min-h-11!"} disabled={busy} onClick={() => void save(withdrawing)}>{t("chat.retry")}</button>}
+            <button type="button" data-share-folder="" className={PRIMARY_PILL + " flex-1 gap-1.5 min-h-11!"} disabled={busy}
+              onClick={() => void (failed && !withdrawing ? save(failed) : pick())}>
+              <FolderPlus size={16} aria-hidden />{t(waiting && !withdrawing ? "desktopFolders.allowEdit" : failed && !withdrawing ? "chat.retry" : rows.length ? "desktopFolders.another" : "desktopFolders.add")}
+            </button>
+          </div>
         </>,
       }} />
     </div>

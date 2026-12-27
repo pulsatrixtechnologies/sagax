@@ -1109,7 +1109,8 @@ public struct LocalComputerStatus: Decodable, Equatable, Sendable {
     /// An existing VM that must be replaced (stopped, an older image,
     /// unmanaged or unsafe).
     public var needsRecreate: Bool {
-        guard container != "missing" else { return false }
+        // "unknown": no engine is installed or running, or it did not answer
+        guard container != "missing", container != "unknown" else { return false }
         return container == "stopped" || !imageMatches || !managed
             || network == "unsafe" || security == "unsafe" || persistence == "unsafe"
     }

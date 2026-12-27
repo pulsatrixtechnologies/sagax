@@ -7,6 +7,7 @@ import {
   type Runtime,
 } from "./container-computer.ts";
 import { desktopSharedFolder } from "./desktop-shared-folder.ts";
+import { desktopExists } from "./local-vm-target.ts";
 
 export type LocalVmDestination = "auto" | "cloud" | "vm" | "local" | "browser" | "off";
 
@@ -26,7 +27,7 @@ export interface LocalVmInventoryEntry {
   name: string;
   destination: LocalVmDestination;
   /** missing: only the folder saved for the desktop remains (#9879). */
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   managed: boolean;
   ready: boolean;
   problem: string | null;
@@ -106,7 +107,7 @@ export function localVmInventoryEntry(
     name: bot.name,
     destination: bot.computer ?? "auto",
     container: status.container,
-    managed: status.managed || status.container === "missing",
+    managed: status.managed || !desktopExists(status),
     ready: status.ready,
     problem: status.problem,
     inUse,

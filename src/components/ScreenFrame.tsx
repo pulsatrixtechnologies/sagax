@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ZoomIn } from "lucide-react";
 
 import { AttachmentPreviewDialog, type MessageAttachmentContext, type PreviewImage } from "@/components/AttachmentPreview";
+import { MessageExtra } from "@/components/BlockActions";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 
@@ -27,6 +28,30 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   const [open, setOpen] = useState(false);
   if (!message.hasImage && !message.png) return null;
   const image = screenFramePreview({ threadId, messageId: message.id }, message.mime);
+  const viewer = open && <AttachmentPreviewDialog image={image} onClose={() => setOpen(false)} />;
+  // A finished session's last frame nobody asked for (#9883): one row, the
+  // picture itself only once opened. Customize can hide it.
+  // The transcript row clips what is painted outside it: the focus ring is
+  // drawn inside, and the Customize frame gets a margin of its own.
+  if (message.finalCapture) {
+    return (
+      <MessageExtra id="finalCapture" className="m-1.5 self-start rounded-xl">
+        <div className="flex justify-start" data-final-capture="">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={t("attach.previewAria", { name: t("chat.finalScreen") })}
+            className="group/capture flex max-w-full items-center gap-3 rounded-xl border border-hairline/40 bg-panel py-1.5 pl-1.5 pr-3 text-left text-sm transition-colors hover:bg-raised focus-visible:-outline-offset-2!"
+          >
+            <img src={image.src} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded-lg bg-inset object-cover object-top" />
+            <span className="min-w-0 truncate text-ink">{t("chat.finalScreen")}</span>
+            <ZoomIn size={13} aria-hidden className="shrink-0 text-ink-tertiary" />
+          </button>
+        </div>
+        {viewer}
+      </MessageExtra>
+    );
+  }
   return (
     <div className="flex justify-start">
       <button
@@ -47,7 +72,7 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
           <ZoomIn size={13} />
         </span>
       </button>
-      {open && <AttachmentPreviewDialog image={image} onClose={() => setOpen(false)} />}
+      {viewer}
     </div>
   );
 }

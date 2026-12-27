@@ -233,9 +233,20 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   of it.
 - Such a card says how many characters its yes covers (`card.wholeText`), and an
   answer given in an app says it showed them (`shown` in the body of
-  `/respond`): the card in the chat, the watch and the person's AI client have it
-  whole and always do. Without it the yes is taken once, as before the answer
-  said anything, and makes none of it their word: what it makes keeps its mark
+  `/respond`): the watch and the person's AI client have it whole and always do;
+  the web and desktop card writes it whole and says so once every line of it was
+  on screen, wherever the card is drawn (`wholeTextShown` in
+  `src/lib/request-review.ts`), so a text longer than what is in view, answered
+  with no scroll, is not said shown. That is measured before the answer leaves:
+  the pointer or the focus reaching the answers looks at the words, and a yes
+  that comes while a line stands in sight uncounted waits for its two frames
+  (`answerWhenCounted`). While some of it is still out of view once the page is
+  still, the card says by its answers that "Always allow" will keep no rule
+  (`KeepsNoRule`), also when all of it is past an edge of the window and the
+  answers are what is left on screen, and no answer is taken away; the receipt,
+  the line under a confirmed routine's schedule and the one left in the Inbox
+  tray then say whether a rule was kept (`card.ruleKept`, `RuleReceipt.tsx`). Without it the yes is taken once, as before
+  the answer said anything, and makes none of it their word: what it makes keeps its mark
   and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
   request or the whole tool by email: so for an app that does not say it. A
   place that may show less offers Allow only when it draws all of it, and opens
@@ -617,6 +628,22 @@ only wakes a routine, like bot email. Covered by
   stays out of reach (D-20261222-067). When no turn of the conversation takes
   the line and a phone trigger does, the run it wakes keeps that verdict,
   whatever the trigger or its routine's full access allow (`RoutineRun.confined`).
+  The turn that sums up a call the bot made, a meeting it noted or a
+  conversation the person listened to is confined the same way when a voice from
+  outside the organization was heard, and an ordinary one between its people
+  (D-20261226-008). `server/index-leaves/outsideVoice.ts` says which: a voice is
+  inside when the server can tell whose it is (a number a person gave as their
+  own in Reach me, for any bot, a voice the device named after one of them). One it cannot
+  name is from outside; the online notetaker names none, so its notes are always
+  confined. A result that holds nothing of what was said (nobody answered)
+  confines nothing. The conversation goes on confined (`confinedFrom`,
+  `confinedSource`) until the person writes. On an engine that can run no such
+  turn, the summary alone is written, by one text of the bot's own model with no
+  tool at all (`written` in `server/index-leaves/startMeetingSummary.ts`,
+  `drivers/acp/background-text.ts`); if that fails, the person gets a short recap in the
+  speakers' own words. For an online meeting, the full transcript is posted
+  as well, with a line explaining why the model could not write the notes.
+  Tests: `server/listening/outside-voice.e2e.test.ts`.
   It joins a running turn only when that one already asks the
   same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the

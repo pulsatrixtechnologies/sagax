@@ -44,3 +44,7 @@ test("French thread, computer and built-in reply labels are available", () => {
 test("thread suggestions translate the server placeholder", () => {
   expect(source("App/Composer/ComposerStrips.swift").includes("ThreadTitle.shown(thread.title")).toBe(true);
 });
+
+test("roster previews use the same approval title as the card", () => {
+  expect(source("Sources/CompanionCore/ChatPreferences.swift").includes("card.subtitle : card.displayTitle")).toBe(true);
+});

@@ -100,7 +100,7 @@ export function typedSections({ type, query, threads, pages, base, state, projec
   if (type !== "all") return kinds[type]();
   if (q) {
     const commands = items.filter((item) => item.group !== "messages" && !["bot", "room", "message", "artifact"].includes(item.action.kind));
-    return [...kinds.conversations(), ...kinds.bots(), ...kinds.pages(), ...kinds.projects(), ...kinds.scheduled(), ...section("palette.typed.actions", fit(commands).slice(0, FEW))];
+    return [...kinds.conversations(), ...kinds.bots(), ...kinds.pages(), ...kinds.projects(), ...kinds.scheduled(), ...section("palette.typed.actions", fit(commands))];
   }
   const asking = conversations.filter((row) => row.mark).sort((a, b) => Number(b.mark === "waiting") - Number(a.mark === "waiting")).slice(0, FEW);
   const latest = conversations.filter((row) => !asking.includes(row)).slice(0, FEW);

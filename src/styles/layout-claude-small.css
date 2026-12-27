@@ -61,10 +61,10 @@
   /* a column beside the open sidebar has a phone's width in a wider window */
   @media (width < 1000px) {
     & [data-plugins-as-page] [data-plugins-search-slot],
-    & [data-page-header]:not([data-page-look]) [data-page-toolbar] {
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
       flex-basis: 100%;
     }
-    & [data-page-header]:not([data-page-look]) [data-page-toolbar] {
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
       order: 4;
     }
     & [data-profile-view="routines"] [data-page-toolbar] > [data-page-search] {
@@ -85,10 +85,10 @@
     & [data-page-column] {
       padding-inline: 16px;
     }
-    & [data-page-header]:not([data-page-look]) {
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) {
       padding-inline: 16px;
     }
-    & [data-page-header]:not([data-page-look]) + .content-card-body > * > *,
+    & :is([data-projects-header], [data-automations-header]):not([data-page-look]) + .content-card-body > * > *,
     & [data-page-column] + .content-card-body > * > * {
       padding: 20px 16px 40px;
     }

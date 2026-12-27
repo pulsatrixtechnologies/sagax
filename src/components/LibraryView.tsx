@@ -41,7 +41,7 @@ const name = (id: string) => t(zoneComponent("library", id)!.labelKey as LocaleK
 export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQuery: (next: string) => void; dragProps: object }) {
   const { tabs, tab } = useLibraryTabs();
   const look = libraryLook.use();
-  const creation = useCreation();
+  const creation = useCreation("[data-library-new] button");
   const drawn: Partial<Record<string, ReactNode>> = {
     search: <label data-page-search="" className="window-no-drag flex h-7 w-full min-w-0 items-center gap-2 px-2.5">
       <Search size={15} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
@@ -93,7 +93,7 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
 /** What the person can start, as tiles: the library's own creation choices
  * (their order and what they hid follow Customize). */
 export function LibraryMakeNew() {
-  const creation = useCreation();
+  const creation = useCreation("[data-library-make-kind=project]");
   const hidden = useLibraryZone().hidden.includes("make");
   if (!creation.choices.length || hidden) return null;
   return (

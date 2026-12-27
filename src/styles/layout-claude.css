@@ -495,7 +495,7 @@
   /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */
   /* one 956 px column, a serif title 26 px, its controls 28 px tall */
   --page-column: max(24px, calc((100% - 956px) / 2));
-  & :is([data-page-serif], [data-page-header]:not([data-page-look]) h1, [data-page-look="profile"] h1, #plugins-title) {
+  & :is([data-page-serif], :is([data-projects-header], [data-automations-header]):not([data-page-look]) h1, [data-page-look="profile"] h1, #plugins-title) {
     font-family: var(--font-display);
     font-size: 26px;
     font-weight: 420;
@@ -506,43 +506,40 @@
     padding: 59px var(--page-column) 0;
     font-size: 14px;
   }
-  & [data-page-header]:not([data-page-look]) {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) {
     border: 0;
     background: transparent;
     padding: 59px var(--page-column) 0;
   }
-  & [data-page-header]:not([data-page-look]) > div {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px 8px;
   }
-  & [data-page-header]:not([data-page-look]) > div > :first-child {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) > div > :first-child {
     display: contents;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-title] {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-title] {
     flex: 1 1 auto;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
     display: none;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-title] [data-page-back] svg {
-    display: block;
-  }
-  & [data-page-header]:not([data-page-look]) [data-page-subtitle] {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-subtitle] {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  & [data-page-header]:not([data-page-look]) [data-page-toolbar] {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
     margin: 0;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-actions] {
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-actions] {
     order: 3;
   }
-  & [data-page-header]:not([data-page-look]) + .content-card-body > * > *,
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) + .content-card-body > * > *,
   & [data-page-column] + .content-card-body > * > * {
     padding: 30px var(--page-column) 48px;
   }

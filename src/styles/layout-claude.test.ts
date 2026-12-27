@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The Claude layout's sheets (#10941), read as text: what a DOM without a
 // layout engine cannot measure. Screens: docs/screenshots/claude-layout-10941/.
 import { readFileSync } from "node:fs";
@@ -81,4 +82,27 @@ it("balances four creation choices and wraps tight tabs and project filters", ()
   expect(sheet).toMatch(/\[data-library-make\] > div[^{}]*\{[^}]*grid-template-columns: repeat\(2,/);
   expect(small).toMatch(/\[data-library-head\] \[role="tablist"\] \{[^}]*flex-wrap: wrap;/);
   expect(small).toMatch(/\[data-projects-primary\] > \[data-page-search\] \{[^}]*flex-basis:/);
+});
+
+it("limits narrow list spacing to list headers", () => {
+  expect(small).not.toContain("[data-page-header]:not([data-page-look])");
+  expect(small).toContain(listHeader);
+});
+
+// Exercise the selector from the actual rule against each header variant.
+const listHeader = sheet.match(/& (.+?) \{\s*border: 0;\s*background: transparent;\s*padding: 59px var\(--page-column\) 0;/)?.[1];
+it.each(["data-project-header", 'data-page-header-look="tab"'])("excludes %s from list spacing and hidden details", attribute => {
+  const host = document.createElement("div");
+  host.innerHTML = `<header data-page-header ${attribute}></header><header data-page-header data-projects-header></header><header data-page-header data-automations-header></header>`;
+  expect(listHeader).toBeTruthy();
+  expect([...host.querySelectorAll(listHeader!)]).toEqual([...host.children].slice(1));
+  for (const part of ["[data-page-title] :is(svg, [data-page-count])", "[data-page-subtitle]"]) {
+    expect(sheet).toContain(`& ${listHeader} ${part} {`);
+  }
+});
+
+it("keeps the display face, compact controls and danger button exception", () => {
+  expect(sheet).toMatch(/\[data-page-serif\][^{]+\{\s*font-family: var\(--font-display\)/);
+  expect(sheet).toMatch(/\[data-dialog-footer\]\) \.ui-button \{\s*height: 28px/);
+  expect(sheet).toContain('[role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"])');
 });

@@ -14,7 +14,7 @@ import { UiMovableBlock, useUiCustomize } from "./ui-customize";
 /** What the person can start from the library's "+": a project, a document, a
  * presentation, a design, in the order they gave them, and the window that
  * makes a project. */
-export function useCreation() {
+export function useCreation(returnFocus = "[data-places-organize] button") {
   const wasCreating = useRef(false);
   const dispatch = useStoreDispatch();
   const projects = useProjectsOn();
@@ -27,9 +27,9 @@ export function useCreation() {
   const zone = (customize.active ? customize.draft : layout).zones.sidebar;
   const [creating, setCreating] = useState(false);
   useEffect(() => {
-    if (wasCreating.current && !creating) document.querySelector<HTMLElement>("[data-places-organize] button")?.focus();
+    if (wasCreating.current && !creating) document.querySelector<HTMLElement>(returnFocus)?.focus();
     wasCreating.current = creating;
-  }, [creating]);
+  }, [creating, returnFocus]);
   const choices: SidebarPlace[] = [];
   if (bot) {
     if (projects) choices.push({ key: "project", label: t("sidebar.places.project"), icon: FolderPlus, onSelect: () => setCreating(true) });

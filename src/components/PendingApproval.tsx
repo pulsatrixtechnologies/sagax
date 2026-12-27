@@ -220,6 +220,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  floating = false,
   messageFold,
   hostNamesAsker = false,
   line,
@@ -230,6 +231,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** who asks, for the "Name wants to" title */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   inline?: boolean;
+  floating?: boolean;
   messageFold?: { expanded: boolean; onToggle: (open: boolean) => void; lines: 2 | 4 };
   onPrevious?: () => void;
   onNext?: () => void;
@@ -270,7 +272,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     : relayAsk?.by?.trim() || bot?.name;
   const view = !proposal && card ? toolApprovalView(card, inline && !card.confinedRequest ? undefined : titleName ?? askerName) : undefined;
   const paths = card?.tool === "mcp__sagax-desktop__write_file" ? returnPathsOf(view) : undefined;
-  const files = paths && <ReturnPaths paths={paths} />;
+  const files = paths && <ReturnPaths paths={paths} floating={floating} />;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an

@@ -62,10 +62,13 @@ export function returnPathsOf(view: ToolApprovalView | undefined): string[] | un
   return;
 }
 
-export function ReturnPaths({ paths }: { paths: string[] }) {
+export function ReturnPaths({ paths, floating }: { paths: string[]; floating: boolean }) {
   return (
     <ol data-return-paths="" aria-label={t("approval.resource.files")} tabIndex={0}
-      className="menu-scroll mt-2 max-h-[min(14rem,28dvh)] min-w-0 list-decimal overflow-y-auto overscroll-contain rounded-xl bg-inset py-2 pe-3 ps-9 text-[13px] leading-6 text-ink-secondary marker:text-ink-tertiary focus-visible:ring-2 focus-visible:ring-focus">
+      className={cn("mt-2 min-w-0 list-decimal rounded-xl bg-inset py-2 pe-3 ps-9 text-[13px] leading-6 text-ink-secondary marker:text-ink-tertiary focus-visible:ring-2 focus-visible:ring-focus",
+        // The floating card already scrolls above sticky actions. A second
+        // scroller would stop at the last file while it is still covered.
+        !floating && "menu-scroll max-h-[min(14rem,28dvh)] overflow-y-auto overscroll-contain")}>
       {paths.map((path, index) => <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]"><bdi>{path}</bdi></li>)}
     </ol>
   );

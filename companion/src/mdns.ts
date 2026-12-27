@@ -1,30 +1,23 @@
-// mDNS / DNS-SD advertisement, so a phone finds this computer without
-// anyone typing an IP address.
-//
-// Written out rather than pulled in: the responder half of mDNS is a DNS
-// message encoder, a multicast socket, and a table of which questions we
-// answer — and the alternative is a dependency tree under the process that
-// holds the user's API keys and runs their agents. The house rule (don't
-// take a dependency where code will do) points the same way.
-//
-// Scope is deliberately the *responder* half of RFC 6762/6763 and no more:
-// we answer questions about our own service and announce ourselves. We do
-// not browse, and we do not probe for name conflicts before claiming a name
-// (§8.1) — the host record we claim is derived from a hash of the machine's
-// hostname, so a collision needs two machines with the same hostname on one
-// network, and the cost of that is a duplicate row in a picker rather than
-// anything broken.
-import { createHash } from "node:crypto";
+// IPv4 mDNS for phone pairing and independent nearby peer discovery.
+// Neither service probes for name conflicts before advertising.
+import { createHash, createHmac } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { hostname, networkInterfaces } from "node:os";
 
-import { lanInterfaces } from "./listener.ts";
+import { isPhysicalLan, lanInterfaces } from "./listener.ts";
+import {
+  CLASS_IN, FLUSH, SERVICE_ENUMERATION, TTL_HOST, TYPE,
+  decodeName, encodeName, encodeResponse, readMessage,
+  type DnsMessage, type ResourceRecord,
+} from "./mdns-wire.ts";
+
+export {
+  SERVICE_ENUMERATION, TYPE, decodeMessage, encodeName, encodeResponse,
+  type DnsMessage, type Question, type ResourceRecord,
+} from "./mdns-wire.ts";
 
 const MDNS_ADDRESS = "224.0.0.251";
 const MDNS_PORT = 5353;
-/** RFC 6762 §10: host records are short-lived, service records are not. */
-const TTL_HOST = 120;
-const TTL_SERVICE = 4500;
 /** RFC 6762 §11 — multicast DNS must not be routed off the link. */
 const MULTICAST_TTL = 255;
 /** How long shutdown waits for the goodbye datagram to leave the socket. */
@@ -76,234 +69,6 @@ export function isOnLink(from: string, interfaces = networkInterfaces()): boolea
     }
   }
   return false;
-}
-
-export const TYPE = { A: 1, PTR: 12, TXT: 16, SRV: 33, ANY: 255 } as const;
-const CLASS_IN = 1;
-/** Top bit of a record's class: "this replaces whatever you cached." */
-const FLUSH = 0x8000;
-/** Top bit of a question's class: "answer me directly, not to the group." */
-const QU = 0x8000;
-/** The meta-query browsers use to enumerate service types on a network. */
-export const SERVICE_ENUMERATION = "_services._dns-sd._udp.local";
-
-// ── wire format ────────────────────────────────────────────────────────
-
-export interface Question {
-  name: string;
-  type: number;
-  /** the QU bit — the asker wants a unicast reply */
-  unicast: boolean;
-}
-
-export interface DnsMessage {
-  id: number;
-  /** true for a response; we ignore those, we are not a browser */
-  response: boolean;
-  questions: Question[];
-}
-
-/** A record we can answer with. `ResourceRecord`, not `Record` — the latter
- * is TypeScript's own utility type and shadowing it reads terribly. */
-export type ResourceRecord =
-  | { name: string; type: 1; data: string }
-  | { name: string; type: 12; data: string }
-  | { name: string; type: 16; data: string[] }
-  | { name: string; type: 33; data: { port: number; target: string } };
-
-export function encodeName(name: string): Buffer {
-  const chunks: Buffer[] = [];
-  for (const label of name.split(".").filter(Boolean)) {
-    const bytes = Buffer.from(label, "utf8");
-    if (bytes.length > 63) throw new Error(`label longer than 63 bytes: ${label}`);
-    chunks.push(Buffer.from([bytes.length]), bytes);
-  }
-  chunks.push(Buffer.from([0]));
-  return Buffer.concat(chunks);
-}
-
-/** Read a name, following compression pointers. Returns the offset just
- * past the name *as written here*, which is not where a followed pointer
- * ended up. */
-function decodeName(buf: Buffer, start: number): { name: string; offset: number } {
-  const labels: string[] = [];
-  let pos = start;
-  let end = start;
-  let jumped = false;
-  let hops = 0;
-
-  for (;;) {
-    if (pos >= buf.length) throw new Error("truncated name");
-    const length = buf[pos];
-    if (length === 0) {
-      if (!jumped) end = pos + 1;
-      break;
-    }
-    if ((length & 0xc0) === 0xc0) {
-      if (pos + 1 >= buf.length) throw new Error("truncated pointer");
-      const target = ((length & 0x3f) << 8) | buf[pos + 1];
-      if (!jumped) end = pos + 2;
-      jumped = true;
-      // a packet is free to point at itself; we are not free to follow it
-      if (++hops > 16) throw new Error("compression pointer loop");
-      pos = target;
-      continue;
-    }
-    const from = pos + 1;
-    if (from + length > buf.length) throw new Error("truncated label");
-    labels.push(buf.toString("utf8", from, from + length));
-    pos = from + length;
-    if (!jumped) end = pos;
-  }
-  return { name: labels.join("."), offset: end };
-}
-
-/** Parse an inbound packet, or null if it is not one we can read. Every
- * byte here arrived from the local network unauthenticated, so a malformed
- * packet must be a `null`, never a throw into the socket handler. */
-export function decodeMessage(buf: Buffer): DnsMessage | null {
-  try {
-    if (buf.length < 12) return null;
-    const id = buf.readUInt16BE(0);
-    const flags = buf.readUInt16BE(2);
-    const questionCount = buf.readUInt16BE(4);
-    const questions: Question[] = [];
-    let offset = 12;
-    for (let i = 0; i < questionCount; i++) {
-      const decoded = decodeName(buf, offset);
-      offset = decoded.offset;
-      if (offset + 4 > buf.length) return null;
-      const type = buf.readUInt16BE(offset);
-      const klass = buf.readUInt16BE(offset + 2);
-      offset += 4;
-      questions.push({ name: decoded.name, type, unicast: (klass & QU) !== 0 });
-    }
-    return { id, response: (flags & 0x8000) !== 0, questions };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * May this record tell a client to discard what it already holds?
- *
- * The cache-flush bit means "everything else you have cached for this name
- * and type is stale, drop it" (RFC 6762 §10.2), and two rules keep it off a
- * record here:
- *
- * - **Shared records (§10.2).** The PTR of `_openmausbot._tcp.local` is
- *   shared: every computer running the companion answers that same name with
- *   its own instance, and the service-type enumeration PTR is shared wider
- *   still. Flushing one tells the client to throw away the instances the
- *   other machines advertised, so the bit is forbidden on both.
- * - **Legacy-unicast replies (§6.7).** They go to a resolver with no mDNS
- *   cache to invalidate, which reads the top class bit as part of the class,
- *   so nothing in such a response may carry it.
- *
- * The rrtype test below is a shorthand that holds *for the records this file
- * builds*, and not a general rule: §2 defines shared versus unique over the
- * RRset, not over the type, so a PTR is not inherently shared nor an SRV
- * inherently unique. `serviceRecords` emits exactly four RRsets — two shared
- * PTRs, and SRV/TXT/A on names derived from this machine — and no other
- * shared type is constructed anywhere here, which is what makes the
- * shorthand safe. Add a record type and this predicate is the thing to
- * revisit.
- *
- * Nor does "unique" mean *verified* unique: §8.3 and §10.2 want the bit only
- * on a name defended by probing, and this responder deliberately does not
- * probe (see the note at the top of this file). Marking SRV/TXT/A is how a
- * client learns an address changed instead of holding the old one alongside
- * the new for its TTL — but the claim of sole ownership rests on the hashed
- * host name, not on §8.1. That gap predates this function and is unchanged
- * by it; the bit simply stopped going where the RFC forbids it outright.
- */
-function mayFlush(record: ResourceRecord, legacy: boolean): boolean {
-  return !legacy && record.type !== TYPE.PTR;
-}
-
-/** One resource record on the wire. `ttlOverride` is how a goodbye is sent:
- * the same records, TTL 0, meaning "forget what I told you". `flush` is the
- * caller's answer to `mayFlush` — stated at every call site rather than
- * defaulted, because the default that used to be here was "always". */
-function encodeRecord(record: ResourceRecord, ttlOverride: number | undefined, flush: boolean): Buffer {
-  let rdata: Buffer;
-  let ttl: number;
-  switch (record.type) {
-    case TYPE.A: {
-      const octets = record.data.split(".").map(Number);
-      if (octets.length !== 4 || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
-        throw new Error(`not an IPv4 address: ${record.data}`);
-      }
-      rdata = Buffer.from(octets);
-      ttl = TTL_HOST;
-      break;
-    }
-    case TYPE.PTR:
-      rdata = encodeName(record.data);
-      ttl = TTL_SERVICE;
-      break;
-    case TYPE.TXT: {
-      const entries = record.data.map((entry) => {
-        const bytes = Buffer.from(entry, "utf8");
-        if (bytes.length > 255) throw new Error(`TXT entry longer than 255 bytes: ${entry}`);
-        return Buffer.concat([Buffer.from([bytes.length]), bytes]);
-      });
-      // an empty TXT record is one zero-length string, never zero bytes
-      rdata = entries.length ? Buffer.concat(entries) : Buffer.from([0]);
-      ttl = TTL_SERVICE;
-      break;
-    }
-    case TYPE.SRV: {
-      const header = Buffer.alloc(6);
-      header.writeUInt16BE(0, 0); // priority
-      header.writeUInt16BE(0, 2); // weight
-      header.writeUInt16BE(record.data.port, 4);
-      rdata = Buffer.concat([header, encodeName(record.data.target)]);
-      ttl = TTL_HOST;
-      break;
-    }
-  }
-
-  const name = encodeName(record.name);
-  const fixed = Buffer.alloc(10);
-  fixed.writeUInt16BE(record.type, 0);
-  fixed.writeUInt16BE(flush ? CLASS_IN | FLUSH : CLASS_IN, 2);
-  fixed.writeUInt32BE(ttlOverride ?? ttl, 4);
-  fixed.writeUInt16BE(rdata.length, 8);
-  return Buffer.concat([name, fixed, rdata]);
-}
-
-export function encodeResponse(
-  answers: ResourceRecord[],
-  additionals: ResourceRecord[] = [],
-  opts: { id?: number; ttl?: number; questions?: Question[]; legacy?: boolean } = {},
-): Buffer {
-  const questions = opts.questions ?? [];
-  // Carried explicitly rather than inferred from the echoed questions: the
-  // echo is what §6.7 asks for, the flush policy is a separate rule of the
-  // same section, and tying one to the other hides the second.
-  const legacy = opts.legacy ?? false;
-  const header = Buffer.alloc(12);
-  header.writeUInt16BE(opts.id ?? 0, 0);
-  header.writeUInt16BE(0x8400, 2); // QR=1 (response), AA=1 (authoritative)
-  header.writeUInt16BE(questions.length, 4);
-  header.writeUInt16BE(answers.length, 6);
-  header.writeUInt16BE(0, 8);
-  header.writeUInt16BE(additionals.length, 10);
-
-  const questionBytes = questions.map((question) => {
-    const suffix = Buffer.alloc(4);
-    suffix.writeUInt16BE(question.type, 0);
-    suffix.writeUInt16BE(CLASS_IN, 2);
-    return Buffer.concat([encodeName(question.name), suffix]);
-  });
-
-  return Buffer.concat([
-    header,
-    ...questionBytes,
-    ...answers.map((record) => encodeRecord(record, opts.ttl, mayFlush(record, legacy))),
-    ...additionals.map((record) => encodeRecord(record, opts.ttl, mayFlush(record, legacy))),
-  ]);
 }
 
 // ── the service we advertise ───────────────────────────────────────────
@@ -476,6 +241,167 @@ export function advertisableAddresses(interfaces = networkInterfaces(), platform
 }
 
 
+const PEER_TYPE = "_sagax-peer._udp";
+const PEER_SERVICE = PEER_TYPE + ".local";
+const ROTATION_MS = 15 * 60_000;
+const MIN_KEY_BYTES = 32;
+/** RFC 6762 §17: no mDNS message is larger, headers included. */
+const MAX_DATAGRAM_BYTES = 9000;
+const MAX_PEERS_PER_DATAGRAM = 8;
+const MAX_PEER_NAME_BYTES = 120;
+const MAX_ANSWERS_PER_SECOND = 10;
+
+const currentEpoch = () => Math.floor(Date.now() / ROTATION_MS);
+
+export interface DiscoveredPeer {
+  /** The stored name for a contact, the announced one for anybody else. */
+  displayName: string;
+  /** Where the announcement came from. */
+  address: string;
+  rotatingId: string;
+  contactId: string | null;
+  /** The contact whose display name this peer announces without being that
+   * contact: same name, different id. Null for a contact. */
+  namesakeOf: string | null;
+}
+
+export interface PeerContact {
+  contactId: string;
+  displayName: string;
+  discoveryKey: Uint8Array;
+}
+
+export interface PeerDiscovery {
+  displayName: string;
+  /** Dedicated random discovery material shared with existing contacts. */
+  discoveryKey: Uint8Array;
+  /** Read once per rotation: call `discover` again when the list changes. */
+  contacts: readonly PeerContact[];
+  /** A discovery hint only. The contact transport still authenticates the peer. */
+  onPeer(peer: DiscoveredPeer): void | Promise<void>;
+}
+
+function peerId(key: Uint8Array, epoch: number): string {
+  return createHmac("sha256", key).update("sagax-peer:" + epoch).digest("hex").slice(0, 32);
+}
+
+/** A display name fit to show: no control or bidirectional control
+ * characters, and a bounded length. */
+function peerName(text: string): string {
+  const plain = text
+    // oxlint-disable-next-line no-control-regex -- control characters do not belong in a name
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, "")
+    .trim();
+  return clampBytes(plain, MAX_PEER_NAME_BYTES).trimEnd();
+}
+
+const nameKey = (name: string) => peerName(name).normalize("NFKC").toLowerCase();
+
+interface KnownIds {
+  epoch: number;
+  own: Set<string>;
+  contacts: Map<string, PeerContact>;
+  names: Map<string, string>;
+}
+
+/** Every id worth recognizing during one epoch, so that a received peer costs
+ * a lookup. The epochs before and after are included as clock tolerance
+ * between two computers, nothing more. */
+function knownIds(options: PeerDiscovery, epoch: number): KnownIds {
+  const epochs = [epoch, epoch - 1, epoch + 1];
+  const contacts = new Map<string, PeerContact>();
+  const names = new Map<string, string>();
+  for (const contact of options.contacts) {
+    const name = nameKey(contact.displayName);
+    if (name && !names.has(name)) names.set(name, contact.contactId);
+    const key = contact.discoveryKey;
+    if (key.byteLength < MIN_KEY_BYTES) continue;
+    for (const at of epochs) {
+      const id = peerId(key, at);
+      if (!contacts.has(id)) contacts.set(id, contact);
+    }
+  }
+  return { epoch, own: new Set(epochs.map(at => peerId(options.discoveryKey, at))), contacts, names };
+}
+
+function peerService(options: PeerDiscovery, addresses: string[], epoch: number): ServiceInfo {
+  const name = peerId(options.discoveryKey, epoch);
+  return {
+    name, addresses, type: PEER_TYPE, host: name + ".local", port: MDNS_PORT,
+    txt: ["name=" + peerName(options.displayName), "id=" + name],
+  };
+}
+
+const BROWSE_QUERY = (() => {
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(1, 4);
+  return Buffer.concat([header, encodeName(PEER_SERVICE), Buffer.from([0, TYPE.PTR, 0, CLASS_IN])]);
+})();
+
+// A browse answer carries PTR and TXT in either order, often in separate
+// sections. Only report complete pairs from the same validated datagram.
+function readPeers(buf: Buffer, offset: number) {
+  const instances = new Set<string>();
+  const names = new Map<string, string>();
+  try {
+    const count = buf.readUInt16BE(6) + buf.readUInt16BE(8) + buf.readUInt16BE(10);
+    for (let i = 0; i < count; i++) {
+      const owner = decodeName(buf, offset);
+      const name = owner.name.toLowerCase();
+      const type = buf.readUInt16BE(owner.offset);
+      const klass = buf.readUInt16BE(owner.offset + 2) & ~FLUSH;
+      const ttl = buf.readUInt32BE(owner.offset + 4);
+      let pos = owner.offset + 10;
+      offset = pos + buf.readUInt16BE(owner.offset + 8);
+      if (offset > buf.length) return [];
+      if (klass !== CLASS_IN || !ttl) continue;
+      if (type === TYPE.PTR && name === PEER_SERVICE) {
+        const target = decodeName(buf, pos);
+        if (target.offset !== offset) return [];
+        instances.add(target.name.toLowerCase());
+      } else if (type === TYPE.TXT && name.endsWith("." + PEER_SERVICE)) {
+        let id = "";
+        let displayName = "";
+        while (pos < offset) {
+          const length = buf[pos++];
+          if (pos + length > offset) return [];
+          const field = buf.toString("utf8", pos, pos + length);
+          if (field.startsWith("name=")) displayName = peerName(field.slice(5));
+          if (field.startsWith("id=")) id = field.slice(3);
+          pos += length;
+        }
+        if (/^[a-f0-9]{32}$/.test(id) && name === id + "." + PEER_SERVICE && displayName) {
+          names.set(id, displayName);
+        }
+      }
+    }
+  } catch {
+    return [];
+  }
+  return Array.from(names, ([rotatingId, displayName]) => ({ rotatingId, displayName }))
+    .filter(peer => instances.has(peer.rotatingId + "." + PEER_SERVICE))
+    .slice(0, MAX_PEERS_PER_DATAGRAM);
+}
+
+function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>, platform: NodeJS.Platform) {
+  return Object.fromEntries(Object.entries(interfaces).map(([name, entries]) =>
+    [name, entries?.filter(entry => isPhysicalLan(name, entry, platform))]));
+}
+
+/** The announced addresses that share a network with `from`. */
+function addressesFacing(from: string, addresses: string[], interfaces: ReturnType<typeof networkInterfaces>) {
+  return addresses.filter(address => isOnLink(from, {
+    lan: Object.values(interfaces).flatMap(entries => entries ?? []).filter(entry => entry.address === address),
+  }));
+}
+
+/** An announcement, or a goodbye with ttl 0. A peer announcement says on each
+ * interface only the address that interface has. */
+function announce(service: ServiceInfo, perInterface: boolean, ttl?: number): Buffer | ((address: string) => Buffer) {
+  if (!perInterface) return encodeResponse(announcement(service), [], { ttl });
+  return address => encodeResponse(announcement({ ...service, addresses: [address] }), [], { ttl });
+}
+
 // ── the responder ──────────────────────────────────────────────────────
 
 /** The slice of `dgram.Socket` the responder drives. A structural seam
@@ -507,6 +433,7 @@ export interface ResponderOptions {
    * reaches the wire in CI, so the socket is where it can be asserted. */
   socketFactory?: () => ResponderSocket;
   platform?: NodeJS.Platform;
+  interfaces?: typeof networkInterfaces;
 }
 
 /** A Bonjour responder, small enough to read: it announces one service, and
@@ -521,12 +448,21 @@ export class MdnsResponder {
   private readonly port: number;
   private readonly multicast: boolean;
   private readonly socketFactory: () => ResponderSocket;
+  private readonly interfaces: typeof networkInterfaces;
+  private discovery?: PeerDiscovery;
+  private known?: KnownIds;
+  /** Bumped by every start and stop, so that a start still binding its socket
+   * can tell it has been overtaken. */
+  private run = 0;
+  private answered = { since: 0, count: 0 };
+  private refresh?: ReturnType<typeof setInterval>;
   private readonly platform: NodeJS.Platform;
 
   constructor(options: ResponderOptions = {}) {
     this.port = options.port ?? MDNS_PORT;
     this.multicast = options.multicast ?? true;
     this.socketFactory = options.socketFactory ?? (() => createSocket({ type: "udp4", reuseAddr: true }));
+    this.interfaces = options.interfaces ?? networkInterfaces;
     this.platform = options.platform ?? process.platform;
   }
 
@@ -548,13 +484,41 @@ export class MdnsResponder {
    * never fatal: pairing by typed address still works, and a companion
    * feature must not take the harness down because port 5353 was busy. */
   async advertise(service: ServiceInfo): Promise<boolean> {
-    await this.stop();
+    return this.start(() => service);
+  }
+
+  /** Start a standalone UDP responder and browser, independent of phone access.
+   * Call it again after a network change: it replaces the previous run and
+   * announces the addresses of that moment. Resolves false, with nothing
+   * running, for a key under 32 bytes or when no LAN is available, and false
+   * for a start that a later one replaced. */
+  async discover(options: PeerDiscovery): Promise<boolean> {
+    if (options.discoveryKey.byteLength < MIN_KEY_BYTES) {
+      await this.stop();
+      return false;
+    }
+    return this.start(() => {
+      const networks = physicalNetworks(this.interfaces(), this.platform);
+      return peerService(options, advertisableAddresses(networks, this.platform), currentEpoch());
+    }, options);
+  }
+
+  /** `describe` runs once the previous run is over, so it sees the network
+   * as it is then. */
+  private async start(describe: () => ServiceInfo, discovery?: PeerDiscovery): Promise<boolean> {
+    const run = ++this.run;
+    await this.teardown();
+    if (run !== this.run) return false;
+    const service = describe();
     if (!service.addresses.length) return false;
 
     const socket = this.socketFactory();
     // Bind errors arrive as events, and an unhandled 'error' on a socket
     // is an uncaught exception that would take the harness with it.
-    socket.on("error", () => void this.stop());
+    // Only the socket in use may stop the responder.
+    socket.on("error", () => {
+      if (this.socket === socket) void this.stop();
+    });
     socket.on("message", (buf, remote) => this.handle(buf, remote.address, remote.port));
 
     try {
@@ -567,6 +531,14 @@ export class MdnsResponder {
         socket.close();
       } catch {
         /* never bound */
+      }
+      return false;
+    }
+    if (run !== this.run) {
+      try {
+        socket.close();
+      } catch {
+        /* already closed */
       }
       return false;
     }
@@ -592,7 +564,7 @@ export class MdnsResponder {
         // On a Mac the default route may be a VPN tunnel (see
         // MAC_TUNNEL_INTERFACE), so there is no fallback: with no group
         // joined, discovery is not running.
-        if (this.platform === "darwin") {
+        if (discovery || this.platform === "darwin") {
           try {
             socket.close();
           } catch {
@@ -610,6 +582,12 @@ export class MdnsResponder {
 
     this.socket = socket;
     this.service = service;
+    this.discovery = discovery;
+    this.known = undefined;
+    if (discovery) {
+      this.refresh = setInterval(() => this.announce(), 60_000);
+      this.refresh.unref?.();
+    }
     // RFC 6762 §8.3: announce more than once, spaced out, because the first
     // packet is the one most likely to be lost.
     for (const delay of [0, 1000, 3000]) {
@@ -623,6 +601,14 @@ export class MdnsResponder {
   /** Stop advertising, telling the network to forget us rather than letting
    * the records rot in caches for 75 minutes (RFC 6762 §10.1). */
   async stop(): Promise<void> {
+    this.run++;
+    await this.teardown();
+  }
+
+  private async teardown(): Promise<void> {
+    clearInterval(this.refresh);
+    const discovering = this.discovery !== undefined;
+    this.discovery = undefined;
     for (const timer of this.timers.splice(0)) clearTimeout(timer);
     const socket = this.socket;
     const service = this.service;
@@ -646,7 +632,7 @@ export class MdnsResponder {
         const timer = setTimeout(finish, GOODBYE_FLUSH_MS);
         timer.unref?.();
         try {
-          this.send(socket, encodeResponse(announcement(service), [], { ttl: 0 }), service.addresses, () => {
+          this.send(socket, announce(service, discovering, 0), service.addresses, () => {
             clearTimeout(timer);
             finish();
           });
@@ -665,12 +651,24 @@ export class MdnsResponder {
     });
   }
 
+  private rotate() {
+    if (!this.discovery || !this.socket || !this.service) return;
+    const next = peerService(this.discovery, this.service.addresses, currentEpoch());
+    if (next.name === this.service.name) return;
+    this.send(this.socket, announce(this.service, true, 0), next.addresses);
+    this.service = next;
+  }
+
   /** Say we are here, unprompted. Sent a few times, because the first packet
    * is the one most likely to be lost (RFC 6762 §8.3). */
   private announce() {
     if (!this.socket || !this.service) return;
     try {
-      this.send(this.socket, encodeResponse(announcement(this.service)), this.service.addresses);
+      this.rotate();
+      const discovering = this.discovery !== undefined;
+      const packet = announce(this.service, discovering, discovering ? TTL_HOST : undefined);
+      this.send(this.socket, packet, this.service.addresses);
+      if (discovering) this.send(this.socket, BROWSE_QUERY, this.service.addresses);
     } catch {
       /* the interface may have gone away between timer and send */
     }
@@ -684,30 +682,91 @@ export class MdnsResponder {
     // a small query into a larger answer aimed wherever the attacker likes,
     // and the answer is bigger than the question, which is the whole trick.
     // Dropped before decoding, so a packet from off-link costs nothing.
-    if (!isOnLink(from)) return;
-    const message = decodeMessage(buf);
-    if (!message || message.response || !message.questions.length) return;
-    const { answers, additionals } = answersFor(message, this.service);
-    if (!answers.length) return;
+    if (this.discovery && buf.length > MAX_DATAGRAM_BYTES) return;
+    const interfaces = this.interfaces();
+    if (!isOnLink(from, this.discovery ? physicalNetworks(interfaces, this.platform) : interfaces)) return;
+    const parsed = readMessage(buf);
+    if (!parsed) return;
+    const { message, offset } = parsed;
+    if (message.response) {
+      if (fromPort === MDNS_PORT) this.report(readPeers(buf, offset), from);
+      return;
+    }
+    if (!message.questions.length) return;
+    // Multicast loops back: our own browse query is not a question to us.
+    if (
+      this.discovery && fromPort === MDNS_PORT && this.service.addresses.includes(from) && buf.equals(BROWSE_QUERY)
+    ) return;
+    this.rotate();
+    const service = this.service;
+    if (!answersFor(message, service).answers.length) return;
+    if (this.discovery && !this.mayAnswer()) return;
 
     // RFC 6762 §6.7: a query from a port other than 5353 is a legacy
     // resolver, and its reply goes back to that port, echoing the id and
     // the question it asked. The QU bit asks for the same directness.
     const legacy = fromPort !== MDNS_PORT;
     const unicast = legacy || message.questions.some((question) => question.unicast);
-    const packet = encodeResponse(
-      answers,
-      additionals,
-      legacy ? { id: message.id, questions: message.questions, legacy: true } : {},
-    );
+    const ttl = this.discovery ? TTL_HOST : undefined;
+    const answer = (addresses: string[]) => {
+      const { answers, additionals } = answersFor(message, { ...service, addresses });
+      return encodeResponse(answers, additionals, {
+        ttl,
+        ...(legacy ? { id: message.id, questions: message.questions, legacy: true } : {}),
+      });
+    };
     try {
       // A unicast answer goes back the way the question came — the kernel
       // routes it like any datagram, and pinning it to an advertised
       // interface would be exactly wrong. Only group sends are pinned.
-      if (unicast) this.socket.send(packet, fromPort, from);
-      else this.send(this.socket, packet, this.service.addresses);
+      if (unicast) {
+        const addresses = this.discovery ? addressesFacing(from, service.addresses, interfaces) : service.addresses;
+        this.socket.send(answer(addresses), fromPort, from);
+      } else {
+        const packet = this.discovery ? (address: string) => answer([address]) : answer(service.addresses);
+        this.send(this.socket, packet, service.addresses);
+      }
     } catch {
       /* a send failure is one lost answer; the asker retries */
+    }
+  }
+
+  /** A plain ceiling on answers; announcements are on their own timer. */
+  private mayAnswer(): boolean {
+    const now = Date.now();
+    const elapsed = now - this.answered.since;
+    if (elapsed >= 1000 || elapsed < 0) this.answered = { since: now, count: 0 };
+    return ++this.answered.count <= MAX_ANSWERS_PER_SECOND;
+  }
+
+  /** Hand the peers of one datagram to the caller, contacts recognized. */
+  private report(peers: ReturnType<typeof readPeers>, address: string) {
+    const discovery = this.discovery;
+    if (!discovery || !peers.length) return;
+    const epoch = currentEpoch();
+    if (this.known?.epoch !== epoch) this.known = knownIds(discovery, epoch);
+    const { own, contacts, names } = this.known;
+    for (const { rotatingId, displayName } of peers) {
+      // the callback may have stopped or restarted discovery
+      if (this.discovery !== discovery) return;
+      if (own.has(rotatingId)) continue;
+      const contact = contacts.get(rotatingId);
+      void this.notify(discovery, {
+        displayName: contact?.displayName ?? displayName,
+        address,
+        rotatingId,
+        contactId: contact?.contactId ?? null,
+        namesakeOf: contact ? null : names.get(nameKey(displayName)) ?? null,
+      });
+    }
+  }
+
+  /** A failing callback, synchronous or not, loses its own peer only. */
+  private async notify(discovery: PeerDiscovery, peer: DiscoveredPeer) {
+    try {
+      await discovery.onPeer(peer);
+    } catch {
+      /* the caller's failure; discovery goes on */
     }
   }
 
@@ -735,7 +794,7 @@ export class MdnsResponder {
    * it exists for tests, which ask directly and are answered in `handle`. */
   private send(
     socket: ResponderSocket,
-    packet: Buffer,
+    packet: Buffer | ((address: string) => Buffer),
     addresses: string[],
     done?: (error: Error | null) => void,
   ) {
@@ -756,7 +815,8 @@ export class MdnsResponder {
             return;
           }
           try {
-            socket.send(packet, MDNS_PORT, MDNS_ADDRESS, () => resolve());
+            const bytes = typeof packet === "function" ? packet(address) : packet;
+            socket.send(bytes, MDNS_PORT, MDNS_ADDRESS, () => resolve());
           } catch {
             resolve();
           }

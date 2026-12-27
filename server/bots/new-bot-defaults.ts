@@ -35,7 +35,7 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
   autoStartVps: z.boolean().optional(),
   keepDesktopRunning: z.boolean().optional(),
   cwd: z.string().max(4096).nullable().optional(),
-  approvalMode: z.enum(["ask", "auto", "full", "custom"]).optional(),
+  approvalMode: z.enum(["ask", "edits", "auto", "full", "custom"]).optional(),
   alwaysAllow: strings(200, 500).optional(),
   chiefOfStaff: z.boolean().optional(),
   managedSections: strings(100, 60).optional(),

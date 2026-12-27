@@ -207,6 +207,11 @@ struct DuetCallNotes: View {
                 HStack {
                     Spacer()
                     Menu {
+                        if call.callSettings.input == .push && prefs.uiLayout.duetCallButtons.contains("callMute") {
+                            Button(call.state.muted ? "Unmute" : "Mute", systemImage: call.state.muted ? "mic" : "mic.slash") {
+                                call.setMuted(!call.state.muted)
+                            }
+                        }
                         Button("Voice chat settings", systemImage: "gearshape") { shown = .settings }
                         Button("View transcript", systemImage: "text.bubble") { shown = .transcript }
                         let held = call.state.phase == .held
@@ -214,8 +219,15 @@ struct DuetCallNotes: View {
                         // the way out, also for a person who hid its round
                         Button(role: .destructive) { call.end() } label: { Label("Hang up", systemImage: "phone.down") }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(palette.textPrimary.color)
-                            .frame(width: Duet.menuButton, height: Duet.menuButton).contentShape(Circle()).duetGlass(Circle())
+                        HStack(spacing: 8) {
+                            Text(verbatim: status).font(palette.duetFont(14, .medium))
+                            Image(systemName: "ellipsis").font(.system(size: 17))
+                        }
+                        .foregroundStyle(palette.textPrimary.color)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: Duet.menuButton)
+                        .contentShape(Capsule())
+                        .duetGlass(Capsule())
                     }
                     .accessibilityLabel(Text("Voice chat settings"))
                     .accessibilityIdentifier("call-settings")

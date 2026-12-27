@@ -71,6 +71,7 @@ describe("pinnedQuestionAnswer (#3214)", () => {
   it("answers nothing for an empty line, a closed question or a page choice", () => {
     expect(pinnedQuestionAnswer(one(), "   ")).toBeNull();
     expect(pinnedQuestionAnswer(one({}, { custom: false }), "x")).toBeNull();
+    expect(pinnedQuestionAnswer(one({ personOnly: true }), "x")).toBeNull();
     expect(pinnedQuestionAnswer(one({ pageTargetChoice: true }), "x")).toBeNull();
     expect(pinnedQuestionAnswer(undefined, "x")).toBeNull();
   });

@@ -107,7 +107,7 @@ const WORKSPACE_FILE_TEXT: Record<string, string> = {
 };
 
 const bot = {
-  id: BOT_ID, threadId: "t-scout", name: "Scout", title: "Research", description: "Finds sources and summarizes them.",
+  id: BOT_ID, threadId: "t-scout", name: params.has("notebook") ? "Brindille" : "Scout", title: "Research", description: "Finds sources and summarizes them.",
   notifications: true, speakReplies: false, color: "green", unread: false, messages: [], tasks: [
     { id: "task-1", threadId: "t-scout", title: "Vendor comparison", usage: { input: 1_240_000, output: 186_000, cachedInput: 910_000, costUsd: 4.82, turns: 64 } },
     { id: "task-2", threadId: "t-scout-2", title: "Market notes", usage: { input: 520_000, output: 74_000, cachedInput: 380_000, costUsd: 1.97, turns: 28 } },
@@ -505,6 +505,10 @@ function proactiveMetrics(days: number) {
   };
 }
 
+const notebookState = params.get("notebook");
+let external = notebookState === "full" || notebookState === "long";
+let unavailable = notebookState === "failed";
+
 function answer(method: string, path: string, search: URLSearchParams, body: unknown): Response | null {
   const bots = `/api/bots/${BOT_ID}`;
   if (path === "/api/config") return json({ viewer: { operator: false, principalId: "pr_alex", name: "Alex Example", role: params.get("reader") ? "member" : "admin", permissions: [] }, profile: { name: "Alex Example" }, features: {}, onboarding: { completedAt: 1, launchMode: "solo" }, imageGen: { configured: true, provider: "xai" } });
@@ -526,6 +530,15 @@ function answer(method: string, path: string, search: URLSearchParams, body: unk
   }
   if (method === "POST" && path === `${bots}/soul/settle`) {
     return json({ bot, soulSorted: { moved: [{ kind: "rule", to: "RULES.md", text: "Never send an email to a client without showing me the draft first.", entries: 1 }, { kind: "reference", to: "docs/clients.md", text: "Clients: Northwind (Ada), Acme (Bea)", entries: 1 }], kept: [] } });
+  }
+  if (path === `${bots}/memory/source`) {
+    if (method === "PUT" && body && typeof body === "object" && "external" in body) {
+      external = body.external === true;
+      unavailable = false;
+    }
+    const name = !notebookState || notebookState === "empty" ? null
+      : notebookState === "long" ? "Carnet des ateliers de fabrication et de restauration des décors de la saison prochaine" : "Carnet des décors";
+    return json({ name, external, failed: unavailable });
   }
   if (method !== "GET" && (path === bots || path.startsWith(`${bots}/`) || path.startsWith("/api/"))) {
     if (path.endsWith("/history/restore")) return json({ ok: true, revision: HISTORY.length + 1 });
@@ -550,6 +563,7 @@ function answer(method: string, path: string, search: URLSearchParams, body: unk
   if (path === `${bots}/soul`) return json({ soul: SOUL, revision: HISTORY.length, bytes: SOUL.length, limit: 8000, file: "SOUL.md", drift: false });
   if (path === `${bots}/grants`) return json(grants);
   if (path === `${bots}/rules`) return json(rulesListing);
+  if (path === `${bots}/memory/file`) return json({ path: "MEMORY.md", text: MEMORY, hash: "m1" });
   if (path === `${bots}/memory`) return json(memory);
   if (path === `${bots}/workspace`) return json({
     workspacePath: "/workspace/bots/scout", now: NOW, forgottenAfterDays: 30, uploadMaxBytes: 250 * 1024 * 1024,

@@ -41,7 +41,7 @@ import { ExpandableText } from "./ExpandableText";
 import { AnswerFailedLine, picksInAnswer, QuestionSheet, SHEET_FIELD, SheetChoices, SheetField, SheetNote, SheetSend, type SheetChoice } from "./QuestionSheet";
 
 /** One row's draft: the picks of a choice, or the words or numbers typed. */
-interface RowDraft {
+export interface RowDraft {
   picked: string[];
   value: string;
   hours: string;
@@ -49,12 +49,12 @@ interface RowDraft {
   /** a choice row's "Other, specify" is open: `value` is an answer of its own */
   other: boolean;
 }
-const EMPTY: RowDraft = { picked: [], value: "", hours: "", minutes: "", other: false };
+export const EMPTY: RowDraft = { picked: [], value: "", hours: "", minutes: "", other: false };
 
 const optionKey = (option: AskQuestion["options"][number]) => option.id ?? option.label;
 
 /** The label an option shows: a yes / no row speaks the person's language. */
-function optionLabel(question: AskQuestion, option: AskQuestion["options"][number]): string {
+export function optionLabel(question: AskQuestion, option: AskQuestion["options"][number]): string {
   if (question.kind === "yes_no" && option.id === "yes") return t("question.form.yes");
   if (question.kind === "yes_no" && option.id === "no") return t("question.form.no");
   return option.label;

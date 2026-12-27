@@ -249,6 +249,7 @@ export function PluginsPanelSubpage({
 export function pageLabel(entry: Page, tab: ConnectAppsTab, items: readonly PluginItem[], entries: InstalledEntry[], products: readonly PersonProduct[] = [], kind?: ConnectAppsKind, orgItems: readonly MemberOrgCapability[] = [], accountRows: readonly AccountConnectorRow[] = []): string {
   switch (entry.page) {
     // #4453: a page opened from Yours or Discover names its kind ("Plugins")
+    case "connections": return t(entry.summary ? "appConnections.mine" : "appConnections.add");
     case "main": return kind && (tab === "installed" || tab === "discover") ? connectAppsKindLabel(kind) : connectAppsTabLabel(tab);
     case "botsFor": return t("connectApps.entry.bots");
     case "detail": {

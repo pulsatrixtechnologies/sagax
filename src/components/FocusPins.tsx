@@ -1,3 +1,4 @@
+import { MENU_ROW } from "./menu-look";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { focusPlacement } from "@/lib/ui-layout/conversation-header-order";
 import { openBotThread } from "@/state/store";
@@ -30,11 +31,11 @@ function Face({ bot, unread }: { bot?: Bot; unread?: boolean }) {
 
 const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-panel px-3 py-1 text-xs font-semibold text-ink shadow-sm hover:bg-raised";
 
-export function FocusToggle() {
+export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   const focused = useFocusPins();
   const { bots, pins } = usePins();
   const first = pins.find(pin => pin.task.unread) ?? pins[0];
-  return <button type="button" data-pin-toggle="" aria-pressed={focused} className={pill} onClick={() => changeFocus(!focused)}>
+  return <button type="button" data-pin-toggle="" aria-pressed={focused} role={closeMenu ? "menuitem" : undefined} className={closeMenu ? MENU_ROW : pill} onClick={() => { changeFocus(!focused); closeMenu?.(); }}>
     {focused ? <><ArrowLeft size={14} />{t("task.switch")}</> : <>
       {first && <Face bot={first.kind === "bot" ? bots.find(bot => bot.id === first.botId) : undefined} unread={first.task.unread} />}
       {t("ui.customize.item.focusPins")}<ArrowUpRight size={14} />

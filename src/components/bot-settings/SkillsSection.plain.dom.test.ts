@@ -12,6 +12,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
+import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale, t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
@@ -29,7 +31,7 @@ const { BotEditorContext } = await import("./BotEditorContext");
 
 const bot = { id: "pepper", name: "Pepper", description: "" } as unknown as Bot;
 
-type SkillsAnswer = { remaining?: number; skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
+type SkillsAnswer = { orphans?: unknown[]; remaining?: number; skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
 let skillsAnswer: SkillsAnswer | null = null;
 const request = vi.fn(async (path: string, _init?: RequestInit) => {
   if (path.endsWith("/skill-upload")) return { items: [] };
@@ -96,6 +98,52 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     await flush();
   };
+
+  it("shows a blocker before the list, retries and refreshes after archive", async () => {
+    skillsAnswer = { orphans: [{ name: "Notes", fileCount: 4, hasSkillMd: true, unsafe: false }],
+      skills: [skill("agenda")], staged: [], library: [], assignedSkills: [] };
+    await render();
+    const button = (label: string) => Array.from(container.querySelectorAll("button")).find(el => el.textContent === label)!;
+    expect(container.textContent).toContain("4 files");
+    expect(container.textContent!.indexOf("Notes")).toBeLessThan(container.textContent!.indexOf("agenda"));
+    request.mockRejectedValueOnce(new Error("failed"));
+    await act(async () => button("Import again").click());
+    expect(button("Retry")).toBeTruthy();
+    skillsAnswer.orphans = [];
+    await act(async () => button("Archive").click());
+    expect(request).toHaveBeenCalledWith("/api/bots/pepper/skills/orphans/Notes/recover",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "archive" }) }));
+    expect(container.textContent).toContain("Folder archived");
+    expect(button("Retry")).toBeUndefined();
+  });
+
+  it("respects the customized order and visibility of recovery and its actions", async () => {
+    skillsAnswer = { orphans: [{ name: "Notes", fileCount: 1, hasSkillMd: true, unsafe: false }],
+      skills: [skill("agenda")], staged: [], library: [], assignedSkills: [] };
+    const layout = moveInZone(defaultUiLayout(), "botPage", "skills:list", 0);
+    try {
+      setUiLayout(hideInZone(layout, "botPage", "skills:archive"));
+      await render();
+      expect(container.textContent!.indexOf("Notes")).toBeGreaterThan(container.textContent!.indexOf("agenda"));
+      expect(container.querySelector('[data-recover="archive"]')).toBeNull();
+      expect(container.querySelector('[data-recover="reimport"]')).not.toBeNull();
+      act(() => setUiLayout(hideInZone(layout, "botPage", "skills:recovery")));
+      expect(container.querySelector("[data-skill-recovery]")).toBeNull();
+    } finally {
+      act(() => resetUiLayoutStoreForTests());
+    }
+  });
+
+  it("only offers archive when the folder cannot be imported", async () => {
+    skillsAnswer = { orphans: [{ name: "folder", fileCount: 0, hasSkillMd: false, unsafe: false }],
+      skills: [], staged: [], library: [], assignedSkills: [] };
+    await render();
+    expect(container.querySelector('[data-recover="archive"]')).not.toBeNull();
+    expect(container.querySelector('[data-recover="reimport"]')).toBeNull();
+    viewer.botsReadOnly = true;
+    await render();
+    expect(container.querySelector("[data-recover]")).toBeNull();
+  });
 
   it("shows index places and template origin, then searches the person's skills without changing capacity", async () => {
     skillsAnswer = {

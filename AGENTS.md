@@ -1,15 +1,15 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions: `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
-Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
+Rules only. Code: `docs/code/<domain>.md` (index: `docs/code/repository.md`).
+Appearance: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
 ## How to add to this file
 
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
+- Keep dated sections, fix logs and history in PRs and issues.
 - Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` holds this file to these rules and to its size ceiling.
+- `scripts/testing/agents-md.guard.test.ts` checks these rules and file size.
 
 ## Precedence
 
@@ -59,10 +59,11 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Design
 
-- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
+- Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
-- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.
+- Pulsatrix, Studio and Atelier share Appearance > Conversation > Message bar (default Compact, model in +).
+- Studio classics keep the layout (2026-12-27, #9855).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -101,7 +102,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Approvals and access
 
 - Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
-- Always allow saves an owner rule, listed and revocable in Settings > Security. Offer it on every approval card (2026-10-19, 2026-11-05).
+- Every card offers Always allow (owner rules in Settings > Security). File and code tools need a separate tool choice (#9780).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
 - Full access has one gate. Fix all surfaces there. Register the surface and test it (`docs/code/approvals.md`, 2026-11-02, #1905).
 - Full needs no GO or confirmation. Only Refuse, Ask first, isolation, sensitive paths, the shared server and real questions hold a call (2026-10-28).
@@ -184,14 +185,14 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).
-- The bot panel has only the Activity and Library tabs, plus Coding while a coding chat is open: no Roles, Computer or Capabilities tab (2026-11-05, 2026-11-06, #2085, #2125).
+- Bot tabs are Activity, Library and Coding during coding chats. Resume retries the stopped step. Only Restart repeats all (2026-11-05, 2026-11-06, 2026-12-26, #2085, #2125, #9821).
 - An orchestrator names a piece of work, its step and its plan only through the optional fields of its hand-over tools: no form, second tool or status to keep up (2026-11-10, #3463).
 - Every bot of a person may create bots; a new bot belongs to the creator's owner, never to a bot or another person, and starts locked down (2026-10-17).
 - A floating window holds no session and calls no API; the desktop mascot is never branded after another product.
 
 ## Computers and browsers
 
-- Every system suspend signals sleep for the signed-in person and desktop app. Reconnecting signals wake. Quitting or losing contact alone never triggers handoff (2026-12-19, #8850).
+- Suspend hands off per person and app, reconnect wakes, quit or link loss alone does neither (#8850). Keep downloads until removal (2026-12-26, #10903).
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
 - Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer; a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (`docs/coding-sessions.md`, 2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).
@@ -234,6 +235,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Apps
 
+- Pinned lists clear on sign-out and retain dated rows on error (2026-12-26, #9872).
 - Every release has its notes in `docs/releases/X.Y.Z.md`, shown in the app before and after an update.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).

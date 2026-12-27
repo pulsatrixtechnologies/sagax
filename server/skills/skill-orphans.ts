@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
-import type { SkippedSkillFile } from "../../shared/skill-import.ts";
+import type { OrphanSkillSummary, SkippedSkillFile } from "../../shared/skill-import.ts";
 import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
 import { DATA_DIR } from "../config.ts";
 import { WORKSPACES_DIR } from "../workspace/workspace.ts";
@@ -26,18 +26,10 @@ const BOT_ID_PATTERN = /^[\w-]+$/;
 const MAX_SCAN_ENTRIES = 1_000;
 const MAX_TOTAL_INSPECT_ENTRIES = 2_000;
 
-export interface OrphanSkillDir {
+export interface OrphanSkillDir extends OrphanSkillSummary {
   botId: string;
-  name: string;
   path: string;
-  hasSkillMd: boolean;
-  fileCount: number;
-  /** True when the entry is a symlink or non-directory (never followed or re-imported). */
-  unsafe: boolean;
 }
-
-/** The orphan shape the GET /skills response exposes: no host path leaves. */
-export type OrphanSkillSummary = Pick<OrphanSkillDir, "name" | "hasSkillMd" | "fileCount" | "unsafe">;
 
 export type ArchiveOrphanResult =
   | { archived: true; archivedTo: string }
@@ -162,11 +154,38 @@ function inspectOrphanDirectory(dir: string, budget: { remaining: number }): { h
   return { hasSkillMd, fileCount };
 }
 
+// Preserve the disk spelling for moves, but never treat a case alias of
+// an installed skill as a separate folder on a case-insensitive volume.
+function isOrphanName(name: string): boolean {
+  return /^[A-Za-z0-9-]+$/.test(name) && isSkillName(name.toLowerCase());
+}
+
+/** Before accepting requests, undo a move interrupted before installation.
+ * Unknown staging entries and conflicts stay in place for a later retry. */
+export function restoreInterruptedSkillRecoveries(botId: string): void {
+  if (!BOT_ID_PATTERN.test(botId)) return;
+  const state = stateDirFor(botId);
+  const staging = join(state, "orphan-recovery");
+  if ([join(DATA_DIR, "skill-state"), state, staging].some(path => directoryEntryState(path) !== "directory")
+    || !hasRealSkillsAncestors(botId)) return;
+  const manifest = readManifestForOrphanCheck(botId);
+  if (!manifest) return;
+  for (const entry of readDirNamesBounded(staging, MAX_SCAN_ENTRIES) ?? []) {
+    const name = /^(.+)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.exec(entry)?.[1];
+    if (!name || !isOrphanName(name) || Object.hasOwn(manifest, name.toLowerCase())) continue;
+    const source = join(staging, entry);
+    const target = join(skillsRootFor(botId), name);
+    if (directoryEntryState(source) !== "directory" || entryExistsWithoutFollowing(target)) continue;
+    try { renameSync(source, target); } catch { /* Keep the original for the next start. */ }
+  }
+  try { rmdirSync(staging); } catch { /* Still contains a backup. */ }
+}
+
 function findNamedOrphanSkillDir(botId: string, name: string): OrphanSkillDir | null | { error: string } {
   if (!hasRealSkillsAncestors(botId)) return null;
   const manifest = readManifestForOrphanCheck(botId);
   if (manifest === null) return { error: `could not read skill manifest for "${name}"` };
-  if (Object.prototype.hasOwnProperty.call(manifest, name)) return null;
+  if (Object.prototype.hasOwnProperty.call(manifest, name.toLowerCase())) return null;
   const full = join(skillsRootFor(botId), name);
   let stat;
   try {
@@ -194,8 +213,8 @@ export function listBotOrphanSkillDirs(botId: string): OrphanSkillDir[] {
   const orphans: OrphanSkillDir[] = [];
   const budget = { remaining: MAX_TOTAL_INSPECT_ENTRIES };
   for (const name of listed.sort()) {
-    if (!isSkillName(name)) continue;
-    if (Object.prototype.hasOwnProperty.call(manifest, name)) continue;
+    if (!isOrphanName(name)) continue;
+    if (Object.prototype.hasOwnProperty.call(manifest, name.toLowerCase())) continue;
     const full = join(skillsRootFor(botId), name);
     let stat;
     try {
@@ -249,7 +268,7 @@ function unlinkSymlinkEntry(path: string): void {
 /** Archives an orphan folder aside (a symlink is unlinked, never followed):
  * the name frees up and the bytes stay recoverable in the archive. */
 export function archiveOrphanSkillDir(botId: string, name: string): ArchiveOrphanResult {
-  if (!BOT_ID_PATTERN.test(botId) || !isSkillName(name)) return { error: "invalid bot id or skill name" };
+  if (!BOT_ID_PATTERN.test(botId) || !isOrphanName(name)) return { error: "invalid bot id or skill name" };
   const found = findNamedOrphanSkillDir(botId, name);
   if (found && "error" in found) return { error: found.error };
   const orphan = found;
@@ -370,14 +389,14 @@ export function sanitizeOrphanInstallError(message: string, name: string): strin
  * containment, installs, and keeps the isolated original in the archive.
  * Any failure rolls the folder back in place. */
 export function reimportOrphanSkillDir(botId: string, name: string): ReimportOrphanResult {
-  if (!BOT_ID_PATTERN.test(botId) || !isSkillName(name)) return { error: "invalid bot id or skill name" };
+  if (!BOT_ID_PATTERN.test(botId) || !isOrphanName(name)) return { error: "invalid bot id or skill name" };
   const found = findNamedOrphanSkillDir(botId, name);
   if (found && "error" in found) return { error: found.error };
   const orphan = found;
   if (!orphan) return { error: `no orphaned skill folder named "${name}"`, notFound: true };
   if (orphan.unsafe) return { error: `orphaned skill path "${name}" is a symlink or file and cannot be re-imported; archive it instead` };
   if (!orphan.hasSkillMd) return { error: `orphaned skill folder "${name}" has no SKILL.md; archive it instead` };
-  if (listStagedSkillWrites(botId).some((write) => write.action === "create" && write.name === name)) {
+  if (listStagedSkillWrites(botId).some((write) => write.action === "create" && write.name === name.toLowerCase())) {
     return { error: `a pending skill approval for "${name}" already exists; approve or reject it instead of re-importing the folder` };
   }
   let preStat;
@@ -454,7 +473,7 @@ export function reimportOrphanSkillDir(botId: string, name: string): ReimportOrp
   if (skillMdText === null) return rollbackIsolated("SKILL.md is not UTF-8 text");
   const parsed = parseSkillMd(skillMdText);
   if ("error" in parsed) return rollbackIsolated(parsed.error);
-  if (parsed.name !== name) return rollbackIsolated(`SKILL.md inside "${name}" declares name "${parsed.name}"; archive the folder or align its name first`);
+  if (parsed.name !== name.toLowerCase()) return rollbackIsolated(`SKILL.md inside "${name}" declares name "${parsed.name}"; archive the folder or align its name first`);
 
   if (!ensureRealDirectoryTree(DATA_DIR, ["skill-state", botId, "orphan-skills"])) {
     return rollbackIsolated(`could not prepare orphan archive for "${name}"`);

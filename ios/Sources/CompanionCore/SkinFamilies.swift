@@ -53,7 +53,7 @@ public struct SkinVariant: Equatable, Hashable, Identifiable, Sendable {
     public var followsSystem: Bool { light != nil && dark != nil }
 
     /// Intensity (Accent or Full) reaches the plain colours only; the moods and duo-tones colour everything already.
-    public var hasDepth: Bool { group == .color && tint != nil }
+    public var hasDepth: Bool { group == .color && tint != nil && light?.accentOnly != true }
 
     /// The variant's skin for a scheme, or the one scheme it has.
     public func skin(_ scheme: SkinScheme) -> SkinID {
@@ -137,6 +137,14 @@ public struct SkinPlace: Equatable, Sendable {
     /// lacks is ignored.
     public static func of(_ skin: SkinID, tint: SkinTint? = nil) -> SkinPlace {
         let worn = SkinLook(skin: skin, tint: tint).normalized
+        // A paired Sagax colour follows the basic variant through a mode
+        // change without adding a colour picker or a Full intensity row.
+        if worn.skin.accentOnly, let tint = worn.tint {
+            let family = SkinFamily.of(.sagax)
+            let basic = family.variants[0]
+            let variant = SkinVariant(id: basic.id, name: basic.name, light: basic.light, dark: basic.dark, tint: tint)
+            return SkinPlace(family: family, variant: variant, scheme: worn.skin.isDark ? .dark : .light)
+        }
         for family in SkinFamily.all {
             for variant in family.variants where variant.tint == worn.tint {
                 if variant.light == worn.skin { return SkinPlace(family: family, variant: variant, scheme: .light) }

@@ -30,6 +30,8 @@ import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
 import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
+import { notebook } from "../memory/notebook-wiring.ts";
+import { applyMemoryUpdate } from "../workspace/workspace.ts";
 import { createMemoryWrites, type MemoryWriterDeps } from "./internal-memory-writes.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
@@ -83,6 +85,7 @@ export interface InternalMemoryPage {
 }
 
 export interface InternalMemoryDeps extends MemoryWriterDeps {
+  retain?: (bot: string, thread: string, text: string) => Promise<boolean>;
   bot(id: string): InternalMemoryBot | null | undefined;
   botByThread(threadId: string): InternalMemoryBot | null | undefined;
   groupByThread(threadId: string): InternalMemoryGroup | null | undefined;
@@ -520,6 +523,16 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
     }
     if (method === "POST" && path === "/api/internal/memory") {
       const body = await readBody();
+      // Confined writes must still go through their approval card. Replacements,
+      // deletions and timed entries refer to the local file and its expiry rules.
+      if (body.action === "append" && typeof body.text === "string" && body.until === undefined
+        && !deps.confinedWrites.waits(capability.threadId) && !deps.isConfidentialThread(capability.threadId)
+        && applyMemoryUpdate("", { action: "append", text: body.text }).ok) {
+        const retain = deps.retain ?? notebook?.retain.bind(notebook);
+        if (await retain?.(sender.id, capability.threadId, body.text)) {
+          return json(res, 200, { ok: true, entry: body.text, moved: [], truncated: false });
+        }
+      }
       const result = write(capability, "memory", { botId: sender.id, update: memoryUpdateOf(body), source: deps.memorySource(sender.id, capability.threadId) });
       return json(res, result.status, result.body);
     }

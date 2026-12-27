@@ -759,8 +759,8 @@ public struct ComputerAppearance: Equatable, Sendable {
 
     /// The computer's appearance keys once the phone's `values` are written
     /// over `stored`. What the phone did not change keeps the computer's own
-    /// value: the phone cannot draw every choice made there (Sagax's colours, a
-    /// custom colour, a theme it does not have, a texture), and reads those as the
+    /// value: the phone cannot draw every choice made there (a custom duo-tone,
+    /// a theme it does not have, a texture), and reads those as the
     /// nearest look it has, so writing back what it reads would erase them.
     static func written(_ values: [String: String], over stored: [String: String], personRecord: Bool) -> (values: [String: String], lookChanged: Bool) {
         typealias Keys = DesktopAppearanceKeys
@@ -776,9 +776,10 @@ public struct ComputerAppearance: Equatable, Sendable {
             for key in look { out[key] = stored[key] }
         } else if sameSkin {
             for key in [Keys.skin, Keys.skinTint] { out[key] = stored[key] ?? values[key] }
-        } else if values[Keys.skinTint] == nil, read.tint == nil, let tint = stored[Keys.skinTint],
+        } else if values[Keys.skinTint] == nil, let tint = stored[Keys.skinTint],
+                  read.tint == nil || read.skin?.accentOnly == true,
                   SkinVariants.sameFamily(stored[Keys.skin], values[Keys.skin]) {
-            // light to dark in one family: the colour the phone could not show stays
+            // light to dark in one family: keep colours without a phone picker
             out[Keys.skinTint] = tint
         }
         for key in [Keys.skinDepth, Keys.skinTexture, Keys.font] where stored[key] != nil && values[key] == shown[key] {

@@ -353,11 +353,15 @@ export function ChatViewHeader({
   // On a phone the existing menu owns Share so the pin pill leaves room for the title.
   const phonePins = sidebarViewport === "phone" && !uiCustomize.active && controlOrder.includes("focusPins");
   const callShare = ((hideName && groupedMenu) || (phonePins && foldingMenu)) && chatShareOffered(bot, state.config);
-  const exportMenu = foldingMenu ? conversationMenu({
+  const dotsPins = threadHead && !uiCustomize.active && controlOrder.includes("focusPins") && controlOrder.includes("exportMenu");
+  const exportMenu = foldingMenu || dotsPins ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...watchRow,
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
-    ...(groupedMenu && threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
+    ...(threadHead && (groupedMenu || dotsPins) ? { extraActions: (close: () => void) => <>
+      {dotsPins && <FocusToggle closeMenu={close} />}
+      {groupedMenu && <DotsBarActions bot={bot} controls={null} closeMenu={close} />}
+    </> } : {}),
   }) : !breadcrumb && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
@@ -398,7 +402,7 @@ export function ChatViewHeader({
     controlById.pinRail = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.pinRail")}</span>;
     controlById.threadReturn = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.threadReturn")}</span>;
   }
-  controlById.focusPins = <FocusToggle />;
+  if (!dotsPins) controlById.focusPins = <FocusToggle />;
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so

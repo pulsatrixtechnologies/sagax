@@ -98,8 +98,8 @@ export interface OptionCardData {
   ownerRule?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-26 (#1065): the second "Always allow", the whole folder of the file this card reads (and its subfolders). */
   ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; writes?: boolean; from?: "admin" | "hold" | "origin" | "unproven" };
-  /** The second "Always allow" of a request that came by email: that whole tool, by email only (shared/wire-confined.ts). */
-  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" };
+  /** Separate Always allow for one configured tool or for that tool by email. */
+  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" | "hold" | "origin" };
   /** The person's own "Ask first" rule that kept this card (shared/wire.ts). */
   heldRule?: { description: string };
   /** The owner's rule saved when answering this card. */
@@ -143,6 +143,8 @@ export interface OptionCardData {
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */
   questionRequest?: QuestionRequestCardData;
+  /** A connected app asks directly. Only the person answers on this card. */
+  personOnly?: true;
   /** #2048: publish-target choice; enables "Always use this choice". */
   pageTargetChoice?: import("../../../shared/page-targets.ts").PageTargetChoiceCardData;
   /** A bot action waiting for this person's Allow. The id matches requestId. */

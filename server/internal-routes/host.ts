@@ -1085,6 +1085,8 @@ const INTERNAL_ROUTES = [
     },
   }),
   createBotTaskInternalRoutes({
+    dataDir: DATA_DIR,
+    changed: (botId, threadId, audience) => broadcast({ kind: "bot.tasks", botId, threadId, audience }),
     tasks: () => botTaskStore,
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId

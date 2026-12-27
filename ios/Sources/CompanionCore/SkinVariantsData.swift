@@ -6,27 +6,28 @@
 // swiftlint:disable all
 
 /// A colour, duo-tone, mood or Windows edition laid over a base skin (`omb-skin-tint`).
-public enum SkinTint: String, CaseIterable, Sendable, Codable {
-    case red
-    case pink
-    case blue
-    case green
-    case yellow
-    case aurore
-    case ocean
-    case neon
-    case foret
-    case cyberpunk
-    case sunset
-    case nordic
-    case candy
-    case xp
-    case vista
-    case win7
-    case win8
-    case win81
-    case win10
-    case win11
+public extension SkinTint {
+    static let red = SkinTint(preset: "red")
+    static let pink = SkinTint(preset: "pink")
+    static let blue = SkinTint(preset: "blue")
+    static let green = SkinTint(preset: "green")
+    static let yellow = SkinTint(preset: "yellow")
+    static let aurore = SkinTint(preset: "aurore")
+    static let ocean = SkinTint(preset: "ocean")
+    static let neon = SkinTint(preset: "neon")
+    static let foret = SkinTint(preset: "foret")
+    static let cyberpunk = SkinTint(preset: "cyberpunk")
+    static let sunset = SkinTint(preset: "sunset")
+    static let nordic = SkinTint(preset: "nordic")
+    static let candy = SkinTint(preset: "candy")
+    static let xp = SkinTint(preset: "xp")
+    static let vista = SkinTint(preset: "vista")
+    static let win7 = SkinTint(preset: "win7")
+    static let win8 = SkinTint(preset: "win8")
+    static let win81 = SkinTint(preset: "win81")
+    static let win10 = SkinTint(preset: "win10")
+    static let win11 = SkinTint(preset: "win11")
+    static let allCases: [SkinTint] = [.red, .pink, .blue, .green, .yellow, .aurore, .ocean, .neon, .foret, .cyberpunk, .sunset, .nordic, .candy, .xp, .vista, .win7, .win8, .win81, .win10, .win11]
 }
 
 /// The picker's swatch rows.
@@ -204,6 +205,14 @@ enum DesktopSkinVariantData {
 
     /// "skin+tint" and "skin+tint+full": the tokens that differ from the base skin, resolved.
     static let overrides: [String: [String: String]] = [
+        "sagax-light+red": ["accent": "#b91c1c", "accent-border": "#b91c1c", "accent-text": "#991b1b", "focus": "#991b1b", "accent-ink": "#ffffff", "unread": "#b91c1c", "sidebar-selected": "#b91c1c1a"],
+        "sagax-dark+red": ["accent": "#f87171", "accent-border": "#ef4444", "accent-text": "#fca5a5", "focus": "#f87171", "accent-ink": "#1a0707", "unread": "#f87171", "sidebar-selected": "#f8717124"],
+        "sagax-light+pink": ["accent": "#be185d", "accent-border": "#be185d", "accent-text": "#9d174d", "focus": "#9d174d", "accent-ink": "#ffffff", "unread": "#be185d", "sidebar-selected": "#be185d1a"],
+        "sagax-dark+pink": ["accent": "#f472b6", "accent-border": "#ec4899", "accent-text": "#f9a8d4", "focus": "#f472b6", "accent-ink": "#1f0714", "unread": "#f472b6", "sidebar-selected": "#f472b624"],
+        "sagax-light+blue": ["accent": "#1d4ed8", "accent-border": "#1d4ed8", "accent-text": "#1e40af", "focus": "#1d4ed8", "accent-ink": "#ffffff", "unread": "#1d4ed8", "sidebar-selected": "#1d4ed81a"],
+        "sagax-dark+blue": ["accent": "#60a5fa", "accent-border": "#3b82f6", "accent-text": "#93c5fd", "focus": "#60a5fa", "accent-ink": "#06111f", "unread": "#60a5fa", "sidebar-selected": "#60a5fa24"],
+        "sagax-light+green": ["accent": "#166534", "accent-border": "#166534", "accent-text": "#14532d", "focus": "#166534", "accent-ink": "#ffffff", "unread": "#166534", "sidebar-selected": "#1665341a"],
+        "sagax-dark+green": ["accent": "#4ade80", "accent-border": "#22c55e", "accent-text": "#86efac", "focus": "#4ade80", "accent-ink": "#05160b", "unread": "#4ade80", "sidebar-selected": "#4ade8024"],
         "pulsatrix-light+red": ["accent": "#b91c1c", "accent-border": "#b91c1c", "accent-text": "#991b1b", "focus": "#991b1b", "accent-ink": "#ffffff", "bubble-user": "#fde2e2", "unread": "#b91c1c", "sidebar-selected": "#f8717138"],
         "pulsatrix-light+red+full": ["app": "#ffe6e7", "panel": "#fff1f1", "raised-hover": "#ffe3e4", "card": "#fffdfc", "inset": "#ffdbde", "control": "#e8bdc2", "hairline": "#e1b6bc", "ink": "#1a1218", "ink-secondary": "#674d52", "ink-tertiary": "#674d52", "accent": "#b91c1c", "accent-border": "#b91c1c", "accent-text": "#991b1b", "focus": "#991b1b", "accent-ink": "#ffffff", "bubble-user": "#ffe1e0", "bubble-user-ink": "#1a1218", "unread": "#b91c1c", "sidebar": "#482630", "sidebar-ink": "#f9eff2", "sidebar-ink-secondary": "#dfc4ca", "sidebar-hover": "#ffedef12", "sidebar-selected": "#e6807d38", "sidebar-hairline": "#6a454f"],
         "pulsatrix+red": ["accent": "#f87171", "accent-border": "#ef4444", "accent-text": "#fca5a5", "focus": "#ef4444", "accent-ink": "#1a0707", "bubble-user": "#3d1a22", "unread": "#f87171", "sidebar-selected": "#f8717129"],
@@ -437,6 +446,14 @@ enum DesktopSkinVariantData {
 
     /// "skin+tint": the variant's swatch (--skin-swatch).
     static let swatches: [String: String] = [
+        "sagax-light+red": "#ef4444",
+        "sagax-dark+red": "#ef4444",
+        "sagax-light+pink": "#ec4899",
+        "sagax-dark+pink": "#ec4899",
+        "sagax-light+blue": "#3b82f6",
+        "sagax-dark+blue": "#3b82f6",
+        "sagax-light+green": "#22c55e",
+        "sagax-dark+green": "#22c55e",
         "pulsatrix-light+red": "#ef4444",
         "pulsatrix+red": "#ef4444",
         "pulsatrix-light+pink": "#ec4899",

@@ -176,6 +176,7 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.heard.failed": "The summary could not be written: {error}",
   "approval.heard.highlights": "Summary in excerpts",
   "approval.heard.transcript": "Meeting transcript",
+  "approval.rule.providerTool": "Always allow {bot} to use {tool} in {app}",
   "approval.rule.mailTool": "{action}: every request of this tool that comes by email",
   "approval.tool.writeMemory": "write in its memory",
   "approval.tool.changeRules": "change its rules",

@@ -147,7 +147,7 @@ const LINES: Record<string, number> = {
 function sourceFiles(): string[] {
   const out = execFileSync("git", ["ls-files", "server", "shared", "business", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
   return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
+    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.includes(".generated.") && !file.startsWith("electron/vendor/"));
 }
 
 function readBasePins(): ReadonlyMap<string, number> | undefined {

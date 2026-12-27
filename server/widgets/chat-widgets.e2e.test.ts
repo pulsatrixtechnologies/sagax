@@ -59,20 +59,6 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
       .toMatchObject({ error: expect.stringMatching(/^widget\.children\[0\]: unknown type "Hologram"/) });
     expect(await card({ tool: "show_widget", widget: { type: "Card", children: [{ type: "Input", name: "pw", inputType: "password" }] } }, 400, token))
       .toMatchObject({ error: expect.stringContaining("use request_credential for secrets") });
-    const list = (value: string) => ({ type: "ListView", children: [
-      { type: "ListViewItem", children: [{ type: "Text", value: "Wood" }, { type: "Text", value }] },
-    ] });
-    const pin = await card({ tool: "show_widget", widget: list("840") }, 201, token);
-    const setPin = (pinnedMessageId: string | null) =>
-      api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinnedMessageId });
-    const currentPin = async () => (await api("GET", "/api/bots?messages=1")).bots
-      .find((candidate: any) => candidate.id === bot.id).pinnedWidget;
-    await setPin(pin.messageId);
-    expect((await currentPin())?.id).toBe(pin.messageId);
-    await card({ tool: "update_widget", widget_id: pin.messageId, widget: list("970") }, 201, token);
-    expect((await currentPin())?.widget).toMatchObject({ rev: 1, updatedAt: expect.any(Number) });
-    await setPin(null);
-    expect(await currentPin()).toBeUndefined();
     const draft = await card({ tool: "show_widget", widget: { type: "Card", title: "Looking for open pull requests", children: [{ type: "Progress", value: 0.3 }] } }, 201, token);
     expect(draft.messageId).toEqual(expect.any(String));
     expect((await transcript()).find((message) => message.id === draft.messageId)).toMatchObject({ kind: "widget", text: "**Looking for open pull requests**\n30%" });
@@ -158,6 +144,20 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
     token = dump().mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN;
     expect(await card({ tool: "update_widget", widget_id: draft.messageId, widget: WIDGET_SAMPLES.buildStatus }, 409, token))
       .toEqual({ error: "The person already answered that widget. Show a new one." });
+    const list = (value: string) => ({ type: "ListView", children: [
+      { type: "ListViewItem", children: [{ type: "Text", value: "Wood" }, { type: "Text", value }] },
+    ] });
+    const pin = await card({ tool: "show_widget", widget: list("840") }, 201, token);
+    const setPin = (pinnedMessageId: string | null) =>
+      api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinnedMessageId });
+    const currentPin = async () => (await api("GET", "/api/bots?messages=1")).bots
+      .find((candidate: any) => candidate.id === bot.id).pinnedWidget;
+    await setPin(pin.messageId);
+    expect((await currentPin())?.id).toBe(pin.messageId);
+    await card({ tool: "update_widget", widget_id: pin.messageId, widget: list("970") }, 201, token);
+    expect((await currentPin())?.widget).toMatchObject({ rev: 1, updatedAt: expect.any(Number) });
+    await setPin(null);
+    expect(await currentPin()).toBeUndefined();
     const next = await card({ tool: "show_widget", widget: WIDGET_SAMPLES.buildStatus, fallback_text: "  Build 25 is uploading.  " }, 201, token);
     const suggestions = await card({ tool: "show_widget", widget: WIDGET_SAMPLES.suggestions }, 201, token);
     writeFileSync(gate, "finish");

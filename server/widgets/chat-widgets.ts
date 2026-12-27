@@ -350,7 +350,7 @@ export function createAgentCard(args: {
   const patched = store.patchMessage(threadId, existing.id, {
     ...(kind !== existing.kind ? { kind } : {}),
     text: widget.text,
-    widget: { ...(schedule?.widget ?? { v: 1, root: widget.root }), rev },
+    widget: { ...(schedule?.widget ?? { v: 1, root: widget.root }), rev, updatedAt: Date.now() },
   });
   if (!patched) return { ok: false, status: 404, error: NO_SUCH_WIDGET };
   args.authored?.(patched.id);

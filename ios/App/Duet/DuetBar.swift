@@ -389,11 +389,11 @@ extension ChatView {
         )
     }
 
-    private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
+    private func duetPlaceItems() -> [DuetPlace] {
         sidebarPrefs.uiLayout.visible(.duetPlaces).compactMap { id in
             switch id {
             case "conversation": DuetPlace(id: id, title: "Conversation", glyph: .chat) { jumpToEnd += 1 }
-            case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, dot: !session.state.updates.isEmpty, open: home.openUpdates)
+            case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, open: { showingDuetTasks = true })
             case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages) {
                 panelTab = .library
                 showingPanel = true
@@ -406,15 +406,37 @@ extension ChatView {
 
     @ViewBuilder
     var duetPlaces: some View {
-        if showsDuetPlaces, let home = duetHome {
+        if showsDuetPlaces {
             DuetFolding(reading: follow.reading) { fold in
                 DuetPlaces(
-                    progress: fold, places: duetPlaceItems(home),
+                    progress: fold, places: duetPlaceItems(),
                     conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
                 )
             }
             .padding(.bottom, DuetBarMetrics.bottom)
             .transition(.opacity)
+            .themedSheet(isPresented: $showingDuetTasks) {
+                if case let .bot(bot) = current {
+                    NavigationStack {
+                        ScrollView {
+                            BotTaskListCard(bot: bot, openThread: { thread in
+                                showingDuetTasks = false
+                                selectedThreadId = thread
+                                jumpToEnd += 1
+                            }, fullList: true)
+                            .padding(16)
+                        }
+                        .navigationTitle("Tasks")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { showingDuetTasks = false }
+                            }
+                        }
+                    }
+                    .environmentObject(session)
+                }
+            }
         }
     }
 

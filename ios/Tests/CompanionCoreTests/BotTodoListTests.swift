@@ -10,6 +10,17 @@ final class BotTodoListTests: XCTestCase {
         try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
     }
 
+    func testDeferredTasksNormalizeValidateAndRemoveTitles() {
+        var later = BotTodoDrafts()
+        later.save("  Review\nnotes ")
+        later.save("Review notes")
+        later.save(" ")
+        later.save(String(repeating: "a", count: 161))
+        XCTAssertEqual(later.titles, ["Review notes"])
+        later.remove("Review notes")
+        XCTAssertTrue(later.titles.isEmpty)
+    }
+
     func testBotTasksFrameDecodes() throws {
         guard case let .botTasks(botId) = try frame(#"{"kind":"bot.tasks","seq":7,"botId":"bot-1","audience":"person-1"}"#) else {
             return XCTFail("expected .botTasks")

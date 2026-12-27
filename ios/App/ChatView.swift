@@ -114,6 +114,7 @@ struct ChatView: View {
     /// A bot-to-bot conversation opened read only (BB1).
     @State var openBotConversation: BotConversation?
     @State var earlierConversationsOpen = false
+    @State var showingDuetTasks = false
     @State var showingComputer = false
     /// Duet's own + card is open (`duetPlusSheet`); the other layouts open
     /// the system's menu and never set it.

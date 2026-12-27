@@ -285,3 +285,33 @@ extension CompanionClient {
         }
     }
 }
+
+/// Later is a local draft list. Only started tasks go to the shared API.
+public struct BotTodoDrafts: Sendable {
+    public private(set) var titles: [String]
+
+    public init(titles: [String] = []) { self.titles = titles }
+
+    public static func title(_ input: String) -> String? {
+        let value = input.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return (1...160).contains(value.utf16.count) ? value : nil
+    }
+
+    public mutating func save(_ input: String) {
+        guard let title = Self.title(input), !titles.contains(title) else { return }
+        titles.append(title)
+    }
+
+    public mutating func remove(_ title: String) {
+        titles.removeAll { $0 == title }
+    }
+}
+
+extension CompanionClient {
+    public func addBotTodo(botId: String, title: String) async throws -> BotTodo {
+        struct Created: Decodable { let task: BotTodo }
+        guard let path = BotTodoList.listPath(botId: botId) else { throw APIError.badURL }
+        let request = try makeRequest("POST", path, body: ["title": title])
+        return try await send(request, as: Created.self).task
+    }
+}

@@ -93,6 +93,12 @@ struct BotTaskListCard: View {
     /// The phone panel's gap above the section, only while it shows (the
     /// side margin is the panel column's, #4101).
     var insets = false
+    var fullList = false
+
+    @State private var input = ""
+    @State private var later = BotTodoDrafts()
+    @State private var starting = false
+    @State private var startFailed = false
 
     @State private var tasks: [BotTodo]?
     @State private var load: Load = .ok
@@ -118,7 +124,9 @@ struct BotTaskListCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !isHidden {
+            if fullList {
+                fullContent
+            } else if !isHidden {
                 Text("Tasks")
                     .font(Theme.Font.label)
                     .foregroundStyle(Theme.textTertiary)
@@ -130,7 +138,12 @@ struct BotTaskListCard: View {
         .padding(.top, insets && !isHidden ? 12 : 0)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel-tasks")
-        .task(id: "\(session.connection?.id ?? "")|\(bot.id)") {
+        .task(id: draftKey) {
+            if fullList {
+                input = ""
+                startFailed = false
+                later = BotTodoDrafts(titles: UserDefaults.standard.stringArray(forKey: draftKey) ?? [])
+            }
             retry?.cancel()
             failures = 0
             tasks = nil
@@ -194,6 +207,109 @@ struct BotTaskListCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private var draftKey: String {
+        let owner = session.account?.principalId ?? session.account?.id ?? ""
+        return "duet.tasks.\(session.connection?.id ?? "").\(owner).\(bot.id)"
+    }
+
+    private var canStart: Bool { tasks != nil && load == .ok && !starting }
+
+    @ViewBuilder
+    private var fullContent: some View {
+        let groups = BotTodoList.grouped(tasks ?? [])
+        let title = BotTodoDrafts.title(input)
+        HStack {
+            TextField("New task", text: $input)
+                .textFieldStyle(.roundedBorder)
+                .disabled(starting)
+            Button("Add") {
+                if let title { start(title, saved: false) }
+            }
+            .disabled(!canStart || title == nil)
+        }
+        if let title {
+            Button("Save for later") {
+                later.save(title)
+                UserDefaults.standard.set(later.titles, forKey: draftKey)
+                input = ""
+            }
+            .disabled(starting)
+        }
+        if starting { ProgressView() }
+        if startFailed { note("botTasks.startFailed", color: Theme.textSecondary) }
+        if load == .failed {
+            note("botTasks.loadFailed", color: Theme.textSecondary)
+            Button("Try again") { Task { await reload() } }
+        } else if load == .needsUpdate || tasks == nil {
+            content
+        }
+        if !groups.waiting.isEmpty { rows(groups.waiting) }
+        section("Active", groups.doing)
+        if !later.titles.isEmpty {
+            Text("Saved for later").font(Theme.Font.labelMedium).accessibilityAddTraits(.isHeader)
+            ForEach(later.titles, id: \.self) { saved in
+                HStack {
+                    Text(verbatim: saved).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Start") { start(saved, saved: true) }.disabled(!canStart)
+                    Button(role: .destructive) {
+                        later.remove(saved)
+                        UserDefaults.standard.set(later.titles, forKey: draftKey)
+                    } label: {
+                        Image(systemName: "trash").accessibilityLabel(Text("Remove"))
+                    }
+                    .disabled(starting)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        section("History", groups.done)
+        if tasks?.isEmpty == true && later.titles.isEmpty && load == .ok {
+            note("No tasks yet.", color: Theme.textTertiary)
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: LocalizedStringKey, _ items: [BotTodo]) -> some View {
+        if !items.isEmpty {
+            Text(title).font(Theme.Font.labelMedium).accessibilityAddTraits(.isHeader)
+            rows(items)
+        }
+    }
+
+    private func start(_ title: String, saved: Bool) {
+        guard canStart, let client = session.settingsClient else { return }
+        let key = draftKey
+        let home = SingleStream.home(of: bot) ?? bot.mainThreadId ?? bot.threadId
+        guard let target = bot.projected(forThread: home) else { startFailed = true; return }
+        starting = true
+        startFailed = false
+        Task {
+            defer { starting = false }
+            do {
+                let task = try await client.addBotTodo(botId: bot.id, title: title)
+                let request = String(format: String(localized: "botTasks.request"), task.title)
+                guard key == draftKey,
+                      await session.send(text: request, attachments: [], to: .bot(target)) else {
+                    try await client.act(.remove, onBotTodo: task.id, botId: task.botId)
+                    if key == draftKey { startFailed = true; await reload() }
+                    return
+                }
+                if saved {
+                    var drafts = BotTodoDrafts(titles: UserDefaults.standard.stringArray(forKey: key) ?? [])
+                    drafts.remove(title)
+                    UserDefaults.standard.set(drafts.titles, forKey: key)
+                }
+                guard key == draftKey else { return }
+                if saved { later.remove(title) } else { input = "" }
+                openThread(home)
+            } catch {
+                guard key == draftKey else { return }
+                startFailed = true
+                await reload()
             }
         }
     }
@@ -444,6 +560,7 @@ struct BotTaskListCard: View {
     /// A task that went from open to Done keeps its row, checked, for a
     /// moment; then the row fades and folds away.
     private func setTasks(_ next: [BotTodo]) {
+        if fullList { tasks = next; return }
         let moved = BotTodoList.justFinished(from: tasks, to: next)
         tasks = next
         // a reopened task is listed again at once

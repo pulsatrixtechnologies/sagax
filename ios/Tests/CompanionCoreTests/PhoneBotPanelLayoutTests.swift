@@ -25,6 +25,24 @@ final class PhoneBotPanelLayoutTests: XCTestCase {
         return String(rest[..<end])
     }
 
+    func testDuetTasksOpensTheSharedListAndDispatchesToTheConversation() throws {
+        let bar = try source("App/Duet/DuetBar.swift")
+        XCTAssertTrue(bar.contains("showingDuetTasks = true"))
+        XCTAssertTrue(bar.contains("BotTaskListCard("))
+        XCTAssertFalse(bar.contains("open: home.openUpdates"))
+        let card = try source("App/Profile/BotTaskListCard.swift")
+        let list = try member(card, from: "private var fullContent: some View {")
+        let positions = try ["rows(groups.waiting)", "groups.doing", "later.titles", "groups.done"].map {
+            try XCTUnwrap(list.range(of: $0)?.lowerBound)
+        }
+        XCTAssertEqual(positions, positions.sorted())
+        let start = try member(card, from: "private func start(_ title: String, saved: Bool) {")
+        XCTAssertTrue(start.contains("SingleStream.home(of: bot)"))
+        XCTAssertTrue(start.contains("client.addBotTodo("))
+        XCTAssertTrue(start.contains("session.send("))
+        XCTAssertTrue(start.contains("client.act(.remove, onBotTodo: task.id"))
+    }
+
     func testTheLeadingControlIsTopLeftAndTheActionsTopRight() throws {
         let panel = try source("App/Profile/BotPanelPhone.swift")
         let bar = try member(panel, from: "private var topBar: some View {")

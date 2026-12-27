@@ -56,7 +56,7 @@ data class SendReceiptBody(
 }
 
 /** A message waiting in the harness's steer queue, as this client knows it. */
-data class QueuedSend(val queueId: String, val text: String) {
+data class QueuedSend(val queueId: String, val text: String, val application: String? = null) {
     /**
      * The composer text after this held send is pulled back for editing. Its
      * words lead — they were written first — and anything already typed stays
@@ -75,11 +75,12 @@ data class QueuedSend(val queueId: String, val text: String) {
 internal fun JsonObject.queuedSendOrNull(): QueuedSend? {
     val queueId = this["queueId"]?.jsonPrimitive?.contentOrNull ?: return null
     val text = this["text"]?.jsonPrimitive?.contentOrNull ?: return null
-    return QueuedSend(queueId, text)
+    return QueuedSend(queueId, text, this["application"]?.jsonPrimitive?.contentOrNull)
 }
 
 /** The wire shape of a held send, for frames this client re-encodes. */
 internal fun QueuedSend.toJsonObject(): JsonObject = buildJsonObject {
     put("queueId", queueId)
     put("text", text)
+    application?.let { put("application", it) }
 }

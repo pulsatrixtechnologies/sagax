@@ -263,10 +263,11 @@ extension View {
     /// The reference's glass rim peaks around #777 and fades within 1 pt;
     /// the system Liquid Glass rim reads brighter over the dark chat. A 1 pt
     /// inner veil of the glass fill brings it back to the measured values.
-    func chatGlassRim<S: InsettableShape>(_ shape: S) -> some View {
+    func chatGlassRim<S: InsettableShape>(_ shape: S, visible: Bool = true) -> some View {
         overlay(
             // on the reference layout's near-white page the glass needs an edge all around
             shape.strokeBorder(Theme.isGrok && !Theme.palette.isDark ? Theme.hairline.opacity(0.7) : Theme.glassFill.opacity(0.35), lineWidth: 1)
+                .opacity(visible ? 1 : 0)
                 .allowsHitTesting(false)
         )
     }

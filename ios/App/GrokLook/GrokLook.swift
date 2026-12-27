@@ -50,9 +50,8 @@ struct GrokRound: ViewModifier {
 extension View {
     /// The round buttons of the home take the conversation's edge in this
     /// look: on its near-white page the glass alone has none above and below.
-    @ViewBuilder
     func grokRim<S: InsettableShape>(_ shape: S) -> some View {
-        if Theme.isGrok { chatGlassRim(shape) } else { self }
+        chatGlassRim(shape, visible: Theme.isGrok)
     }
 }
 

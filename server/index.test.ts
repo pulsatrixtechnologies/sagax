@@ -9100,6 +9100,10 @@ describe("harness HTTP API", () => {
         modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" },
         approvalMode: "ask",
       })).status).toBe(200);
+      expect((await api("POST", "/api/mcp/servers", {
+        name: "parcels", command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP_SERVER],
+      })).status).toBe(201);
+      expect((await api("PATCH", "/api/mcp/servers/parcels", { enabled: true })).status).toBe(200);
       const startAsking = async (botId: string) => {
         rmSync(fakeClaudeDump, { force: true });
         expect((await api("POST", `/api/bots/${botId}/messages`, { text: "count my notes" })).status).toBe(202);
@@ -9134,7 +9138,7 @@ describe("harness HTTP API", () => {
         conn.write(JSON.stringify({ t: "ask", id, tool, input: { command, ...extra } }) + "\n");
         return answered;
       };
-      type Msg = { kind: string; tool?: { name: string }; card?: { title: string; subtitle: string; requestId?: string; held?: string; heldCode?: string; allowKey?: string; allowSession?: boolean; answered?: string } };
+      type Msg = { kind: string; tool?: { name: string }; card?: { title: string; subtitle: string; requestId?: string; held?: string; heldCode?: string; wholeText?: number; allowKey?: string; allowSession?: boolean; answered?: string } };
       const messages = async (botId = bot.id): Promise<Msg[]> =>
         (await api("GET", "/api/bots?messages=40")).body.bots.find((candidate: { id: string }) => candidate.id === botId).messages;
 
@@ -9194,28 +9198,35 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: writeCard.requestId, behavior: "deny" })).status).toBe(200);
       await expect(linearWrite).resolves.toMatchObject({ behavior: "deny" });
 
-      // #9780: the card remembers the configured tool across different inputs.
-      const file = raise("ask-file", "write notes", { path: "notes.md" }, "mcp__linear__write_file");
-      await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "write notes")?.card).toBeTruthy();
-      const fileCard = (await messages()).find((m) => m.card?.subtitle === "write notes")!.card!;
-      expect(fileCard).not.toHaveProperty("ownerRule");
-      expect(fileCard.allowKey).toMatch(/^provider-tool:claude:linear:write_file:/);
-      expect((await api("POST", `/api/bots/${bot.id}/always-allow`, {
-        threadId: bot.threadId, allowKey: fileCard.allowKey,
-      })).status).toBe(200);
-      expect((await api("POST", `/api/bots/${bot.id}/respond`, {
-        requestId: fileCard.requestId, behavior: "allow",
-      })).status).toBe(200);
-      await expect(file).resolves.toMatchObject({ behavior: "allow" });
-      await expect(raise("ask-file-again", "write summary", { path: "summary.md" }, "mcp__linear__write_file"))
-        .resolves.toMatchObject({ behavior: "allow" });
-
-      const code = raise("ask-code", "run example", { code: "1 + 1" }, "mcp__linear__execute_code");
-      await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "run example")?.card).toBeTruthy();
-      const codeCard = (await messages()).find((m) => m.card?.subtitle === "run example")!.card!;
-      expect(codeCard.allowKey).toMatch(/^provider-tool:claude:linear:execute_code:/);
-      expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: codeCard.requestId, behavior: "deny" })).status).toBe(200);
-      await expect(code).resolves.toMatchObject({ behavior: "deny" });
+      // #9780: always keeps the request unless the person chooses the whole tool.
+      const askFile = async (id: string, path: string, tool = "mcp__linear__write_file", scope?: "exact" | "tool") => {
+        const pending = raise(id, id, { path }, tool);
+        const find = async () => (await messages()).find((m) => m.card?.subtitle === id)?.card;
+        await expect.poll(find).toBeTruthy();
+        const offered = (await find())!;
+        expect(offered).toHaveProperty("ownerRule");
+        expect(offered.allowKey).toBeUndefined();
+        if (/__(delete|remove)_file$/.test(tool)) {
+          expect(offered).not.toHaveProperty("ownerRuleTool");
+          expect(offered).not.toHaveProperty("ownerRuleFolder");
+        } else {
+          expect(offered).toHaveProperty("ownerRuleTool");
+        }
+        const behavior = scope ? "allow" : "deny";
+        expect((await api("POST", `/api/bots/${bot.id}/respond`, {
+          requestId: offered.requestId, behavior, shown: offered.wholeText,
+          ...(scope ? { rule: "allow" } : {}), ...(scope === "tool" ? { ruleScope: "tool" } : {}),
+        })).status).toBe(200);
+        await expect(pending).resolves.toMatchObject({ behavior });
+      };
+      await askFile("write notes", "notes.md", undefined, "exact");
+      await expect(raise("repeat", "write notes", { path: "notes.md" }, "mcp__linear__write_file")).resolves.toMatchObject({ behavior: "allow" });
+      await askFile("write summary", "summary.md", undefined, "tool");
+      await expect(raise("again", "write report", { path: "report.md" }, "mcp__linear__write_file")).resolves.toMatchObject({ behavior: "allow" });
+      await askFile("run example", "report.md", "mcp__linear__execute_code");
+      await askFile("other app", "report.md", "mcp__parcels__write_file");
+      await askFile("delete notes", "notes.md", "mcp__linear__delete_file");
+      await askFile("remove notes", "notes.md", "mcp__linear__remove_file");
 
       // Another bot on the same provider and app still asks for that file tool.
       const other = (await api("POST", "/api/bots", { name: "Nimbus" })).body.bot;
@@ -9225,7 +9236,7 @@ describe("harness HTTP API", () => {
         })).status).toBe(200);
         const otherFile = raise("other-file", "write notes", { path: "notes.md" }, "mcp__linear__write_file", await startAsking(other.id));
         const otherCard = async () => (await messages(other.id)).find((m) => m.card?.subtitle === "write notes")?.card;
-        await expect.poll(otherCard).toMatchObject({ allowKey: fileCard.allowKey });
+        await expect.poll(otherCard).toHaveProperty("ownerRuleTool");
         expect((await api("POST", `/api/bots/${other.id}/respond`, {
           requestId: (await otherCard())!.requestId, behavior: "deny",
         })).status).toBe(200);
@@ -9234,6 +9245,11 @@ describe("harness HTTP API", () => {
         await api("POST", `/api/bots/${other.id}/interrupt`);
         await api("DELETE", `/api/bots/${other.id}`);
       }
+
+      const rules = (await api("GET", "/api/approval-rules")).body.rules.filter((r: { botId: string }) => r.botId === bot.id);
+      expect(rules).toHaveLength(2);
+      for (const rule of rules) expect((await api("DELETE", `/api/approval-rules/${rule.id}`)).status).toBe(200);
+      await askFile("write again", "notes.md");
 
       // #4525: an ArtifactData write offers the bot's "ArtifactData" grant
       // (the one Access > Always allowed writes); it is the person's
@@ -9274,6 +9290,7 @@ describe("harness HTTP API", () => {
       for (const conn of conns) conn.destroy();
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);
+      await api("DELETE", "/api/mcp/servers/parcels");
       await api("DELETE", "/api/mcp/servers/linear").catch(() => undefined);
     }
   });

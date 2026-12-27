@@ -33,6 +33,10 @@ describe("provider MCP tool grants", () => {
     },
   );
 
+  it.each(["delete_file", "remove_file"])("never offers a tool grant for %s", (tool) => {
+    expect(providerToolAllowKey("engine", `mcp__notes__${tool}`, {})).toBeNull();
+  });
+
   it("invalidates a key when the configured server changes", () => {
     const first = providerToolAllowKey("claude", "mcp__linear__list_issues", { url: "https://one.example/mcp" });
     const second = providerToolAllowKey("claude", "mcp__linear__list_issues", { url: "https://two.example/mcp" });

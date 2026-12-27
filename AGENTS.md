@@ -60,6 +60,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Design
 
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
+- Classic light and dark use Studio without applying a layout preset or changing focus (#9855).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.

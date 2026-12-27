@@ -75,6 +75,7 @@ export const boxes = {
   },
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+    interfacePresets: [0, 281, 638, 280], classicPalette: [0, 561, 638, 56],
   },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
   drawing: {

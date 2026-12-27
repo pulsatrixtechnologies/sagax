@@ -22342,7 +22342,9 @@
       "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
       "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
       "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
-      "waitingCard.handled": "f74b39f0b77055ccf4f2b03377a642f1c514410275de4badbdb4168965e0c66c"
+      "waitingCard.handled": "f74b39f0b77055ccf4f2b03377a642f1c514410275de4badbdb4168965e0c66c",
+      "settings.presets.classic": "d78d5e8da531348cb01ed510f9ff84b6083951a4c4de8874289b25c1f7b99501",
+      "settings.presets.classicHint": "7a52268350e0d9206b406571ba574fed51765902cca7d5c5fa91205980b5d840"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

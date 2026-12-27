@@ -7,7 +7,8 @@ import { focusPins } from "@/lib/focus-pins";
 import { botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { personalizeEntry } from "@/lib/personalize-preferences";
-import { getUiLayout } from "@/lib/ui-layout/preference";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
 import { findFamily, placeOfSkin } from "@/lib/skin-families";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { InterfacePresets } from "./InterfacePresets";
@@ -85,6 +86,19 @@ describe("Appearance", () => {
         expect(getUiLayout()).toEqual(layout);
         expect(focusPins.get()).toBe(focus);
       }
+    }
+  });
+
+  it("lets Customize move and hide the palette without hiding presets", () => {
+    const saved = getUiLayout();
+    try {
+      act(() => setUiLayout(moveInZone(saved, "appearanceChoices", "classicPalette", 0)));
+      expect(container.querySelector("[data-ui-movable]")?.getAttribute("data-ui-movable")).toBe("classicPalette");
+      act(() => setUiLayout(hideInZone(saved, "appearanceChoices", "classicPalette")));
+      expect(container.querySelector('[data-settings-row="classicPalette"]')).toBeNull();
+      expect(tile("studio")).toBeTruthy();
+    } finally {
+      act(() => setUiLayout(saved));
     }
   });
 

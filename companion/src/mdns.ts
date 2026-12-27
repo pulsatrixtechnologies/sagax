@@ -474,6 +474,7 @@ const MIN_KEY_BYTES = 32;
 const MAX_DATAGRAM_BYTES = 9000;
 const MAX_PEERS_PER_DATAGRAM = 8;
 const MAX_PEER_NAME_BYTES = 120;
+const MAX_ANSWERS_PER_SECOND = 10;
 
 const currentEpoch = () => Math.floor(Date.now() / ROTATION_MS);
 
@@ -556,11 +557,11 @@ function peerService(options: PeerDiscovery, addresses: string[], epoch: number)
   };
 }
 
-function browseQuery(): Buffer {
+const BROWSE_QUERY = (() => {
   const header = Buffer.alloc(12);
   header.writeUInt16BE(1, 4);
   return Buffer.concat([header, encodeName(PEER_SERVICE), Buffer.from([0, TYPE.PTR, 0, CLASS_IN])]);
-}
+})();
 
 // A browse answer carries PTR and TXT in either order, often in separate
 // sections. Only report complete pairs from the same validated datagram.
@@ -612,6 +613,20 @@ function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>, plat
     [name, entries?.filter(entry => isPhysicalLan(name, entry, platform))]));
 }
 
+/** The announced addresses that share a network with `from`. */
+function addressesFacing(from: string, addresses: string[], interfaces: ReturnType<typeof networkInterfaces>) {
+  return addresses.filter(address => isOnLink(from, {
+    lan: Object.values(interfaces).flatMap(entries => entries ?? []).filter(entry => entry.address === address),
+  }));
+}
+
+/** An announcement, or a goodbye with ttl 0. A peer announcement says on each
+ * interface only the address that interface has. */
+function announce(service: ServiceInfo, perInterface: boolean, ttl?: number): Buffer | ((address: string) => Buffer) {
+  if (!perInterface) return encodeResponse(announcement(service), [], { ttl });
+  return address => encodeResponse(announcement({ ...service, addresses: [address] }), [], { ttl });
+}
+
 // ── the responder ──────────────────────────────────────────────────────
 
 /** The slice of `dgram.Socket` the responder drives. A structural seam
@@ -661,6 +676,10 @@ export class MdnsResponder {
   private readonly interfaces: typeof networkInterfaces;
   private discovery?: PeerDiscovery;
   private known?: KnownIds;
+  /** Bumped by every start and stop, so that a start still binding its socket
+   * can tell it has been overtaken. */
+  private run = 0;
+  private answered = { since: 0, count: 0 };
   private refresh?: ReturnType<typeof setInterval>;
   private readonly platform: NodeJS.Platform;
 
@@ -690,23 +709,41 @@ export class MdnsResponder {
    * never fatal: pairing by typed address still works, and a companion
    * feature must not take the harness down because port 5353 was busy. */
   async advertise(service: ServiceInfo): Promise<boolean> {
-    return this.start(service);
+    return this.start(() => service);
   }
 
-  /** Start a standalone UDP responder and browser, independent of phone access. */
+  /** Start a standalone UDP responder and browser, independent of phone access.
+   * Call it again after a network change: it replaces the previous run and
+   * announces the addresses of that moment. Resolves false, with nothing
+   * running, for a key under 32 bytes or when no LAN is available, and false
+   * for a start that a later one replaced. */
   async discover(options: PeerDiscovery): Promise<boolean> {
-    const addresses = advertisableAddresses(physicalNetworks(this.interfaces(), this.platform), this.platform);
-    return this.start(peerService(options, addresses, Math.floor(Date.now() / ROTATION_MS)), options);
+    if (options.discoveryKey.byteLength < MIN_KEY_BYTES) {
+      await this.stop();
+      return false;
+    }
+    return this.start(() => {
+      const networks = physicalNetworks(this.interfaces(), this.platform);
+      return peerService(options, advertisableAddresses(networks, this.platform), currentEpoch());
+    }, options);
   }
 
-  private async start(service: ServiceInfo, discovery?: PeerDiscovery): Promise<boolean> {
-    await this.stop();
+  /** `describe` runs once the previous run is over, so it sees the network
+   * as it is then. */
+  private async start(describe: () => ServiceInfo, discovery?: PeerDiscovery): Promise<boolean> {
+    const run = ++this.run;
+    await this.teardown();
+    if (run !== this.run) return false;
+    const service = describe();
     if (!service.addresses.length) return false;
 
     const socket = this.socketFactory();
     // Bind errors arrive as events, and an unhandled 'error' on a socket
     // is an uncaught exception that would take the harness with it.
-    socket.on("error", () => void this.stop());
+    // Only the socket in use may stop the responder.
+    socket.on("error", () => {
+      if (this.socket === socket) void this.stop();
+    });
     socket.on("message", (buf, remote) => this.handle(buf, remote.address, remote.port));
 
     try {
@@ -719,6 +756,14 @@ export class MdnsResponder {
         socket.close();
       } catch {
         /* never bound */
+      }
+      return false;
+    }
+    if (run !== this.run) {
+      try {
+        socket.close();
+      } catch {
+        /* already closed */
       }
       return false;
     }
@@ -781,7 +826,13 @@ export class MdnsResponder {
   /** Stop advertising, telling the network to forget us rather than letting
    * the records rot in caches for 75 minutes (RFC 6762 §10.1). */
   async stop(): Promise<void> {
+    this.run++;
+    await this.teardown();
+  }
+
+  private async teardown(): Promise<void> {
     clearInterval(this.refresh);
+    const discovering = this.discovery !== undefined;
     this.discovery = undefined;
     for (const timer of this.timers.splice(0)) clearTimeout(timer);
     const socket = this.socket;
@@ -806,7 +857,7 @@ export class MdnsResponder {
         const timer = setTimeout(finish, GOODBYE_FLUSH_MS);
         timer.unref?.();
         try {
-          this.send(socket, encodeResponse(announcement(service), [], { ttl: 0 }), service.addresses, () => {
+          this.send(socket, announce(service, discovering, 0), service.addresses, () => {
             clearTimeout(timer);
             finish();
           });
@@ -827,9 +878,9 @@ export class MdnsResponder {
 
   private rotate() {
     if (!this.discovery || !this.socket || !this.service) return;
-    const next = peerService(this.discovery, this.service.addresses, Math.floor(Date.now() / ROTATION_MS));
+    const next = peerService(this.discovery, this.service.addresses, currentEpoch());
     if (next.name === this.service.name) return;
-    this.send(this.socket, encodeResponse(announcement(this.service), [], { ttl: 0 }), next.addresses);
+    this.send(this.socket, announce(this.service, true, 0), next.addresses);
     this.service = next;
   }
 
@@ -839,9 +890,10 @@ export class MdnsResponder {
     if (!this.socket || !this.service) return;
     try {
       this.rotate();
-      const ttl = this.discovery ? TTL_HOST : undefined;
-      this.send(this.socket, encodeResponse(announcement(this.service), [], { ttl }), this.service.addresses);
-      if (this.discovery) this.send(this.socket, browseQuery(), this.service.addresses);
+      const discovering = this.discovery !== undefined;
+      const packet = announce(this.service, discovering, discovering ? TTL_HOST : undefined);
+      this.send(this.socket, packet, this.service.addresses);
+      if (discovering) this.send(this.socket, BROWSE_QUERY, this.service.addresses);
     } catch {
       /* the interface may have gone away between timer and send */
     }
@@ -866,32 +918,50 @@ export class MdnsResponder {
       return;
     }
     if (!message.questions.length) return;
+    // Multicast loops back: our own browse query is not a question to us.
+    if (
+      this.discovery && fromPort === MDNS_PORT && this.service.addresses.includes(from) && buf.equals(BROWSE_QUERY)
+    ) return;
     this.rotate();
-    const { answers, additionals } = answersFor(message, this.service);
-    if (!answers.length) return;
+    const service = this.service;
+    if (!answersFor(message, service).answers.length) return;
+    if (this.discovery && !this.mayAnswer()) return;
 
     // RFC 6762 §6.7: a query from a port other than 5353 is a legacy
     // resolver, and its reply goes back to that port, echoing the id and
     // the question it asked. The QU bit asks for the same directness.
     const legacy = fromPort !== MDNS_PORT;
     const unicast = legacy || message.questions.some((question) => question.unicast);
-    const packet = encodeResponse(
-      answers,
-      additionals,
-      {
-        ttl: this.discovery ? TTL_HOST : undefined,
+    const ttl = this.discovery ? TTL_HOST : undefined;
+    const answer = (addresses: string[]) => {
+      const { answers, additionals } = answersFor(message, { ...service, addresses });
+      return encodeResponse(answers, additionals, {
+        ttl,
         ...(legacy ? { id: message.id, questions: message.questions, legacy: true } : {}),
-      },
-    );
+      });
+    };
     try {
       // A unicast answer goes back the way the question came — the kernel
       // routes it like any datagram, and pinning it to an advertised
       // interface would be exactly wrong. Only group sends are pinned.
-      if (unicast) this.socket.send(packet, fromPort, from);
-      else this.send(this.socket, packet, this.service.addresses);
+      if (unicast) {
+        const addresses = this.discovery ? addressesFacing(from, service.addresses, interfaces) : service.addresses;
+        this.socket.send(answer(addresses), fromPort, from);
+      } else {
+        const packet = this.discovery ? (address: string) => answer([address]) : answer(service.addresses);
+        this.send(this.socket, packet, service.addresses);
+      }
     } catch {
       /* a send failure is one lost answer; the asker retries */
     }
+  }
+
+  /** A plain ceiling on answers; announcements are on their own timer. */
+  private mayAnswer(): boolean {
+    const now = Date.now();
+    const elapsed = now - this.answered.since;
+    if (elapsed >= 1000 || elapsed < 0) this.answered = { since: now, count: 0 };
+    return ++this.answered.count <= MAX_ANSWERS_PER_SECOND;
   }
 
   /** Hand the peers of one datagram to the caller, contacts recognized. */
@@ -949,7 +1019,7 @@ export class MdnsResponder {
    * it exists for tests, which ask directly and are answered in `handle`. */
   private send(
     socket: ResponderSocket,
-    packet: Buffer,
+    packet: Buffer | ((address: string) => Buffer),
     addresses: string[],
     done?: (error: Error | null) => void,
   ) {
@@ -970,7 +1040,8 @@ export class MdnsResponder {
             return;
           }
           try {
-            socket.send(packet, MDNS_PORT, MDNS_ADDRESS, () => resolve());
+            const bytes = typeof packet === "function" ? packet(address) : packet;
+            socket.send(bytes, MDNS_PORT, MDNS_ADDRESS, () => resolve());
           } catch {
             resolve();
           }

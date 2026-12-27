@@ -78,15 +78,18 @@ it("opens a Grok conversation unclipped, under budget, with a prefix shared acro
       return promptText();
     };
     const first = await opening(bot.activeTaskId, "What is 17 times 23?");
-    // the first turn reads this person's connectors once, in the background:
-    // the two compared conversations open after that read, as every later one does
-    await expect.poll(async () => JSON.stringify((await api("GET", `/api/bots/${bot.id}/system-prompt`)).sections).includes("connectors not read yet"),
-      { timeout: 20_000 }).toBe(false);
     const conversation = async (title: string, text: string) => {
       const task = (await api("POST", `/api/bots/${bot.id}/tasks`, { title }, 201)).task;
       return opening(task.threadId ?? task.id, text);
     };
-    const previous = await conversation("Second", "What time is it?");
+    // The first turn reads this person's connectors once, in the background, and the preview does not show it: the
+    // two compared conversations open after that read, as every later one does, so ask the sent prompt itself.
+    let previous = await conversation("Second", "What time is it?");
+    for (let turn = 0; turn < 20 && previous.includes("connectors not read yet"); turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      previous = await conversation("Second", "What time is it?");
+    }
+    expect(previous).not.toContain("connectors not read yet");
     const next = await conversation("Third", "What is 12 percent of 250?");
 
     const preview = await api("GET", `/api/bots/${bot.id}/system-prompt`);

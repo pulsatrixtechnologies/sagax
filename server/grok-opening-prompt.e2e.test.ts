@@ -53,7 +53,7 @@ it("opens a Grok conversation unclipped, under budget, with a prefix shared acro
     config.instances.grokfixture = {
       driver: "grokAgent", displayName: "Grok fixture",
       config: { cli: fileURLToPath(new URL("./testing/fake-acp-cli.ts", import.meta.url)) },
-      environment: { FAKE_ACP_TEXT_REPLY: "4", FAKE_ACP_DUMP: dumpFile, FAKE_ACP_DUMP_PROMPT: "1" },
+      environment: { GROK_HOME: join(dataDir, "grok-home"), FAKE_ACP_TEXT_REPLY: "4", FAKE_ACP_DUMP: dumpFile, FAKE_ACP_DUMP_PROMPT: "1" },
     };
     writeFileSync(configPath, JSON.stringify(config));
     const log = openSync(logPath, "a", 0o600);
@@ -112,6 +112,20 @@ it("opens a Grok conversation unclipped, under budget, with a prefix shared acro
     expect(first.trimEnd().endsWith("What is 17 times 23?")).toBe(true);
     // the stable part comes first: two conversations share it byte for byte
     expect(shared / next.length).toBeGreaterThan(0.85);
+
+    // #9185: the same engine on a computer row keeps its tools, but can
+    // fetch long guides by reference. Check both the preview and the wire.
+    await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "grokfixture", model: "llamaserver::demo" } });
+    const localPreview = await api("GET", `/api/bots/${bot.id}/system-prompt`);
+    const short = await conversation("Local", "What is 17 times 23?");
+    expect(JSON.stringify(localPreview.sections)).toContain("prompt:verify-first");
+    expect(short).toContain("prompt:verify-first");
+    expect(short).not.toContain(VERIFY_FIRST_PROMPT.trim());
+    await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { deny: ["mcp:agents:sagax_help"] } });
+    const full = await conversation("Full", "What is 17 times 23?");
+    expect(full).toContain(VERIFY_FIRST_PROMPT.trim());
+    expect(Buffer.byteLength(short)).toBeLessThan(Buffer.byteLength(full));
+    console.info(`[#9185] local opening bytes: default ${Buffer.byteLength(short)}, without guide access ${Buffer.byteLength(full)}`);
   } finally {
     await waitForExit(server, { signal: "SIGTERM" });
     await fixture.close();

@@ -115,6 +115,11 @@ export interface RuntimeOptions<Config> {
    * text-only model keeps the computer and browser tools, whose snapshots
    * and page reads are text, but never receives a screenshot or attachment. */
   imageInput?: (model: string) => boolean;
+  /** Whether a model listens (takes the recording in). Default: none does,
+   * so a model whose row says nothing keeps the transcript it had. When
+   * set, a turn's `audios` ride as structured audio parts to the models
+   * that answer true (openai-compat reads the row's modalities). */
+  audioInput?: (model: string) => boolean;
   /** Smaller models sometimes announce a step ("Checking the page first —")
    * and end the turn without calling a tool. When set, such a reply gets one
    * nudge per turn to act; a question, or anything longer, ends the turn. */

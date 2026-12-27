@@ -68,6 +68,7 @@ export type TurnState = {
   recoveryUserMessageId: any;
   requestMessageId: any;
   resolvedImages: any;
+  resolvedAudio: any;
   resourceOwner: any;
   selection: any;
   smallTalk: any;
@@ -262,6 +263,7 @@ export function createTurnState(init: {
     recoveryUserMessageId: undefined,
     requestMessageId: undefined,
     resolvedImages: undefined,
+    resolvedAudio: undefined,
     resourceOwner: undefined,
     selection: undefined,
     smallTalk: undefined,

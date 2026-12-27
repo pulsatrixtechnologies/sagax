@@ -66,7 +66,7 @@ test("2026-12-06: the connect carries the other names, and an older server that 
     identity: async () => ({ name: "Ada's MacBook Pro", aliases: ["ADA-MBP.localdomain"] }),
   });
   bridge.sync();
-  for (let tries = 0; tries < 100 && bodies.length < 3; tries++) await new Promise(resolve => setTimeout(resolve, 30));
+  for (let tries = 0; tries < 100 && bodies.length < 4; tries++) await new Promise(resolve => setTimeout(resolve, 30));
   bridge.close();
   server.close();
   assert.equal(bodies[0].name, "Ada's MacBook Pro");
@@ -74,10 +74,12 @@ test("2026-12-06: the connect carries the other names, and an older server that 
   // #8850: the names go a second time with the newest offer from before the create-only write.
   assert.deepEqual(bodies[1].aliases, ["ADA-MBP.localdomain"]);
   assert.equal(bodies[0].capabilities.exclusiveWrite, true);
-  assert.equal(bodies[1].capabilities.exclusiveWrite, undefined);
-  assert.equal(bodies[2].name, "Ada's MacBook Pro");
-  assert.equal(bodies[2].aliases, undefined);
-  assert.deepEqual(bodies[2].capabilities, bodies[0].capabilities);
+  assert.equal(bodies[0].capabilities.returnChunks, true);
+  assert.equal(bodies[1].capabilities.exclusiveWrite, true);
+  assert.equal(bodies[2].capabilities.exclusiveWrite, undefined);
+  assert.equal(bodies[3].name, "Ada's MacBook Pro");
+  assert.equal(bodies[3].aliases, undefined);
+  assert.deepEqual(bodies[3].capabilities, bodies[0].capabilities);
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -86,11 +88,12 @@ test("the newest offer says a file can be created without replacing one, and an 
   const base = Object.fromEntries([["shell", true], ["files", true], ["fetch", true], ["browser", false], ["computer", false], ["localVm", true]]);
   const offers = capabilityOffers({ capabilities: base }, false, null);
   assert.equal(offers[0].exclusiveWrite, true);
-  assert.deepEqual(offers[1], Object.fromEntries(Object.entries(offers[0]).filter(([key]) => key !== "exclusiveWrite")));
+  assert.deepEqual(offers[0], { ...offers[1], returnChunks: true });
+  assert.deepEqual(offers[1], { ...offers[2], exclusiveWrite: true });
   assert.deepEqual(offers.at(-1), base);
   // With agent sessions: the same step back, one capability at a time.
   const withSessions = capabilityOffers({ capabilities: base }, true, () => {});
-  assert.deepEqual(withSessions.slice(0, 4).map(offer => [offer.agentSessions === true, offer.exclusiveWrite === true]), [[true, true], [false, true], [true, false], [false, false]]);
+  assert.deepEqual(withSessions.slice(2, 6).map(offer => [offer.agentSessions === true, offer.exclusiveWrite === true]), [[true, true], [false, true], [true, false], [false, false]]);
   // A server that predates the capability refuses it (400): the next offer goes.
   const sent = [];
   const reply = await registerComputer({
@@ -98,15 +101,15 @@ test("the newest offer says a file can be created without replacing one, and an 
     send: async (body) => { sent.push(body); if (body.capabilities.exclusiveWrite) throw Object.assign(new Error("Invalid desktop registration"), { status: 400 }); return { ok: true }; },
   });
   assert.deepEqual(reply, { ok: true });
-  assert.equal(sent.length, 2);
-  assert.equal(sent[1].capabilities.exclusiveWrite, undefined);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].capabilities.exclusiveWrite, undefined);
   // A Mac with other names, on a server that knows the names and not the new capability: the names still arrive.
   const named = [];
   await registerComputer({
     identity: async () => ({ name: "Ada's Mac", aliases: ["ada.local"] }), registration: { id: "id-2", platform: "darwin", attachmentsDir: "/tmp", capabilities: base }, offers,
     send: async (body) => { named.push(body); if (body.capabilities.exclusiveWrite) throw Object.assign(new Error("Invalid desktop registration"), { status: 400 }); return { ok: true }; },
   });
-  assert.equal(named.length, 2);
-  assert.deepEqual(named[1].aliases, ["ada.local"]);
-  assert.deepEqual(named[1].capabilities, offers[1]);
+  assert.equal(named.length, 3);
+  assert.deepEqual(named[2].aliases, ["ada.local"]);
+  assert.deepEqual(named[2].capabilities, offers[2]);
 });

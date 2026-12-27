@@ -410,7 +410,7 @@ export class DesktopBridges {
     if (bridge.registration.capabilities.exclusiveWrite !== true) return;
     this.handoffs.deliver({
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
-      person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
+      person, computerId, chunks: bridge.registration.capabilities.returnChunks === true, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
       send: async (operation, context) => {
         // Returns are serialized per computer. Ordinary jobs can still occupy every slot.

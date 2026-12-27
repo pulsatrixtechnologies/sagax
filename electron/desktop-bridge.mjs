@@ -14,6 +14,7 @@
 // activity log (action and target only, never contents).
 import { validAgentSessionOperation } from "./agent-sessions/operation-rules.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
+import { checkReturnPath, validReturnOperation, writeDesktopFile } from "./desktop-return.mjs";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -42,12 +43,11 @@ const SYSTEM_REFRESH_MS = 30_000;
 
 const READ_DEFAULT = 256_000;
 const READ_MAX = 1_000_000;
-const WRITE_MAX = 1024 * 1024;
 const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
 const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app", "agent_sessions"]);
-const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive"]);
+const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive", "transferId", "returnRead"]);
 /** Command variables (run_command, vm_run_command): API keys the person
  * exposed to this bot, by the names they chose. Names a shell or Sagax
  * needs never come from the server (server/vault/credential-command-env.ts). */
@@ -267,6 +267,7 @@ export function validBridgeOperation(operation) {
     if (operation[key] !== undefined && (typeof operation[key] !== "number" || !Number.isFinite(operation[key]) || operation[key] < 0)) return false;
   }
   if (operation.arguments !== undefined && (!operation.arguments || typeof operation.arguments !== "object" || Array.isArray(operation.arguments))) return false;
+  if (!validReturnOperation(operation)) return false;
   if (operation.exclusive !== undefined && (operation.exclusive !== true || operation.action !== "write_file")) return false;
   if (!validCommandVariables(operation.env) || (operation.env !== undefined && operation.action !== "run_command" && operation.action !== "vm_run_command")) return false;
   if (operation.tmp_scope !== undefined && (typeof operation.tmp_scope !== "string" || !TMP_SCOPE.test(operation.tmp_scope) || !TMP_SCOPED_ACTIONS.has(operation.action))) return false;
@@ -498,7 +499,8 @@ export async function executeBridgeOperation(operation, deps, signal) {
     case "read_file": {
       const target = localPath(operation.path, home);
       await assertOutsideProtected(protectedRoots, target);
-      const handle = await fs.open(target, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+      if (operation.returnRead) await checkReturnPath(target, true);
+      const handle = await fs.open(target, constants.O_RDONLY | (operation.returnRead ? constants.O_NOFOLLOW ?? 0 : 0) | (constants.O_NONBLOCK ?? 0));
       try {
         const info = await handle.stat();
         if (!info.isFile()) throw new Error("Not a file");
@@ -515,13 +517,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
     }
     case "write_file": {
       const target = localPath(operation.path, home);
-      await assertOutsideProtected(protectedRoots, target);
-      const data = Buffer.from(operation.content ?? "", operation.encoding === "base64" ? "base64" : "utf8");
-      if (data.length > WRITE_MAX) throw new Error("Files are limited to 1 MiB per write");
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await assertOutsideProtected(protectedRoots, target);
-      await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" }); // wx: fails on a name that exists, a link included
-      return text(`wrote ${data.length} bytes to ${target}`);
+      return text(await writeDesktopFile(target, operation, protectedRoots, deps.returns));
     }
     case "list_files": {
       const target = operation.path ? localPath(operation.path, home) : home;
@@ -880,11 +876,12 @@ export function createDesktopBridge({
             terminals.add(entry);
           };
           const call = (action, body = {}, headers) => request(env, `/api/desktop-bridge/${id}/${action}`, body, signal, secret, headers);
+          const returns = new Map();
           const runJob = (job, slots) => runBridgeJob({
             job, slots, signal, call, env, activity, describe: describeBridgeOperation,
             fail: (operation, error) => (["computer_tools", "computer_call"].includes(operation.action) && (cua?.close(), cua = null), bridgeOperationError(error)),
             execute: (operation, jobSignal, progress, hold, localModelChunk) => executeBridgeOperation(operation, {
-              home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, localModelChunk, terminal: openTerminal,
+              home, attachmentsDir, returns, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, localModelChunk, terminal: openTerminal,
               localModelBase: knownBase,
               localModelAnthropic: (endpoint) => localAnthropic.has(endpoint),
               // The key for the served endpoint, by its loopback base, from

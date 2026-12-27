@@ -281,7 +281,10 @@ test("the desktop offers the large local chat and the local media; a server that
   const media = { ...models, localMedia: true };
   const chat = { ...media, localChatStream: true };
   const create = { ...chat, exclusiveWrite: true };
+  const chunks = { ...create, returnChunks: true };
   const withSessions = [
+    { ...chunks, agentSessions: true },
+    chunks,
     { ...create, agentSessions: true },
     create,
     { ...chat, agentSessions: true },
@@ -291,7 +294,7 @@ test("the desktop offers the large local chat and the local media; a server that
   ];
 
   for (const { name, agentSessions, rejected, expected } of [
-    { name: "without agent sessions", agentSessions: null, rejected: "localMedia", expected: [create, chat, media, models] },
+    { name: "without agent sessions", agentSessions: null, rejected: "localMedia", expected: [chunks, create, chat, media, models] },
     { name: "with agent sessions", agentSessions: () => {}, rejected: "localMedia", expected: withSessions },
     { name: "before local models", agentSessions: () => {}, rejected: "localModels", expected: [...withSessions, base] },
   ]) {

@@ -209,6 +209,7 @@ it("a file the computer refuses is said once and stays on the server, and the ne
   const made = world();
   const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
   const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
+  maple.chunks = false; // A desktop from before chunked returns.
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["small.txt"]);
@@ -249,6 +250,7 @@ it("a folder the computer cannot write in: the file stays on the server", async 
 it("a refusal is remembered when the return is cut and resumes", async () => {
   const made = world();
   const maple = asleep(made, { "big.txt": "x".repeat(1_200_000), "small.txt": "small\n" });
+  maple.chunks = false;
   maple.connect();
   await maple.work((operation) => (operation.path === maple.path("small.txt") ? "drop" : undefined));
   maple.quit();
@@ -634,7 +636,7 @@ it("waits for a bridge slot when ordinary jobs fill the queue on wake", async ()
   expect(bundlesOnServer(made)).toEqual([]);
 });
 
-it("returns a large file in ordered chunks, with one approval and no partial file on disconnect", async () => {
+it("returns a large file in ordered chunks, with one approval per wake and no partial file on sleep", async () => {
   const made = world();
   const text = "é雪".repeat(300_000);
   const maple = asleep(made, { "large.txt": text });
@@ -643,7 +645,8 @@ it("returns a large file in ordered chunks, with one approval and no partial fil
   const first = await maple.work(op => op.offset === 524288 ? "drop" : undefined);
   expect(first.map(op => op.offset)).toEqual([0, 524288]);
   expect(maple.has("large.txt")).toBe(false);
-  maple.quit();
+  expect(made.asked).toHaveLength(1);
+  maple.sleep(2);
   maple.connect();
   writeFileSync(maple.path("large.txt"), "existing");
   const jobs = await maple.work();

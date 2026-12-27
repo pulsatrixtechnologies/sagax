@@ -24,7 +24,7 @@
 //   after it still go. An unreachable computer leaves the bundle for next time.
 // - What came back, under which name, is said once in the conversation, and
 //   a file that is back does not stay on the server.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -92,6 +92,7 @@ export type LidReturnInput = {
   /** The computer's name and platform, from its live registration. */
   computer: string;
   platform: string;
+  chunks?: boolean;
   /** The person's setting for this computer, read when it is needed. */
   access: () => "always" | "ask" | "never";
   /** The bridge's request route, on this computer's live registration. */
@@ -220,7 +221,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       // The conversation was deleted meanwhile: nothing more is written, said or kept.
       if (!open()) { closed = true; break; }
       const text = texts.get(file.path) ?? "";
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(file, path, text) }, file, text, state);
+      const outcome = await returnFile({ send, chunks: input.chunks, platform: input.platform, note: (next) => note(file, next), review: (path) => review(file, path, text) }, file, text, state);
       journal.files[file.path] = settled(journal.files[file.path] ?? {}, outcome);
       // A write that went through is their yes: an earlier no to the computer's card is over.
       if (!("rule" in outcome)) { delete journal.denied; delete journal.deniedTold; }
@@ -254,10 +255,28 @@ function settled(before: FileState, outcome: { at: string } | { refused: string 
 type FileRun = {
   send: (operation: DesktopBridgeOperation) => Promise<unknown>;
   platform: string;
+  chunks?: boolean;
   note: (state: FileState) => void;
   /** The rule that holds a write at this path, or null. */
   review: (path: string) => Promise<HeldBy | null>;
 };
+
+/** A reconnect starts the file from zero. Only its final chunk can publish it. */
+async function publish(run: FileRun, path: string, file: LidFileReturn, text: string, bytes: Buffer) {
+  if (!run.chunks || bytes.length <= 1024 * 1024) {
+    return desktopToolResult(await run.send({ action: "write_file", path, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));
+  }
+  const transferId = randomUUID();
+  const size = 512 * 1024;
+  for (let offset = 0; ; offset += size) {
+    const final = offset + size >= bytes.length;
+    const result = desktopToolResult(await run.send({
+      action: "write_file", path, exclusive: true, encoding: "base64", transferId, offset, final,
+      content: bytes.subarray(offset, offset + size).toString("base64"),
+    }));
+    if (result.isError || final) return result;
+  }
+}
 
 /** One file: created at its own path, or beside it when that name is taken. */
 async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy }> {
@@ -274,11 +293,11 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
     const held = await run.review(candidate);
     if (held) return { rule: held };
     run.note({ intended: candidate, n });
-    const result = desktopToolResult(await run.send({ action: "write_file", path: candidate, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));
-    if (!result.isError) return (await sameOnComputer(run.send, candidate, bytes)) ? { at: candidate } : { refused: MISMATCH };
+    const result = await publish(run, candidate, file, text, bytes);
+    if (!result.isError) return (await sameOnComputer(run, candidate, bytes)) ? { at: candidate } : { refused: MISMATCH };
     const said = result.content[0]?.type === "text" ? result.content[0].text : "";
     if (!/^EEXIST\b/.test(said)) return { refused: plain(said) || "the computer refused the write" };
-    if (own && await sameOnComputer(run.send, candidate, bytes)) return { at: candidate };
+    if (own && await sameOnComputer(run, candidate, bytes)) return { at: candidate };
     own = false;
     n += 1;
     if (n > SIBLINGS) return { refused: "no free name beside the file that is there" };
@@ -287,9 +306,9 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
 }
 
 /** Whether the file at `path` on the computer holds exactly these bytes. */
-async function sameOnComputer(send: FileRun["send"], path: string, bytes: Buffer): Promise<boolean> {
+async function sameOnComputer(run: FileRun, path: string, bytes: Buffer): Promise<boolean> {
   try {
-    const there = await pullDesktopFile(send, path, bytes.length);
+    const there = await pullDesktopFile(op => run.send(run.chunks ? { ...op, returnRead: true } : op), path, bytes.length);
     return there.length === bytes.length && sha256(there) === sha256(bytes);
   } catch (error) {
     if (error instanceof Unreachable) throw error;

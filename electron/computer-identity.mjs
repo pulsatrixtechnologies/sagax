@@ -47,7 +47,8 @@ export async function registerComputer({ hostname, identity, registration, offer
   // #8850: a server from before the create-only write still takes the other
   // names with the newest offer it knows, as it did before that capability.
   const before = offers.find(offer => !offer.exclusiveWrite);
-  const withNames = [offers[0], ...(before && before !== offers[0] ? [before] : [])];
+  const create = offers.find(offer => offer.exclusiveWrite && !offer.returnChunks);
+  const withNames = [offers[0], ...(create && create !== offers[0] ? [create] : []), ...(before && before !== offers[0] ? [before] : [])];
   const bodies = [
     ...(names.aliases.length ? withNames.map(capabilities => ({ ...named, capabilities, aliases: names.aliases })) : []),
     ...offers.map(capabilities => ({ ...named, capabilities })),
@@ -65,6 +66,8 @@ export async function registerComputer({ hostname, identity, registration, offer
 export function capabilityOffers(registration, mac, agentSessions) {
   const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
   return [
+    ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true, exclusiveWrite: true, returnChunks: true }] : []),
+    { ...known, localMedia: true, localChatStream: true, exclusiveWrite: true, returnChunks: true },
     // #8850: write_file can create a file without ever replacing one.
     ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true, exclusiveWrite: true }] : []),
     { ...known, localMedia: true, localChatStream: true, exclusiveWrite: true },

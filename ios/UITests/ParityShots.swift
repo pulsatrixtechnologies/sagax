@@ -20,10 +20,15 @@ enum ParityShots {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             if manager.fileExists(atPath: output.path) { try manager.removeItem(at: output) }
             var previous: Data?
+            // A mascot that breathes never gives two equal pictures: once the screen asked for has stood for a while, it is kept.
+            var readySince: TimeInterval?
             while ProcessInfo.processInfo.systemUptime < deadline {
                 if ready.exists {
                     let data = app.screenshot().pngRepresentation
-                    if previous == data, !data.isEmpty, ProcessInfo.processInfo.systemUptime < deadline {
+                    let since = readySince ?? ProcessInfo.processInfo.systemUptime
+                    readySince = since
+                    let settled = previous == data || ProcessInfo.processInfo.systemUptime - since > 4
+                    if settled, !data.isEmpty, ProcessInfo.processInfo.systemUptime < deadline {
                         if environment["SAGAX_SHOTS_HOST"] != "1" {
                             try data.write(to: output, options: .atomic)
                             return
@@ -40,10 +45,11 @@ enum ParityShots {
                     previous = data
                 } else {
                     previous = nil
+                    readySince = nil
                 }
                 Thread.sleep(forTimeInterval: 0.25)
             }
-            XCTFail("Missing or unstable screen after 40s: \(name)")
+            XCTFail("Missing screen after 40s: \(name)")
         } catch {
             XCTFail("Could not save \(name): \(error)")
         }

@@ -7,7 +7,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 import { PersonAvatar } from "../MessageAuthor";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
-import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
+import { useLiveTurnIds, useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { botNames } from "../ToolActivity";
 import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { roomActivityVisible } from "@/lib/room-activity";
@@ -44,6 +44,7 @@ import { showToolCallsEnabled } from "@/lib/feature-flags";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { RoomToolChip } from "./RoomToolChip";
 import { RoomMessageItem } from "./RoomMessageItem";
+import { runStamps } from "@/lib/run-stamps";
 import { NO_PEOPLE } from "./RoomTextMessage";
 
 type RoomItem =
@@ -212,6 +213,9 @@ export const Transcript = memo(function Transcript({
   // this one free to retry
   const roomBusy = roomThreadWorking(group, group.threadId);
   const liveTools = useLiveToolIds(transcript, { busy: roomBusy, turnStartedAt: group.turnStartedAt });
+  const liveTurns = useLiveTurnIds(transcript, { busy: roomBusy, turnStartedAt: group.turnStartedAt });
+  // a finished run carries one time, under its last message (#9862)
+  const stamps = useMemo(() => runStamps(transcript, liveTurns), [transcript, liveTurns]);
   let retryableId: string | undefined;
   let retryableIndex = -1;
   for (let index = transcript.length - 1; index >= 0; index -= 1) {
@@ -411,6 +415,7 @@ export const Transcript = memo(function Transcript({
             mentionPeers={mentionPeers}
             transcript={transcript}
             emergingId={emergingId}
+            runStamp={stamps.get(message.id)}
             newestMessageId={newestMessageId}
             newestUserMessageId={newestUserMessageId}
             onReply={onReply}

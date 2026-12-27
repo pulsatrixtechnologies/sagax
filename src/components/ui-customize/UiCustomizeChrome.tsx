@@ -10,7 +10,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { PLACES, type PlaceId } from "@/lib/places";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions";
+import { layoutPieces, visibilityOnly, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -33,6 +33,9 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
   routineStatistics: "settings.routineStatistics",
+  routineCalendarView: "connectApps.capabilities.calendar",
+  calendarWaits: "settings.calendarWaits",
+  calendarCheckBacks: "settings.calendarCheckBacks",
   approvalLine: "settings.approvalLine",
   jumpLatest: "settings.jumpLatest",
   followUpSuggestions: "widget.aria.suggestions",
@@ -46,9 +49,9 @@ function PiecePosition({ id }: { id: Piece }) {
     {t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
-      <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      <option value="start">{visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
       {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
-      <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
+      {!visibilityOnly(id) && <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>}
       <option value="hidden">{t("ui.customize.hidden")}</option>
     </select>
   </label>;
@@ -112,7 +115,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
       <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · {t("routines.title")} · </>}{t("settings.group.conversation")}</summary>
+        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
         {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
       </details>
       {hiddenEntries.length > 0 && (

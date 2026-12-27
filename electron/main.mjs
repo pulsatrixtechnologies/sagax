@@ -61,7 +61,8 @@ import { createOrgJoin, forgetDetail } from "./org-join.mjs";
 import { createOwnerIdentitySync, organizationOrigins } from "./owner-identity.mjs";
 import { createMachineWorker, readMachineIdentity } from "./machine-worker.mjs";
 import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
-import { attachFullscreenPush, setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
+import { installWindowStatePersistence, readWindowState } from "./window-state-persistence.mjs";
+import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
@@ -170,7 +171,7 @@ const { desktopViewerUrl, handleViewerNavigation } = require("./desktop-viewer.c
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
 const { DESKTOP_MUTATION_HEADER, desktopServerHeaders } = require("./desktop-server-auth.cjs");
-const { MIN_BOUNDS, normalizeUnreadCount, parseWindowState, resolveWindowState } = require("./window-state.cjs");
+const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./window-state.cjs");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 127.0.0.1 explicitly — vite binds IPv4; a bare "localhost" here can
@@ -274,77 +275,6 @@ function pageHandle(contents) {
 }
 let unreadCount = 0;
 let unreadOverlayIcon;
-
-function windowStateFile() {
-  return path.join(app.getPath("userData"), "window-state.json");
-}
-
-function readWindowState() {
-  try {
-    return parseWindowState(fs.readFileSync(windowStateFile(), "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-function writeWindowState(win) {
-  if (!win || win.isDestroyed()) return;
-  const file = windowStateFile();
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      temporary,
-      JSON.stringify({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }),
-      { mode: 0o600 },
-    );
-    fs.renameSync(temporary, file);
-  } catch (error) {
-    try {
-      fs.rmSync(temporary, { force: true });
-    } catch {}
-    slog(`window state save failed: ${error?.message ?? error}`);
-  }
-}
-
-function installWindowStatePersistence(win) {
-  let timer = null;
-  const flush = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    writeWindowState(win);
-  };
-  const schedule = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(flush, 250);
-    timer.unref?.();
-  };
-  win.on("resize", schedule);
-  win.on("move", schedule);
-  // The renderer's caption buttons track the native maximize state (the
-  // restore/maximize glyph flips); a lost push just leaves a stale glyph
-  // until the next toggle, so a send failure is not fatal.
-  const pushMaximized = () => {
-    try {
-      if (win.isDestroyed()) return;
-      // every account's page draws the caption buttons, the hidden ones too
-      const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-      for (const page of new Set([win.webContents, ...pages])) {
-        if (page && !page.isDestroyed()) page.send("window:maximized-changed", win.isMaximized());
-      }
-    } catch {}
-  };
-  win.on("maximize", pushMaximized);
-  win.on("unmaximize", pushMaximized);
-  win.on("maximize", schedule);
-  win.on("unmaximize", schedule);
-  // OS fullscreen label (#2043): every account page of this window hears it.
-  attachFullscreenPush(win, () => {
-    const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-    return [...new Set([win.webContents, ...pages])];
-  });
-  win.on("close", flush);
-}
 
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
@@ -3885,7 +3815,7 @@ function createWindow({ deferNavigation = false } = {}) {
   const stayHidden = hiddenForPageLink || quietLogin;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
-  const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
+  const restored = resolveWindowState(readWindowState(app), displays.map((display) => display.workArea));
   const win = new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
@@ -3968,7 +3898,13 @@ function createWindow({ deferNavigation = false } = {}) {
     win.once("show", clearSkinSyncFallback);
     win.once("closed", clearSkinSyncFallback);
   }
-  installWindowStatePersistence(win);
+  installWindowStatePersistence(win, {
+    app,
+    slog,
+    accountPages: () => win === mainWindow && pageContexts
+      ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin))
+      : [],
+  });
   applyUnreadBadge(win);
   if (restored.maximized) win.maximize();
   win.once("closed", () => {

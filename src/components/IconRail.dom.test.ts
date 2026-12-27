@@ -268,6 +268,23 @@ describe("the Dots layout's left column", () => {
     expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([first, second]);
   });
 
+  it("dates local and cloud work by last activity or creation", async () => {
+    interfaceLayoutChoice.set("dots");
+    const tasks = state.bots[0].tasks!;
+    tasks[0].surface = "local";
+    tasks[0].updatedAt = new Date(2026, 3, 12).getTime();
+    tasks[1].surface = "cloud";
+    delete tasks[1].updatedAt;
+    tasks[1].createdAt = new Date(2026, 2, 9).getTime();
+    await draw();
+    const dates = [...host.querySelectorAll("[data-dots-work] time")];
+    expect(dates.map(date => date.textContent)).toEqual(["Apr 12, 2026", "Mar 9, 2026"]);
+    act(() => customize.begin());
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work-date"]')!.click());
+    expect(host.querySelector("[data-dots-work] time")).toBeNull();
+    expect(host.querySelector('[data-dots-work="cloud"]')?.textContent).toContain("Server move");
+  });
+
   it("shows the selected bot's work and resumes its cloud thread", async () => {
     interfaceLayoutChoice.set("dots");
     const tasks = state.bots[0].tasks!;
@@ -288,7 +305,7 @@ describe("the Dots layout's left column", () => {
   });
 
   const rowOf = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-work] button")].find(row => row.textContent?.includes(title))!;
-  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.textContent);
+  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.getAttribute("title"));
 
   it("opens an earlier topic inside the one conversation and marks its row", async () => {
     interfaceLayoutChoice.set("dots");

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/state/store";
 import type { RemoteSessionOs } from "../../../shared/remote-session";
+import { RemoteTakeoverToolbar } from "./RemoteTakeoverToolbar";
 import { useRemoteControl } from "./use-remote-control";
 
 const api = vi.hoisted(() => vi.fn());
@@ -29,7 +30,8 @@ let hostOs: RemoteSessionOs | undefined;
 const host = document.createElement("div");
 function Viewer() {
   live = useRemoteControl("bot", "abcdef123456", { live: true, os: hostOs });
-  return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
+  return createElement("div", { ref: live.surfaceRef, tabIndex: 0 },
+    createElement(RemoteTakeoverToolbar, { caps: live.caps, picker: live.picker, actual: false, onActualChange() {} }));
 }
 async function tick(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -374,4 +376,64 @@ it.each([
   expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }]);
   dispatchKey("keyup", key, code, mods);
   expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }, { t: "k", k, d: 0 }]);
+});
+
+const displays = [{ id: "left", name: "Left" }, { id: "right", name: "Right" }];
+function announce(screen: string, screens = displays) {
+  act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "meta", w: 640, h: 480, screens, screen }) }));
+}
+function negotiate() {
+  act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "caps", caps: ["screens"] }) }));
+}
+
+it("hides the picker with only one display even when screens was negotiated", () => {
+  negotiate();
+  announce("left", displays.slice(0, 1));
+  expect(host.querySelector("[data-remote-screen-picker]")).toBeNull();
+});
+
+it("waits for the selected display's frame before sending a click on that stream", () => {
+  const link = sockets[0]!;
+  expect(link.sent[0]).toMatchObject({ t: "hello", caps: expect.arrayContaining(["screens"]) });
+  negotiate();
+  announce("left");
+  const picker = host.querySelector<HTMLElement>("[data-remote-screen-picker]")!;
+  const menu = picker.querySelector("select")!;
+  expect(Array.from(menu.options, o => o.text)).toEqual(["All screens", "Left", "Right"]);
+  const [previous, next] = picker.querySelectorAll("button");
+  act(() => next!.click());
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "right" });
+  expect(menu.disabled).toBe(true);
+  const click = () => live.onPointerDown({ clientX: 160, clientY: 360, button: 0, preventDefault() {} });
+  act(() => link.frame()); // old image still in flight
+  click();
+  announce("right");
+  click();
+  expect(link.sent).not.toContainEqual(expect.objectContaining({ t: "ev" }));
+  vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:right");
+  act(() => link.frame());
+  expect(live.frameUrl).toBe("blob:right");
+  expect(menu.value).toBe("right");
+  expect(menu.disabled).toBe(false);
+  vi.spyOn(live.surfaceRef.current!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
+  click();
+  expect(link.sent.at(-1)).toEqual({ t: "ev", e: [{ t: "m", x: 2500, y: 7500 }, { t: "d", b: 0 }] });
+  act(() => previous!.click());
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "left" });
+  announce("left");
+  act(() => link.frame());
+  act(() => { menu.value = "all"; menu.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "all" });
+  expect(sockets).toHaveLength(1);
+});
+
+it("keeps the current display and session if the relay drops a selection", async () => {
+  negotiate();
+  announce("left");
+  act(() => live.picker!.select("right"));
+  await tick(12_000);
+  expect(live.phase).toBe("active");
+  expect(live.picker?.current).toBe("left");
+  expect(live.picker?.pending).toBeUndefined();
+  expect(sockets[0]!.readyState).toBe(Link.OPEN);
 });

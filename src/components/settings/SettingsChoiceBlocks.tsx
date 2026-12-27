@@ -7,7 +7,7 @@ import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
 
 export function SettingsChoiceBlocks({ zoneId, items }: {
-  zoneId: "appearanceChoices" | "reviewChoices" | "accountEmail" | "usageBreakdown";
+  zoneId: "appearanceChoices" | "reviewChoices" | "accountEmail" | "usageBreakdown" | "appAccess";
   items: Record<string, ReactNode>;
 }) {
   const saved = useUiLayout();

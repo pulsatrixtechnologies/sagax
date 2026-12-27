@@ -356,7 +356,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // MEMORY.md, memory/ topics, the journal and its revert, upkeep and tidy.
   // Same gate as the Soul edit, checked in the handler: a member keeps the
   // memory of their own bots without an admin.
-  { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/memory$/ },
+  { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/memory(?:\/source)?$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal|upkeep|semantic)$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal\/[\w-]+\/revert|tidy|rename|import)$/ },

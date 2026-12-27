@@ -2,10 +2,10 @@ import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-l
 
 export const PAGE_MAP = {
   chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"],
-  shell: ["sidebar", "places"],
+  shell: ["sidebar", "places", "inbox"],
   bot: ["page", "sections", "buttons"],
-  settings: ["rail", "general", "header", "security", "account", "usage"],
-  work: ["routines", "room", "library"],
+  settings: ["rail", "general", "header", "security", "account", "usage", "apps"],
+  work: ["routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
   windows: ["record"],
   surfaces: ["page", "browser", "computer"],
   phone: ["chat", "sidebar", "bot"],
@@ -15,8 +15,14 @@ export type Page = keyof typeof PAGE_MAP;
 export type Area = { [P in Page]: `${P}.${typeof PAGE_MAP[P][number]}` }[Page];
 
 export const ZONE_AREAS = {
+  projectTabs: "work.projectTabs",
+  creationTools: "work.creationTools",
+  creationFilters: "work.creationFilters",
+  creationRow: "work.creationRow",
+  appAccess: "settings.apps",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
+  inbox: "shell.inbox",
   waitingActions: "chat.waitingActions",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",

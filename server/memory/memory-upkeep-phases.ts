@@ -3,6 +3,7 @@
 // The capture call's answer is read twice: once for the bot's own notes
 // (fileCandidatesPhase, as before) and once for the person's records
 // (recordFilingPhase, lot 4 of the single Memory).
+import { notebook } from "./notebook-wiring.ts";
 import type { Candidate, CaptureBatch } from "./memory-capture.ts";
 import { captureItemLimit, capturePrompt, parseCandidates, splitCandidates, statedInConversation } from "./memory-capture.ts";
 import { checkCapturedFact } from "./memory-fact-checks.ts";
@@ -311,12 +312,24 @@ export async function captureCallPhase(
     log(`memory upkeep: the records were not written for ${bot.id}: ${(error as Error).message}`);
   }
   const notes = filed.filter((item) => !kept.has(item.candidate));
+  // Keep expiring facts local so the expiry date remains enforceable.
+  const retained = new Set<Candidate>();
+  for (const [i, conversation] of conversations.entries()) {
+    if (!notebook || !stores[i] || !allowed(conversation.threadId)) continue;
+    const batch = notes.filter(item => item.at === i && !item.candidate.until);
+    if (!batch.length) continue;
+    if (await notebook.retain(bot.id, conversation.threadId, batch.map(item => item.candidate.text).join("\n"))) {
+      for (const item of batch) retained.add(item.candidate);
+    }
+    if (pause.on || !upkeepEnabled(deps.bot(bot.id))) return off;
+    if (!conversations.every(item => allowed(item.threadId))) return refusal(conversations.map(item => item.threadId));
+  }
   const { added, topics, known } = writing(bot.id, () => {
-    let added = 0;
+    let added = retained.size;
     let topics = 0;
     let known = 0;
     conversations.forEach((conversation, i) => {
-      const own = notes.filter((item) => item.at === i).map((item) => item.candidate);
+      const own = notes.filter((item) => item.at === i && !retained.has(item.candidate)).map((item) => item.candidate);
       if (!own.length) return;
       const result = fileCandidates(bot.id, conversation.threadId, own);
       added += result.added;

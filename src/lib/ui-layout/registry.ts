@@ -89,6 +89,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   computer: "botPanel.tab.computer",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
+  unfinishedWork: "botWork.title",
   coding: "botPanel.coding.title",
   remoteSessions: "remoteSession.section",
   permissions: "roles.permissions.title",
@@ -209,6 +210,16 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
   },
+  inbox: {
+    id: "inbox",
+    labelKey: "sidebar.account.inbox",
+    components: [
+      { id: "requests", labelKey: "inbox.tray.agreement", hideable: true, fixed: false },
+      { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
+      { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
+      { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
@@ -216,6 +227,53 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+    ],
+  },
+  projectTabs: {
+    id: "projectTabs",
+    labelKey: "projects.title",
+    components: [
+      { id: "conversations", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "creations", labelKey: "projects.creations", fixed: false, hideable: true },
+    ],
+  },
+  creationTools: {
+    id: "creationTools",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "search", labelKey: "projects.creations.search", fixed: false, hideable: true },
+      { id: "filters", labelKey: "botPanel.files.filterButton", fixed: false, hideable: true },
+      { id: "results", labelKey: "projects.creations.title", fixed: false, hideable: true },
+    ],
+  },
+  creationFilters: {
+    id: "creationFilters",
+    labelKey: "botPanel.files.filterButton",
+    components: [
+      { id: "all", labelKey: "vault.tab.all", fixed: false, hideable: true },
+      { id: "artifact", labelKey: "botPanel.files.filter.document", fixed: false, hideable: true },
+      { id: "file", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "page", labelKey: "palette.group.artifacts", fixed: false, hideable: true },
+    ],
+  },
+  creationRow: {
+    id: "creationRow",
+    labelKey: "projects.deliverables",
+    components: [
+      { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
+      { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
+    ],
+  },
+  appAccess: {
+    id: "appAccess",
+    labelKey: "mcp.copy.action",
+    components: [
+      { id: "launch", labelKey: "mcp.copy.action", fixed: false, hideable: true },
+      { id: "add", labelKey: "connectApps.detail.addAccount", fixed: false, hideable: true },
+      { id: "search", labelKey: "mcp.copy.search", fixed: false, hideable: true },
+      { id: "bots", labelKey: "mcp.copy.list", fixed: false, hideable: true },
+      { id: "cancel", labelKey: "common.cancel", fixed: false, hideable: true },
+      { id: "confirm", labelKey: "common.confirm", fixed: false, hideable: true },
     ],
   },
   accountEmail: {

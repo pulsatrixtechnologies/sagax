@@ -1,6 +1,8 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
+import { notebook } from "../memory/notebook-wiring.ts";
+import { RECALL_MAX_CHARS, recallQuery, renderRecall } from "../recall/recall.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { misuseTurnTriage } from "../safety/misuse-guardrails.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
@@ -231,6 +233,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
     const carrier = followUpCarrier(summaryModelFor?.(state.liveBot ?? state.bot) ?? null, !state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
       (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
       followUpPreference?.enabled(state.speaker.principalId) === true);
+    const query = !state.warmOnly && !state.opts?.compactOnly && !state.opts?.automationSource && !state.opts?.unattended
+      && state.commsDepth === 0 && !state.coordinationNode && state.bot.memoryEnabled !== false && notebook && host.autoRecallEnabled(cfg)
+      ? recallQuery(state.resolvedImages.text) : null;
+    const external = query && notebook ? await notebook.recall(state.bot.id, state.threadId, query) : null;
     state.promptParts = [
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
@@ -312,7 +318,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
       { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
-      { id: "memory", label: "Memory", text: memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
+      { id: "memory", label: "Memory", text: external !== null
+        ? "Personal notebook in use. Save new durable notes with memory_update (append)."
+        : memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
@@ -413,7 +421,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Automatic recall rides in front of THIS turn's message, never in the
     // system prompt: the volatile half is re-sent whole whenever any part of
     // it changes, and recall changes nearly every turn.
-    state.recalled = autoRecallPrompt(state.bot, state.threadId, state.resolvedImages.text, {
+    const budget = wantsCompact ? LOCAL_RECALL_BUDGET.chars : RECALL_MAX_CHARS;
+    state.recalled = external !== null
+      ? (external ? renderRecall([{ source: "memory", label: "Notebook", snippet: external.slice(0, budget - 500) }], budget)?.text ?? "" : "")
+      : autoRecallPrompt(state.bot, state.threadId, state.resolvedImages.text, {
       // a routine run starts fresh by design, and a webhook is untrusted:
       // neither pulls earlier conversations in.
       conversations: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended,

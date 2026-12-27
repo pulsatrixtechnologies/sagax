@@ -62,6 +62,10 @@ final class BottomFollow: ObservableObject {
 
     func attach(_ view: UIScrollView) {
         guard scrollView !== view else { return }
+        // A pending correction belongs to the old scroll view. Let the new
+        // transcript start its own wait immediately.
+        landing?.cancel()
+        landing = nil
         observations = []
         scrollView = view
         view.panGestureRecognizer.addTarget(self, action: #selector(dragged(_:)))
@@ -82,6 +86,7 @@ final class BottomFollow: ObservableObject {
                 // offset past the content without the offset moving
                 self?.rescueBlank(scroll)
                 self?.lookAgainOnceStill(scroll)
+                self?.landOnceStill(scroll)
             }
         })
         // The keyboard, a strip above the message bar or a rotation changes
@@ -96,6 +101,7 @@ final class BottomFollow: ObservableObject {
         })
         watchTextSize(view)
         pinToBottomIfFollowing(view)
+        landOnceStill(view)
     }
 
     private var viewport: CGSize = .zero
@@ -106,6 +112,7 @@ final class BottomFollow: ObservableObject {
         let old = viewport, size = scroll.bounds.size
         guard size != old else { return }
         viewport = size
+        landOnceStill(scroll)
         guard old.height > 0, !FormCardStore.shared.isEditing else { return }
         if let y = TranscriptScrollPin.resizeOffset(
             Self.geometry(scroll), previousHeight: old.height, sameWidth: old.width == size.width,
@@ -191,6 +198,41 @@ final class BottomFollow: ObservableObject {
             self?.stillCheck = nil
         }
     }
+
+    private var landing: Task<Void, Never>?
+
+    /// SwiftUI's own anchor can stop short of the end: the rows it drew turn out
+    /// taller than their estimates (an approval card, an earlier topic that
+    /// loads above, a rotation) and the newest message stays under the message
+    /// bar, with no jump button since the transcript still counts as followed.
+    /// Nothing may move inside its layout pass (`endAnchored`), so the end is
+    /// looked for once the transcript stands still, a few times at most.
+    private func landOnceStill(_ scroll: UIScrollView) {
+        guard endAnchored, following, !held, landing == nil else { return }
+        landing = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            var moves = 0
+            while !Task.isCancelled, let self, let scroll, self.endAnchored,
+                  self.following, !self.held, moves < Self.landings {
+                let now = Self.geometry(scroll)
+                if now == seen {
+                    guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
+                          let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
+                    else { break }
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+                    moves += 1
+                }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            if !Task.isCancelled { self?.landing = nil }
+        }
+    }
+
+    /// How many times one wait may move the transcript: rows drawn by a move
+    /// change the height again, and a height that never settles must not turn
+    /// into a loop.
+    private static let landings = 4
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
     /// inset, and its resting offset is `-inset.top` (#3992).

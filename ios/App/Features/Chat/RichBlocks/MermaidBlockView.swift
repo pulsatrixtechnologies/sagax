@@ -139,7 +139,10 @@ struct MermaidBlockView: View {
         let fitted = MermaidDiagrams.inlineSize(natural: natural, containerWidth: Double(columnWidth), maxHeight: maxHeight)
         return MermaidSVGView(svg: svg, dark: dark, zoomable: false)
             .frame(width: max(1, fitted.width), height: max(1, fitted.height))
-            .frame(maxWidth: .infinity)
+            // The column decides the width, never the drawing: a flexible frame
+            // without a minimum is at least as wide as what it holds, so the first
+            // pass (no width measured yet) would measure the diagram itself.
+            .frame(minWidth: 0, maxWidth: .infinity)
             .overlay {
                 Color.clear
                     .contentShape(Rectangle())

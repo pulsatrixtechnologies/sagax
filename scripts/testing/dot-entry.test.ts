@@ -13,7 +13,11 @@ it("offers private actions on the home screen without rendering an update or a m
 
 it("registers all three watch complications and keeps calls and replies in the watch app", () => {
   const widgets = source("WatchWidget/WatchWaitingWidget.swift");
-  for (const name of ["read", "dictate", "call"]) expect(widgets).toContain("DotComplication(action: ." + name + ")");
+  for (const name of ["Read", "Dictate", "Call"]) {
+    expect(widgets).toContain(name + "DotWidget()");
+    expect(widgets).toContain("struct " + name + "DotWidget: Widget {");
+    expect(widgets).toContain("DotComplication(action: ." + name.toLowerCase() + ")");
+  }
   expect(source("WatchApp/SagaxWatchApp.swift")).toContain("DotAction");
   expect(source("WatchApp/WatchChat.swift")).toContain("dotActions");
 });

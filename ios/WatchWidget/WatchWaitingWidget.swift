@@ -33,9 +33,9 @@ private struct WaitingProvider: TimelineProvider {
 struct WatchWidgets: WidgetBundle {
     var body: some Widget {
         WatchWaitingWidget()
-        DotComplication(action: .read)
-        DotComplication(action: .dictate)
-        DotComplication(action: .call)
+        ReadDotWidget()
+        DictateDotWidget()
+        CallDotWidget()
     }
 }
 
@@ -49,7 +49,21 @@ private struct DotProvider: TimelineProvider {
     }
 }
 
-private struct DotComplication: Widget {
+// WidgetKit constructs each Widget with init(). Keep each complication a
+// separate type with a fixed kind and share the timeline and drawing.
+private struct ReadDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .read).configuration }
+}
+
+private struct DictateDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .dictate).configuration }
+}
+
+private struct CallDotWidget: Widget {
+    var body: some WidgetConfiguration { DotComplication(action: .call).configuration }
+}
+
+private struct DotComplication {
     let action: DotAction
     var label: LocalizedStringKey {
         switch action {
@@ -58,7 +72,7 @@ private struct DotComplication: Widget {
         case .call: "Call"
         }
     }
-    var body: some WidgetConfiguration {
+    var configuration: some WidgetConfiguration {
         StaticConfiguration(kind: "Dot." + action.rawValue, provider: DotProvider()) { _ in
             Image(systemName: action.symbol)
                 .accessibilityLabel(Text(label))

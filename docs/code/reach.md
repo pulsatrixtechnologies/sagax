@@ -627,6 +627,21 @@ only wakes a routine, like bot email. Covered by
   stays out of reach (D-20261222-067). When no turn of the conversation takes
   the line and a phone trigger does, the run it wakes keeps that verdict,
   whatever the trigger or its routine's full access allow (`RoutineRun.confined`).
+  The turn that sums up a call the bot made, a meeting it noted or a
+  conversation the person listened to is confined the same way when a voice from
+  outside the organization was heard, and an ordinary one between its people
+  (D-20261226-008). `server/index-leaves/outsideVoice.ts` says which: a voice is
+  inside when the server can tell whose it is (a number a person gave as their
+  own in Reach me, for any bot, a voice the device named after one of them). One it cannot
+  name is from outside; the online notetaker names none, so its notes are always
+  confined. A result that holds nothing of what was said (nobody answered)
+  confines nothing. The conversation goes on confined (`confinedFrom`,
+  `confinedSource`) until the person writes. On an engine that can run no such
+  turn, the summary alone is written, by one text of the bot's own model with no
+  tool at all (`written` in `server/index-leaves/startMeetingSummary.ts`,
+  `drivers/acp/background-text.ts`); if that fails, the line says why and the
+  meeting's transcript is posted for the person.
+  Tests: `server/listening/outside-voice.e2e.test.ts`.
   It joins a running turn only when that one already asks the
   same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the

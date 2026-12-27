@@ -6,19 +6,48 @@
 import { isTurnAdmissionBlocked } from "../turns/turn-dispatch-guard.ts";
 export type Host = Record<string, any>;
 
+const SUMMARY_ALONE = "You have no tool here and can do nothing but write. Answer with the summary the text below asks for, and nothing else: do not say you filed, sent or saved anything, and name what is left to do instead.";
+
 export function createStartMeetingSummary(getHost: () => Host): any {
-function startMeetingSummary(botId: string, threadId: string, prompt: string, options: { speaker?: unknown; what?: string; attempt?: number } = {}) {
+/** The summary alone, on an engine that can neither ask before each action nor run without its own tools (turns/unproven-turn.ts):
+ * one text of the bot's own model, in a session of its own with no tool, which any ask of one ends (drivers/acp/background-text.ts).
+ * Null: that engine has no such call, or it did not write. */
+async function written(botId: string, prompt: string): Promise<string | null> {
+  const host = getHost(), bot = host.store.bot(botId), instance = bot && host.registry.get(bot.modelSelection.instanceId);
+  if (!instance?.generateMemoryText || host.policyModelRefusal(instance)) return null;
+  try {
+    host.assertWithinBudget(host.cfg, host.DATA_DIR);
+    const text = await host.bookedOneShot(bot, { instanceId: instance.instanceId, driverKind: instance.driverKind, generateText: instance.generateMemoryText.bind(instance) }, "call-summary")(`${SUMMARY_ALONE}\n\n${prompt}`, { noThinking: true });
+    return text.trim() || null;
+  } catch (error) {
+    console.warn(`[summary] not written with no tool: ${error instanceof Error ? error.name : "error"}`);
+    return null;
+  }
+}
+
+/** `confined`: someone from outside the organization may have spoken (outsideVoice.ts). `transcript`: what was said, for the
+ * person when no summary could be written and nothing else keeps it. */
+function startMeetingSummary(botId: string, threadId: string, prompt: string, options: { speaker?: unknown; attempt?: number; confined?: unknown; transcript?: string } = {}) {
   const host = getHost();
   const attempt = options.attempt ?? 0;
   const speaker = options.speaker ?? host.turnSpeakers.get(threadId);
-  void host.startTurn(botId, prompt, { threadId, cardContinuation: true, provenance: "unproven", ...(speaker ? { speaker } : {}) }).catch((error) => {
+  const later = () => { setTimeout(() => startMeetingSummary(botId, threadId, prompt, { ...options, attempt: attempt + 1 }), 30_000).unref(); };
+  if (options.confined) {
+    // the conversation goes on confined from the moment its turn may start, never while another turn is at work there
+    if (host.store.taskByThread(botId, threadId) && attempt < 20 && !host.canAdmitDirectTurn(botId, threadId)) return later();
+    host.botmailConfined.setOff({ confined: options.confined }, threadId);
+  }
+  void host.startTurn(botId, prompt, { threadId, cardContinuation: true, provenance: "unproven", ...(options.confined ? { confined: options.confined } : {}), ...(speaker ? { speaker } : {}) }).catch(async (error) => {
     if (!host.store.taskByThread(botId, threadId)) return;
-    if (isTurnAdmissionBlocked(error) && attempt < 20) {
-      setTimeout(() => startMeetingSummary(botId, threadId, prompt, { ...options, attempt: attempt + 1 }), 30_000).unref();
-      return;
-    }
-    const message = error instanceof Error ? error.message : String(error);
-    host.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: host.failedTurnTool(`${options.what ?? "the meeting notes"} could not start: ${message}`) });
+    if (isTurnAdmissionBlocked(error) && attempt < 20) return later();
+    const refused = options.confined && error?.code === "botmail_engine";
+    const summary = refused ? await written(botId, prompt) : null;
+    if (!host.store.taskByThread(botId, threadId)) return;
+    if (summary) return void host.store.appendMessage(threadId, { role: "bot", kind: "text", text: summary });
+    const words = host.serverApprovalWords(host.languageOfPerson(host.approvalOwnerId(host.store.bot(botId), threadId)));
+    if (refused && options.transcript) host.store.appendMessage(threadId, { role: "bot", kind: "text", callerData: true, text: `${words.t("approval.heard.transcript")}\n\n${options.transcript}` });
+    const why = refused ? words.t("approval.heard.noEngine") : words.t("approval.heard.failed", { error: error instanceof Error ? error.message : String(error) });
+    host.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: host.failedTurnTool(why) });
   });
 
 }

@@ -9100,21 +9100,24 @@ describe("harness HTTP API", () => {
         modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" },
         approvalMode: "ask",
       })).status).toBe(200);
-      rmSync(fakeClaudeDump, { force: true });
-      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "count my notes" })).status).toBe(202);
-      // the permission socket the driver handed its proxy, from the MCP
-      // config the fake read back
-      const dump = z.object({
-        mcpConfig: z.object({ mcpServers: z.object({ ogb: z.object({ args: z.array(z.string()) }) }) }),
-      }).parse(await readJsonFileWhenReady(fakeClaudeDump));
-      const socketPath = dump.mcpConfig.mcpServers.ogb.args[1];
+      const startAsking = async (botId: string) => {
+        rmSync(fakeClaudeDump, { force: true });
+        expect((await api("POST", `/api/bots/${botId}/messages`, { text: "count my notes" })).status).toBe(202);
+        // The permission socket the driver handed its proxy.
+        const dump = z.object({
+          mcpConfig: z.object({ mcpServers: z.object({ ogb: z.object({ args: z.array(z.string()) }) }) }),
+        }).parse(await readJsonFileWhenReady(fakeClaudeDump));
+        return dump.mcpConfig.mcpServers.ogb.args[1];
+      };
+      const socketPath = await startAsking(bot.id);
       const raise = async (
         id: string,
         command: string,
         extra: Record<string, unknown> = {},
         tool = "Bash",
+        socket = socketPath,
       ) => {
-        const conn = connect(socketPath);
+        const conn = connect(socket);
         conns.push(conn);
         const answered = new Promise<{ behavior: string; always?: boolean }>((resolve) => {
           let buf = "";
@@ -9132,8 +9135,8 @@ describe("harness HTTP API", () => {
         return answered;
       };
       type Msg = { kind: string; tool?: { name: string }; card?: { title: string; subtitle: string; requestId?: string; held?: string; heldCode?: string; allowKey?: string; allowSession?: boolean; answered?: string } };
-      const messages = async (): Promise<Msg[]> =>
-        (await api("GET", "/api/bots?messages=40")).body.bots.find((candidate: { id: string }) => candidate.id === bot.id).messages;
+      const messages = async (botId = bot.id): Promise<Msg[]> =>
+        (await api("GET", "/api/bots?messages=40")).body.bots.find((candidate: { id: string }) => candidate.id === botId).messages;
 
       const first = raise("ask-wc", "wc -l notes.md");
       const windowsPoll = process.platform === "win32" ? { timeout: 15_000 } : undefined;
@@ -9213,6 +9216,24 @@ describe("harness HTTP API", () => {
       expect(codeCard.allowKey).toMatch(/^provider-tool:claude:linear:execute_code:/);
       expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: codeCard.requestId, behavior: "deny" })).status).toBe(200);
       await expect(code).resolves.toMatchObject({ behavior: "deny" });
+
+      // Another bot on the same provider and app still asks for that file tool.
+      const other = (await api("POST", "/api/bots", { name: "Nimbus" })).body.bot;
+      try {
+        expect((await api("PATCH", `/api/bots/${other.id}`, {
+          modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" }, approvalMode: "ask",
+        })).status).toBe(200);
+        const otherFile = raise("other-file", "write notes", { path: "notes.md" }, "mcp__linear__write_file", await startAsking(other.id));
+        const otherCard = async () => (await messages(other.id)).find((m) => m.card?.subtitle === "write notes")?.card;
+        await expect.poll(otherCard).toMatchObject({ allowKey: fileCard.allowKey });
+        expect((await api("POST", `/api/bots/${other.id}/respond`, {
+          requestId: (await otherCard())!.requestId, behavior: "deny",
+        })).status).toBe(200);
+        await expect(otherFile).resolves.toMatchObject({ behavior: "deny" });
+      } finally {
+        await api("POST", `/api/bots/${other.id}/interrupt`);
+        await api("DELETE", `/api/bots/${other.id}`);
+      }
 
       // #4525: an ArtifactData write offers the bot's "ArtifactData" grant
       // (the one Access > Always allowed writes); it is the person's

@@ -61,3 +61,15 @@ test("routine bounds coverage exercises the French and English action labels", (
   expect(bounds).toContain('"sagax-light"');
   expect(bounds).toContain('"black"');
 });
+
+test("the secure connection notice and accessibility status work on either device", () => {
+  const card = source("App/Cards/CredentialRequestCardView.swift");
+  for (const key of [
+    "Switch to HTTPS or Tailscale, then try again. You can still finish this request on your computer.",
+    "Use HTTPS or Tailscale, or finish on your computer.",
+  ]) {
+    expect(card).toContain(key);
+    expect(french(key)).toContain("HTTPS ou Tailscale");
+    expect(french(key)).not.toContain("téléphone");
+  }
+});

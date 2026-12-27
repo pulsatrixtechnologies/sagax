@@ -143,7 +143,7 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsChannels", "dotsWork", "dotsName", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 /** composerBar: what the person saw of the context's ring and the plan's that

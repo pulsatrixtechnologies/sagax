@@ -1793,6 +1793,7 @@
   "dots.handoff": "Hand off",
   "dots.checkPlan": "Check the plan",
   "dots.visit": "Prepare the visit",
+  "dots.weekly": "Every {day} at {time}",
   "botWork.title": "Work to resume",
   "botWork.failed": "Failed",
   "botWork.restart": "Restart",

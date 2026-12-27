@@ -76,6 +76,25 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
+  it("can move and hide the portrait without removing profile access", () => {
+    interfaceLayoutChoice.set("dots");
+    const layout = getUiLayout();
+    const zone = layout.zones.botPanelButtons;
+    setUiLayout({ ...layout, zones: { ...layout.zones, botPanelButtons: { ...zone, order: ["dotsName", ...zone.order.filter(id => id !== "dotsName")] } } });
+    header();
+    expect($("[data-dots-thread-head] button")?.hasAttribute("data-dots-open-profile")).toBe(true);
+    act(() => setUiLayout(hideInZone(getUiLayout(), "botPanelButtons", "dotsWork")));
+    expect($("[data-dots-open-work]")).toBeNull();
+    expect($("[data-dots-open-profile]")).not.toBeNull();
+  });
+
+  it("keeps the pins pill out of the space needed for the two Dots buttons", () => {
+    interfaceLayoutChoice.set("dots");
+    header();
+    expect($("[data-dots-bar] [data-pin-toggle]")).toBeNull();
+    expect($("[data-dots-bar] [data-conversation-menu]")).not.toBeNull();
+  });
+
   it("opens work from the portrait and the profile from the name", () => {
     interfaceLayoutChoice.set("dots");
     header();
@@ -102,7 +121,7 @@ describe("the Dots layout's conversation", () => {
     const head = $(`[data-ui-movable="title"] > span`)!;
     expect(head.classList.contains("max-w-[200px]")).toBe(true);
     expect(head.classList.contains("min-w-0")).toBe(true);
-    expect(head.lastElementChild?.classList.contains("max-w-full")).toBe(true);
+    expect((passive ? head.lastElementChild : head.querySelector("[data-dots-open-profile]"))?.classList.contains("max-w-full")).toBe(true);
     expect(head.closest("[data-chat-header-center]")?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);
   });
 
@@ -119,9 +138,9 @@ describe("the Dots layout's conversation", () => {
     expect($("[data-bot-header-pill]")).toBeNull();
     const bar = $("[data-dots-bar]")!;
     // Call is the bot's own call button (its label says what a call needs here)
-    expect([...bar.querySelectorAll<HTMLElement>("button")].map((button) => button.hasAttribute("data-pin-toggle") ? button.textContent : button.dataset.callTarget ? `call ${button.dataset.callTarget}` : button.getAttribute("aria-label")))
-      .toEqual(["Open the bot panel", "More options", "My pins", "call iris", "Bot’s screen"]);
-    expect([...bar.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["botPanel", "exportMenu", "liveCall", "focusPins"]);
+    expect([...bar.querySelectorAll<HTMLElement>("button")].map((button) => button.dataset.callTarget ? `call ${button.dataset.callTarget}` : button.getAttribute("aria-label")))
+      .toEqual(["Open the bot panel", "More options", "call iris", "Bot’s screen"]);
+    expect([...bar.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["botPanel", "exportMenu", "liveCall"]);
   });
 
   it("a control the person hid in the header zone stays hidden under Dots, a moved one keeps its place (D-20261127-004)", () => {
@@ -136,7 +155,7 @@ describe("the Dots layout's conversation", () => {
     const layout = getUiLayout();
     setUiLayout({ ...layout, zones: { ...layout.zones, conversationHeader: { order: ["title", "exportMenu", "liveCall", "botPanel", "tasks"], hidden: [] } } });
     header();
-    expect([...$("[data-dots-bar]")!.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["exportMenu", "liveCall", "botPanel", "focusPins"]);
+    expect([...$("[data-dots-bar]")!.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["exportMenu", "liveCall", "botPanel"]);
   });
 
   it("the profile opens the bot's panel, the pane the bot's screen", () => {

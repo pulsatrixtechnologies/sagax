@@ -1,12 +1,12 @@
 import { CalendarDays, Pause, Play, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
-import { scheduleLabel } from "@/lib/schedule-label";
+import { cachedDateFormat, scheduleLabel } from "@/lib/schedule-label";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { api, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { UnfinishedRun, WorkStep } from "../../shared/unfinished-work";
-import { BotPanelSections } from "./bot-settings/BotPanelLayout";
+import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLayout";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { useUnfinishedWork } from "./bot-settings/UnfinishedWork";
 
@@ -15,8 +15,8 @@ const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded-f
 
 function Timeline({ steps }: { steps: WorkStep[] }) {
   const locale = activeLocale();
-  const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-  const clock = new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : locale, { hour: "numeric", minute: "2-digit" });
+  const date = cachedDateFormat({ day: "numeric", month: "short" });
+  const clock = cachedDateFormat({ hour: "numeric", minute: "2-digit" }, locale === "fr" ? "fr-CA" : locale);
   return <ol className="ml-1 mt-3 border-l border-hairline pl-5 text-sm">
     {steps.map(step => <li key={step.step} className="relative mb-2">
       <span aria-hidden="true" className={`absolute -left-[25px] top-1.5 size-2.5 rounded-full ${step.status === "failed" ? "bg-warning" : "bg-ink-secondary"}`} />
@@ -24,6 +24,15 @@ function Timeline({ steps }: { steps: WorkStep[] }) {
       {step.label || t("botWork.step", { step: step.step })}
     </li>)}
   </ol>;
+}
+
+function frequency(schedule: Parameters<typeof scheduleLabel>[0]) {
+  if (schedule.type !== "daily" || schedule.weekdays?.length !== 1) return scheduleLabel(schedule);
+  const day = cachedDateFormat({ weekday: "long" }).format(new Date(2023, 0, 1 + schedule.weekdays[0]!));
+  const [h, m] = schedule.time.split(":").map(Number);
+  const time = cachedDateFormat({ hour: "numeric", minute: m ? "2-digit" : undefined }, activeLocale() === "fr" ? "fr-CA" : activeLocale())
+    .format(new Date(2023, 0, 1, h, m));
+  return t("dots.weekly", { day, time });
 }
 
 function Schedule({ bot }: { bot: Bot }) {
@@ -36,7 +45,7 @@ function Schedule({ bot }: { bot: Bot }) {
     {items.map(row => <div key={row.id} className="flex min-h-12 items-center gap-2 border-b border-hairline py-1">
       <CalendarDays size={17} className="shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1"><strong className="font-medium">{row.name}</strong>
-        <p className="text-[13px] text-ink-secondary">{row.enabled ? scheduleLabel(row.schedule) : t("botPanel.access.paused")}</p>
+        <p className="text-[13px] text-ink-secondary">{row.enabled ? frequency(row.schedule) : t("botPanel.access.paused")}</p>
       </div>
       {row.canEdit && <button type="button" className="min-h-11 text-sm font-medium hover:underline"
         onClick={() => dispatch({ type: "openRoutine", botId: bot.id, routineId: row.id })}>{t("botPanel.routines.edit")}</button>}
@@ -84,12 +93,14 @@ function MainTask({ bot }: { bot: Bot }) {
       {review?.note && <p className="mt-2 text-sm">{review.note}</p>}
       {!review && running && task.turnStartedAt && <Timeline steps={[{ step: 1, status: "done", at: task.turnStartedAt, label: t("chat.activity.working") }]} />}
       <div className="mt-2 flex flex-wrap gap-1">
-        {review && !review.paused && <button type="button" data-work-action="retry" disabled={pending || saving}
-          className={action + " bg-raised shadow-sm"} onClick={() => retry(review)}><RotateCw size={16} />{t("botProfile.retry")}</button>}
-        {running ? <button type="button" data-work-action="pause" className={action} disabled={saving || pending}
-          onClick={() => void control(false)}><Pause size={16} />{t("botPanel.routines.pause")}</button>
-          : (paused || review?.paused) && <button type="button" data-work-action="resume" className={action} disabled={saving || pending}
-            onClick={() => review ? retry(review) : void control(true)}><Play size={16} />{t("botPanel.routines.resume")}</button>}
+        <BotPanelHeadButtons inline offered={{
+          dotsRetry: review && !review.paused ? <button type="button" data-work-action="retry" disabled={pending || saving}
+            className={action + " bg-raised shadow-sm"} onClick={() => retry(review)}><RotateCw size={16} />{t("botProfile.retry")}</button> : null,
+          dotsPause: running ? <button type="button" data-work-action="pause" className={action} disabled={saving || pending}
+            onClick={() => void control(false)}><Pause size={16} />{t("botPanel.routines.pause")}</button> : null,
+          dotsResume: !running && (paused || review?.paused) ? <button type="button" data-work-action="resume" className={action} disabled={saving || pending}
+            onClick={() => review ? retry(review) : void control(true)}><Play size={16} />{t("botPanel.routines.resume")}</button> : null,
+        }} />
       </div>
     </div> : unavailable ? <button type="button" className={action} onClick={() => void load()}>{t("botProfile.retry")}</button>
       : items && <p className="text-sm text-ink-secondary">{t("botWork.empty")}</p>}

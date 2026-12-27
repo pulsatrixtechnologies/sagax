@@ -26,14 +26,13 @@ import { ComputerMacControlRow } from "./settings/ComputerMacControlRow";
 
 /** What a press on these keeps the card open for: the profile button and the dot (they toggle it), and the menus and windows its parts open. */
 const KEEPS_OPEN = '[data-chat-bot-panel], [data-dots-thread-head], [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
-/** The card's pills: Call and Channels side by side. */
+/** The card's pills: Call and Portrait side by side. */
 const PILL = "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-inset px-2 text-center text-[14px] font-medium text-ink hover:bg-raised-hover";
 /** Call's own button fills its pill, the bar's bare look (a call in progress keeps its red). */
 const CALL_DRESS = "[&>div]:contents [&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink [&>div>[role=group]]:left-0 [&>div>[role=group]]:right-auto [&>div>[role=group]]:max-w-full [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The parts at the card's measure: their own headings in the card's small grey, their cards flat. */
 const PART_DRESS = "[&_h2]:text-[13px] [&_h3]:px-0 [&_h3]:text-[13px] [&_h3]:font-semibold [&_[data-settings-row]]:px-0";
-/** The panel's sections at the card's measure: the card's own gap, none of the column's margins. The recent work is dressed
- * from here, unwrapped, so the Customize mode can name it when it has nothing to show. */
+/** The panel's sections at the card's measure: the card's own gap, none of the column's margins. */
 const SECTIONS_DRESS = "gap-2 px-0 pb-0 max-lg:px-0";
 
 /** The layout's panel is the profile card (BotSettingsDialog reads it here, one import line of its own). */
@@ -64,8 +63,9 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   // The Customize mode's own bar sits outside the card: a press on it keeps the card there to edit.
   const customizing = useUiCustomize().active;
   useEffect(() => {
-    if (confirmDelete || channel || customizing || (work && window.innerWidth >= 1280)) return;
+    if (confirmDelete || channel || customizing) return;
     const away = (event: MouseEvent) => {
+      if (work && window.innerWidth >= 1280) return;
       const target = event.target instanceof Element ? event.target : null;
       if (!target || ref.current?.contains(target) || target.closest(KEEPS_OPEN)) return;
       onClose();
@@ -79,7 +79,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
         // Portalled dialogs and the computer's menu handle Escape on window. Keep the panel behind them open.
         if (event.key === "Escape" && (confirmDelete || channel || document.querySelector('[role="menu"]'))) event.preventDefault();
       }}
-      className="relative flex min-h-0 w-[414px] max-w-full shrink-0 flex-col gap-4 overflow-y-auto border-l border-hairline bg-raised p-6 text-[15px] text-ink motion-safe:animate-rise [overflow-wrap:anywhere] [--bot-panel-bg:var(--color-raised)] max-xl:absolute max-xl:right-2 max-xl:bottom-[min(17dvh,150px)] max-xl:z-40 max-xl:max-h-[74dvh] max-xl:max-w-[calc(100%-16px)] max-xl:rounded-[21px] max-xl:border max-xl:p-4 max-xl:shadow-md [&>*]:shrink-0">
+      className="relative flex min-h-0 w-[414px] max-w-full shrink-0 flex-col gap-4 overflow-y-auto border-l border-hairline bg-raised p-6 text-[15px] text-ink motion-safe:animate-rise [overflow-wrap:anywhere] [--bot-panel-bg:var(--color-raised)] max-xl:absolute max-xl:right-2 max-xl:bottom-[min(18dvh,150px)] max-xl:z-40 max-xl:max-h-[74dvh] max-xl:max-w-[calc(100%-16px)] max-xl:rounded-[21px] max-xl:border max-xl:p-4 max-xl:shadow-md [&>*]:shrink-0">
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-xl font-semibold">{title}</h2>
         <BotPanelHeadButtons offered={{ close: (
@@ -122,7 +122,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
           </section>
         ),
         dotsContact: (
-          <section className="[&_[data-bot-profile-row]>div]:px-0 [&_[data-bot-profile-row]]:border-b [&_[data-bot-profile-row]]:border-hairline">
+          <section className="[&_[data-bot-profile-row]>div]:min-h-11 [&_[data-bot-profile-row]>div]:py-0 [&_[data-bot-profile-row]>div]:px-0 [&_[data-bot-profile-row]]:border-b [&_[data-bot-profile-row]]:border-hairline">
             <BotPanelHeadButtons pills offered={{ dotsChannels: (
               <ChannelsCard dots bot={bot} slackUrl={slackUrl} open={channel} onOpen={setChannel} />
             ) }} />

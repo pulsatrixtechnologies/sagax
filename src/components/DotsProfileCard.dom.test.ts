@@ -142,6 +142,25 @@ describe("the Dots profile card", () => {
     } finally { requests.mockRestore(); }
   });
 
+  it("moves and hides the main task actions in Customize", async () => {
+    active = true;
+    interfaceLayoutChoice.set("dots");
+    const layout = moveInZone(defaultUiLayout(), "botPanelButtons", "dotsPause", 0);
+    setUiLayout(layout);
+    await render();
+    await showWork();
+    expect(card()!.querySelector("[data-work-action]")?.getAttribute("data-work-action")).toBe("pause");
+    await act(async () => setUiLayout(hideInZone(layout, "botPanelButtons", "dotsPause")));
+    expect(card()!.querySelector("[data-work-action=pause]")).toBeNull();
+    expect(card()!.querySelector("[data-work-action=retry]")).not.toBeNull();
+  });
+
+  it("offers Call before Portrait in the default profile", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.textContent).toMatch(/Name.*Call.*Portrait.*Contact details/);
+  });
+
   it("lists available contact and computer actions in the profile", async () => {
     active = true;
     interfaceLayoutChoice.set("dots");

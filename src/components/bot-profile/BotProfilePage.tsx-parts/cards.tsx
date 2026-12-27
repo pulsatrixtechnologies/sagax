@@ -138,7 +138,7 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen, dots }: {
       data-bot-profile-action={channel}
       aria-haspopup="dialog"
       onClick={() => onOpen(channel)}
-      className={cn(PILL, "shrink-0")}
+      className={dots ? "min-h-11 text-sm font-medium hover:underline" : cn(PILL, "shrink-0")}
     >
       {dots && channel === "email" ? t("model.simple.setUp") : connected ? t("botProfile.manage") : t(dots ? "common.add" : "botProfile.connect")}
     </button>

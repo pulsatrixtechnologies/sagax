@@ -372,7 +372,7 @@ export function BotTaskSection({ botId, scope, dots }: { dots?: boolean; botId: 
   if (state !== "needsUpdate" && total === 0 && !open) return null;
 
   return (
-    <section data-bot-settings-section="task-list" aria-labelledby={`bot-tasks-${botId}`} className="flex flex-col gap-3">
+    <section data-bot-settings-section="task-list" aria-labelledby={`bot-tasks-${botId}`} className={dots ? "flex flex-col gap-1 [&>div>h2]:font-semibold" : "flex flex-col gap-3"}>
       <div className="flex items-center gap-2">
         {!dots && <ListTodo size={16} aria-hidden="true" className="text-ink-secondary" />}
         <h2 id={`bot-tasks-${botId}`} className="min-w-0 flex-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t(dots ? "dots.once" : "botTasks.title")}</h2>

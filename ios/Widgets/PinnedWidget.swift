@@ -132,7 +132,7 @@ struct PinnedListView: View {
                         MascotStill(color: pin.color, size: 28)
                         Text(pin.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Spacer()
-                        Text(pin.date, format: .dateTime.hour().minute().locale(locale)).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(pin.timeLabel(locale: locale)).font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     .frame(height: 36)
                 case "pinRetry":

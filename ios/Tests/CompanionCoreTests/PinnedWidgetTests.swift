@@ -44,6 +44,9 @@ final class PinnedWidgetTests: XCTestCase {
         let card = try XCTUnwrap(PinnedWidgetContent(message: message, threadID: "thread", name: "Studio", color: "blue"))
         XCTAssertEqual(card.items.first?.label, "Wood")
         XCTAssertEqual(card.items.first?.value, "840")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        XCTAssertEqual(card.timeLabel(locale: Locale(identifier: "fr_CA"), calendar: calendar), "0 h 00")
         var snapshot = WidgetSnapshot.empty(connectionID: "first")
         snapshot.pins = [card]
         let url = try XCTUnwrap(Bundle.module.url(forResource: "updates-fleet", withExtension: "json", subdirectory: "Fixtures")

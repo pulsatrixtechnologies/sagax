@@ -120,7 +120,7 @@ const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-a
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
 type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates; context?: DeviceAskContext };
-type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; polls: number; system?: DesktopSystemInfo };
+type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; onSpace?: () => void; wake?: () => void; polls: number; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const normalize = (value: string | null | undefined) => value?.trim().toLowerCase() || null;
@@ -355,7 +355,9 @@ export class DesktopBridges {
     const key = DesktopBridges.key(session, registration.id);
     const old = this.bridges.get(key);
     if (old) {
+      const seen = old.seen;
       this.authorize(registration.id, session, secret);
+      this.handoffs.offline(person, tag, seen);
       old.registration = registration; old.seen = this.now();
       const power = wake();
       this.returnSleepWork(old, tag);
@@ -407,9 +409,16 @@ export class DesktopBridges {
     this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
     if (bridge.registration.capabilities.exclusiveWrite !== true) return;
     this.handoffs.deliver({
+      wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
-      send: (operation, context) => this.request(person, operation, () => true, undefined, bridge.registration.id, context),
+      send: async (operation, context) => {
+        // Returns are serialized per computer. Ordinary jobs can still occupy every slot.
+        while (bridge.jobs.size >= MAX_QUEUED) {
+          await new Promise<void>(resolve => { bridge.onSpace = resolve; });
+        }
+        return this.request(person, operation, () => true, undefined, bridge.registration.id, context);
+      },
     });
   }
 
@@ -449,6 +458,7 @@ export class DesktopBridges {
   }
 
   private drop(key: string, entry: Bridge, message: string) {
+    this.handoffs.offline(entry.person, appTag(entry.session), entry.seen);
     this.bridges.delete(key); entry.wake?.();
     if (this.known.has(`${entry.person}\n${hostKey(entry.registration.name)}`)) this.remember(entry);
     for (const job of entry.jobs.values()) this.finish(entry, job, failure(message));
@@ -457,7 +467,7 @@ export class DesktopBridges {
   private reap() {
     for (const [key, entry] of this.bridges) {
       if (normalize(this.sessionPerson(entry.session)) !== entry.person) this.drop(key, entry, DESKTOP_BRIDGE_MESSAGES.offline);
-      else if (entry.jobs.size === 0 && this.now() - entry.seen > 24 * 60 * 60_000) { this.bridges.delete(key); this.remember(entry); }
+      else if (entry.jobs.size === 0 && this.now() - entry.seen > 24 * 60 * 60_000) { this.handoffs.offline(entry.person, appTag(entry.session), entry.seen); this.bridges.delete(key); this.remember(entry); }
     }
   }
 
@@ -914,6 +924,8 @@ export class DesktopBridges {
   private finish(entry: Bridge, job: Job, error: Error | null, result?: unknown) {
     job.cancel();
     if (!entry.jobs.delete(job.id)) return;
+    entry.onSpace?.();
+    delete entry.onSpace;
     if (error) job.reject(error); else job.resolve(result);
   }
 }

@@ -38,7 +38,7 @@ const DIALOG_FRAME_ALLOW = new Set([
 
 /** Production files that may call useModalDialog. */
 const USE_MODAL_DIALOG_ALLOW = new Set([
-  "components/ConversationApproval.tsx", // focus and Escape for the Grok Bot approval detail sheet (D-20261221-158, #9890)
+  "components/ConversationApproval.tsx", // focus and Escape for the conversation approval detail sheet (D-20261221-158, #9890)
   "components/plugins/CopyAppAccess.tsx", // App access picker, option A selected in #9785 for #9786
   "hooks/use-modal-dialog.ts", // definition
   "components/remote-session/RemoteFileBrowser.tsx", // remote file catalog window

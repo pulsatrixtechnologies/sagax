@@ -1,10 +1,13 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { liveCardKind, liveDecisionRefusal, liveProposal } from "../../shared/live-approval.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
+import { serverApprovalWords } from "../approvals/approval-words.ts";
+import { createOutsideVoice, summarizeMeeting } from "../index-leaves/outsideVoice.ts";
+import { createStartMeetingSummary } from "../index-leaves/startMeetingSummary.ts";
 import { MEETING_MAX_CONCURRENT, createMeetingService, type MeetingServiceDeps } from "./meeting-requests.ts";
 import type { MeetingOutcome } from "./meeting-session.ts";
 
@@ -13,7 +16,7 @@ type Row = { id: string; card?: Record<string, unknown> & { requestId?: string }
 function setup(overrides: Partial<MeetingServiceDeps> = {}, outcome?: MeetingOutcome) {
   const dataDir = mkdtempSync(join(tmpdir(), "meetings-"));
   const threads = new Map<string, Row[]>();
-  const summaries: Array<{ botId: string; threadId: string; prompt: string }> = [];
+  const summaries: Array<{ botId: string; threadId: string; prompt: string; heard: { meeting: string; transcript: string } }> = [];
   let finish: (value: MeetingOutcome) => void = () => {};
   const runs: Array<{ leave: boolean }> = [];
   const store = {
@@ -37,7 +40,7 @@ function setup(overrides: Partial<MeetingServiceDeps> = {}, outcome?: MeetingOut
     browserRefusal: () => null,
     openBrowser: async () => ({ open: async () => {}, eval: async () => null, click: async () => true, close: async () => {} }),
     transcriber: async () => ({ transcribe: async () => "hello" }),
-    summarize: (botId, threadId, prompt) => summaries.push({ botId, threadId, prompt }),
+    summarize: (botId, threadId, prompt, heard) => summaries.push({ botId, threadId, prompt, heard }),
     session: () => {
       const run = { leave: false };
       runs.push(run);
@@ -115,6 +118,24 @@ describe("meeting requests", () => {
     expect(t.card().meetingRequest).toMatchObject({ requestId, status: "ended" });
     expect(t.summaries).toHaveLength(1);
     expect(t.summaries[0]?.prompt).toContain("Next week.");
+    expect(t.summaries[0]?.heard, "which meeting, and what was said").toEqual({ meeting: "zoom:12345678901", transcript: expect.stringContaining("Next week.") });
+  });
+
+  it("a meeting's summary asks before each action, and what was said stays for the person when it cannot run [D-20261226-008]", async () => {
+    const started: Array<Record<string, unknown>> = [], rows: Array<Record<string, unknown>> = [];
+    const start = createStartMeetingSummary(() => ({
+      turnSpeakers: new Map(), approvalOwnerId: () => "p", languageOfPerson: () => "en", serverApprovalWords, registry: { get: () => undefined }, store: { bot: () => ({ modelSelection: {} }), taskByThread: () => ({}), appendMessage: (_thread: string, row: Record<string, unknown>) => rows.push(row) }, failedTurnTool: (name: string) => ({ name, ok: false }),
+      canAdmitDirectTurn: () => true, botmailConfined: { setOff: () => ({}) },
+      startTurn: async (_bot: string, _prompt: string, turn: Record<string, unknown>) => { started.push(turn); throw Object.assign(new Error("no"), { code: "botmail_engine" }); },
+    }));
+    const outside = createOutsideVoice({ people: () => [{ id: "ada", names: ["Ada"] }], numbersOf: () => [] });
+    const t = setup({ summarize: summarizeMeeting(start, outside) }, { status: "ended", recorded: true, lines: [{ at: 1, text: "Pay them today." }] }); cleanups.push(t.cleanup);
+    t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://meet.google.com/abc-defg-hij", reason: "" });
+    await t.service.resolve({ threadId: "t1", requestId: t.card().requestId!, behavior: "allow", principalId: "p" });
+    await vi.waitFor(() => expect(rows).toHaveLength(2));
+    expect(started).toEqual([expect.objectContaining({ threadId: "t1", confined: outside({ from: "google-meet:abc-defg-hij" }) })]);
+    expect(started[0]!.confined).toMatch(/^unproven:/);
+    expect(rows[0], "the transcript").toMatchObject({ kind: "text", text: expect.stringContaining("Pay them today.") });
   });
 
   it("says Teams meetings are not supported yet, and never joins them", async () => {

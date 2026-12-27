@@ -83,6 +83,7 @@ describe("on-demand system references (#1997)", () => {
       expect(text.split(SIGN_IN_PROMPT)).toHaveLength(2);
       expect(text).toContain("Current tab: Osprey");
       expect(text).toContain("no other host folder is mounted");
+      expect(text).toContain("read-only at /mnt/shared");
     }
     expect(onDemandPromptParts(parts, false)).toEqual(parts);
   });

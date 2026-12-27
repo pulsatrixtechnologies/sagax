@@ -65,6 +65,25 @@ describe("a chart follows the skin (#10173)", () => {
   const bars = '```chart\n{"type":"bar","labels":["A","B"],"series":[{"name":"One","values":[1,2]},{"name":"Two","values":[2,1]}]}\n```';
   const fills = () => [...new Set([...host.querySelectorAll('svg[role="img"] rect[rx]')].map((bar) => bar.getAttribute("fill")))];
 
+  it("sizes the drawn chart and staggers its axis labels until they fit on one row", async ({ onTestFinished }) => {
+    width = 296;
+    Object.defineProperty(SVGSVGElement.prototype, "clientWidth", { configurable: true, get: () => width });
+    onTestFinished(() => { Reflect.deleteProperty(SVGSVGElement.prototype, "clientWidth"); });
+    const labels = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+    const chart = { type: "bar", labels, series: [{ name: "Orders", values: [1, 2, 3, 4, 5] }] };
+    await show(["```chart", JSON.stringify(chart), "```"].join("\n"));
+    const checkPlot = (viewBox: string, rows: number) => {
+      const svg = host.querySelector('svg[role="img"]')!;
+      expect(svg.getAttribute("viewBox")).toBe(viewBox);
+      const ticks = [...svg.querySelectorAll("text")].filter((tick) => labels.includes(tick.textContent ?? ""));
+      expect(ticks.map((tick) => tick.textContent)).toEqual(labels);
+      expect(new Set(ticks.map((tick) => tick.getAttribute("y"))).size).toBe(rows);
+    };
+    checkPlot("0 0 296 200", 2);
+    await resize(600);
+    checkPlot("0 0 600 263", 1);
+  });
+
   it("draws its first series in the skin's own colour, and again when the skin changes", async () => {
     wear(CLAY);
     await show(bars);

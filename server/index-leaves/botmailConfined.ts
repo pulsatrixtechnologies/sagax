@@ -86,9 +86,10 @@ const waits = (message: any): boolean =>
 /** The card is settled; a declined sign-in is an answer, since the work goes on from it. */
 const settled = (message: any): boolean =>
   message.kind === "options" ? Boolean(message.card?.answered) : Boolean(message.signIn?.done || message.signIn?.cancelled || message.signIn?.answeredInChat);
-/** It was put away (a cancel, an expiry, a Stop): settling it then answers nothing. */
+/** It was put away (a cancel, an expiry, a Stop, the app's own control that skips a waiting card with no answer:
+ * approvals/waiting-card-skip.ts): settling it then answers nothing. */
 const closed = (message: any): boolean =>
-  message.kind === "options" ? Boolean(message.card?.dismissed || message.card?.expired) : Boolean(message.signIn?.stopped);
+  message.kind === "options" ? Boolean(message.card?.dismissed || message.card?.expired || message.card?.skipped) : Boolean(message.signIn?.stopped);
 
 /** What the bot writes that the person may act on. */
 const drawn = (message: any): boolean => message.role === "bot" && (message.kind === "options" ? !settled(message) && !closed(message)
@@ -239,6 +240,10 @@ function provenanceOf({ read, line, index }: Opening, turn: any, source: string 
 export const openingChanges = (line: Record<string, unknown>, opening: Record<string, unknown>): boolean =>
   Object.keys(opening).some((field) => line[field] !== opening[field]);
 
+/** Its trigger confines that run, whatever its owner granted it. */
+const byTrigger = (host: Host, run: any, authorizedFull = false): boolean =>
+  botmailRunConfined(run, (id) => host.webhooks.list().find((hook) => hook.id === id) ?? null, authorizedFull);
+
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
   // 2026-10-30: a proactive wake an email started is confined the same way; so is a run a confined one set off
@@ -246,7 +251,7 @@ function runConfined(host: Host, run: any, threadId: string): boolean {
   const bot = host.botForThread(run.botId, threadId);
   const authorizedFull = Boolean(bot && host.approvalModeFor(bot) === "full" && !host.orgDeniesFull(bot)
     && host.supportsApprovalMode(bot.modelSelection, "full") && host.routineOwnerAuthorizationFor(bot, threadId, run)?.runId === run.id);
-  return botmailRunConfined(run, (id) => host.webhooks.list().find((hook) => hook.id === id) ?? null, authorizedFull);
+  return byTrigger(host, run, authorizedFull);
 }
 
 /** From an answer, no turn has opened on a new request since. */
@@ -294,11 +299,11 @@ function outsideMark<T extends Record<string, any>>(message: T, before: any, out
   return outside() ? { ...message, fromOutside: true } : message;
 }
 
-/** The conversation goes on confined from now, in a turn that writes no line of its own. One with no line yet is opened
- * confined instead (TaskOpenedBy.confined). */
-function goesOnConfined({ store }: Host, threadId: string): void {
+/** The conversation goes on confined from now (`at`), in a turn that writes no line of its own. One with no line yet is
+ * opened confined instead (TaskOpenedBy.confined). */
+function goesOnConfined({ store }: Host, threadId: string, at = Date.now()): void {
   const last = store.activePath(threadId).findLast((message: any) => message.kind !== "options" && message.kind !== "signin");
-  if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
+  if (last) store.patchMessage(threadId, last.id, { confinedFrom: at });
 }
 
 /** Whether this conversation's turn is the work of a routine that runs
@@ -320,6 +325,18 @@ function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
     node = coordinator.node(node.parentId ?? node.rootId);
   }
   return false;
+}
+
+/** Whether what reaches out from there asks the person whatever the bot's level, Full access included: a message to a
+ * colleague, a file of this machine, a call [D-20261226-003]. It is confined; or a run such a trigger woke works in it, or
+ * handed it its work, at the Full access its owner granted, which lifts the rest. What cannot be read asks. */
+function reachAsks(getHost: () => Host, threadId: string, confined: (threadId: string) => boolean): boolean {
+  try {
+    const host = getHost();
+    const handed = host.turnSpeakers?.get(threadId)?.routineOwnerAuthorization?.runId;
+    return confined(threadId) || host.routines.activeRunsForThread(threadId).some((run: any) => byTrigger(host, run))
+      || Boolean(handed && byTrigger(host, listedRun(host.routines, handed)));
+  } catch { return true; }
 }
 
 export function createBotmailConfined(getHost: () => Host): any {
@@ -457,6 +474,10 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
   try { return unprovenBy(threadId, turn, text) !== null && !mailToo(threadId, turn); } catch { return false; }
 };
 
+botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
+/** Where that is asked from, as "Always allow" keeps it: a run its owner's grant lifts says it as any other does. */
+botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? MAIL_SOURCE;
+
 /** The source what that conversation's turn draws or hands on is asked by; null, an email or nothing. */
 function drawnBy(threadId: string): string | null {
   try { return mailToo(threadId) ? null : unprovenBy(threadId); } catch { return null; }
@@ -562,14 +583,15 @@ function leftConfined(host: Host, threadId: string): boolean {
 
 /** THE ONE PLACE that decides whether a turn no gesture of the person started is confined by what set it off. The answer
  * is carried by whatever starts it (SetOff). `into`: a conversation the turn goes on in without a line of its own, which
- * is then confined from now, until the person writes. What cannot be read answers confined. */
-botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
+ * is then confined from now, until the person writes. `at`: that moment, when the caller dates what it writes there by it.
+ * What cannot be read answers confined. */
+botmailConfined.setOff = (by: SetOffBy, into?: string, at?: number): SetOff => {
   let follows: boolean;
   try {
     follows = Boolean(by.confined) || Boolean(by.runs?.some(botmailConfined.ran)) || Boolean(by.messages?.some((message) => message?.confinedTurn))
       || (by.threadId !== undefined && leftConfined(getHost(), by.threadId));
   } catch { follows = true; }
-  if (follows && into !== undefined) goesOnConfined(getHost(), into);
+  if (follows && into !== undefined) goesOnConfined(getHost(), into, at);
   if (!follows) return by.threadId !== undefined && botmailConfined.writes(by.threadId) ? { provenance: "unproven" } : {};
   try { return { confined: handedVerdict(by) }; } catch { return { confined: true }; }
 };

@@ -118,7 +118,7 @@ private struct TodayRow: View {
 
     private var what: String {
         switch item.kind {
-        case "attention": String(localized: "Needs you")
+        case "attention", "handoff": String(localized: "Needs you")
         case "question": String(localized: "Question")
         case "proposal": String(localized: "Proposal")
         default: String(localized: "Permission")

@@ -16,6 +16,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
+import { closeDeclinedQuestion } from "../approvals/question-decline.ts";
+import { skippedCardPatch } from "../approvals/waiting-card-skip.ts";
+import { drawServerCard } from "../bots/public-reception.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
 import { applicationSource, unprovenSource, unprovenSourceOf } from "../messages/written-by.ts";
@@ -69,13 +72,15 @@ type Turn = { typed?: boolean; unproven?: true; unprovenBy?: string; provenance?
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
   opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; unproven?: true; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
-  setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: ConfinedBy | boolean }, into?: string) => { confined?: ConfinedBy };
+  setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: ConfinedBy | boolean }, into?: string, at?: number) => { confined?: ConfinedBy };
   goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
   joining: (threadId: string, turns: Array<Turn & { text: string; replyToId?: string }>) => () => void;
   ran: (run: unknown) => boolean;
   asks: (threadId: string) => boolean;
+  reachAsks: (threadId: string) => boolean;
+  reachSource: (threadId: string) => string;
   cards: (threadId: string, turn?: Turn, text?: string) => boolean;
   unprovenBy: (threadId: string, turn?: Turn, text?: string) => string | null;
   askedBy: (threadId: string) => string | null;
@@ -528,6 +533,21 @@ describe("a conversation stays confined while the card of a confined turn waits"
     await h.routines.cancelRun(person, "stopped");
     expect(h.turn(threadId)).toEqual(CONFINED);
     h.cancels(threadId);
+    expect(h.turn(threadId)).toMatchObject(FREE);
+    expect(h.sends(threadId), "the next line, prepared").toBe(false);
+  });
+
+  it("lifts as soon as the card is put away with the app's own control, which answers nothing", async () => {
+    const { h, person, mail, threadId, own } = await personRunThenMailRun();
+    const card = mailAsks(h, threadId);
+    h.answers(threadId, own);
+    await h.routines.cancelRun(mail, "stopped");
+    await h.routines.cancelRun(person, "stopped");
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    // as approvals/waiting-card-skip.ts closes it for the X of the web and iOS apps ({ behavior: "answer", skip: true })
+    store.patchMessage(threadId, card, { card: skippedCardPatch(store.messageById(threadId, card)!.card!) });
+    expect(h.card(threadId, card)).toMatchObject({ answered: "skipped", skipped: true, confinedTurn: true });
+    expect(h.card(threadId, card).confinedFrom, "a skip is no answer").toBeUndefined();
     expect(h.turn(threadId)).toMatchObject(FREE);
     expect(h.sends(threadId), "the next line, prepared").toBe(false);
   });
@@ -2146,6 +2166,58 @@ describe("a turn no gesture of the person started follows what set it off", () =
     expect(h.confined(home, { cardContinuation: true })).toBe(true);
   });
 
+  it("the card the server draws where no turn could write: with a clock that does not move, then closed any way, the person's words open an ordinary turn", async () => {
+    const h = harness();
+    const frozen = Date.parse("2026-12-26T09:00:00Z");
+    const moves = vi.mocked(Date.now).getMockImplementation()!;
+    /** Every way the card is settled with no answer, as each writes it. */
+    const closes: Record<string, (home: string, card: string) => void | Promise<void>> = {
+      "skipped by the app's own control": (home, card) => { store.patchMessage(home, card, { card: skippedCardPatch(store.messageById(home, card)!.card!) }); },
+      "declined through the members' API": (home, card) => { expect(closeDeclinedQuestion(store, home, card)).toMatchObject({ status: 200 }); },
+      "expired": (home, card) => { store.patchMessage(home, card, { card: { ...store.messageById(home, card)!.card!, expired: true, options: [] } }); },
+      "cancelled": (home) => { h.cancels(home); },
+      "skipped once the server has started again": async (home, card) => {
+        await h.stops();
+        h.back();
+        expect(h.confined(home, { typed: true }, "Is anyone there?"), "the card still waits after the stop").toBe(true);
+        store.patchMessage(home, card, { card: skippedCardPatch(store.messageById(home, card)!.card!) });
+      },
+    };
+    try {
+      for (const [how, close] of Object.entries(closes)) {
+        const home = store.createTask(bot.id, "Chat", false)!.threadId;
+        h.sends(home, undefined, "Hello.", true);
+        says(h, home, "Hello.");
+        vi.mocked(Date.now).mockImplementation(() => frozen);
+        // server/mail/inbound-area.ts: the caller's words, a start the engine refuses before anything is written, then the card
+        const row = store.appendMessage(home, { role: "bot", kind: "text", text: "Message left at your line's public reception.\n\nCall me back.", via: "call", confinedTurn: true, callerData: true });
+        expect(h.confined.setOff({ confined: true }, home)).toEqual(YES);
+        let card = "";
+        expect(drawServerCard(frozen, {
+          confine: (at) => { h.confined.setOff({ confined: true }, home, at); },
+          draw: () => { const drawn = h.draws(home, "What should I do?", true); card = drawn.id; return { id: drawn.id, at: drawn.at }; },
+          date: (id, at) => { store.patchMessage(home, id, { at }); },
+        }), how).toBe(true);
+        expect(store.messageById(home, row.id)!.confinedFrom, `${how}: the conversation went on confined at that moment`).toBe(frozen);
+        expect(store.messageById(home, card), `${how}: the card is dated after it`).toMatchObject({ at: frozen + 1, confinedTurn: true });
+        expect(h.confined(home, { typed: true }, "Is anyone there?"), `${how}: her words while the card waits`).toBe(true);
+        // an answer this engine cannot run: taken, then put back (deliverLateCardTurn)
+        h.answers(home, card);
+        const { answered: _answered, ...open } = store.messageById(home, card)!.card!;
+        store.patchMessage(home, card, { card: open as never });
+        expect(h.card(home, card).confinedFrom, `${how}: nothing is kept of that answer`).toBeUndefined();
+        await close(home, card);
+        expect(h.card(home, card).confinedFrom, `${how}: no answer was taken`).toBeUndefined();
+        expect(h.confined(home, { typed: true }, "Is anyone there?"), `${how}: her words`).toBe(false);
+        expect(h.confined.opening(home, { typed: true }, "Is anyone there?"), how).toMatchObject({ confinedOpening: false });
+        expect(h.confined(home, { typed: false }, "Call back"), `${how}: a press there is still no new request`).toBe(true);
+        vi.mocked(Date.now).mockImplementation(moves);
+      }
+    } finally {
+      vi.mocked(Date.now).mockImplementation(moves);
+    }
+  });
+
   it("a run the server starts again in place of a confined one", async () => {
     const h = harness();
     for (const setOff of [{ confined: true as const }, {} as { confined?: true }, undefined]) {
@@ -2888,5 +2960,40 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     const { h, confined, threadId } = line("unread");
     Object.defineProperty(h.host, "store", { get: () => { throw new Error("unread"); } });
     expect(confined.asks(threadId)).toBe(true);
+  });
+});
+
+describe("what an email's run reaches out with asks the person at Full access too [D-20261226-003]", () => {
+  it("though its owner granted that run Full access, there and where it handed its work; never the person's own turn", async () => {
+    const h = harness("full");
+    h.hooks.push({ id: "hook-1", routineId: h.routine.id, source: { type: "botmail" } });
+    const mail = h.wake("hook-1", "mail-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(mail);
+    expect(h.confined(threadId!), "the grant lifts the rest").toBe(false);
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
+    expect([h.confined.askedBy(threadId!), h.confined.reachSource(threadId!)], "an always given there is an email's").toEqual([null, "email"]);
+    // a teammate at work for that run, by the reference the server gave it
+    const speakers = h.host.turnSpeakers as Map<string, unknown>;
+    speakers.set("teammate", { origin: "peer", routineOwnerAuthorization: { runId: mail } });
+    expect(h.confined.reachAsks("teammate")).toBe(true);
+    speakers.set("teammate", { origin: "peer", routineOwnerAuthorization: { runId: "gone" } });
+    expect(h.confined.reachAsks("teammate"), "a run that is no more says nothing").toBe(false);
+    const own = store.createTask(bot.id, "Chat", false)!.threadId;
+    expect(h.confined.reachAsks(own)).toBe(false);
+  });
+
+  it("whose trigger's owner gave it the bot's usual tools: at once, as they said; what cannot be read asks", async () => {
+    const h = harness("full");
+    (h.hooks as Array<{ id: string; source?: unknown }>).push({ id: "hook-1", source: { type: "botmail", allowFullTools: true } });
+    const mail = h.wake("hook-1", "mail-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(mail);
+    expect(h.confined.reachAsks(threadId!)).toBe(false);
+    (h.hooks[0] as { source?: unknown }).source = { type: "botmail" };
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
+    (h.hooks[0] as { source?: unknown }).source = { type: "botmail", allowFullTools: true };
+    h.host.turnSpeakers = { get: () => { throw new Error("unreadable"); } };
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
   });
 });

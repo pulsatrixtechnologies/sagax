@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "../harness/http.ts";
-import { answerRequestError } from "./request-error.ts";
+import { answerRequestError, clientCodeOf } from "./request-error.ts";
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(() => {
@@ -64,6 +64,19 @@ describe("answerRequestError (#3216)", () => {
     const reply = await get(port, "/api/bots/ada/messages");
     expect(reply.status).toBe(413);
     expect(JSON.parse(reply.body)).toEqual({ error: "body too large", code: "body_too_large" });
+  });
+
+  it("names by code the refusal of the person's own line beside a card of a confined turn", async () => {
+    const { port } = await serve(async () => {
+      throw Object.assign(new Error("A card waits."), { status: 409, code: "confined_card_engine" });
+    }, vi.fn());
+    const reply = await get(port, "/api/bots/ada/messages");
+    expect(reply.status).toBe(409);
+    expect(JSON.parse(reply.body)).toEqual({ error: "A card waits.", code: "confined_card_engine" });
+    expect(clientCodeOf(Object.assign(new Error("x"), { code: "confined_card_engine" }))).toBe("confined_card_engine");
+    // the run's own refusal keeps its sentence and names nothing, as before
+    expect(clientCodeOf(Object.assign(new Error("x"), { code: "botmail_engine" }))).toBeUndefined();
+    expect(clientCodeOf(null)).toBeUndefined();
   });
 
   it("keeps an unknown code out of the reply", async () => {

@@ -24,6 +24,28 @@ There is no shared technician key. Each `remote_support_open` creates a new tail
 
 The keys and the session addresses stay in that folder. On an organization server the engines run in the Sagax container as the same user, so the folder is on their filesystem; tool withholding already keeps the built-in engines away from it, and a `permissions.deny` on Read, Glob and Grep of that folder, of each `sessions/*/technician.private.json`, of `pending/**` and of the old shared key is added to every non-guest Claude turn as a second layer (`server/engines/engine-protected-paths.ts`). This does not cover a Bash `cat` on a solo desktop, nor every engine; a key read anyway is worth one session, on one computer, for at most an hour, because the helper also checks the grant.
 
+## Open a session from a one-time link
+
+The person a session belongs to can make a link that opens it from a script, with no browser and no sign-in there:
+
+```http
+POST /api/bots/{bot}/remote-sessions/{session}/link
+```
+
+The answer is `{ "link", "expiresAt" }`. The link is the session's own address with a one-time code after `#code=`. It follows the rule of a pairing code: it works once, within five minutes. A bot cannot make one (403 `person_required`), because what the link opens acts as the person, with no card.
+
+The script sends the code, then uses the same address without it:
+
+```sh
+link='https://sagax.example.com/api/bots/bot-1/remote-sessions/ab12cd34ef56#code=omb_pair_...'
+session="${link%%#*}"
+token=$(curl -fsS "${link%%/api/*}/api/auth/pair" -H 'content-type: application/json' \
+  -d "{\"code\": \"${link#*#code=}\", \"remoteSession\": true}" | jq -r .token)
+curl -fsS "$session" -H "authorization: Bearer $token"
+```
+
+A second use of the link answers 401. The token opens this session only: its state, `GET /control` (the live control WebSocket), `GET /screen`, `POST /ls`, `/upload`, `/download` and `/close`; any other route answers 403 `remote_session_scope`. It ends when the session is closed or reaches its end time, and with the account of the person who made the link; an unused link ends the same way. It is listed with the person's sessions (Settings > Permissions > Devices), where they can sign it out sooner. Without a public address, a private network address or this computer's own, no link is made (409 `no_public_address`: set `SAGAX_PUBLIC_URL`).
+
 ## The fast process the bot follows
 
 1. A session without administrator rights by default. Elevated only when the person asks.

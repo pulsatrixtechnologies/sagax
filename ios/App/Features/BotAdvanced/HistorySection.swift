@@ -50,10 +50,9 @@ struct BotHistorySection: View {
             Text(String(localized: "Changes"))
         }
         .task(id: bot.id) { await load() }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Restore previous instructions?"),
             isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
-            titleVisibility: .visible,
             presenting: target
         ) { row in
             Button(String(localized: "Restore instructions")) { Task { await rollback(row) } }

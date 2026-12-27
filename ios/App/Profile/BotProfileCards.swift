@@ -298,10 +298,9 @@ struct BotSkillsCard: View {
             }
             .environmentObject(session)
         }
-        .confirmationDialog(
+        .themedConfirmation(
             removing.map { String(localized: "Remove the learned skill “\($0.name)”?") } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { skill in
             Button(String(localized: "Remove skill"), role: .destructive) {

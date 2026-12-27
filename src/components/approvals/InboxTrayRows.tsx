@@ -11,8 +11,9 @@ import { inboxTitle, inboxWhere, withoutIds } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { InboxNotice } from "@/lib/inbox-notices";
-import type { Bot } from "@/state/store";
-import { AgePill, InboxAvatar } from "./ApprovalRow";
+import type { Bot, Message } from "@/state/store";
+import { DeliveryRow } from "./InboxDelivery";
+import { AgePill, InboxAvatar, ageLabel } from "./ApprovalRow";
 import { NOTICE_ICON, NOTICE_LABEL } from "./InboxNotices";
 import { TRAY_CARD, TRAY_ICON_BUTTON, TRAY_OPEN_FOCUS, TRAY_PILL, TrayTick } from "./InboxTrayCard";
 import { bulkable, type InboxTrayList } from "./useInboxTrayList";
@@ -41,7 +42,17 @@ function RowWords({ name, where, marks, line }: { name: string; where?: string; 
 }
 
 export function InboxRequestRow({ entry, list }: { entry: InboxApproval; list: InboxTrayList }) {
-  const title = inboxTitle(entry);
+  const site = entry.kind === "handoff" ? (entry.message as Message | undefined)?.signIn?.site : undefined;
+  const title = site ? t("signIn.rowLabel", { site }) : inboxTitle(entry);
+  if (entry.kind === "handoff") {
+    return (
+      <div data-key={entry.key} data-approval-row={entry.kind}>
+        <DeliveryRow kind="handoff" heading={`${entry.botName} · ${t("inbox.tray.work")}`} age={ageLabel(entry.at, list.now)} onClick={() => list.openChat(entry)}>
+          {title}
+        </DeliveryRow>
+      </div>
+    );
+  }
   const waits = !entry.decidable
     ? entry.waitingOn === "admin" ? t("approvals.waitingAdmin") : t("approvals.waitingOn", { name: entry.waitingOnName ?? entry.ownerName ?? t("approval.someone") })
     : "";

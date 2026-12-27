@@ -186,19 +186,7 @@ function startPiStandby(input: Parameters<typeof runPiStandby>[0]): Promise<void
   return run;
 }
 
-async function runPiStandby(input: {
-  person: string;
-  threadId: string;
-  key: string;
-  sessionFile: string;
-  cli: string;
-  args: string[];
-  cwd: string | undefined;
-  env: Record<string, string | undefined>;
-  config: Record<string, unknown>;
-  toolCache: Record<string, unknown> | undefined;
-  warm: Record<string, unknown> | undefined;
-}): Promise<void> {
+async function runPiStandby(input: Parameters<PiTurnHooks["startPiStandby"]>[0]): Promise<void> {
   dropPiStandby(input.threadId);
   let dir: string | null = null;
   let child: ReturnType<typeof spawnCli> | null = null;
@@ -211,7 +199,7 @@ async function runPiStandby(input: {
       stdio: ["pipe", "pipe", "pipe"],
       cwd: input.cwd,
       env: { ...input.env, SAGAX_MCP_CONFIG: join(dir, "mcp.json") },
-    }, "bot");
+    }, "bot", input.settingsProfile);
     const started = child;
     // a pi that cannot start (its folder gone) answers nothing: no crash
     started.on("error", () => { /* the wait below gives up */ });
@@ -302,7 +290,7 @@ export function takePiFresh(key: string): PiFresh | undefined {
   return entry;
 }
 
-async function startPiFresh(input: { person: string; key: string; cli: string; args: string[]; cwd: string | undefined; env: Record<string, string | undefined> }): Promise<void> {
+async function startPiFresh(input: Parameters<PiTurnHooks["startPiFresh"]>[0]): Promise<void> {
   if (piFresh.has(input.key) || piFreshStarting.has(input.key)) return;
   piFreshStarting.add(input.key);
   let dir: string | null = null;
@@ -311,7 +299,7 @@ async function startPiFresh(input: { person: string; key: string; cli: string; a
   try {
     dir = mkdtempSync(join(tmpdir(), "omb-pi-mcp-"));
     writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: {} }), { mode: 0o600 });
-    child = spawnCli(input.cli, input.args, { stdio: ["pipe", "pipe", "pipe"], cwd: input.cwd, env: { ...input.env, SAGAX_MCP_CONFIG: join(dir, "mcp.json") } }, "bot");
+    child = spawnCli(input.cli, input.args, { stdio: ["pipe", "pipe", "pipe"], cwd: input.cwd, env: { ...input.env, SAGAX_MCP_CONFIG: join(dir, "mcp.json") } }, "bot", input.settingsProfile);
     const started = child;
     // a pi that cannot start (its folder gone) answers nothing: no crash
     started.on("error", () => { /* the wait below gives up */ });
@@ -372,10 +360,7 @@ async function startPiFresh(input: { person: string; key: string; cli: string; a
  * prompt; the extension (warmOnly) sends only its stable part, for one token,
  * so the local server computes it now and the first message reads it cached.
  * The pi then waits as the bot's pi started ahead, its credentials off disk. */
-export async function prefillPiFresh(input: {
-  person: string; key: string; cli: string; args: string[]; cwd: string; env: Record<string, string | undefined>;
-  dir: string; config: Record<string, unknown>; message: string; model: { provider: string; modelId: string } | null;
-}): Promise<boolean> {
+export async function prefillPiFresh(input: Parameters<PiTurnHooks["prefillPiFresh"]>[0]): Promise<boolean> {
   if (piFreshStarting.has(input.key)) {
     try { rmSync(input.dir, { recursive: true, force: true }); } catch { /* best effort */ }
     return false;
@@ -395,7 +380,7 @@ export async function prefillPiFresh(input: {
     const scoped = input.config.scopeReadyPath ? { scopeReadyPath: join(dir, "scope-ready.json") } : {};
     writeFileSync(config, JSON.stringify({ ...input.config, ...scoped, warmOnly: true }), { mode: 0o600 });
     if (!child) {
-      child = spawnCli(input.cli, input.args, { stdio: ["pipe", "pipe", "pipe"], cwd: input.cwd, env: { ...input.env, SAGAX_MCP_CONFIG: config } }, "bot");
+      child = spawnCli(input.cli, input.args, { stdio: ["pipe", "pipe", "pipe"], cwd: input.cwd, env: { ...input.env, SAGAX_MCP_CONFIG: config } }, "bot", input.settingsProfile);
       const spawned = child;
       spawned.on("error", () => { /* the waits below give up */ });
       budget = warmResources.register({

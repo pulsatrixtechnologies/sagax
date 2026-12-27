@@ -16,6 +16,10 @@ export function handleQuickAction(
   const mine = ownBots(bots, viewer);
   const key = "sagax.quickBar.bot." + viewer;
   if (action.kind === "start" || action.kind === "choose") {
+    if (action.kind === "start" && action.dot) {
+      const dot = mine.find(b => b.id === action.botId);
+      return dot ? { viewer, botId: dot.id, threadId: botOpensTo(dot, showThreads), dot: true } : null;
+    }
     let id = action.botId;
     try { id ??= localStorage.getItem(key) ?? undefined; } catch { /* storage unavailable */ }
     const bot = mine.find(b => b.id === id) ?? mine.find(b => isViewersPrimaryBot(b, viewer)) ?? mine[0];
@@ -31,6 +35,10 @@ export function handleQuickAction(
   const bot = mine.find(b => b.id === current.botId);
   if (!bot) return null;
   const { threadId } = current;
+  if (action.kind === "read" && current.dot) {
+    if (bot.threadId !== threadId) dispatch({ type: "switchTask", botId: bot.id, threadId });
+    return { ...current, reading: true };
+  }
   if (action.kind === "open") {
     openBotThread(dispatch, bot, threadId, showThreads);
   } else if (action.kind === "send" && typeof action.text === "string" && action.text.trim()) {
@@ -49,9 +57,9 @@ export function handleQuickAction(
 }
 
 export function quickAnswer(bot: Bot, session: Session, stream?: string): QuickView["answer"] {
-  if (!session.first) return;
+  if (!session.first && !session.reading) return;
   const messages = bot.threadId === session.threadId ? visibleMessages(bot) : [];
-  const at = messages.findIndex(m => m.sendId === session.first);
+  const at = session.reading ? 0 : messages.findIndex(m => m.sendId === session.first);
   const lines = at < 0 ? [] : messages.slice(at).flatMap(m =>
     m.kind === "text" && (m.role === "user" || m.role === "bot") && m.text
       ? [{ id: m.id, user: m.role === "user", text: m.text }] : []);

@@ -38,3 +38,19 @@ it("localizes coded preview items and keeps uncoded text intact", async () => {
     code: false,
   });
 });
+
+it("names the work handed to a person in their language (#9864)", async () => {
+  const handed = (message: Record<string, unknown>): InboxApproval => ({ ...row("RUN_STATUS: partial"), kind: "handoff", bulk: "special", message });
+  const signIn = handed({ signIn: { site: "example.com", url: "https://example.com/", place: "browser", reason: "The dashboard is behind a login." } });
+  const vault = handed({ secret: { target: "vaultLogin", label: "Login", description: "d", placeholder: "", vault: { domain: "example.com", principalId: "p" } } });
+  const custom = handed({ secret: { target: "customSecret", label: "Acme token", description: "d", placeholder: "", reason: "To publish the page." } });
+  await loadLocale("en");
+  expect(inboxTitle(signIn)).toBe("Bot needs you to sign in to example.com");
+  expect(inboxPreview(signIn)).toEqual({ text: "The dashboard is behind a login.", code: false });
+  expect(inboxTitle(vault)).toBe("Login for example.com");
+  expect(inboxTitle(custom)).toBe("Acme token");
+  expect(inboxPreview(custom).text).toBe("To publish the page.");
+  await loadLocale("fr");
+  expect(inboxTitle(signIn)).toContain("example.com");
+  expect(inboxTitle(signIn)).not.toBe("Bot needs you to sign in to example.com");
+});

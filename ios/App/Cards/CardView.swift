@@ -87,6 +87,8 @@ struct CardView: View {
             }
         } else if let desktop, let card = message.card, !hidden, answeredInDock {
             DesktopPermissionCard(chat: chat, message: message, card: card, theme: desktop, waiting: waitingLine(card))
+        } else if let card = message.card, !hidden, desktop == nil, DuetChoiceCard.draws(message) {
+            DuetChoiceCard(chat: chat, message: message, card: card)
         } else if let card = message.card, !hidden {
             VStack(alignment: .leading, spacing: 10) {
                 if waits(card) && !answeredInDock {
@@ -133,7 +135,12 @@ struct CardView: View {
                         }
                     }
                 }
-                if !card.subtitle.isEmpty, AllowRuleText.savedRule(card) == nil {
+                if let request = card.rulesChangeRequest {
+                    Text(verbatim: request.detail)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.attentionSecondary)
+                        .textSelection(.enabled)
+                } else if !card.subtitle.isEmpty, AllowRuleText.savedRule(card) == nil {
                     Group {
                         // what a yes covers is drawn as it is written, nothing folded in a mark
                         if card.wholeText != nil { Text(verbatim: card.subtitle) } else { CardMarkdown(source: card.subtitle) }
@@ -277,7 +284,8 @@ struct CardView: View {
     /// A kept Always-allowed card reads as the dock did ("Quasar wants to
     /// run a command", in the app's language); every other card its title.
     private func cardTitle(_ card: OptionCard) -> String {
-        guard let rule = AllowRuleText.savedRule(card) else { return card.title }
+        if let request = card.rulesChangeRequest { return request.title }
+        guard let rule = AllowRuleText.savedRule(card) else { return card.displayTitle }
         let action = AllowRuleText.action(of: rule) ?? .of(tool: card.tool)
         let name = message.from?.name ?? chat.name
         return String(localized: "\(name) wants to \(ApprovalDock.phrase(action))")

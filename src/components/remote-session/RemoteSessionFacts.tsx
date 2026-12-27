@@ -1,6 +1,7 @@
 import { formatEndLabel, publicText, type RemoteSessionOs, type RemoteSessionStats, type RemoteSessionView } from "../../../shared/remote-session";
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { ChevronDown, Info, Loader2, RefreshCw, Terminal, Wifi } from "lucide-react";
+import { setRemoteSessionOs } from "./remote-session-client";
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -52,7 +53,7 @@ function OsChooser({ botId, view }: { botId: string; view: RemoteSessionView }) 
   const [busy, setBusy] = useState<RemoteSessionOs | null>(null);
   const choose = (os: RemoteSessionOs) => {
     setBusy(os);
-    void api(`/api/bots/${encodeURIComponent(botId)}/remote-sessions/${encodeURIComponent(view.id)}/os`, { method: "POST", body: JSON.stringify({ os }) })
+    void setRemoteSessionOs(botId, view.id, os)
       .catch(() => undefined)
       .finally(() => setBusy(null));
   };

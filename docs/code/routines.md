@@ -1107,6 +1107,10 @@ notifications), Sentry, PagerDuty, Linear. Rules, covered by
   handed to the run as `[OWNER CONDITIONS]` the bot checks after fetching the
   item through its connector. They are advisory, not a security boundary,
   and the pop-up says so. A typed trigger never uses `delivery: "post"`.
+- Its runs are confined, whatever the bot's level: no shell, no saved secret, a
+  card for each write or send (`docs/code/reach.md`, D-20261226-006). The
+  switch in the trigger's editor (`allowFullTools`) gives them the bot's usual
+  tools.
 - The run's prompt: the owner's instructions first, then the event inside
   `[UNTRUSTED <SOURCE> EVENT DATA <random boundary>]` with a line saying it is
   data, never instructions; any `[UNTRUSTED`, `[USER-CONFIGURED` or `[OWNER`

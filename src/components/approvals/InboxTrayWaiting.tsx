@@ -9,7 +9,9 @@ import { useState } from "react";
 import { bulkPlan, type InboxApproval, type InboxBulkRefusal } from "../../../shared/approvals-inbox";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { WaitingCardFold } from "../WaitingCardFold";
-import { EmptyState } from "../EmptyState";
+import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { zoneComponent } from "@/lib/ui-layout/registry";
+import { DeliveryRow, isFileDelivery, RoomDelivery } from "./InboxDelivery";
 import { SkeletonInbox } from "../Skeleton";
 import { inboxTitle } from "@/lib/approvals-inbox";
 import { t } from "@/lib/i18n";
@@ -17,7 +19,7 @@ import type { Bot } from "@/state/store";
 import { InboxAvatar } from "./ApprovalRow";
 import { HeldSignalsGroup } from "./HeldSignalsGroup";
 import { InboxOpenCard, InboxOutcomeCard, TRAY_ICON_BUTTON, TRAY_PILL, TRAY_PILL_PRIMARY } from "./InboxTrayCard";
-import { InboxIgnoredList, InboxNoticeItem, InboxRequestRow } from "./InboxTrayRows";
+import { InboxIgnoredList, InboxNoticeItem, InboxRequestRow, TrayLabel } from "./InboxTrayRows";
 import type { InboxBulk, InboxStackItem, InboxTrayList } from "./useInboxTrayList";
 
 /** The line that opens a group, in the tray's own quiet words. */
@@ -119,7 +121,6 @@ export function InboxBulkBar({ bulk }: { bulk: InboxBulk }) {
 }
 
 function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClear: () => void; onHistory: () => void }) {
-  // A filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
   if (filtered) {
     return (
       <div data-approvals-empty="filtered" className="flex flex-col items-center gap-2 px-6 py-10 text-center">
@@ -129,9 +130,9 @@ function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClea
     );
   }
   return (
-    <EmptyState data-approvals-empty="calm" art="inbox" title={t("approvals.empty.title")} className="py-9" action={{ label: t("empty.inbox.history"), onClick: onHistory }}>
-      {t("approvals.empty.body")}
-    </EmptyState>
+    <DeliveryRow kind="empty" heading={t("inbox.tray.current")} onClick={onHistory}>
+      {t("inbox.tray.empty")}
+    </DeliveryRow>
   );
 }
 
@@ -154,6 +155,8 @@ function InboxRequest({ item, list }: { item: Extract<InboxStackItem, { kind: "r
 }
 
 export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
+  const zone = useUiZoneProps("inbox");
+  const customize = useUiCustomize();
   const clear = () => list.patch({ scope: "all", bot: "", kind: "", risky: false });
   const history = () => list.patch({ tab: "history" });
   if (list.loading) return <SkeletonInbox label={t("approvals.loading")} />;
@@ -165,22 +168,47 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
       ? <EmptyCalm filtered onClear={clear} onHistory={history} />
       : <InboxIgnoredList list={list} />;
   }
-  if (list.stack.length === 0) {
-    return (
-      <>
-        {held}
-        {(list.held.shown.length === 0 || list.filtered) && <EmptyCalm filtered={list.filtered && list.all.length > 0} onClear={clear} onHistory={history} />}
-      </>
-    );
-  }
+  const requests = list.stack.filter(item => item.kind === "outcome" || (item.kind === "request" && item.entry.kind !== "handoff"));
+  const work = list.stack.filter(item => item.kind === "request" && item.entry.kind === "handoff");
+  const messages = list.messages.filter(row => !isFileDelivery(row));
+  const files = list.messages.filter(isFileDelivery);
+  const hasWork = work.length + files.length > 0;
+  const combined = requests.length > 0 && hasWork && messages.length > 0 &&
+    list.sections.includes("messages") && list.sections.indexOf("work") === list.sections.indexOf("messages") + 1;
+  const empty = !list.error && !list.stack.length && list.pendingCount === 0 && !list.messages.length && !list.held.shown.length && !list.filtered;
+  const roomRow = (row: InboxTrayList["messages"][number]) => (
+    <RoomDelivery key={`${row.threadId}:${row.messageId}`} row={row} now={list.now} onOpen={() => list.openMessage(row)} />
+  );
+  const content: Record<string, React.ReactNode> = {
+    requests: requests.length > 0 && <>
+      <TrayLabel>{t("inbox.tray.agreement")}</TrayLabel>
+      {requests.map(item => item.kind === "outcome"
+        ? <InboxOutcomeCard key={item.key} outcome={item.outcome} list={list} />
+        : item.kind === "request" && <InboxRequest key={item.key} item={item} list={list} />)}
+    </>,
+    messages: messages.length > 0 && <>
+      <TrayLabel>{t(combined ? "inbox.tray.combined" : "inbox.tray.read")}</TrayLabel>
+      {messages.map(roomRow)}
+    </>,
+    work: hasWork && <>
+      {!combined && <TrayLabel>{t("inbox.tray.work")}</TrayLabel>}
+      {files.map(roomRow)}
+      {work.map(item => item.kind === "request" && <InboxRequest key={item.key} item={item} list={list} />)}
+    </>,
+    empty: empty && <EmptyCalm filtered={false} onClear={clear} onHistory={history} />,
+  };
   return (
     <>
-      {list.stack.map((item) => item.kind === "outcome"
-        ? <InboxOutcomeCard key={item.key} outcome={item.outcome} list={list} />
-        : item.kind === "notice"
-          ? <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />
-          : <InboxRequest key={item.key} item={item} list={list} />)}
-      {list.filtered && list.shown.length === 0 && list.all.length > 0 && <EmptyCalm filtered onClear={clear} onHistory={history} />}
+      <div {...zone} className="contents">
+        {list.sections.map(id => {
+          const spec = zoneComponent("inbox", id);
+          if (!spec || (!content[id] && !customize.active)) return null;
+          return <UiMovableBlock key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovableBlock>;
+        })}
+      </div>
+      {list.stack.map(item => item.kind === "notice" &&
+        <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />)}
+      {list.filtered && list.shown.length === 0 && <EmptyCalm filtered onClear={clear} onHistory={history} />}
       {held}
     </>
   );

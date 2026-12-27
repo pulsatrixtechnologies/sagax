@@ -91,7 +91,7 @@ struct FolderEditorSheet: View {
                         .accessibilityIdentifier("folder-save")
                 }
             }
-            .confirmationDialog("Delete folder?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .themedConfirmation("Delete folder?", isPresented: $confirmingDelete) {
                 Button("Delete folder, keep threads", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) {}
             } message: {

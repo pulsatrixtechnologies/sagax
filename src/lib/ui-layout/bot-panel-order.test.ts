@@ -42,7 +42,7 @@ describe("bot panel layout (M-20261203-037)", () => {
   it("is today's panel by default: every section and button shown, in today's order, no Stop in the bar", () => {
     const layout = defaultUiLayout();
     expect(botPanelSectionOrder(layout.zones.botPanelSections)).toEqual([
-      "routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance",
+      "routines", "suggestions", "computer", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance",
     ]);
     expect(botPanelButtonOrder(layout.zones.botPanelButtons)).toEqual(["gear", "share", "close"]);
     expect(layout.zones.botPanelSections.hidden).toEqual([]);

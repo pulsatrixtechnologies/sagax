@@ -147,6 +147,13 @@ afterEach(() => {
 });
 
 describe("the pinned waiting card (#3214)", () => {
+  it("presents the requesting app once instead of naming the bot", async () => {
+    await render([], [ask("app", 1, "Room", [], { title: "Room finder", personOnly: true,
+      questionRequest: { version: 1, questions: [{ question: "Room", kind: "text", options: [] }] } })]);
+    expect(card()?.textContent?.match(/Room finder/g)).toHaveLength(1);
+    expect(card()?.textContent).not.toContain("Orla");
+  });
+
   it("draws the open question, names who waits, and stays while the transcript scrolls", async () => {
     await render([], [ask("q1", 1, "Do I pause the two webhooks?")]);
     expect(card()?.getAttribute("data-pinned-waiting")).toBe("open");

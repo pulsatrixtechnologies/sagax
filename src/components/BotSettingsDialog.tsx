@@ -37,6 +37,7 @@ import { ComputerCard, computerWindowRequest } from "./bot-settings/ComputerCard
 import type { BrowserSignIn } from "./BrowserPanel";
 import { VoiceChatCard } from "./bot-settings/VoiceChatCard";
 import { ActivitySectionBody, CodingWorkSection, useBotCodingPanel } from "./bot-settings/ActivitySection";
+import { BotWorkSection } from "./bot-settings/UnfinishedWork";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { SuggestionsSection } from "./bot-settings/SuggestionsSection";
 import { BotNameTitleStack } from "./bot-settings/BotNameTitleStack";
@@ -455,6 +456,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
                   // What the bot does now and did: each folds away when empty.
                   taskList: <BotTaskSection botId={bot.id} />,
+                  unfinishedWork: <BotWorkSection key={bot.id} bot={bot} />,
                   // #2599: the agent rows only; the pull requests and branches
                   // are in the Coding tab.
                   coding: <ActivitySectionBody bot={bot} panel={codingPanel} codeWork={false} streaming={state.connected} openStepThreadId={stepThreadId} />,

@@ -178,7 +178,8 @@ export function PinnedWaitingCard({
   const focusFold = useRef(false);
   if (!current) return null;
   const groupOpen = openKey === current.key;
-  const name = nameFor(current);
+  const app = current.kind === "question" && current.message.card?.personOnly ? current.message.card.title : undefined;
+  const name = app || nameFor(current);
   const messageId = pinnedItemMessageId(current, threadId);
   // #3438: an item of an earlier topic lives in that topic's thread
   const askedIn = current.threadId ?? threadId;
@@ -336,11 +337,13 @@ export function PinnedWaitingCard({
             setCollapsed(true);
           }}
         >
-          <div className={HEAD_ROW}>
-            {mark}
-            <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
-            {controls}
-          </div>
+          {app ? <div className="flex justify-end gap-1">{controls}</div> : (
+            <div className={HEAD_ROW}>
+              {mark}
+              <span className={HEAD_TITLE} data-pinned-title="">{t("pinned.waiting", { name })}</span>
+              {controls}
+            </div>
+          )}
           {!current.message.card?.questionRequest ? (
             <OptionCard key={current.key} botId={cardBotId} groupId={groupId} threadId={askedIn} message={current.message} embedded />
           ) : (

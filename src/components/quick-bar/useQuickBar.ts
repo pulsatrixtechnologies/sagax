@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, useStreamSelector } from "@/state/store-selector";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { PANEL_BUTTONS } from "@/lib/ui-layout/types";
+import { dotPanelChord } from "@/lib/past-chats-chord";
+import { useDotMenu } from "./useDotMenu";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
 import { closedActivityLeftover, recentThreadsByDay } from "../SidebarBotActivity";
 import { activeLocale, t } from "@/lib/i18n";
@@ -22,6 +27,7 @@ function recentChats(bots: Parameters<typeof ownBots>[0]) {
 
 export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
   const bridge = window.ogb?.quickBar;
+  const buttons = useUiLayout().zones.botPanelButtons;
   const entry = INTERFACE_LAYOUTS[interfaceLayoutChoice.use()].quickEntry;
   const get = useStoreGetter();
   const dispatch = useStoreDispatch();
@@ -108,6 +114,7 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
     const key = [session.viewer, session.botId, session.threadId].join("\n");
     if (turn.current.key !== key) turn.current = { key, revision: turn.current.revision + 1 };
     bridge?.snapshot({
+      dot: session.dot ? orderedOf(buttons, PANEL_BUTTONS) : undefined,
       bots: mine.map(({ id, name, color, title, mascotLook }) => ({ id, name, color, title, mascotLook })),
       entry: entry ? { recent: recentChats(mine), current: session.entryTitle, creating: session.creating,
         failed: session.error === "create" } : undefined,
@@ -117,7 +124,7 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
       target: pickTarget(session, bots, viewer, location.origin, turn.current.revision, null, showThreads),
       picks: pickChips(session.picks), pickNote: session.note,
     });
-  }, [bridge, bots, viewer, session, locale, stream, theme, voice, showThreads, entry]);
+  }, [bridge, bots, viewer, session, locale, stream, theme, voice, showThreads, entry, buttons]);
   return null;
 }
 
@@ -125,6 +132,9 @@ export function useQuickMenu(): QuickMenu | undefined {
   const bridge = window.ogb?.quickBar;
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const icons = useMenuIcons(Boolean(bridge));
+  const menu = useDotMenu();
+  const chord = dotPanelChord.use();
+  const { quickEntry, id } = INTERFACE_LAYOUTS[interfaceLayoutChoice.use()];
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
     .map(bot => {
       const work = bot.tasks?.length
@@ -140,8 +150,9 @@ export function useQuickMenu(): QuickMenu | undefined {
     })) : "");
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
-  return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
-    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
+  const dot = id === "dots" && menu.id ? { botId: menu.id, visible: menu.visible, chord } : undefined;
+  return { scope: viewer, dot, quickEntry, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
+    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), point: t("quickBar.point"), app: t("quickBar.open", { app: brand().name }),
     usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
 }

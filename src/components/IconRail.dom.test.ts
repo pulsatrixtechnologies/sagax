@@ -268,6 +268,19 @@ describe("the Dots layout's left column", () => {
     expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([first, second]);
   });
 
+  it("dates local and cloud work by last activity or creation", async () => {
+    interfaceLayoutChoice.set("dots");
+    const tasks = state.bots[0].tasks!;
+    tasks[0].surface = "local";
+    tasks[0].updatedAt = new Date(2026, 3, 12).getTime();
+    tasks[1].surface = "cloud";
+    delete tasks[1].updatedAt;
+    tasks[1].createdAt = new Date(2026, 2, 9).getTime();
+    await draw();
+    const dates = [...host.querySelectorAll("[data-dots-work] time")];
+    expect(dates.map(date => date.textContent)).toEqual(["Apr 12, 2026", "Mar 9, 2026"]);
+  });
+
   it("shows the selected bot's work and resumes its cloud thread", async () => {
     interfaceLayoutChoice.set("dots");
     const tasks = state.bots[0].tasks!;

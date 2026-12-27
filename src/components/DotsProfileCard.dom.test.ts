@@ -142,6 +142,31 @@ describe("the Dots profile card", () => {
     } finally { requests.mockRestore(); }
   });
 
+  it("only stops and deletes the main thread after confirmation", async () => {
+    active = true;
+    interfaceLayoutChoice.set("dots");
+    await render();
+    await showWork();
+    const requests = vi.spyOn(window, "fetch").mockImplementation(async () => json({ work: [] }));
+    const remove = () => card()!.querySelector<HTMLButtonElement>("[data-work-action=delete]")!;
+    const dialog = () => document.querySelector('[role="alertdialog"]');
+    try {
+      expect(remove()).toBeTruthy();
+      await act(async () => remove().click());
+      expect(dialog()?.textContent).toContain("Measure");
+      await act(async () => dialog()!.querySelector("button")!.click());
+      expect(dialog()).toBeNull();
+      expect(requests).not.toHaveBeenCalled();
+      await act(async () => remove().click());
+      await act(async () => dialog()!.querySelector<HTMLButtonElement>("button:last-child")!.click());
+      const base = `/api/bots/${fixture.bot.id}`;
+      expect(requests.mock.calls.filter(([, init]) => init?.method === "DELETE" || init?.method === "POST")).toEqual([
+        [base + "/interrupt", expect.objectContaining({ method: "POST", body: JSON.stringify({ threadId: fixture.bot.threadId, mainOnly: true }) })],
+        [base + "/tasks/" + fixture.bot.threadId, expect.objectContaining({ method: "DELETE" })],
+      ]);
+    } finally { requests.mockRestore(); }
+  });
+
   it("moves and hides the main task actions in Customize", async () => {
     active = true;
     interfaceLayoutChoice.set("dots");

@@ -435,6 +435,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // page-session checks edit access on upgrade and ownership on reset.
   { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
+  { methods: ["PUT"], path: /^\/api\/pages\/look$/, feature: "orgDirectory" }, // #9949: the look of the person signed in, theirs alone
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
@@ -796,8 +797,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/reset$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/update$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/power$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/me\/server-environment\/(?:update|power)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
   // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },

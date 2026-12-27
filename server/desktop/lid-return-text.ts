@@ -66,8 +66,8 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
     lines.push({
       ok: false,
       text: french
-        ? `${n} fichier${n > 1 ? "s" : ""} de cette conversation ${n > 1 ? "attendent" : "attend"} sur le serveur : tu n'as pas permis l'utilisation de ${computer}. Mets cet ordinateur à « Toujours permettre » dans Mes appareils, et ${n > 1 ? "ils reviennent" : "il revient"} à sa prochaine connexion.`
-        : `${n} file${n > 1 ? "s" : ""} from this conversation ${n > 1 ? "wait" : "waits"} on the server: you did not allow the use of ${computer}. Set this computer to Always allow in My devices, and ${n > 1 ? "they come" : "it comes"} back at its next connection.`,
+        ? `${n} fichier${n > 1 ? "s" : ""} de cette conversation ${n > 1 ? "attendent" : "attend"} sur le serveur : tu n'as pas permis l'utilisation de ${computer}. Tu pourras choisir de nouveau au prochain réveil ou après une déconnexion prolongée.`
+        : `${n} file${n > 1 ? "s" : ""} from this conversation ${n > 1 ? "wait" : "waits"} on the server: you did not allow the use of ${computer}. You can decide again the next time it wakes up or reconnects after going offline.`,
     });
   }
   return lines;

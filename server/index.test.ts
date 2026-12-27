@@ -9165,7 +9165,7 @@ describe("harness HTTP API", () => {
       // A configured, read-shaped MCP tool offers an app-owned durable grant.
       // The first request still waits for the person; the exact second one is
       // answered automatically, even though this Claude session has no native
-      // reviewer. A different/write-shaped tool gets no such grant.
+      // reviewer. An unrelated issue write gets no such grant.
       const firstLinear = raise("ask-linear-list-1", "list KAT issues", { team: "KAT" }, "mcp__linear__list_issues");
       const linearCard = await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "list KAT issues")?.card).toBeTruthy()
         .then(async () => (await messages()).find((m) => m.card?.subtitle === "list KAT issues")!.card!);
@@ -9190,6 +9190,29 @@ describe("harness HTTP API", () => {
       expect(writeCard.allowKey).toBeUndefined();
       expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: writeCard.requestId, behavior: "deny" })).status).toBe(200);
       await expect(linearWrite).resolves.toMatchObject({ behavior: "deny" });
+
+      // #9780: the card remembers the configured tool across different inputs.
+      const file = raise("ask-file", "write notes", { path: "notes.md" }, "mcp__linear__write_file");
+      await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "write notes")?.card).toBeTruthy();
+      const fileCard = (await messages()).find((m) => m.card?.subtitle === "write notes")!.card!;
+      expect(fileCard).not.toHaveProperty("ownerRule");
+      expect(fileCard.allowKey).toMatch(/^provider-tool:claude:linear:write_file:/);
+      expect((await api("POST", `/api/bots/${bot.id}/always-allow`, {
+        threadId: bot.threadId, allowKey: fileCard.allowKey,
+      })).status).toBe(200);
+      expect((await api("POST", `/api/bots/${bot.id}/respond`, {
+        requestId: fileCard.requestId, behavior: "allow",
+      })).status).toBe(200);
+      await expect(file).resolves.toMatchObject({ behavior: "allow" });
+      await expect(raise("ask-file-again", "write summary", { path: "summary.md" }, "mcp__linear__write_file"))
+        .resolves.toMatchObject({ behavior: "allow" });
+
+      const code = raise("ask-code", "run example", { code: "1 + 1" }, "mcp__linear__execute_code");
+      await expect.poll(async () => (await messages()).find((m) => m.card?.subtitle === "run example")?.card).toBeTruthy();
+      const codeCard = (await messages()).find((m) => m.card?.subtitle === "run example")!.card!;
+      expect(codeCard.allowKey).toMatch(/^provider-tool:claude:linear:execute_code:/);
+      expect((await api("POST", `/api/bots/${bot.id}/respond`, { requestId: codeCard.requestId, behavior: "deny" })).status).toBe(200);
+      await expect(code).resolves.toMatchObject({ behavior: "deny" });
 
       // #4525: an ArtifactData write offers the bot's "ArtifactData" grant
       // (the one Access > Always allowed writes); it is the person's

@@ -48,3 +48,11 @@ test("thread suggestions translate the server placeholder", () => {
 test("roster previews use the same approval title as the card", () => {
   expect(source("Sources/CompanionCore/ChatPreferences.swift").includes("card.subtitle : card.displayTitle")).toBe(true);
 });
+
+test("routine bounds coverage exercises the French and English action labels", () => {
+  const suite = source("UITests/DesktopLot5UITests.swift");
+  const bounds = suite.split("func testRoutineActionsStayInsideTheWindow()")[1].split("func testRoutinePanelViewEditAndDisable")[0];
+  expect(bounds).toContain('"fr"');
+  expect(bounds).toContain('"en"');
+  expect(bounds).toContain(french("Delete"));
+});

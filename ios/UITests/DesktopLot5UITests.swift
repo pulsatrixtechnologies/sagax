@@ -25,13 +25,13 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft) -> XCUIApplication {
+    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft, language: String = "en") -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.terminate()
         var arguments = [
             "-parityEndpoint", endpoint, "-parityToken", token, "-parityIPadScreen", screen,
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
             "-companion.sidebarPrefs.parity-harness", "{}",
@@ -75,19 +75,29 @@ final class DesktopLot5UITests: XCTestCase {
 
     @MainActor
     func testRoutineActionsStayInsideTheWindow() {
-        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
-            let app = launch("routine-edit", orientation: orientation)
-            let panel = element(app, "desktop-routine-panel")
-            XCTAssertTrue(panel.waitForExistence(timeout: 30))
-            let trash = element(app, "desktop-routine-panel.delete")
-            XCTAssertTrue(trash.waitForExistence(timeout: 5))
-            XCTAssertTrue(trash.isHittable)
-            XCTAssertTrue(app.frame.contains(trash.frame))
-            XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX + 1)
-            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            image.name = orientation == .portrait ? "routine-portrait" : "routine-landscape"
-            image.lifetime = .keepAlways
-            add(image)
+        for language in ["en", "fr"] {
+            for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+                let app = launch("routine-edit", orientation: orientation, language: language)
+                let panel = element(app, "desktop-routine-panel")
+                XCTAssertTrue(panel.waitForExistence(timeout: 30))
+                let window = app.frame.insetBy(dx: -1, dy: -1)
+                XCTAssertTrue(window.contains(panel.frame), "Panel outside window: \(panel.frame)")
+                for action in ["run", "edit", "delete"] {
+                    let button = element(app, "desktop-routine-panel.\(action)")
+                    XCTAssertTrue(button.waitForExistence(timeout: 5), action)
+                    XCTAssertTrue(button.isHittable, action)
+                    XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(button.frame), action)
+                    if action == "delete" {
+                        XCTAssertEqual(button.label, language == "fr" ? "Supprimer" : "Delete")
+                    }
+                }
+                let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                let direction = orientation == .portrait ? "portrait" : "landscape"
+                image.name = "routine-\(language)-\(direction)"
+                image.lifetime = .keepAlways
+                add(image)
+                app.terminate()
+            }
         }
     }
 

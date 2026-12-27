@@ -1,4 +1,5 @@
 import type { CalendarCall } from "@/lib/calendar-calls";
+import type { CalendarWait } from "../../../shared/waits";
 import type { Routine, RoutineRunOn } from "@/lib/routines";
 import type { RoutineCalendarItem } from "@/lib/routine-calendar";
 import type { ReactNode } from "react";
@@ -23,7 +24,12 @@ export type CallOccurrence = {
 
 export type CalendarEventItem =
   | ({ kind: "routine" } & RoutineCalendarItem)
-  | ({ kind: "call" } & CallOccurrence);
+  | ({ kind: "call" } & CallOccurrence)
+  /** A bot's pending wait or check-back: shown only, never moved or edited. */
+  | { kind: "wait"; id: string; at: number; durationMinutes: number; wait: CalendarWait };
+
+/** What opens from the grid: a wait does not. */
+export type OpenableEventItem = Exclude<CalendarEventItem, { kind: "wait" }>;
 
 export type EventSeed = {
   kind: EventKind;

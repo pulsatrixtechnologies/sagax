@@ -42,6 +42,10 @@
 //   tool's own error, or a cause none of these words name lets the rows
 //   decide. Never "announced" or "after_tools".
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
+import { providerReplyCutOf } from "../../shared/provider-reply-cut.ts";
+import { nameIsCommand } from "../../shared/tool-name.ts";
+import { isShellTool } from "../threads/thread-files.ts";
+import { isEngineEmptyFailure } from "../peers/incidents.ts";
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import {
@@ -68,6 +72,8 @@ const ASKS_THE_PERSON = new Set(["options", "widget", "app", "access", "secret",
 const ANNOUNCE_EN = /^(?:ok(?:ay)?[,.!]?\s+|sure[,.!]?\s+|got it[,.!]?\s+|alright[,.!]?\s+)?(?:i(?:'|’)ll|i will|i(?:'|’)m going to|i am going to|let me|i(?:'|’)m (?:now )?(?:opening|checking|looking|searching|finding|pulling|running|starting|fetching|creating|updating|loading))\b(?!\s+know\b)(?!\s+(?:be|stay|wait|keep)\b)/i;
 const ANNOUNCE_FR = /^(?:ok[,.!]?\s+|d(?:'|’)accord[,.!]?\s+|parfait[,.!]?\s+|bien re[çc]u[,.!]?\s+)?(?:je vais|je m(?:'|’)en occupe|laisse[- ]moi|je (?:lance|regarde|cherche|v[ée]rifie|r[ée]cup[eè]re|pr[ée]pare|cr[ée]e|ouvre|m(?:'|’)occupe)|j(?:'|’)(?:ouvre|y vais|v[ée]rifie)|un instant)\b(?!\s+(?:rester|attendre|patienter)\b)/i;
 
+const QUESTION_END = /\?\s*["»)]?$/;
+
 /** The last sentence of a reply, without markdown decoration. */
 function lastSentence(text: string): string {
   const lines = text.trim().split(/\n+/).map((line) => line.replace(/^[\s>*\-#\d.)]+/, "").replace(/[*_`]+/g, "").trim()).filter(Boolean);
@@ -78,13 +84,18 @@ function lastSentence(text: string): string {
 
 /** Whether a reply ends by announcing an action it has not taken yet. A
  * question to the person is never one. */
-export function endsWithAnnouncement(text: string): boolean {
+export function endsWithAnnouncement(text: string, localModel = false): boolean {
   const sentence = lastSentence(text);
-  if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
+  if (!sentence || QUESTION_END.test(sentence)) return false;
   // "I'll find the draft and open it." and "Opening it now..." both read as
   // an action under way; anything longer than a short line is an answer.
   if (sentence.length > 240) return false;
-  return ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence);
+  if (ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence)) return true;
+  if (!localModel || !/^(?:now )?(?:checking|opening|pulling|looking|searching|navigating|reading|fetching|loading)\b/i.test(sentence)) return false;
+  // A gerund can be the subject of a result ("Checking the logs showed
+  // no errors"). Keep explicit work in progress ("Checking why it failed").
+  const subject = sentence.split(/\b(?:why|whether|if|how|what|where|when|which|that)\b/i, 1)[0]!;
+  return !/\b(?:is|are|was|were|showed|shows|found|returned|succeeded|revealed|(?:failed|completed)(?=$|[.!,:]|\s+(?:to|with|because|after|in|on|at)\b))\b/i.test(subject);
 }
 
 // A give-up opens the last sentence too: the bot says it cannot or will not
@@ -98,7 +109,7 @@ const GIVE_UP_FR = /^(?:(?:je suis |nous sommes )?d(?:e|é)sol(?:e|é)e?[,.!]?\s
  * to the person is never one. */
 export function endsWithGiveUp(text: string): boolean {
   const sentence = lastSentence(text);
-  if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
+  if (!sentence || QUESTION_END.test(sentence)) return false;
   // a give-up runs on with the reason it gives; long answers that open with
   // these words report, not refuse
   if (sentence.length > 240) return false;
@@ -107,7 +118,7 @@ export function endsWithGiveUp(text: string): boolean {
 
 /** How a finished turn left the person, given the turn's own rows in order
  * (digest excluded). null: it answered, asked, or handed over a card. */
-export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[]): UnfinishedKind | null {
+export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[], localModel = false): UnfinishedKind | null {
   // a permission card is read only for the call it held (cardRefusedCalls)
   const own = rows.filter((row) => row.role === "bot" && row.kind !== "digest" && !permissionCard(row));
   if (own.some((row) => ASKS_THE_PERSON.has(row.kind))) return null;
@@ -115,10 +126,10 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
   const toolAfter = own.slice(lastText + 1).some((row) => row.kind === "activity" && Boolean(row.tool?.name));
   if (lastText >= 0) {
     const text = own[lastText]!.text!;
-    if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text) ? "announced" : null;
+    if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text, localModel) ? "announced" : null;
     // words, then tools, then nothing: a question before the tools still
     // waits on the person's answer
-    if (/\?\s*["»)]?$/.test(lastSentence(text))) return null;
+    if (QUESTION_END.test(lastSentence(text))) return null;
     return "after_tools";
   }
   return toolAfter ? "after_tools" : null;
@@ -394,6 +405,41 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
   return !causes.some((cause) => !toolsOwn(cause) && stoppedByOtherThanTool(cause, stopReason));
 }
 
+/** Only an unresolved failure counts. A permission decision never asks
+ * another model to try the same operation. */
+export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurnContext & { emptyAnswer?: boolean; answerFailure?: "rejected" | "cut" }) {
+  if (!context.localModel || context.automated || context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
+  if (rows.some(row => ASKS_THE_PERSON.has(row.kind) && !permissionCard(row))) return null;
+  const reply = rows.findLast(row => row.role === "bot" && row.kind === "text" && row.text?.trim());
+  if (reply?.text && QUESTION_END.test(lastSentence(reply.text))) return null;
+  const refused = cardRefusedCalls(rows);
+  const calls = callRows(rows).filter(tool => failedTurnCause(tool.name) === null && !tool.name.startsWith("notice:"));
+  const last = calls.at(-1);
+  if (last && notACallItRan(last, refused)) return null;
+  const cause = context.failureCause ?? "";
+  const stop = context.stopReason ?? "";
+  const cut = providerReplyCutOf(cause);
+  if (cut === "content_filter") return null;
+  if (context.answerFailure) return context.answerFailure;
+  if (cut || cause === "Stream ended before completion" || /^(?:length|max_tokens|max_output_tokens|truncated|stream_truncated)$/.test(stop)) return "cut";
+  if (context.emptyAnswer || isEngineEmptyFailure(cause) || isEngineEmptyFailure(stop) || /\bempty response\b/i.test(cause)) return "empty";
+  if (!last || !callFailed(last, refused) || (!context.ok && !endedOnFailedTool(rows, cause, stop))) return null;
+  const name = callNames(last).at(-1)!;
+  if (isShellTool(name) || nameIsCommand(name) || /^(?:run_command|run_tests?|test)$/.test(name)) return "command";
+  const previous = calls.at(-2);
+  return previous && callFailed(previous, refused) && callNames(previous).at(-1) === name ? "rejected" : null;
+}
+
+export function localAnswerPrompt(reason: NonNullable<ReturnType<typeof localAnswerFailure>>) {
+  const detail = {
+    command: "The last command or test failed.",
+    rejected: "The same tool call failed twice.",
+    empty: "The last attempt returned no answer.",
+    cut: "The last answer was cut short.",
+  }[reason];
+  return `[Sagax note, not from the person] ${detail} Resume the original request. Check the latest results and verify any changes before retrying. Do not repeat completed actions. Finish the remaining work and give the verified answer.`;
+}
+
 /** The internal note the continued turn gets. Never shown as the person's
  * words; it names no tool and grants nothing. */
 export function unfinishedTurnPrompt(kind: UnfinishedKind): string {
@@ -431,6 +477,8 @@ export function createUnfinishedTurnGuard(limit = 5_000) {
 }
 
 export interface UnfinishedTurnContext {
+  localModel?: boolean;
+  actionNudged?: boolean;
   ok: boolean;
   stopped: boolean;
   /** What stopped a not ok turn, as the caller read it (turnFailureCause):
@@ -476,7 +524,8 @@ function giveUpOnRefusal(rows: readonly Row[]): boolean {
 export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>[0], context: UnfinishedTurnContext): UnfinishedKind | null {
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (!context.ok) return endedOnFailedTool(rows, context.failureCause, context.stopReason) ? "tool_failure" : null;
-  const kind = unfinishedTurnKind(rows);
+  const kind = unfinishedTurnKind(rows, context.localModel);
+  if (kind === "announced" && (context.actionNudged || (context.localModel && giveUpOnRefusal(rows)))) return null;
   if (kind === "give_up" && giveUpOnRefusal(rows)) return null;
   if (!context.automated || kind !== "after_tools") return kind;
   const last = callRows(rows).at(-1);

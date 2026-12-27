@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { workingFor } from "../messages/work-source.ts";
+import { confirmationResult } from "../drivers/agents-tools/shared.ts";
+import { KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR } from "./routine-card-text.ts";
 import type { DirectApply } from "../direct-apply.ts";
 import { resolveTurnSpeaker, type TurnSpeaker } from "../engines/engine-access.ts";
 import { createTurnPerson } from "../people/turn-person.ts";
@@ -19,7 +22,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 /** The owner's bot "shared", spoken to in "own" (the owner's conversation),
  * "theirs" (a member's) and "room" (a group). `runner` holds `run` on it. */
-function server(options: { organization?: boolean; grant?: DirectApply | null; botOwner?: string } = {}) {
+function server(options: { language?: string; organization?: boolean; grant?: DirectApply | null; botOwner?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-routine-asker-"));
   dirs.push(dir);
   const organization = () => options.organization ?? true;
@@ -41,7 +44,7 @@ function server(options: { organization?: boolean; grant?: DirectApply | null; b
     } as never,
     routines, now: () => Date.parse("2026-12-01T09:00:00Z"), timeZone: () => "UTC",
     autoApply: () => options.grant === undefined ? "full-access" : options.grant,
-    recordsCreator: organization, botOwner: () => OWNER,
+    language: () => options.language ?? "en", recordsCreator: organization, botOwner: () => OWNER,
     normalizeWatch: async (routine, watch) => { probed.push(routine.runAs); return watch; },
     asker: createRoutineAsker({ organization, mayRunNow, mayRunRoutinesOf: (person) => person === OWNER || person === RUNNER }),
   });
@@ -101,6 +104,58 @@ describe("a routine a bot writes runs as the person its turn works for", () => {
       reviewedSha256: s.cards.get(threadId)![0].card.routineRequest.shown });
     expect(answered).toMatchObject({ state: "applied" });
     expect(s.routines.listRoutines()).toEqual([expect.objectContaining({ runAs: MEMBER })]);
+  });
+
+  it.each([
+    ["en", "This routine was created without the bot’s saved logins and keys.", KEEPS_SECRETS_LINE],
+    ["fr", "Cette routine a été créée sans les identifiants et les clés enregistrés du bot.", KEEPS_SECRETS_LINE_FR],
+  ])("reports what a saved approval created from a text in %s (#10770)", async (language, limitation, promise) => {
+    for (const mode of ["rule", "owner", "solo"]) {
+      const s = server({ grant: null, organization: mode !== "solo", language });
+      const asked = await workingFor("unproven:text", () => s.submit("own", person(OWNER), s.create()));
+      const row = s.cards.get("own")![0];
+      if (mode !== "solo") expect(row.card.subtitle).toContain(promise);
+      const args = { botId: "shared", threadId: "own", requestId: asked.requestId, behavior: "allow" };
+      const result = mode === "owner"
+        ? s.service.resolve({ ...args, actorPrincipalId: OWNER, reviewedSha256: row.card.routineRequest.shown })
+        : s.rule(args);
+      expect(result).toMatchObject({ state: "applied" });
+      expect(row.card.answered).toBe("allow");
+      const [made] = s.routines.listRoutines();
+      expect(s.routines.originOf(made!.id, { owner: OWNER, timeZone: "UTC" })?.approved).toBe(mode === "owner");
+      const tool = confirmationResult({ ...asked, state: "applied", appliedBy: "rule", result }, "Brief");
+      if (mode === "rule") {
+        expect(row.card.subtitle).not.toContain(promise);
+        expect(row.card.subtitle.split(limitation)).toHaveLength(2);
+        expect(row.card.wholeText).toBe(row.card.subtitle.length);
+        expect(result).toMatchObject({ notice: limitation });
+        expect(tool.text).toContain(limitation);
+      } else {
+        expect(row.card.subtitle).toBe(asked.detail);
+        expect(tool.text).not.toContain(limitation);
+      }
+    }
+  });
+
+  it("does not announce a saved answer on a closed receipt", async () => {
+    const s = server();
+    const asked = await workingFor("unproven:text", () => s.submit("own", person(OWNER), s.create()));
+    expect(s.cards.get("own")![0].card.dismissed).toBe(true);
+    expect(asked.result).toMatchObject({ state: "applied" });
+    expect(asked.result).not.toHaveProperty("notice");
+  });
+
+  it.each(["typed", "unknown source", "pause"])("keeps the card and gives no creation notice for %s", async (kind) => {
+    const s = server({ grant: null });
+    const source = kind === "typed" ? undefined : kind === "pause" ? "unproven:text" : "unproven";
+    const proposal = kind === "pause"
+      ? { action: "pause", routineId: workingFor(source, () => s.routineOf(OWNER)) }
+      : s.create();
+    const asked = await workingFor(source, () => s.submit("own", person(OWNER), proposal));
+    const result = s.rule({ botId: "shared", threadId: "own", requestId: asked.requestId, behavior: "allow" });
+    expect(result).toMatchObject({ state: "applied" });
+    expect(result).not.toHaveProperty("notice");
+    expect(s.cards.get("own")![0].card.subtitle).toBe(asked.detail);
   });
 
   it("a card a kept rule answers is the turn's person's too, and names no creator", async () => {

@@ -83,8 +83,9 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   const failedCause = input.kind === "failed" ? host.latestFailedTurnCause(threadId) : null;
   void appendProblem(DATA_DIR, {
     kind: input.kind, botId: bot.id, botName: bot.name, ...attribution, threadId,
-    // a run names itself: the thread it reported into may be a conversation's
-    title: input.title ?? task?.title ?? group?.name ?? null,
+    // a run names itself: the thread it reported into may be a conversation's. A conversation's own title is words
+    // of its person and is never stored here: the reader takes it from the conversation (readProblems)
+    title: input.title ?? group?.name ?? null,
     engine: (task?.modelSelection ?? bot.modelSelection)?.instanceId ?? null,
     ...(input.routine ? { routineId: input.routine.routineId, ...(input.routine.runAs ? { runAsPrincipalId: input.routine.runAs } : {}) } : {}),
     // The reason code may read the turn's last reply (a provider error the
@@ -161,9 +162,12 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
     }
     // The report reads what the failed turn said: after a confined one it is
     // confined, in a conversation the other reports do not read.
-    const setOff = host.botmailConfined.setOff(input.setOffBy ?? { threadId });
-    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt && candidate.openedBy?.confined === setOff.confined)
-      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now(), ...setOff });
+    const by = input.setOffBy ?? { threadId };
+    const setOff = host.botmailConfined.setOff(by);
+    const source = setOff.confined === true ? host.botmailConfined.openingSource(by) : undefined;
+    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt && candidate.openedBy?.confined === setOff.confined
+      && (setOff.confined !== true || (source && candidate.openedBy.source === source)))
+      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now(), ...setOff, source });
     if (!incidents || incidents.threadId === threadId) {
       tellThePerson();
       return;

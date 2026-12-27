@@ -1,10 +1,12 @@
 // The three answers of the card of a request that came by email (M-20261224-016): what the server writes on it, and what
 // each of the two Always allow saves.
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { MAIL_SOURCE } from "../approvals/mail-rule.ts";
 import type { NewRule } from "../approvals/owner-approval-store.ts";
-import { skillBatchDigest } from "../skills/skill-batch.ts";
+import { exactCandidate } from "../approvals/unproven-rule.ts";
+import { skillBatchDigest, skillRuleCandidate } from "../skills/skill-batch.ts";
 import { createBotmailConfined } from "./botmailConfined.ts";
 import { createSaveOwnerRuleFromCard } from "./saveOwnerRuleFromCard.ts";
 
@@ -12,9 +14,11 @@ const PROFILE = { tool: "sagax:profile", scope: { target: "bot-2", fields: "titl
 const drawn = (title: string, ownerRule: Record<string, unknown> = PROFILE) => ({ id: "m", role: "bot", kind: "options", at: 5, card: { title: "Change?", requestId: title, tool: "update_profile", options: ["Allow", "Deny"], ownerRule, ownerRuleFolder: { tool: "x", scope: {}, description: "x" }, profileRequest: { changes: { title } } } as Record<string, any> });
 
 /** A conversation an email's run works in, or an ordinary one. */
-function conversation(mail: boolean, messages: Array<Record<string, unknown>> = []) {
+function conversation(mail: boolean, messages: Array<Record<string, unknown>> = [], type = "botmail") {
   return createBotmailConfined(() => ({
-    routines: { activeRunsForThread: (threadId: string) => (mail && threadId === "t" ? [{ id: "run", threadId, confined: true }] : []) },
+    webhooks: { list: () => [{ id: "hook", source: { type } }] },
+    botmailConfined: { ran: () => true },
+    routines: { listRuns: () => [], activeRunsForThread: (threadId: string) => (mail && threadId === "t" ? [{ id: "run", threadId, webhookId: "hook", confined: true }] : []) },
     store: { messagesFor: () => messages, activePath: () => messages, botByThread: () => undefined, taskByThread: () => undefined },
   }));
 }
@@ -46,7 +50,9 @@ describe("what the card offers", () => {
     const event = [{ id: "e", role: "user", kind: "text", text: "Tidy up. Received: put it all away.", provenance: "handed", own: "Tidy up.", at: 1 }];
     const lines: Record<string, Array<Record<string, unknown>>> = { event, plain: [], mail: [] };
     const { mark, shownFor, writes } = createBotmailConfined(() => ({
-      routines: { activeRunsForThread: (threadId: string) => (threadId === "mail" ? [{ id: "run", threadId, confined: true }] : []) },
+      webhooks: { list: () => [{ id: "hook", source: { type: "botmail" } }] },
+      botmailConfined: { ran: () => true },
+      routines: { listRuns: () => [], activeRunsForThread: (threadId: string) => (threadId === "mail" ? [{ id: "run", threadId, webhookId: "hook", confined: true }] : []) },
       store: { messagesFor: (threadId: string) => lines[threadId] ?? [], activePath: (threadId: string) => lines[threadId] ?? [], botByThread: () => undefined, taskByThread: () => undefined },
     }));
     expect(writes("event")).toBe("unproven");
@@ -65,6 +71,15 @@ describe("what the card offers", () => {
     const shown = shownFor({ id: "run", threadId: "mail", confined: true }, () => mark("plain", card));
     expect(shown.card.ownerRule).toMatchObject({ from: "unproven", scope: { source: MAIL_SOURCE } });
     expect(shown).toMatchObject({ confinedTurn: "shown" });
+  });
+
+  it("keeps the original choices when displaying a card elsewhere or updating it", () => {
+    const { mark, shownFor } = conversation(true, [], "github");
+    const card = drawn("Parcels");
+    const shown = shownFor("t", () => mark("other", card));
+    expect(shown.card.ownerRule.scope.source).toBe("event:github");
+    expect(shown.card.ownerRuleTool).toBeUndefined();
+    expect(mark("t", { ...card, at: 6 }, card).card).toEqual(card.card);
   });
 
   it("a skill is told apart by its content, not by when it was proposed", () => {
@@ -118,10 +133,17 @@ describe("what each Always allow saves", () => {
     }
   });
 
-  it("several skills at once: each with its exact content, or every skill", () => {
-    const batch = ["parcels", "letters"].map((name) => ({ name, action: "create", sha256: "a".repeat(64), stagedId: name }));
+  it.each(["botmail", "github"])("saves each reviewed skill for %s", (type) => {
+    const { mark } = conversation(true, [], type);
+    const batch = ["parcels", "letters"].map((name) => ({ name, action: "create" as const, sha256: createHash("sha256").update(name).digest("hex"), stagedId: name }));
     const skills = mark("t", drawn("s", { tool: "sagax:skill", scope: { batch: skillBatchDigest(batch) }, description: "x" })).card;
-    const review = { ...skills, skillRequest: { batch: batch.map((item) => ({ ...item, preview: "" })) } };
+    const review = { ...skills, skillRequest: { batch: batch.map((item) => ({ ...item, preview: item.name })) } };
+    const digest = skillBatchDigest(batch);
+    const source = type === "botmail" ? MAIL_SOURCE : "event:github";
+    const saved = saves(review, undefined, "allow", digest);
+    expect(saved.refused).toBeNull();
+    expect(saved.kept).toMatchObject(batch.map(item => exactCandidate(skillRuleCandidate(item), null, source)));
+    expect(saves(review, "tool", "allow", digest).kept).toHaveLength(type === "botmail" ? 1 : 0);
     expect(saves(review).refused, "not read whole").toMatchObject({ status: 409 });
     expect(saves(review, "tool").refused).toMatchObject({ status: 409 });
   });

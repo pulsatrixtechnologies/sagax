@@ -32,8 +32,8 @@ describe("Person-work threads (#5289, D-20261127-040)", () => {
   });
 
   it("the sidebar and the header picker read the choice, and Settings > Appearance > Sidebar holds its switch", () => {
-    const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
-    expect(sidebar).toMatch(/personWorkThreads:\s*usePersonWorkThreads\(\)/);
+    const list = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadLists.tsx", import.meta.url), "utf8");
+    expect(list).toMatch(/personWorkThreads:\s*usePersonWorkThreads\(\)/);
     const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
     expect(picker).toMatch(/personWorkThreads:\s*usePersonWorkThreads\(\)/);
     const page = readFileSync(new URL("../components/settings/AppearanceSettings.tsx", import.meta.url), "utf8");

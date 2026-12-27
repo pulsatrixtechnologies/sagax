@@ -93,6 +93,7 @@ export function cardCount(key: CountKey, count: number): string {
 
 import { useRepeatsModalTitle } from "./bot-profile/modal-title";
 import { useCardOpen, ANONYMOUS_CARD } from "./settings-card-state";
+import type { PillOption } from "./pill-option";
 export { loadCardOpen, saveCardOpen, requestSettingsCard, takeRequestedSettingsCard, peekRequestedSettingsCard, resetSettingsCards, useSettingsCardOpen } from "./settings-card-state";
 
 type CardProps = {
@@ -551,20 +552,7 @@ export const TABLE_CELL_CONTROL = "flex h-8 w-full min-w-0 items-center gap-1.5 
 /** The reference design's grey pill button, 44 px tall on a touch screen. */
 export const PILL = "ui-button min-h-[44px] disabled:opacity-50 md:min-h-0";
 
-/** `group` heads a run of options in the open list (a native <optgroup>):
- * a grey line the arrows skip. `disabled` keeps a choice listed but not
- * choosable (an engine that is not ready, a saved value that is gone).
- * `hint`: one grey line under the option, in the open list only ("Runs
- * with" names the tool there, #4329). */
-export type PillOption<T extends string> = {
-  value: T; label: string; group?: string; disabled?: boolean; hint?: string;
-  /** A colour dot before the label (a memory team) and a count after it. */
-  color?: string; count?: number;
-  /** Listed only while a search is typed (an empty team stays findable). */
-  quiet?: boolean;
-  /** What the closed control reads while this option is chosen (a short name for a long list entry). */
-  triggerLabel?: string;
-};
+export type { PillOption };
 
 /** A page's own bottom bar (Cancel / Save) stays uncovered: the menu flips
  * above or shrinks before it reaches the bar (#2320). */
@@ -673,7 +661,7 @@ export function PillSelect<T extends string>({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         disabled={disabled}
-        title={typeof shown === "string" ? shown : undefined}
+        title={typeof shown === "string" ? (current?.triggerSuffix ? `${shown} (${current.triggerSuffix})` : shown) : undefined}
         onClick={() => (open ? close() : show())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -690,6 +678,7 @@ export function PillSelect<T extends string>({
       >
         {leading}
         <span data-quiet-field-value={quiet} className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
+        {current?.triggerSuffix && <span className="shrink-0 text-ink-secondary">{current.triggerSuffix}</span>}
         {current?.count !== undefined && <span className="shrink-0 tabular-nums text-ink-tertiary">{current.count}</span>}
         <ChevronDown size={13} aria-hidden="true" data-quiet-field-chevron={quiet} className="shrink-0 text-ink-secondary" />
       </button>
@@ -1089,7 +1078,7 @@ export function DialogFrame({
       aria-modal="true"
       aria-labelledby={titleId}
       tabIndex={-1}
-      {...frameProps}
+      data-dialog-frame="" {...frameProps}
       className={cn(DIALOG.frame, DIALOG.width[width], className)}
     >
       {closeLabel && onClose && <DialogCloseButton label={closeLabel} onClick={onClose} buttonRef={closeRef} disabled={closeDisabled} />}

@@ -57,6 +57,47 @@ describe("acpToolEndEvents", () => {
     expect(done).toMatchObject({ ok: true });
     expect((done as { output?: string }).output).toContain("two bots");
   });
+
+  const mounted = new Set(["computer", "browser", "agents"]);
+  const images = (events: ReturnType<typeof acpToolEndEvents>) =>
+    events.filter((event) => event.itemType === "assistant_image");
+
+  it("lands ACP-wrapped content images and falls back to rawOutput when content carries none", () => {
+    const wrapped = { status: "completed", content: [{ type: "content", content: { type: "image", data: "aW1n", mimeType: "image/png" } }] };
+    expect(images(acpToolEndEvents({ ...wrapped, title: "bridge.screenshot" }, "a", new Set(), {}, undefined, { ids: new Set(), servers: mounted })))
+      .toEqual([{ type: "item.completed", itemType: "assistant_image", data: "aW1n", fromTool: true }]);
+
+    const textWithRaw = {
+      status: "completed",
+      title: "mcp__bridge__screenshot",
+      content: [{ type: "content", content: { type: "text", text: "saved" } }],
+      rawOutput: { content: [{ type: "image", data: "cmF3", mimeType: "image/png" }] },
+    };
+    expect(images(acpToolEndEvents(textWithRaw, "d", new Set(), {}, undefined, { ids: new Set(), servers: mounted })))
+      .toEqual([{ type: "item.completed", itemType: "assistant_image", data: "cmF3", fromTool: true }]);
+
+    const emptyWithRaw = { status: "completed", title: "mcp__bridge__screenshot", content: [], rawOutput: [{ type: "image", data: "cmF3", mimeType: "image/png" }] };
+    expect(images(acpToolEndEvents(emptyWithRaw, "f", new Set(), {}, undefined, { ids: new Set(), servers: mounted })))
+      .toEqual([{ type: "item.completed", itemType: "assistant_image", data: "cmF3", fromTool: true }]);
+
+    // Content wins when it carries an image, even with one in rawOutput too.
+    const both = { ...wrapped, title: "bridge.screenshot", rawOutput: { content: [{ type: "image", data: "cmF3", mimeType: "image/png" }] } };
+    expect(images(acpToolEndEvents(both, "g", new Set(), {}, undefined, { ids: new Set(), servers: mounted })))
+      .toEqual([{ type: "item.completed", itemType: "assistant_image", data: "aW1n", fromTool: true }]);
+  });
+
+  it("keeps the app's own screen, computer and browser captures out of the chat", () => {
+    const shot = { status: "completed", content: [{ type: "image", data: "aW1n", mimeType: "image/png" }] };
+    expect(images(acpToolEndEvents({ ...shot, title: "mcp__computer__screenshot" }, "b", new Set(), {}, undefined, { ids: new Set(), servers: mounted }))).toEqual([]);
+    expect(images(acpToolEndEvents({ ...shot, title: "browser.screenshot" }, "c", new Set(), {}, undefined, { ids: new Set(), servers: mounted }))).toEqual([]);
+    // An id recorded when the call started is suppressed here and leaves the set.
+    const own = new Set(["own-1"]);
+    expect(images(acpToolEndEvents(shot, "own-1", new Set(), {}, undefined, { ids: own, servers: new Set() }))).toEqual([]);
+    expect(own.has("own-1")).toBe(false);
+    // A same-named server the engine mounted itself keeps its images.
+    expect(images(acpToolEndEvents({ ...shot, title: "bridge.screenshot" }, "e", new Set(), {}, undefined, { ids: new Set(), servers: mounted })))
+      .toEqual([{ type: "item.completed", itemType: "assistant_image", data: "aW1n", fromTool: true }]);
+  });
 });
 
 // #3126: grok's use_tool start reads "{}"; the arguments come on a later update.

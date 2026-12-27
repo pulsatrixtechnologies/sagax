@@ -595,6 +595,34 @@ project person's own threads only, through the one start rule:
 - the project's binary files are copied where the tools run, at the first tool
   call, by the attachments' staging (`server/projects/project-files-staging.ts`).
 
+## A folder shared read-only with one private desktop (#9879)
+
+A person makes one more folder of their computer available to one Local VM, in
+Settings > Computer > Advanced (the Local VM row in shared mode, the bot's own
+row in per-bot mode), or by `computer.localVmSharedFolder` and
+`bot.localVmSharedFolder`. The desktop reads it at `/mnt/shared`.
+
+- `server/computer/desktop-shared-folder.ts` keeps one folder per desktop
+  (`LocalVmTarget.key`) in `desktop-shared-folders.json` (0600, never in a
+  backup, forgotten with the bot). An unreadable file shares nothing.
+- `server/computer/desktop-mounts.ts` accepts a desktop whose mounts are exactly
+  its writable workspace and its own shared folder, read-only. Any other mount
+  makes it `unsafe`: never started, never used.
+- Mounts are fixed at creation: a change creates a running desktop again and
+  keeps its workspace. A stopped one is removed and created at its next use;
+  the settings page keeps its row while a folder is saved for it. A share that
+  fails goes back to the earlier choice.
+- After Docker or Podman starts it, every mount under the folder is read from
+  inside the desktop. One left writable (another drive mounted in the folder)
+  removes the desktop and refuses the folder (`shared_folder_writable`).
+- A folder that holds Sagax's data or saved sign-ins, or is inside one, is
+  refused: the whole home folder is one. The person's folder is never
+  relabelled and its owner never changes.
+- An organization server refuses both routes; the Local VM its members' desktop
+  app runs (`electron/local-vm.mjs`) has no shared folder.
+
+Test: `server/computer/desktop-shared-folder.test.ts`.
+
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 
 Decision M-20261120-008. A bot downloaded a ticket's spreadsheet with the

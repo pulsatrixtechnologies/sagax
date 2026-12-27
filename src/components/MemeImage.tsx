@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { contentReferrerPolicy } from "@/lib/content-referrer";
 import { t } from "@/lib/i18n";
+import { MessageExtra } from "./BlockActions";
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -96,10 +97,10 @@ export function MemeImage({
         />
       </button>
       {(caption || attribution) && (
-        <figcaption className="flex flex-wrap items-baseline gap-x-2 px-0.5 text-[11px] leading-snug text-ink-tertiary">
+        <MessageExtra id="caption"><figcaption className="flex flex-wrap items-baseline gap-x-2 px-0.5 text-[11px] leading-snug text-ink-tertiary">
           {caption && <span data-meme-caption="">{caption}</span>}
           {attribution && <span data-meme-attribution="">{attribution}</span>}
-        </figcaption>
+        </figcaption></MessageExtra>
       )}
     </figure>
   );

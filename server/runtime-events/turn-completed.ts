@@ -20,8 +20,9 @@ import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
+import { settledTurnSelection } from "../turns/turn-run.ts";
 import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
-import { effectiveCompactPoint } from "../context/context-budget.ts";
+import { effectiveCompactPoint, knownContextWindow } from "../context/context-budget.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
  * rang "needs you" from its card. #3695, #3990: any other run of a routine
@@ -58,7 +59,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const memoryLean = takeTurnLean(event.threadId);
       // [M-20261210-005] a turn on a model of a computer used no account of its engine: its
       // refusal never holds that account, and its reply never clears that account's refusal
-      const onComputer = runsOnNoAccount(host.limitFailover?.dispatchOf?.(event.threadId)?.selection?.model ?? bot?.modelSelection.model);
+      // #10557: what this turn was sent to (Auto's pick, the photo model), read before a failover replaces it
+      const dispatched = host.limitFailover?.dispatchOf?.(event.threadId)?.selection;
+      const onComputer = runsOnNoAccount(dispatched?.model ?? bot?.modelSelection.model);
       if (event.ok && bot && !onComputer) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
@@ -253,8 +256,26 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const emptyDetail = failureCause ?? event.stopReason ?? (emptyAfterWork ? "empty_turn" : undefined);
       const request = bot ? host.directRequestOwners.get(event.threadId) : undefined;
       const messageId = request?.messageId;
+      // Reserve a single continuation before the empty-response resend can
+      // replay the request. The ordinary silent-turn check below also knows
+      // about reaction-only replies and attachments.
+      const localModel = request?.localModel === true || dispatch?.local === true;
+      let resumeLocal: ((current: boolean) => void) | undefined;
+      const tryLocalRetry = (emptyAnswer: boolean) => localModel && bot && messageId && !request.stopped &&
+        request.origin?.kind === "user" && !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
+        !limitTaken && !accountRetry && !signedOut && !lazyClaimAlreadyReported && !computerParked && !emptyShape.silent &&
+        !cutCallTurn && !event.denials?.length && !event.refusedAfterReply &&
+        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, {
+          afterSettlement: (resume: (current: boolean) => void) => { resumeLocal = resume; },
+          onNotStarted: () => {
+            if (host.store.botByThread(event.threadId)?.id === bot.id) reportFailure();
+          },
+          checkLocal: true, messageId, localModel, actionNudged: event.actionNudged, answerFailure: event.answerFailure,
+          emptyAnswer, personTurn: true, ok: event.ok, stopped, failureCause, stopReason: event.stopReason,
+        }) === true;
+      let localRetry = tryLocalRetry(emptyAfterWork);
       // Only reserve a retry and suppress the outcome if the turn has a message to resend.
-      const emptyRetried = bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
+      const emptyRetried = !localRetry && bot && messageId && !request.stopped && request.origin?.kind === "user" && host.shouldEmptyResponseRetry({
         ok: emptyAfterWork ? false : event.ok,
         stopped,
         limitTaken: limitTaken || Boolean(accountRetry),
@@ -269,14 +290,6 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       } else if (event.ok && !emptyAfterWork) {
         host.emptyResponseRetry.clear(event.threadId);
         host.signInRefusalResent.delete(event.threadId);
-      }
-      if (((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
-        const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
-        host.store.appendMessage(event.threadId, {
-          role: "bot", kind: "text",
-          text: personWord(language, "chat.emptyOk.continue"),
-          turnId: completedTurnId,
-        });
       }
       // #2057: a sign-in refusal held for its renew reports when it settles.
       const signInHeld = host.signInRefusalHeld.delete(event.threadId);
@@ -325,7 +338,18 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           placedReaction: host.placedBotReactions?.get(`${event.threadId}:${bot.id}`),
         });
       }
+      if (!localRetry && silentCause && event.ok && !reply.trim() && tryLocalRetry(true)) {
+        localRetry = true;
+      }
       const reportFailure = () => {
+        if (((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
+          const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
+          host.store.appendMessage(event.threadId, {
+            role: "bot", kind: "text",
+            text: personWord(language, "chat.emptyOk.continue"),
+            turnId: completedTurnId,
+          });
+        }
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
         if (!silentCause) return;
         console.warn(`[silent-turn] ${event.threadId}: its failed-turn row says: ${silentCause.slice(0, 160)}`);
@@ -337,7 +361,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         void peerResend.then((sent: boolean) => {
           if (!sent && host.store.botByThread(event.threadId)?.id === bot.id) reportFailure();
         }).catch(host.reportBackgroundError);
-      } else reportFailure();
+      } else if (!localRetry) reportFailure();
       const lastReported = host.turnUsage.get(event.threadId);
       host.turnUsage.delete(event.threadId);
       const lastContext = host.turnContext.get(event.threadId);
@@ -346,8 +370,18 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // tally is not the right home for a shared room's spend, so only
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
-      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
-        reconnecting, signInHandled: signInHandled || signInHeld });
+      // #10557: a dispatch is already gone here on a turn that succeeded
+      // (limitFailover.turnSucceeded clears it before this handler reads it), so a
+      // direct turn falls back to the selection its own turn started on: the
+      // conversation's model, Auto's pick or the photo model, whichever ran it. When the
+      // engine moved this turn to another model, that model answered it.
+      const started = speaker ? speaker.selection : dispatched
+        ? (!event.providerInstanceId || dispatched.instanceId === event.providerInstanceId ? dispatched : undefined)
+        : host.directTurnBots.get(event.threadId)?.modelSelection;
+      const ran = settledTurnSelection(host.modelFallbackByThread.get(event.threadId),
+        { turnId: event.turnId, providerInstanceId: event.providerInstanceId, succeeded: event.ok && !stopped }, started);
+      settleTurnTask(event, ctx, host, { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
+        localModel, localRetry, resumeLocal, reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -389,7 +423,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
 function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
   const { DATA_DIR, deliverableNotification, flushUsageLedger } = host;
   const { bot, group, speaker, routineRun, completedTurnId } = ctx;
-  const { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext } = turn;
+  const { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext } = turn;
   if (bot) {
     const resourceOwner = host.turnResourceOwners.get(event.threadId);
     const generation = host.directTurnGenerationByThread.get(event.threadId);
@@ -415,7 +449,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         host.releaseLocalVmThread(event.threadId);
       }
       host.releaseTurnResources(resourceOwner);
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        turn.resumeLocal?.(false);
+        return;
+      }
       // A barge-in's lines wait in the queue for the one turn that answers
       // them (#6627). The drain that ran when the cut turn completed still
       // found the queue held behind the stop's mark; clear the mark and
@@ -432,7 +469,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         // The turn's failure cause (turnFailureCause, read above) and stop
         // token: a not ok turn is continued as a tool failure only when its
         // last tool failed and nothing else stopped it (server/turns/unfinished-turn.ts).
-        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, failureCause: turn.failureCause, stopReason: event.stopReason });
+        if (!turn.localRetry) host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, localModel: turn.localModel, actionNudged: event.actionNudged, failureCause: turn.failureCause, stopReason: event.stopReason });
       }
       // An engine that answered clears the bot's older "needs setup" marks on it, before the settle drops this turn's start.
       if (event.ok) setupRecoveryOf(host.store).succeeded(bot.id, event.threadId, { replayed, stopped, isEngine: (id) => Boolean(host.registry?.get?.(id)) });
@@ -443,6 +480,9 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
           waiting ? { settledQuestion: true } : undefined);
       }
       host.directTurnBots.delete(event.threadId);
+      // Arm the reserved retry only after the folder diff and final screen
+      // capture have finished and this turn has released the thread.
+      turn.resumeLocal?.(true);
       if (host.continueComputerSelection(event.threadId, generation, event.ok)) return;
       // Ordinary completion still drains from the existing bus subscribers.
       // An asynchronous screenshot finishes after those subscribers ran.
@@ -461,14 +501,17 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // (turn.completed.usage) is authoritative; a driver that only
     // streams the running indicator falls back to its last value.
     const tokens = event.usage ?? lastReported;
-    // the context figure: what the last model call's prompt held, with
-    // the window from the driver or, failing that, the model's family
-    const contextModel = host.store.taskByThread(bot.id, event.threadId)?.modelSelection?.model ?? bot.modelSelection.model;
+    // the context figure: what the last model call's prompt held, with the window from the driver or, failing that,
+    // the size the bot chose, the engine's catalog, then the model's name
+    const contextSelection = ran ?? host.store.taskByThread(bot.id, event.threadId)?.modelSelection ?? bot.modelSelection;
+    const contextModel = contextSelection.model;
+    const contextEngine = host.registry.get(contextSelection.instanceId);
     const promptBytes = host.turnPromptBytes.get(event.threadId);
     const promptSize = promptBytes ? promptBytes.stable + promptBytes.volatile : 0;
     const buckets = host.turnContextBuckets.get(event.threadId);
     // #10414: the conversation's fold point ("Auto"'s value), banked with the reading
-    const contextWindow = lastContext?.window ?? host.modelContextWindow(contextModel);
+    const contextWindow = lastContext?.window ?? (contextEngine && host.turnContextWindow(bot, contextEngine, contextModel))
+      ?? knownContextWindow(contextModel, contextEngine?.models);
     const compactPoint = effectiveCompactPoint({
       botCompactAt: bot.compactAt, serverCompactAt: host.cfg.context?.compactAt,
       driverKind: host.registry.get((host.directTurnBots.get(event.threadId)?.modelSelection ?? bot.modelSelection).instanceId)?.driverKind ?? "",
@@ -501,13 +544,14 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ? `${measuredSelection.instanceId}:${measuredSelection.model}` : undefined });
     host.turnPromptBytes.delete(event.threadId);
     host.turnContextBuckets.delete(event.threadId);
+    const booked = ran ?? selection;
     host.bookTurnUsage({
       botId: bot.id,
       botName: bot.name,
       threadId: event.threadId,
-      instanceId: selection.instanceId,
-      driverKind: host.registry.get(selection.instanceId)?.driverKind ?? "unknown",
-      model: selection.model,
+      instanceId: booked.instanceId,
+      driverKind: host.registry.get(booked.instanceId)?.driverKind ?? "unknown",
+      model: booked.model,
       ...(event.models?.length ? { models: event.models } : {}),
       input: tokens?.input ?? 0,
       output: tokens?.output ?? 0,
@@ -633,14 +677,15 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         ...(answersPersonLine ? { personTurn: true } : {})
       }), replyAlerts));
     }
-    if (host.screenPollers.has(event.threadId) && host.askedForView(host.latestPersonText(event.threadId), "screen")) {
-      // views on request only (shared/requested-views.ts): the settled
-      // screenshot joins the chat only when the person asked to see the
-      // screen; the live screen panel is unchanged.
-      // the last live frame becomes a settled inline screen message —
-      // the screenshot-in-chat moment. One fresh capture first, so the
-      // frame shows the turn's END state (the final tool's poke may
-      // still be in flight).
+    // The last frame of a session that used a screen joins the chat once
+    // (#9883): whole when the person asked to see the screen
+    // (shared/requested-views.ts), else as one compact row. A turn parked for
+    // a sign-in has not finished.
+    const screenPoller = host.screenPollers.get(event.threadId);
+    const screenAsked = Boolean(screenPoller) && host.askedForView(host.latestPersonText(event.threadId), "screen");
+    if (screenAsked || (screenPoller?.touched && !turn.signInHandled && !waitingForSignIn)) {
+      // One fresh capture first, so the frame shows the turn's END state
+      // (the final tool's poke may still be in flight).
       //
       // Keep the thread busy until its bounded final capture releases
       // the screen: an accepted follow-up must not take the desktop
@@ -648,17 +693,21 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       const settleLeafId = host.store.activePath(event.threadId).at(-1)?.id;
       let timeout: ReturnType<typeof setTimeout>;
       const screenSettled = Promise.race([
-        host.finalScreenFrame(bot.id, event.threadId),
+        host.finalScreenFrame(bot.id, event.threadId, screenAsked),
         new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), host.SCREEN_SETTLE_TIMEOUT_MS); }),
       ]).then((frame) => {
         if (frame && isCurrent()) {
-          host.store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", requested: true, png: frame.png, mime: frame.mime });
+          if (frame.replaces) host.store.removeMessage(event.threadId, frame.replaces);
+          host.store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", ...(screenAsked ? { requested: true } : { finalCapture: true }), png: frame.png, mime: frame.mime });
         }
       }).catch(host.reportBackgroundError).finally(() => {
         clearTimeout(timeout);
       });
       void Promise.all([screenSettled, digestSettled]).finally(() => settleDirectTurn(true));
     } else {
+      // No closing frame: the poller ends with its turn. One left behind kept
+      // that turn's capture guard, so the next turn pictured nothing (#9883).
+      if (screenPoller) host.stopScreenPoller(bot.id, event.threadId);
       void digestSettled.finally(() => settleDirectTurn(true));
     }
   } else if (group && speaker) {
@@ -666,7 +715,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // against the workspace cap and the ledger. Book it under the speaker.
     const tokens = event.usage ?? lastReported;
     const speakingBot = host.store.bot(speaker.botId);
-    const selection = speakingBot?.modelSelection;
+    const selection = ran ?? speakingBot?.modelSelection;
     host.roomMemberContexts.record(event.threadId, speaker.botId, lastContext, selection?.model,
       selection ? host.registry.get(selection.instanceId)?.models : undefined);
     const promptBytes = host.turnPromptBytes.get(event.threadId);

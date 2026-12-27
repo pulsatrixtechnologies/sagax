@@ -3,7 +3,7 @@
 // (await_turn, read_transcript) in the person's language, through the one
 // way a server line is said (server/people/person-words.ts serverLineIn).
 // These read what a restart row means for a waiting turn.
-import { RESUMING_STEP, restartSentenceKey } from "../../shared/restart-words.ts";
+import { OUTWARD_UNVERIFIED, RESUMING_STEP, restartSentenceKey } from "../../shared/restart-words.ts";
 import { CUT_TWICE, INTERRUPTED_OUTWARD } from "../runtime/tree.ts";
 
 export { RESUMING_STEP };
@@ -19,7 +19,9 @@ export function restartPendingRow(name: string, ok: boolean): boolean {
 /** Whether a failed turn's cause is a restart that did not resume it. */
 export function restartCauseNotResumed(cause: string): boolean {
   const words = cause.trim();
-  if (words.startsWith(INTERRUPTED_OUTWARD) || words === CUT_TWICE) return true;
+  // #10724: a node a restart stopped because its outward record could not be
+  // read ends unverified, like the other ends a restart did not resume.
+  if (words.startsWith(INTERRUPTED_OUTWARD) || words === CUT_TWICE || words === OUTWARD_UNVERIFIED) return true;
   const known = restartSentenceKey(words);
   return known?.key === "restart.cut" || known?.key === "restart.resumeFailed" || known?.key === "restart.notResumed" || known?.key === "restart.notResumedNewer";
 }

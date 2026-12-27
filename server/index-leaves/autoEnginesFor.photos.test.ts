@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { createAutoEnginesFor } from "./autoEnginesFor.ts";
 
-describe("auto engines keep a local row's pictures flag", () => {
+describe("auto engines keep what a local row announced", () => {
   it("copies images true and false onto unranked rows, and leaves silence unmarked", () => {
     const instance = {
       instanceId: "computer",
@@ -15,8 +15,8 @@ describe("auto engines keep a local row's pictures flag", () => {
       models: {
         default: "",
         options: [
-          { id: "llamaserver::acme-vision", label: "Acme Vision", local: true, custom: true, images: true },
-          { id: "llamaserver::acme-text", label: "Acme Text", local: true, custom: true, images: false },
+          { id: "llamaserver::acme-vision", label: "Acme Vision", local: true, custom: true, images: true, effortLevels: ["low", "medium", "high"] },
+          { id: "llamaserver::acme-text", label: "Acme Text", local: true, custom: true, images: false, effortLevels: [] },
           { id: "llamaserver::acme-quiet", label: "Acme Quiet", local: true, custom: true },
         ],
       },
@@ -45,5 +45,7 @@ describe("auto engines keep a local row's pictures flag", () => {
     expect(rows.find((row: { id: string }) => row.id === "llamaserver::acme-vision").images).toBe(true);
     expect(rows.find((row: { id: string }) => row.id === "llamaserver::acme-text").images).toBe(false);
     expect(rows.find((row: { id: string }) => row.id === "llamaserver::acme-quiet").images).toBeUndefined();
+    // #5658: and its effort levels, which the automatic effort is chosen among
+    expect(rows.map((row: { effortLevels?: string[] }) => row.effortLevels)).toEqual([["low", "medium", "high"], [], undefined]);
   });
 });

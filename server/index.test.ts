@@ -1754,11 +1754,15 @@ describe("harness HTTP API", () => {
     const cleanup: string[] = [bot.id];
     try {
 
+    const promptBaseline = claudePrompts().length;
     const theirs = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person" });
     expect(theirs.status).toBe(202);
     expect(theirs.body.message).toMatchObject({ role: "user", sender: { name: "Safari on Mac" } });
 
-    // Steering into that still-running turn is the same person, still named.
+    // A 202 can precede the live session. Wait for the hanging fake engine
+    // to receive this turn before steering into it as the same person.
+    await expect.poll(() => claudePrompts().slice(promptBaseline)
+      .some((prompt) => prompt.includes("from the paired person"))).toBe(true);
     const steered = await person.call("POST", `/api/bots/${bot.id}/messages`, { text: "and one more" });
     expect(steered.status).toBe(202);
     expect(steered.body.message).toMatchObject({ steered: true, sender: { name: "Safari on Mac" } });

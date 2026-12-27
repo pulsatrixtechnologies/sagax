@@ -1,10 +1,11 @@
-// M-20261224-016: whether an Always allow the person kept in the app also
-// answers the same request when it comes by email or by text. Off until they
-// turn it on, on each rule, wherever their rules are listed. A rule kept on the
-// card of such a request says where it applies in its own words: no switch.
+// M-20261224-016, D-20261225-002: whether an Always allow the person kept in the app also answers the same
+// request when it comes by email, by text or from an application they authorized. Off until they turn it
+// on, on each rule, wherever their rules are listed. A rule kept on the card of such a request says where
+// it applies in its own words: no switch.
 import { useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
 import type { CustomRule } from "../../../shared/custom-rules";
@@ -21,7 +22,17 @@ export function OutsideRuleSwitch({ rule, onSaved, onError }: {
   onSaved: (rule: OwnerRuleRow) => unknown;
   onError: (message: string) => void;
 }) {
-  return saysOutside(rule) ? <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+  const createsOutside = rule.from === "unproven"
+    ? rule.createsRoutine && Boolean(rule.scope.call && rule.scope.source)
+    : rule.outside && rule.scope.action === "create";
+  return <>
+    {saysOutside(rule) && <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} />}
+    {rule.behavior === "allow" && rule.tool === "sagax:routine" && createsOutside && <RoutineAccess />}
+  </>;
+}
+
+function RoutineAccess() {
+  return usePerspicaxOrg() ? <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("approvalRules.routineAccess")}</p> : null;
 }
 
 /** The same setting on a rule the person wrote in their own words: an allow of theirs only. */

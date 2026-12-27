@@ -18,6 +18,7 @@ import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
+import { addLocalVmSettings } from "./local-vm-settings.ts";
 import { addPersonalizeSettings } from "./personalize-settings.ts";
 import { addInterfacePresetSettings } from "./interface-preset-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
@@ -276,7 +277,7 @@ add({
 // #4504: remove: true removes it; me: true is the person's own skill (all
 // their bots, Capabilities > Me) instead of this bot's
 add({
-  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off ({name, enabled}), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
+  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off for this bot alone ({name, enabled}; a shared one only once approved), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/skills` }),
   write: (ids, v) => {
     const skill = v as { name?: unknown; enabled?: unknown; remove?: unknown; me?: unknown } | null;
@@ -707,7 +708,7 @@ add({
   },
 });
 add({
-  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Custom rules",
+  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Custom rules",
   read: () => ({ path: "/api/custom-rules", list: "rules", match: "id" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/custom-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -718,7 +719,7 @@ add({
   classes: always("delete", "rule-change"),
 });
 add({
-  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Owner permissions",
+  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email, by text or from an authorized application})", where: "Bot editor > Permissions > Owner permissions",
   read: () => ({ path: "/api/approval-rules" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/approval-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -1545,17 +1546,7 @@ add({
   key: "computer.power", family: "computer", target: "none", value: "enum:start|stop", label: "Start or stop your server computer (organization server)", where: "Settings > Computer > Server environment",
   write: (_ids, v) => ({ method: "POST", path: "/api/me/server-environment/power", body: { action: v, ...(v === "stop" ? { confirm: true } : {}) } }),
 });
-// this computer's Local VM (personal server)
-add({
-  key: "computer.localVm", family: "computer", target: "none", value: "object", label: "This computer's Local VMs (read only: status and instances)", where: "Settings > Computer > Bot's computer",
-  read: () => ({ path: "/api/local-computer" }),
-  write: () => "computer.localVm is read only: computer.localVmAction changes it.",
-});
-add({
-  key: "computer.localVmAction", family: "computer", target: "none", value: "enum:pull|run|start|stop|remove|ensure", label: "A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up)", where: "Settings > Computer > Bot's computer",
-  write: (_ids, v) => ({ method: "POST", path: `/api/local-computer/${String(v)}`, body: v === "ensure" ? { reason: "person" } : {} }),
-  classes: (v, ctx) => v === "remove" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
-});
+addLocalVmSettings(add, serverWide, selfReach);
 action("bot.localVmRemove", "bot", "bot", (ids) => `/api/bots/${enc(ids.target!)}/local-computer/remove`, "Delete this bot's own Local VM", "Bot panel > Computer > Delete", always("delete"));
 // computer care (admin, host.shell)
 add({

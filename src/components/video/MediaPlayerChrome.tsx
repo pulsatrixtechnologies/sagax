@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -20,6 +21,7 @@ import {
   VolumeX,
 } from "lucide-react";
 
+import { BlockActions } from "../BlockActions";
 import { OutsideImage } from "../OutsideImage";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -107,8 +109,9 @@ type ChromeProps = {
   embedControls?: boolean;
   /** Replaces the error panel (an expired share link and its refresh). */
   errorPanel?: ReactNode;
-  /** Controls before full screen (quality menu, expand). */
-  extraControls?: ReactNode;
+  /** Controls before full screen: the "…" menu (quality, zoom), then the expanded view. */
+  moreControl?: ReactNode;
+  expandControl?: ReactNode;
   /** Keyboard, wheel and pointer handlers of the stage (zoom, pan, shortcuts). */
   stageProps?: React.HTMLAttributes<HTMLDivElement>;
   /** The card element (the expanded view moves it to the top layer). */
@@ -135,7 +138,8 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
   drawerOpen,
   embedControls = false,
   errorPanel,
-  extraControls,
+  moreControl,
+  expandControl,
   stageProps,
   cardRef,
   expanded,
@@ -274,6 +278,8 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
               <p className="vpc-title">{header.title}</p>
               {(header.streamer || header.source || header.category) && (
                 <p className="vpc-sub">
+                  {/* a narrow card's badge is too small for the count: it leads this line there */}
+                  {viewers && <span className="vpc-narrow-count">{t("video.viewers", { count: viewers })} · </span>}
                   {[header.streamer, header.category, header.source].filter(Boolean).join(" · ")}
                 </p>
               )}
@@ -397,96 +403,18 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
           )}
 
           <div className="vpc-controls">
-            {onPlayToggle && (
-              <ChromeIconButton
-                label={playing ? t("video.pause") : t("video.play")}
-                onClick={onPlayToggle}
-              >
-                {playing ? <Pause size={18} /> : <Play size={18} />}
-              </ChromeIconButton>
-            )}
-            {native && (
-              <>
-                {native.seekStep ? (
-                  <>
-                    <ChromeIconButton
-                      className="vpc-optional"
-                      label={t("video.seekBack", { seconds: native.seekStep })}
-                      onClick={() => seekBy(native, -native.seekStep!)}
-                    >
-                      <span className="vpc-step" aria-hidden>-{native.seekStep}</span>
-                    </ChromeIconButton>
-                    {(!native.isLive || native.behindLive) && (
-                      <ChromeIconButton
-                        className="vpc-optional"
-                        label={t("video.seekForward", { seconds: native.seekStep })}
-                        onClick={() => seekBy(native, native.seekStep!)}
-                      >
-                        <span className="vpc-step" aria-hidden>+{native.seekStep}</span>
-                      </ChromeIconButton>
-                    )}
-                  </>
-                ) : null}
-                <span className="vpc-time">
-                  {native.isLive
-                    ? native.behindLive && native.liveLatency
-                      ? `-${formatMediaTime(native.liveLatency * 1000)}`
-                      : t("video.live")
-                    // nothing before the length is known (a card not played yet)
-                    : native.duration > 0
-                      ? `${formatMediaTime(native.current * 1000)} / ${formatMediaTime(native.duration * 1000)}`
-                      : ""}
-                </span>
-                {native.isLive && native.behindLive && native.onGoLive && (
-                  <button type="button" className="vpc-golive" onClick={native.onGoLive}>
-                    <Radio size={14} aria-hidden />
-                    {t("video.backToLive")}
-                  </button>
-                )}
-                <ChromeIconButton
-                  label={native.muted ? t("video.unmute") : t("video.mute")}
-                  onClick={() => {
-                    const el = native.videoRef.current;
-                    if (!el) return;
-                    el.muted = !el.muted;
-                  }}
-                >
-                  {native.muted || native.volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                </ChromeIconButton>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={native.muted ? 0 : native.volume}
-                  onChange={(e) => {
-                    const el = native.videoRef.current;
-                    if (!el) return;
-                    const v = Number(e.target.value);
-                    el.volume = v;
-                    el.muted = v === 0;
-                  }}
-                  className="vpc-volume"
-                  aria-label={t("video.volume")}
-                />
-                {typeof document !== "undefined" && document.pictureInPictureEnabled && (
-                  <ChromeIconButton className="vpc-optional" label={t("video.pip")} onClick={() => void togglePiP()}>
-                    <PictureInPicture2 size={18} />
-                  </ChromeIconButton>
-                )}
-                <ChromeIconButton className="vpc-optional" label={t("video.popOut")} onClick={popOut}>
-                  <ExternalLink size={18} />
-                </ChromeIconButton>
-              </>
-            )}
-            {extraControls}
-            <ChromeIconButton
-              label={fs ? t("video.exitFullscreen") : t("video.fullscreen")}
-              onClick={toggleFs}
-            >
-              {fs ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-            </ChromeIconButton>
-            {footerActions && !embedControls && <div className="vpc-actions">{footerActions}</div>}
+            <MediaControls
+              native={native}
+              playing={playing}
+              onPlayToggle={onPlayToggle}
+              togglePiP={() => void togglePiP()}
+              popOut={popOut}
+              moreControl={moreControl}
+              expandControl={expandControl}
+              fullscreen={fs}
+              toggleFullscreen={toggleFs}
+              transcript={embedControls ? undefined : footerActions}
+            />
           </div>
         </div>
       </div>
@@ -501,7 +429,11 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
               </p>
             )}
           </div>
-          {footerActions && <div className="vpc-actions">{footerActions}</div>}
+          {footerActions && (
+            <BlockActions zone="videoTools">
+              <div key="transcript" className="vpc-actions">{footerActions}</div>
+            </BlockActions>
+          )}
         </div>
       )}
 
@@ -513,6 +445,120 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
     </div>
   );
 });
+
+/** The bar's tools; each key is its id in the Customize zone. */
+function MediaControls({ native, playing, onPlayToggle, togglePiP, popOut, moreControl, expandControl, fullscreen, toggleFullscreen, transcript }: Pick<ChromeProps, "native" | "onPlayToggle" | "moreControl" | "expandControl"> & {
+  playing: boolean;
+  togglePiP: () => void;
+  popOut: () => void;
+  fullscreen: boolean;
+  toggleFullscreen: () => void;
+  transcript?: ReactNode;
+}) {
+  return (
+    <BlockActions zone="videoTools">
+      {onPlayToggle && (
+        <ChromeIconButton
+          key="play"
+          label={playing ? t("video.pause") : t("video.play")}
+          onClick={onPlayToggle}
+        >
+          {playing ? <Pause size={18} /> : <Play size={18} />}
+        </ChromeIconButton>
+      )}
+      {native?.seekStep && (
+        <ChromeIconButton
+          key="back"
+          className="vpc-optional"
+          label={t("video.seekBack", { seconds: native.seekStep })}
+          onClick={() => seekBy(native, -native.seekStep!)}
+        >
+          <span className="vpc-step" aria-hidden>-{native.seekStep}</span>
+        </ChromeIconButton>
+      )}
+      {native?.seekStep && (!native.isLive || native.behindLive) && (
+        <ChromeIconButton
+          key="forward"
+          className="vpc-optional"
+          label={t("video.seekForward", { seconds: native.seekStep })}
+          onClick={() => seekBy(native, native.seekStep!)}
+        >
+          <span className="vpc-step" aria-hidden>+{native.seekStep}</span>
+        </ChromeIconButton>
+      )}
+      {native && (
+        <Fragment key="time">
+          <span className="vpc-time">
+            {native.isLive
+              ? native.behindLive && native.liveLatency
+                ? `-${formatMediaTime(native.liveLatency * 1000)}`
+                : t("video.live")
+              // nothing before the length is known (a card not played yet)
+              : native.duration > 0
+                ? `${formatMediaTime(native.current * 1000)} / ${formatMediaTime(native.duration * 1000)}`
+                : ""}
+          </span>
+          {native.isLive && native.behindLive && native.onGoLive && (
+            <button type="button" className="vpc-golive" onClick={native.onGoLive}>
+              <Radio size={14} aria-hidden />
+              {t("video.backToLive")}
+            </button>
+          )}
+        </Fragment>
+      )}
+      {native && (
+        <Fragment key="sound">
+          <ChromeIconButton
+            label={native.muted ? t("video.unmute") : t("video.mute")}
+            onClick={() => {
+              const el = native.videoRef.current;
+              if (!el) return;
+              el.muted = !el.muted;
+            }}
+          >
+            {native.muted || native.volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          </ChromeIconButton>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={native.muted ? 0 : native.volume}
+            onChange={(e) => {
+              const el = native.videoRef.current;
+              if (!el) return;
+              const v = Number(e.target.value);
+              el.volume = v;
+              el.muted = v === 0;
+            }}
+            className="vpc-volume"
+            aria-label={t("video.volume")}
+          />
+        </Fragment>
+      )}
+      {native && typeof document !== "undefined" && document.pictureInPictureEnabled && (
+        <ChromeIconButton key="pip" className="vpc-optional" label={t("video.pip")} onClick={togglePiP}>
+          <PictureInPicture2 size={18} />
+        </ChromeIconButton>
+      )}
+      {native && (
+        <ChromeIconButton key="popout" className="vpc-optional" label={t("video.popOut")} onClick={popOut}>
+          <ExternalLink size={18} />
+        </ChromeIconButton>
+      )}
+      {moreControl && <Fragment key="more">{moreControl}</Fragment>}
+      {expandControl && <Fragment key="expand">{expandControl}</Fragment>}
+      <ChromeIconButton
+        key="fullscreen"
+        label={fullscreen ? t("video.exitFullscreen") : t("video.fullscreen")}
+        onClick={toggleFullscreen}
+      >
+        {fullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+      </ChromeIconButton>
+      {transcript && <div key="transcript" className="vpc-actions">{transcript}</div>}
+    </BlockActions>
+  );
+}
 
 function ChromeIconButton({
   children,

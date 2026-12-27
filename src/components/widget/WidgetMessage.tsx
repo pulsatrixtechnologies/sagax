@@ -13,7 +13,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
-  widgetActions, widgetAppAction, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetBookingState, type WidgetField, type WidgetNode, type WidgetPayload, type WidgetSettled,
+  widgetActions, widgetAppAction, widgetFieldOptions, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetBookingState, type WidgetField, type WidgetNode, type WidgetPayload, type WidgetSettled,
   type WidgetValues,
 } from "../../../shared/widget";
 import { isCodeChangeWidget } from "../../../shared/widget-code-change";
@@ -26,6 +26,7 @@ import { isComparisonWidget } from "../../../shared/widget-comparison";
 import { WidgetComparison } from "./WidgetComparison";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetSuggestions } from "./WidgetSuggestions";
+import { RoutineRuleReceipt } from "../ApprovalCard.tsx-parts/RuleReceipt";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
 import { RoutineScheduleWidget } from "./RoutineScheduleWidget";
 import { SURFACE, WIDTH } from "./widget-frame-style";
@@ -53,6 +54,12 @@ function bookingProblem(booking: WidgetBookingState): string {
   return booking.detail ? t("widget.booking.failed", { reason: booking.detail }) : t("widget.booking.failedNoReason");
 }
 
+/** What the folded line says: the row that was picked in a list, else the button that was pressed (issue 10171). */
+function settledWords(root: WidgetNode, settled: WidgetSettled): string {
+  const picked = root.type === "ListView" && typeof root.name === "string" && settled.tone !== "cancel" ? settled.values?.[root.name] : undefined;
+  return (picked ? widgetFieldOptions(root, "display").find((option) => option.value === picked)?.label : undefined) ?? settled.label;
+}
+
 /** Whether the card holds a Booking, which shows its own answer instead of folding into a line. */
 function hasBooking(node: WidgetNode): boolean {
   return node.type === "Booking" || kids(node).some(hasBooking);
@@ -66,7 +73,8 @@ function isEmpty(field: WidgetField, values: WidgetValues): boolean {
 
 export function WidgetMessage({ botId, threadId, message }: { botId: string; threadId?: string; message: Message }) {
   const payload = message.widget;
-  if (payload?.routineScheduleId) return <RoutineScheduleWidget key={payload.routineScheduleId} routineId={payload.routineScheduleId} fallbackText={message.text ?? ""} />;
+  if (payload?.routineScheduleId) return <RoutineScheduleWidget key={payload.routineScheduleId} routineId={payload.routineScheduleId} fallbackText={message.text ?? ""}
+    receipt={<RoutineRuleReceipt card={message.card} />} />;
   // a row with no tree to draw still says what it said
   if (!payload?.root || typeof payload.root !== "object" || typeof payload.root.type !== "string") {
     return message.text
@@ -327,7 +335,7 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
                     <bdi dir="auto" className="min-w-0 truncate">{statusText}</bdi>
                   </p>
                 )}
-                {title && <div title={title} className="truncate text-[15px] font-semibold leading-6 text-ink"><bdi dir="auto">{title}</bdi></div>}
+                {title && <div className="break-words text-[15px] font-semibold leading-6 text-ink"><bdi dir="auto">{title}</bdi></div>}
                 {caption && <div dir="auto" className="mt-0.5 text-[13px] leading-snug text-ink-secondary">{caption}</div>}
               </div>
               {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-ink-tertiary">{meta}</span>}
@@ -368,7 +376,7 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
       // the card as it was answered, read-only: nothing in it takes a press
       detail={details && <div id={detailsId} className="mt-2">{card}</div>}
     >
-      <span dir="auto">{settled.label}</span>
+      <span dir="auto">{settledWords(root, settled)}</span>
     </AskSettledLine>
   );
 }

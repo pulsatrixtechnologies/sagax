@@ -1,5 +1,6 @@
 // What Always allow keeps on the card of a request that came by email, and what a rule kept in the app answers when the
-// request comes from outside (M-20261224-016). Each row is what the person kept, then what passes and what asks again.
+// request comes from outside: by email, by text or from an application the person authorized (M-20261224-016,
+// D-20261225-002). Each row is what the person kept, then what passes and what asks again.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,7 +100,7 @@ describe("always for this tool, by email", () => {
 
 describe("a rule kept in the app, for what comes from outside", () => {
   const rule = (more: Partial<NewRule> = {}, args: Record<string, unknown> = NOTE, tool = WRITE) => ({ ...cardRuleCandidate({ tool, input: JSON.stringify(args) }, {}), ...more });
-  it.each([["an email", MAIL_SOURCE], ["a text", TEXT]])("%s is answered by it only when it says so", (_what, from) => {
+  it.each([["an email", MAIL_SOURCE], ["a text", TEXT], ["an application the person authorized", APPLICATION]])("%s is answered by it only when it says so", (_what, from) => {
     expect(outside(kept(rule()), WRITE, NOTE, from), "off, as every rule kept before").toBe("card");
     const says = kept(rule({ outside: true }));
     expect(outside(says, WRITE, NOTE, from)).toBe("allow");
@@ -111,17 +112,32 @@ describe("a rule kept in the app, for what comes from outside", () => {
     expect(outside(kept(rule({ from: "origin" })), WRITE, NOTE, from)).toBe("card");
     expect(outside(kept(rule({ from: "origin", outside: true })), WRITE, NOTE, from)).toBe("allow");
   });
-  it("an application the person authorized keeps its card, whatever the rule says: the setting names email and text (#9826)", () => {
-    for (const more of [{}, { outside: true as const }, { from: "origin" as const, outside: true as const }, { from: "hold" as const, outside: true as const }]) {
+  it("an application the person authorized is answered as an email or a text is: by a rule that says so, and by no other [D-20261225-002]", () => {
+    // the setting off: its card each time, whatever kind of card the rule was kept on
+    for (const more of [{}, { from: "origin" as const }, { from: "hold" as const }]) {
       expect(outside(kept(rule(more)), WRITE, NOTE, APPLICATION), JSON.stringify(more)).toBe("card");
       expect(outside(kept(rule(more)), WRITE, NOTE, APPLICATION, { personMustAnswer: true }), JSON.stringify(more)).toBe("card");
     }
-    // what refuses still refuses, and the Always allow kept on its own card answers that very request from that application
-    expect(outside(kept(rule({ behavior: "deny" })), WRITE, NOTE, APPLICATION)).toBe("deny");
-    const own = unprovenRuleCandidate({ tool: WRITE, input: JSON.stringify(NOTE), inputDigest: argumentsDigest(WRITE, NOTE) }, APPLICATION)!;
-    expect(outside(kept(rule({ outside: true }), own), WRITE, NOTE, APPLICATION)).toBe("allow");
-    expect(outside(kept(rule({ outside: true }), own), WRITE, { ...NOTE, content: "b" }, APPLICATION), "another request").toBe("card");
-    expect(outside(kept(rule({ outside: true }), own), WRITE, NOTE, unprovenSourceOf("app-2", "application")), "another application").toBe("card");
+    // the setting on: what the rule answers in the person's own turn, and no more
+    const says = kept(rule({ outside: true }));
+    expect(outside(says, WRITE, NOTE, APPLICATION)).toBe("allow");
+    expect(outside(says, WRITE, { ...NOTE, path: "docs/b.md" }, APPLICATION), "what it does not cover in the app").toBe("card");
+    expect(outside(says, DELETE, { path: "docs/a.md" }, APPLICATION), "another tool").toBe("card");
+    expect(outside(says, WRITE, NOTE, APPLICATION, {}, "bot-2"), "another bot").toBe("card");
+    expect(outside(says, WRITE, NOTE, APPLICATION, { personMustAnswer: true }), "a held card needs one kept on a held card").toBe("card");
+    expect(outside(kept(rule({ from: "hold", outside: true })), WRITE, NOTE, APPLICATION, { personMustAnswer: true })).toBe("allow");
+    expect(outside(says, WRITE, NOTE, APPLICATION, { crossPerson: true }), "someone else's place").toBe("card");
+    // what refuses or asks first, and a security key, still come first
+    const first = { tool: WRITE, scope: {}, description: "First" };
+    expect(outside(kept(rule({ outside: true }), { ...first, behavior: "deny" }), WRITE, NOTE, APPLICATION)).toBe("deny");
+    expect(outside(kept(rule({ outside: true }), { ...first, behavior: "ask" }), WRITE, NOTE, APPLICATION)).toBe("card");
+    expect(outside(says, WRITE, NOTE, APPLICATION, { stepUpRequired: true })).toBe("card");
+    // the Always allow kept on its own card still answers that very request from that application, and nothing else
+    const itsOwn = kept(unprovenRuleCandidate({ tool: WRITE, input: JSON.stringify(NOTE), inputDigest: argumentsDigest(WRITE, NOTE) }, APPLICATION)!);
+    expect(outside(itsOwn, WRITE, NOTE, APPLICATION)).toBe("allow");
+    expect(outside(itsOwn, WRITE, { ...NOTE, content: "b" }, APPLICATION), "another request").toBe("card");
+    expect(outside(itsOwn, WRITE, NOTE, unprovenSourceOf("app-2", "application")), "another application").toBe("card");
+    expect(own(itsOwn, WRITE, NOTE), "the person's own turn").toBe("card");
   });
   it("answers there what it answers in the app, and no more", () => {
     const says = kept(rule({ outside: true }));
@@ -151,12 +167,11 @@ it("an admin's rule on a member's bot answers there only when it says so, while 
     ownerApprovals: { adminRulesForBot: () => [{ id: "r", ownerId: "pr_admin", botId: BOT, tool: "Bash", scope: { program: "git", cwd: "/srv" }, behavior: "allow", from: "admin", description: "git", createdAt: 1, updatedAt: 1, ...more }] },
   }))({ id: BOT }, "t", { botId: BOT, tool: "Bash", input: JSON.stringify({ command: "git status" }), cwd: "/srv" }, "admin", { tool: "Bash", summary: "git status" }, outsideTurn)?.id;
   expect(answers(false, {})).toBe("r");
-  for (const from of [MAIL_SOURCE, TEXT]) {
-    expect(answers(from, {})).toBeUndefined();
-    expect(answers(from, { outside: true })).toBe("r");
-    expect(answers(from, { outside: true }, false)).toBeUndefined();
+  for (const from of [MAIL_SOURCE, TEXT, APPLICATION]) {
+    expect(answers(from, {}), from).toBeUndefined();
+    expect(answers(from, { outside: true }), from).toBe("r");
+    expect(answers(from, { outside: true }, false), from).toBeUndefined();
   }
-  expect(answers(APPLICATION, { outside: true }), "an application keeps its card").toBeUndefined();
 });
 
 it("the second choice is on an email's open card only", () => {
@@ -171,11 +186,8 @@ it("a rule in the person's words: an allow is read there only when it says so, w
     rule("allow", {}), rule("allow by a routine", { startedBy: "routine" }), rule("says so", { outside: true }), rule("says so, for the person", { outside: true, startedBy: "person" }),
     rule("deny", { behavior: "deny" }), rule("ask", { behavior: "ask" }), rule("deny a routine", { behavior: "deny", startedBy: "routine" }), rule("deny the person", { behavior: "deny", startedBy: "person" }),
   ];
-  for (const from of [MAIL_SOURCE, TEXT]) {
-    const read = wordRulesOutside(rules, "routine", from);
-    expect(read.map(({ id }) => id)).toEqual(["says so", "says so, for the person", "deny", "ask", "deny a routine"]);
-    expect(read.filter((one) => one.startedBy)).toEqual([]);
-  }
-  // an application the person authorized: no allow is read, whatever it says; what refuses or asks first, as ever (#9826)
-  expect(wordRulesOutside(rules, "routine", APPLICATION).map(({ id }) => id)).toEqual(["deny", "ask", "deny a routine"]);
+  // whatever asks from outside, an email, a text or an application the person authorized [D-20261225-002]
+  const read = wordRulesOutside(rules, "routine");
+  expect(read.map(({ id }) => id)).toEqual(["says so", "says so, for the person", "deny", "ask", "deny a routine"]);
+  expect(read.filter((one) => one.startedBy)).toEqual([]);
 });

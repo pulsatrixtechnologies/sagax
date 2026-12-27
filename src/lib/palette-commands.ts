@@ -8,6 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { rankFuzzy } from "@/lib/palette-rank";
 import { visibleSearchHits, type SearchHit } from "@/lib/search-hit";
 import type { AppSettingsSection, Bot, Group, Message } from "@/state/store";
+import type { AttentionThread } from "@/components/SidebarBotActivity";
+import type { PublishedPageSummary } from "../../shared/published-pages";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run";
 import { PALETTE_RECENTS_KEY } from "../../shared/user-preferences";
 
@@ -60,9 +62,13 @@ export type PaletteAction =
   | { kind: "message"; hit: SearchHit }
   | { kind: "olderMessages" }
   | { kind: "artifact"; botId: string; artifactId: string; title: string }
+  | { kind: "conversation"; entry: AttentionThread }
+  | { kind: "page"; page: PublishedPageSummary }
+  | { kind: "project"; botId: string; projectId: string }
   | { kind: "newConversation" }
   | { kind: "newBot" }
   | { kind: "routines"; routineId?: string; botId?: string; at?: number }
+  | { kind: "projects" }
   | { kind: "teamMap" }
   | { kind: "myProfile" }
   | { kind: "connectApps" }
@@ -120,12 +126,14 @@ export interface PaletteContext {
   canCreateBots: boolean;
   /** Simple mode does not offer Connect apps (App.tsx closes it). */
   advanced: boolean;
+  /** Projects are on (their Personalize setting), as the sidebar shows them. */
+  projects?: boolean;
   /** The bot whose chat is open, for "Bot settings". */
   currentBotId?: string;
   /** Set only when a channel (not a direct conversation) is open. */
   goal?: PaletteGoal;
   /** "bots": the Bots rows alone (⌘⇧F where it searches bots on its own). */
-  scope?: "all" | "bots";
+  scope?: "all" | "bots" | "chats";
   /** A query finds every page, not the favorites alone (the layout whose ⌘K finds files). */
   everyArtifact?: boolean;
   /** The transcript search left older messages unread: a last row under Messages goes on into them. */
@@ -203,6 +211,14 @@ export function paletteCommands(context: PaletteContext): PaletteItem[] {
       words: [nav, "routines", "schedule", "calendar", "calendrier", "horaire"],
       action: { kind: "routines" },
     },
+    ...(context.projects ? [{
+      id: "cmd:projects",
+      group: "navigation" as const,
+      label: t("projects.title"),
+      detail: hintSidebar,
+      words: [nav, "projects", "projets", "folder", "dossier"],
+      action: { kind: "projects" as const },
+    }] : []),
     {
       id: "cmd:teamMap",
       group: "navigation",
@@ -421,9 +437,14 @@ function messageItems(context: PaletteContext): PaletteItem[] {
  * filtered and ranked on its own (prefix, word start, substring, search
  * words, then letters in order), headings kept; transcript hits (already
  * matched by the server) under Messages. Scope "bots": the bots alone,
- * all of them without a query, ranked the same way with one. */
+ * all of them without a query, ranked the same way with one. Scope
+ * "chats": the transcript hits alone, nothing without a query. */
 export function buildPaletteSections(context: PaletteContext): PaletteSection[] {
   const query = context.query.trim();
+  if (context.scope === "chats") {
+    const items = query ? messageItems(context) : [];
+    return items.length ? [{ group: "messages", label: paletteGroupLabel("messages"), items }] : [];
+  }
   if (context.scope === "bots") {
     const bots = botItems(context);
     const items = query ? rankFuzzy(bots, query, (item) => ({ label: item.label, words: item.words })) : bots;

@@ -18,7 +18,7 @@ import { MEETING_PROVIDER_LABELS, SUPPORTED_MEETING_PROVIDERS, supportedMeetingP
 import { MEETINGS_DISABLED, MEETING_LIVE_STATUSES, type MeetingRequestCardData } from "../../shared/meeting-request.ts";
 import { meetingAnnouncement } from "./meet-scripts.ts";
 import { MeetingSession, type MeetingBrowser, type MeetingOutcome, type TranscriptLine } from "./meeting-session.ts";
-import { meetingSummaryPrompt } from "./meeting-summary.ts";
+import { meetingSummaryPrompt, transcriptText } from "./meeting-summary.ts";
 
 const MAX_REASON = 500;
 /** Meeting browsers running at once on one server: each is a full Chrome. */
@@ -59,8 +59,9 @@ export interface MeetingServiceDeps {
   openBrowser(botId: string, meetingId: string): Promise<MeetingBrowser>;
   /** Transcription paid like the person's voice mode, or why not. */
   transcriber(args: { botId: string; threadId: string; principalId: string; speaker?: unknown }): Promise<MeetingTranscriber | { error: string }>;
-  /** Start the bot's summary turn in the conversation. */
-  summarize(botId: string, threadId: string, prompt: string): void;
+  /** Start the bot's summary turn in the conversation. `heard`: the meeting, and what was said there; nothing tells whose
+   * voice each line is. */
+  summarize(botId: string, threadId: string, prompt: string, heard: { meeting: string; transcript: string }): void;
   /** One audit line per state change that matters (requested, approved, ended). */
   audit?(event: { kind: string; botId: string; threadId: string; requestId: string; principalId?: string; detail?: string }): void;
   /** Settings > Developer > Experimental > Meeting notetaker (off by default). While
@@ -160,7 +161,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
         endedAt,
         lines,
         ended: outcome.detail,
-      }));
+      }), { meeting: `${data.provider}:${data.code}`, transcript: transcriptText(lines, started) });
     }
   }
 

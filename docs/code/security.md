@@ -194,6 +194,18 @@ Use: `docs/application-sdk.md`. Tests:
 `server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
 `server/routes/applications-org.e2e.test.ts`.
 
+## A one-time link to a remote session (#9646)
+
+`POST /api/bots/:id/remote-sessions/:sid/link` (`server/routes/remote-session-link.ts`)
+opens a pairing window with a `remoteSession` grant. Only an exchange that says
+`remoteSession: true` redeems it, by its credential, never as a cookie. The
+session it creates is narrowed like an application's (`isNarrowed`,
+`server/auth/session-record.ts`): `resolveRequestAuth` opens only the routes of
+`server/auth/remote-session-access.ts`, no other reader takes it for the person,
+it is never renewed, and `sessions.json` keeps it under `remoteSessions`.
+Use: `docs/remote-sessions.md`. Tests: `server/routes/remote-session-link.test.ts`,
+`server/routes/remote-session-link.e2e.test.ts`.
+
 ## Workspace backup: no secret at all (2026-10-18)
 
 The maintainer, 15:55: « Exclure tout ». A workspace backup (`.sagaxbackup`,
@@ -283,7 +295,9 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 `idp_key`, and the rest), destruction of the server, or resource abuse.
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
-a block. Details, the flag, and the French refusals:
+a block. Each turn's prompt says whether the person it acts for holds it
+(section `security-triage`, #10416), from the fact the classifier reads.
+Details, the flag, and the French refusals:
 [`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
@@ -405,7 +419,9 @@ words out. Three locks, each on its own:
   and its channel's picture included. A diagram: Mermaid lays it out in
   `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
   loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
-  addresses out of the SVG before the app draws it.
+  addresses out of the SVG before the app draws it. The page says when it can
+  draw (`DIAGRAM_READY_EVENT`): its load event comes before the language pack
+  (`scripts/testing/diagram-languages-ui.e2e.test.ts`, on the built app).
 - The iPhone and iPad app follows the same rule with its own code. A video card
   (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
   from the person's own server (`ServerAddress` in CompanionCore). The Links list

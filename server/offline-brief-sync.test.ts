@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
+import { isOwnerOnlyProtected } from "./owner-only-acl.ts";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
 import type { RouteContext } from "./routes/table.ts";
 import type { BotRecord } from "./store.ts";
@@ -67,7 +68,7 @@ it("keeps the latest authorized organization facts in Personal after disconnect"
     expect(offlineBriefPrompt(last)).toContain("New survey");
     expect(offlineBriefPrompt(last)).not.toMatch(/abcdef|private notes/);
     expect(readOfflineBrief(root, "private")).toBeNull();
-    expect(statSync(offlineBriefPath(root, id)!).mode & 0o077).toBe(0);
+    expect(isOwnerOnlyProtected(offlineBriefPath(root, id)!)).toBe(true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

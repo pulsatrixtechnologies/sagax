@@ -56,11 +56,11 @@ const NO_GROWTH_FILES = ["server/index.ts"];
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
-  "server/routines/routines.ts": 5896,
+  "server/routines/routines.ts": 5803,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,
   "server/perspicax/perspicax-mcp.ts": 2830,
-  "src/components/Sidebar.tsx": 2729,
+  "src/components/Sidebar.tsx": 1264,
   "server/config.ts": 1712,
   "src/state/store/model.ts": 2683,
   "server/agent-api.ts": 2626,

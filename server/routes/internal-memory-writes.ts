@@ -8,7 +8,7 @@ import { applyMemoryUpdate, type MemoryUpdate } from "../workspace/workspace.ts"
 import { applyRulesUpdate, docRefusal, type RulesUpdate } from "../workspace/workspace-tools.ts";
 import { handleMemoryRecord, memoryRecordRefusal, type MemoryRecordCall } from "./internal-memory-records.ts";
 
-export type MemoryWriteKind = Exclude<ConfinedWriteKind, "thread-title" | "service" | "mcp-server">;
+export type MemoryWriteKind = Exclude<ConfinedWriteKind, "thread-title" | "service" | "mcp-server" | "person-message" | "page-source" | "page-delete">;
 /** What these writes need of the server (part of InternalMemoryDeps). */
 export interface MemoryWriterDeps {
   updateGroupMemory(groupId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };

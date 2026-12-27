@@ -33,3 +33,32 @@ it("offers Compact by default and finds the message bar by either choice", async
     localStorage.clear();
   }
 });
+
+it("switches focus in Appearance without replacing the custom panel or page choice", async () => {
+  const { FocusLayoutRows } = await import("./AppearanceSettings");
+  const { focusPins, fullPage } = await import("@/lib/focus-pins");
+  const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+  const { hideInZone, moveInZone } = await import("@/lib/ui-layout/draft");
+  const original = getUiLayout();
+  setUiLayout(hideInZone(moveInZone(original, "botPanelButtons", "share", 0), "botPanelButtons", "gear"));
+  const saved = structuredClone(getUiLayout().zones);
+  const pane = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(pane);
+  try {
+    act(() => root.render(createElement(FocusLayoutRows)));
+    const click = (id: string) => act(() => pane.querySelector<HTMLButtonElement>(`[data-settings-row="${id}"] button`)!.click());
+    expect(fullPage.get()).toBe("off");
+    click("fullPage");
+    click("focusPins");
+    expect(focusPins.get()).toBe("on");
+    click("focusPins");
+    expect(focusPins.get()).toBe("off");
+    expect(fullPage.get()).toBe("on");
+    expect(getUiLayout().zones).toEqual(saved);
+  } finally {
+    act(() => root.unmount());
+    pane.remove();
+    localStorage.clear();
+    resetUiLayoutStoreForTests();
+  }
+});

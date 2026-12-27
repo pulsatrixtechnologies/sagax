@@ -539,7 +539,13 @@ relaunch during that install showed a bare "Not Found". Keep these rules:
 - NSIS identity is pinned (`electron/packaging-windows.node-test.mjs`):
   appId, productName, package name (install folder), shortcutName,
   one-click per user, shortcuts created once and kept by updates
-  (`--keep-shortcuts`). `build/installer.nsh` only refreshes shell icons.
+  (`--keep-shortcuts`). `build/installer.nsh` refreshes shell icons and
+  replaces electron-builder's running-app check: it waits up to 30 s for the
+  executable of this install (matched by volume and file index, so a same-named
+  build elsewhere does not hold the update), then offers Retry. The Windows
+  updater waits for the installer to start before quitting, so an app stays up
+  when the launch fails (`scripts/patch-nsis-updater.mjs`,
+  `electron/nsis-updater.node-test.mjs`).
 - At start the packaged app waits on the loading screen while its bundle is
   incomplete (`uiBundleState`, `waitForUiBundle`), and a main-frame load of
   its page that answers an HTTP error or cannot connect is retried behind a

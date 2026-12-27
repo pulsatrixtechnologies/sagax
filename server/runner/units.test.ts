@@ -245,9 +245,14 @@ describe("git helpers", () => {
     // failing assertion (CI shard that runs runner.test.ts).
     const dir = mkdtempSync(join(tmpdir(), "runner-git-epipe-"));
     dirs.push(dir);
-    const fake = join(dir, "git-exit");
-    writeFileSync(fake, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    chmodSync(fake, 0o755);
+    // Windows runs no `#!` script: there node plays it, as it exits 1 at once
+    // for a script named "commit" that does not exist, its input unread.
+    const windows = process.platform === "win32";
+    const fake = windows ? process.execPath : join(dir, "git-exit");
+    if (!windows) {
+      writeFileSync(fake, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      chmodSync(fake, 0o755);
+    }
     await expect(runGit(["commit", "-F", "-"], {
       cwd: dir,
       env: { PATH: "/usr/bin:/bin", HOME: dir },

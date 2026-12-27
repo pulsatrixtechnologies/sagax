@@ -1904,9 +1904,9 @@ export interface RoomHeldMessage {
  * words start as soon as the server is back). */
 export type SteerQueueReason = "capacity" | "group-turn" | "restart";
 
-/** Pending steer-queue chips, as `queuedSteerSnapshot` emits them and the
- * `bot.queued` frame carries them: threadId → queued items. */
-export type BotQueuedMessages = Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>>;
+/** Public waiting rows from `queuedSteerSnapshot`, grouped by thread in `bot.queued`. */
+export type BotQueuedMessage = { queueId: string; text: string; reason?: SteerQueueReason; application?: string };
+export type BotQueuedMessages = Record<string, BotQueuedMessage[]>;
 
 /** Skills library (features.skillsLibrary) browse surface: one row per
  * library entry, with the bots currently assigned to it. Version comes

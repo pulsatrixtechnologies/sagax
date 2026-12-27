@@ -4,7 +4,7 @@
 // writes are built by the tool itself (desktopToolOperation): an absolute
 // path, no working folder.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, realpathSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -75,7 +75,7 @@ export class Desk {
     this.session = session;
     this.name = name;
     this.platform = platform;
-    this.disk = mkdtempSync(join(tmpdir(), "lid-desk-"));
+    this.disk = realpathSync(mkdtempSync(join(tmpdir(), "lid-desk-")));
   }
 
   /** Connect (a fresh registration, as the app does on every start). With
@@ -84,7 +84,7 @@ export class Desk {
   connect(replay?: number) {
     this.registration = {
       id: randomUUID(), name: this.name, platform: this.platform, attachmentsDir: join(this.disk, ".attachments"),
-      capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, ...(this.older ? {} : { exclusiveWrite: true, chunkedReturn: this.chunked }) } as DesktopBridgeRegistration["capabilities"],
+      capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, ...(this.older ? {} : { exclusiveWrite: true, returnRead: true, chunkedReturn: this.chunked }) } as DesktopBridgeRegistration["capabilities"],
     };
     const power = this.world.bridges.register(this.registration, this.session, SECRET, replay === undefined ? undefined : { person: this.person, computerId: this.tag, sequence: replay });
     this.tag = power.computerId;

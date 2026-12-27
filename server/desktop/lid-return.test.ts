@@ -709,3 +709,15 @@ it("keeps verification offsets above one GiB valid without changing attachment s
   expect(desktopBridgeOperation.safeParse(read).success).toBe(true);
   expect(desktopBridgeOperation.safeParse({ ...read, action: "stage_file" }).success).toBe(false);
 });
+
+it("keeps a return on the server when a parent became a link during sleep", async () => {
+  const made = world();
+  const maple = asleep(made, { "work/sub/result.txt": TEXT });
+  mkdirSync(maple.path("other"));
+  symlinkSync(maple.path("other"), maple.path("work"), "junction");
+  maple.connect();
+  await maple.work();
+  expect(maple.has("other", "sub")).toBe(false);
+  expect(made.said[0]!.report.refused[0]?.reason).toMatch(/link/i);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});

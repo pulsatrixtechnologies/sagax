@@ -18,7 +18,7 @@ const deps = home => ({ home, attachmentsDir: path.join(home, "tmp", "attachment
 const signal = () => new AbortController().signal;
 
 test("write_file with exclusive creates a file and never replaces one, a link included (#8850)", async () => {
-  const home = sandboxHome();
+  const home = fs.realpathSync(sandboxHome());
   const d = deps(home);
   const target = path.join(home, "work", "fresh.txt");
   await executeBridgeOperation({ action: "write_file", path: target, content: "new", exclusive: true }, d, signal());
@@ -44,4 +44,29 @@ test("write_file with exclusive creates a file and never replaces one, a link in
   // The protected folders stay closed to it, as to any write.
   await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("a return cannot verify a copy through a link", async t => {
+  const home = fs.realpathSync(sandboxHome());
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const target = path.join(home, "original");
+  const alias = path.join(home, "alias");
+  fs.writeFileSync(target, "text");
+  fs.symlinkSync(target, alias);
+  const read = { action: "read_file", path: alias };
+  assert.equal((await executeBridgeOperation(read, deps(home), signal())).content[0].text, "text");
+  await assert.rejects(executeBridgeOperation({ ...read, returnRead: true }, deps(home), signal()), /link/);
+});
+
+test("a replaced staging file cannot be published or removed by the return", async t => {
+  const home = fs.realpathSync(sandboxHome());
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const op = { action: "write_file", path: path.join(home, "result"), exclusive: true, transfer: crypto.randomUUID(), position: 0, final: false, content: "abc" };
+  await executeBridgeOperation(op, deps(home), signal());
+  const stage = path.join(home, fs.readdirSync(home).find(name => name.startsWith(".return-")));
+  fs.renameSync(stage, stage + ".old");
+  fs.writeFileSync(stage, "other");
+  await assert.rejects(executeBridgeOperation({ ...op, position: 3, final: true }, deps(home), signal()), /changed/);
+  assert.equal(fs.existsSync(op.path), false);
+  assert.equal(fs.readFileSync(stage, "utf8"), "other");
 });

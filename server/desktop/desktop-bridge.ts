@@ -424,6 +424,7 @@ export class DesktopBridges {
         while (bridge.jobs.size >= MAX_QUEUED) {
           await new Promise<void>(resolve => { bridge.onSpace = resolve; });
         }
+        if (operation.action === "read_file" && bridge.registration.capabilities.returnRead) operation = { ...operation, returnRead: true };
         return this.request(person, operation, () => true, undefined, bridge.registration.id, context);
       },
     };

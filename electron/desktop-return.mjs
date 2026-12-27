@@ -8,6 +8,29 @@ export function validReturnChunk(operation) {
     operation.position >= 0 && typeof operation.final === "boolean";
 }
 
+// Check from the root down before creating any missing folder. A link at
+// the leaf is an occupied name on create, never proof of a completed write.
+export async function checkReturnPath(target, read = false) {
+  const root = path.parse(target).root;
+  let current = root;
+  for (const part of target.slice(root.length).split(path.sep)) {
+    current = path.join(current, part);
+    if (!read && current === target) break;
+    const info = await fs.lstat(current).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (!info) break;
+    if (info.isSymbolicLink()) throw new Error("The return path contains a link.");
+  }
+}
+
+async function checkStage(entry) {
+  await checkReturnPath(entry.temp, true);
+  const current = await fs.lstat(entry.temp, { bigint: true });
+  const original = await entry.handle.stat({ bigint: true });
+  if (current.dev !== original.dev || current.ino !== original.ino) throw new Error("Return staging file changed");
+}
+
 // Keep the handle private across chunks. Publishing with link is atomic and
 // fails if the name (even a symlink) has appeared during the transfer.
 const returnsInFlight = new Map();
@@ -24,14 +47,17 @@ async function receiveReturn(target, { transfer, position, final }, data) {
   clearTimeout(entry.timer);
   const discard = async () => {
     returnsInFlight.delete(transfer);
-    await entry.handle.close().catch(() => {});
-    await fs.unlink(entry.temp).catch(() => {});
+    try {
+      await checkStage(entry);
+      await fs.unlink(entry.temp);
+    } catch { /* Never remove a replacement. */ }
+    finally { await entry.handle.close().catch(() => {}); }
   };
   try {
     await entry.handle.writeFile(data);
     entry.offset += data.length;
     if (final) {
-      await entry.handle.close();
+      await checkStage(entry);
       await fs.link(entry.temp, target);
       await discard();
     } else {
@@ -51,8 +77,10 @@ export async function writeDesktopFile(target, operation, checkParents) {
   // The ordinary tool still takes one write. A return's size is independent
   // of this per-message bound.
   if (data.length > 1024 * 1024) throw new Error("Files are limited to 1 MiB per write");
+  if (operation.exclusive) await checkReturnPath(target);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await checkParents();
+  if (operation.exclusive) await checkReturnPath(target);
   if (operation.transfer) return receiveReturn(target, operation, data);
   await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
   return { content: [{ type: "text", text: "wrote " + data.length + " bytes to " + target }] };

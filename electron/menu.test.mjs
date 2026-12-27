@@ -38,6 +38,15 @@ describe("buildApplicationMenu", () => {
     expect(JSON.stringify(build("win32", { quickBarItem }))).not.toContain(quickBarItem.label);
   });
 
+  it("puts Point at the screen in the Mac app menu only, and only when pointing is offered", () => {
+    const pointItem = { label: "Point at the screen…", accelerator: "Alt+Space", click: vi.fn() };
+    expect(build("darwin", { pointItem })[0].submenu).toContain(pointItem);
+    expect(JSON.stringify(build("darwin"))).not.toContain("Point at the screen");
+    for (const platform of ["win32", "linux"]) {
+      expect(JSON.stringify(build(platform, { pointItem }))).not.toContain("Point at the screen");
+    }
+  });
+
   it("macOS app menu wires an explicit Preferences item to the settings callback", () => {
     const onOpenSettings = vi.fn();
     const template = build("darwin", { onOpenSettings });

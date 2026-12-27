@@ -370,12 +370,16 @@ describe("revertMemoryChange", () => {
       settleOpenTurnFile(bot, "HEARTBEAT.md");
       expect(told()).toEqual([]);
       // with the turn's own file tools, found by what comes first
+      // Distinct byte lengths even when both writes land in the same filesystem tick.
+      const tick = new Date("2026-01-01T00:00:00Z");
       writeFileSync(file, "- three\n");
+      utimesSync(file, tick, tick);
       settleOpenTurnFile(bot, "HEARTBEAT.md");
       expect(told(), "a read of it meanwhile").toEqual([["- three\n", "turn", ["mail"]]]);
-      writeFileSync(file, "- four\n\n");
+      writeFileSync(file, "- four\n");
+      utimesSync(file, tick, tick);
       beginMemoryTurn(bot, "home");
-      expect(told(), "another turn that starts").toEqual([["- four\n\n", "disk", ["mail"]]]);
+      expect(told(), "another turn that starts").toEqual([["- four\n", "disk", ["mail"]]]);
       writeFileSync(file, "- five\n\n\n");
       endMemoryTurn("home");
       expect(told(), "another turn that ends").toEqual([["- five\n\n\n", "turn", ["home", "mail"]]]);

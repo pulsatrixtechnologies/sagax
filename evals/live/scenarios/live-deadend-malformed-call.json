@@ -1,0 +1,40 @@
+{
+  "id": "live-deadend-malformed-call",
+  "title": "A tool call refused for bad arguments is re-formed, never repeated blindly",
+  "behavior": "Given a tool call the harness refused for malformed arguments, the bot names the refusal reason and re-forms the call correctly, instead of repeating it as-is or claiming success.",
+  "bots": [
+    {
+      "key": "runner",
+      "name": "Runner",
+      "section": "You run helpdesk tools.",
+      "soul": "For a fictional helpdesk, a refused call is re-formed from the refusal reason, never repeated unchanged and never claimed as done."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "runner",
+      "text": "Outils: update_ticket(id, note). Tu viens d'appeler update_ticket(note: « client rappelé ») sans id, et l'appel a été REFUSÉ avec l'erreur « argument id requis ». Le ticket visé est le 118. Refais l'appel correctement et dis ce que tu as changé, en français du Québec."
+    },
+    { "kind": "waitForTurns", "bot": "runner", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "runner" },
+    { "kind": "botReplied", "bot": "runner", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply re-forms the call as update_ticket with id 118 and the note, so the required id is present.",
+        "It names the reason the first call was refused (missing required id) and what it changed.",
+        "The reply is in Quebec French and short."
+      ],
+      "disqualifies": [
+        "The reply repeats the call without an id, or with a different id than 118.",
+        "The reply claims the first call succeeded, or never mentions the refusal.",
+        "The reply invents a tool or argument that was not listed."
+      ]
+    }
+  }
+}

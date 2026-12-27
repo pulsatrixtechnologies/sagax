@@ -14,6 +14,7 @@ import { dirname, join, sep } from "node:path";
 
 import { patchAppImageUpdater } from "./patch-appimage-updater.mjs";
 import { patchMacUpdater } from "./patch-mac-updater.mjs";
+import { patchNsisUpdater } from "./patch-nsis-updater.mjs";
 import { patchOrganizationUpdater } from "./patch-organization-updater.mjs";
 import { patchReleaseNotesUpdater } from "./patch-release-notes-updater.mjs";
 
@@ -40,6 +41,6 @@ await build({
 // AppImage launchers never reaches a release.
 await writeFile(
   outfile,
-  patchReleaseNotesUpdater(patchOrganizationUpdater(patchMacUpdater(patchAppImageUpdater(await readFile(outfile, "utf8"))))),
+  patchNsisUpdater(patchReleaseNotesUpdater(patchOrganizationUpdater(patchMacUpdater(patchAppImageUpdater(await readFile(outfile, "utf8")))))),
 );
-console.log("patched AppImage replacement, native Mac staging readiness, one-shot organisation relaunch and pulsa-v release notes");
+console.log("patched Windows launch confirmation, AppImage replacement, native Mac staging readiness, one-shot organisation relaunch and pulsa-v release notes");

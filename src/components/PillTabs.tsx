@@ -5,11 +5,12 @@
 // ink. Measured on the reference (docs/design, 2.4 ter, #4098; again for the
 // routine page, #4357). One tablist for every page that has these tabs: the
 // bot's page and a routine's page.
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 
-export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPrefix, label, after, tabAttributes, tabClassName, wrapTab, className, variant = "pill", ...rest }: {
+export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPrefix, label, after, tabAttributes, tabClassName, wrapTab, className, variant = "pill", oneLine = false, ...rest }: {
   /** "line": the detail pages' tabs, underlined with a count, on a hairline */
   variant?: "pill" | "line";
   tabs: readonly T[];
@@ -27,11 +28,17 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
   /** Wrap each tab button (customize mode grip). */
   wrapTab?: (id: T, node: ReactNode) => ReactNode;
   className?: string;
+  /** One line that scrolls sideways when it runs out of room, never a second one. */
+  oneLine?: boolean;
 } & Record<`data-${string}`, string>) {
+  const row = useRef<HTMLDivElement>(null);
+  useTabRow(row, tab, oneLine);
   return (
     <div
+      ref={row}
       role="tablist"
       {...rest}
+      data-native-scrollbar={oneLine ? "" : undefined}
       aria-label={ariaLabel}
       onKeyDown={(event) => {
         // Arrow keys move between tabs, as in any tab list.
@@ -42,7 +49,7 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
         onTab(tabs[index]!);
         event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
       }}
-      className={cn("flex min-w-0 flex-wrap items-center", variant === "line" ? "gap-5 border-b border-hairline-weak" : "gap-0.5", className)}
+      className={cn("flex min-w-0 items-center", oneLine ? cn(TAB_ROW, "*:shrink-0") : "flex-wrap", variant === "line" ? "gap-5 border-b border-hairline-weak" : "gap-0.5", className)}
     >
       <TabIndicatorGroup>
         {tabs.map((id) => {

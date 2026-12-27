@@ -24,6 +24,8 @@ import { removePersonProjectFolders } from "../computer/project-folder.ts";
 import { compactMemoryDir } from "../context/compact-prompt.ts";
 import { PERSONAL_COPY_DIR } from "../personal-copy.ts";
 import { cancelScheduledRoomMessagesOf } from "../scheduled-sends/scheduled-room-message-service.ts";
+import { forgetThreadReadsOf } from "../messages/message-db.ts";
+import { personParticipant } from "../messages/read-receipts.ts";
 import { erasePersonThreadFiles } from "../threads/person-thread-erase.ts";
 import { personMemoryKey } from "../memory/team-memory-scope.ts";
 import { personPayer } from "../models/model-access-refusals.ts";
@@ -216,6 +218,8 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
     path: "messages.db (chat_followups)",
     erase: (person) => cancelScheduledRoomMessagesOf(person.id),
   },
+  // where they had read to, in the rooms and conversations that stay
+  { id: "read-receipts", path: "messages.db (thread_reads)", erase: (person) => forgetThreadReadsOf(personParticipant(person.id)) },
   {
     id: "member-folder",
     path: "person-folders/<hash>/",
@@ -274,7 +278,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
   { id: "remote-host-access", path: "remote-host-access.json", erase: (person, stores) => stores.remoteHostAccess.forgetPerson(person.id) },
   { id: "remote-host-teams", path: "remote-host-teams.json", erase: (person, stores) => stores.remoteHostTeams.forgetPerson(person.id) },
   { id: "remote-host-sharing", path: "remote-host-sharing.json", erase: (person, stores) => stores.remoteHostSharing.forgetPerson(person.id) },
-  { id: "desktop-computers", path: "desktop-*.json, computer-order.json", erase: (person, stores) => stores.desktopBridges.forgetPerson(person.id) },
+  { id: "desktop-computers", path: "desktop-*.json, computer-order.json, lid-handoff/", erase: (person, stores) => stores.desktopBridges.forgetPerson(person.id) },
   { id: "computer-care", path: "computer-maintenance.json", erase: (person, stores) => stores.computerCare.remove(`person:${person.id}`) },
   { id: "local-models", path: "desktop-local-models.json, local-model-endpoint-keys.enc", erase: (person, stores) => stores.desktopModels.forgetPerson(person.id) },
 
@@ -428,7 +432,7 @@ export const KEPT_PLACES: readonly { id: string; path: string; why: string }[] =
   { id: "project-files", path: "task-workspaces/ and parallel-worktrees/ of their own bots, folders they chose", why: "Project files: deleting a bot keeps them." },
   { id: "organization-settings", path: "config.json", why: "Sign-in lists an administrator manages." },
   { id: "backups", path: ".backups/", why: "Workspace backup and safety copies, restored or removed by an administrator." },
-  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json", why: "Finish the revocations and the environment removal." },
+  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json, account-erasures.json", why: "Finish the revocations, the environment removal and a deletion that stopped part of the way (ids, store names and the paths of files staged for a conversation, gone when it completes)." },
 ];
 
 /** Erases every place, one after the other: a place that fails never stops the
@@ -438,10 +442,13 @@ export async function erasePersonPlaces(
   person: ErasedPerson,
   stores: PersonStores,
   warn: (line: string) => void = (line) => console.warn(line),
+  /** Test seam only (server/people/account-erasure-stops.ts): called before each place with `place:<id>`. */
+  step: (name: string) => void = () => undefined,
 ): Promise<string[]> {
   const failed: string[] = [];
   for (const place of PERSON_PLACES) {
     try {
+      step(`place:${place.id}`);
       await place.erase(person, stores);
     } catch (error) {
       failed.push(place.id);

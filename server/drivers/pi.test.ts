@@ -1053,7 +1053,9 @@ describe("PiDriver turns (fake CLI)", () => {
     const first = await send("first");
     // The driver learned the session pi wrote for this folder even though
     // pi never named it.
-    expect(first.cursor).toMatch(/sessions\/.*\.jsonl$/);
+    expect(dirname(first.cursor)).toBe(join(dir, ".pi", "agent", "sessions", piSessionDirName(cwd)));
+    expect(first.cursor).toMatch(/_old-session-\d+-\d+\.jsonl$/);
+    expect(existsSync(first.cursor)).toBe(true);
     // The session is resumable: the next turn adds to the conversation,
     // it does not replay the whole opening prompt.
     const second = await send("second", first.cursor);
@@ -2369,6 +2371,32 @@ describe("a warm before a new conversation's first message (#1276)", () => {
   afterEach(async () => {
     await warmed?.dispose();
     warmed = undefined;
+  });
+
+  it.skipIf(process.platform !== "darwin")("keeps the turn contract across prepared conversations", async () => {
+    ensureDirs();
+    const cwd = mkdtempSync(join(tmpdir(), "demo-contract-"));
+    try {
+      warmed = await PiDriver.create({
+        instanceId: "demo", displayName: "demo", enabled: true, config: { cli: FAKE_CLI, fullAuto: false },
+        environment: { PI_CODING_AGENT_DIR: cwd, FAKE_SETTINGS_PROBE: cwd, FAKE_PI_SESSIONS: join(cwd, "sessions") },
+      });
+      const recorder = recordEvents(warmed.adapter);
+      const turn = {
+        botId: "demo", cwd, compactPrompt: { agents: { core: "used" as const, pinned: [] }, pinned: {} },
+        system: "STABLE", systemStable: "STABLE", text: "",
+        integrations: { custom: { ops: { command: "node", args: ["ops"], env: {} } } },
+      };
+      await warmed.adapter.sendTurn({ ...turn, threadId: "first", warmOnly: true });
+      const { turnId } = await warmed.adapter.sendTurn({ ...turn, threadId: "second", text: "hi", asksEach: true });
+      await recorder.until(event => event.type === "turn.completed" && event.turnId === turnId);
+      await warmed.adapter.sendTurn({ ...turn, botId: "other", threadId: "third", warmOnly: true, guestConfined: true });
+      expect(readFileSync(join(cwd, "results"), "utf8").trim().split("\n")).toEqual(["written", "EPERM", "EPERM"]);
+    } finally {
+      await warmed?.dispose();
+      warmed = undefined;
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   it("sends the shared prompt ahead, unseen, then hands its pi to the conversation", async () => {

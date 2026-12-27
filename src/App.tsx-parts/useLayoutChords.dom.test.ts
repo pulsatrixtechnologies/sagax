@@ -80,6 +80,26 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+it("shares the Places arrows with the history of conversations and pages", async () => {
+  const availability = vi.fn();
+  const update = (event: Event) => availability((event as CustomEvent).detail);
+  window.addEventListener("conversation-history", update);
+  try {
+    await mount("claude");
+    await act(async () => { dispatch({ type: "showProjects" }); });
+    expect(availability).toHaveBeenLastCalledWith({ back: true, forward: false });
+    await act(async () => { window.dispatchEvent(new Event("conversation-back")); });
+    expect(state.activeView).toBe("chat");
+    expect(state.selectedId).toBe("atlas");
+    expect(availability).toHaveBeenLastCalledWith({ back: false, forward: true });
+    await act(async () => { window.dispatchEvent(new Event("conversation-forward")); });
+    expect(state.activeView).toBe("projects");
+    expect(availability).toHaveBeenLastCalledWith({ back: true, forward: false });
+  } finally {
+    window.removeEventListener("conversation-history", update);
+  }
+});
+
 describe("the grok layout's chords", () => {
   it("changes bot with Alt+Up and Alt+Down, even from the message box", async () => {
     await mount("grok");
@@ -141,7 +161,8 @@ describe("the grok layout's chords", () => {
     await mount("grok", "win32");
     await open("nova");
     await act(async () => { dispatch({ type: "togglePlugins", open: true }); });
-    expect((await press("[", { ctrlKey: true, code: "BracketLeft" })).taken).toBe(false);
+    // it has no step of its own here: consumed all the same (#10559)
+    expect(await press("[", { ctrlKey: true, code: "BracketLeft" })).toEqual({ taken: false, prevented: true });
     expect(state.selectedId).toBe("nova");
     await act(async () => { dispatch({ type: "togglePlugins", open: false }); });
     expect((await press("[", { ctrlKey: true, code: "BracketLeft" })).taken).toBe(true);

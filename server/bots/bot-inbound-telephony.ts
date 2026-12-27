@@ -92,7 +92,8 @@
 // runs started, it is one turn of the bot in its owner's conversation, with
 // no trigger to set up (server/bots/public-reception.ts). `delivered` is 1
 // only when a trigger run or that turn started (or waits for the running
-// one); otherwise 0 with a `reason`.
+// one), or when the bot's engine cannot run that turn and the message was
+// left for the person with its card; otherwise 0 with a `reason`.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 

@@ -1,0 +1,235 @@
+// A sealed log takes no plain line while the key its line should take is
+// missing (a key service that refuses a key on this launch, a new person's key
+// still being made): the line waits under the workspace's key, and takes its
+// own once that key opens (server/encryption/content-at-rest.ts).
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DATA_DIR, NATIVE_DIR } from "../config.ts";
+import { appendDecision, decisionFileFor, flushDecisionLog, scrubThreadDecisions } from "../decision-log.ts";
+import { appendNative, flushNativeLogs } from "../drivers/native.ts";
+import { flushMemoryJournal, journalFile, JOURNAL_DIR, recordMemoryChange, resetMemoryJournalState } from "../memory/memory-journal.ts";
+import { closeMessageDb, configureContentEncryption, contentKeyForOwner, contentOwnerChanged, eraseContentOwner, unlockContentKeys } from "../messages/message-db.ts";
+import { LogReader, resetAtRestState, runAtRestMigration, sealingKey, setAtRestGrace } from "./content-at-rest.ts";
+import { parseBlockLine, sealBlock } from "./content-file-crypto.ts";
+import { WORKSPACE_OWNER, type KekProvider } from "./content-keys.ts";
+
+let owners: Record<string, { owner: string; confidential: boolean }> = {};
+let botOwners: Record<string, string> = {};
+/** Owners whose key the service refuses to open on this launch. */
+const refused = new Set<string>();
+/** Set: the service is still making a new key. */
+let making: Promise<void> | null = null;
+const remote: KekProvider = {
+  id: "remote-unit",
+  wrap: async (dek, aad) => {
+    const wrapped = Buffer.from(dek).reverse();
+    if (making) await making;
+    return { provider: "remote-unit", ref: aad.toString("base64"), wrapped };
+  },
+  unwrap: async (wrapped, aad) => {
+    if ([...refused].some((name) => aad.includes(name))) throw new Error("refused");
+    return Buffer.from(wrapped.wrapped).reverse();
+  },
+};
+const configure = (autoMigrate = false) => configureContentEncryption({
+  mode: "on", autoMigrate, provider: remote,
+  resolveBotOwner: (botId) => botOwners[botId] ?? WORKSPACE_OWNER,
+  resolveOwner: (threadId) => owners[threadId] ?? { owner: WORKSPACE_OWNER, confidential: false },
+});
+/** The keys of the workspace and of `people` exist; a new launch then refuses `locked`. */
+async function launch(people: readonly string[], locked: readonly string[]): Promise<void> {
+  for (const owner of [WORKSPACE_OWNER, ...people]) {
+    contentKeyForOwner(owner);
+    await vi.waitFor(() => expect(contentKeyForOwner(owner)).not.toBeNull());
+  }
+  for (const owner of locked) refused.add(owner);
+  closeMessageDb();
+  configure();
+  expect((await unlockContentKeys()).failed).toBe(locked.length);
+}
+/** The service answers again, as at the next start. */
+async function reopen(): Promise<void> {
+  refused.clear();
+  await unlockContentKeys();
+}
+
+const physical = (file: string) => readFileSync(file, "utf8").split("\n").filter(Boolean);
+const keyIds = (file: string) => new Set(physical(file).map((line) => parseBlockLine(line)?.last?.keyId).filter(Boolean));
+const workspaceKey = () => sealingKey({ owner: WORKSPACE_OWNER })!.keyId;
+const opened = (file: string) => new LogReader(file, undefined, { fromDisk: true }).all(physical(file));
+/** Nothing readable in the folder, hidden copies included, and every line of the file a sealed one. */
+function expectSealed(file: string): void {
+  for (const name of readdirSync(join(file, ".."))) expect(readFileSync(join(file, "..", name), "utf8"), name).not.toMatch(/harbor|meadow/);
+  expect(physical(file).filter((line) => parseBlockLine(line) === null)).toEqual([]);
+}
+
+const decisions = () => decisionFileFor(DATA_DIR, new Date());
+const decision = (threadId: string, summary: string) => ({ threadId, botId: "b1", tool: "Bash", summary, decision: "auto-approved" as const, source: "full-access" as const });
+
+beforeEach(() => {
+  closeMessageDb();
+  rmSync(DATA_DIR, { recursive: true, force: true });
+  for (const dir of [NATIVE_DIR, JOURNAL_DIR, join(DATA_DIR, "decisions")]) mkdirSync(dir, { recursive: true });
+  process.env.SAGAX_MCP_OAUTH_KEY = "cd".repeat(32); // a synthetic vault key, this process only
+  resetAtRestState();
+  resetMemoryJournalState();
+  setAtRestGrace(0);
+  owners = { t1: { owner: "p1", confidential: false }, t3: { owner: "p1", confidential: false } };
+  botOwners = { b1: "p1" };
+  configure();
+});
+afterEach(async () => {
+  await flushDecisionLog(DATA_DIR);
+  refused.clear();
+  making = null;
+  resetAtRestState();
+  configureContentEncryption({ mode: "off", autoMigrate: false });
+  closeMessageDb();
+  delete process.env.SAGAX_MCP_OAUTH_KEY;
+});
+
+describe("a line appended while its key is refused", () => {
+  it("of the native log waits under the workspace's key, then takes the conversation's", async () => {
+    await launch(["p1"], ["p1"]);
+    const file = join(NATIVE_DIR, "t1.ndjson");
+    appendNative("t1", { dir: "out", source: "test", msg: { text: "harbor one" } });
+    appendNative("t1", { dir: "in", source: "test", msg: { text: "harbor two" } });
+    flushNativeLogs();
+    expectSealed(file);
+    expect(keyIds(file)).toEqual(new Set([workspaceKey()]));
+    const written = opened(file);
+    expect(written).toMatchObject([{ dir: "out", msg: { text: "harbor one" } }, { dir: "in", msg: { text: "harbor two" } }]);
+    expect((await runAtRestMigration({ sliceMs: Infinity })).locked).toBeGreaterThan(0);
+    expectSealed(file);
+
+    await reopen();
+    expect(await runAtRestMigration({ sliceMs: Infinity })).toMatchObject({ logs: 1, locked: 0 });
+    expectSealed(file);
+    expect(keyIds(file)).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    expect(opened(file)).toEqual(written);
+  });
+
+  it("of the decision log waits under the workspace's key, then takes its conversation's", async () => {
+    owners.t2 = { owner: WORKSPACE_OWNER, confidential: false };
+    await launch(["p1"], ["p1"]);
+    appendDecision(DATA_DIR, decision("t1", "harbor one"));
+    appendDecision(DATA_DIR, decision("t2", "harbor of the room"));
+    appendDecision(DATA_DIR, decision("t1", "harbor two"));
+    await flushDecisionLog(DATA_DIR);
+    expectSealed(decisions());
+    expect(keyIds(decisions())).toEqual(new Set([workspaceKey()]));
+    const written = opened(decisions());
+    expect(written).toMatchObject([{ threadId: "t1", summary: "harbor one" }, { threadId: "t2" }, { threadId: "t1", summary: "harbor two" }]);
+    // the pass leaves them as they are and comes back for them
+    const before = readFileSync(decisions(), "utf8");
+    expect((await runAtRestMigration({ sliceMs: Infinity })).locked).toBeGreaterThan(0);
+    expect(readFileSync(decisions(), "utf8")).toBe(before);
+
+    await reopen();
+    expect((await runAtRestMigration({ sliceMs: Infinity })).locked).toBe(0);
+    expectSealed(decisions());
+    const blocks = physical(decisions()).map((line) => parseBlockLine(line)!.last!);
+    expect(blocks.map((block) => [(JSON.parse(block.projection) as Array<{ threadId: string }>)[0]!.threadId, block.keyId])).toEqual([
+      ["t1", sealingKey({ thread: "t1" })!.keyId], ["t2", workspaceKey()], ["t1", sealingKey({ thread: "t1" })!.keyId],
+    ]);
+    expect(opened(decisions())).toEqual(written);
+  });
+
+  it("of a bot's memory journal waits under the workspace's key, then takes the bot's", async () => {
+    await launch(["p1"], ["p1"]);
+    recordMemoryChange("b1", { path: "MEMORY.md", actor: "person", via: "test", before: "harbor before", after: "harbor after" });
+    await flushMemoryJournal("b1");
+    const file = journalFile("b1");
+    expectSealed(file);
+    expect(keyIds(file)).toEqual(new Set([workspaceKey()]));
+    const written = opened(file);
+    expect(written).toMatchObject([{ botId: "b1", before: "harbor before" }]);
+
+    await reopen();
+    expect(await runAtRestMigration({ sliceMs: Infinity })).toMatchObject({ logs: 1, locked: 0 });
+    expectSealed(file);
+    expect(keyIds(file)).toEqual(new Set([sealingKey({ bot: "b1" })!.keyId]));
+    expect(opened(file)).toEqual(written);
+  });
+
+  it("of a new person, whose key is still being made, is sealed too and takes that key by itself", async () => {
+    configure(true);
+    contentKeyForOwner(WORKSPACE_OWNER);
+    await vi.waitFor(() => expect(contentKeyForOwner(WORKSPACE_OWNER)).not.toBeNull());
+    let made = () => {};
+    making = new Promise((resolve) => { made = resolve; });
+    const file = join(NATIVE_DIR, "t1.ndjson");
+    appendNative("t1", { dir: "out", source: "test", msg: { text: "harbor one" } });
+    appendDecision(DATA_DIR, decision("t1", "harbor two"));
+    await flushDecisionLog(DATA_DIR);
+    for (const log of [file, decisions()]) {
+      expectSealed(log);
+      expect(keyIds(log)).toEqual(new Set([workspaceKey()]));
+    }
+    made();
+    // no call to the migration here: the pass the append asked for does it
+    await vi.waitFor(() => {
+      const own = sealingKey({ thread: "t1" })?.keyId;
+      expect(own).toBeTruthy();
+      expect([keyIds(file), keyIds(decisions())]).toEqual([new Set([own]), new Set([own])]);
+    }, { timeout: 5_000 });
+    expect(opened(file)).toMatchObject([{ msg: { text: "harbor one" } }]);
+    expect(opened(decisions())).toMatchObject([{ summary: "harbor two" }]);
+  });
+});
+
+describe("the decisions of a conversation, scrubbed while a key is refused", () => {
+  it("leave no row in the clear, its neighbours' neither", async () => {
+    await launch(["p1"], ["p1"]);
+    // rows waiting under the workspace's key: two conversations of one person in one block
+    const rows = [decision("t1", "harbor one"), decision("t3", "meadow of another conversation"), decision("t1", "harbor two")].map((row, i) => ({ at: `2026-12-25T12:00:0${i}.000Z`, ...row }));
+    const projection = (row: (typeof rows)[number]) => ({ at: row.at, threadId: row.threadId, botId: row.botId, decision: row.decision, source: row.source });
+    writeFileSync(decisions(), `${sealBlock(sealingKey({ owner: WORKSPACE_OWNER })!, `decisions/${decisions().split("/").at(-1)}`, rows.map((row) => JSON.stringify(row)), rows.map(projection)).join("\n")}\n`);
+    expect(opened(decisions())).toEqual(rows);
+
+    expect(await scrubThreadDecisions(DATA_DIR, "t1")).toBe(2);
+    expectSealed(decisions());
+    expect(opened(decisions())).toEqual([{ ...rows[0], summary: undefined }, rows[1], { ...rows[2], summary: undefined }].map((row) => JSON.parse(JSON.stringify(row))));
+
+    await reopen();
+    await runAtRestMigration({ sliceMs: Infinity });
+    expectSealed(decisions());
+    expect(keyIds(decisions())).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    expect(opened(decisions()).map((row) => (row as { summary?: string }).summary)).toEqual([undefined, "meadow of another conversation", undefined]);
+  });
+});
+
+describe("a conversation that changes hands to a person whose key is not there yet", () => {
+  it("keeps its decision rows sealed, and whole after the earlier owner is erased", async () => {
+    owners.t2 = { owner: "p9", confidential: false };
+    await launch(["p1", "p9"], []);
+    appendDecision(DATA_DIR, decision("t1", "harbor one"));
+    appendDecision(DATA_DIR, decision("t2", "meadow of someone else"));
+    appendDecision(DATA_DIR, decision("t1", "harbor two"));
+    await flushDecisionLog(DATA_DIR);
+    const written = opened(decisions());
+    expect(written).toMatchObject([{ summary: "harbor one" }, { summary: "meadow of someone else" }, { summary: "harbor two" }]);
+    const others = sealingKey({ thread: "t2" })!.keyId;
+
+    // the new owner's key is still being made
+    let made = () => {};
+    making = new Promise((resolve) => { made = resolve; });
+    owners.t1 = { owner: "p2", confidential: false };
+    contentOwnerChanged(["t1"]);
+    eraseContentOwner("p1");
+    expectSealed(decisions());
+    expect(opened(decisions())).toEqual(written);
+    // another person's row keeps that person's key
+    expect(physical(decisions()).map((line) => parseBlockLine(line)!.last!.keyId)).toEqual([workspaceKey(), others, workspaceKey()]);
+
+    made();
+    await vi.waitFor(() => expect(sealingKey({ thread: "t1" })).not.toBeNull());
+    await runAtRestMigration({ sliceMs: Infinity });
+    expectSealed(decisions());
+    expect(keyIds(decisions())).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId, sealingKey({ thread: "t2" })!.keyId]));
+    expect(opened(decisions())).toEqual(written);
+    expect(existsSync(decisions())).toBe(true);
+  });
+});

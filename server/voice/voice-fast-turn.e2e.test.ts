@@ -142,14 +142,26 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
     // The lines said while the turn is being stopped wait in the queue; the
     // turn that answers them starts once the queue drains (#6627).
     await expect.poll(t.busy, { timeout: 20_000 }).toBe(true);
-    const answersAfter = async () => {
+    const afterFirstLine = async () => {
       const all = await t.messages();
-      const first = all.findIndex((m) => m.role === "user" && m.text === "the one upstairs");
-      return all.slice(first + 1).filter((m) => m.role === "bot" && m.kind === "text" && m.turnTerminal && String(m.text ?? "").trim()).length;
+      return all.slice(all.findIndex((m) => m.role === "user" && m.text === "the one upstairs"));
     };
-    await expect.poll(answersAfter, { timeout: 20_000 }).toBe(1);
+    const isAnswer = (m: any) => m.role === "bot" && m.kind === "text" && m.turnTerminal && String(m.text ?? "").trim();
+    await expect.poll(async () => (await afterFirstLine()).filter(isAnswer).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
-    expect(await answersAfter()).toBe(1);
+    const rows = await afterFirstLine();
+    const answers = rows.filter(isAnswer);
+    // Windows has no SIGTERM, so the fake CLI cannot be slow to stop there
+    // (FAKE_CLAUDE_EXIT_DELAY_MS): the stop can settle between the two lines.
+    // The second then waits for the turn that answers the first, and each line
+    // gets its own answer, once and in order.
+    if (process.platform === "win32" && answers.length === 2) {
+      const second = rows.findIndex((m) => m.role === "user" && m.text === "is it fixed");
+      expect(second).toBeGreaterThan(rows.indexOf(answers[0]));
+      expect(second).toBeLessThan(rows.indexOf(answers[1]));
+      expect(answers[0].text).toMatch(/\bthe one upstairs$/);
+      expect(answers[1].text).toMatch(/\bis it fixed$/);
+    } else expect(answers).toHaveLength(1);
     // A line can arrive before the interrupt takes effect or just after the
     // next turn starts. If it starts a parallel task, its brief must ask
     // only that line. The rest of the conversation may appear as context.

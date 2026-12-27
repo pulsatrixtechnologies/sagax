@@ -71,7 +71,7 @@ async function botCapabilitiesAs(
       hasEnvironment: Boolean(host.userSandbox),
       // the reason, not just yes or no: their network being off, or this
       // launch having no path into it yet, is not a private address
-      hostRefused: (url) => personalHostRefusalReasonCached(host, principal, url),
+      hostRefused: (url, via) => personalHostRefusalReasonCached(host, principal, url, via),
       signedIn: (name, server) => server.kind === "remote" && host.personOAuth(principal).status(name, host.personalRemoteSpec(server))?.auth === "connected"
     };
   }

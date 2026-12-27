@@ -40,6 +40,7 @@ function voiceQuery(botId: string, settings: VoiceModeSettings): Record<string, 
 }
 
 export interface VoiceOption {
+  locale?: string;
   isDefault?: boolean;
   id: string;
   label: string;

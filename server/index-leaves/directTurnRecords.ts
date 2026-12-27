@@ -20,6 +20,7 @@ export type DirectTurnDispatchClaim = {
 };
 
 export type DirectRequestOwner = {
+  localModel?: boolean;
   generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
   /** #6089: the delegation's request line this turn answers, where a
    * refused sign-in's cause is kept for await_turn. */

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   CUT_TWICE,
   INTERRUPTED_OUTWARD,
+  OUTWARD_UNVERIFIED,
   RESTART_TURN_NOTE,
   RESUMING_STEP,
   TURN_NOT_RESUMED,
@@ -47,6 +48,13 @@ describe("restartCauseNotResumed", () => {
   it("is true for any text starting with the outward interrupt words", () => {
     expect(restartCauseNotResumed(`${INTERRUPTED_OUTWARD} it already sent an email (GMAIL_SEND_EMAIL)`)).toBe(true);
     expect(restartCauseNotResumed(INTERRUPTED_OUTWARD)).toBe(true);
+  });
+
+  // #10724: a node a restart stopped because its outward record could not be
+  // read ends unverified; the reader must know that sentence too.
+  it("is true for a turn a restart stopped unverified", () => {
+    expect(restartCauseNotResumed(OUTWARD_UNVERIFIED)).toBe(true);
+    expect(restartCauseNotResumed(`  ${OUTWARD_UNVERIFIED}  `)).toBe(true);
   });
 
   it("is false for plain failures and the empty string", () => {

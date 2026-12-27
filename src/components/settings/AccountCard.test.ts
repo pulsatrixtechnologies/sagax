@@ -37,6 +37,14 @@ async function mount(lockedServer: Parameters<typeof AccountCard>[0]["lockedServ
 }
 const button = (text: string) => [...host.querySelectorAll("button")].find((node) => node.textContent?.includes(text) || node.getAttribute("aria-label") === text);
 
+function checkCopyRow() {
+  const copy = button("Copy email")!;
+  const row = copy.closest("[data-ui-movable]")!.parentElement!;
+  expect.soft(row.classList.contains("touch:min-h-11")).toBe(true);
+  expect.soft(copy.classList.contains("touch:after:size-11")).toBe(true);
+  expect.soft(copy.classList.contains("touch:after:-inset-y-2.5")).toBe(true);
+}
+
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLocale("en");
@@ -86,7 +94,7 @@ describe("Settings > General account card", () => {
     // Sign out at the right of the row, no help paragraph
     expect(button("Sign out")?.closest("[data-account-action]")).not.toBeNull();
     expect(card.querySelector("[data-account-help]")).toBeNull();
-    expect(button("Copy email")).toBeDefined();
+    checkCopyRow();
   });
 
   it("uses the saved organization name when the organization response is unavailable", async () => {
@@ -136,6 +144,11 @@ describe("Settings > General account card", () => {
     fixture.viewer = { principalId: "pr_me", operator: true };
     await mount(null);
     const text = host.textContent ?? "";
+    expect.soft(host.querySelector('input[type="email"]')?.classList.contains("touch:h-11")).toBe(true);
+    const copy = button("Copy email");
+    checkCopyRow();
+    expect.soft(copy?.closest("[data-ui-movable]")?.parentElement?.classList.contains("has-[[data-ui-movable-block]]:flex-wrap")).toBe(true);
+
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')?.value).toBe("Ada Local");
     expect(text).not.toContain("Add a label");
     expect(host.querySelector("[data-account-team]")).toBeNull();

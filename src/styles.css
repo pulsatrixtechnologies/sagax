@@ -2876,6 +2876,11 @@
 .chat-md > [role="heading"]:first-child {
   margin-top: 0;
 }
+/* A reply being written draws each block apart: its sections keep the gap they
+   have once it is done (LiveReply.tsx, #10178). */
+[data-live-reply] :not(:first-child) > .chat-md > [role="heading"]:first-child {
+  margin-top: 1rem;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);
@@ -2973,7 +2978,7 @@
 /* The absolute call center cannot size the row. Keep the header's inset
    around CallBarRow and align the sidebar buttons with its center. */
 [data-chat-header-bar]:has([data-voice-pill]),
-.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
+.app-shell-row[data-shell-call-header] [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
   min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {
@@ -3041,7 +3046,7 @@
 .content-topbar-strip {
   flex: none;
 }
-.app-shell-row:has([data-sidebar-logo]) .content-topbar-strip,
+.app-shell-row[data-shell-logo] .content-topbar-strip,
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   height: 36px;
 }
@@ -3062,7 +3067,7 @@
    the band, so the strip takes a header's height and holds the whole disc
    (#10001). */
 @media (max-width: 419.98px) {
-  .app-shell-row:has([data-sidebar-logo]) :not(:has(.content-topbar)) > .content-topbar-strip,
+  .app-shell-row[data-shell-logo] :not(:has(.content-topbar)) > .content-topbar-strip,
   [data-skin="pulsatrix-light"] .app-shell-row :not(:has(.content-topbar)) > .content-topbar-strip {
     height: var(--app-topbar-height);
   }
@@ -3113,7 +3118,7 @@
    ones a subtree can repaint.
    New message and an open page lay a light header over that band, so the
    button keeps the page's circle set there. */
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar):not(:has([data-compose-to], [data-page-surface])) > [data-drawer-button] {
+[data-skin="pulsatrix-light"] .app-shell-row[data-shell-topbar]:not([data-shell-cover]) > [data-drawer-button] {
   --circle-fill: var(--sidebar-circle-fill);
   --circle-ring: var(--sidebar-circle-ring);
   --circle-glyph: var(--sidebar-circle-glyph);
@@ -3898,14 +3903,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
 /* Replace the bottom fade while a question floats over the dock. The blur
    samples only the strip above the card and the gap before the composer. */
-[data-chat-bottom-edge]:has(> [data-composer-dock] > [data-composer-waiting-overlay] [data-pinned-waiting]),
-[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+[data-chat-bottom-edge][data-dock-pinned],
+[data-composer-dock][data-dock-pinned] {
   > [data-chat-edge-fade="bottom"] {
     display: none;
   }
 }
 
-[data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+[data-composer-dock][data-dock-pinned] {
   > [data-composer-waiting-overlay]::before,
   > [data-composer-waiting-gap]::before {
     @apply pointer-events-none absolute inset-x-0 bg-app/75 backdrop-blur;
@@ -3966,12 +3971,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* While the request is open the pill would stand on its lines or on its
    answers: covered answers send the card to its floating copy, and the
    reading begins again there. */
-[data-approval-column]:has([data-request-text]) [data-jump-pill] {
+[data-approval-column][data-request-open] [data-jump-pill] {
   visibility: hidden;
 }
 
 @supports not (backdrop-filter: blur(1px)) {
-  [data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
+  [data-composer-dock][data-dock-pinned] {
     > [data-composer-waiting-overlay]::before,
     > [data-composer-waiting-gap]::before {
       @apply bg-app/95;
@@ -4384,6 +4389,35 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
+/* A row of tabs that scrolls sideways (src/lib/tab-wheel-scroll.ts TAB_ROW):
+   a 24px fade at an edge only while that edge hides something. It follows the
+   scroll itself; a row that fits has no scroll, so no fade. A browser without
+   scroll timelines cuts the row at its edge. */
+@property --tab-row-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --tab-row-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes tab-row-edges {
+  0% { --tab-row-left: 0px; --tab-row-right: 24px; }
+  12%, 88% { --tab-row-left: 24px; --tab-row-right: 24px; }
+  100% { --tab-row-left: 24px; --tab-row-right: 0px; }
+}
+/* Keep all four short Usage labels visible in a narrow card. */
+@container (width < 320px) {
+  [data-usage-segments] .tab-row button { padding-inline: 0.3125rem; }
+}
+/* A keyboard focus ring sits outside its control, where a row that scrolls
+   cuts it: in a tab row it is drawn inward. */
+.tab-row button:focus-visible:not([data-pointer-focus]) { outline-offset: -2px; --tw-ring-inset: inset; }
+@supports (animation-timeline: scroll(self inline)) {
+  .tab-row,
+  :root[data-reduced-motion="true"] .tab-row {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
+    /* This mask reports overflow even under the global reduced-motion reset.
+       Only scrolling changes it, never elapsed time. */
+    animation: tab-row-edges linear both !important;
+    animation-timeline: scroll(self inline) !important;
+  }
+}
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after
    another closed only fades (`instant`). A pinned record window opens like
@@ -4761,6 +4795,11 @@ html[data-morph]::view-transition-new(.morph-resting) {
     min-height: 44px;
   }
   .tool-call-line [data-step-source] { display: none; }
+  /* #9901: a counted row whose calls share no target has no second line */
+  [data-testid="activity-run-repeat"] > .tool-call-line:not(:has([data-step-target])) {
+    grid-template-areas: "icon label time chevron";
+    align-content: center;
+  }
 }
 .thinking-shimmer {
   position: relative;
@@ -5508,6 +5547,13 @@ html[data-animations-paused] *::after {
   .animate-spin {
     animation: reduced-loader-pulse 1.6s ease-in-out infinite !important;
   }
+
+  /* The row of answers is shown and probed in one read, to learn whether the
+     card can be answered where it stands (approval-visibility.ts). Even the
+     0.01ms above starts that read on the old, hidden value: the card then
+     always counted as out of reach and its copy covered the thread (#9984). */
+  [data-approval-buttons],
+  [data-approval-buttons] * { transition-property: none !important; }
 }
 /* The in-app switch (Settings, accessibility: src/lib/accessibility-preferences.ts)
    stands for the system setting everywhere, the chat included: no message
@@ -5523,6 +5569,8 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] .animate-spin {
   animation: reduced-loader-pulse 1.6s ease-in-out infinite !important;
 }
+:root[data-reduced-motion="true"] [data-approval-buttons],
+:root[data-reduced-motion="true"] [data-approval-buttons] * { transition-property: none !important; }
 
 /* ─────────────────────────────────────────────────────────────────────────
    Filled accent / danger / success surfaces
@@ -5611,12 +5659,14 @@ html[data-animations-paused] *::after {
 }
 /* The accent choice of a 1:1 (`data-chat-accent` on the conversation's root,
    src/lib/chat-accent.ts, #8695) fills the person's bubble and the key of the
-   picked choice. The thread's cards stay neutral (above), so their
+   picked choice unless the quiz has graded it. The thread's cards stay neutral (above), so their
    inks keep the contrast the theme was checked for. */
 [data-chat-accent] [data-sheet-key="on"] {
-  border-color: transparent;
-  background-color: var(--color-bubble-user);
-  color: var(--color-bubble-user-ink);
+  &:not(.bg-danger, .bg-success) {
+    border-color: transparent;
+    background-color: var(--color-bubble-user);
+    color: var(--color-bubble-user-ink);
+  }
 }
 /* A quiet row of a question ("Something else") keeps 4.5:1: the theme's
    second ink, not a 45% fade. */
@@ -6989,6 +7039,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+/* #9901: the reference skins' groups stand further from the window's ground
+   than the shared mix above draws them (1.2:1 and more). */
+[data-skin="reference-light"]:root,
+[data-skin="reference-dark"]:root {
+  --settings-card: color-mix(in srgb, var(--color-ink) 9.5%, var(--color-app));
+  --settings-card-line: color-mix(in srgb, var(--color-ink) 17%, var(--color-app));
+}
 /* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
    the theme's own colour here; the other themes name none and keep the blue. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {
@@ -7153,6 +7210,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end > [data-chat-bubble] {
     max-width: min(88%, calc(100% - 44px));
   }
+}
+/* A finger's buttons do not fit beside a message at any width. */
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
   :is([data-transcript-viewport], [data-exchange-chrome]) :is(.justify-start, .justify-end):has(> [data-chat-bubble]) {
     flex-direction: column;
     align-items: flex-start;
@@ -7168,6 +7228,46 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     flex-direction: row;
     align-items: center;
   }
+}
+/* The time a finished run keeps in sight (#9862) starts the row, under its
+   bubble, wherever the actions before it are hidden at rest: the hidden
+   buttons still hold their width. A finger's chat shows its actions. */
+@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) {
+  [data-transcript-viewport] [data-message-bar][data-time-at-rest] [data-message-time] {
+    order: -1;
+  }
+}
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] [data-room-message-bar].time-at-rest [data-room-time] {
+    order: -1;
+  }
+}
+/* A 44px row takes back the empty edge of its icons, so messages stay close. */
+@media (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
+    margin-block: -6px -4px;
+  }
+  [data-block-tools] button,
+  .rich-table th button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* a column's title stays over its values: only the tools are centred */
+  [data-block-tools] button {
+    justify-content: center;
+  }
+}
+/* What a message holds never pushes its actions out of the window: the
+   bubble gives them their room (#10177). */
+[data-transcript-viewport] [data-chat-bubble] {
+  min-width: 0;
+}
+/* While customizing, the actions of every message show, under it when they
+   no longer fit beside it. */
+[data-ui-customize="1"] [data-transcript-viewport] {
+  & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
+  & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
+  & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 
 /* The composer's controls share the voice preview's touch target. */
@@ -7211,8 +7311,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* The folded toggle extends past the rail into the first header. The
    library background wraps the content frame in the main window. */
 [data-desktop-strip="mac-inset"] ~ .app-shell-row {
-  &:has(> [data-sidebar-density="icons"]),
-  &:is([data-layout-left="rail"], [data-layout-left="places"]):not(:has(> [data-sidebar-surface])) {
+  &[data-shell-sidebar-icons],
+  &:is([data-layout-left="rail"], [data-layout-left="places"]):not([data-shell-sidebar]) {
     &[data-layout-left="rail"] { --mac-header-inset: 52px; }
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
     /* Customize widens the window's sidebar button. */
@@ -7242,7 +7342,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 /* A floating web profile would cover the active call even in its own row. */
 [data-desktop-strip] ~ .app-shell-row [data-panel-card],
-.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
+.app-shell-row[data-shell-call] > [data-panel-card] {
   position: relative;
   top: auto !important;
   align-self: flex-start;
@@ -7258,13 +7358,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @media (width < 1024px) {
 /* Below two usable columns, keep the sidebar alongside both rows.
    A folded rail leaves room for side-by-side panes down to 740px. */
-  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
-  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
+  [data-desktop-strip] ~ .app-shell-row[data-shell-panel],
+  .app-shell-row[data-shell-call][data-shell-panel-card] {
     @media (width < 740px) {
       --desktop-pane-layout: grid;
       --desktop-pane-width: 100%;
     }
-    &:has(> [data-sidebar-density]:not([data-sidebar-density="icons"])) {
+    &[data-shell-sidebar]:not([data-shell-sidebar-icons]) {
       --desktop-pane-layout: grid;
       --desktop-pane-width: 100%;
     }
@@ -7322,47 +7422,128 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* Reserve one row outside the card so revealing tools neither covers
-   the preceding message nor moves content under the pointer. */
+/* The tools a layout reveals. A mouse opens them over the content from a
+   button where there is no text, with no band kept above the block; touch and
+   Customize keep them in their own row (#10175). */
 [data-reveal-tools] {
-  --block-tools-height: 40px;
-  margin-top: var(--block-tools-height);
-  position: relative;
-  overflow: visible;
+  --block-tools-top: 0px;
   & > [data-block-tools] {
-    position: absolute;
-    z-index: 3;
-    inset-inline: 0;
-    bottom: 100%;
-    height: var(--block-tools-height);
+    position: relative;
+    z-index: 3; /* Keep Copy above the positioned code lines. */
     flex-wrap: nowrap;
     white-space: nowrap;
-    border-radius: var(--radius-lg);
     background: var(--color-inset);
   }
   &:has(.ui-movable) > [data-block-tools] {
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
+  & > [data-block-reveal] { display: none; }
+  /* The card clips what leaves it, so the focus ring stays inside. */
+  & button:focus-visible {
+    outline-offset: -2px;
+    --tw-ring-inset: inset;
+  }
+  & > button:last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+  /* A 44px Copy button must fit a one line block. */
+  @media (hover: none), (pointer: coarse) {
+    & > [data-code-body] { min-height: 44px; }
+  }
   /* Only a mouse can reveal them: on a touch screen the tools stay in their
      row, or nothing says they exist and a tap on their place does nothing
      (#10175). */
   @media (hover: hover) and (pointer: fine) {
-    &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
-      pointer-events: none;
+    --block-tools-reach: calc(var(--block-tools-top) + 38px);
+    /* As tall as what it draws, then taken back: it adds no height and still
+       gives a short block its width. */
+    &:not(:has(.ui-movable)) > [data-block-tools] {
+      height: var(--block-tools-reach);
+      margin-bottom: calc(-1 * var(--block-tools-reach));
+      padding: calc(var(--block-tools-top) + 3px) 4px 0;
+      align-items: flex-start;
+      justify-content: safe flex-end;
+      gap: 0;
+      border: 0;
       background: transparent;
-      border-color: transparent;
-      /* Every tool but Copy wears data-block-part. The parts are named for the
-         same reason as the pinned card's: nothing unnamed after :has(). */
+      pointer-events: none;
+      /* Outside Customize the movable wrappers draw no box, so a chip is
+         the part itself. Side by side they read as one strip. */
       & > [data-block-part],
-      & > [data-ui-movable],
+      & > [data-ui-movable] > [data-block-part],
+      & > [data-code-actions] {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        height: 32px;
+        margin: 0;
+        background: var(--color-inset);
+        pointer-events: auto;
+      }
+      & > [data-ui-movable] > [data-block-part] {
+        border-radius: 0;
+        padding-inline: 6px;
+      }
+      & > [data-block-icon] { display: none; }
+      /* The row count, or the language and its line count. */
+      & > [data-block-label] {
+        flex-shrink: 1;
+        min-width: 0;
+        padding-inline: 8px 4px;
+        border-radius: 8px 0 0 8px;
+      }
+      /* A narrow table gives up filter width before the row count. */
+      & > [data-block-label][data-testid] { flex-shrink: 0; }
+      & > [data-ui-movable] > [data-block-filter] {
+        flex-shrink: 1;
+        min-width: 60px;
+      }
+      & > [data-code-actions],
+      & > [data-ui-movable]:last-child > [data-block-part] { border-radius: 0 8px 8px 0; }
+      & [data-code-copy] { top: 3px; }
+    }
+    /* The strip covers what is under it, so only this button opens it. */
+    &:not(:has(.ui-movable)) {
+      position: relative;
+      & > [data-block-reveal] {
+        display: flex;
+        position: absolute;
+        z-index: 4;
+        top: 0;
+        right: 4px;
+        width: 28px;
+        height: calc(var(--block-tools-top) + 3px);
+        align-items: center;
+        justify-content: center;
+        color: var(--color-ink-secondary);
+      }
+    }
+    &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
+    /* When tools stay open for filtering or focus, keep the rows clickable. */
+    &:not(:has(.ui-movable))[data-tools-pinned] [data-block-head]::after,
+    &[data-filtered] [data-block-head]::after {
+      content: "";
+      display: table-row;
+      height: 38px;
+    }
+    &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
+      /* Copy stays available in the corner of the code. */
+      & > [data-block-part],
       & [data-ui-movable] > [data-block-part] {
         opacity: 0;
+        pointer-events: none;
+      }
+      & > [data-code-actions] {
+        background: transparent;
+        pointer-events: none;
       }
     }
   }
 }
 [data-reveal-tools="table"] {
+  --block-tools-top: var(--table-head-height, 35px);
   border-radius: 18px;
   & > [data-block-tools] {
     gap: 4px;
@@ -7377,15 +7558,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       & > svg, & label > svg { display: none; }
     }
   }
-  & > [data-block-tools] + div {
-    overflow: hidden;
-    border-radius: inherit;
-  }
   & table {
     font-size: inherit;
     line-height: 22px;
   }
   & tr { height: 41px; }
+  /* The tools button has a column of its own, at the end of the title row. */
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:has(.ui-movable)) {
+      & [data-table-scroll] { margin-inline-end: 28px; }
+      & > [data-block-reveal] {
+        right: 0;
+        background: linear-gradient(var(--color-raised), var(--color-raised)) top / 100% var(--block-tools-top) no-repeat;
+      }
+    }
+  }
 }
 [data-reveal-tools="code"] {
   --color-inset: var(--skin-code-surface, var(--color-raised));
@@ -7407,7 +7594,47 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     & [data-code-copy] { right: auto; left: 4px; }
     & .code-fence { margin-left: 36px; margin-right: 0; }
   }
+  /* Copy and the tools button stand beside the code, never on it. */
+  @media (hover: hover) and (pointer: fine) {
+    & .code-fence { margin-right: 36px; }
+    &:not(:has(.ui-movable)) {
+      & > [data-block-reveal] { top: 3px; width: 32px; height: 32px; }
+      & > [data-block-tools] > [data-code-actions] { padding-right: 36px; }
+    }
+    &:has([data-code-copy]) .code-fence { margin-right: 68px; }
+    &:not(:has(.ui-movable)):has([data-code-copy]) {
+      & > [data-block-reveal] { right: 36px; }
+      & > [data-block-tools] > [data-code-actions] { padding-right: 68px; }
+    }
+    /* Copy moved to the start leaves the right corner to the button. */
+    &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
+      & .code-fence { margin-right: 36px; }
+      &:not(:has(.ui-movable)) > [data-block-reveal] { right: 4px; }
+    }
+  }
   & .code-gutter { opacity: 1; }
+}
+
+/* The answers of a floating card in a low window (#10796): Deny and Allow
+   once side by side, as easy to reach; what is wider reads under them. */
+.approval-low [data-approval-actions] {
+  & > div { display: contents; }
+  & > div > *, & > [data-mail-tool-covers] { order: 3; flex: 1 0 100%; margin: 0; }
+  & > [data-mail-tool-covers] { order: 2; }
+  & > div > :is([data-decision="deny"], [data-decision="allow"], [data-decision="review"]) { order: 1; flex: 1 1 0; }
+}
+/* the keyboard brings each answer up by itself: the line that says more stays out of its way */
+.approval-low:has(button:focus-visible) + [data-approval-more] { visibility: hidden; }
+
+/* A diagram wider than a phone's column (#10173): a shade at the edge where it
+   goes on, gone once that end is reached. Drawn by the scroll itself. */
+.diagram-pan {
+  --pan-shade: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--color-inset) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--color-inset) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to right, var(--pan-shade), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--pan-shade), transparent) right / 12px 100% no-repeat scroll;
 }
 
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
@@ -7423,3 +7650,4 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
 @import "./styles/skins/dots.css";
+@import "./styles/focus-pins.css";

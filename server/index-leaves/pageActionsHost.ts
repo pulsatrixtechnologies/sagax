@@ -40,3 +40,24 @@ export function pageReaderBotOf(store: { primaryBotOf(owner: string): BotRecord 
   if (!viewer.computerOwner && !owner) return undefined;
   return store.primaryBotOf(owner) ?? store.bots.find((candidate) => !candidate.hidden && ownerOf(candidate) === owner);
 }
+
+/** Drawing proposals run without tools, on the requesting editor's own bot. */
+export function pageDrawingBot(
+  readerBot: (viewer: { principalId?: string; computerOwner: boolean }) => BotRecord | undefined,
+  engineFor: (id: string, purpose: string) => {
+    generateText(prompt: string, options: { noThinking: boolean; signal: AbortSignal }): Promise<string>;
+  } | null,
+) {
+  return (viewer: { principalId?: string; computerOwner: boolean }) => {
+    const bot = readerBot(viewer);
+    if (!bot) return;
+    return {
+      name: bot.name,
+      async ask(prompt: string) {
+        const engine = engineFor(bot.id, "page-model");
+        if (!engine) throw new Error("No drawing model");
+        return engine.generateText(prompt, { noThinking: true, signal: AbortSignal.timeout(60000) });
+      },
+    };
+  };
+}

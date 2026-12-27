@@ -1,0 +1,932 @@
+/* The Inspired by Claude layout (#10941, M-20261226-019). Every rule is under
+   the root's data-interface-layout="claude" (App.tsx-parts/LayoutFrame.tsx), so
+   no other layout reads one, whatever theme it wears. Sizes and greys were
+   measured on the reference app's window, in CSS px: a 320 px column, 32 px
+   rows 34 px apart, a 45 px header, a 750 px box, 15 px on 21 px prose. The
+   theme (skins/claude.css) holds the colours; this sheet holds the shapes. */
+
+/* Source Serif 4 (OFL-1.1, Adobe; variable weight, optical size 32, Latin
+   subset): the titles' face, the closest free one. A browser fetches it only
+   when a title is drawn. Licence: third_party/source-serif-4/OFL.txt. */
+@font-face {
+  font-family: "Source Serif 4";
+  font-style: normal;
+  font-weight: 300 600;
+  font-display: swap;
+  src: url("./fonts/source-serif-4-latin.woff2") format("woff2");
+}
+
+:root[data-interface-layout="claude"] {
+  --app-topbar-height: 45px;
+  --font-display: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  /* the quiet surfaces, one step from the page in light and in dark */
+  --home-card: var(--color-card);
+  --home-card-foot: var(--color-app);
+  --home-card-edge: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  --quiet-link: #1c6bd0;
+  --places-unread: #2474dd;
+
+  /* ── The left column ─────────────────────────────────────────────── */
+  & [data-places-titlebar] ~ * nav[data-places-list="places"] {
+    padding-top: 4px;
+  }
+  & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]) {
+    height: 32px;
+    gap: 9px;
+    padding-inline: 9px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--color-sidebar-ink);
+  }
+  & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]) > span {
+    font-size: 14px;
+  }
+  & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]) > svg {
+    width: 17px;
+    height: 17px;
+    color: inherit;
+    stroke-width: 1.5;
+  }
+  /* the plug leans, as a plug held out does */
+  & [data-sidebar-place="capabilities"] > svg {
+    rotate: 45deg;
+  }
+  & [data-places-rail] :is([data-sidebar-place], [data-places-more]) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  & [data-places-organize] {
+    position: absolute;
+    inset-block: 2px;
+    right: 4px;
+    height: 28px;
+  }
+  & [data-sidebar] [data-sidebar-bot-row],
+  & [data-sidebar] [data-sidebar-thread-row] {
+    font-size: 14px;
+  }
+
+  /* Search shows its keyboard shortcut. */
+  & [data-places-chord] {
+    opacity: 0;
+    transition: opacity var(--transition-duration-fast);
+  }
+  & [data-sidebar-place="search"]:is(:hover, :focus-visible) + [data-places-chord] {
+    opacity: 1;
+  }
+
+  /* the foot: one 44 px line under a hairline */
+  & [data-sidebar-foot] {
+    padding: 0;
+    border-top: 1px solid var(--color-sidebar-hairline);
+  }
+  & [data-places-foot] {
+    padding-inline: 8px 6px;
+    height: 44px;
+    --foot-tile-h: 32px;
+  }
+  & [data-places-foot] [data-sidebar-account-pill] {
+    border-radius: 8px;
+    padding-inline: 7px;
+  }
+  & [data-places-foot] [data-sidebar-inbox-bell] {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-sidebar-ink);
+  }
+  & [data-places-foot] [data-sidebar-inbox-bell]:is(:hover, [data-open]) {
+    background: var(--color-sidebar-hover);
+  }
+
+  /* ── The conversation's header: a title, bare buttons ─────────────── */
+  & .content-topbar:not([data-page-header]) {
+    min-height: 45px;
+    height: 45px;
+    padding-block: 0;
+    padding-inline: 17px 12px;
+    background: color-mix(in srgb, var(--color-app) 78%, var(--color-composer));
+  }
+  & [data-greeting-host] .content-topbar {
+    border-color: transparent;
+    background: transparent;
+  }
+  /* the home: its bot is named under the box; the head's name and "…" wait for the pointer or the keyboard */
+  @media (hover: hover) {
+    & [data-greeting-host] [data-chat-breadcrumb] {
+      opacity: 0;
+      transition: opacity var(--transition-duration-base);
+    }
+    & [data-greeting-host] .content-topbar:is(:hover, :focus-within) [data-chat-breadcrumb] {
+      opacity: 1;
+    }
+  }
+  & [data-chathead-controls] {
+    gap: 4px;
+  }
+  & [data-chathead-controls] button {
+    height: 28px;
+    min-width: 28px;
+    padding-inline: 5px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+  }
+  /* the lock alone: its state is in its name and tooltip, and in "…" in words */
+  & [data-chathead-controls] [data-share-pill-label] {
+    display: none;
+  }
+  & [data-chathead-controls] button svg {
+    width: 17px;
+    height: 17px;
+  }
+  & [data-chathead-controls] button:is(:hover, [aria-expanded="true"]) {
+    background: var(--wash-selected, color-mix(in srgb, var(--color-ink) 8%, transparent));
+  }
+
+  /* ── The messages ─────────────────────────────────────────────────── */
+  & [data-transcript-viewport] > [role="log"] {
+    padding-inline: 19px 15px;
+  }
+  & :is([data-retro-role], [data-live-reply]) [data-chat-bubble],
+  & :is([data-retro-role], [data-live-reply]) [data-chat-bubble] :is(.chat-md, .chat-text) {
+    font-size: 15px;
+    line-height: 21px;
+  }
+  & :is([data-retro-role="bot"], [data-live-reply]) [data-chat-bubble] {
+    max-width: 664px;
+    border-radius: 0;
+  }
+  /* never the accent nor a bot's colour: a quiet grey, whatever the theme */
+  & [data-retro-role="user"] [data-chat-bubble] {
+    max-width: min(80%, 560px);
+  }
+  & [data-retro-role="user"] [data-chat-bubble]:is(.bg-bubble-user, .user-bubble-colored) {
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 16px;
+    background: var(--layout-user-bubble, var(--color-bubble-user));
+    color: var(--color-ink);
+  }
+  & [data-retro-role="bot"] .chat-md :is(p, ul, ol, pre, blockquote, table):not(:first-child) {
+    margin-top: 11px;
+  }
+  & [data-retro-role="bot"] .chat-md li + li {
+    margin-top: 4px;
+  }
+  & [data-retro-role="bot"] .chat-md :is(strong, b) {
+    font-weight: 600;
+  }
+  & [data-retro-role="bot"] .chat-md blockquote {
+    border: 0;
+    border-inline-start: 4px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+    margin-inline: 3px 0;
+    padding: 0 0 0 15px;
+    font-style: normal;
+    color: var(--color-ink-secondary);
+  }
+  & [data-retro-role="bot"] .chat-md :not(pre) > code {
+    border: 0;
+    border-radius: 5px;
+    padding: 1px 4px;
+    font-size: 13.5px;
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    color: var(--color-ink);
+  }
+  & [data-retro-role="bot"] .chat-md a:not([class*="chip"]) {
+    color: var(--quiet-link);
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in srgb, var(--quiet-link) 55%, transparent);
+    text-underline-offset: 3px;
+  }
+  /* Replies in a row read as one text: a paragraph's own space between them.
+     What ran the reply and its hover buttons stand in that space or beside
+     the text; they no longer hold a line open. */
+  & [data-retro-role="bot"] {
+    position: relative;
+  }
+  & :is([data-retro-role="bot"], [data-live-reply]) [data-chat-bubble] {
+    padding-block: 0;
+  }
+  & [data-retro-role="bot"] > [data-turn-run]:not([title]) {
+    position: absolute;
+    top: 100%;
+    margin: 0;
+    padding-inline: 0;
+    line-height: 12px;
+  }
+  @media (hover: hover) and (width >= 640px) {
+    & [data-retro-role="bot"] [data-message-bar]:not(.basis-full) {
+      margin-top: -24px;
+    }
+  }
+  & [data-retro-role="user"] {
+    padding-block: 18px 16px;
+  }
+  /* the actions under a reply: small bare glyphs on the text's own edge */
+  & [data-retro-role="bot"] [data-message-bar] {
+    margin-inline-start: -5px;
+  }
+
+  /* ── The bot's panel, on the right: a section, its rows, bare glyphs ── */
+  & [data-panel-bot] {
+    --bot-panel-bg: var(--color-app);
+    --bot-panel-card: transparent;
+  }
+  & [data-bot-panel-banner-block] {
+    display: none;
+  }
+  & [data-panel-bot] > .content-topbar {
+    padding-inline: 12px;
+  }
+  & [data-bot-panel-buttons] {
+    gap: 2px;
+  }
+  & [data-bot-panel-buttons] .ui-circle-button {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-buttons] .ui-circle-button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  }
+  & [data-bot-panel-buttons] .ui-circle-button svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.6;
+  }
+  /* its face, small, beside its name; who sees it under the name */
+  & [data-bot-panel-head] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 9px;
+    align-items: center;
+    margin-top: 0;
+    padding: 9px 84px 0 16px;
+  }
+  & [data-bot-panel-head] [data-avatar-align] {
+    padding: 0;
+    zoom: 0.42;
+  }
+  & [data-bot-panel-head] [data-bot-name-title] {
+    align-items: flex-start;
+    margin-top: 0;
+    text-align: start;
+  }
+  & [data-bot-panel-head] [data-bot-name-title] :is(button, [data-inline-edit], [data-bot-name-separator], [data-bot-name-measure]) {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  & [data-bot-panel-head] [data-bot-name-row] {
+    justify-content: flex-start;
+  }
+  & [data-bot-panel-head] [data-bot-panel-audience] {
+    grid-column: 1 / -1;
+    margin-top: 9px;
+    font-size: 14px;
+    gap: 13px;
+    padding-inline-start: 5px;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-head] [data-bot-panel-audience] svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.6;
+    color: var(--color-ink-secondary);
+  }
+  & [data-bot-panel-tabs] {
+    justify-content: flex-start;
+    padding: 12px 11px 8px;
+  }
+  & [data-bot-panel-tabs] [data-panel-tab] {
+    border-radius: 7px;
+    padding: 3px 9px;
+  }
+  & [data-bot-panel-sections] {
+    gap: 18px;
+    padding-inline: 16px;
+  }
+  & [data-bot-panel-sections] > * > section {
+    gap: 4px;
+  }
+  & [data-bot-panel-sections] h3 {
+    padding-inline: 0;
+    font-size: 13px;
+    line-height: 24px;
+    color: var(--color-ink);
+  }
+  & [data-bot-panel-sections] [class*="--bot-panel-card"] {
+    overflow: visible;
+    border-radius: 0;
+    padding-block: 0;
+  }
+  & [data-bot-panel-sections] [class*="--bot-panel-card"] > * {
+    margin-inline: -8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+  }
+  & [data-bot-panel-sections] [data-suggestion] svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.6;
+  }
+  & [data-routines-hint] {
+    padding-inline: 0;
+    text-align: start;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  /* ── The message box ──────────────────────────────────────────────── */
+  & [data-composer-box] {
+    --composer-control-fill: transparent;
+    --composer-control-ring: transparent;
+    --composer-control-ink: var(--color-ink);
+    min-height: 44px;
+    border: 1px solid var(--composer-edge, color-mix(in srgb, var(--color-ink) 12%, transparent));
+    border-radius: 14px;
+    padding: 7px 7px;
+    box-shadow: none;
+  }
+  & [data-composer-box] textarea {
+    font-size: 15px;
+  }
+  & [data-composer-box] :is([data-composer-plus], [data-composer-mic], [data-call-target], [data-composer-send], [data-composer-voice-menu-toggle]) {
+    border-radius: 8px;
+  }
+  & [data-composer-box] :is([data-composer-plus], [data-composer-mic]) svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.6;
+  }
+  /* the voice conversation: a bare glyph, in the page's ink */
+  & [data-composer-box] [data-call-target]:not(.bg-danger) {
+    background: transparent !important;
+    color: var(--color-ink) !important;
+    box-shadow: none;
+  }
+  & [data-composer-box] :is([data-composer-plus], [data-composer-mic], [data-call-target]:not(.bg-danger)):hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent) !important;
+  }
+  & [data-composer-box] [data-call-target]:not(.bg-danger) > svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.7;
+  }
+  /* not set up yet: its name and tooltip say so, without a dot */
+  & [data-composer-box] [data-call-target] > .bg-warning {
+    display: none;
+  }
+  /* the microphone's menu shows on the way to it, in the room between the two */
+  & [data-composer-box] [data-voice-split] {
+    gap: 0;
+  }
+  & [data-composer-box] [data-composer-voice-menu-toggle] {
+    width: 14px;
+    padding: 0;
+    opacity: 0;
+    transition: opacity var(--transition-duration-fast);
+  }
+  & [data-composer-box] :is([data-voice-split]:hover, [data-voice-split]:focus-within) [data-composer-voice-menu-toggle],
+  & [data-composer-box] [data-composer-voice-menu-toggle][aria-expanded="true"] {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    & [data-composer-box] [data-composer-voice-menu-toggle] {
+      opacity: 1;
+    }
+  }
+  /* send: the main button's own tone, a rounded square, never a bot's colour */
+  & [data-composer-box] [data-composer-send] {
+    background: var(--color-accent) !important;
+    color: var(--color-accent-ink) !important;
+  }
+
+  /* the line under it: what it is sent into, then the model and its effort */
+  & [data-composer-under-row] > div {
+    min-height: 28px;
+    padding: 6px 8px 0;
+  }
+  & [data-composer-under-row] [data-tour="model"] {
+    height: 28px;
+    gap: 7px;
+    padding-inline: 8px;
+    font-size: 14px;
+    color: var(--color-ink);
+  }
+  & [data-composer-under-row] :is([data-composer-model-chevron], [data-composer-model-glyph]) {
+    display: none;
+  }
+
+  /* a new conversation's home: a 656 px box, 104 px tall, its controls at the foot */
+  & [data-greeting-host] [data-composer-dock] :is([data-composer-shell]) {
+    padding-inline: max(16px, calc((100% - 656px) / 2));
+  }
+  & [data-greeting-host] [data-composer-box] {
+    border-radius: 12px;
+    padding: 8px 8px 6px;
+  }
+  & [data-greeting-host] [data-composer-box] textarea {
+    min-height: 54px;
+    padding-inline: 7px;
+  }
+}
+
+:root[data-interface-layout="claude"] {
+  /* ── Customize: a place keeps its line between its grip and its eye ── */
+  & [data-places-list="places"] .ui-movable[data-ui-zone="places"] {
+    display: flex;
+    align-items: flex-start;
+    border-radius: 8px;
+    & > :is(.ui-movable-handle, .ui-movable-hide) {
+      margin-top: 8px;
+    }
+    & > :not(.ui-movable-handle, .ui-movable-hide) {
+      flex: 1;
+      min-width: 0;
+    }
+    & > span.contents > * {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  & [data-library-head] [role="tablist"]:has(.ui-movable) {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  /* On wide blocks even a small rotation or scale moves the eye out
+     from under a stationary pointer between press and release. */
+  & .ui-movable[data-ui-zone="library"][data-ui-movable="make"],
+  & .ui-movable[data-ui-zone="home"][data-ui-movable="pages"] {
+    animation: none;
+    transform: none;
+  }
+  /* the box is taller by its drop zones */
+  &[data-ui-customize="1"],
+  & [data-ui-customize="1"] {
+    /* The dock includes its opaque bottom fade, even below the last chip. */
+    & [data-chat-column] {
+      --home-under: max(15.4rem, var(--home-dock-pad, 0px));
+    }
+    & [data-composer-under-row] > div {
+      flex-wrap: wrap;
+    }
+    & [data-composer-context] {
+      flex: none;
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    & [data-composer-under-model] {
+      margin-inline-start: auto;
+    }
+    @media (width < 960px) {
+      --home-line: max(9rem, 28%);
+    }
+  }
+
+  /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */
+  /* one 956 px column, a serif title 26 px, its controls 28 px tall */
+  --page-column: max(24px, calc((100% - 956px) / 2));
+  & :is([data-page-serif], :is([data-projects-header], [data-automations-header]):not([data-page-look]) h1, [data-page-look="profile"] h1, #plugins-title) {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 420;
+    line-height: 34px;
+    letter-spacing: -0.012em;
+  }
+  & [data-page-column] {
+    padding: 59px var(--page-column) 0;
+    font-size: 14px;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) {
+    border: 0;
+    background: transparent;
+    padding: 59px var(--page-column) 0;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 8px;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) > div > :first-child {
+    display: contents;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-title] {
+    flex: 1 1 auto;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
+    display: none;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-subtitle] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-toolbar] {
+    margin: 0;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) [data-page-actions] {
+    order: 3;
+  }
+  & :is([data-projects-header], [data-automations-header]):not([data-page-look]) + .content-card-body > * > *,
+  & [data-page-column] + .content-card-body > * > * {
+    padding: 30px var(--page-column) 48px;
+  }
+  /* the reference's three buttons: the main one, a quiet one, a bare one */
+  & :is(.ui-button, [data-page-main-button]) {
+    border-radius: 8px;
+  }
+  & [data-page-main-button] {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-size: 14px;
+  }
+  & :is([data-page-header], [data-dialog-footer]) .ui-button {
+    height: 28px;
+    min-height: 28px;
+    padding-inline: 10px;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  & [data-page-header] [data-page-toolbar] > button {
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  & [data-page-header] [data-page-toolbar] > button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  }
+  & [data-page-search] {
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+    font-size: 14px;
+  }
+  & [data-page-search] input {
+    font-size: 14px;
+  }
+
+  /* a project: a quiet card */
+  & [data-project-card] {
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+    padding: 16px 18px;
+  }
+  & [data-project-card] > :first-child > :last-child {
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  /* a project's own page: the message box's shape, and its cards as quiet as a project's */
+  & [data-project-start] {
+    border: 1px solid var(--composer-edge, color-mix(in srgb, var(--color-ink) 12%, transparent));
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  & [data-project-start] button {
+    border-radius: 8px;
+  }
+  & [data-project-card-section] {
+    border-color: transparent;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  }
+
+  /* the library: what to make, then each page as a drawing on a quiet ground */
+  & [data-library-make] {
+    container: make / inline-size;
+  }
+  @container make (width < 500px) {
+    & [data-library-make] > div:has(> :nth-child(4)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  & [data-library-make-kind] > :first-child {
+    background: var(--make-ground, #ececec);
+    color: var(--make-ink, #4b4b4b);
+  }
+  & [data-library-make-kind="markdown"] {
+    --make-ground: #dbe8fb;
+    --make-ink: #1d56a5;
+  }
+  & [data-library-make-kind="presentation"] {
+    --make-ground: #fbe3d6;
+    --make-ink: #a3441a;
+  }
+  & [data-library-make-kind="design"] {
+    --make-ground: #e6e0fb;
+    --make-ink: #5a3fc0;
+  }
+  & [data-library-look] {
+    & section > h2 {
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 20px;
+      color: var(--color-ink-secondary);
+    }
+    & [data-pages-section] > p {
+      font-size: 13px;
+    }
+    & [data-page-tiles] {
+      margin-top: 12px;
+    }
+    & [data-page-tiles] > li {
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & [data-page-tiles] > li > :last-child {
+      border: 0;
+      padding: 10px 2px 6px 8px;
+    }
+    & [data-page-tile-title] {
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 22px;
+    }
+    & [data-page-tile-line] {
+      font-size: 14px;
+      line-height: 22px;
+    }
+  }
+  & [data-library-look="grid"] {
+    & [data-page-tiles] {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+      gap: 26px 24px;
+    }
+    & [data-page-thumb] {
+      aspect-ratio: 302 / 170;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+    }
+    & [data-page-thumb] > :is(img, span) {
+      inset: 36px 7% auto;
+      width: 86%;
+      height: 100%;
+      border-radius: 8px 8px 0 0;
+      object-fit: cover;
+      object-position: top;
+      transition: translate var(--transition-duration-base) var(--ease-out-quint);
+    }
+    & [data-page-tiles] > li:hover [data-page-thumb] > :is(img, span) {
+      translate: 0 -4px;
+    }
+  }
+  & [data-library-look="list"] {
+    & [data-page-thumb] > span > * {
+      width: 1100%;
+      height: 1100%;
+      scale: 0.0909;
+    }
+    & [data-page-tiles] {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      margin-inline: -10px;
+    }
+    & [data-page-tiles] > li {
+      flex-direction: row;
+      align-items: center;
+      border-radius: 8px;
+      padding-inline: 10px;
+    }
+    & [data-page-tiles] > li:hover {
+      background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    }
+    & [data-page-thumb] {
+      position: static;
+      flex: none;
+      width: 48px;
+      height: 32px;
+      aspect-ratio: auto;
+      border-radius: 5px;
+    }
+    & [data-page-thumb] > :not(button) {
+      position: relative;
+      inset: auto;
+      display: block;
+      width: 48px;
+      height: 32px;
+      font-size: 0;
+    }
+    & [data-page-tiles] > li > :last-child {
+      flex: 1;
+      min-width: 0;
+      align-items: center;
+      padding: 6px 0 6px 12px;
+    }
+    & [data-page-tiles] > li > :last-child > :first-child {
+      display: flex;
+      gap: 16px;
+      justify-content: space-between;
+    }
+    & [data-page-tile-line] {
+      flex-shrink: 0;
+      max-width: 45%;
+    }
+    & [data-page-tile-more] {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  /* Plugins, drawn in the main column */
+  & [data-plugins-as-page] {
+    --color-inset: var(--color-app);
+    container-type: inline-size;
+  }
+  & [data-plugins-as-page] > div {
+    width: 100%;
+    max-width: 1020px;
+    margin-inline: auto;
+  }
+
+  /* no window's X to stand clear of: both rows end where the content does */
+  & [data-plugins-as-page] :is([data-plugins-head], [data-plugins-search-row]) {
+    padding-right: 32px;
+    @media (width < 640px) {
+      padding-right: 16px;
+    }
+  }
+  & [data-plugins-as-page] :is([data-plugins-chip], [data-card-action] button, [data-discover-card] button, [data-plugins-main] button.rounded-full) {
+    border-radius: 8px;
+  }
+  & [data-plugins-as-page] [data-plugins-chip] {
+    background: transparent;
+    color: var(--color-ink);
+  }
+  & [data-plugins-as-page] [data-plugins-chip]:is(:hover, [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  }
+  & [data-plugins-as-page] [data-plugins-search-box] {
+    border-color: transparent;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  }
+
+  /* Scheduled: the profile's frame without the person's pill and round buttons */
+  & [data-profile-view="routines"] [data-profile-frame-bar] {
+    display: none;
+  }
+  & [data-profile-view="routines"] [data-profile-frame-column] {
+    max-width: 1020px;
+    padding-top: 35px;
+  }
+  & [data-profile-view="routines"] [data-page-segment],
+  & [data-profile-view="routines"] [data-page-segment] > button {
+    border-radius: 8px;
+    padding-block: 0;
+    height: 28px;
+    box-shadow: none;
+  }
+  & [data-profile-view="routines"] [data-page-segment] > [aria-pressed="true"] {
+    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  }
+
+  /* its cards, as quiet as a project's */
+  & [data-profile-view="routines"] .bg-card.rounded-2xl {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  }
+  & [data-profile-view="routines"] .ui-circle-button {
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+  }
+  & [data-profile-view="routines"] .ui-circle-button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  }
+
+  /* ── The windows ──────────────────────────────────────────────────── */
+  & :is([role="dialog"], [role="alertdialog"])[aria-labelledby]:not([data-command-palette]) {
+    border-color: color-mix(in srgb, var(--color-ink) 14%, transparent);
+    border-radius: 16px;
+  }
+  & :is([data-dialog-frame], [role="alertdialog"]) {
+    background: var(--color-composer);
+  }
+  & [role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"]) {
+    border: 0;
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+  & [data-dialog-frame] h2 {
+    font-size: 19px;
+    font-weight: 500;
+  }
+  & [data-dialog-frame] [data-dialog-close] {
+    top: 17px;
+    right: 17px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--color-ink);
+  }
+  & [data-dialog-frame] > :is(:first-child:not([data-dialog-close]), [data-dialog-close] + div) {
+    padding: 20px 60px 4px 24px;
+  }
+  & [data-dialog-frame] [data-dialog-body] {
+    padding-inline: 24px;
+    font-size: 14px;
+  }
+  & [data-dialog-frame] [data-dialog-body] label {
+    color: var(--color-ink);
+    font-size: 14px;
+  }
+  & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select) {
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    font-size: 14px;
+  }
+  /* a list's own arrow, clear of the field's edge as its text is; one grey
+     that reads on the light field and on the dark one */
+  & [data-dialog-frame] [data-dialog-body] select {
+    appearance: none;
+    padding-inline-end: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808080' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+  }
+  &[dir="rtl"] [data-dialog-frame] [data-dialog-body] select {
+    background-position-x: 12px;
+  }
+  & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select):focus {
+    border-color: var(--places-unread);
+    outline: 2px solid color-mix(in srgb, var(--places-unread) 35%, transparent);
+  }
+  & [data-dialog-frame] [data-dialog-footer] {
+    padding: 8px 24px 22px;
+  }
+  & [data-dialog-frame] [data-dialog-footer] .ui-button:not(.ui-button-primary, [class*="danger"]) {
+    border: 0;
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+}
+
+/* ── The layout's own greys and face, over its theme ─────────────────
+   They stand here and not in skins/claude.css: any other layout can wear that
+   theme, and it stays as it was there. */
+:root[data-interface-layout="claude"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-interface-layout="claude"][data-skin="claude-dark"] {
+  --color-app: #181818;
+  --color-panel: #141414;
+  --color-raised: #2a2a2a;
+  --color-raised-hover: #353535;
+  --circle-fill: #2a2a2a;
+  --color-composer: #2a2a2a;
+  --color-card: #1f1f1f;
+  --color-menu: #2a2a2a;
+  --color-control: #3a3a3a;
+  --color-sidebar: #262524;
+  --color-sidebar-hover: #ffffff13;
+  --color-sidebar-selected: #ffffff2a;
+  --color-sidebar-hairline: #454443;
+  --color-bubble-user: #242424;
+  /* 4.5:1 on the row that is open: the column's quiet ink is 3.5:1 there */
+  & [data-sidebar] .bg-sidebar-selected {
+    --color-sidebar-ink-secondary: #bababa;
+  }
+
+  --layout-user-bubble: #242424;
+  --composer-edge: #3b3b3b;
+  --home-card: var(--color-composer);
+  --home-card-foot: color-mix(in srgb, var(--color-app) 80%, var(--color-composer));
+  --home-card-edge: #444444;
+  --quiet-link: #6aa9f0;
+
+  & [data-library-make-kind] {
+    --make-ground: #323232;
+    --make-ink: #d6d6d6;
+  }
+  & [data-library-make-kind="markdown"] {
+    --make-ground: #17386b;
+    --make-ink: #9cc6fb;
+  }
+  & [data-library-make-kind="presentation"] {
+    --make-ground: #58270f;
+    --make-ink: #f6ab84;
+  }
+  & [data-library-make-kind="design"] {
+    --make-ground: #33236e;
+    --make-ink: #bcaef8;
+  }
+}

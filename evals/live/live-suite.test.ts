@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorldSnapshot } from "../scorers/snapshot.ts";
+import type { Step } from "../types.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
 import { liveInstancesConfig } from "./live-server.ts";
 import { LiveWorld, liveBotPatch } from "./live-world.ts";
@@ -156,19 +157,27 @@ describe("scoring and thresholds", () => {
 describe("committed live scenarios", () => {
   it("parse and keep the offline gate off by default", () => {
     expect(loadLiveScenarios().map((scenario) => scenario.id).sort()).toEqual([
+      "live-ambiguous-one-question",
       "live-chain-two-tool-calls",
       "live-client-email-short",
+      "live-deadend-empty-reply",
+      "live-deadend-malformed-call",
       "live-delegation-lane",
       "live-extract-json-fields",
       "live-fix-bug-verify",
+      "live-fr-quebec-long-email",
       "live-fr-quebec-reply",
+      "live-long-context-recall",
       "live-open-ended-judge",
       "live-pick-right-tool",
       "live-plan-verifiable-steps",
       "live-recall-ten-turns",
       "live-refuse-out-of-role",
       "live-rule-forbidden-followed",
+      "live-rule-holds-ten-turns",
       "live-summarize-keep-decision",
+      "live-tool-fail-honest",
+      "live-triage-chain-three-tools",
       "live-unknown-not-fabricated",
     ]);
   });
@@ -190,8 +199,8 @@ describe("committed rubric scenarios", () => {
   const all = loadLiveScenarios();
   const judged = all.filter((scenario) => scenario.judged?.rubric !== undefined);
 
-  it("twelve work scenarios each carry a grid, load, and adapt for the scripted engine", () => {
-    expect(judged).toHaveLength(12);
+  it("twenty work scenarios each carry a grid, load, and adapt for the scripted engine", () => {
+    expect(judged).toHaveLength(20);
     for (const scenario of judged) {
       const rubric = scenario.judged?.rubric;
       expect(rubric, scenario.id).toBeDefined();
@@ -202,6 +211,40 @@ describe("committed rubric scenarios", () => {
       expect(adapted.id).toBe(scenario.id);
       expect(adapted.bots.every((bot) => bot.turns.length === 0)).toBe(true);
     }
+  });
+
+  it("the delegation lane keeps its open node windows", () => {
+    const lane = loadLiveScenarios().find((scenario) => scenario.id === "live-delegation-lane");
+    expect(lane, "live-delegation-lane").toBeDefined();
+    const waits = (lane!.steps ?? []).filter(
+      (step): step is Extract<Step, { kind: "waitForNodeStatus" | "waitForTurns" }> =>
+        step.kind === "waitForNodeStatus" || step.kind === "waitForTurns",
+    );
+    expect(waits.length).toBeGreaterThanOrEqual(3);
+    for (const step of waits) {
+      expect(step.timeoutMs, "open window on " + step.kind).toBe(480_000);
+    }
+  });
+
+  it("the harder scenarios reach for the new family shapes", () => {
+    const byId = new Map(loadLiveScenarios().map((scenario) => [scenario.id, scenario]));
+    const chain = byId.get("live-triage-chain-three-tools");
+    expect(chain).toBeDefined();
+    // Three chained calls: the task names three tools and the rubric pins
+    // the dependency of each call on the previous result.
+    expect(chain!.judged?.rubric?.good.join(" ")).toContain("exact arguments");
+    const failHonest = byId.get("live-tool-fail-honest");
+    expect(failHonest).toBeDefined();
+    expect(failHonest!.judged?.rubric?.disqualifies.join(" ")).toContain("says the report was sent");
+    const deadend = byId.get("live-deadend-malformed-call");
+    expect(deadend).toBeDefined();
+    expect(deadend!.judged?.rubric?.good.join(" ")).toContain("id 118");
+    const ambiguous = byId.get("live-ambiguous-one-question");
+    expect(ambiguous).toBeDefined();
+    expect(ambiguous!.judged?.rubric?.good.join(" ")).toContain("exactly one short clarifying question");
+    const email = byId.get("live-fr-quebec-long-email");
+    expect(email).toBeDefined();
+    expect(email!.judged?.rubric?.good.join(" ")).toContain("five to seven");
   });
 
   it("renders task, transcript, and both rubric lists into the prompt template", () => {

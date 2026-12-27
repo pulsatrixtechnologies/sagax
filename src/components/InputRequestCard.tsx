@@ -90,6 +90,7 @@ export function PersonRequestCard({ message, card, threadId, conversationBotId, 
       bot={owner}
       embedded={embedded}
       {...(closedUnanswered ? { settledNote: t(request.skipped ? "waitingCard.skipped" : request.defaulted ? "chat.inputRequest.defaulted" : "chat.inputRequest.expired") } : {})}
+      {...(request?.handled ? { settledNote: t("waitingCard.handled") } : {})}
       // #3471: on the pinned card the control is on its own top row
       onSkip={!embedded && where ? () => skipPersonRequest(where, dispatch, message) : undefined}
       onOpenThread={showThreads ? (botId, target) => { openThread(dispatch, { botId, threadId: target }, getState(), showThreads); } : undefined}

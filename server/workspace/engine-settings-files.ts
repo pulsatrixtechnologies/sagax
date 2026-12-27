@@ -37,7 +37,9 @@ const SETTINGS = [
 const PARTS = ["skills", "plugins", "plugin", "extensions", "commands", "agents", "hooks"];
 const SKILLS = "skills";
 /** What a skill makes, not what it is made of. */
-const OUTPUTS = /\.(?:txt|log|csv|tsv|pdf|docx|xlsx|pptx|png|jpe?g|gif|svg|webp|mp[34]|wav|zip|out|tmp)$/;
+const OUTPUTS = /[.](txt|log|csv|tsv|pdf|docx|xlsx|pptx|png|jpe?g|gif|svg|webp|mp[34]|wav|zip|out|tmp)$/;
+// The same names and output suffixes feed the macOS profile and the request reader.
+export const ENGINE_SETTINGS = { ENGINES, AT_START, SETTINGS, PARTS, OUTPUTS };
 /** The names a pattern may match: hidden ones anywhere, and those of an engine's folder. */
 export const HIDDEN_SETTINGS_NAMES: readonly string[] = [...[...ENGINES].map((name) => `.${name}`), ...AT_START.filter((name) => name.startsWith("."))];
 export const SETTINGS_NAMES: readonly string[] = [...SETTINGS, ...PARTS];
@@ -45,10 +47,10 @@ export const SETTINGS_NAMES: readonly string[] = [...SETTINGS, ...PARTS];
 export const ENGINE_SETTINGS_REFUSED = "This turn comes from an email: it cannot change the settings files of its engine (its settings, its list of tool servers, its skills), and no card can allow it. The person can make this change, or ask you for it in a message of their own.";
 
 /** The real place of a path whose end may not exist yet. */
-function real(path: string): string {
+export function realSettingsPath(path: string): string {
   try { return realpathSync(path); } catch { /* not there yet */ }
   const parent = dirname(path);
-  return parent === path ? path : join(real(parent), basename(path));
+  return parent === path ? path : join(realSettingsPath(parent), basename(path));
 }
 
 /** As the disks tell names apart: no case, no invisible character, no ending dot or space, no stream name. */
@@ -78,7 +80,7 @@ export function engineSettingsAt(path: string, botId: string, { from = workspace
     }
     return false;
   };
-  for (const place of [(one: string) => one, real]) {
+  for (const place of [(one: string) => one, realSettingsPath]) {
     const file = place(asked);
     const below = (base: string): string[] | null => {
       const rest = relative(place(resolve(base)).toLowerCase(), file.toLowerCase());

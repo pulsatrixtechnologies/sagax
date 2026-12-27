@@ -127,8 +127,8 @@ export function bookingShortDate(iso: string, zone?: string, locale?: string): s
   return new Intl.DateTimeFormat(tagOf(locale), { month: "short", day: "numeric", ...(zone ? { timeZone: zone } : {}) }).format(new Date(iso));
 }
 
-/** A day tile: its weekday and its number. */
-export function bookingTile(iso: string, zone?: string, locale?: string): { weekday: string; day: string } {
-  const p = parts(iso, zone, locale, { weekday: "short", day: "numeric" });
-  return { weekday: p.weekday ?? "", day: p.day ?? "" };
+/** A day tile: its weekday, its number and its month. */
+export function bookingTile(iso: string, zone?: string, locale?: string): { weekday: string; day: string; month: string } {
+  const p = parts(iso, zone, locale, { weekday: "short", month: "short", day: "numeric" });
+  return { weekday: p.weekday ?? "", day: p.day ?? "", month: p.month ?? "" };
 }

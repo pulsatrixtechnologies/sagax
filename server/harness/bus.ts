@@ -23,9 +23,7 @@ import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
 import { flushNativeLog } from "../drivers/native.ts";
-import { appendLog, logAppended, logContext, registerSealedLog, sealingKey, sealLogLines } from "../encryption/content-at-rest.ts";
-import { sealBlock } from "../encryption/content-file-crypto.ts";
-import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
+import { appendLog, logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { toolKeepSteps } from "../tools/tool-keep.ts";
 import { redactSecrets } from "../redact.ts";
@@ -77,16 +75,9 @@ registerSealedLog({
 });
 
 /** A batch as the lines to append, under its thread's key. While that key is
- * not available they wait under the workspace's: sealLogLines, which gives
- * them back as they are, has asked for the migration that moves them. */
-function sealEvents(file: string, records: readonly Record<string, unknown>[], plain: readonly string[]): string[] {
-  const lines = sealLogLines(file, records, plain);
-  // one key for the whole file: every line is sealed, or none is
-  if (lines[0] !== plain[0]) return lines;
-  // null too with encryption off
-  const shared = sealingKey({ owner: WORKSPACE_OWNER });
-  return shared ? sealBlock(shared, logContext(file), plain, records.map(clearFields)) : lines;
-}
+ * not available they wait under the workspace's (`shared`): sealLogLines has
+ * asked for the migration that moves them. */
+const sealEvents = (file: string, records: readonly Record<string, unknown>[], plain: readonly string[]): string[] => sealLogLines(file, records, plain, undefined, { shared: true });
 
 const defaultAppend: EventLogAppend = (path, data, options) => appendLog(path, data, options);
 

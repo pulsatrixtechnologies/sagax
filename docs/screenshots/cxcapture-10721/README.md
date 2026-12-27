@@ -1,0 +1,16 @@
+- [card-daylight-390-before.png](card-daylight-390-before.png) Avant (origin/main). Carte d’approbation par courriel, mode clair, 390 px.
+- [card-daylight-390-after.png](card-daylight-390-after.png) Après. Carte d’approbation par courriel, mode clair, 390 px.
+- [card-daylight-1440-before.png](card-daylight-1440-before.png) Avant (origin/main). Carte d’approbation par courriel, mode clair, 1440 px.
+- [card-daylight-1440-after.png](card-daylight-1440-after.png) Après. Carte d’approbation par courriel, mode clair, 1440 px.
+- [card-midnight-390-before.png](card-midnight-390-before.png) Avant (origin/main). Carte d’approbation par courriel, mode sombre, 390 px.
+- [card-midnight-390-after.png](card-midnight-390-after.png) Après. Carte d’approbation par courriel, mode sombre, 390 px.
+- [card-midnight-1440-before.png](card-midnight-1440-before.png) Avant (origin/main). Carte d’approbation par courriel, mode sombre, 1440 px.
+- [card-midnight-1440-after.png](card-midnight-1440-after.png) Après. Carte d’approbation par courriel, mode sombre, 1440 px.
+- [rules-daylight-390-before.png](rules-daylight-390-before.png) Avant (origin/main). Règles pour les demandes externes, mode clair, 390 px.
+- [rules-daylight-390-after.png](rules-daylight-390-after.png) Après. Règles pour les demandes externes, mode clair, 390 px.
+- [rules-daylight-1440-before.png](rules-daylight-1440-before.png) Avant (origin/main). Règles pour les demandes externes, mode clair, 1440 px.
+- [rules-daylight-1440-after.png](rules-daylight-1440-after.png) Après. Règles pour les demandes externes, mode clair, 1440 px.
+- [rules-midnight-390-before.png](rules-midnight-390-before.png) Avant (origin/main). Règles pour les demandes externes, mode sombre, 390 px.
+- [rules-midnight-390-after.png](rules-midnight-390-after.png) Après. Règles pour les demandes externes, mode sombre, 390 px.
+- [rules-midnight-1440-before.png](rules-midnight-1440-before.png) Avant (origin/main). Règles pour les demandes externes, mode sombre, 1440 px.
+- [rules-midnight-1440-after.png](rules-midnight-1440-after.png) Après. Règles pour les demandes externes, mode sombre, 1440 px.

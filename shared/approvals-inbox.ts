@@ -20,7 +20,7 @@ export type InboxScope = "mine" | "org" | "team";
  * "needs you" card (shared/person-attention.ts), answered by a reply in the
  * conversation or marked handled. #4234: "form" is a routine run's form
  * (a widget) moved into the conversation it reports to, answered there. */
-export type InboxKind = "permission" | "question" | "proposal" | "attention" | "form";
+export type InboxKind = "permission" | "question" | "proposal" | "attention" | "form" | "handoff";
 /** Where the action would run, in plain words on the client. */
 export type InboxDestination = "computer" | "vm" | "sandbox" | "server" | "cloud" | "browser";
 /** Why a card is left out of a bulk answer. */
@@ -177,7 +177,7 @@ export function filterInbox(entries: readonly InboxApproval[], filters: InboxFil
     if (filters.bot && entry.botId !== filters.bot) return false;
     // a bot's "needs you" card is something it asks the person (#2689), and
     // so is a routine run's form (#4234)
-    const asks = entry.kind === "question" || entry.kind === "attention" || entry.kind === "form";
+    const asks = entry.kind === "question" || entry.kind === "attention" || entry.kind === "form" || entry.kind === "handoff";
     if (filters.kind === "question" && !asks) return false;
     if (filters.kind === "permission" && asks) return false;
     if (filters.risky && !inboxRisky(entry)) return false;

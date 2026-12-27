@@ -5,6 +5,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ChatView } from "@/components/ChatView";
 import { GroupView, NoEngines } from "@/components/lazy-views";
+import { PluginsMainView } from "@/components/plugins/plugins-page";
 import { SplitWorkspace } from "@/components/SplitWorkspace";
 import { SideThreadPanel } from "@/components/SideThreadPanel";
 import { LibraryPageStage } from "@/components/LibraryPageStage";
@@ -188,7 +189,7 @@ export function ShellLayout(shell: ShellNavigation) {
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */
-        <PluginsPanel />
+        <PluginsMainView><PluginsPanel /></PluginsMainView>
       ) : !remoteClient && localVmWorkspaceBotId ? (
         <LocalVmWorkspace
           primaryBotId={localVmWorkspaceBotId}

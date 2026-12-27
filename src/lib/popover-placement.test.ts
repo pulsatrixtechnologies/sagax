@@ -3,7 +3,7 @@
 // at the bottom, a short window, a narrow one, bubbles on both sides.
 import { describe, expect, it } from "vitest";
 
-import { placePopover, POPOVER_EDGE, POPOVER_GAP } from "./popover-placement";
+import { placeBeside, placePopover, POPOVER_EDGE, POPOVER_GAP } from "./popover-placement";
 
 const view = { width: 1100, height: 780 };
 const pill = { width: 225, height: 45 };
@@ -86,5 +86,20 @@ describe("placePopover: horizontal edge", () => {
   it("starts at the left margin in a window narrower than the popover", () => {
     const narrow = { width: 240, height: 780 };
     expect(placePopover(row(300, 100), picker, narrow, { edge: "right" }).left).toBe(POPOVER_EDGE);
+  });
+});
+
+describe("placeBeside", () => {
+  const window_ = { width: 1200, height: 800 };
+  const trigger = { left: 8, top: 260, right: 312, bottom: 292 };
+  it("stands at the trigger's end, their tops lined up", () => {
+    expect(placeBeside(trigger, { width: 230, height: 160 }, window_)).toEqual({ left: 318, top: 260 });
+  });
+  it("slides up to stay inside the window", () => {
+    expect(placeBeside({ ...trigger, top: 740, bottom: 772 }, { width: 230, height: 160 }, window_)!.top).toBe(800 - POPOVER_EDGE - 160);
+  });
+  it("takes the other side in a right-to-left window, and none where neither has the room", () => {
+    expect(placeBeside({ ...trigger, left: 880, right: 1192 }, { width: 230, height: 160 }, window_, { rtl: true })!.left).toBe(880 - 6 - 230);
+    expect(placeBeside(trigger, { width: 230, height: 160 }, { width: 390, height: 800 })).toBeNull();
   });
 });

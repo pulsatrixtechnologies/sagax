@@ -931,6 +931,13 @@ threads on keeps them. Do not seed the key at first run or in onboarding;
 leave it unset. The phone apps share the default (`SidebarPrefs.showThreadsDefault
 = false`) and the rule (section "One conversation: THE rule").
 
+Inspired by Claude lists the conversations themselves, as its reference does,
+so there a click on one always opens it, whatever that choice (#10941,
+2026-12-26). The layout says so (`ownConversations`,
+`src/lib/interface-layout.ts`) and `thread-preferences.ts` reads threads as
+shown while it is worn; nothing is written, the stored choice and every other
+layout stay as they were, and Settings does not offer the choice there.
+
 ## Opening a thread: the first frame (2026-12-18, #8325)
 
 A thread, a bot or a room opens at its latest message (`use-transcript-viewport.ts`

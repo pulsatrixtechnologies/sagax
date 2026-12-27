@@ -156,6 +156,7 @@ export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors
   const fit: Partial<Record<(typeof TYPES)[number], Record<string, unknown>>> = {};
   for (const type of TYPES) fit[type] = { useMaxWidth: true };
   if (narrow) {
+    fit.gantt = { ...fit.gantt, useWidth: 960 };
     // its texts are broken between words by fitSequence; without a padding
     // Mermaid draws their lines on one another
     fit.sequence = { ...fit.sequence, ...NARROW_SEQUENCE, diagramMarginX: 4, boxMargin: 6, messageMargin: 30 };
@@ -186,11 +187,21 @@ export function narrowDiagramSource(code: string): string {
  * height: a tall diagram is read by scrolling the conversation. */
 export const NARROW_TEXT_PX = 11;
 
-/** The diagrams laid out along a line or around a middle, that no setting turns
- * for a phone: they keep words that read, and move sideways in their frame. */
+function diagramBody(code: string): string {
+  return code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/%%\{[\s\S]*?\}%%/g, "").replace(/^[ \t]*%%.*$/gm, "");
+}
+
+function wideFlowchart(body: string): boolean {
+  if (!/^\s*(?:flowchart|graph)\b/.test(body)) return false;
+  // A single horizontal link already turns to fit. Branches can still
+  // spread beyond the column after the turn.
+  return !/^\s*(?:flowchart|graph)\s+(?:LR|RL)\b/.test(body) || body.includes("&") || (body.match(/--|==|\.\./g)?.length ?? 0) > 1;
+}
+
+/** Keep readable words on drawings that may still be wide after reflow. */
 export function movesSideways(code: string): boolean {
-  const body = code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/%%\{[\s\S]*?\}%%/g, "").replace(/^[ \t]*%%.*$/gm, "");
-  return /^\s*(?:mindmap|gitGraph|gantt|timeline|journey)\b/.test(body);
+  const body = diagramBody(code);
+  return wideFlowchart(body) || /^\s*(?:mindmap|gitGraph|gantt|timeline|journey)\b/.test(body);
 }
 
 /** What a diagram is drawn with where it sits. */
@@ -237,7 +248,11 @@ function pieLook(code: string, pie: DiagramStyle["pie"]): { variables: DiagramCo
 export function diagramDrawing(code: string, { scheme, fontSize, colors, narrow, pie }: DiagramStyle): { source: string; config: ReturnType<typeof mermaidConfig> } {
   const own = namesOwnTheme(code);
   const laidOut = narrow ? narrowDiagramSource(code) : code;
-  const config = mermaidConfig(scheme, fontSize, own ? {} : colors, narrow);
+  const config = {
+    ...mermaidConfig(scheme, fontSize, own ? {} : colors, narrow),
+    // HTML labels can put a row of branches outside the SVG viewBox (#10754).
+    ...(narrow && wideFlowchart(diagramBody(code)) ? { htmlLabels: false } : {}),
+  };
   const sequence = fitSequence(laidOut, narrow);
   if (sequence) return { source: sequence.source, config: { ...config, sequence: { ...config.sequence, ...sequence.sequence } } };
   const slices = own || !Object.keys(colors).length ? null : pieLook(laidOut, pie);

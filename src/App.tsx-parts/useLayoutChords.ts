@@ -32,11 +32,11 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   stepBot: (delta: -1 | 1) => boolean;
   setDrawerOpen: (open: boolean) => void;
 }): (event: KeyboardEvent) => boolean {
-  const chords = useInterfaceLayout().chords;
+  const { chords, left } = useInterfaceLayout();
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   // back and forward (#8697, #9858): one history for every layout
-  const { move, answer: historyChord, underWindow } = usePlaceHistory({ chords, setDrawerOpen });
+  const { move, answer: historyChord, underWindow } = usePlaceHistory({ chords, arrows: chords === "grok" || left === "places", setDrawerOpen });
 
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();

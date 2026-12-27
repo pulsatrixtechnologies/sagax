@@ -10,6 +10,7 @@ import {
   inlineDiagramSize,
   standaloneSvg,
   svgSize,
+  svgTextPx,
   zoomAt,
 } from "./diagram-view";
 
@@ -56,6 +57,21 @@ describe("inlineDiagramSize", () => {
   it("handles an empty diagram and an unmeasured container", () => {
     expect(inlineDiagramSize({ width: 0, height: 0 }, 500, 500)).toMatchObject({ width: 0, height: 0 });
     expect(inlineDiagramSize({ width: 300, height: 100 }, 0, 0)).toMatchObject({ width: 300, height: 100, scale: 1 });
+  });
+});
+
+describe("a phone's column (#10754)", () => {
+  it("reads the size of the smallest words a drawing was laid out with", () => {
+    expect(svgTextPx('<svg data-text-px="9.5" viewBox="0 0 9 9"></svg>')).toBe(9.5);
+    expect(svgTextPx(MERMAID)).toBeNull();
+  });
+  it("never draws a panning diagram's words under 11 px, whatever the column and the height cap", () => {
+    const size = inlineDiagramSize({ width: 900, height: 2000 }, 300, 500, 11 / 10, true);
+    expect(size).toEqual({ width: 990, height: 2200, scale: 1.1, cramped: false });
+  });
+  it("keeps the fit of a diagram that cannot pan, and calls it cramped under 11 px", () => {
+    expect(inlineDiagramSize({ width: 400, height: 200 }, 300, 500, 11 / 14)).toMatchObject({ width: 300, cramped: true });
+    expect(inlineDiagramSize({ width: 400, height: 200 }, 320, 500, 11 / 14)).toMatchObject({ width: 320, cramped: false });
   });
 });
 

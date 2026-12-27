@@ -14,6 +14,8 @@ export const ZONE_IDS = [
   "keptBulk",
   "keptRow",
   "composerBar",
+  // a layout's own chips under the box and its new conversation's home (Claude, #10941)
+  "composerContext", "home", "library",
   "sidebar",
   "conversationHeader",
   "botPage",
@@ -65,7 +67,10 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "library",
   "accountUsage",
   "placesInbox",
-  "threadOwner",
+  "create-project",
+  "create-markdown",
+  "create-presentation",
+  "create-design",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 

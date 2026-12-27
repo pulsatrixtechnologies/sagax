@@ -67,11 +67,13 @@ export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeig
   const byHeight = maxHeight > 0 ? maxHeight / height : 1;
   const fit = Math.min(1, byWidth, Math.max(byHeight, readableScale));
   const scale = pans ? Math.max(fit, readableScale) : fit;
+  // Round up at the reading limit without adding a pixel for floating point noise.
+  const round = (value: number) => readableScale && scale === readableScale ? Math.ceil(value - 0.001) : Math.floor(value);
   return {
-    width: scale > fit ? Math.ceil(width * scale) : Math.floor(width * scale),
-    height: scale > fit ? Math.ceil(height * scale) : Math.floor(height * scale),
+    width: round(width * scale),
+    height: round(height * scale),
     scale,
-    cramped: scale < DIAGRAM_READABLE_SCALE,
+    cramped: scale < (readableScale || DIAGRAM_READABLE_SCALE),
   };
 }
 

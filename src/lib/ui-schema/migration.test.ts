@@ -16,7 +16,7 @@ const prefixes = {
   keptBulk: "chat.keptBulk",
   keptRow: "chat.keptRow",
   videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
-  composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
+  composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
 };
 

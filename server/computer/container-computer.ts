@@ -51,7 +51,7 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
-import { containerAbsent, inspectContainer } from "./container-presence.ts";
+import { containerAbsent, findDesktop, inspectContainer, noticeEngine, rememberEngine } from "./container-presence.ts";
 import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
@@ -354,6 +354,12 @@ export async function containerRuntimeStatus(
   runner: CommandRunner = sh,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ContainerRuntimeStatus> {
+  const { runtime, available, daemonUp } = await probeEngines(runner, platform);
+  return { runtime, available, daemonUp };
+}
+
+/** `up`: the engines that answered. */
+async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): Promise<ContainerRuntimeStatus & { up: Runtime[] }> {
   // Podman is the supported Windows VM lane and owns the pinned managed image.
   // Docker may also be installed and healthy on the same host, so the generic
   // Docker-first order would silently select an empty, unrelated image store.
@@ -386,6 +392,7 @@ export async function containerRuntimeStatus(
     runtime: healthyIndex >= 0 ? available[healthyIndex] : (available[0] ?? null),
     available,
     daemonUp: healthyIndex >= 0,
+    up: available.filter((_, index) => healthy[index]),
   };
 }
 
@@ -607,14 +614,24 @@ export async function containerComputerStatus(
   options: { probeDesktop?: boolean; sameBootDesktop?: boolean; verifyAbsence?: boolean } = {},
 ): Promise<ContainerComputerStatus> {
   const status = emptyStatus(platform, target);
-  const runtimeStatus = await containerRuntimeStatus(runner, platform);
+  const runtimeStatus = await probeEngines(runner, platform);
   status.available = runtimeStatus.available;
   status.runtime = runtimeStatus.runtime;
   status.daemonUp = runtimeStatus.daemonUp;
-  status.create_supported = target.key === SHARED_LOCAL_VM_TARGET.key || status.runtime !== "container";
+  const createSupported = () => target.key === SHARED_LOCAL_VM_TARGET.key || status.runtime !== "container";
+  status.create_supported = createSupported();
   if (!status.runtime || !status.daemonUp) {
     status.problem = statusProblem(status);
     return status;
+  }
+  // The preferred engine can change between probes, so a removal or a
+  // withdrawal looks in every engine, the one that made the desktop first.
+  const found = options.verifyAbsence
+    ? await findDesktop(runner, target, { preferred: status.runtime, up: runtimeStatus.up, installed: status.available })
+    : null;
+  if (found) {
+    status.runtime = found.engine;
+    status.create_supported = createSupported();
   }
 
   try {
@@ -711,26 +728,13 @@ export async function containerComputerStatus(
       status.viewer_url = viewerUrl(viewerPassword(detail?.Config?.Env), status.viewer_port);
     }
   } catch (error) {
-    status.container = containerAbsent(error, status.runtime, target.containerName) ? "missing" : "unknown";
-    // The preferred engine can change between probes. A withdrawal needs
-    // confirmation from the other installed engines as well.
-    if (options.verifyAbsence && status.container === "missing") {
-      for (const engine of status.available) {
-        if (engine === status.runtime) continue;
-        try {
-          await inspectContainer(runner, engine, target.containerName);
-        } catch (other) {
-          if (containerAbsent(other, engine, target.containerName)) continue;
-        }
-        status.container = "unknown";
-        break;
-      }
-      if (status.container === "missing") {
-        settleWithdrawals(target.key);
-        status.shared_folder_retry = sharedFolderRetry(target.key);
-      }
+    status.container = containerAbsent(error, status.runtime, target.containerName) && found?.absent !== false ? "missing" : "unknown";
+    if (found && status.container === "missing") {
+      settleWithdrawals(target.key);
+      status.shared_folder_retry = sharedFolderRetry(target.key);
     }
   }
+  if (status.managed) noticeEngine(target.key, status.runtime);
 
   if (status.persistence === "durable" && staleFolder(status.shared_folders ?? [])) status.persistence = "unsafe";
   const canProbe = options.probeDesktop !== false &&
@@ -984,7 +988,10 @@ export async function containerComputerAction(
     if (action === "start" && runtime !== "container") {
       await applyResourcesBeforeStart(target.containerName, resources, (args, timeoutMs) => runner(runtime, args, timeoutMs));
     }
-    if (launching) assertCurrentFolders(target.key, folders);
+    if (launching) {
+      assertCurrentFolders(target.key, folders);
+      rememberEngine(target.key, runtime);
+    }
     const args =
       action === "run"
         ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {

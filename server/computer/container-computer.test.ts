@@ -41,6 +41,9 @@ import {
   autoLocalVmAttachable,
 } from "./container-computer.ts";
 
+/** `which` and `where.exe` for a program that is not there. */
+const notInstalled = () => Object.assign(new Error("Command failed"), { code: 1, killed: false, signal: null, stderr: "" });
+
 function runner(responses: Record<string, string | Error>) {
   const calls: string[] = [];
   const run: CommandRunner = async (command, args) => {
@@ -118,8 +121,8 @@ function appleImageInspect(variants: unknown[]) {
 
 const preparedLabels = JSON.parse(preparedImageInspect())[0].Config.Labels as Record<string, string>;
 const appleRuntime = {
-  "/usr/bin/which docker": new Error("missing"),
-  "/usr/bin/which podman": new Error("missing"),
+  "/usr/bin/which docker": notInstalled(),
+  "/usr/bin/which podman": notInstalled(),
   "/usr/bin/which container": "container\n",
   "container system status": "running\n",
 };
@@ -351,7 +354,7 @@ describe("containerComputerStatus", () => {
       `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${target.containerName} ${CUA_EXECUTABLE}`;
     const fake = runner({
       "where.exe podman": "C:\\Program Files\\RedHat\\Podman\\podman.exe\n",
-      "where.exe docker": new Error("missing"),
+      "where.exe docker": notInstalled(),
       "podman info --format json": '{"host":{"arch":"amd64"}}\n',
       [`podman image inspect ${IMAGE}`]: preparedImageInspect(),
       [`podman inspect ${target.containerName}`]: JSON.stringify([detail]),
@@ -458,7 +461,7 @@ describe("containerComputerStatus", () => {
       `-e CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ${target.containerName} ${CUA_EXECUTABLE}`;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${target.containerName}`]: perBotReadyInspect("bot-a", 49152),
@@ -503,7 +506,7 @@ describe("containerComputerStatus", () => {
     const healthy = JSON.stringify({ schema_version: "1", overall: "ok", checks: [] });
     const responses: Record<string, string | Error> = {
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [inspect]: bootedAt("2026-01-01T10:00:00Z"),
@@ -543,7 +546,7 @@ describe("containerComputerStatus", () => {
     const other = perBotLocalVmTarget("bot-b");
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${target.containerName}`]: perBotReadyInspect("bot-a", 49152, other.label),
@@ -583,8 +586,8 @@ describe("containerComputerStatus", () => {
 
   it("uses Apple container's actual system and inspect commands", async () => {
     const fake = runner({
-      "/usr/bin/which docker": new Error("missing"),
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which docker": notInstalled(),
+      "/usr/bin/which podman": notInstalled(),
       "/usr/bin/which container": "container\n",
       "container system status": "running\n",
       [`container image inspect ${IMAGE}`]: appleImageInspect([appleImageVariant(preparedLabels)]),
@@ -619,7 +622,7 @@ describe("containerComputerStatus", () => {
   it("does not report a running container as ready when its viewer is public", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "27\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({
@@ -658,7 +661,7 @@ describe("containerComputerStatus", () => {
     ]) {
       const fake = runner({
         "/usr/bin/which docker": "docker\n",
-        "/usr/bin/which podman": new Error("missing"),
+        "/usr/bin/which podman": notInstalled(),
         "docker info --format {{.ServerVersion}}": "29\n",
         [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
         [`docker inspect ${CONTAINER}`]: readyInspect({ HostConfig: { ...base, ...override } }),
@@ -672,7 +675,7 @@ describe("containerComputerStatus", () => {
   it("rejects missing or unexpected host mounts instead of exposing them to the bot", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({
@@ -692,8 +695,8 @@ describe("containerComputerStatus", () => {
 
   it("does not mistake an unrelated container executable for Apple container off macOS", async () => {
     const fake = runner({
-      "where.exe docker": new Error("missing"),
-      "where.exe podman": new Error("missing"),
+      "where.exe docker": notInstalled(),
+      "where.exe podman": notInstalled(),
     });
 
     const status = await containerComputerStatus(fake.run, "win32");
@@ -705,7 +708,7 @@ describe("containerComputerStatus", () => {
   it("reports ready only after the exact image, limits, network, version and daemon pass", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -736,7 +739,7 @@ describe("containerComputerStatus", () => {
   it("can inspect the viewer without waiting for CUA health or screenshots", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -752,7 +755,7 @@ describe("containerComputerStatus", () => {
       `docker exec ${CONTAINER} tail -n 4 /var/log/supervisor/cua-driver.error.log`;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -771,7 +774,7 @@ describe("containerComputerStatus", () => {
     const errorProbe = `docker exec ${CONTAINER} tail -n 4 /var/log/supervisor/cua-driver.error.log`;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -791,7 +794,7 @@ describe("containerComputerStatus", () => {
   it("keeps an owned stale container removable without treating it as ready", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({
@@ -820,7 +823,7 @@ describe("containerComputerStatus", () => {
   it("rejects a container created from a stale build under the same mutable tag", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({ Image: "sha256:previous-build-id" }),
@@ -837,7 +840,7 @@ describe("containerComputerStatus", () => {
   it("does not treat an unlabelled image under the local tag as prepared", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: JSON.stringify([{ Config: { Labels: {} } }]),
       [`docker inspect ${CONTAINER}`]: new Error("no such container"),
@@ -923,7 +926,7 @@ describe("Cua integration", () => {
     const png = validPng;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -950,7 +953,7 @@ describe("Cua integration", () => {
     const png = validPng;
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect(),
@@ -975,7 +978,7 @@ describe("containerComputerAction", () => {
   it("never removes an exact-name container without Sagax ownership labels", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({
@@ -992,7 +995,7 @@ describe("containerComputerAction", () => {
   it("removes a verified Sagax container even when its version labels are stale", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({
@@ -1019,8 +1022,8 @@ describe("containerComputerAction", () => {
   it("fails closed instead of giving Apple container an invalid dynamic-port spec", async () => {
     const target = perBotLocalVmTarget("bot-a");
     const fake = runner({
-      "/usr/bin/which docker": new Error("missing"),
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which docker": notInstalled(),
+      "/usr/bin/which podman": notInstalled(),
       "/usr/bin/which container": "container\n",
       "container system status": "running\n",
       [`container image inspect ${IMAGE}`]: appleImageInspect([appleImageVariant(preparedLabels)]),
@@ -1036,7 +1039,7 @@ describe("containerComputerAction", () => {
   it("does not create a VM before its managed image is prepared", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: new Error("missing image"),
       [`docker inspect ${CONTAINER}`]: new Error("no such container"),
@@ -1051,7 +1054,7 @@ describe("containerComputerAction", () => {
   it("resumes a compatible stopped desktop without removing it", async () => {
     const fake = runner({
       "/usr/bin/which docker": "docker\n",
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which podman": notInstalled(),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: preparedImageInspect(),
       [`docker inspect ${CONTAINER}`]: readyInspect({ State: { Running: false, FinishedAt: "2026-10-01T12:00:00Z" } }),
@@ -1210,7 +1213,7 @@ describe("setupCommands", () => {
 
 describe("localVmRecreatableOnDemand", () => {
   const linuxPodman = {
-    "/usr/bin/which docker": new Error("missing"),
+    "/usr/bin/which docker": notInstalled(),
     "/usr/bin/which podman": "podman\n",
     "podman info --format json": '{"host":{"arch":"amd64"}}\n',
   };
@@ -1248,8 +1251,8 @@ describe("localVmRecreatableOnDemand", () => {
 
   it("does not create anything when no container runtime is installed", async () => {
     const fake = runner({
-      "/usr/bin/which docker": new Error("missing"),
-      "/usr/bin/which podman": new Error("missing"),
+      "/usr/bin/which docker": notInstalled(),
+      "/usr/bin/which podman": notInstalled(),
     });
 
     const status = await containerComputerStatus(fake.run, "linux", SHARED_LOCAL_VM_TARGET);

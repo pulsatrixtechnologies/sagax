@@ -50,6 +50,8 @@ const mountsOf = (args: string[]) => args.flatMap((arg, index) => {
   return [{ Type: value("type"), Source: value("source"), Destination: value("target"), RW: !fields.includes("readonly") }];
 });
 
+const notInstalled = () => Object.assign(new Error("Command failed"), { code: 1, killed: false, signal: null, stderr: "" });
+
 /** A Docker holding at most one stopped, compatible desktop with these mounts. */
 function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mountinfo?: string }) {
   const calls: string[][] = [];
@@ -57,6 +59,7 @@ function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mounti
     calls.push([command, ...args]);
     const line = args.join(" ");
     if (command === "/usr/bin/which" && line === "docker") return { stdout: "docker\n" };
+    if (command === "/usr/bin/which") throw notInstalled();
     if (line === "info --format {{.ServerVersion}}") return { stdout: "29\n" };
     if (line === `image inspect ${IMAGE}`) return { stdout: JSON.stringify([{ Id: "sha256:img", Config: { Labels: labels } }]) };
     if (line === `inspect ${target.containerName}` && state.mounts) {
@@ -583,5 +586,67 @@ describe("replacing the first share", () => {
     const done = await changeSharedFolder(chosen, second, { status, act: action => containerComputerAction(action, fake.run, "linux", chosen) });
     expect(done).toMatchObject({ container: "missing", shared_folder: second, shared_folder_retry: null });
     expect(desktopFolders(chosen.key).map(row => row.folder)).toEqual([second]);
+  });
+});
+
+describe("computers with more than one engine", () => {
+  const podmanDown = "Cannot connect to Podman. Please verify your connection to the Linux system using `podman system connection list`\nError: unable to connect to Podman socket: dial unix /run/podman.sock: connect: connection refused";
+  const dockerDown = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?";
+  const refuse = (stderr: string) => Object.assign(new Error("Command failed"), { code: 125, killed: false, signal: null, stderr });
+  const editable = () => ({ mounts: [workspaceMount(chosen), folderMount(folder, true)] as unknown[] | null });
+  /** Each engine: a desktop state, or the error every one of its commands answers. */
+  const engines = (state: Record<"docker" | "podman", { mounts: unknown[] | null } | Error>, which: Partial<Record<string, Error>> = {}) => {
+    const calls: string[] = [];
+    const run: CommandRunner = async (command, args) => {
+      calls.push([command, ...args].join(" "));
+      if (command === "/usr/bin/which") {
+        const error = which[args[0]!] ?? (args[0] === "container" ? notInstalled() : null);
+        if (error) throw error;
+        return { stdout: args[0]! };
+      }
+      const engine = state[command as "docker" | "podman"];
+      if (engine instanceof Error) throw engine;
+      if (args[0] === "info") return { stdout: "{}" };
+      return docker(chosen, engine).run(command, args);
+    };
+    const status = (verifyAbsence?: boolean) => containerComputerStatus(run, "linux", chosen, { verifyAbsence, probeDesktop: false });
+    const act = (action: "remove" | "run") => containerComputerAction(action, run, "linux", chosen);
+    return { calls, status, act };
+  };
+  const grant = () => changeSharedFolder(chosen, folder,
+    { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() }, "edit");
+  beforeEach(() => rmSync(join(DATA_DIR, "desktop-engines.json"), { force: true }));
+
+  it("confirms a withdrawal and a plain removal while the other engine is stopped", async () => {
+    await grant();
+    const { calls, ...deps } = engines({ docker: editable(), podman: refuse(podmanDown) });
+    await expect(changeSharedFolder(chosen, folder, deps, "remove")).resolves.toMatchObject({ container: "missing" });
+    expect(calls.some(call => call.startsWith("docker rm"))).toBe(true);
+    const deleted = engines({ docker: editable(), podman: refuse(podmanDown) });
+    await expect(deleted.act("remove")).resolves.toMatchObject({ container: "missing" });
+  });
+
+  it("asks the engine that made the desktop", async () => {
+    await grant();
+    const mountinfo = `36 35 98:0 / ${SHARED_FOLDER_GUEST} rw - ext4 /dev/a rw\n`;
+    await engines({ docker: refuse(dockerDown), podman: { mounts: null, mountinfo } as never }).act("run");
+    // docker answers first now, and never held it
+    await expect(changeSharedFolder(chosen, folder, engines({ docker: { mounts: null }, podman: refuse(podmanDown) }), "remove"))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
+    const { calls, ...deps } = engines({ docker: { mounts: null }, podman: editable() });
+    await expect(changeSharedFolder(chosen, folder, deps, "remove")).resolves.toMatchObject({ container: "missing", shared_folder_retry: null });
+    expect(calls.some(call => call.startsWith("podman rm"))).toBe(true);
+    // confirmed gone: that engine may stay stopped from now on
+    await expect(engines({ docker: { mounts: null }, podman: refuse(podmanDown) }).act("remove")).resolves.toMatchObject({ container: "missing" });
+  });
+
+  it.each([
+    ["does not answer in time", Object.assign(refuse(""), { killed: true })],
+    ["refuses access", refuse("permission denied while trying to connect to the Docker daemon socket")],
+    ["cannot reach its machine in time", refuse("Cannot connect to Podman: dial tcp: i/o timeout")],
+  ])("stays unconfirmed when the other engine %s", async (_case, error) => {
+    await grant();
+    await expect(changeSharedFolder(chosen, folder, engines({ docker: editable(), podman: error }), "remove"))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
   });
 });

@@ -141,6 +141,11 @@ final class DecodingTests: XCTestCase {
 
         XCTAssertFalse(fleet.bots.isEmpty)
         XCTAssertFalse(fleet.groups.isEmpty)
+        let french = try JSONDecoder().decode(Fleet.self, from: Data(contentsOf: iosDirectory.appendingPathComponent("App/StorePreviewFR.json")))
+        XCTAssertEqual(french.bots.map(\.id), fleet.bots.map(\.id))
+        XCTAssertEqual(french.groups.map(\.name), ["Salle de lancement", "Général"])
+        XCTAssertEqual(french.bots.last?.title, "Ingénieur")
+        XCTAssertTrue(french.bots.first?.messages?.first?.text?.contains("exigences") == true)
     }
 
     /// Every bundled preview fleet the UI tests launch (`-threads-preview`,

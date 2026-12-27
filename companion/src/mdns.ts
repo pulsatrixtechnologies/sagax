@@ -1,24 +1,10 @@
-// mDNS / DNS-SD advertisement, so a phone finds this computer without
-// anyone typing an IP address.
-//
-// Written out rather than pulled in: the responder half of mDNS is a DNS
-// message encoder, a multicast socket, and a table of which questions we
-// answer — and the alternative is a dependency tree under the process that
-// holds the user's API keys and runs their agents. The house rule (don't
-// take a dependency where code will do) points the same way.
-//
-// Scope is deliberately the *responder* half of RFC 6762/6763 and no more:
-// we answer questions about our own service and announce ourselves. We do
-// not browse, and we do not probe for name conflicts before claiming a name
-// (§8.1) — the host record we claim is derived from a hash of the machine's
-// hostname, so a collision needs two machines with the same hostname on one
-// network, and the cost of that is a duplicate row in a picker rather than
-// anything broken.
-import { createHash } from "node:crypto";
+// IPv4 mDNS for phone pairing and independent nearby peer discovery.
+// Neither service probes for name conflicts before advertising.
+import { createHash, createHmac } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { hostname, networkInterfaces } from "node:os";
 
-import { lanInterfaces } from "./listener.ts";
+import { isPhysicalLan, lanInterfaces } from "./listener.ts";
 
 const MDNS_ADDRESS = "224.0.0.251";
 const MDNS_PORT = 5353;
@@ -98,7 +84,7 @@ export interface Question {
 
 export interface DnsMessage {
   id: number;
-  /** true for a response; we ignore those, we are not a browser */
+  /** true for a response */
   response: boolean;
   questions: Question[];
 }
@@ -162,6 +148,10 @@ function decodeName(buf: Buffer, start: number): { name: string; offset: number 
  * byte here arrived from the local network unauthenticated, so a malformed
  * packet must be a `null`, never a throw into the socket handler. */
 export function decodeMessage(buf: Buffer): DnsMessage | null {
+  return readMessage(buf)?.message ?? null;
+}
+
+function readMessage(buf: Buffer) {
   try {
     if (buf.length < 12) return null;
     const id = buf.readUInt16BE(0);
@@ -178,7 +168,7 @@ export function decodeMessage(buf: Buffer): DnsMessage | null {
       offset += 4;
       questions.push({ name: decoded.name, type, unicast: (klass & QU) !== 0 });
     }
-    return { id, response: (flags & 0x8000) !== 0, questions };
+    return { message: { id, response: (flags & 0x8000) !== 0, questions }, offset };
   } catch {
     return null;
   }
@@ -476,6 +466,85 @@ export function advertisableAddresses(interfaces = networkInterfaces(), platform
 }
 
 
+const PEER_TYPE = "_sagax-peer._udp";
+const PEER_SERVICE = PEER_TYPE + ".local";
+const ROTATION_MS = 15 * 60_000;
+
+export interface PeerDiscovery {
+  displayName: string;
+  /** Dedicated random discovery material shared with existing contacts. */
+  discoveryKey: Uint8Array;
+  contacts: readonly { contactId: string; displayName: string; discoveryKey: Uint8Array }[];
+  /** A discovery hint only. The contact transport still authenticates the peer. */
+  onPeer(peer: { displayName: string; rotatingId: string; contactId: string | null }): void;
+}
+
+function peerId(key: Uint8Array, epoch: number): string {
+  return createHmac("sha256", key).update("sagax-peer:" + epoch).digest("hex").slice(0, 32);
+}
+
+function peerService(options: PeerDiscovery, addresses: string[], epoch: number): ServiceInfo {
+  const name = peerId(options.discoveryKey, epoch);
+  return {
+    name, addresses, type: PEER_TYPE, host: name + ".local", port: MDNS_PORT,
+    txt: ["name=" + clampBytes(options.displayName.trim(), 250), "id=" + name],
+  };
+}
+
+function browseQuery(): Buffer {
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(1, 4);
+  return Buffer.concat([header, encodeName(PEER_SERVICE), Buffer.from([0, TYPE.PTR, 0, CLASS_IN])]);
+}
+
+// A browse answer carries PTR and TXT in either order, often in separate
+// sections. Only report complete pairs from the same validated datagram.
+function readPeers(buf: Buffer, offset: number) {
+  const instances = new Set<string>();
+  const names = new Map<string, string>();
+  try {
+    const count = buf.readUInt16BE(6) + buf.readUInt16BE(8) + buf.readUInt16BE(10);
+    for (let i = 0; i < count; i++) {
+      const owner = decodeName(buf, offset);
+      const name = owner.name.toLowerCase();
+      const type = buf.readUInt16BE(owner.offset);
+      const klass = buf.readUInt16BE(owner.offset + 2) & ~FLUSH;
+      const ttl = buf.readUInt32BE(owner.offset + 4);
+      let pos = owner.offset + 10;
+      offset = pos + buf.readUInt16BE(owner.offset + 8);
+      if (offset > buf.length) return [];
+      if (klass !== CLASS_IN || !ttl) continue;
+      if (type === TYPE.PTR && name === PEER_SERVICE) {
+        const target = decodeName(buf, pos);
+        if (target.offset !== offset) return [];
+        instances.add(target.name.toLowerCase());
+      } else if (type === TYPE.TXT && name.endsWith("." + PEER_SERVICE)) {
+        let id = "";
+        let displayName = "";
+        while (pos < offset) {
+          const length = buf[pos++];
+          if (pos + length > offset) return [];
+          const field = buf.toString("utf8", pos, pos + length);
+          if (field.startsWith("name=")) displayName = field.slice(5).trim();
+          if (field.startsWith("id=")) id = field.slice(3);
+          pos += length;
+        }
+        if (/^[a-f0-9]{32}$/.test(id) && name === id + "." + PEER_SERVICE && displayName) {
+          names.set(id, displayName);
+        }
+      }
+    }
+  } catch {
+    return [];
+  }
+  return Array.from(names, ([rotatingId, displayName]) => ({ rotatingId, displayName }))
+    .filter(peer => instances.has(peer.rotatingId + "." + PEER_SERVICE));
+}
+
+function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>) {
+  return Object.fromEntries(Object.entries(interfaces).filter(([name]) => isPhysicalLan(name)));
+}
+
 // ── the responder ──────────────────────────────────────────────────────
 
 /** The slice of `dgram.Socket` the responder drives. A structural seam
@@ -507,6 +576,7 @@ export interface ResponderOptions {
    * reaches the wire in CI, so the socket is where it can be asserted. */
   socketFactory?: () => ResponderSocket;
   platform?: NodeJS.Platform;
+  interfaces?: typeof networkInterfaces;
 }
 
 /** A Bonjour responder, small enough to read: it announces one service, and
@@ -521,12 +591,16 @@ export class MdnsResponder {
   private readonly port: number;
   private readonly multicast: boolean;
   private readonly socketFactory: () => ResponderSocket;
+  private readonly interfaces: typeof networkInterfaces;
+  private discovery?: PeerDiscovery;
+  private refresh?: ReturnType<typeof setInterval>;
   private readonly platform: NodeJS.Platform;
 
   constructor(options: ResponderOptions = {}) {
     this.port = options.port ?? MDNS_PORT;
     this.multicast = options.multicast ?? true;
     this.socketFactory = options.socketFactory ?? (() => createSocket({ type: "udp4", reuseAddr: true }));
+    this.interfaces = options.interfaces ?? networkInterfaces;
     this.platform = options.platform ?? process.platform;
   }
 
@@ -548,6 +622,16 @@ export class MdnsResponder {
    * never fatal: pairing by typed address still works, and a companion
    * feature must not take the harness down because port 5353 was busy. */
   async advertise(service: ServiceInfo): Promise<boolean> {
+    return this.start(service);
+  }
+
+  /** Start a standalone UDP responder and browser, independent of phone access. */
+  async discover(options: PeerDiscovery): Promise<boolean> {
+    const addresses = advertisableAddresses(physicalNetworks(this.interfaces()));
+    return this.start(peerService(options, addresses, Math.floor(Date.now() / ROTATION_MS)), options);
+  }
+
+  private async start(service: ServiceInfo, discovery?: PeerDiscovery): Promise<boolean> {
     await this.stop();
     if (!service.addresses.length) return false;
 
@@ -592,7 +676,7 @@ export class MdnsResponder {
         // On a Mac the default route may be a VPN tunnel (see
         // MAC_TUNNEL_INTERFACE), so there is no fallback: with no group
         // joined, discovery is not running.
-        if (this.platform === "darwin") {
+        if (discovery || this.platform === "darwin") {
           try {
             socket.close();
           } catch {
@@ -610,6 +694,11 @@ export class MdnsResponder {
 
     this.socket = socket;
     this.service = service;
+    this.discovery = discovery;
+    if (discovery) {
+      this.refresh = setInterval(() => this.announce(), 60_000);
+      this.refresh.unref?.();
+    }
     // RFC 6762 §8.3: announce more than once, spaced out, because the first
     // packet is the one most likely to be lost.
     for (const delay of [0, 1000, 3000]) {
@@ -623,6 +712,8 @@ export class MdnsResponder {
   /** Stop advertising, telling the network to forget us rather than letting
    * the records rot in caches for 75 minutes (RFC 6762 §10.1). */
   async stop(): Promise<void> {
+    clearInterval(this.refresh);
+    this.discovery = undefined;
     for (const timer of this.timers.splice(0)) clearTimeout(timer);
     const socket = this.socket;
     const service = this.service;
@@ -665,12 +756,23 @@ export class MdnsResponder {
     });
   }
 
+  private rotate() {
+    if (!this.discovery || !this.socket || !this.service) return;
+    const next = peerService(this.discovery, this.service.addresses, Math.floor(Date.now() / ROTATION_MS));
+    if (next.name === this.service.name) return;
+    this.send(this.socket, encodeResponse(announcement(this.service), [], { ttl: 0 }), next.addresses);
+    this.service = next;
+  }
+
   /** Say we are here, unprompted. Sent a few times, because the first packet
    * is the one most likely to be lost (RFC 6762 §8.3). */
   private announce() {
     if (!this.socket || !this.service) return;
     try {
-      this.send(this.socket, encodeResponse(announcement(this.service)), this.service.addresses);
+      this.rotate();
+      const ttl = this.discovery ? TTL_HOST : undefined;
+      this.send(this.socket, encodeResponse(announcement(this.service), [], { ttl }), this.service.addresses);
+      if (this.discovery) this.send(this.socket, browseQuery(), this.service.addresses);
     } catch {
       /* the interface may have gone away between timer and send */
     }
@@ -684,9 +786,24 @@ export class MdnsResponder {
     // a small query into a larger answer aimed wherever the attacker likes,
     // and the answer is bigger than the question, which is the whole trick.
     // Dropped before decoding, so a packet from off-link costs nothing.
-    if (!isOnLink(from)) return;
-    const message = decodeMessage(buf);
-    if (!message || message.response || !message.questions.length) return;
+    const interfaces = this.interfaces();
+    if (!isOnLink(from, this.discovery ? physicalNetworks(interfaces) : interfaces)) return;
+    const parsed = readMessage(buf);
+    if (!parsed) return;
+    const { message, offset } = parsed;
+    if (message.response) {
+      const discovery = this.discovery;
+      if (!discovery || fromPort !== MDNS_PORT) return;
+      const epoch = Math.floor(Date.now() / ROTATION_MS);
+      for (const peer of readPeers(buf, offset)) {
+        if (peer.rotatingId === this.service.name || peer.rotatingId === peerId(discovery.discoveryKey, epoch)) continue;
+        const contact = discovery.contacts.find(c => peerId(c.discoveryKey, epoch) === peer.rotatingId);
+        discovery.onPeer({ ...peer, contactId: contact?.contactId ?? null });
+      }
+      return;
+    }
+    if (!message.questions.length) return;
+    this.rotate();
     const { answers, additionals } = answersFor(message, this.service);
     if (!answers.length) return;
 
@@ -698,7 +815,10 @@ export class MdnsResponder {
     const packet = encodeResponse(
       answers,
       additionals,
-      legacy ? { id: message.id, questions: message.questions, legacy: true } : {},
+      {
+        ttl: this.discovery ? TTL_HOST : undefined,
+        ...(legacy ? { id: message.id, questions: message.questions, legacy: true } : {}),
+      },
     );
     try {
       // A unicast answer goes back the way the question came — the kernel

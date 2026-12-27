@@ -45,6 +45,11 @@ const interfaceRank = (name: string): number => {
   return 1;
 };
 
+/** Peer discovery must never fall back to a tunnel or an unknown adapter. */
+export function isPhysicalLan(name: string): boolean {
+  return interfaceRank(name) === 0;
+}
+
 /** Every IPv4 address a phone on the same network could dial, most reachable
  * first. Link-local (169.254/16) is dropped: it means DHCP failed and nothing
  * will reach us.

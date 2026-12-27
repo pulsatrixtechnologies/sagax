@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, aroundEach } from "vitest";
+import { afterAll, afterEach, aroundEach, expect } from "vitest";
 
 import { flushOwnedFilesSync } from "../atomic.ts";
 import { removeTempDir } from "./cleanup.ts";
@@ -13,6 +13,10 @@ import { releaseRecordedTempDirs } from "./temp-dirs.ts";
 // Old names in the developer's shell (OMB_DATA_DIR) become SAGAX_* first, so
 // the deletes below catch them too.
 import "../../electron/legacy-env-boot.mjs";
+
+if (expect.getState().testPath?.replaceAll("\\", "/").includes("/companion/test/")) {
+  await import("../../companion/test/write-guard.ts");
+}
 
 const home = mkdtempSync(join(tmpdir(), "omb-test-home-"));
 process.env.HOME = home;

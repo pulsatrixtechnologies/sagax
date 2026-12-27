@@ -185,6 +185,11 @@ public final class DemoServer: @unchecked Sendable {
             return encode(CompanionClient.HealthIdentity(app: CompanionClient.HealthIdentity.expectedApp))
         case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "overview":
             return overview(botId: parts[2])
+        case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "activity":
+            lock.lock(); defer { lock.unlock() }
+            guard bots.contains(where: { $0.id == parts[2] }) else { return refusal(status: 404) }
+            // The demo has no task history. Both the panel and filtered history read this list.
+            return encode(["items": [BotActivityItem]()])
         case ("GET", ["api", "routines"]):
             lock.lock(); defer { lock.unlock() }
             return encode(RoutinesResponse(routines: routines, runs: runs))

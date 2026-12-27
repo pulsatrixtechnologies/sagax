@@ -578,7 +578,7 @@ struct ChatView: View {
         // Release (-O, whole module) compiler abort with "non-terminating type
         // substitution" in ChatView.body (0.5.22, after #763).
         AnyView(screenLifecycle)
-        .task {
+        .task(id: session.pendingDot?.id) {
             takePendingPanelDoor(session.pendingPanelDoor)
             takeDotAction()
         }
@@ -609,7 +609,6 @@ struct ChatView: View {
                     panelSection = .access
                     showingPanel = true
                 }
-                .onValueChange(of: session.pendingDot) { _ in takeDotAction() }
                 .onValueChange(of: session.pendingPanelDoor) { door in
                     takePendingPanelDoor(door)
                 }

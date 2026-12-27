@@ -275,6 +275,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       const previous = roster;
       roster = mac && Array.isArray(data?.bots) && data.bots.length && data.labels ? data : null;
       if (!roster || owner !== page() || roster.scope !== previous?.scope) close();
+      if (panel && dotId && dotId !== roster?.dot?.botId && !view?.voice?.call) close();
       syncDot();
       syncKey(enabled);
       if (resume && roster && page()) {

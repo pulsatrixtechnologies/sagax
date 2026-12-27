@@ -51,6 +51,7 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import { containerAbsent, inspectContainer } from "./container-presence.ts";
 import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
@@ -385,12 +386,6 @@ export async function containerRuntimeStatus(
   };
 }
 
-function containerAbsent(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const { stderr, killed, signal } = error as Error & { stderr?: string; killed?: boolean; signal?: string };
-  return !killed && !signal && /\bno such (?:container|object)\b/i.test(stderr || error.message);
-}
-
 function folderProblem(status: ContainerComputerStatus) {
   return status.shared_folders?.map(row => sharedFolderProblem(row.folder)).find(Boolean) ?? sharedFolderProblem(status.shared_folder);
 }
@@ -628,7 +623,7 @@ export async function containerComputerStatus(
   }
 
   try {
-    const { stdout } = await runner(status.runtime, ["inspect", target.containerName]);
+    const { stdout } = await inspectContainer(runner, status.runtime, target.containerName);
     if (status.runtime === "container") {
       const inspected = JSON.parse(stdout) as Array<{
         configuration?: {
@@ -712,16 +707,16 @@ export async function containerComputerStatus(
       status.viewer_url = viewerUrl(viewerPassword(detail?.Config?.Env), status.viewer_port);
     }
   } catch (error) {
-    status.container = containerAbsent(error) ? "missing" : "unknown";
+    status.container = containerAbsent(error, status.runtime, target.containerName) ? "missing" : "unknown";
     // The preferred engine can change between probes. A withdrawal needs
     // confirmation from the other installed engines as well.
     if (options.verifyAbsence && status.container === "missing") {
       for (const engine of status.available) {
         if (engine === status.runtime) continue;
         try {
-          await runner(engine, ["inspect", target.containerName]);
+          await inspectContainer(runner, engine, target.containerName);
         } catch (other) {
-          if (containerAbsent(other)) continue;
+          if (containerAbsent(other, engine, target.containerName)) continue;
         }
         status.container = "unknown";
         break;

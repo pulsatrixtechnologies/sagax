@@ -124,6 +124,35 @@ const appleRuntime = {
   "container system status": "running\n",
 };
 
+/** What Apple container 1.0.0 and later print for a name they do not hold. */
+function appleMissing(name: string): Error {
+  const stderr = `Error: notFound: "container not found: ${name}"\n`;
+  return Object.assign(new Error(`Command failed: container inspect ${name}\n${stderr}`), { code: 1, killed: false, signal: null, stderr });
+}
+
+describe("an Apple container desktop that does not exist", () => {
+  const image = { [`container image inspect ${IMAGE}`]: appleImageInspect([appleImageVariant(preparedLabels)]) };
+  const status = (reply: string | Error) => {
+    const fake = runner({ ...appleRuntime, ...image, [`container inspect ${CONTAINER}`]: reply });
+    return containerComputerStatus(fake.run, "darwin", SHARED_LOCAL_VM_TARGET, { verifyAbsence: true });
+  };
+
+  it.each([["1.0.0", appleMissing(CONTAINER)], ["0.5.0", "[]\n"]])("is missing, and can be created (%s)", async (_version, reply) => {
+    const seen = await status(reply);
+    expect(seen.container).toBe("missing");
+    expect(localVmRecreatableOnDemand(seen)).toBe(true);
+    const fake = runner({ ...appleRuntime, ...image, [`container inspect ${CONTAINER}`]: reply });
+    await expect(containerComputerAction("remove", fake.run, "darwin")).resolves.toMatchObject({ container: "missing" });
+  });
+
+  it("stays unknown on any other reply", async () => {
+    for (const reply of [appleMissing("another-desktop"), appleMissing(`${CONTAINER}-p1`), new Error("XPC connection error: Connection invalid"),
+      Object.assign(appleMissing(CONTAINER), { killed: true }), "", "{}"]) {
+      expect((await status(reply)).container).toBe("unknown");
+    }
+  });
+});
+
 describe("Apple container image inspection", () => {
   it("reads the Linux ARM64 variant, preserving the inspected image digest", async () => {
     const fake = runner({
@@ -131,7 +160,7 @@ describe("Apple container image inspection", () => {
       [`container image inspect ${IMAGE}`]: appleImageInspect([
         appleImageVariant({}, "amd64"), appleImageVariant(preparedLabels),
       ]),
-      [`container inspect ${CONTAINER}`]: new Error("no such container"),
+      [`container inspect ${CONTAINER}`]: appleMissing(CONTAINER),
     });
     const status = await containerComputerStatus(fake.run, "darwin");
     expect(status.image).toBe(true);
@@ -147,7 +176,7 @@ describe("Apple container image inspection", () => {
       const fake = runner({
         ...appleRuntime,
         [`container image inspect ${IMAGE}`]: JSON.stringify(image),
-        [`container inspect ${CONTAINER}`]: new Error("no such container"),
+        [`container inspect ${CONTAINER}`]: appleMissing(CONTAINER),
       });
       const status = await containerComputerStatus(fake.run, "darwin");
       expect(status.image).toBe(false);
@@ -171,7 +200,7 @@ describe("Apple container image inspection", () => {
     const fake = runner({
       ...appleRuntime,
       [`container image inspect ${IMAGE}`]: appleImageInspect(variants as unknown[]),
-      [`container inspect ${CONTAINER}`]: new Error("no such container"),
+      [`container inspect ${CONTAINER}`]: appleMissing(CONTAINER),
     });
     const status = await containerComputerStatus(fake.run, "darwin");
     expect(status.image).toBe(false);
@@ -196,7 +225,7 @@ describe("managed image preparation", () => {
         if (!prepared) throw new Error("missing image");
         return { stdout: runtime === "container" ? appleImageInspect([appleImageVariant(preparedLabels)]) : preparedImageInspect() };
       }
-      if (args[0] === "inspect") throw new Error("no such container");
+      if (args[0] === "inspect") throw runtime === "container" ? appleMissing(args[1]!) : new Error("no such container");
       if (args.join(" ") === (runtime === "container" ? `image pull ${BASE_IMAGE}` : `pull ${BASE_IMAGE}`)) {
         return { stdout: "pulled" };
       }
@@ -995,7 +1024,7 @@ describe("containerComputerAction", () => {
       "/usr/bin/which container": "container\n",
       "container system status": "running\n",
       [`container image inspect ${IMAGE}`]: appleImageInspect([appleImageVariant(preparedLabels)]),
-      [`container inspect ${target.containerName}`]: new Error("no such container"),
+      [`container inspect ${target.containerName}`]: appleMissing(target.containerName),
     });
 
     await expect(containerComputerAction("run", fake.run, "darwin", target)).rejects.toThrow(

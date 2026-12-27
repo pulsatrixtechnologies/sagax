@@ -18,6 +18,7 @@ import { TranscriptDate } from "./BotExchangeChip";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { CHAT_BUBBLE_TEXT_CLASS, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { cn } from "@/lib/cn";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { toggleScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
@@ -63,7 +64,7 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
   const task = renaming === bot.threadId && bot.tasks?.find((entry) => entry.threadId === renaming);
   if (task) return (
     <RenameTitle
-      value={task.title}
+      value={threadTitleForDisplay(task.title)}
       forceEditing
       inputLabel={t("task.renameAria")}
       maxLength={80}

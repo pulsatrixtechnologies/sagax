@@ -12,7 +12,7 @@ import {
   useState,
   type DependencyList,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
 import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
@@ -161,6 +161,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
+
+  useReaderOpens(scrollRef, () => setBottomFollow(false));
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.

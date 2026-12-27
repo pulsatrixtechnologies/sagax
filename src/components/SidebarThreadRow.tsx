@@ -405,7 +405,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       </span>}
       <button ref={actionRef} type="button" aria-label={t("task.actions", { title: label })} aria-expanded={Boolean(menu)}
         onClick={(event) => { if (menu) { setMenu(null); return; } const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); }}
-        className={cn(bubble ? "absolute inset-y-0 right-1 my-auto" : "mr-0.5", "flex size-6 shrink-0 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70")}>
+        className={cn("mr-0.5 flex size-6 shrink-0 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70")}>
         <MoreHorizontal size={bubble ? 16 : 13} />
       </button>
     </div>

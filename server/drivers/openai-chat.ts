@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import type { ProviderInstance, RuntimeEvent, RuntimeEventListener, SendTurnInput, TurnAccessInput } from "../contracts.ts";
 import { newEventId } from "../contracts.ts";
 import { chatUserContent } from "./chat-images.ts";
-import { chatAudio } from "./chat-audio.ts";
+import { withRecordings } from "./chat-audio.ts";
 import { promptHalves, sectionDelta, sectionFingerprints, volatileContextNote, volatileSectionsUpdate, withContextNote } from "./prompt-split.ts";
 import { ChatProtocolError } from "./openai-chat-protocol.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
@@ -302,9 +302,6 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
 
   const seesImages = (turn: SendTurnInput) =>
     options.imageInput?.(turn.model || options.models().default) ?? true;
-  // Audio is the other way round: a model hears only when its row says so.
-  const seesAudio = (turn: SendTurnInput) =>
-    options.audioInput?.(turn.model || options.models().default) ?? false;
   const messagesFor = (turn: SendTurnInput, apiKey: string, readAhead = false): OpenAIChatMessage[] => {
     // The system message is the head of the resent prefix, so only the
     // stable half belongs there: a volatile edit must not re-price the
@@ -341,12 +338,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
     const userTurn = note ? { ...turn, text: withContextNote(note, turn.text) } : turn;
     const plain = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
-    // A model that listens receives the recording beside the words; one that
-    // does not keeps the text, tag and transcript it had.
-    const heard = seesAudio(userTurn) && userTurn.audios?.length ? userTurn.audios.map(chatAudio) : [];
-    const content = heard.length
-      ? [...(Array.isArray(plain) ? plain : [{ type: "text" as const, text: plain }]), ...heard]
-      : plain;
+    const listens = options.audioInput?.(turn.model || options.models().default) ?? false; // only when its row says so
+    const content = withRecordings(plain, listens ? userTurn.audios : undefined);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
     const system = halves.stable ?? turn.system;
@@ -425,8 +418,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       capabilities: { ...(options.computerUse ? { computerMcp: options.tools !== false,
         localComputerMcp: options.tools !== false,
         browserMcp: options.tools !== false, nativeImageInput: true, images: true } : {}),
-        // Structured audio rides only when the endpoint answers per model.
-        ...(options.audioInput ? { nativeAudioInput: true } : {}),
+        ...(options.audioInput ? { nativeAudioInput: true } : {}), // only when the endpoint answers per model
         // Its tool loop only reaches MCP servers; nothing runs on this machine.
         withholdsHostTools: true,
         sessionModelSwitch: "in-session", customMcp: options.tools !== false, agentsMcp: options.tools !== false,

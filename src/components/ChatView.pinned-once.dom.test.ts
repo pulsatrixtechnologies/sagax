@@ -141,9 +141,14 @@ describe("an ask that waits is drawn once (#3681)", () => {
     try {
       const command = "echo " + "report ".repeat(36) + "final";
       await render([person, words, question(), approval({ subtitle: command, toolInput: JSON.stringify({ command }) }), after]);
-      expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
-      expect(transcript().querySelector("[data-inline-approval]")?.textContent).toContain(command);
-      expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+      expect(pinned()?.textContent).toContain(QUESTION);
+      // the approval is one line in this layout (#9890): its sheet holds the whole command
+      const line = transcript().querySelector<HTMLButtonElement>("[data-inline-approval] [data-approval-detail]")!;
+      act(() => line.click());
+      expect(document.querySelector("[data-approval-sheet]")?.textContent).toContain(command);
+      expect(document.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+      act(() => document.querySelector<HTMLElement>("[data-approval-sheet]")!.click());
+      expect(document.querySelector("[data-approval-sheet]")).toBeNull();
       expect(pinned()?.className).toContain(chatBubbleWidthClasses().fit);
     } finally {
       act(() => interfaceLayoutChoice.set("sagax"));

@@ -231,8 +231,11 @@ public struct UILayout {
         var current = state(zone)
         guard zone.items.contains(id), let from = current.order.firstIndex(of: id) else { return }
         if zone.hasField, neighbour == "field", let left = current.left {
-            if from == left { current.left = left + 1 }
-            if from == left - 1 { current.left = left - 1 }
+            // past a button this device does not list (the usage pill on a
+            // phone), too: it lands on the other side, against the field
+            current.order.remove(at: from)
+            current.order.insert(id, at: from >= left ? left : left - 1)
+            current.left = from >= left ? left + 1 : left - 1
         } else {
             guard let to = current.order.firstIndex(of: neighbour), from != to else { return }
             current.order.remove(at: from)

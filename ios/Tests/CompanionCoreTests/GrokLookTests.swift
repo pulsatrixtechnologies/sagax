@@ -66,6 +66,18 @@ final class GrokLookTests: XCTestCase {
         XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "dictation", "voice"])
     }
 
+    /// The phone's editor does not list the usage pill, which stands between
+    /// the field and the microphone: one step up still crosses the field.
+    func testTheMicrophoneCrossesTheFieldPastTheUsagePill() {
+        var layout = UILayout()
+        layout.move(.grokBar, "dictation", beside: "field")
+        XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["plus", "dictation"])
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "voice"])
+        layout.move(.grokBar, "dictation", beside: "field")
+        XCTAssertEqual(layout.composerItems(beforeField: true, in: .grokBar), ["plus"])
+        XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["dictation", "usage", "voice"])
+    }
+
     /// The + card, the search filters and the round buttons are the person's
     /// too [M-20261220-058].
     func testTheOtherPartsHideAndMove() {

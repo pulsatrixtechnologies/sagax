@@ -643,6 +643,7 @@ export async function containerComputerStatus(
         status?: { state?: string };
       }>;
       const detail = inspected[0];
+      if (!detail) throw new Error("Empty desktop inspection");
       status.container = detail?.status?.state === "running" ? "running" : "stopped";
       status.network = applePortsAreLocal(detail?.configuration?.publishedPorts) ? "loopback" : "unsafe";
       status.viewer_port = appleViewerPort(detail?.configuration?.publishedPorts, target.viewerPort);
@@ -684,6 +685,7 @@ export async function containerComputerStatus(
         Image?: string;
       }>;
       const detail = inspected[0];
+      if (!detail) throw new Error("Empty desktop inspection");
       status.container = detail?.State?.Running ? "running" : "stopped";
       status.stopped_at = status.container === "stopped" ? detail?.State?.FinishedAt ?? null : null;
       status.started_at = status.container === "running" ? detail?.State?.StartedAt ?? null : null;
@@ -1008,7 +1010,7 @@ export async function containerComputerAction(
       }
     }
   }
-  return containerComputerStatus(runner, platform, target);
+  return containerComputerStatus(runner, platform, target, { verifyAbsence: action === "remove" });
 }
 
 /** Cheap capacity probe used by the per-bot pool. It deliberately checks an

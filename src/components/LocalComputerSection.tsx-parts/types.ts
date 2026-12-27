@@ -22,7 +22,7 @@ export interface Status {
   image: boolean;
   imageMatches: boolean;
   managed: boolean;
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   network: "loopback" | "unsafe" | "unknown";
   security: "hardened" | "unsafe" | "unknown";
   persistence: "durable" | "unsafe" | "unknown";
@@ -64,7 +64,7 @@ export interface LocalVmInventoryInstance {
   name: string;
   destination: "auto" | "cloud" | "vm" | "local" | "browser" | "off";
   /** missing: only its saved shared folder remains. */
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   ready: boolean;
   managed: boolean;
   problem: string | null;

@@ -191,7 +191,7 @@ describe("changing it", () => {
     ({ daemonUp: true, image: true, managed: true, container: "running", persistence: "durable", ...over }) as ContainerComputerStatus;
 
   it("creates a running desktop again with the folder, and again without it", async () => {
-    const act = vi.fn(async () => status({}));
+    const act = vi.fn(async (action: string) => status({ container: action === "remove" ? "missing" : "running" }));
     await changeSharedFolder(chosen, folder, { status: async () => status({}), act });
     expect(act.mock.calls).toEqual([["remove"], ["run"]]);
     expect(desktopSharedFolder(chosen.key)).toBe(folder);
@@ -426,6 +426,34 @@ describe("confirming withdrawals", () => {
     await expect(changeSharedFolder(chosen, legacy ? null : folder, { status, act: vi.fn() }, legacy ? undefined : "remove"))
       .rejects.toMatchObject({ code: "shared_folder_unverified" });
     expect(desktopSharedFolder(chosen.key)).toBeNull();
+  });
+
+  it("checks the same engine through removal", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder, true)] });
+    let first = true;
+    const status = async () => {
+      if (first) {
+        first = false;
+        return containerComputerStatus(fake.run, "linux", chosen);
+      }
+      return { runtime: "podman", available: ["podman"], container: "missing", daemonUp: true } as ContainerComputerStatus;
+    };
+    await expect(changeSharedFolder(chosen, folder, { status, act: status }, "remove"))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
+    expect(desktopSharedFolder(chosen.key)).toBeNull();
+  });
+
+  it("requires a definitive reply to remove", async () => {
+    const fake = docker(chosen, { mounts: null });
+    const runner: CommandRunner = async (cmd, args) => {
+      if (args[0] === "inspect") throw Object.assign(new Error("timeout"), { killed: true, stderr: "No such object" });
+      return fake.run(cmd, args);
+    };
+    await expect(containerComputerAction("remove", runner, "linux", chosen))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
+    await expect(containerComputerAction("remove", fake.run, "linux", chosen))
+      .resolves.toMatchObject({ container: "missing" });
   });
 
   it("requires the selected name", async () => {

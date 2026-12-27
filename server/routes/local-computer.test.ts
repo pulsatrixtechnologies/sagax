@@ -8,8 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { createLocalVmActions } from "../index-leaves/localVmActions.ts";
-import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget } from "../computer/container-computer.ts";
-import { desktopSharedFolder, setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
+import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget, type ContainerComputerStatus } from "../computer/container-computer.ts";
+import { changeSharedFolder, desktopFolders, desktopSharedFolder, setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import {
@@ -290,6 +290,15 @@ describe("createLocalComputerRoutes", () => {
         const path = shared ? "/api/local-computer/shared-folder" : "/api/bots/b1/local-computer/shared-folder";
         expect((await share(deps, path, null)).sent?.status).toBe(409);
         expect(desktopSharedFolder(target.key)).toBeNull();
+        for (const change of ["read", "remove"]) {
+          await changeSharedFolder(target, folder, {
+            status: async () => ({ daemonUp: true, container: "missing" } as ContainerComputerStatus),
+            act: vi.fn(),
+          }, "edit");
+          const result = await call(deps, { method: "POST", path, headers: { "content-type": "application/json" }, body: { folder, change } });
+          expect(result.sent?.status).toBe(409);
+          expect(desktopFolders(target.key).map(row => row.access)).toEqual(change === "read" ? ["read"] : []);
+        }
         expect(busy.has(target.key)).toBe(true);
       } finally {
         setDesktopSharedFolder(target.key, null);

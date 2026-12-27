@@ -107,7 +107,7 @@ function changed(rows: DesktopFolder[], folder: string | null, change?: FolderCh
   const access = change ?? "read";
   const prior = rows.find(row => row.folder === folder);
   const identity = access === "read" && prior?.access === "edit" ? prior.identity : folderIdentity(folder);
-  if (rows.some(row => row.folder === folder)) {
+  if (prior) {
     return rows.map(row => row.folder === folder ? { ...row, access, identity } : row);
   }
   if (rows.some(row => insideFolderRoots(folder, [row.folder]) || insideFolderRoots(row.folder, [folder]))) {
@@ -233,30 +233,34 @@ export async function changeSharedFolder(
     !next.some(item => item.folder === row.folder && (row.access === "read" || item.access === "edit")));
   if (revoking) save(target.key, next);
   if (deps.busy) throw refusal("in_use", "The Local VM is busy. Stop the turn first");
-  const before = await deps.status(revoking);
-  if (before.container === "unknown" || (revoking && !before.daemonUp)) throw sharedFolderUnverified();
-  const exists = before.container !== "missing";
-  if (!revoking && JSON.stringify(previous) === JSON.stringify(next) && (!exists || before.persistence === "durable")) return before;
-  if ((change || folder !== null) && !before.daemonUp) throw refusal("runtime_stopped", before.problem ?? "Start the container runtime first");
-  if (!revoking && before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
   if (revoking) {
-    if (!exists) return before;
-    const result = await deps.act("remove").catch(() => { throw sharedFolderUnverified(); });
-    const confirmed = await deps.status(true);
-    if (!confirmed.daemonUp || confirmed.container !== "missing" ||
-        confirmed.runtime !== before.runtime || result.runtime !== before.runtime ||
-        before.available?.some(engine => !confirmed.available.includes(engine))) throw sharedFolderUnverified();
+    const unverified = (): never => { throw sharedFolderUnverified(); };
+    const before = await deps.status(true).catch(unverified);
+    if (!before.daemonUp || before.container === "unknown") throw sharedFolderUnverified();
+    if (before.container === "missing") return before;
+    const result = await deps.act("remove").catch(unverified);
+    if (result.runtime !== before.runtime || result.container !== "missing") throw sharedFolderUnverified();
+    const confirmed = await deps.status(true).catch(unverified);
+    if (!confirmed.daemonUp || confirmed.container !== "missing" || confirmed.runtime !== before.runtime ||
+        before.available?.some(engine => !confirmed.available?.includes(engine))) throw sharedFolderUnverified();
     if (before.container !== "running" || !before.image) return confirmed;
     const started = await deps.act("run");
     if (started.container !== "running" || started.persistence !== "durable") throw sharedFolderUnverified();
     return started;
   }
+
+  const before = await deps.status();
+  if (!before.daemonUp) throw refusal("runtime_stopped", before.problem ?? "Start the container runtime first");
+  if (before.container === "unknown") throw sharedFolderUnverified();
+  const exists = before.container !== "missing";
+  if (JSON.stringify(previous) === JSON.stringify(next) && (!exists || before.persistence === "durable")) return before;
+  if (before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
   if (change && exists) await deps.act("remove");
   if (!stillSaved(target.key, previous) || staleFolder(next)) throw changedFolder();
   save(target.key, next);
   const running = before.container === "running" && before.image;
   try {
-    if (!before.daemonUp || !exists) return await deps.status();
+    if (!exists) return await deps.status();
     const removed = change ? await deps.status() : await deps.act("remove");
     if (!running) return removed;
     const started = await deps.act("run");

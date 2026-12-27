@@ -126,8 +126,6 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   if (bundle.person !== input.person || bundle.computerId !== input.computerId || bundle.threadId !== basename(dirname(dirname(directory))) || !bundle.botId || !bundle.returns) return;
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
   const journal = loadJournal(directory, atRest);
-  // A reconnect while still online belongs to the same wake.
-
   const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
@@ -146,6 +144,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     }
     return;
   }
+  // A reconnect while still online belongs to the same wake.
   if (journal.denied === input.wakeId && input.access() === "ask") {
     tell(journal, bundle.returns, input, where, save);
     return;
@@ -229,7 +228,7 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
     const held = await run.review(candidate);
     if (held === "timeout" || !run.open()) return;
     if (held) {
-      if (held.behavior === "deny" && own && await sameOnComputer(run.send, candidate, bytes)) return { at: candidate };
+      if (held.behavior === "deny" && file.sent && candidate === file.to && await sameOnComputer(run.send, candidate, bytes)) return { at: candidate };
       return { rule: held };
     }
     run.note({ intended: candidate, n });
@@ -291,6 +290,8 @@ function tell(journal: Journal, returns: readonly LidFileReturn[], input: LidRet
   const waits = (state: FileState | undefined) => state?.at === undefined && state?.refused === undefined && state?.rule === undefined;
   if (denied) report.denied = returns.filter((file) => waits(journal.files[file.path])).length;
   if (fresh.length === 0 && !denied) return;
+  // Leave the settled entries untold if the conversation store fails.
+  // The next connection retries the announcement without another write.
   input.host?.announce({ ...where, report });
   for (const state of fresh) state.told = true;
   if (denied) journal.deniedTold = true;

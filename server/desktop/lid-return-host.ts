@@ -106,7 +106,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
       const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
       for (const line of lidReturnLines(input.report, languageOfPerson(input.person))) {
-        store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
+        store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: input.report.updateRequired ? `notice: ${line.text}` : line.text, ok: line.ok } });
       }
       // A rule's refusal goes to the decision journal, as it does for a write of an awake computer.
       const botName = store.bot(input.botId)?.name;

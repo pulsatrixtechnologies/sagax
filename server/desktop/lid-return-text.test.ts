@@ -131,5 +131,16 @@ it("says nothing in a conversation that is gone or no longer this person's", () 
 it("names the bot in room activity and explains why an update is required", () => {
   const { host, rows } = server({ room: true });
   host.announce({ person: "ada", botId: "bot-1", threadId: "t", report: report({ updateRequired: true }) });
-  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, tool: { name: expect.stringMatching(/update.*Maple/i) } });
+  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, tool: { name: expect.stringMatching(/^notice: update.*Maple/i) } });
+});
+
+it.each(["de", "es", "hi", "ja", "pt-BR", "uk", "zh", "zh-TW"])("uses the app language %s for every activity and card", language => {
+  const input = report({ returned: ["a"], keptBoth: [{ existing: "a", returned: "b" }], refused: [{ path: "c", reason: "EIO" }], denied: 1, updateRequired: true });
+  const english = lidReturnLines(input, "en");
+  lidReturnLines(input, language).forEach(({ text }, i) => {
+    expect(text).not.toBe(english[i]?.text);
+    expect(text).toContain("Maple");
+  });
+  const ask = { path: "a", rule: "R", computer: "Maple" };
+  expect(lidReturnAskSummary(ask, language)).not.toBe(lidReturnAskSummary(ask, "en"));
 });

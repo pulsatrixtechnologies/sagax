@@ -209,6 +209,7 @@ it("a file the computer refuses is said once and stays on the server, and the ne
   const made = world();
   const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
   const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
+  maple.chunked = false; // legacy desktop
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["small.txt"]);
@@ -249,6 +250,7 @@ it("a folder the computer cannot write in: the file stays on the server", async 
 it("a refusal is remembered when the return is cut and resumes", async () => {
   const made = world();
   const maple = asleep(made, { "big.txt": "x".repeat(1_200_000), "small.txt": "small\n" });
+  maple.chunked = false;
   maple.connect();
   await maple.work((operation) => (operation.path === maple.path("small.txt") ? "drop" : undefined));
   maple.quit();

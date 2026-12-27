@@ -1,3 +1,4 @@
+import { keptEntries } from "./kept-files.ts";
 import type { ReturnCards } from "./lid-return-groups.ts";
 import { randomUUID } from "node:crypto";
 // The bridge's side of the lid-close handoff (#8850): what a sleeping
@@ -93,6 +94,16 @@ export class LidHandoffs {
 
   /** A pending card only owns its bundle. A later connection takes over
    * that bundle once, without replaying other conversations. */
+  entries(person: string, threadId: string, device: Parameters<typeof keptEntries>[5]) {
+    return keptEntries(this.root, this.host, person, threadId, this.running, device);
+  }
+
+  get returnHost() { return this.host; }
+
+  retry(input: LidDelivery, directory: string, selected: Set<string>, cards: ReturnCards) {
+    this.start(directory, { ...input, selected }, cards);
+  }
+
   deliver(input: LidDelivery): void {
     if (!this.root) return;
     const cards: ReturnCards = new Map();

@@ -29,6 +29,7 @@ export const desktopBridgeCapabilities = z.object({
   agentSessions: z.boolean().optional(),
   /** write_file with `exclusive` creates a file and never replaces one
    * (#8850). A desktop without it is sent no returned file. */
+  chunkedReturn: z.boolean().optional(),
   exclusiveWrite: z.boolean().optional(),
 }).strict();
 export type DesktopBridgeCapabilities = z.infer<typeof desktopBridgeCapabilities>;
@@ -96,6 +97,8 @@ export const desktopBridgeOperation = z.object({
   final: z.boolean().optional(),
   /** write_file: create the file, and fail when the name exists (a link
    * included) instead of replacing it. */
+  transfer: z.string().uuid().optional(),
+  position: z.number().int().nonnegative().optional(),
   exclusive: z.literal(true).optional(),
   /** local_model: an endpoint id the desktop published. Not a URL. */
   endpoint: z.string().max(40).optional(),

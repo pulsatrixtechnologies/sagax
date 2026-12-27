@@ -42,12 +42,50 @@ const SYSTEM_REFRESH_MS = 30_000;
 
 const READ_DEFAULT = 256_000;
 const READ_MAX = 1_000_000;
+// Keep the handle private across chunks. Publishing with link is atomic and
+// fails if the name (even a symlink) has appeared during the transfer.
+const returnsInFlight = new Map();
+async function receiveReturn(target, { transfer, position, final }, data) {
+  let entry = returnsInFlight.get(transfer);
+  if (!entry && position === 0) {
+    const temp = path.join(path.dirname(target), ".return-" + randomUUID());
+    const handle = await fs.open(temp, "wx", 0o600);
+    entry = { temp, target, handle, offset: 0 };
+    returnsInFlight.set(transfer, entry);
+  }
+  if (!entry || entry.target !== target || entry.offset !== position || entry.busy) throw new Error("Return chunks out of order");
+  entry.busy = true;
+  clearTimeout(entry.timer);
+  const discard = async () => {
+    returnsInFlight.delete(transfer);
+    await entry.handle.close().catch(() => {});
+    await fs.unlink(entry.temp).catch(() => {});
+  };
+  try {
+    await entry.handle.writeFile(data);
+    entry.offset += data.length;
+    if (final) {
+      await entry.handle.close();
+      await fs.link(entry.temp, target);
+      await discard();
+    } else {
+      entry.busy = false;
+      entry.timer = setTimeout(discard, 180000);
+      entry.timer.unref();
+    }
+    return text("received " + entry.offset);
+  } catch (error) {
+    await discard();
+    throw error;
+  }
+}
+
 const WRITE_MAX = 1024 * 1024;
 const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
 const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app", "agent_sessions"]);
-const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive"]);
+const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive", "transfer", "position"]);
 /** Command variables (run_command, vm_run_command): API keys the person
  * exposed to this bot, by the names they chose. Names a shell or Sagax
  * needs never come from the server (server/vault/credential-command-env.ts). */
@@ -267,6 +305,7 @@ export function validBridgeOperation(operation) {
     if (operation[key] !== undefined && (typeof operation[key] !== "number" || !Number.isFinite(operation[key]) || operation[key] < 0)) return false;
   }
   if (operation.arguments !== undefined && (!operation.arguments || typeof operation.arguments !== "object" || Array.isArray(operation.arguments))) return false;
+  if (operation.transfer !== undefined && (operation.exclusive !== true || !/^[a-f0-9-]{36}$/.test(operation.transfer) || !Number.isSafeInteger(operation.position) || operation.position < 0 || typeof operation.final !== "boolean")) return false;
   if (operation.exclusive !== undefined && (operation.exclusive !== true || operation.action !== "write_file")) return false;
   if (!validCommandVariables(operation.env) || (operation.env !== undefined && operation.action !== "run_command" && operation.action !== "vm_run_command")) return false;
   if (operation.tmp_scope !== undefined && (typeof operation.tmp_scope !== "string" || !TMP_SCOPE.test(operation.tmp_scope) || !TMP_SCOPED_ACTIONS.has(operation.action))) return false;
@@ -520,6 +559,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
       if (data.length > WRITE_MAX) throw new Error("Files are limited to 1 MiB per write");
       await fs.mkdir(path.dirname(target), { recursive: true });
       await assertOutsideProtected(protectedRoots, target);
+      if (operation.transfer) return receiveReturn(target, operation, data);
       await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" }); // wx: fails on a name that exists, a link included
       return text(`wrote ${data.length} bytes to ${target}`);
     }
@@ -713,7 +753,14 @@ export function createDesktopBridge({
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
-          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret);
+          const send = async body => {
+            const connect = value => request(env, "/api/desktop-bridge/connect", value, signal, secret);
+            if (body.capabilities.exclusiveWrite) {
+              try { return await connect({ ...body, capabilities: { ...body.capabilities, chunkedReturn: true } }); }
+              catch (error) { if (error?.status !== 400) throw error; }
+            }
+            return connect(body);
+          };
           const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
           registered = { ...reply, id, secret };
           backoff.reset();

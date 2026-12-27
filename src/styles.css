@@ -4766,6 +4766,11 @@ html[data-morph]::view-transition-new(.morph-resting) {
     min-height: 44px;
   }
   .tool-call-line [data-step-source] { display: none; }
+  /* #9901: a counted row whose calls share no target has no second line */
+  [data-testid="activity-run-repeat"] > .tool-call-line:not(:has([data-step-target])) {
+    grid-template-areas: "icon label time chevron";
+    align-content: center;
+  }
 }
 .thinking-shimmer {
   position: relative;
@@ -7005,6 +7010,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+/* #9901: the reference skins' groups stand further from the window's ground
+   than the shared mix above draws them (1.2:1 and more). */
+[data-skin="reference-light"]:root,
+[data-skin="reference-dark"]:root {
+  --settings-card: color-mix(in srgb, var(--color-ink) 9.5%, var(--color-app));
+  --settings-card-line: color-mix(in srgb, var(--color-ink) 17%, var(--color-app));
+}
 /* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
    the theme's own colour here; the other themes name none and keep the blue. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {
@@ -7573,6 +7585,17 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
   & .code-gutter { opacity: 1; }
 }
+
+/* The answers of a floating card in a low window (#10796): Deny and Allow
+   once side by side, as easy to reach; what is wider reads under them. */
+.approval-low [data-approval-actions] {
+  & > div { display: contents; }
+  & > div > *, & > [data-mail-tool-covers] { order: 3; flex: 1 0 100%; margin: 0; }
+  & > [data-mail-tool-covers] { order: 2; }
+  & > div > :is([data-decision="deny"], [data-decision="allow"], [data-decision="review"]) { order: 1; flex: 1 1 0; }
+}
+/* the keyboard brings each answer up by itself: the line that says more stays out of its way */
+.approval-low:has(button:focus-visible) + [data-approval-more] { visibility: hidden; }
 
 /* A diagram wider than a phone's column (#10173): a shade at the edge where it
    goes on, gone once that end is reached. Drawn by the scroll itself. */

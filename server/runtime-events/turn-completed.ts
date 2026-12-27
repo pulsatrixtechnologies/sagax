@@ -633,14 +633,15 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         ...(answersPersonLine ? { personTurn: true } : {})
       }), replyAlerts));
     }
-    if (host.screenPollers.has(event.threadId) && host.askedForView(host.latestPersonText(event.threadId), "screen")) {
-      // views on request only (shared/requested-views.ts): the settled
-      // screenshot joins the chat only when the person asked to see the
-      // screen; the live screen panel is unchanged.
-      // the last live frame becomes a settled inline screen message —
-      // the screenshot-in-chat moment. One fresh capture first, so the
-      // frame shows the turn's END state (the final tool's poke may
-      // still be in flight).
+    // The last frame of a session that used a screen joins the chat once
+    // (#9883): whole when the person asked to see the screen
+    // (shared/requested-views.ts), else as one compact row. A turn parked for
+    // a sign-in has not finished.
+    const screenPoller = host.screenPollers.get(event.threadId);
+    const screenAsked = Boolean(screenPoller) && host.askedForView(host.latestPersonText(event.threadId), "screen");
+    if (screenAsked || (screenPoller?.touched && !turn.signInHandled && !waitingForSignIn)) {
+      // One fresh capture first, so the frame shows the turn's END state
+      // (the final tool's poke may still be in flight).
       //
       // Keep the thread busy until its bounded final capture releases
       // the screen: an accepted follow-up must not take the desktop
@@ -648,17 +649,21 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       const settleLeafId = host.store.activePath(event.threadId).at(-1)?.id;
       let timeout: ReturnType<typeof setTimeout>;
       const screenSettled = Promise.race([
-        host.finalScreenFrame(bot.id, event.threadId),
+        host.finalScreenFrame(bot.id, event.threadId, screenAsked),
         new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), host.SCREEN_SETTLE_TIMEOUT_MS); }),
       ]).then((frame) => {
         if (frame && isCurrent()) {
-          host.store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", requested: true, png: frame.png, mime: frame.mime });
+          if (frame.replaces) host.store.removeMessage(event.threadId, frame.replaces);
+          host.store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", ...(screenAsked ? { requested: true } : { finalCapture: true }), png: frame.png, mime: frame.mime });
         }
       }).catch(host.reportBackgroundError).finally(() => {
         clearTimeout(timeout);
       });
       void Promise.all([screenSettled, digestSettled]).finally(() => settleDirectTurn(true));
     } else {
+      // No closing frame: the poller ends with its turn. One left behind kept
+      // that turn's capture guard, so the next turn pictured nothing (#9883).
+      if (screenPoller) host.stopScreenPoller(bot.id, event.threadId);
       void digestSettled.finally(() => settleDirectTurn(true));
     }
   } else if (group && speaker) {

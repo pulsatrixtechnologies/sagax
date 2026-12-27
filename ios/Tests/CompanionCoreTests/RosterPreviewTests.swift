@@ -135,6 +135,14 @@ final class RosterPreviewTests: XCTestCase {
         }
     }
 
+    func testAFinalCaptureIsNeverThePreview() {
+        var capture = Message(id: "f", role: .bot, kind: .screen, at: 2)
+        capture.finalCapture = true
+        for detail in ActivityDetail.allCases {
+            XCTAssertEqual(rosterPreview([text("a", "plain words"), capture], detail: detail), "plain words")
+        }
+    }
+
     func testEmptyThreadPreviewsAsEmptyAtEveryLevel() {
         for detail in ActivityDetail.allCases {
             XCTAssertEqual(rosterPreview([], detail: detail), "")

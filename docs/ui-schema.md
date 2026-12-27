@@ -40,6 +40,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.messageActions.more` | `messageActions.more` | `chat.moreMenu.aria` | no | yes | 78, 0, 24, 24 | 24 x 24 | 1440 x 900 |
 | `chat.messageExtras.time` | `messageExtras.time` | `ui.customize.item.messageTime` | no | yes | 0, 28, 34, 16 | 28 x 16 | 1440 x 900 |
 | `chat.messageExtras.caption` | `messageExtras.caption` | `ui.customize.item.caption` | no | yes | 0, 0, 536, 21 | 28 x 21 | 1440 x 900 |
+| `chat.messageExtras.finalCapture` | `messageExtras.finalCapture` | `chat.finalScreen` | no | yes | 0, 0, 208, 54 | 28 x 28 | 1440 x 900 |
 | `chat.videoTools.play` | `videoTools.play` | `video.play` | no | yes | 0, 0, 34, 34 | 28 x 28 | 1440 x 900 |
 | `chat.videoTools.back` | `videoTools.back` | `ui.customize.item.seekBack` | no | yes | 36, 0, 34, 34 | 28 x 28 | 1440 x 900 |
 | `chat.videoTools.forward` | `videoTools.forward` | `ui.customize.item.seekForward` | no | yes | 72, 0, 34, 34 | 28 x 28 | 1440 x 900 |

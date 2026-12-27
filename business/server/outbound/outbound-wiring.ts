@@ -22,7 +22,7 @@ import { trackingLine } from "../../../shared/order-tracking.ts";
 import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 import type { PurchaseListing } from "../../../server/vault/credential-vault.ts";
 import {
-  applyResult, callAnswerNote, callCard, callCardText, callResultNote, OutboundCalls, placePhoneCall,
+  applyResult, callAnswerNote, callCard, callCardText, callResultNote, callWords, OutboundCalls, placePhoneCall,
   type IncomingCallResult, type OutboundCallRecord, type PlaceCallDeps,
   type PlacedCall,
 } from "./outbound-calls.ts";
@@ -64,7 +64,7 @@ export interface OutboundWiringDeps {
   /** The person's Perspicax id (the `sub` Perspicax signs), or null. */
   principalSub?(principalId: string): string | null;
   /** Start the bot's next turn with this note (index.ts dispatchSecretResume). */
-  wake(botId: string, threadId: string, messageId: string, prompt: string): void;
+  wake(botId: string, threadId: string, messageId: string, prompt: string, /** the number talked with, when the note holds what was said */ called?: string): void;
   now?: () => number;
   /** Server log line (never a number or a key). */
   log?(line: string): void;
@@ -570,7 +570,8 @@ export function outboundWiring(deps: OutboundWiringDeps) {
           ? { liveTranscript: outcome.result.transcript.map((line) => ({ speaker: line.speaker, text: line.text })) }
           : {}),
       });
-      deps.wake(outcome.row.botId, outcome.row.threadId, messageId ?? outcome.row.id, callResultNote(outcome.row, outcome.result, botName));
+      deps.wake(outcome.row.botId, outcome.row.threadId, messageId ?? outcome.row.id, callResultNote(outcome.row, outcome.result, botName),
+        ...(callWords(outcome.result) ? [outcome.row.request.to] as const : []));
       return "applied";
     },
 

@@ -42,6 +42,14 @@ describe("layoutCalendarDay", () => {
     expect([...day.crowded]).toEqual(["a"]);
   });
 
+  it("keeps a late wait beside its due time instead of wrapping over the midnight call", () => {
+    const day = layoutCalendarDay([
+      item("early", "call", at(0, 0)), item("late", "routine", at(23, 30)), item("w", "wait", at(23, 30)),
+    ], 1);
+    expect(day.overflow[0]!.at).toBe(at(23, 30));
+    expect(day.overflow[0]!.top).toBe(at(23, 0));
+  });
+
   it("draws one of many waits and lists the rest", () => {
     const day = layoutCalendarDay(["p", "q", "r", "s"].map((id) => item(id, "wait", at(9, 0))), 1);
     expect(ids(day.shown)).toEqual(["p"]);

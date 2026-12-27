@@ -701,7 +701,10 @@ const CalendarGrid = memo(function CalendarGrid({
               ))}
               {overflow.map((group) => {
                 const layout = collisionLayouts.get(group.id.slice("more-".length)) ?? { column: 0, columns: 1 };
-                const top = ((new Date(group.top).getHours() * 60 + new Date(group.top).getMinutes()) / 60) * hourHeight;
+                const nextDay = addDays(start, 1);
+                const top = group.top >= nextDay
+                  ? (24 + (group.top - nextDay) / 3_600_000) * hourHeight
+                  : ((new Date(group.top).getHours() * 60 + new Date(group.top).getMinutes()) / 60) * hourHeight;
                 return (
                   <div key={group.id} data-slot-more className={cn("absolute", moreOpen === group.id ? "z-40" : "z-20")} style={{ left: group.own ? 2 : `calc(${((layout.column + 1) / layout.columns) * 100}% - 34px)`, width: group.own ? "calc(100% - 4px)" : 30, top, height: Math.max(16, hourHeight / 2) }}>
                     <button ref={moreOpen === group.id ? moreButtonRef : undefined} type="button" aria-haspopup={profile ? "menu" : undefined} aria-expanded={moreOpen === group.id} aria-label={t("routineCalendar.moreAt", { count: group.items.length, time: niceTime(group.at) })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setMoreOpen((current) => current === group.id ? null : group.id); }} className="h-full w-full rounded-md border border-hairline/60 bg-raised px-0.5 text-center text-[11px] font-semibold text-ink-secondary hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent">+{group.items.length}</button>

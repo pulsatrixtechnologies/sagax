@@ -1,4 +1,4 @@
-import { groupCalendarSlots, packCalendarCollisions, SLOT_GROUP_MS, type CalendarCollisionItem } from "./routine-calendar";
+import { addDays, groupCalendarSlots, packCalendarCollisions, SLOT_GROUP_MS, startOfDay, type CalendarCollisionItem } from "./routine-calendar";
 
 /** `own`: a marker of waits alone, a row of its own at `top`; else the marker of a crowded half hour, beside its card. */
 export type CalendarOverflow<T> = { id: string; at: number; top: number; items: T[]; own: boolean };
@@ -42,6 +42,16 @@ export function layoutCalendarDay<T extends CalendarCollisionItem & { kind: stri
   ].sort((a, b) => a.from - b.from);
   for (const marker of overflow.filter((group) => group.own)) {
     for (const span of taken) if (span.from < marker.top + SLOT_GROUP_MS && marker.top < span.to) marker.top = span.to;
+    // Near midnight use the last free row above the wait. If even that
+    // is taken, the grid can scroll past its last hour.
+    const start = startOfDay(marker.at);
+    if (marker.top + SLOT_GROUP_MS > addDays(start, 1)) {
+      let above = marker.at - SLOT_GROUP_MS;
+      for (const span of taken.toReversed()) {
+        if (span.from < above + SLOT_GROUP_MS && above < span.to) above = span.from - SLOT_GROUP_MS;
+      }
+      if (above >= start) marker.top = above;
+    }
     taken.push({ from: marker.top, to: marker.top + SLOT_GROUP_MS });
     taken.sort((a, b) => a.from - b.from);
   }

@@ -12,6 +12,29 @@
 // (`SkinPalette.derived`).
 import Foundation
 
+/// Presets and the desktop's single custom colour share one stored string.
+/// The generated list enumerates presets only.
+public struct SkinTint: RawRepresentable, Hashable, Sendable, Codable {
+    public let rawValue: String
+
+    init(preset: String) { rawValue = preset }
+
+    public init?(rawValue: String) {
+        guard Self.allCases.contains(where: { $0.rawValue == rawValue }) ||
+            (rawValue.hasPrefix("custom:#") && rawValue.utf8.count == 14 &&
+             rawValue.suffix(6).allSatisfy({ $0.isASCII && $0.isHexDigit })) else { return nil }
+        self.rawValue = rawValue
+    }
+
+    var custom: SkinColor? {
+        rawValue.hasPrefix("custom:") ? SkinColor(css: String(rawValue.dropFirst(7))) : nil
+    }
+}
+
+extension SkinID {
+    var accentOnly: Bool { self == .sagaxLight || self == .sagaxDark }
+}
+
 /// What the phone wears: a base skin and its variant choices.
 public struct SkinLook: Equatable, Hashable, Sendable {
     public var skin: SkinID
@@ -37,7 +60,7 @@ public struct SkinLook: Equatable, Hashable, Sendable {
             out.tint = legacy.tint
         }
         if let tint = out.tint, !SkinVariants.offers(out.skin, tint) { out.tint = nil }
-        if out.depth == .full, out.tint?.group != .color { out.depth = .accent }
+        if out.depth == .full, out.skin.accentOnly || out.tint?.group != .color { out.depth = .accent }
         if out.skin == .retro98 { out.texture = .none }
         return out
     }
@@ -81,6 +104,24 @@ public extension SkinTexture {
     var layers: [SkinTextureLayer] { DesktopSkinVariantData.textures[rawValue] ?? [] }
 }
 
+private extension SkinColor {
+    var cssHex: String { String(format: "#%06x", hex) }
+
+    /// custom-colours.ts fillOn: keep the chosen hue and adjust only when
+    /// the fill misses 3:1. toneForSurface targets a small rounding margin.
+    func sagaxFill(on ground: SkinColor) -> SkinColor {
+        guard contrast(on: ground) < 3 else { return self }
+        let (h, s, l) = SwitchContrast.hsl(self)
+        var near = l, far = ground.luminance < 0.18 ? 1.0 : 0.0
+        for _ in 0..<28 {
+            let mid = (near + far) / 2
+            if SwitchContrast.color(h, s, mid).contrast(on: ground) >= 3.05 { far = mid }
+            else { near = mid }
+        }
+        return SwitchContrast.color(h, s, far)
+    }
+}
+
 /// Lookups over the generated tables.
 public enum SkinVariants {
     /// LEGACY_SKINS, as phone ids (Meadow, which the phone never had, included).
@@ -105,7 +146,10 @@ public enum SkinVariants {
     }()
 
     public static func offers(_ skin: SkinID, _ tint: SkinTint) -> Bool {
-        tintsBySkin[skin.rawValue]?.contains(tint) == true
+        if skin.accentOnly {
+            return tint.custom != nil || DesktopSkinVariantData.overrides["\(skin.rawValue)+\(tint.rawValue)"] != nil
+        }
+        return tintsBySkin[skin.rawValue]?.contains(tint) == true
     }
 
     /// Whether two skin ids are the light and dark skins of one family.
@@ -129,7 +173,15 @@ public enum SkinVariants {
     /// The base skin's desktop tokens with the tint (and Full) block laid over them.
     public static func tokens(_ look: SkinLook) -> [String: String]? {
         guard var raw = DesktopSkins.table[look.skin.rawValue] else { return nil }
-        if let tint = look.tint {
+        if look.skin.accentOnly, let custom = look.tint?.custom, let base = DesktopSkins.tokens(from: raw) {
+            // The Sagax surface nearest mid-grey in skin-grounds.ts.
+            let ground = base.dark ? base.raised : base.inset
+            let fill = custom.sagaxFill(on: ground)
+            for key in ["accent", "accent-border", "focus", "unread"] { raw[key] = fill.cssHex }
+            raw["accent-ink"] = BubbleColors.accentInk(on: fill).cssHex
+            raw["accent-text"] = BotAccent.holdContrast(fill, on: ground, ratio: 4.5).cssHex
+            raw["sidebar-selected"] = fill.cssHex + (base.dark ? "29" : "30")
+        } else if let tint = look.tint {
             let base = "\(look.skin.rawValue)+\(tint.rawValue)"
             raw.merge(DesktopSkinVariantData.overrides[base] ?? [:]) { $1 }
             if look.depth == .full { raw.merge(DesktopSkinVariantData.overrides[base + "+full"] ?? [:]) { $1 } }

@@ -281,7 +281,7 @@ test("a change to the entry rebuilds the menu, with the menu bar icon shown too"
     createQuickBar: input => (options = input), macCardOptions: () => undefined, createPointing: () => undefined,
     quickBarPage: {}, refreshApplicationMenu: () => rebuilt++, usageTray: { isShown: () => true },
     app: {}, systemPreferences: {}, osPermissionStatus() {}, openPermissionPane() {}, relaunchAfterDesktopRemoteChange() {},
-    APP_ICON: "", desktopCapturer: {}, nativeImage: {}, process: { platform: "darwin" }, Menu: {}, globalShortcut: {},
+    APP_ICON: "", desktopCapturer: {}, Tray: class {}, nativeImage: {}, process: { platform: "darwin" }, Menu: {}, globalShortcut: {},
     focusShell() {}, openUsageDetail() {}, slog() {},
   });
   options.menuChanged();

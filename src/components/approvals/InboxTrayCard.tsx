@@ -25,6 +25,9 @@ import { NoRuleKeptNote, withRuleKept } from "../ApprovalCard.tsx-parts/RuleRece
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "../AskCard";
 import { ageLabel, InboxAvatar } from "./ApprovalRow";
 import { bulkable, inboxSkipAction, type InboxDecision, type InboxOutcome, type InboxTrayList } from "./useInboxTrayList";
+import { TrayTick } from "./TrayTick";
+
+export { TrayTick };
 
 /** The tray's card: the inset fill of the menu surface, 14px corners inside the tray's 20. */
 export const TRAY_CARD = "rounded-[14px] bg-inset";
@@ -44,23 +47,6 @@ export const TRAY_PILL_PRIMARY = ASK_PRIMARY_BUTTON;
 const DESTINATION_ICON: Record<InboxDestination, typeof Laptop> = {
   computer: Laptop, vm: MonitorSmartphone, sandbox: HardDrive, server: Server, cloud: Cloud, browser: Globe,
 };
-
-export function TrayTick({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      data-inbox-tick=""
-      onClick={(event) => { event.stopPropagation(); onToggle(); }}
-      className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-        checked ? "border-accent bg-accent text-accent-ink" : "border-ink-tertiary bg-transparent")}
-    >
-      {checked && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-    </button>
-  );
-}
 
 /** Who asks, where, since when; the card's controls at the end of the row. */
 function WhoRow({ entry, bot, when, tick, children }: { entry: InboxApproval; bot?: Bot; when: string; tick?: ReactNode; children?: ReactNode }) {

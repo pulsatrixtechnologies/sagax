@@ -718,9 +718,10 @@ final class ProfileUITests: XCTestCase {
                 let app = launch(screen: "03-profile-info", language: language, skin: skin)
                 XCTAssertTrue(element("profile-name", in: app).waitForExistence(timeout: 60))
                 openBotMenu(in: app)
-                let rename = element("profile-menu.rename", in: app)
-                XCTAssertTrue(rename.waitForExistence(timeout: 10))
-                XCTAssertTrue(rename.isHittable)
+                let delete = element("profile-menu.delete-bot", in: app)
+                XCTAssertTrue(delete.waitForExistence(timeout: 10))
+                XCTAssertTrue(delete.isHittable)
+                XCTAssertTrue(delete.label.hasPrefix(language == "fr" ? "Supprimer le bot" : "Delete bot"))
                 let shot = XCTAttachment(screenshot: app.screenshot())
                 shot.name = "profile-menu-\(language)-\(skin)"
                 shot.lifetime = .keepAlways

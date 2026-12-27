@@ -144,9 +144,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // steps of 24 rows, each step a long frame: it is gone.)
   const windowedMessages = fullWindow;
 
-  const liveText = useStreamSelector((stream) => (threadId ? stream.streaming[threadId] ?? "" : ""));
+  // Only LiveReply needs the words. This hook renders the whole chat shell.
+  const streaming = useStreamSelector((stream) => Boolean(threadId && stream.streaming[threadId]));
   const smoothFollowRef = useRef(false);
-  smoothFollowRef.current = smoothBottomFollow(liveText, prefersReducedMotion());
+  smoothFollowRef.current = smoothBottomFollow(streaming, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
     if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
     if (next) landingRef.current = false;

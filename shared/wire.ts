@@ -98,8 +98,8 @@ export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscri
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 import "./wire-confined.ts";
-/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
-export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat; "webhook": what a "post" webhook wrote. */
+export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization" | "webhook";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
 /** #2915: the request a mirrored background reply answers. */
@@ -1218,7 +1218,7 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
     team?: import("./heavy-team.ts").HeavyTeamLine;
   } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
-   * its words. On a Cloud home a conversation holding one is someone else's
+   * its words, and `relayAsk.by` names it (absent on an older row). On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
   /** user messages sent INTO a running turn (capabilities.queueing). */

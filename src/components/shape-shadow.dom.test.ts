@@ -67,6 +67,16 @@ it("casts the shadows the skin's filter casts", () => {
   expect(cast).toEqual(SHADOW_LAYERS);
 });
 
+it("does not resubmit the shadow for a frame with only an eye change", () => {
+  const canvas = mascot("drop-shadow(0 0 1px black)");
+  const frame = breath(0);
+  paintShadow(canvas, "blink", frame, BOX, 2);
+  paintShadow(canvas, "blink", { ...frame, shapes: frame.shapes.filter((shape) => shape.kind !== "eye") }, BOX, 2);
+  expect(drawn.filter((draw) => draw.canvas === canvas)).toHaveLength(1);
+  paintShadow(canvas, "blink", breath(0.5), BOX, 2);
+  expect(drawn.filter((draw) => draw.canvas === canvas)).toHaveLength(2);
+});
+
 it("blurs once for a body that breathes, and moves that picture with it", () => {
   const canvas = mascot("drop-shadow(0 0 1px black)");
   const frames = Array.from({ length: 60 }, (_, i) => breath(i / 15));

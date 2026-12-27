@@ -24,6 +24,9 @@
 @import "./styles/skin-switch.css";
 /* The conversation bubbles per skin and variant, generated (pnpm gen:bubble). Its selectors outweigh the skin blocks' own --color-bubble-user. */
 @import "./styles/skin-bubble.css";
+/* The focus rail and split layout: unscoped layout rules, not a skin, so
+   ahead of the family sheets, which styles.css holds last. */
+@import "./styles/focus-pins.css";
 
 /* Schibsted Grotesk (OFL-1.1, the Schibsted-Grotesk Project Authors; variable,
    Latin subset): the closest free face of the Claude family
@@ -7659,4 +7662,3 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
 @import "./styles/skins/dots.css";
-@import "./styles/focus-pins.css";

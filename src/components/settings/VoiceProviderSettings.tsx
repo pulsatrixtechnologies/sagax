@@ -20,6 +20,7 @@ import {
   voiceSettingsForBot,
   writeBotVoiceChoice,
   writeVoiceForBot,
+  writeVoiceModeSettings,
   writeVoiceProviders,
 } from "@/lib/voice-mode/settings";
 import type { VoiceModeStatus } from "../../../shared/voice-mode";
@@ -31,7 +32,7 @@ import {
   type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
-import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, useSettingsSurface, type PillOption } from "../SettingsPrimitives";
+import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface, type PillOption } from "../SettingsPrimitives";
 import { VoiceBackupLoadingRow, VoiceBackupRow, backupChoice, type BackupValue } from "./VoiceBackupRow";
 import { readableError } from "@/lib/plain-error";
 
@@ -246,6 +247,22 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             onChange={chooseBackup}
           />
         </>
+      )}
+      {/* #10569: dictation without fillers, in the synced voice preference,
+          the person's own (not a bot's): every provider's words pass the
+          same server path, so the switch always applies. */}
+      {!botId && (
+        <DescribedRow
+          label={t("voiceProviders.removeFillers")}
+          description={t("voiceProviders.removeFillersHelp")}
+          rowId="dictationFillers"
+        >
+          <Switch
+            checked={settings.removeFillers !== false}
+            aria-label={t("voiceProviders.removeFillers")}
+            onClick={() => writeVoiceModeSettings({ removeFillers: settings.removeFillers === false })}
+          />
+        </DescribedRow>
       )}
       {!status && !failed && <VoiceBackupLoadingRow />}
       {note && <p role="alert" className={cn(plain ? "px-4" : "px-3.5", "pb-2 text-[12px] text-danger")}>{note}</p>}

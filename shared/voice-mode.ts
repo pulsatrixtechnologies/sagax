@@ -171,6 +171,12 @@ export function keepsFillers(preference: unknown): boolean {
   return recordOf(preference).removeFillers === false;
 }
 
+/** The heard words a call or a transcript sends on (#10569): without "euh" /
+ * "um" unless the person's preference keeps them. */
+export function heardWords(settings: { removeFillers?: boolean }, text: string): string {
+  return keepsFillers(settings) ? text : stripFillers(text);
+}
+
 function recordOf(input: unknown): Record<string, unknown> {
   return input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
 }

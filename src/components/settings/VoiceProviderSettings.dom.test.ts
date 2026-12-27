@@ -12,6 +12,8 @@ vi.mock("../SettingsPrimitives", () => {
   const row = ({ children, rowId, description }: { children?: ReactNode; rowId?: string; description?: ReactNode }) => createElement("div", { "data-row-id": rowId }, description, children);
   return {
     CompactRow: row, DescribedRow: row, SettingsGroup: row, GROUP_CARD: "", PILL: "", useSettingsSurface: () => "bordered",
+    Switch: ({ checked, onClick }: { checked: boolean; onClick(): void }) =>
+      createElement("button", { type: "button", role: "switch", "aria-checked": String(checked), onClick }),
     PillSelect: ({ value, options, onChange, disabled }: { value: string; options: Array<{ value: string; label: string }>; onChange(value: string): void; disabled?: boolean }) =>
       createElement("select", { value, disabled, onChange: (event: { target: { value: string } }) => onChange(event.target.value) },
         options.map((option) => createElement("option", { key: option.value, value: option.value }, option.label))),
@@ -139,4 +141,30 @@ it.each([
   expect([...select("voiceProviders.voice").options].map(({ value, text }) => [value, text])).toEqual([["", defaultLabel]]);
   choose("voiceProviders.voice", "");
   expect(voiceSettingsForBot(readVoiceModeSettings(), "b-2").voices[provider]).toBe("");
+});
+
+it("toggles dictation without filler words in the synced voice preference, on the person's card only (#10569)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://fixture.test");
+    if (url.pathname.endsWith("/status")) return Response.json({ provider: "xai", available: true, tts: "xai", stt: "xai", providers: { tts: ["xai"], stt: ["xai"] } });
+    if (url.pathname.endsWith("/voices")) return Response.json({ voices: [{ id: "ara", label: "Ara" }] });
+    throw new Error(`Unexpected fixture route ${url.pathname}`);
+  }));
+  act(() => root.render(createElement(VoiceProviderSettings, {})));
+  await flush();
+  const row = () => container.querySelector('[data-row-id="dictationFillers"] [role="switch"]') as HTMLButtonElement | null;
+  expect(row()?.getAttribute("aria-checked")).toBe("true"); // removing them is the default
+  act(() => row()!.click());
+  await flush();
+  expect(JSON.parse(localStorage.getItem(VOICE_MODE_STORAGE_KEY)!).removeFillers).toBe(false);
+  expect(row()?.getAttribute("aria-checked")).toBe("false");
+  act(() => row()!.click());
+  await flush();
+  // back to the default: removing the fillers is the default, so the key leaves
+  expect(JSON.parse(localStorage.getItem(VOICE_MODE_STORAGE_KEY)!).removeFillers).toBeUndefined();
+  expect(row()?.getAttribute("aria-checked")).toBe("true");
+
+  act(() => root.render(createElement(VoiceProviderSettings, { bot: { id: "b-1", name: "Example" } })));
+  await flush();
+  expect(container.querySelector('[data-row-id="dictationFillers"]')).toBeNull();
 });

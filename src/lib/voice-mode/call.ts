@@ -29,7 +29,7 @@ import { concat, firstChunk, pcmStream, readPcm } from "./pcm-bytes";
 import { rms } from "./audio";
 import { bargeInWords, isNoiseFragment } from "./call-words";
 import { continuesAnswer, SaidLedger } from "./said-ledger";
-import { stripFillers, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { heardWords, stripFillers, type VoiceModeSettings } from "../../../shared/voice-mode";
 
 const RATE = 16_000;
 /** After the bot's turn ends, how long its answer's replyDone may take
@@ -1314,7 +1314,7 @@ export class VoiceCall {
         const continues = (this.continuing && this.lastSent !== null) || this.replaceSpeculation;
         this.replaceSpeculation = false;
         // the bot reads the words without "euh" / "um" (the detector saw them)
-        const said = stripFillers(effect.text);
+        const said = heardWords(this.voiceSettings(), effect.text);
         const text = continues ? continuedTurn(this.lastSent!.text, said) : said;
         this.continuing = false;
         this.rejoining = false;
@@ -1492,7 +1492,7 @@ export class VoiceCall {
     turn.firstSentenceAt = undefined;
     turn.ttsFirstByteAt = undefined;
     turn.firstAudioAt = undefined;
-    const said = stripFillers(text);
+    const said = heardWords(this.voiceSettings(), text);
     this.lastSent = { text: said, endedAt: turn.endedAt, botSpoke: false, ...(turn.earlyEnd ? { earlyCut: true } : {}) };
     this.emit("utterance", said, turn, { interrupted: false, continues: true, utteranceId });
   }
@@ -1553,7 +1553,7 @@ export class VoiceCall {
     // A guess never ends the turn sooner: the detector keeps its own rules
     // (the words, the contour, Smart Turn), and the answer to the guess is
     // held until the turn really ends.
-    this.lastSent = { text: stripFillers(text), endedAt: this.turn.endedAt, botSpoke: false };
+    this.lastSent = { text: heardWords(this.voiceSettings(), text), endedAt: this.turn.endedAt, botSpoke: false };
     this.parkReply(false);
     this.turnOwner = this.said.next();
     this.resend = null;
@@ -1562,7 +1562,7 @@ export class VoiceCall {
     this.endOpenReply();
     this.player.resetLedger();
     this.armCue(this.turn);
-    this.emit("utterance", stripFillers(text), this.turn, {
+    this.emit("utterance", heardWords(this.voiceSettings(), text), this.turn, {
       interrupted: this.cutBot,
       utteranceId,
       speculative: true,

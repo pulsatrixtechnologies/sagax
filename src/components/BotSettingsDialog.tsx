@@ -32,6 +32,7 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { botRoutineRuns } from "@/state/view-slices";
 
 import { showsComputer, visiblePanelTabs, type PanelTab } from "./bot-settings/panel-tabs";
+import { DesktopFolders } from "./bot-settings/DesktopFolders";
 import { ComputerCard, computerWindowRequest } from "./bot-settings/ComputerCard";
 import type { BrowserSignIn } from "./BrowserPanel";
 import { VoiceChatCard } from "./bot-settings/VoiceChatCard";
@@ -451,6 +452,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                       onOpenVmWorkspace={onOpenVmWorkspace}
                     />
                   ) } : {}),
+                  ...(computerShown && canEditBotField(state.config, bot, "computer") ? { desktopFolders: <DesktopFolders key={bot.id} bot={bot} /> } : {}),
                   voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
                   // What the bot does now and did: each folds away when empty.
                   taskList: <BotTaskSection botId={bot.id} />,

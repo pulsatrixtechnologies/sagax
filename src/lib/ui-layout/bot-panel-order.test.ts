@@ -42,7 +42,7 @@ describe("bot panel layout (M-20261203-037)", () => {
   it("is today's panel by default: every section and button shown, in today's order, no Stop in the bar", () => {
     const layout = defaultUiLayout();
     expect(botPanelSectionOrder(layout.zones.botPanelSections)).toEqual([
-      "routines", "suggestions", "computer", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance",
+      "routines", "suggestions", "computer", "desktopFolders", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance",
     ]);
     expect(botPanelButtonOrder(layout.zones.botPanelButtons)).toEqual(["gear", "share", "close"]);
     expect(layout.zones.botPanelSections.hidden).toEqual([]);
@@ -72,7 +72,7 @@ describe("bot panel layout (M-20261203-037)", () => {
     localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify(layout));
     const read = getUiLayout();
     expect(read.zones.botPanelSections.hidden).toEqual(["voiceChat"]);
-    expect(botPanelSectionOrder(read.zones.botPanelSections).slice(0, 4)).toEqual(["routines", "suggestions", "taskList", "computer"]);
+    expect(botPanelSectionOrder(read.zones.botPanelSections).slice(0, 5)).toEqual(["routines", "suggestions", "computer", "taskList", "desktopFolders"]);
     expect(botPanelButtonOrder(read.zones.botPanelButtons)).toEqual(["gear", "close"]);
     expect(read.zones.composerBar.hidden).toEqual(["usage"]);
     expect(read.zones.composerBar.order).not.toContain("usage");

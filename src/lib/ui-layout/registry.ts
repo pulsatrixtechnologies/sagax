@@ -87,6 +87,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   routines: "routines.upcoming.title",
   suggestions: "botPanel.suggestions.title",
   computer: "botPanel.tab.computer",
+  desktopFolders: "desktopFolders.title",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
   unfinishedWork: "botWork.title",
@@ -230,6 +231,18 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
       { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
       { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
+  },
+  desktopFolderControls: {
+    id: "desktopFolderControls",
+    labelKey: "desktopFolders.title",
+    components: [
+      { id: "heading", labelKey: "desktopFolders.title", fixed: false, hideable: true },
+      { id: "desktop", labelKey: "place.view.vm.short", fixed: false, hideable: true },
+      { id: "folders", labelKey: "vm.sharedFolder.title", fixed: false, hideable: true },
+      { id: "permission", labelKey: "desktopFolders.edit", fixed: false, hideable: true },
+      { id: "revoke", labelKey: "botProfile.share.remove", fixed: false, hideable: true },
+      { id: "shareFolder", labelKey: "desktopFolders.add", fixed: false, hideable: true },
     ],
   },
   appearanceChoices: {

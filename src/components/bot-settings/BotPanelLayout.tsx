@@ -45,7 +45,7 @@ export function BotPanelSections({ offered, className }: { offered: Offered<BotP
     <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (
         <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
-          nestedControls={id === "dotsProfile" || id === "dotsContact"} list={ids} visibility={visibility[id]}>
+          nestedControls={id === "desktopFolders" || id === "dotsProfile" || id === "dotsContact"} list={ids} visibility={visibility[id]}>
           {offered[id]}
         </UiMovableBlock>
       ))}

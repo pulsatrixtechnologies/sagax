@@ -19,6 +19,7 @@ import { BotPanelHeadButtons, BotPanelSections, usePanelButtonDetails } from "./
 import { CallButton } from "./CallView";
 import { BotWorkSection } from "./bot-settings/UnfinishedWork";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
+import { DesktopFolders } from "./bot-settings/DesktopFolders";
 import { ComputerCard } from "./bot-settings/ComputerCard";
 import { LibraryTab } from "./bot-settings/LibraryTab";
 import { useUiCustomize } from "./ui-customize";
@@ -143,6 +144,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
             {bridge ? <ComputerAccessRow status={bridge} /> : <ComputerMacControlRow />}
           </div>
         ) } : {}),
+        ...(computer && !computer.readOnly ? { desktopFolders: <DesktopFolders key={bot.id} bot={bot} /> } : {}),
         taskList: <BotTaskSection botId={bot.id} />,
         unfinishedWork: <BotWorkSection key={bot.id} bot={bot} />,
         dotsLibrary: (

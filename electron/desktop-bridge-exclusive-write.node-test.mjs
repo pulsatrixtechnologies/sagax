@@ -45,3 +45,18 @@ test("write_file with exclusive creates a file and never replaces one, a link in
   await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test("return chunks cannot complete out of order or at a different destination", async t => {
+  const home = fs.realpathSync(sandboxHome());
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const d = { ...deps(home), returns: new Map() };
+  const op = { action: "write_file", path: path.join(home, "result"), encoding: "base64", content: "YWJj", exclusive: true, transferId: crypto.randomUUID(), offset: 0, final: false };
+  assert.equal(validBridgeOperation(op), true);
+  assert.equal(validBridgeOperation({ ...op, exclusive: undefined }), false);
+  await executeBridgeOperation(op, d, signal());
+  assert.equal(fs.existsSync(op.path), false);
+  await assert.rejects(executeBridgeOperation({ ...op, offset: 4, final: true }, d, signal()), /order/);
+  await executeBridgeOperation(op, d, signal());
+  await assert.rejects(executeBridgeOperation({ ...op, path: op.path + "2", offset: 3, final: true }, d, signal()), /order/);
+  assert.deepEqual(fs.readdirSync(home).sort(), ["app-data", "work"]);
+});

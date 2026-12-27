@@ -633,3 +633,35 @@ it("waits for a bridge slot when ordinary jobs fill the queue on wake", async ()
   expect(maple.has("saved.txt")).toBe(true);
   expect(bundlesOnServer(made)).toEqual([]);
 });
+
+it("returns a large file in ordered chunks, with one approval and no partial file on disconnect", async () => {
+  const made = world();
+  const text = "é雪".repeat(300_000);
+  const maple = asleep(made, { "large.txt": text });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  maple.connect();
+  const first = await maple.work(op => op.offset === 524288 ? "drop" : undefined);
+  expect(first.map(op => op.offset)).toEqual([0, 524288]);
+  expect(maple.has("large.txt")).toBe(false);
+  maple.quit();
+  maple.connect();
+  writeFileSync(maple.path("large.txt"), "existing");
+  const jobs = await maple.work();
+  expect(maple.text("large.txt")).toBe("existing");
+  expect(maple.text("large-2.txt")).toBe(text);
+  expect(jobs.filter(op => op.action === "write_file" && op.path === maple.path("large-2.txt")).map(op => op.offset)).toEqual([0, 524288, 1048576]);
+  expect(made.asked).toHaveLength(2);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("keeps a return on the server when a parent became a link during sleep", async () => {
+  const made = world();
+  const maple = asleep(made, { "work/sub/result.txt": TEXT });
+  mkdirSync(maple.path("other"));
+  symlinkSync(maple.path("other"), maple.path("work"), "junction");
+  maple.connect();
+  await maple.work();
+  expect(maple.has("other", "sub")).toBe(false);
+  expect(made.said[0]!.report.refused[0]?.reason).toMatch(/link/i);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});

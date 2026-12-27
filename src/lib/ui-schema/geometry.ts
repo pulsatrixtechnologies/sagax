@@ -66,6 +66,8 @@ export const boxes = {
     "card:settings": [17, 93, 686, 38], "card:notifications": [17, 143, 686, 38],
     "card:channels": [17, 192, 686, 38], "card:accounts": [17, 242, 686, 38],
     "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
+    "skills:recovery": [0, 0, 512, 188], "skills:list": [0, 196, 512, 170],
+    "skills:reimport": [348, 140, 146, 30], "skills:archive": [248, 140, 92, 30],
     "memory:toggle": [0, 0, 512, 44], "memory:choice": [0, 64, 512, 184], "memory:team": [0, 268, 512, 100],
     "memory:builtin": [0, 96, 512, 64], "memory:external": [0, 160, 512, 64], "memory:retry": [0, 224, 512, 48],
     "note:kind": [0, 0, 448, 68], "note:name": [0, 68, 448, 76], "note:text": [0, 144, 448, 240],

@@ -153,6 +153,10 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.page.panel:activity` | `botPage.panel:activity` | `ui.customize.item.panel.activity` | no | yes | 13, 401, 69, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:library` | `botPage.panel:library` | `ui.customize.item.panel.library` | no | yes | 86, 401, 65, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:coding` | `botPage.panel:coding` | `ui.customize.item.panel.coding` | no | yes | 154, 401, 52, 28 | 28 x 28 | 1440 x 900 |
+| `bot.page.skills:recovery` | `botPage.skills:recovery` | `ui.customize.item.skills.recovery` | no | yes | 0, 0, 512, 188 | 28 x 28 | 1440 x 900 |
+| `bot.page.skills:list` | `botPage.skills:list` | `ui.customize.item.skills.list` | no | yes | 0, 196, 512, 170 | 28 x 28 | 1440 x 900 |
+| `bot.page.skills:reimport` | `botPage.skills:reimport` | `ui.customize.item.skills.reimport` | no | yes | 348, 140, 146, 30 | 28 x 28 | 1440 x 900 |
+| `bot.page.skills:archive` | `botPage.skills:archive` | `ui.customize.item.skills.archive` | no | yes | 248, 140, 92, 30 | 28 x 28 | 1440 x 900 |
 | `bot.page.memory:toggle` | `botPage.memory:toggle` | `ui.customize.item.memory.toggle` | no | yes | 0, 0, 512, 44 | 28 x 28 | 1440 x 900 |
 | `bot.page.memory:choice` | `botPage.memory:choice` | `ui.customize.item.memory.choice` | no | yes | 0, 64, 512, 184 | 28 x 28 | 1440 x 900 |
 | `bot.page.memory:team` | `botPage.memory:team` | `ui.customize.item.memory.team` | no | yes | 0, 268, 512, 100 | 28 x 28 | 1440 x 900 |

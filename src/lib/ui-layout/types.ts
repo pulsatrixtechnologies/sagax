@@ -94,6 +94,8 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const SKILL_BLOCK_IDS = ["skills:recovery", "skills:list"] as const;
+export const SKILL_ACTION_IDS = ["skills:reimport", "skills:archive"] as const;
 export const MEMORY_SETTINGS_IDS = ["memory:toggle", "memory:choice", "memory:team"] as const;
 export const MEMORY_SOURCE_IDS = ["memory:builtin", "memory:external", "memory:retry"] as const;
 export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
@@ -113,6 +115,8 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...SKILL_BLOCK_IDS,
+  ...SKILL_ACTION_IDS,
   ...MEMORY_SETTINGS_IDS,
   ...MEMORY_SOURCE_IDS,
   ...MEMORY_GAUGE_IDS,

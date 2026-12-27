@@ -42,6 +42,15 @@ final class DotEntryUITests: XCTestCase {
                 XCTAssertTrue(watch.exists && watch.isHittable)
                 XCTAssertTrue(widget.exists)
                 ParityShots.save(prefix + "-customize", app)
+                let dictate = elements["layout.dotWatch.dotDictate"].firstMatch
+                XCTAssertGreaterThan(watch.frame.midY, dictate.frame.midY)
+                watch.buttons.element(boundBy: 0).tap()
+                XCTAssertLessThan(watch.frame.midY, dictate.frame.midY)
+                let hide = watch.buttons.element(boundBy: 2)
+                let previous = hide.label
+                hide.tap()
+                XCTAssertNotEqual(hide.label, previous)
+                ParityShots.save(prefix + "-edited", app)
                 app.terminate()
             }
         }

@@ -59,7 +59,7 @@ struct CredentialRequestCardView: View {
         case .computerNotReady: return Text("Update Sagax on your computer, then come back to this card. You can also finish there.")
         case .serverNotReady: return Text("Update Sagax on your server, then come back to this card. You can also finish there.")
         case .adminOnly: return Text("Only an administrator of this server can provide this key.")
-        default: return Text("Use secure phone access or Tailscale, or finish on your computer.")
+        default: return Text("Use HTTPS or Tailscale, or finish on your computer.")
         }
     }
 
@@ -406,7 +406,7 @@ struct CredentialRequestCardView: View {
                    "Only an administrator of this server can provide this key.")
         case .sealed, .server, .needsProtectedRoute:
             notice("Secure connection required", icon: "lock.shield.fill",
-                   "Switch to Secure phone access (HTTPS) or Tailscale, then try again. You can still finish this request on your computer.")
+                   "Switch to HTTPS or Tailscale, then try again. You can still finish this request on your computer.")
         }
     }
 

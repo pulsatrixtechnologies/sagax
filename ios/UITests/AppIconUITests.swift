@@ -54,6 +54,7 @@ final class AppIconUITests: XCTestCase {
         bring(kept, in: app)
         XCTAssertTrue(kept.isSelected, "\(last) is not kept after a relaunch")
         shot("kept-after-relaunch")
+        shotHome(app, "home-after-relaunch")
 
         let reset = app.buttons["appIcon.reset"]
         bring(reset, in: app)
@@ -72,12 +73,15 @@ final class AppIconUITests: XCTestCase {
         app.terminate()
         let language = env["APP_ICON_LANG"] ?? "en"
         app.launchArguments = [
-            "-parityEndpoint", endpoint, "-parityToken", token,
+            "-paritySkin", "system", "-parityEndpoint", endpoint, "-parityToken", token,
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
         ] + (pad ? ["-parityIPadScreen", "settings-appearance"]
                  : ["-parityScreen", "12-settings-top", "-paritySettingsRoute", "appearance"])
+        if let environment = env["PARITY_ENVIRONMENT"], !environment.isEmpty {
+            app.launchArguments += ["-parityEnvironment", environment]
+        }
         app.launch()
         return app
     }
@@ -95,11 +99,20 @@ final class AppIconUITests: XCTestCase {
     private func bring(_ element: XCUIElement, in app: XCUIApplication) {
         _ = element.waitForExistence(timeout: 20)
         let window = app.windows.firstMatch
+        // The tablet scrolls inside DesktopModalGeometry, not the whole
+        // window. XCTest can report a visible pill as unhittable there.
+        // Use its frame inside the page and let the actual tap verify it.
+        let bounds = window.frame
+        let pageHeight = min(700, bounds.height - 96)
+        let page = bounds.insetBy(dx: 0, dy: (bounds.height - pageHeight) / 2 + 12)
         for step in 0..<40 {
             let frame = element.exists ? element.frame : .zero
-            let height = window.frame.height
-            if element.exists, element.isHittable, frame.maxY < height * 0.92 { return }
-            let up = element.exists ? frame.midY > height / 2 : step < 20
+            if pad {
+                if !frame.isEmpty, page.contains(frame) { return }
+            } else if element.exists, element.isHittable, frame.maxY < bounds.height * 0.92 {
+                return
+            }
+            let up = !frame.isEmpty ? frame.midY > bounds.midY : step < 20
             let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: up ? 0.68 : 0.4))
             let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: up ? 0.42 : 0.66))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
@@ -113,9 +126,13 @@ final class AppIconUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            for alert in [app.alerts.firstMatch, springboard.alerts.firstMatch] where alert.exists {
+            // The tablet settings sheet is itself an accessibility alert.
+            // Its first button closes Settings. Target only the system OK.
+            for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists {
+                let ok = alert.buttons["OK"]
+                guard ok.exists else { continue }
                 if let name { shot(name) }
-                alert.buttons.firstMatch.tap()
+                ok.tap()
                 XCTAssertTrue(alert.waitForNonExistenceCompat(timeout: 5))
                 return
             }

@@ -638,7 +638,7 @@ public struct CompanionClient: Sendable {
 
     public let connection: Connection
     private let token: String?
-    private let session: URLSession
+    let session: URLSession
     private let requestTimeout: TimeInterval
     #if os(watchOS) && DEBUG
     var watchDemo: DemoServer?

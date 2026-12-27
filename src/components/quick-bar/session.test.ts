@@ -139,3 +139,15 @@ it("keeps a picked title that holds a blank line inside one quotation", () => {
   }));
   expect(sent.picks).toBeUndefined();
 });
+
+it("keeps Dot history private until requested and never substitutes another person's bot", () => {
+  const open = (botId: string) => handleQuickAction({ kind: "start", dot: true, botId }, null, bots, "local-owner", false, dispatch, vi.fn());
+  expect(open("other")).toBeNull();
+  const session = open("wren")!;
+  expect(session.dot).toBe(true);
+  const row = bot("wren", { messages: [{ id: "a", role: "bot", kind: "text", text: "Hello", at: 1 }] });
+  expect(quickAnswer(row, session)).toBeUndefined();
+  const read = handleQuickAction({ kind: "read", botId: row.id }, session, [row], session.viewer, false, dispatch, vi.fn())!;
+  expect(quickAnswer(row, read)?.lines.map(line => line.text)).toEqual(["Hello"]);
+  expect(quickAnswer(row, start())).toBeUndefined();
+});

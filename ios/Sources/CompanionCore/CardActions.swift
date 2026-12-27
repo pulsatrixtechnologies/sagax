@@ -66,6 +66,11 @@ public struct ProposalRequestMarker: Codable, Hashable, Sendable {
 }
 
 extension OptionCard {
+    /// The server uses this placeholder for permission requests.
+    public var displayTitle: String {
+        title == "Approval needed" ? String(localized: "Approval needed") : title
+    }
+
     /// What a routine card needs read whole before it is confirmed: its
     /// print. Nil on every other card.
     public var reviewPrint: String? {
@@ -334,7 +339,7 @@ public enum ApprovalDockRules {
     /// A proposal is confirmed or cancelled; never remembered or batched.
     public static func isProposal(_ card: OptionCard) -> Bool {
         card.skillRequest != nil || card.routineRequest != nil || card.profileRequest != nil
-            || card.ruleRequest != nil || card.teamSetupRequest != nil
+            || card.ruleRequest != nil || card.rulesChangeRequest != nil || card.teamSetupRequest != nil
     }
 
     /// Open approvals on a thread, oldest first. Questions are not here
@@ -369,7 +374,7 @@ public enum ApprovalDockRules {
         approvals.filter { pending in
             let card = pending.card
             guard card.adminApproval != true, !isProposal(card), card.modelRequest == nil,
-                  card.ruleRequest == nil, card.tighteningRequest == nil, card.questionRequest == nil
+                  card.ruleRequest == nil, card.rulesChangeRequest == nil, card.tighteningRequest == nil, card.questionRequest == nil
             else { return false }
             return ApprovalRiskClassifier.risk(of: card) == .read
         }
@@ -397,7 +402,7 @@ public enum ApprovalDockRules {
         let routine = card.routineRequest != nil
         let skill = card.skillRequest != nil
         let profile = card.profileRequest != nil
-        let rule = card.ruleRequest != nil
+        let rule = card.ruleRequest != nil || card.rulesChangeRequest != nil
         let teamSetup = card.teamSetupRequest != nil
         let durable = routine || skill || profile || rule || teamSetup
         let canRememberCommand = ownerOrAdmin && !durable && card.allowKey == nil && card.commandAllowlist != nil && card.ownerRule == nil
@@ -981,18 +986,48 @@ public enum AllowRuleText {
     }
 }
 
+/// These are the member's words. Only the surrounding labels are translated.
+public struct RulesChangeRequest: Codable, Hashable, Sendable {
+    public let action: String
+    public let requestedByName: String
+    public let requestedBy: String?
+    public let oldText: String?
+    public let text: String?
+    public let set: String?
+
+    public var title: String { String(localized: "Change this bot's rules?") }
+
+    public var change: String {
+        let old = oldText ?? ""
+        let new = text ?? ""
+        switch action {
+        case "append": return String(localized: "Add the rule: \(new)")
+        case "remove": return String(localized: "Remove: \(old)")
+        default: return String(localized: "Replace:\n\(old)\nwith:\n\(new)")
+        }
+    }
+
+    public var detail: String {
+        let name = requestedBy == "" || requestedByName.isEmpty ? String(localized: "someone unconfirmed") : requestedByName
+        var lines = [String(localized: "Asked by \(name)"), change]
+        if let set, !set.isEmpty { lines.append(String(localized: "Rule set: \(set)")) }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// The dock's heading for a request: a plain tool ask names the bot and
 /// the action; a proposal says what is being confirmed.
 public enum ApprovalHeading: Hashable, Sendable {
     case wantsTo(ApprovalToolAction)
     case confirmRoutine, confirmPausedRoutine, confirmRoutineChange, enableSkill, updateSkill, confirmProfileChange, confirmRuleChange
-    case teamSetup(String), skillBatch(String)
+    case teamSetup(String), skillBatch(String), sharedRules(String)
 
     public static func of(_ card: OptionCard) -> ApprovalHeading {
         if card.teamSetupRequest != nil { return .teamSetup(card.title) }
         if card.skillRequest?.isBatch == true { return .skillBatch(card.title) }
         if let skill = card.skillRequest { return skill.action == "update" ? .updateSkill : .enableSkill }
         if card.profileRequest != nil { return .confirmProfileChange }
+        if let request = card.rulesChangeRequest { return .sharedRules(request.title) }
         if card.ruleRequest != nil { return .confirmRuleChange }
         if let routine = card.routineRequest {
             if routine.operation?.action == "create" {
@@ -1032,6 +1067,7 @@ public enum ApprovalHeading: Hashable, Sendable {
     /// command (the exact one when the card offers to remember it), or the
     /// card's plain summary. Raw JSON arguments stay out.
     public static func detail(_ card: OptionCard) -> String? {
+        if let request = card.rulesChangeRequest { return request.detail }
         if ApprovalDockRules.isProposal(card) { return card.subtitle.isEmpty ? nil : card.subtitle }
         if let command = card.commandAllowlist?.command { return command }
         let text = card.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)

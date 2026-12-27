@@ -98,11 +98,15 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
 
 /** Each head button's name is its own tooltip. */
 export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
+  dotsName: "botPanel.identity.name",
+  dotsWrite: "settings.messageBar.title",
+  dotsMenu: "dotPanel.menu",
+  dotsRead: "dotPanel.read",
+  dotsDictate: "shortcuts.item.dictate",
   dotsAvatar: "botPanel.avatar.edit",
   dotsCall: "floatingBots.menu.call",
   dotsChannels: "botProfile.channels",
   dotsWork: "botWork.title",
-  dotsName: "persona.group.profile",
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",

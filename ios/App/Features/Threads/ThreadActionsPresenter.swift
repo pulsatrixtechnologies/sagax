@@ -27,13 +27,12 @@ struct ThreadActionsPresenter: ViewModifier {
                 Button("Save") { actions.commitRename(session) }
                     .accessibilityIdentifier("thread-rename-save")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 "Delete thread?",
                 isPresented: Binding(
                     get: { presentsDelete && actions.deleting != nil },
                     set: { if !$0 { actions.deleting = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Delete thread", role: .destructive) { actions.confirmDelete(session) }
                 Button("Cancel", role: .cancel) { actions.deleting = nil }
@@ -42,13 +41,12 @@ struct ThreadActionsPresenter: ViewModifier {
                     Text("“\(target.task.displayTitle)” and its conversation will be deleted. This cannot be undone.")
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 "Make this thread confidential?",
                 isPresented: Binding(
                     get: { actions.makingConfidential != nil },
                     set: { if !$0 { actions.makingConfidential = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Make confidential") { actions.confirmMakeConfidential(session) }
                     .accessibilityIdentifier("thread-confirm-confidential")

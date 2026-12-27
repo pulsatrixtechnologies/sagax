@@ -44,6 +44,7 @@ struct StreamingBubble: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let text, !text.isEmpty {
+                let duet = desktop == nil ? DuetBubble.of(mine: false, text: text) : nil
                 HStack(alignment: .bottom, spacing: 0) {
                     // Same renderer as the settled bubble, for the same
                     // reason as the padding: a live reply showing `**bold**`
@@ -52,20 +53,21 @@ struct StreamingBubble: View {
                     // half-finished markdown this is always holding — an
                     // unclosed fence renders as code, an unclosed link as the
                     // characters typed so far.
-                    MarkdownText(source: text, caret: true)
+                    MarkdownText(source: text, caret: true, tableBleed: Theme.isGrok && desktop == nil && bubblePrefs.botReplyBubbles
+                        ? GrokTableBleed(side: Theme.Chat.bubblePaddingH, top: Theme.Chat.bubblePaddingV, bottom: Theme.Chat.bubblePaddingV) : nil)
                         .foregroundStyle(desktop?.ink ?? BubbleColor.theirsText)
                         .fixedSize(horizontal: false, vertical: true)
                         // a growing answer wraps: on the iPad desktop shell
                         // it takes the bubble's cap, as a settled one that wraps
-                        .frame(maxWidth: desktop != nil ? .infinity : nil, alignment: .leading)
+                        .frame(maxWidth: desktop != nil || duet?.fills == true ? .infinity : nil, alignment: .leading)
                         .padding(.horizontal, !bubblePrefs.botReplyBubbles ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.leading : Theme.Chat.bubblePaddingH))
-                        .padding(.vertical, desktop != nil ? DesktopChatMetrics.bubblePadding.top : Theme.Chat.bubblePaddingV)
-                        .background(
-                            RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : Theme.Metric.bubbleRadius, style: .continuous)
-                                .fill(BubbleColor.botReply(desktop: desktop))
-                        )
+                        .padding(.vertical, desktop != nil ? DesktopChatMetrics.bubblePadding.top : duet?.vertical ?? Theme.Chat.bubblePaddingV)
+                        .backgroundPreferenceValue(GrokTableFrames.self) { tables in
+                            GrokBubbleGround(tables: tables, radius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius,
+                                             fill: BubbleColor.botReply(desktop: desktop))
+                        }
                         .frame(maxWidth: desktop != nil ? (bubbleCap ?? .infinity) : nil, alignment: .leading)
-                    Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0)
+                    Spacer(minLength: desktop == nil && duet?.fills != true ? Theme.Chat.bubbleTrailingGap : 0)
                 }
             }
         }

@@ -77,7 +77,7 @@ public enum ServerText {
 
     /// The line a saved page leaves in a conversation
     /// (server/artifacts/artifact-chat-card.ts).
-    static func savedPage(_ text: String) -> String? {
+    public static func savedPage(_ text: String) -> String? {
         if let title = captures(#"^Page saved: (.+)$"#, in: text)?.first { return String(localized: "Page saved: \(title)") }
         if let parts = captures(#"^Page updated: (.+) \((v\d+)\)$"#, in: text), parts.count == 2 {
             let title = parts[0], version = parts[1]

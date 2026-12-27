@@ -57,6 +57,19 @@ final class PinnedWidgetTests: XCTestCase {
         bot.tasks = nil
         bot.pinnedMessageId = message.id
         bot.pinnedWidget = message
+        // The pin is still a message on the wire, including in older caches
+        // that have no pin at all. Changing a copy must leave the pin intact.
+        let encoded = try JSONEncoder().encode(bot)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual((object["pinnedWidget"] as? [String: Any])?["id"] as? String, message.id)
+        var copy = try JSONDecoder().decode(Bot.self, from: encoded)
+        XCTAssertEqual(copy.pinnedWidget, message)
+        copy.pinnedWidget = nil
+        XCTAssertEqual(bot.pinnedWidget, message)
+        let cleared = try JSONEncoder().encode(copy)
+        let unpinned = try XCTUnwrap(JSONSerialization.jsonObject(with: cleared) as? [String: Any])
+        XCTAssertNil(unpinned["pinnedWidget"])
+        XCTAssertNil(try JSONDecoder().decode(Bot.self, from: cleared).pinnedWidget)
         state.bots = [bot]
         XCTAssertEqual(state.pinnedWidgets.first?.items.first?.value, "840")
         let replacement = String(decoding: data, as: UTF8.self)

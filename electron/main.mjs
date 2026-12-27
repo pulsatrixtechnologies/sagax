@@ -4803,7 +4803,7 @@ const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: 
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
-  nativeImage, menuChanged: () => refreshApplicationMenu(),
+  Tray, nativeImage, menuChanged: () => refreshApplicationMenu(),
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });

@@ -12,13 +12,21 @@ struct AppearanceSettingsView: View {
     @EnvironmentObject private var session: Session
     @ObservedObject private var themes = ThemeStore.shared
     @ObservedObject private var prefs = SidebarPrefsModel.shared
+    @ObservedObject private var duet = DuetGate.shared
+    /// Where the Duet card stands, for the page that opens out of it.
+    @State private var cards = DuetCardPlace()
 
     /// The skin in effect (a DEBUG launch override included).
     private var selection: ThemeSelection { themes.effective }
     private var client: CompanionClient? { session.settingsClient }
 
     var body: some View {
+        let tiles = Theme.isGrok ? prefs.uiLayout.visible(.appearanceChoices) : []
         SettingsPage(title: "Appearance") {
+            if !tiles.isEmpty {
+                let state = current
+                GrokAppearanceTiles(mode: state.mode, offers: { offers($0, state.place.variant) }) { wear(state.place.variant, mode: $0) }
+            }
             // Skin families (2026-10-19, the desktop's model): the family,
             // its variant (swatches) and Light, Dark or Auto, in one place.
             // "Same as my computer" is where the choice comes from, not a
@@ -37,6 +45,7 @@ struct AppearanceSettingsView: View {
 
             SettingsSectionLabel(text: "Skin")
             familyGrid
+            if current.place.family.id == .duet { duetBotRow }
             SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 let offered = current.place.family.variants(for: current.place.scheme, keeping: current.place.variant)
@@ -54,11 +63,11 @@ struct AppearanceSettingsView: View {
                     depthRow
                     CardHairline(leadingInset: SettingsMetrics.rowInset)
                 }
-                if current.place.family.id != .retro98 {
+                if current.place.family.id != .retro98, current.place.family.id != .duet {
                     textureRow
-                    CardHairline(leadingInset: SettingsMetrics.rowInset)
+                    if !tiles.contains("skinMode") { CardHairline(leadingInset: SettingsMetrics.rowInset) }
                 }
-                modeRow
+                if !tiles.contains("skinMode") { modeRow }
             }
 
             SettingsSectionLabel(text: "Font")
@@ -83,13 +92,15 @@ struct AppearanceSettingsView: View {
             // the run card moved to Developer, as on the desktop (#2729)
             SettingsSectionLabel(text: "Chat")
             SettingsCard {
-                SettingsRow(
-                    title: "Use bot color as accent",
-                    subtitle: "The accent follows the open bot's color.",
-                    accessory: .toggle(Binding(get: { prefs.botAccent }, set: { prefs.setBotAccent(session, $0) })),
-                    identifier: "settings.botAccent"
-                )
-                CardHairline(leadingInset: SettingsMetrics.rowInset)
+                if !tiles.contains("botAccent") {
+                    SettingsRow(
+                        title: "Use bot color as accent",
+                        subtitle: "The accent follows the open bot's color.",
+                        accessory: .toggle(Binding(get: { prefs.botAccent }, set: { prefs.setBotAccent(session, $0) })),
+                        identifier: "settings.botAccent"
+                    )
+                    CardHairline(leadingInset: SettingsMetrics.rowInset)
+                }
                 SettingsRow(
                     title: "Show bot replies in bubbles",
                     subtitle: "Off draws a bot's replies as plain text, without the bubble.",
@@ -167,6 +178,8 @@ struct AppearanceSettingsView: View {
         let scheme = current.place.scheme
         return SkinFamily.all.filter { family in
             if selection.mode == .computer && family.id == .phone { return false }
+            // the iPhone's own layout
+            if family.id == .duet { return ThemeStore.offersDuet }
             // a family with no look in the scheme worn now is not offered (the worn one stays)
             if family.id != wornFamily && family.variants(for: scheme).isEmpty { return false }
             // Hibou 98 stays hidden until it is worn
@@ -213,14 +226,47 @@ struct AppearanceSettingsView: View {
                             identifier: "skin.family.\(family.id.rawValue)"
                         ) {
                             guard !selected else { return }
-                            wear(variant, mode: ThemeSelection.carry(state.mode, to: variant, worn: state.place.scheme))
+                            let mode = ThemeSelection.carry(state.mode, to: variant, worn: state.place.scheme)
+                            // Duet needs a Primary Bot: with none, its page asks first and nothing changes before
+                            if family.id == .duet { duet.choose(session, from: cards.duet) { wear(variant, mode: mode) } } else { wear(variant, mode: mode) }
                         }
+                        .background { if family.id == .duet { DuetCardProbe(cards: cards) } }
                     }
                     if row.count == 1 { Color.clear.frame(maxWidth: .infinity) }
                 }
             }
         }
         .padding(.horizontal, 23.17)
+    }
+
+    /// Duet's Primary Bot, under the skins: the same page changes it later.
+    @ViewBuilder private var duetBotRow: some View {
+        if let bot = duet.primary(session).bot {
+            SettingsCard {
+                Button {
+                    Haptics.selection()
+                    duet.change(session)
+                } label: {
+                    HStack(spacing: 12) {
+                        DuetFace(bot: bot, size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Primary Bot").font(Theme.Font.body).foregroundStyle(Theme.textPrimary)
+                            Text("Its face is at the top, in Duet").font(Theme.Font.label).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer(minLength: 8)
+                        Text(verbatim: bot.name).font(Theme.Font.body).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textTertiary)
+                    }
+                    .padding(.horizontal, SettingsMetrics.rowInset)
+                    .frame(minHeight: 62)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("duet.primary-bot")
+            }
+            .padding(.top, 14)
+        }
     }
 
     /// The intensity and texture worn now: the computer's in computer mode, else this phone's.
@@ -342,11 +388,10 @@ struct AppearanceSettingsView: View {
             Spacer(minLength: 8)
             Menu {
                 ForEach(modes) { mode in
-                    let available = mode == .auto ? variant.followsSystem : variant.schemes.contains(mode == .light ? .light : .dark)
                     MenuChoice(mode == state.mode, choose: { wear(variant, mode: mode) }) {
                         Text(modeTitle(mode))
                     }
-                    .disabled(!available)
+                    .disabled(!offers(mode, variant))
                     .accessibilityIdentifier("theme.mode.\(mode.rawValue)")
                 }
             } label: {
@@ -361,6 +406,11 @@ struct AppearanceSettingsView: View {
         }
         .padding(.horizontal, SettingsMetrics.rowInset)
         .frame(minHeight: 52)
+    }
+
+    private func offers(_ mode: SkinModeChoice, _ variant: SkinVariant) -> Bool {
+        if mode == .auto { return selection.mode != .computer && variant.followsSystem }
+        return variant.schemes.contains(mode == .light ? .light : .dark)
     }
 
     private func modeTitle(_ mode: SkinModeChoice) -> LocalizedStringKey {
@@ -410,7 +460,7 @@ struct SkinPreviewCard: View {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.accentText)
+                            .foregroundStyle(Theme.isDuet ? Theme.accent : Theme.accentText)
                     }
                 }
                 .padding(.top, 8)

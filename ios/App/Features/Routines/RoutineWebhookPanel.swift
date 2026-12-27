@@ -72,8 +72,9 @@ struct RoutineWebhookPanel: View {
             }
         }
         .task(id: routine?.id) { await load() }
-        .confirmationDialog(String(localized: "Regenerate the key?"), isPresented: $confirmingRotate, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Regenerate the key?"), isPresented: $confirmingRotate) {
             Button(String(localized: "Regenerate the key"), role: .destructive) { Task { await fetchKey(.rotate) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The current key stops working immediately, so every sender using it must be updated.")
         }

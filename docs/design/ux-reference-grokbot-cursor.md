@@ -2094,6 +2094,20 @@ barre. Un point qui ne s'applique pas se dit, il ne se saute pas.
 
 ## 8. Règles d'apparence par surface
 
+### Joindre le Dot (#8716)
+
+Sur Mac, le profil du bot offre « Afficher dans la barre de menus ». Le
+raccourci du panneau reste actif quand l’icône est masquée. Les raccourcis
+clavier du groupe Dots permettent de changer ⌘ . Le panneau montre le bot
+et Appeler, le champ pour écrire, puis Lire le fil et Dicter. Le fil prend
+la place des actions sur demande. En appel, fermer le panneau réduit
+l’appel et le bouton rouge le termine.
+
+Le widget iPhone et iPad montre le portrait et le nom, puis Écrire, Dicter
+et Appeler. Il ne montre aucun message. Le raccourci ouvre le champ par
+défaut. Sur la montre, Lire le fil précède la dictée et le téléphone. Une
+réponse non envoyée reste disponible avec Réessayer.
+
 ### Voix dans la Barre rapide sur Mac
 
 Le micro garde le geste du compositeur et la dictée reste dans le champ.

@@ -9,7 +9,8 @@ import { AlertTriangle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SkillRequestOldBuildNotice, SkillRequestPreview } from "@/components/SkillRequestPreview";
-import { ruleRequestLines } from "./approval-card-display";
+import type { RulesChangeRequestCardData } from "../../shared/rules-change-request";
+import { ruleRequestLines, rulesChangeLines } from "./approval-card-display";
 import type { RuleRequestCardData } from "../../shared/rule-request";
 import type { SkillRequestCardData, SkillBatchCardItem, SkillBatchOutcome } from "../../shared/skill-request";
 import { withoutRecordLinks } from "../../shared/record-cards";
@@ -106,6 +107,7 @@ export function ProposalBody({
   text,
   skillRequest,
   ruleRequest,
+  rulesChangeRequest,
   settled = false,
   ariaLabel,
   reviewPrint,
@@ -116,6 +118,7 @@ export function ProposalBody({
   skillRequest?: SkillRequestCardData;
   /** an approval rule (#10168): read piece by piece in the app's language */
   ruleRequest?: RuleRequestCardData;
+  rulesChangeRequest?: RulesChangeRequestCardData;
   settled?: boolean;
   /** aria-label of the complete text once shown */
   ariaLabel: string;
@@ -132,7 +135,7 @@ export function ProposalBody({
   const batch = skillRequest?.batch;
   // #10168: a rule card reads its pieces whole, in the app's language; the
   // server's one-paragraph copy is never what the person confirms.
-  const rule = ruleRequest ? ruleRequestLines(ruleRequest) : [];
+  const rule = rulesChangeRequest ? rulesChangeLines(rulesChangeRequest) : ruleRequest ? ruleRequestLines(ruleRequest) : [];
   const summary = rule.length || batch?.length ? "" : proposalSummary(text, skillRequest);
   const full = (text ?? "").trim();
   // a skill always has its SKILL.md behind the disclosure; another proposal
@@ -145,7 +148,8 @@ export function ProposalBody({
       {rule.length > 0 && (
         <div data-proposal-rule="" className="mt-1 flex flex-col gap-1">
           {rule.map((line, index) => (
-            <div key={index} data-proposal-rule-line="" className="break-words text-[13px] leading-snug text-ink-secondary">{line}</div>
+            <div key={index} data-proposal-rule-line="" className={cn("text-[13px] leading-snug text-ink-secondary",
+              rulesChangeRequest ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "break-words")}>{line}</div>
           ))}
         </div>
       )}

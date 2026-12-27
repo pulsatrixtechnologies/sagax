@@ -159,6 +159,7 @@ struct ApprovalDetailSheet: View {
             return card.routineRequest?.operation?.action == "create"
                 ? String(localized: "Confirm this routine") : String(localized: "Confirm this routine change")
         }
+        if let request = card.rulesChangeRequest { return request.title }
         // a teammate ask names who it writes to (#426)
         if TeammateAsk.parse(card) != nil { return ApprovalWords.wantsTo(card, name: botName, session: session) }
         return ApprovalHeading.plainTitle(card)
@@ -168,6 +169,7 @@ struct ApprovalDetailSheet: View {
     /// The card's title under the question, when the server sent no plain
     /// line and it says more than the question.
     private var titleLine: String? {
+        if card.rulesChangeRequest != nil { return nil }
         let text = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || text == title ? nil : text
     }

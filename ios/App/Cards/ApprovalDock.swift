@@ -434,7 +434,7 @@ struct ApprovalDock: View {
         case .updateSkill: return String(localized: "Update this learned skill")
         case .confirmProfileChange: return String(localized: "Confirm this profile change")
         case .confirmRuleChange: return String(localized: "Confirm this approval rule")
-        case let .teamSetup(title), let .skillBatch(title): return title
+        case let .teamSetup(title), let .skillBatch(title), let .sharedRules(title): return title
         case .wantsTo:
             switch pending.card.tool ?? "" {
             case "Bash", "shell": return String(localized: "Command approval requested")
@@ -500,7 +500,7 @@ struct ApprovalDock: View {
         case .updateSkill: return String(localized: "Update this learned skill")
         case .confirmProfileChange: return String(localized: "Confirm this profile change")
         case .confirmRuleChange: return String(localized: "Confirm this approval rule")
-        case let .teamSetup(title), let .skillBatch(title): return title
+        case let .teamSetup(title), let .skillBatch(title), let .sharedRules(title): return title
         }
     }
 

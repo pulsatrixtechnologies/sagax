@@ -84,6 +84,11 @@ final class DesktopLot5UITests: XCTestCase {
                     XCTAssertTrue(panel.waitForExistence(timeout: 30))
                     let window = app.frame.insetBy(dx: -1, dy: -1)
                     XCTAssertTrue(window.contains(panel.frame), "Panel outside window: \(panel.frame)")
+                    for id in ["trigger", "active"] {
+                        let control = element(app, "desktop-routine-panel.\(id)")
+                        XCTAssertTrue(control.waitForExistence(timeout: 5), id)
+                        XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(control.frame), id)
+                    }
                     let labels = language == "fr"
                         ? ["run": ["Exécuter maintenant"], "edit": ["Modifier"], "toggle": ["Désactiver", "Activer"], "delete": ["Supprimer"]]
                         : ["run": ["Run now"], "edit": ["Edit"], "toggle": ["Disable", "Enable"], "delete": ["Delete"]]

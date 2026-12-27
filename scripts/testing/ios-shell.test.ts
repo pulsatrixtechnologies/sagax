@@ -11,6 +11,21 @@ test("routine docking accounts for the measured page and divider even outside th
   expect(page.includes(".frame(width: desktop ? pageWidth : nil")).toBe(true);
 });
 
+test("the undocked routine replaces the page in the measured column", () => {
+  const layout = source("App/TasksRoutinesView.swift").split("var body: some View {")[1].split(".desktopSidePane(")[0];
+  expect(layout).not.toContain(".overlay");
+  expect(layout).toContain("if !sidePaneOpen || sidePaneDocked");
+  expect(layout).toContain(".frame(width: sidePaneDocked ? Self.sidePaneWidth : columnWidth)");
+});
+
+test("long routine values can wrap below their labels without cutting the trigger", () => {
+  const panel = source("App/Desktop/DesktopRoutinePanel.swift");
+  const rows = panel.split("private var rows: some View")[1].split("private var triggerText")[0];
+  expect(rows).not.toContain("triggerText).lineLimit(1)");
+  expect(rows).toContain("ViewThatFits(in: .horizontal)");
+  expect(rows).toContain("VStack(alignment: .leading");
+});
+
 test("routine actions wrap inside a narrow bot column", () => {
   expect(source("App/Desktop/DesktopRoutinePanel.swift").split("private var bottomBar")[1].includes("PanelFlow(")).toBe(true);
 });

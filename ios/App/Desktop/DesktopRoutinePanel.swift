@@ -150,7 +150,7 @@ struct DesktopRoutinePanel: View {
             Button { openEditor(routine) } label: {
                 row(Text("Trigger")) {
                     HStack(spacing: 4) {
-                        Text(verbatim: triggerText).lineLimit(1)
+                        Text(verbatim: triggerText)
                         Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textTertiary)
                     }
                     .foregroundStyle(Theme.textPrimary)
@@ -190,12 +190,21 @@ struct DesktopRoutinePanel: View {
     private var divider: some View { Rectangle().fill(Theme.hairline.opacity(0.3)).frame(height: 0.5) }
 
     private func row<Trailing: View>(_ label: Text, @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 12) {
-            label.font(Theme.font(13)).foregroundStyle(Theme.textSecondary)
-            Spacer(minLength: 8)
-            trailing().font(Theme.font(13))
+        let title = label.font(Theme.font(13)).foregroundStyle(Theme.textSecondary)
+        let value = trailing().font(Theme.font(13))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title
+                Spacer(minLength: 8)
+                value
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                value
+            }
+            .padding(.vertical, 8)
         }
-        .frame(minHeight: 48)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .contentShape(Rectangle())
     }
 

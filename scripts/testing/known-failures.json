@@ -1,269 +1,14 @@
 {
-  "$comment": "Tests that fail on main today. Each entry names the runners it fails on (platforms); a failure on a runner its entry does not name is a new failure. A CI run is green when every failure it sees is in this list. The list can only shrink: a listed test that passes on a runner leaves that runner, and the entry once none is left, in the run's report (artifact known-failures, file known-failures.json), never added by hand. The first fill comes from one manual CI run with fill_known_failures set, which also sets 'seeded'. Same shape as ci-retry-list.json. docs/ci.md, 'Known failures'.",
+  "$comment": "CI fails every test failure, including listed ones. This tracker only shrinks. Each entry names the runners still needing a fix or native verification. See docs/ci.md, 'Known failures'.",
   "tests": [
-    {
-      "file": "server/notification-routing.e2e.test.ts",
-      "test": "bot-to-bot coordination is recorded, not announced > still buzzes when a peer's turn stops to ask the person a question",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/notification-routing.e2e.test.ts",
-      "test": "an approval during a routine run (#1743) > names the execution card thread so Allow and withdraw hit the card",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/runtime-coordination.e2e.test.ts",
-      "test": "S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, carries the person's answer into her next turn, and resumes the Chief with the result",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
     {
       "file": "server/runtime-coordination.e2e.test.ts",
       "test": "S2b resumes the Chief once with a parked question, keeps one question card across a restart and names the parked thread as waiting on the person",
       "platforms": [
-        "macos-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/runtime-coordination.e2e.test.ts",
-      "test": "S2d re-parks a question during an early boot store write without a listener throwing",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/org/org-routine-run-as.e2e.test.ts",
-      "test": "routine modal: Runs as > the run acts as the chosen person, through their delegation",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/comms.test.ts",
-      "test": "routine comms on the job runtime > returns a teammate's 64-step cap to its requester without an unattended Continue thread",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/comms.test.ts",
-      "test": "routine comms on the job runtime > returns a teammate provider's actual failure words to its requester",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/room-recovery.e2e.test.ts",
-      "test": "boots and reports an interrupted routine back to its source room",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "carries a consult-and-implement job over several teammate turns, through a step cap, to one final answer",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "wakes the Chief after a restart cuts its teammates mid-job, and it reports (SIGTERM)",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "wakes the Chief after a restart cuts its teammates mid-job, and it reports (SIGKILL)",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "keeps a job running through a provider settings save that changes nothing",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/team-setup.e2e.test.ts",
-      "test": "Clive reviews multi-provider teams once, continues after each decision, and preserves existing threads through setup and deletion",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > reuses the existing VPS with customized resources and operator resta… through status and turn routing",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > reuses the existing VPS with unlimited resources and legacy restart … through status and turn routing",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > starts a cloud turn after a slow preview without reporting preparation failure",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > starts a null turn after a slow preview without reporting preparation failure",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > mounts the VPS computer on the turn, tells the model, reuses without provisioning, and clears the claim",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/vps-routing.test.ts",
-      "test": "VPS turn routing e2e (fake ACP fleet + fake docker over SSH) > runs a teammate turn whose Auto VPS is unavailable, telling the model why instead of failing it",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/run-dev-cache.test.ts",
-      "test": "px-cache-gc > empties the other environments' targets, least recently used first, before the current one",
-      "platforms": [
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/org/org-xai-media.e2e.test.ts",
-      "test": "the organization's xAI key for speech and images, per person (2026-10-16) > refuses a member not given xaiVoice or xaiImage, without reaching xAI or showing the key",
-      "platforms": [
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/resource-usage/sources.test.ts",
-      "test": "spawnSource > streams stdout and reports a clean exit once",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/routines/routine-cited-paths.test.ts",
-      "test": "cited paths of a routine's instructions (#1996) > reports only the missing ones, a ~/ path resolved under home, as warnings",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi-kit.test.ts",
-      "test": "packages > loads a preinstalled package from the image, else the source",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows reported an unread flag after restart. Verify persisted read state and question replay on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -273,17 +18,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/room-chat-wait.e2e.test.ts",
-      "test": "(whole file)",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows reports read-only mode 0444 for a file created with 0400. Verify effective access with Windows ACLs.",
       "since": "2026-11-11"
     },
     {
@@ -293,7 +28,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
       "since": "2026-11-11"
     },
     {
@@ -303,7 +38,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
       "since": "2026-11-11"
     },
     {
@@ -313,7 +48,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
       "since": "2026-11-11"
     },
     {
@@ -323,7 +58,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
       "since": "2026-11-11"
     },
     {
@@ -333,7 +68,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows refused to remove the open registry directory. Verify the database and owned file handles close before teardown.",
       "since": "2026-11-11"
     },
     {
@@ -343,7 +78,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows process termination returned no shell exit status. Verify TERM delivery, exit 124 and profile cleanup on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -353,7 +88,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The shell and Node see different cache paths on Windows. Verify the shell environment and drive translation.",
       "since": "2026-11-11"
     },
     {
@@ -363,7 +98,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The shell and Node see different cache paths on Windows. Verify the shell environment and drive translation.",
       "since": "2026-11-11"
     },
     {
@@ -373,7 +108,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The isolated screen fixture timed out on Windows. Verify the browser and screen hold events on a native runner.",
       "since": "2026-11-11"
     },
     {
@@ -383,77 +118,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/paired-thread-targets-api.test.ts",
-      "test": "paired thread targets through an isolated HTTP fixture > applies Edit N bots to bots with several threads: model, permissions, voice and workspace change",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/bot-events/bot-event-subscriptions.test.ts",
-      "test": "BotEventSubscriptions > sends a ping on test, forgets a deleted bot, saves at 0600",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/codex.test.ts",
-      "test": "CodexDriver turns (fake app-server) > mounts the account Perspicax bridge behind its searched private catalog",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi.test.ts",
-      "test": "PiDriver turns (fake CLI) > leaves out only the kit extension pi cannot load, and says so in the chat",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi.test.ts",
-      "test": "PiDriver turns (fake CLI) > still retries without the extension when pi's stdin breaks before its close",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi.test.ts",
-      "test": "a pi started ahead for the next new conversation (#1276) > names the session folder as pi does",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi.test.ts",
-      "test": "a pi started ahead for the next new conversation (#1276) > writes a header-only session in the conversation's folder, which pi then opens",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The isolated screen fixture timed out on Windows. Verify the browser and screen hold events on a native runner.",
       "since": "2026-11-11"
     },
     {
@@ -463,17 +128,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/models/model-image.test.ts",
-      "test": "model image fit > puts the copy of a picture in a subfolder beside it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows denied deletion of the warm process working directory. Verify the process releases its directory after disposal.",
       "since": "2026-11-11"
     },
     {
@@ -483,7 +138,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Windows shell returned different working and temporary paths. Check both directory identities across shell and Node.",
       "since": "2026-11-11"
     },
     {
@@ -493,7 +148,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Windows shell returned different working and temporary paths. Check both directory identities across shell and Node.",
       "since": "2026-11-11"
     },
     {
@@ -503,7 +158,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The workspace migration script failed on Windows. Verify native path handling, links and the deletion boundary.",
       "since": "2026-11-11"
     },
     {
@@ -513,7 +168,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The workspace migration script failed on Windows. Verify native path handling, links and the deletion boundary.",
       "since": "2026-11-11"
     },
     {
@@ -523,7 +178,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The workspace migration script failed on Windows. Verify native path handling, links and the deletion boundary.",
       "since": "2026-11-11"
     },
     {
@@ -533,7 +188,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -543,7 +198,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -553,7 +208,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -563,7 +218,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -573,7 +228,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows chmod cannot simulate a denied database read. Verify a real access denial and the reconnect response.",
       "since": "2026-11-11"
     },
     {
@@ -583,17 +238,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/engines/engine-transcripts.test.ts",
-      "test": "engine homes > lists a server's homes under its data folder and the process's own",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The isolated process did not create its control file on Windows. Verify child startup and leader isolation.",
       "since": "2026-11-11"
     },
     {
@@ -603,17 +248,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/plugins/installation-plugins.test.ts",
-      "test": "complete organization plugin copies > restores all content, keeps declared MCP private and wins the same personal/bot name",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows denied removal of the database fixture. Verify backup handles are released before cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -623,7 +258,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Python loader returned status 1 on Windows. Verify argument and environment transfer and child exit codes.",
       "since": "2026-11-11"
     },
     {
@@ -633,7 +268,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Python loader returned status 1 on Windows. Verify argument and environment transfer and child exit codes.",
       "since": "2026-11-11"
     },
     {
@@ -643,7 +278,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Linux environment fixture uses POSIX paths and signal.alarm. Verify the Windows host boundary with a Linux worker.",
       "since": "2026-11-11"
     },
     {
@@ -653,7 +288,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Linux environment fixture uses POSIX paths and signal.alarm. Verify the Windows host boundary with a Linux worker.",
       "since": "2026-11-11"
     },
     {
@@ -663,7 +298,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Linux environment fixture uses POSIX paths and signal.alarm. Verify the Windows host boundary with a Linux worker.",
       "since": "2026-11-11"
     },
     {
@@ -673,37 +308,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/server-writes.test.ts",
-      "test": "bots.json saves > write a permission change at once, even inside a batch",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/tailcat-bin.test.ts",
-      "test": "resolveTailcatBinary > prefers the shipped binary over Homebrew, and Homebrew when the app did not ship one",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/tailcat-bin.test.ts",
-      "test": "resolveTailcatBinary > uses a staged checkout copy before PATH, and an absolute override before either",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The Linux environment fixture uses POSIX paths and signal.alarm. Verify the Windows host boundary with a Linux worker.",
       "since": "2026-11-11"
     },
     {
@@ -713,7 +318,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Verify PowerShell output, line endings, exit status and timeout handling on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -723,7 +328,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Verify PowerShell output, line endings, exit status and timeout handling on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -733,7 +338,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The sandbox copy fixture failed on Windows. Verify archive transfer and extraction through its native shell.",
       "since": "2026-11-11"
     },
     {
@@ -743,7 +348,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The sandbox copy fixture failed on Windows. Verify archive transfer and extraction through its native shell.",
       "since": "2026-11-11"
     },
     {
@@ -753,17 +358,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/tailcat-sessions.test.ts",
-      "test": "remote session service > copies files with the tailcat shipped beside the app when PATH is only the system directories",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows held the coordinator database open. Verify restart and teardown after closing the second coordinator.",
       "since": "2026-11-11"
     },
     {
@@ -773,7 +368,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -783,7 +378,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -793,7 +388,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -803,7 +398,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -813,7 +408,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -823,7 +418,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -833,7 +428,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -843,7 +438,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -853,7 +448,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -863,7 +458,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -873,7 +468,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -883,7 +478,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -893,7 +488,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Git for Windows reports slash paths and uses a separate shell. Verify worktree discovery and remote actions on Windows.",
       "since": "2026-11-11"
     },
     {
@@ -903,7 +498,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Verify drive-qualified paths and real filesystem links on Windows, including writes outside the thread.",
       "since": "2026-11-11"
     },
     {
@@ -913,7 +508,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Verify drive-qualified paths and real filesystem links on Windows, including writes outside the thread.",
       "since": "2026-11-11"
     },
     {
@@ -923,17 +518,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/org/org-flow-plugins.test.ts",
-      "test": "Pulsatrix Flow for every member, from Perspicax's private marketplace > installs the product and the tenant once, with the server link token never on disk, and loads them for members only",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Verify drive-qualified paths and real filesystem links on Windows, including writes outside the thread.",
       "since": "2026-11-11"
     },
     {
@@ -943,17 +528,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/encryption/content-at-rest.test.ts",
-      "test": "attachments > seals an upload of several megabytes, serves byte ranges and reads it whole",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "Windows reports 0666 for the private wake file. Verify effective permissions with Windows ACLs.",
       "since": "2026-11-11"
     },
     {
@@ -963,87 +538,7 @@
         "windows-latest"
       ],
       "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/encryption/content-at-rest.test.ts",
-      "test": "erasure and backups > backs the workspace up in the clear inside the archive and restores plain files the destination seals",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/terminal-resources/adapters/tailcat.test.ts",
-      "test": "tailcat terminal adapter > opens the shell with the shipped binary and does not return the address",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/mcp/mcp-bridge.respawn.test.ts",
-      "test": "the bridge survives a helper that dies > answers the call the helper died under, then a new helper serves the next call",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/mcp/mcp-bridge.respawn.test.ts",
-      "test": "the bridge survives a helper that dies > says the helper stopped when it does not come back, and stays up for the next call",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/mcp/mcp-bridge.respawn.test.ts",
-      "test": "the bridge survives a helper that dies > without respawn the bridge still ends with its helper",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/claude-artifacts/runner.test.ts",
-      "test": "runClaudeArtifact > stages the page, sends the prompt on stdin and removes the staging folder",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/command-allowlist.test.ts",
-      "test": "a command in the owner's own sandbox (#1098) > is the exact line in the sandbox's folder, never the same text on another computer",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/permission-command.test.ts",
-      "test": "withAbsolutePaths > resolves a file tool's relative path against the engine cwd, leaving the input itself untouched",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
+      "reason": "The killed writer had no SIGKILL status on Windows. Verify abrupt termination and durability on a native runner.",
       "since": "2026-11-11"
     },
     {

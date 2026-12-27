@@ -104,6 +104,19 @@ const closeMenu = () => act(() => { document.querySelector("[role=menu][data-rou
 const menuActions = (kind: string) => [...document.querySelectorAll(`[data-routine-folder-menu="${kind}"] [role=menuitem]`)].map((item) => item.getAttribute("data-routine-action") ?? item.getAttribute("data-routine-folder-action") ?? (item.hasAttribute("data-routine-new-folder") ? "new-folder" : item.hasAttribute("data-group-new-routine") ? "new-routine" : ""));
 
 describe("Routines table: the three groupings", () => {
+  it("wears the name of its place in the Claude layout's column: Scheduled (#10941)", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { PageLookProvider } = await import("./content-page");
+    await act(async () => {
+      root.render(createElement(ConfirmProvider, null, createElement(Host, null, createElement(PageLookProvider, { value: "profile" }, createElement(RoutinesPage, { fill: true, onBack: () => {}, onOpenRoom: () => {} })))));
+    });
+    await flush();
+    const title = () => container.querySelector("[data-page-header] h1")!.textContent;
+    const usual = title();
+    act(() => interfaceLayoutChoice.set("claude"));
+    try { expect([usual, title()]).toEqual(["Routines", "Scheduled"]); } finally { act(() => interfaceLayoutChoice.set("sagax")); }
+  });
+
   it("No grouping is one table with the Bot and Folder columns and no group band", async () => {
     await mount();
     expect(container.querySelector("[data-routines-table] [role=table]")).not.toBeNull();

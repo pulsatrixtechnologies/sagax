@@ -320,7 +320,6 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       BUILT_IN_SECTION_ID,
       "accountUsage",
       "placesInbox",
-      "threadOwner",
     ];
   }
   if (zoneId === "conversationHeader") return [...CONVERSATION_HEADER_COMPONENT_IDS];

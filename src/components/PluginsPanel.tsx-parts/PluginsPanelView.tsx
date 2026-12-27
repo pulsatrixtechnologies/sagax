@@ -3,7 +3,6 @@ import { PersonalSkillImport } from "../plugins/PersonalSkillImport";
 import { BookOpen, ChevronRight, ClipboardPaste, Compass, KeyRound, Link2, Loader2, Power, Puzzle, Store, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { canEditConfig } from "@/lib/viewer";
@@ -44,6 +43,7 @@ import { CATEGORY_MODAL } from "../category-modal";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { AddMenu, InstalledRow, InstalledView, type AddAction } from "../plugins/InstalledView";
 import { PLUGINS, pluginActionClass } from "../plugins/plugins-style";
+import { usePluginsAsPage } from "../plugins/plugins-page";
 import { DiscoverView } from "../plugins/DiscoverView";
 import { AccountsView } from "../plugins/AccountsView";
 import { SourcesView } from "../plugins/SourcesView";
@@ -747,7 +747,7 @@ function PluginsPanelFrame({
 }) {
   const dataCenterAnchor = useRef<HTMLElement | null>(null);
   dataCenterAnchor.current = dataCenterFor?.anchor ?? null;
-  const asPage = useInterfaceLayout().toolPages === true;
+  const asPage = usePluginsAsPage();
   const dataCenter = dataCenterFor && (
     <DataCenterDialog
       name={dataCenterFor.item.name}

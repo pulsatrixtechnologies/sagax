@@ -63,6 +63,22 @@ describe("the window", () => {
     expect(close).toHaveBeenCalled();
   });
 
+  it("shows the found words of a message, whatever stands before them (#10941)", async () => {
+    const snippet = "The weekly sheets of the north warehouse were read before the shelf was moved";
+    const hit = { snippet, matchStart: snippet.indexOf("shelf"), matchLength: 5, name: "Nova" };
+    const messages = [{ group: "messages", label: "Messages", items: [item("m1", "", { kind: "message", hit }, "messages")] }] as PaletteSection[];
+    await act(async () => root.render(createElement(TypedSearch, { dialogRef: { current: null }, query: "shelf", onQuery: () => {}, base: messages, searching: false, state: { bots: [], routines: [] } as never, projects: true, viewerId: "local-owner", onActivate: activate, onClose: close })));
+    const row = host.querySelector("[data-palette-row='m1']")!;
+    expect(row.querySelector("mark")!.textContent).toBe("shelf");
+    expect(row.querySelector("mark")!.parentElement!.textContent).toBe("\u2026were read before the shelf was moved".replace("were ", ""));
+  });
+
+  it("keeps the chosen type in sight in the strip (#10941)", async () => {
+    const seen = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) { if (this.dataset.searchType) inSight.push(this.dataset.searchType); });
+    const inSight: string[] = [];
+    try { await key("ArrowLeft"); expect(inSight).toEqual(["scheduled"]); } finally { seen.mockRestore(); }
+  });
+
   it("changes type with the left and right arrows, around the ends", async () => {
     const type = () => host.querySelector<HTMLElement>("[data-search-type][aria-pressed='true']")!.dataset.searchType;
     await key("ArrowRight");

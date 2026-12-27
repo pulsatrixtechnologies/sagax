@@ -39,8 +39,8 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
   return (
     <header {...dragProps} data-library-head="" data-page-column="" className="shrink-0">
       <div className="flex items-center justify-between gap-4">
-        <h1 data-page-serif="" className="min-w-0 truncate">{t("botPanel.tab.library")}</h1>
-        <label data-page-search="" className="window-no-drag flex h-7 w-[240px] min-w-0 items-center gap-2 px-2.5">
+        <h1 data-page-serif="" className="shrink-0">{t("botPanel.tab.library")}</h1>
+        <label data-page-search="" className="window-no-drag flex h-7 w-[240px] min-w-0 shrink items-center gap-2 px-2.5">
           <Search size={15} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
           <input type="search" data-library-search="" value={query} onChange={(event) => onQuery(event.target.value)} placeholder={t("sidebar.search")} aria-label={t("sidebar.search")}
             className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-secondary" />
@@ -71,9 +71,9 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
             ))}
           </span>}
           {creation.choices.length > 0 && <span data-library-new="" className="flex">
-            <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("memoryManager.import.action.create")}
+            <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("sidebar.new")}
               items={creation.choices.map((choice) => ({ key: "create-" + choice.key, label: choice.label, icon: <choice.icon size={16} />, onSelect: choice.onSelect }))}
-              renderTrigger={() => <span data-page-main-button="" className="flex h-7 items-center gap-1.5 px-2.5">{t("memoryManager.import.action.create")}<ChevronDown size={14} strokeWidth={1.7} aria-hidden="true" /></span>} />
+              renderTrigger={() => <span data-page-main-button="" className="flex h-7 items-center gap-1.5 px-2.5">{t("sidebar.new")}<ChevronDown size={14} strokeWidth={1.7} aria-hidden="true" /></span>} />
           </span>}
         </div>
       </div>

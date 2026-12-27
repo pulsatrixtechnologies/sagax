@@ -14,6 +14,7 @@ import type { PaletteAction, PaletteItem, PaletteSection } from "@/lib/palette-c
 import { rankFuzzy } from "@/lib/palette-rank";
 import { projectList } from "@/lib/projects";
 import { plainPreviewText } from "@/lib/plain-preview";
+import type { SearchHit } from "@/lib/search-hit";
 import { scheduleLabelCompact } from "@/lib/schedule-label";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import type { LocaleKey } from "@/locales";
@@ -107,6 +108,14 @@ export function typedSections({ type, query, threads, pages, base, state, projec
   return [...section("palette.typed.attention", asking), ...section("sidebar.recents.title", latest), ...section("palette.typed.actions", actions)];
 }
 
+/** The found words, with a little of what stands before them: a result is one line. */
+const LEAD = 18;
+function Found({ hit }: { hit: SearchHit }) {
+  const before = hit.snippet.slice(0, hit.matchStart);
+  const words = before.length > LEAD ? "\u2026" + before.slice(-LEAD).replace(/^\S*\s/, "") : before;
+  return <>{words}<mark className="rounded-sm bg-accent/20 px-0.5 text-ink">{hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}</mark>{hit.snippet.slice(hit.matchStart + hit.matchLength)}</>;
+}
+
 function Key({ children }: { children: ReactNode }) {
   return <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-ink/20 px-1 font-sans text-[11px] leading-none text-ink-secondary">{children}</kbd>;
 }
@@ -152,6 +161,8 @@ export function TypedSearch({ dialogRef: dialog, query, onQuery, base, searching
   const rows = sections.flatMap((section) => section.rows);
   const at = rows.length ? Math.min(cursor, rows.length - 1) : 0;
   useEffect(() => { chosen.current?.scrollIntoView({ block: "nearest" }); }, [at]);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { strip.current?.querySelector("[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [type]);
   const pick = (next: SearchType) => { setType(next); setCursor(0); };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -185,10 +196,10 @@ export function TypedSearch({ dialogRef: dialog, query, onQuery, base, searching
           <button type="button" data-palette-close="" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}
             className="-mr-1 flex size-7 items-center justify-center rounded-lg outline-none hover:bg-ink/10 focus-visible:ring-2 focus-visible:ring-focus"><X size={18} strokeWidth={1.6} aria-hidden="true" /></button>
         </div>
-        <div role="group" aria-label={t("palette.typed.changeType")} data-native-scrollbar="" className="flex shrink-0 gap-1 overflow-x-auto border-b border-ink/15 px-6 pb-3.5">
+        <div ref={strip} role="group" aria-label={t("palette.typed.changeType")} data-native-scrollbar="" className="flex shrink-0 gap-1 overflow-x-auto border-b border-ink/15 px-6 pb-3.5">
           {types.map((each) => (
             <button key={each} type="button" data-search-type={each} aria-pressed={type === each} onClick={() => { pick(each); dialog.current?.querySelector("input")?.focus(); }}
-              className={cn("h-7 shrink-0 rounded-lg px-2.5 outline-none transition-colors first:-ml-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus", type === each ? "bg-ink/15" : "hover:bg-ink/5")}>
+              className={cn("h-7 shrink-0 scroll-mx-8 rounded-lg px-2.5 outline-none transition-colors first:-ml-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus", type === each ? "bg-ink/15" : "hover:bg-ink/5")}>
               {t(TYPE_LABELS[each])}
             </button>
           ))}
@@ -211,11 +222,11 @@ export function TypedSearch({ dialogRef: dialog, query, onQuery, base, searching
                       <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
                       {row.mark && <span data-palette-mark={row.mark} className={cn("absolute -right-1 -top-1 size-[7px] rounded-full", row.mark === "waiting" ? "bg-unread" : "bg-[var(--places-unread,var(--color-unread))]")} />}
                     </span>
-                    <span className="min-w-0 truncate">{hit ? plainPreviewText(hit.snippet) : row.label}</span>
+                    <span className={cn("truncate", hit ? "min-w-[60%] flex-1" : "min-w-0")}>{hit ? <Found hit={hit} /> : row.label}</span>
                     {row.mark && <span className="sr-only">{t(row.mark === "waiting" ? "task.waiting" : "task.unread")}</span>}
                     {row.detail && !hit && row.group !== "navigation" && <span className="min-w-0 shrink truncate text-ink-secondary">· {row.detail}</span>}
                     {row.detail && !hit && row.id.startsWith("routine:") && <span className="min-w-0 shrink truncate text-ink-secondary">· {row.detail}</span>}
-                    {hit && <span className="min-w-0 shrink-0 truncate text-ink-secondary">· {hit.name}</span>}
+                    {hit && <span className="min-w-0 truncate text-ink-secondary">· {hit.name}</span>}
                     {on ? <span aria-hidden="true" className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink"><CornerDownLeft size={14} strokeWidth={2} /></span>
                       : row.shortcut && <span aria-hidden="true" className="ml-auto flex shrink-0 gap-1">{row.shortcut.map((key) => <Key key={key}>{key}</Key>)}</span>}
                   </button>

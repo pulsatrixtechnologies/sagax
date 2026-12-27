@@ -440,6 +440,15 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-section]")?.textContent).toContain("Weekly report");
   });
 
+  it("opens the sections' window from a page's menu while the column is folded (#10941)", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    expect(q("[data-places-list]")).toBeNull();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => { moveToSection("file:p1"); });
+    expect(document.querySelector("[data-places-name]")).not.toBeNull();
+  });
+
   it("pins only connected apps from Library and can remove the pin", async () => {
     vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("harness-connectors")
       ? { claude: { available: true, connectors: [{ name: "Sample", status: "connected" }, { name: "Other", status: "needs_auth" }] } }
@@ -537,6 +546,14 @@ describe("the Claude layout's left column", () => {
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
   });
 
+  it("never comes back from New to an empty conversation the person archived (#10941)", async () => {
+    const atlas = state.bots.find((each) => each.id === "atlas")!;
+    atlas.tasks = [...atlas.tasks!, { threadId: "t-blank", title: "New thread", createdAt: at(17, 11), updatedAt: at(17, 11), archivedAt: at(17, 12) }] as Bot["tasks"];
+    await draw();
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
   it("folds Recents, opens the library and reaches published pages", async () => {
     await draw();
     expect(q("[data-sidebar-thread-row='t-old']")).not.toBeNull();
@@ -581,6 +598,16 @@ describe("the Claude layout's left column", () => {
     await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(q("[data-command-palette]")).toBeNull();
     expect(document.activeElement).toBe(search);
+  });
+
+  it("keeps Tab inside the search window, past the rows its field drives (#10941)", async () => {
+    await draw("claude", true);
+    await act(async () => { q("[data-sidebar-place='search']")!.click(); });
+    const types = all("[data-search-type]");
+    expect(all("[data-command-palette] [role=option]").length).toBeGreaterThan(0);
+    types.at(-1)!.focus();
+    await act(async () => { types.at(-1)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+    expect(document.activeElement).toBe(q("[data-command-palette] input"));
   });
 
   it("reaches projects, the library and More from the medium rail", async () => {

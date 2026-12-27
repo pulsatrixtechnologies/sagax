@@ -287,6 +287,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     return () => cancelAnimationFrame(frame);
   }, [openApp, gallery.opened]);
 
+  const filtering = library && query.trim() !== "";
   const back = () => dispatch({ type: "showChat" });
   const botName = (id: string) => state.bots?.find((bot) => bot.id === id)?.name ?? null;
   const online = (page: PublishedPageSummary) => page.status === "published" && !page.expired;
@@ -362,6 +363,8 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         if (event.defaultPrevented || opened || gallery.opened) return;
         if (event.key === "Escape" && document.querySelector("[data-published-pages-page] [role=menu], [data-published-pages-page] [role=dialog]")) return;
         if (managed) return;
+        // a menu drawn outside the page (New) closes on its own Escape
+        if (event.key === "Escape" && mainRef.current?.querySelector("[data-library-head] [aria-expanded=true]")) return;
         if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (!historyTakesBack(event.nativeEvent)) back(); }
       }}
     >
@@ -386,7 +389,8 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
       </PageBody> : <PageBody data-published-pages-body="" data-library-panel={library ? tab : undefined} data-library-look={library ? libraryLayout : undefined}>
         {library && !query.trim() && <LibraryMakeNew />}
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-        <PageSection title={t("pages.apps.unpublished")} data-pages-section="unpublished">
+        {filtering && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}
+        {(!filtering || unpublished.length + samples.length > 0) && <PageSection title={t("pages.apps.unpublished")} data-pages-section="unpublished">
           <p className="text-[12px] text-ink-secondary">{t("pages.apps.unpublishedHint")}</p>
           {(pages === null || gallery.samples === null) && loading}
           {pages !== null && gallery.samples !== null && unpublished.length + samples.length === 0 && !error && !gallery.error && (
@@ -400,15 +404,15 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           )}
           {gallery.done && <p role="status" data-page-sample-done className="text-[12px] text-success">{gallery.done}</p>}
           {gallery.error && <p role="alert" className="text-[12px] text-danger">{gallery.error}</p>}
-        </PageSection>
-        <PageSection title={t("pages.apps.published")} data-pages-section="published">
+        </PageSection>}
+        {(!filtering || published.length > 0) && <PageSection title={t("pages.apps.published")} data-pages-section="published">
           <p className="text-[12px] text-ink-secondary">{t("pages.apps.publishedHint")}</p>
           {pages === null && loading}
           {pages !== null && published.length === 0 && !error && (
             <PageEmpty icon={AppWindow}>{t("pages.apps.none")}</PageEmpty>
           )}
           {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(tile)}</ul>}
-        </PageSection>
+        </PageSection>}
         {shared.length > 0 && (
           <PageSection title={t("pages.apps.shared")} data-pages-section="shared">
             <ul data-page-tiles className={GRID}>

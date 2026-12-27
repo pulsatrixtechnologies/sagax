@@ -133,6 +133,14 @@ describe("the final capture of a finished session", () => {
     expect(rows).toEqual(originals);
   });
 
+  it("does not count an older hidden screen as a visible screenshot", async () => {
+    const { rows, finish } = thread();
+    rows.push({ id: "legacy", kind: "screen", png: "Zmlyc3Q=" });
+    await finish("c2Vjb25k");
+    await finish("Zmlyc3Q=", { text: "Take a screenshot when you are done." });
+    expect(rows.at(-1)).toMatchObject({ requested: true, png: "Zmlyc3Q=" });
+  });
+
   it("replaces only the matching earlier row when asked after another screen", async () => {
     const { rows, finish } = thread();
     await finish("Zmlyc3Q=");

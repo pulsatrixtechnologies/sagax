@@ -31,7 +31,7 @@ import {
   updateBotSkillByPerson,
 } from "../skills/skill-person-edit.ts";
 import type { PersonalSkills } from "../skills/personal-skills.ts";
-import { changePersonalLink, linked } from "../skills/skill-links.ts";
+import { changePersonalLink, linked, setSharedSkillForBot } from "../skills/skill-links.ts";
 import { remainingPlaces, skillOverview } from "../skills/skill-overview.ts";
 import { botsUsingSharedSkill } from "../skills/skill-share.ts";
 import {
@@ -133,6 +133,33 @@ function listLibrarySkillsForResponse(store: BotsContentStore, deps: BotsContent
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return skills;
+}
+
+/** One bot's skill on or off (PATCH /api/bots/:id/skills/:name): a shared skill by this bot's link alone (#9759), one the
+ * engine loads by its per-bot choice, else the bot's own copy. */
+function switchBotSkill(deps: BotsContentRouteDeps, auth: RequestAuth, botId: string, name: string, enabled: boolean): { status: number; body: Record<string, unknown> } {
+  const { store, identity, personalSkills, listNativeBotSkills } = deps;
+  const bot = store.bot(botId);
+  const engineSkill = () => bot && listNativeBotSkills?.(bot, bot.threadId).find((skill) => skill.name === name);
+  const engineLoadsIt = Boolean(engineSkill());
+  if (bot && deps.skillsLibraryEnabled()) {
+    const person = identity.kind === "solo" ? deps.localPrincipalId() : deps.sessionPrincipal(auth);
+    const own = person && (identity.kind === "solo" || deps.samePerson(person, deps.effectiveBotOwner(bot)));
+    const shared = setSharedSkillForBot({
+      bot, name, enabled, engineLoadsIt,
+      ...(own && personalSkills ? { mine: { library: personalSkills, person } } : {}),
+      assign: (skills) => { store.patchBot(bot.id, { assignedSkills: skills }); },
+    });
+    if (shared) return { status: "error" in shared ? 409 : 200, body: shared };
+  }
+  if (bot && engineLoadsIt) {
+    const result = setNativeSkillEnabled(bot.id, name, enabled);
+    if ("error" in result) return { status: 409, body: { error: result.error } };
+    const skill = engineSkill();
+    return skill ? { status: 200, body: { skill } } : { status: 404, body: { error: "no such skill" } };
+  }
+  const result = setSkillEnabled(botId, name, enabled);
+  return "error" in result ? { status: 404, body: { error: result.error } } : { status: 200, body: { skill: result } };
 }
 
 /** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
@@ -423,20 +450,8 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       }
       const parsed = z.object({ enabled: z.boolean() }).safeParse(body);
       if (!parsed.success) return json(res, 400, { error: "enabled must be true or false" });
-      const bot = store.bot(m[1]);
-      if (bot && listNativeBotSkills) {
-        const natives = listNativeBotSkills(bot, bot.threadId);
-        if (natives.some((skill) => skill.name === m![2])) {
-          const result = setNativeSkillEnabled(bot.id, m[2]!, parsed.data.enabled);
-          if ("error" in result) return json(res, 409, { error: result.error });
-          const skill = listNativeBotSkills(bot, bot.threadId).find((entry) => entry.name === m![2]);
-          if (!skill) return json(res, 404, { error: "no such skill" });
-          return json(res, 200, { skill });
-        }
-      }
-      const result = setSkillEnabled(m[1]!, m[2]!, parsed.data.enabled);
-      if ("error" in result) return json(res, 404, { error: result.error });
-      return json(res, 200, { skill: result });
+      const switched = switchBotSkill(deps, auth, m[1]!, m[2]!, parsed.data.enabled);
+      return json(res, switched.status, switched.body);
     }
     if (m && method === "DELETE") {
       const result = removeSkill(m[1]!, m[2]!);

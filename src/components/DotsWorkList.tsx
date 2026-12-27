@@ -4,6 +4,7 @@ import { turnStart } from "../../shared/turn-start";
 import { lastWorkspace } from "../../shared/workspace-line";
 import { taskHiddenFromSidebar } from "@/lib/bot-unread";
 import { currentDesktop, myDevices, useDesktopBridgeStatus, type DesktopBridgeStatus } from "@/lib/desktop-bridge";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { t } from "@/lib/i18n";
 import { projectPlace } from "@/lib/project-place";
 import { projectPlaceContext, threadProject } from "@/lib/project-view";
@@ -118,14 +119,15 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
       return <section key={kind} data-dots-work={kind} aria-label={title} className="mt-5 space-y-2">
         <h3 className="px-2 text-[13px] font-semibold text-sidebar-ink">{title}</h3>
         {groups[kind].map((task) => {
+          const shownTitle = threadTitleForDisplay(task.title) || t("task.newShort");
           const status = attentionRowStatus({ ...task, queued: Boolean(queued[task.threadId]?.length) });
           const label = task.activity === "working" || (task.busy && task.activity !== "waiting-on-you" && !task.waitingForTeammates)
             ? t("sidebar.dots.active") : status.label;
-          return <button key={task.threadId} type="button" title={task.title} onClick={() => open(task)}
+          return <button key={task.threadId} type="button" title={shownTitle} onClick={() => open(task)}
             aria-current={chat && marked === task.threadId ? "page" : undefined}
             className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus aria-[current=page]:bg-sidebar-hover">
             <Icon size={16} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{task.title || t("task.newShort")}</span>
+            <span className="truncate">{shownTitle}</span>
             {status.active && <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-ink-secondary">{label}</span>}
           </button>;
         })}

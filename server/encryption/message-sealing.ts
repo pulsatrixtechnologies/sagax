@@ -43,6 +43,13 @@ export function skeletonOf(message: Message, full: string): string {
       checkRunId: typeof card.checkRunId === "string" && card.checkRunId ? 1 : undefined,
     };
   }
+  // #9864: flags only, never the site, the key's name or the person
+  for (const [field, flags] of [["signIn", ["done", "cancelled", "superseded", "answeredInChat", "stopped"]], ["secret", ["provided", "dismissed", "superseded", "stopped"]]] as const) {
+    const handed = (message as unknown as Record<string, unknown>)[field];
+    if (handed && typeof handed === "object") {
+      out[field] = Object.fromEntries(flags.map((name) => [name, flag((handed as Record<string, unknown>)[name])]));
+    }
+  }
   const request = (message as { inputRequest?: unknown }).inputRequest;
   if (request && typeof request === "object") {
     const fields = request as Record<string, unknown>;

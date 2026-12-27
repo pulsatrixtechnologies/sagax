@@ -20,6 +20,8 @@ final class InstructionsPagesTests: XCTestCase {
         XCTAssertEqual(WrittenSkill.problem(name: "Bad Name", description: "x", instructions: "y"), .name)
         XCTAssertEqual(WrittenSkill.problem(name: "a--b", description: "x", instructions: "y"), .name)
         XCTAssertEqual(WrittenSkill.problem(name: "goal", description: "x", instructions: "y"), .reserved)
+        XCTAssertEqual(WrittenSkill.problem(name: "swarm", description: "x", instructions: "y"), .reserved)
+        XCTAssertEqual(WrittenSkill.problem(name: "burst", description: "x", instructions: "y"), .reserved)
         XCTAssertEqual(WrittenSkill.problem(name: "check", description: "x", instructions: "y", taken: ["check"]), .taken)
         XCTAssertEqual(WrittenSkill.problem(name: "check", description: "  ", instructions: "y"), .description)
         XCTAssertEqual(WrittenSkill.problem(name: "check", description: "x", instructions: " \n"), .instructions)

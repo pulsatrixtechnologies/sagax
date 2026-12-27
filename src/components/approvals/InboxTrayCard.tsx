@@ -206,7 +206,10 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
     <div className="mt-2" data-inbox-in-thread="">
       <div className="text-[14px] font-semibold leading-5 text-ink">{inboxTitle(entry)}</div>
       <p className="mt-0.5 text-[13px] leading-5 text-ink-secondary">{t("approvals.answerInThread")}</p>
-      <button type="button" onClick={() => list.openChat(entry)} className={cn(TRAY_PILL_PRIMARY, "mt-2.5")}>{t("approvals.openChat", { bot: entry.botName })}</button>
+      <button type="button" onClick={() => list.openChat(entry)} className={cn(TRAY_PILL_PRIMARY, "mt-2.5 max-w-full")}>
+        {/* a long bot name is cut here, never past the card */}
+        <span className="min-w-0 truncate">{t("approvals.openChat", { bot: entry.botName })}</span>
+      </button>
     </div>
   );
 }

@@ -129,6 +129,13 @@ describe("AttentionCard in one conversation", () => {
     expect(host.querySelector("textarea")).toBeNull();
   });
 
+  it("says it was marked handled, never that an answer was sent (#9817)", () => {
+    mount(card(QUESTION, { handledAt: 1, closed: "handled" }), async () => {});
+    const note = host.querySelector("[data-attention-answered]")?.textContent;
+    expect(note).toContain("Marked as handled");
+    expect(note).not.toContain("Answer sent");
+  });
+
   it("keeps the bot's bubble and its grey line with threads shown", () => {
     mount(card());
     expect(host.querySelector("[data-attention-bubble]")).not.toBeNull();

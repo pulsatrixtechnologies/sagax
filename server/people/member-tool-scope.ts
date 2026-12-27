@@ -249,6 +249,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   message_user: "own-account",
   // the directory the speaker already reads in the app (#9743)
   list_org_members: "read",
+  // the figures the speaker's own role gives them (#9762)
+  org_usage: "read",
 });
 
 /** The agents tools that keep the admin gate when they would touch the

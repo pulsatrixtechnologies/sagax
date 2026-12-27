@@ -17,8 +17,8 @@ public struct PinnedWidgetContent: Codable, Equatable, Sendable {
     public let caption: String?
 
     public init?(message: Message, threadID: String, name: String, color: String) {
-        guard message.role == .bot, message.kind == .widget,
-              let widget = message.widget, let root = widget.root, root.type == "ListView" else { return nil }
+        guard MessageActionRules.canPinList(message),
+              let widget = message.widget, let root = widget.root else { return nil }
         self.threadID = threadID
         self.messageID = message.id
         self.name = name

@@ -3,8 +3,11 @@ import XCTest
 
 final class PinnedWidgetTests: XCTestCase {
     func testReplaceRemoveSwitchAndFailure() throws {
-        let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"840"}]}]}}}"#.utf8)
+        let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"text":"Wood 840","widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"840"}]}]}}}"#.utf8)
         let message = try JSONDecoder().decode(Message.self, from: data)
+        XCTAssertTrue(MessageActionRules.canPinList(message))
+        XCTAssertFalse(MessageActionRules.canQuote(message))
+        XCTAssertEqual(PinnedPreview.resolve("pin", in: [message], fallbackName: nil)?.text, "Wood 840")
         let card = try XCTUnwrap(PinnedWidgetContent(message: message, threadID: "thread", name: "Studio", color: "blue"))
         XCTAssertEqual(card.items.first?.label, "Wood")
         XCTAssertEqual(card.items.first?.value, "840")

@@ -247,7 +247,9 @@ export function ComputerScreen({
         onFocus={() => intent?.focusIn()}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) intent?.focusOut(); }}
         className={cn(
-          "group/screen relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-2xl border border-hairline bg-card",
+          "group/screen relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-hairline bg-card",
+          // Refusal text and its action can be taller than a narrow desktop preview.
+          !(source === "remote" && state === "error" && hint) && "aspect-[16/10]",
           !showLive && "min-h-fit flex-col",
           showLive && onOpen && "outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
         )}

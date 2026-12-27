@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { newId } from "../contracts.ts";
 import { PI_CLAUDE_SIGN_IN_ENV } from "../engines/engine-credentials.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
+import { settingsSandbox } from "../workspace/engine-settings-sandbox.ts";
 import { spawnCli } from "../procs.ts";
 import { withoutTurnTokens } from "./spawn-contract.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
@@ -96,7 +97,13 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
     ...(mounts ? ["-e", SPAWNED_PROXIES.piMcpExtension] : []),
     ...kitArgs,
   ];
+  const spawnEnv = hooks.piTurnEnvironment(hooks.piAccessEnvironment(hooks.piEnvironment({
+    ...process.env,
+    ...deps.environment,
+  }), turn.access, deps.environment), turn.commandEnvironment);
+  const settingsProfile = settingsSandbox(turn, spawnEnv);
   const standbyKey = JSON.stringify({
+    settingsProfile,
     cli: deps.config.cli, args: standbyArgs, cwd: turn.cwd ?? null,
     config: { ...mcpConfig, mcpServers: withoutTurnTokens(mcpServers ?? {}) },
     environment: deps.environment ?? null, person: turn.principalId ?? null, access: turn.access ?? null, command: turn.commandEnvironment ?? null,
@@ -113,6 +120,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
   // contract (everything but the folder and the MCP servers, which it
   // receives now) and switches it to a new session in this folder.
   const freshKey = JSON.stringify({
+    settingsProfile,
     bot: turn.botId ?? null, cli: deps.config.cli, args: standbyArgs,
     environment: deps.environment ?? null, person: turn.principalId ?? null, access: turn.access ?? null, command: turn.commandEnvironment ?? null,
   });
@@ -143,11 +151,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
   // the local server's prefix cache serves everything but the new turn.
   // Without it each turn replays the transcript into a fresh prompt.
   const childArgs = standbyArgs;
-  const spawnEnv = hooks.piTurnEnvironment(hooks.piAccessEnvironment(hooks.piEnvironment({
-    ...process.env,
-    ...deps.environment,
-    ...(mcpTempDir ? { SAGAX_MCP_CONFIG: join(mcpTempDir, "mcp.json") } : {}),
-  }), turn.access, deps.environment), turn.commandEnvironment);
+  if (mcpTempDir) spawnEnv.SAGAX_MCP_CONFIG = join(mcpTempDir, "mcp.json");
 
   // #1276: a warm (the person opened a new conversation or is typing) on
   // a local model: its prompt's stable part is computed now, no turn shown
@@ -159,7 +163,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
         : turn.system ? `${turn.system}\n\n${turn.text}` : turn.text;
       const chosen = typeof turn.model === "string" ? hooks.splitPiModel(turn.model) : null;
       await hooks.prefillPiFresh({
-        person: hooks.warmPerson(turn), key: freshKey, cli: deps.config.cli, args: childArgs, cwd: turn.cwd, env: spawnEnv, dir: mcpTempDir,
+        person: hooks.warmPerson(turn), key: freshKey, settingsProfile, cli: deps.config.cli, args: childArgs, cwd: turn.cwd, env: spawnEnv, dir: mcpTempDir,
         config: { ...mcpConfig, scopeReadyPath }, message: hooks.markSharedPrompt(composed, halves, turn.systemVolatileSections),
         model: chosen ? { provider: chosen.provider, modelId: chosen.modelId } : null,
       });
@@ -179,7 +183,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
         stdio: ["pipe", "pipe", "pipe"],
         cwd: turn.cwd,
         env: spawnEnv,
-      }, "bot");
+      }, "bot", settingsProfile);
     } catch (err) {
       if (mcpTempDir) {
         try {
@@ -226,6 +230,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
     ahead,
     childArgs,
     spawnEnv,
+    settingsProfile,
     child,
     budget,
     assistantText: "",

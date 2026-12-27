@@ -69,7 +69,7 @@ it("returns five MiB after a disk refusal through an isolated server and fake de
   try {
     const auth = await server.signIn(user);
     const post = async (path: string, body: unknown) => {
-      const response = await server.api("POST", path, auth, body, { "x-sagax-bridge-secret": "b".repeat(64) });
+      const response = await server.api("POST", path, auth, body, { "x-sagax-bridge-secret": "b".repeat(64), "x-sagax-chunked-return": "1" });
       expect(response.status, path).toBeGreaterThanOrEqual(200);
       expect(response.status, path).toBeLessThan(300);
       return response.body;
@@ -79,7 +79,7 @@ it("returns five MiB after a disk refusal through an isolated server and fake de
       id = randomUUID();
       return post("/api/desktop-bridge/connect", {
         id, name: "Maple", platform: "linux", attachmentsDir: "/work/attachments",
-        capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, exclusiveWrite: true, chunkedReturn: true },
+        capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, exclusiveWrite: true },
       });
     };
     const { person, computerId } = await connect();

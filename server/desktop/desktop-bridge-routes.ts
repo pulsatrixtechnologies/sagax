@@ -354,6 +354,7 @@ export function createDesktopBridgeRoutes(deps: {
         const parsed = connectBody.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
         const { sleepReplay, ...registration } = parsed.data;
+        if (req.headers["x-sagax-chunked-return"] === "1") registration.capabilities.chunkedReturn = true;
         const power = deps.bridges.register(registration, auth.session.id, secret, sleepReplay);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
         return json(res, 200, { ok: true, person, ...power });

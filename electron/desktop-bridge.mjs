@@ -12,7 +12,7 @@
 // person's credential stores are never read or written through the bridge,
 // sizes are bounded, and every action is recorded in this computer's
 // activity log (action and target only, never contents).
-import { writeDesktopFile, registerReturns, validReturnChunk } from "./desktop-return.mjs";
+import { writeDesktopFile, validReturnChunk } from "./desktop-return.mjs";
 import { validAgentSessionOperation } from "./agent-sessions/operation-rules.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs/promises";
@@ -709,7 +709,8 @@ export function createDesktopBridge({
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
-          const send = body => registerReturns(body, value => request(env, "/api/desktop-bridge/connect", value, signal, secret));
+          // Older servers reject unknown capability fields but ignore extension headers.
+          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret, { "x-sagax-chunked-return": "1" });
           const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
           registered = { ...reply, id, secret };
           backoff.reset();

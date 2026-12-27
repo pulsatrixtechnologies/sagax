@@ -125,5 +125,8 @@ it("says nothing in a conversation that is gone or no longer this person's", () 
   const room = server({ room: true, task: false });
   expect(room.host.threadOpen(input)).toBe(true);
   room.host.announce(input);
-  expect(room.rows).toHaveLength(1);
+  // The person can recover files privately. Paths never become group activity.
+  expect(room.rows).toEqual([]);
+  room.host.announce({ ...input, report: report({ refused: [{ path: "/work/private.txt", reason: "ENOSPC" }] }) });
+  expect(room.rows).toEqual([]);
 });

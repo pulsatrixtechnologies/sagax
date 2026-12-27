@@ -2,14 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-export async function registerReturns(body, connect) {
-  if (body.capabilities.exclusiveWrite) {
-    try { return await connect({ ...body, capabilities: { ...body.capabilities, chunkedReturn: true } }); }
-    catch (error) { if (error?.status !== 400) throw error; }
-  }
-  return connect(body);
-}
-
 export function validReturnChunk(operation) {
   return operation.exclusive === true && typeof operation.transfer === "string" &&
     /^[a-f0-9-]{36}$/.test(operation.transfer) && Number.isSafeInteger(operation.position) &&

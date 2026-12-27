@@ -231,6 +231,10 @@ struct UILayoutEditor: View {
 
     static func label(_ id: String) -> LocalizedStringKey {
         switch id {
+        case "pinHeader": "Bot and time"
+        case "pinFirst": "First item"
+        case "pinSecond": "Second item"
+        case "pinRetry": "Refresh error"
         case "panel:activity": "Activity tab"
         case "panel:library": "Library tab"
         case "panel:coding": "Task tab"
@@ -270,6 +274,7 @@ private extension UILayout.Zone {
         case .botPage: "Tabs"
         case .botPanelSections: "Sections"
         case .botPanelButtons: "Buttons"
+        case .pinnedWidget: "Pinned widget"
         case .composerBar: "Message bar buttons"
         }
     }
@@ -295,7 +300,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : [.composerBar])
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget] : [.composerBar])
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

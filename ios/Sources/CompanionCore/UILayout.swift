@@ -10,10 +10,11 @@ public struct UILayout {
     public static let legacyUsageKey = "sagax.usagePillPlacement.v1"
 
     public enum Zone: String, CaseIterable {
-        case botPage, botPanelSections, botPanelButtons, composerBar
+        case botPage, botPanelSections, botPanelButtons, composerBar, pinnedWidget
 
         public var items: [String] {
             switch self {
+            case .pinnedWidget: ["pinHeader", "pinFirst", "pinSecond", "pinRetry"]
             case .botPage: ["panel:activity", "panel:library", "panel:coding"]
             case .botPanelSections: ["routines", "suggestions", "computer", "voiceChat", "taskList",
                                      "coding", "remoteSessions", "permissions", "provenance"]

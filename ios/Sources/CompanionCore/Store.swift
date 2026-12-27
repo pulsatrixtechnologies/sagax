@@ -466,6 +466,10 @@ public struct CompanionState: Sendable {
             // that is authoritative and must replace the previous context.
             if let index = bots.firstIndex(where: { $0.id == bot.id }) {
                 var merged = bot
+                if merged.pinnedWidget == nil, bots[index].threadId == bot.threadId,
+                   let pin = bots[index].pinnedWidget, pin.id == bot.pinnedMessageIdForShownThread {
+                    merged.pinnedWidget = pin
+                }
                 merged.tasks = mergingStamps(merged.tasks, previous: bots[index].tasks)
                 if let replacement = bot.messages {
                     messages[bot.threadId] = replacement

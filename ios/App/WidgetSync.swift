@@ -14,6 +14,7 @@ import WidgetKit
 @MainActor
 final class WidgetSyncBridge {
     private let store: WidgetSnapshotStore?
+    private var identity: AnyCancellable?
     private var cancellable: AnyCancellable?
     /// The last snapshot this bridge wrote; an equal payload is neither
     /// rewritten nor allowed to cost the widget a reload.
@@ -49,11 +50,22 @@ final class WidgetSyncBridge {
         self.session = session
         // Both the fleet and the connection matter: an unpaired app must
         // clear the snapshot even when no state change would have said so.
-        cancellable = Publishers.CombineLatest3(session.statePublisher, session.$connection, session.$isDemo)
+        identity = session.$connection.map { $0?.id }.removeDuplicates().sink { [weak self] id in
+            guard let self, let store = self.store else { return }
+            self.writeQueue.sync {
+                guard id == nil || store.read()?.connectionID != id else { return }
+                store.remove()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            self.lastWritten = nil
+            self.sinceClock = WidgetSinceClock(seed: store.read())
+        }
+        cancellable = Publishers.CombineLatest4(session.statePublisher, session.$connection, session.$isDemo, session.$status)
+            .combineLatest(SidebarPrefsModel.shared.$prefs)
             .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
-            .sink { [weak self] state, connection, isDemo in
-                // The demo never reaches the widgets: they show "not paired".
-                self?.sync(isDemo ? CompanionState() : state, connectionID: isDemo ? nil : connection?.id, memo: !isDemo)
+            .sink { [weak self, weak session] _ in
+                guard let session else { return }
+                self?.sync(session.state, connectionID: session.isDemo ? nil : session.connection?.id, memo: true)
             }
     }
 
@@ -76,7 +88,7 @@ final class WidgetSyncBridge {
 
     private func sync(_ state: CompanionState, connectionID: String?, inBackground: Bool = true, memo: Bool = false) {
         guard let store else { return }
-        guard let connectionID else {
+        guard let connectionID, self.session?.status != .unauthorized else {
             // Unpaired: no snapshot at all beats a stale one claiming a
             // connection that no longer exists — the widgets fall back to
             // their pairing placeholder.
@@ -97,32 +109,42 @@ final class WidgetSyncBridge {
         }
         publishedUnpaired = false
         let session = memo ? self.session : nil
-        let snapshot = state.widgetSnapshot(connectionID: connectionID) { chat in
+        var snapshot = state.widgetSnapshot(connectionID: connectionID) { chat in
             if let session { return MausState.forChat(chat, in: session).rawValue }
             return MausState.forChat(chat, in: state).rawValue
         } since: { update in
             sinceClock.stamp(for: update.chat, kind: update.kind)
         }
         sinceClock.forget(absentFrom: state.widgetUpdates.map(\.chat))
+        if let status = self.session?.status, status != .live {
+            let previous = lastWritten ?? store.read()
+            if previous?.connectionID == connectionID {
+                snapshot.pins = previous?.pins
+                snapshot.pinRefreshFailed = previous?.pinRefreshFailed
+            }
+            if case .offline = status { snapshot.pinRefreshFailed = true }
+        }
+        snapshot.pinOrder = SidebarPrefsModel.shared.uiLayout.visible(.pinnedWidget)
+        let frozen = snapshot
         guard snapshot != lastWritten else { return }
         if inBackground {
             lastWritten = snapshot
             writeQueue.async { [weak self] in
                 do {
-                    try store.write(snapshot)
+                    try store.write(frozen)
                     WidgetCenter.shared.reloadAllTimelines()
                 } catch {
                     // a failed write is retried on the next change, unless a
                     // newer snapshot has been asked for since
                     Task { @MainActor in
-                        if self?.lastWritten == snapshot { self?.lastWritten = nil }
+                        if self?.lastWritten == frozen { self?.lastWritten = nil }
                     }
                 }
             }
             return
         }
         do {
-            try store.write(snapshot)
+            try store.write(frozen)
             lastWritten = snapshot
             WidgetCenter.shared.reloadAllTimelines()
         } catch {

@@ -73,6 +73,16 @@ function hostFor(rows: Row[], over: Record<string, any> = {}) {
 }
 
 describe("a permission card answered after a restart (#4528)", () => {
+  it.each(["agents.remote_session_exec", "agents.host_computer"])("never spends a %s card on its summary alone", async (tool) => {
+    const rows = [card({ tool, subtitle: "Run command", toolInput: JSON.stringify({ action: "exec", command: "echo one" }) })];
+    const { host } = hostFor(rows);
+    const answer = createAnswerRequest(() => host);
+    expect(await answer("t1", "gone", "r1", "allow", undefined, { id: "b1", name: "Helper" }, false, false, ANN)).toBe("late-permission");
+    expect(allowSavedPermission(host, {
+      threadId: "t1", tools: [tool], summary: "Run command", safety: "ok", alreadyApproved: false, canRespond: true,
+    })).toBe("keep");
+  });
+
   it("starts one turn with the verdict, keeps the card, and a second answer starts nothing", async () => {
     const rows = [card()];
     const { host, started, appended } = hostFor(rows);

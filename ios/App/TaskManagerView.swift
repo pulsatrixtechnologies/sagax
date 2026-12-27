@@ -174,7 +174,7 @@ struct TaskManagerView: View {
             dismiss()
         }
         .interactiveDismissDisabled(isMutating)
-        .confirmationDialog(
+        .themedConfirmation(
             taskToDelete == nil ? String(localized: "Delete \(selectedThreadIDs.count) threads?") : String(localized: "Delete thread?"),
             isPresented: Binding(
                 get: { taskToDelete != nil || confirmingBulkDelete },
@@ -184,7 +184,7 @@ struct TaskManagerView: View {
                         confirmingBulkDelete = false
                     }
                 }
-            ), titleVisibility: .visible) {
+            )) {
             if let task = taskToDelete {
                 Button("Delete thread", role: .destructive) {
                     taskToDelete = nil

@@ -154,12 +154,11 @@ struct SandboxDesktopScreen: View {
         // Stops only when no screen shows the desktop and full screen is
         // closed: a full-screen cover or a rebuild is not leaving it.
         .onDisappear { store.unmount() }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "A bot is working on this desktop. Stop it anyway?"),
-            isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } })
         ) {
-            Button(String(localized: "Stop anyway"), role: .destructive) {
+            Button(String(localized: "Stop anyway"), role: Theme.undoableRole) {
                 if let action = confirmAction { Task { await act(action, confirm: true) } }
             }
             Button(String(localized: "Cancel"), role: .cancel) { confirmAction = nil }

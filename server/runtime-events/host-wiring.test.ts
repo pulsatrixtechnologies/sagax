@@ -9,11 +9,7 @@ import { describe, expect, it } from "vitest";
 
 const dir = import.meta.dirname;
 
-/** Read with `?.`, so they are skipped and not fatal. Wire one, then remove it here; never add one. */
-const NOT_WIRED_YET = [
-  "activeInternalGenerationByThread", "agentPendingApproval", "billsEachUse", "grantRemoteExecApproval",
-  "limitFailoverConfig", "postedCardTurns", "roomAskAudienceFor", "savedSteps", "turnCounters",
-];
+const NOT_WIRED_YET: string[] = [];
 
 function wiredNames(): Set<string> {
   const lines = readFileSync(join(dir, "../index.ts"), "utf8").split("\n");

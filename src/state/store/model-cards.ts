@@ -4,6 +4,7 @@ import type { CardAnswerer } from "../../../shared/wire";
 import type { QuestionRequestCardData } from "../../../shared/ask-question";
 import type { ProfileRequestCardData } from "../../../shared/profile-request";
 import type { ModelRequestCardData } from "../../../shared/model-request";
+import type { RulesChangeRequestCardData } from "../../../shared/rules-change-request";
 import type { RuleRequestCardData } from "../../../shared/rule-request";
 import type { RoutineRequestCardData } from "../../../shared/routine-request";
 import type { SkillRequestCardData } from "../../../shared/skill-request";
@@ -139,6 +140,7 @@ export interface OptionCardData {
   modelRequest?: ModelRequestCardData;
   /** Persisted approval-rule proposal (propose_rule: add / change / remove). */
   ruleRequest?: RuleRequestCardData;
+  rulesChangeRequest?: RulesChangeRequestCardData;
   teamSetupRequest?: import("../../../shared/team-setup").TeamSetupRequest;
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */

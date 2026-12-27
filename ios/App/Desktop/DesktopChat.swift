@@ -204,6 +204,7 @@ extension ChatView {
         if dictation.isListening { return String(localized: "Listening…") }
         // Composer.tsx: an open approval stays open while the person writes
         let name = PeopleDirectory.shared.name(current, session: session)
+        if Theme.isGrok, current.isBot { return String(localized: "Ask \(GrokLook.title(current, name: name))") }
         // composer-placeholder.ts: a group says who answers
         // ("Message Peer Managers · Ara responds")
         if case let .room(room) = current, room.peopleDm != true {
@@ -285,9 +286,12 @@ extension ChatView {
                 draftChanged: { old, new in draftChanged(from: old, to: new) },
                 customize: { customizingComposer = true },
                 moreActions: { plusActions.filter { ["camera", "voiceNote", "paste", "find"].contains($0.id) } },
+                grokPlus: Theme.isGrok ? toggleGrokPlus : nil,
                 voiceNote: voiceNote,
                 sendVoiceNote: { sendVoiceNote() }
             ))
+            // the reference layout's + > More names the model there
+            .task(id: composerModelTaskKey) { if Theme.isGrok { await loadComposerModelLabel() } }
             .background { composerEscape }
             .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
             // ⌘I, ⌘L, ⌘D (DesktopKeyCommands): the field, a quote of the

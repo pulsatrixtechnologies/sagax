@@ -95,47 +95,54 @@ export function chordUsedBy(chord: string, groups: readonly ShortcutGroup[], isM
     [item, item.alt].some((keys) => keys && chordsOfCaps(shortcutKeysForPlatform(keys, isMac)).includes(displayed))) ?? null;
 }
 
-let session: string | null | undefined;
-const listeners = new Set<() => void>();
+function chordPreference(key: string, fallback: string | null) {
+  let session: string | null | undefined;
+  const listeners = new Set<() => void>();
 
-function get(): string | null {
-  if (session !== undefined) return session;
-  try {
-    const raw = globalThis.localStorage?.getItem(PAST_CHATS_CHORD_KEY);
-    return raw && CHORD.test(raw) && !isReservedChord(raw) ? raw : null;
-  } catch {
-    return null;
+  function get(): string | null {
+    if (session !== undefined) return session;
+    try {
+      const raw = globalThis.localStorage?.getItem(key);
+      if (raw === null) return fallback;
+      return raw && CHORD.test(raw) && !isReservedChord(raw) ? raw : null;
+    } catch {
+      return null;
+    }
   }
-}
 
-function onStorage(event: StorageEvent): void {
-  if (event.key !== PAST_CHATS_CHORD_KEY && event.key !== null) return;
-  session = undefined;
-  for (const listener of listeners) listener();
-}
+  function onStorage(event: StorageEvent): void {
+    if (event.key !== key && event.key !== null) return;
+    session = undefined;
+    for (const listener of listeners) listener();
+  }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  if (listeners.size === 1) window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    if (listeners.size === 1) window.addEventListener("storage", onStorage);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+    };
+  }
+
+  /** The assigned chord, followed live; null while none is assigned. */
+  return {
+    get,
+    set(next: string | null): void {
+      session = undefined;
+      try {
+        if (next) localStorage.setItem(key, next);
+        else if (fallback) localStorage.setItem(key, "");
+        else localStorage.removeItem(key);
+      } catch {
+        // the chord still holds for this session when storage is blocked or full
+        session = next;
+      }
+      for (const listener of listeners) listener();
+    },
+    use: (): string | null => useSyncExternalStore(subscribe, get, () => null),
   };
 }
 
-/** The assigned chord, followed live; null while none is assigned. */
-export const pastChatsChord = {
-  get,
-  set(next: string | null): void {
-    session = undefined;
-    try {
-      if (next) localStorage.setItem(PAST_CHATS_CHORD_KEY, next);
-      else localStorage.removeItem(PAST_CHATS_CHORD_KEY);
-    } catch {
-      // the chord still holds for this session when storage is blocked or full
-      session = next;
-    }
-    for (const listener of listeners) listener();
-  },
-  use: (): string | null => useSyncExternalStore(subscribe, get, () => null),
-};
+export const pastChatsChord = chordPreference(PAST_CHATS_CHORD_KEY, null);
+export const dotPanelChord = chordPreference("sagax.dotPanelChord.v1", "meta+.");

@@ -195,3 +195,31 @@ it("tells the menu where the Quick bar's key only opens the bar", () => {
     delete window.ogb;
   }
 });
+
+it("publishes a Dot only for that layout, including when its icon is hidden", () => {
+  const old = interfaceLayoutChoice.get();
+  const root = createRoot(document.createElement("div"));
+  const key = "sagax.dotMenu.ada";
+  store.bots = ["a", "b"].map(id => ({ id, name: id, ownerUserId: "ada", color: "green" }));
+  window.ogb = { quickBar: {} } as unknown as Window["ogb"];
+  let menu: QuickMenu | undefined;
+  function Menu() { menu = useQuickMenu(); return null; }
+  try {
+    localStorage.setItem(key, "+b");
+    for (const layout of ["sagax", "grok", "claude", "dots"] as const) {
+      flushSync(() => {
+        interfaceLayoutChoice.set(layout);
+        root.render(createElement(Menu));
+      });
+      expect(menu?.dot).toEqual(layout === "dots" ? { botId: "b", visible: true, chord: "meta+." } : undefined);
+    }
+    localStorage.setItem(key, "-b");
+    flushSync(() => window.dispatchEvent(new StorageEvent("storage", { key })));
+    expect(menu?.dot).toEqual({ botId: "b", visible: false, chord: "meta+." });
+  } finally {
+    root.unmount();
+    localStorage.removeItem(key);
+    interfaceLayoutChoice.set(old);
+    delete window.ogb;
+  }
+});

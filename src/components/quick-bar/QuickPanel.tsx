@@ -7,6 +7,7 @@ import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
+import { DotPanel } from "./DotPanel";
 import { QuickEntry } from "./QuickEntry";
 import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
@@ -96,12 +97,12 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const pending = useRef("");
   const returnToSelector = useRef(false);
   useLayoutEffect(() => {
-    if (view.entry?.failed && pending.current) {
+    if ((view.entry?.failed || (view.dot && answer?.error)) && pending.current) {
       setDraft(pending.current);
       pending.current = "";
       field.current?.focus();
     }
-  }, [view.entry]);
+  }, [view.entry, answer?.error]);
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -141,7 +142,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     const text = value.trim();
     if (!text) return;
     pending.current = value;
-    input({ kind: "send", botId: selected, text });
+    input({ kind: call && view.dot ? "callText" : "send", botId: selected, text });
     setDraft("");
     setMenu(false);
     field.current?.focus();
@@ -154,6 +155,12 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     back.current?.focus();
   };
   if (call && folded) return <FoldedCall root={root} bot={bot} call={call} input={input} />;
+  if (view.dot) return <div ref={root} tabIndex={-1} className="p-2 text-ink outline-none" onKeyDown={event => {
+    if (event.key === "Escape" && !event.nativeEvent.isComposing) input({ kind: "close" });
+  }}>
+    <DotPanel view={view} bot={bot} input={input} draft={draft} setDraft={setDraft} field={field}
+      transcript={transcript} send={send} />
+  </div>;
   const avatar = call
     ? { label: t(call.botAudible ? "call.visual.interrupt" : "call.visual.reduce", { name: bot.name }),
       title: `${bot.name} · ${formatCallTime(Date.now() - call.startedAt)} · ${phaseLabel(call.phase, call.muted)}`,

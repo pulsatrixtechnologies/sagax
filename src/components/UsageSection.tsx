@@ -26,6 +26,7 @@ import { LimitCell, LimitMeter, LimitRow, PlanUsageView, RenewalFoot, usePlanUsa
 import { PlanUsageHistoryView, usePlanHistory } from "./PlanUsageHistory";
 import { SettingsSubPageRow } from "./SettingsSubPage";
 import { ConfirmPill, FIELD, FoldRow, PILL, PRIMARY_PILL, SettingsGroup } from "./SettingsPrimitives";
+import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { PageSegment } from "./content-page";
 import { formatTileShare, seriesColor, UsageChartCard } from "./usage-chart/UsageChartCard";
 import { readableError } from "@/lib/plain-error";
@@ -456,7 +457,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
     <div data-settings-card="usage.breakdown" className="contents">
       <SettingsGroup title={t("usage.group.breakdown")} groupId="usage-breakdown">
         <div className="usage-chart @container flex min-w-0 flex-col gap-5 px-3.5 pb-3 pt-3" data-usage-breakdown={active}>
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-settings-row="month">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 [&>[data-ui-movable-block]]:min-w-0 [&>[data-ui-movable-block]]:basis-full" data-settings-row="month">
             <div className="flex min-w-0 flex-col">
               <span className="text-[26px] font-medium leading-8 tabular-nums text-ink" data-usage-cycle-turns="">{shownTotal ? t("usage.personal.turns", { turns: turnsNow }) : t("planUsage.loading")}</span>
               <span className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary" data-usage-period="">
@@ -475,67 +476,75 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                 </span>
               )}
             </div>
-            <div data-usage-segments={active} className="min-w-0 max-w-full">
-              <PageSegment<UsageSegment>
-                compact
-                label={t("usage.breakdown.segmentAria")}
-                value={active}
-                options={offered.map((id) => ({ value: id, label: t(SEGMENT_LABEL[id]) }))}
-                onChange={setSegment}
-              />
-            </div>
-          </div>
-          {waiting ? <p role="status" className="text-[13px] text-ink-secondary">{t("planUsage.loading")}</p> : (
-            <div className="flex min-w-0 flex-col gap-4">
-              <div aria-hidden="true" data-usage-share-bar="" className="flex h-1.5 min-w-0 gap-0.5 overflow-clip rounded-full bg-inset">
-                {tiles.map((group, index) => group.turns > 0 && (
-                  <span key={group.key} className="block h-full min-w-[2px]" style={{ flexGrow: group.turns, flexBasis: 0, backgroundColor: tileColor(group, index) }} />
-                ))}
-              </div>
-              {groups.length === 0 ? (
-                <p className="text-[13px] text-ink-secondary">{t("usage.personal.none")}</p>
-              ) : (
-                <ul data-usage-list={active} className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-4 p-0 @[520px]:grid-cols-3">
-                  {tiles.map((group, index) => (
-                    <li key={group.key} className="flex min-w-0 flex-col gap-0.5" data-usage-group={group.key}>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span aria-hidden="true" data-usage-swatch="" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: tileColor(group, index) }} />
-                        <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary" title={group.label}>{group.label}</span>
-                      </span>
-                      <span className="min-w-0 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
-                        <span className="whitespace-nowrap">
-                          {t("usage.personal.turns", { turns: group.turns })}
-                          {sum > 0 && <> · {formatTileShare(group.turns / sum)}</>}
-                        </span>
-                        {groupCost(group) > 0 && <span className="whitespace-nowrap text-ink-secondary"> · {formatCost(groupCost(group))}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {rest.length > 0 && (
-                <div data-usage-all={showAll ? "open" : "closed"}>
-                  <button type="button" aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}
-                    className="rounded-md text-[13px] leading-[18px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
-                    {t(showAll ? "usage.breakdown.showTop" : "usage.breakdown.showAll", { count: groups.length })}
-                  </button>
-                  {showAll && (
-                    <ul className="m-0 mt-2 max-h-[264px] list-none overflow-y-auto rounded-xl border-[0.5px] border-border p-0" data-usage-all-list="">
-                      {groups.map((group, index) => (
-                        <li key={group.key} className="flex min-w-0 items-center gap-3 px-3 py-1.5 text-[13px] leading-[18px] tabular-nums [&+li]:border-t-[0.5px] [&+li]:border-border">
-                          <span className="w-5 shrink-0 text-right text-ink-tertiary">{index + 1}</span>
-                          <span className="min-w-0 flex-1 truncate text-ink" title={group.label}>{group.label}</span>
-                          <span className="shrink-0 text-ink">{t("usage.personal.turns", { turns: group.turns })}</span>
-                          <span className="w-12 shrink-0 text-right text-ink-secondary">{sum > 0 ? formatTileShare(group.turns / sum) : ""}</span>
-                          <span className="w-20 shrink-0 text-right text-ink-secondary">{groupCost(group) > 0 ? formatCost(groupCost(group)) : ""}</span>
+            <SettingsChoiceBlocks zoneId="usageBreakdown" items={{
+              segments: <div data-usage-segments={active} className={cn(
+                "min-w-0 max-w-full",
+                // Keep the full hit area inside the horizontal scrollport.
+                "touch:[&>div]:h-11 touch:[&_button]:relative touch:[&_button]:after:absolute touch:[&_button]:after:inset-x-0 touch:[&_button]:after:-inset-y-3",
+              )}>
+                <PageSegment<UsageSegment>
+                  compact
+                  label={t("usage.breakdown.segmentAria")}
+                  value={active}
+                  options={offered.map((id) => ({ value: id, label: t(SEGMENT_LABEL[id]) }))}
+                  onChange={setSegment}
+                />
+              </div>,
+              figures: waiting ? <p role="status" className="mt-2 basis-full text-[13px] text-ink-secondary">{t("planUsage.loading")}</p> : (
+                <div className="@container mt-2 flex min-w-0 basis-full flex-col gap-4">
+                  <div aria-hidden="true" data-usage-share-bar="" className="flex h-1.5 min-w-0 gap-0.5 overflow-clip rounded-full bg-inset">
+                    {tiles.map((group, index) => group.turns > 0 && (
+                      <span key={group.key} className="block h-full min-w-[2px]" style={{ flexGrow: group.turns, flexBasis: 0, backgroundColor: tileColor(group, index) }} />
+                    ))}
+                  </div>
+                  {groups.length === 0 ? (
+                    <p className="text-[13px] text-ink-secondary">{t("usage.personal.none")}</p>
+                  ) : (
+                    <ul data-usage-list={active} className="m-0 grid list-none grid-cols-1 @[280px]:grid-cols-2 gap-x-3 gap-y-4 p-0 @[320px]:gap-x-6 @[520px]:grid-cols-3">
+                      {tiles.map((group, index) => (
+                        <li key={group.key} className="flex min-w-0 flex-col gap-0.5" data-usage-group={group.key}>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span aria-hidden="true" data-usage-swatch="" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: tileColor(group, index) }} />
+                            <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary" title={group.label}>{group.label}</span>
+                          </span>
+                          <span className="flex min-w-0 flex-wrap gap-x-1 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
+                            <span className="whitespace-nowrap">
+                              {t("usage.personal.turns", { turns: group.turns })}
+                              {sum > 0 && <> · {formatTileShare(group.turns / sum)}</>}
+                            </span>
+                            {groupCost(group) > 0 && <span className="whitespace-nowrap text-ink-secondary"> · {formatCost(groupCost(group))}</span>}
+                          </span>
                         </li>
                       ))}
                     </ul>
                   )}
+                  {rest.length > 0 && (
+                    <div data-usage-all={showAll ? "open" : "closed"}>
+                      <button type="button" aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}
+                        className="rounded-md text-[13px] leading-[18px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
+                        {t(showAll ? "usage.breakdown.showTop" : "usage.breakdown.showAll", { count: groups.length })}
+                      </button>
+                      {showAll && (
+                        <ul className="m-0 mt-2 max-h-[264px] list-none overflow-y-auto rounded-xl border-[0.5px] border-border p-0" data-usage-all-list="">
+                          {groups.map((group, index) => (
+                            <li key={group.key} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-3 py-1.5 text-[13px] leading-[18px] tabular-nums @[400px]:flex [&+li]:border-t-[0.5px] [&+li]:border-border">
+                              <span className="w-5 shrink-0 text-right text-ink-tertiary">{index + 1}</span>
+                              <span className="min-w-0 flex-1 truncate text-ink" title={group.label}>{group.label}</span>
+                              <span className="col-span-2 flex flex-wrap items-center justify-end gap-x-3 @[400px]:contents">
+                                <span className="shrink-0 text-ink">{t("usage.personal.turns", { turns: group.turns })}</span>
+                                <span className="@[400px]:w-12 shrink-0 text-right text-ink-secondary">{sum > 0 ? formatTileShare(group.turns / sum) : ""}</span>
+                                <span className="@[400px]:w-20 shrink-0 text-right text-ink-secondary">{groupCost(group) > 0 ? formatCost(groupCost(group)) : ""}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              ),
+            }} />
+          </div>
           {!waiting && (
             <UsageChartCard
               className="rounded-none bg-transparent px-0 pb-0 pt-0"

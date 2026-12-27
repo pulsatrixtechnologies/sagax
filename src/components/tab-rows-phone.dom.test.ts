@@ -71,7 +71,7 @@ it("asks for one line on the bot profile, and an ellipsis on the email field", (
 // each of these undone leaves the row cut or the label broken at phone width
 it("lets the usage tabs shrink inside their card, and keeps each voice test button whole", () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  expect(source("./UsageSection.tsx")).toContain('<div data-usage-segments={active} className="min-w-0 max-w-full">');
+  expect(source("./UsageSection.tsx")).toMatch(/data-usage-segments=\{active\} className=\{cn\(\s*"min-w-0 max-w-full"/);
   expect(source("./settings/VoiceProviderSettings.tsx")).toContain('cn(PILL, "shrink-0 gap-1.5 whitespace-nowrap disabled:cursor-not-allowed")');
   expect(source("./VoiceSettings.tsx")).toContain("`${PILL} shrink-0 gap-1.5 whitespace-nowrap`");
 });

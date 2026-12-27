@@ -150,9 +150,8 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
 
 export type BotProfileSearch = ReturnType<typeof useBotProfileSearch>;
 
-/** The pill tabs (the shared PillTabs, measured on the reference), on
- * one line that scrolls when the window is narrow (they wrap while they are
- * being customized, so each can be moved), and the search behind the magnifier. A tab in `attention` carries the attention dot beside its
+/** The pill tabs (the shared PillTabs, measured on the reference), scrolling
+ * on one line except during customization, and the search behind the magnifier. A tab in `attention` carries the attention dot beside its
  * label (Outcomes while one of them needs the person). */
 export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
   tabs: readonly BotProfileTab[];
@@ -198,12 +197,17 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
             idPrefix="bot-profile"
             ariaLabel={t("botProfile.tabsAria")}
             data-bot-profile-tabs=""
-            className="flex-1"
+            className={cn("flex-1 touch:isolate", !uiCustomize.active && "touch:min-h-11")}
             oneLine={!uiCustomize.active}
             label={(id) => t(TAB_LABEL[id])}
             wrapTab={wrapTab}
             tabAttributes={(id) => ({ "data-bot-profile-tab": id, "data-bot-profile-tab-match": q && matching.has(id) ? "" : undefined })}
-            tabClassName={(id) => q && !matching.has(id) && "opacity-40"}
+            // At a wrap, each 26px pill owns its half of the 2px gap.
+            // The lower layer adds 16px on the free side of each row.
+            tabClassName={(id) => cn(
+              "touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-[17px] touch:before:-z-10 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-px",
+              q && !matching.has(id) && "opacity-40",
+            )}
             after={(id) => attention?.has(id) && (
               <>
                 <span data-bot-profile-tab-dot="" aria-hidden="true" className="relative size-1.5 shrink-0 rounded-full bg-warning" />

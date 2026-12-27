@@ -209,6 +209,9 @@ describe("bot profile page shell", () => {
       expect(at(html, marker)).toBeGreaterThan(0);
       expect(at(html, marker)).toBeLessThan(tabs);
     }
+    const buttons = html.match(/<button[^>]*data-bot-profile-tab="[^"]+"[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(TABS_ALL.length);
+    for (const button of buttons) expect(button).toContain("touch:before:-inset-y-[17px]");
     expect(tabsOf(html).length).toBeLessThanOrEqual(5);
     // ONE line "Name · Label" (the owner 2026-11-17, as the reference): the name, a separator, the label, secondary
     const title = html.slice(at(html, 'data-bot-profile-title=""'), at(html, 'data-bot-profile-label=""'));

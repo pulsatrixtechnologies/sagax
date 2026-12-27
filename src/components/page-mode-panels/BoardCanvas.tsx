@@ -55,7 +55,8 @@ export function BoardCanvas({ board, tool, ids, zoom, select, create, edit, text
         select(e.shiftKey ? [...new Set([...ids,target])] : [target]);
       } else select(enclosed(shapes,start,end));
     } else if (tool === "text") {
-      if (text.trim()) create({ type: "text", text }, ...start);
+      const image = parent ? shapes[parent] : undefined;
+      if (text.trim()) create({ type: "text", text, parent }, start[0]-(image?.x ?? 0), start[1]-(image?.y ?? 0));
     } else {
       const image = tool === "annotate" && parent ? shapes[parent] : undefined;
       if (tool === "annotate" && !image) return;

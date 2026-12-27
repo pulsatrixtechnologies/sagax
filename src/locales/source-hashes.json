@@ -16774,6 +16774,7 @@
       "pages.board.reject": "ab604a360777735fe2993aec7d4ffae415f1515b0a4c989269603fd3d5c07b61",
       "pages.board.accept": "89713b9c9c1b8f659c9f49db25e4a47886dd673fee248c3f650391f09a759cef",
       "pages.board.redo": "74273989b0966e2369b6d01aadb23af4ad6a9e724643fa88f2bde99202a36708",
+      "pages.board.moved": "64b49b765552ff5840c0c51a33c7d501ed49ecf324693281692e955fd5b6644b",
       "pages.board.stale": "3317d2956e9841c7237aa56d830ac50af6f777a6b23608fe463339d1ef62262b",
       "pages.board.again": "087e6314828d47241af46d0e8923f3c45b5b9b884774fd7b453a04d2679dd775",
       "pages.board.error": "f115c20cd06107c75dfdae35426781f76e13b5ad70677f420f8d5a7b1fc3be2c",

@@ -191,3 +191,17 @@ it("previews without writing, accepts only selected strokes and refuses a stale 
   expect(accepted.body.shapes.first.art.points[1]).toEqual([10, 0]);
   expect(accepted.body.revision).toBe(6);
 });
+
+it("keeps drawing presence separate and identifies who moved a reviewed stroke", async () => {
+  const w = world();
+  const enter = (who: string) => w.call(who, "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  const ada = await enter("pr_ada");
+  await enter("pr_bo");
+  const reader = await w.call("pr_ada", "GET", "live");
+  expect(ada.frames.join("")).toContain("pr_bo");
+  expect(reader.frames.join("")).not.toContain("pr_bo");
+  await w.edit("pr_ada", create("road", 0));
+  await w.edit("pr_bo", move("west", "road", -1));
+  expect(ada.frames.at(-1)).toContain('"movedBy":"pr_bo"');
+  expect(ada.frames.at(-1)).toContain('"road"');
+});

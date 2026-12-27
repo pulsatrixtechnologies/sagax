@@ -5,15 +5,15 @@ import { Preview } from "./BoardArt";
 import type { Shapes } from "./board-geometry";
 import type { Proposal } from "./use-board";
 
-export function BoardReview({ name, request, shapes, proposal, stale, accept, reject }: {
-  name: string; request: string; shapes: Shapes; proposal: Proposal; stale: boolean;
+export function BoardReview({ name, request, shapes, proposal, stale, moved, accept, reject }: {
+  name: string; request: string; shapes: Shapes; proposal: Proposal; stale: boolean; moved?: string;
   accept(): void; reject(): void;
 }) {
   const ids = proposal.map(op => op.shapeId);
   return <aside className="flex min-h-0 flex-col border-pane-edge bg-app max-sm:max-h-[50dvh] max-sm:border-t sm:w-[min(380px,36vw)] sm:border-l motion-safe:animate-panel-in">
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4 max-sm:flex-auto">
       {stale ? <BoardItems items={{
-        error: <p role="alert" className="rounded-xl border border-pane-edge p-3 text-warning">{t("pages.board.stale",{ name })}</p>,
+        error: <p role="alert" className="rounded-xl border border-pane-edge p-3 text-warning">{moved ? t("pages.board.moved",{name,person:moved}) : t("pages.board.stale",{ name })}</p>,
         again: <button className="ui-button self-center" onClick={reject}><Scan size={16}/>{t("pages.board.again")}</button>,
       }}/> : <>
         <BoardItems items={{

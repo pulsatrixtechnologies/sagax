@@ -24,3 +24,11 @@ it("keeps image notes out of a route selection even when enclosed", () => {
   };
   expect(enclosed(shapes,[0,0],[10,10])).toEqual(["road"]);
 });
+
+it("keeps an image caption at the same offset as freehand ink", () => {
+  const shapes: Shapes = {
+    photo: { version: 2, x: 30, y: 10, art: { type: "image", src: "", height: 400, name: "Lake" } },
+    label: { version: 1, x: 3, y: 4, art: { type: "text", parent: "photo", text: "No bridge" } },
+  };
+  expect(position(shapes.label!, shapes)).toEqual([33,14]);
+});

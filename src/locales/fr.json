@@ -12778,6 +12778,7 @@
   "pages.board.reject": "Refuser",
   "pages.board.accept": "Accepter",
   "pages.board.redo": "Rétablir",
+  "pages.board.moved": "{person} a déplacé le départ. La proposition de {name} ne correspond plus au tracé. Ton dessin est intact.",
   "pages.board.stale": "La sélection a changé. La proposition de {name} ne correspond plus au tracé. Ton dessin est intact.",
   "pages.board.again": "Revoir la sélection",
   "pages.board.error": "Impossible de mettre le tableau à jour.",

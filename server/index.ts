@@ -1273,7 +1273,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { pageActionsHost, pageReaderBotOf, } from "./index-leaves/pageActionsHost.ts";
+import { pageActionsHost, pageReaderBotOf, pageDrawingBot } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -13089,16 +13089,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
   live: pageLive, sessions: pageSessions, boards: pageBoards,
-  boardBot(viewer) {
-    const bot = pageReaderBot(viewer);
-    if (!bot) return;
-    return { name: bot.name, async ask(prompt) {
-      const engine = botTextEngine(bot.id, "page-model");
-      if (!engine) throw new Error("No drawing model");
-      return engine.generateText(prompt, { noThinking: true, signal: AbortSignal.timeout(60000) });
-    } };
-  },
-  // someone else commented: the page's person hears it (Annotate)
+  boardBot: pageDrawingBot(pageReaderBot, botTextEngine),
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
     const who = pageThreadName(by) || "Someone";

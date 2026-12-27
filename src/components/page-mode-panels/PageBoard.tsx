@@ -36,9 +36,11 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
   const [future, setFuture] = useState<BoardOperation[]>([]);
   const entries = Object.values(shapes);
   const image = entries.findLast(s => s.art?.type === "image")?.art;
-  const linked = entries.some(s => s.art?.type === "stroke" && s.art.parent);
+  const linked = entries.some(s => s.art?.type !== "image" && s.art?.parent);
   const empty = board.revision >= 0 && !entries.length && tool === "select";
   const stale = proposal?.some(op => shapes[op.shapeId]?.version !== op.baseVersion) ?? false;
+  const moved = board.move?.ids?.some(id => ids.includes(id))
+    ? people.find(person => person.id === board.move?.movedBy)?.name : undefined;
   const locked = waiting || !!proposal;
   const count = ids.length === 1 ? t("pages.board.one") : t("pages.board.many",{n:ids.length});
   const pick = () => input.current?.click();
@@ -156,7 +158,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
           </div>}}/>
         </>}
       </main>
-      {proposal && <BoardReview {...{shapes,proposal,request,stale,accept,reject}} name={bot ?? t("pages.board.bot")}/>}
+      {proposal && <BoardReview {...{shapes,proposal,request,stale,accept,reject,moved}} name={bot ?? t("pages.board.bot")}/>}
     </div>
   </div>,document.body);
 }

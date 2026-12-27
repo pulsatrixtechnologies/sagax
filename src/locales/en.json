@@ -12761,6 +12761,7 @@
   "pages.board.reject": "Reject",
   "pages.board.accept": "Accept",
   "pages.board.redo": "Redo",
+  "pages.board.moved": "{person} moved the start. The proposal from {name} no longer matches the stroke. Your drawing is intact.",
   "pages.board.stale": "The selection changed. The proposal from {name} no longer matches the stroke. Your drawing is intact.",
   "pages.board.again": "Review selection",
   "pages.board.error": "Couldn’t update the board.",

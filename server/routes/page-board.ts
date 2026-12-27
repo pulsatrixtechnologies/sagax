@@ -92,7 +92,8 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
   if (result.changed) {
     deps.live?.boardChanged(pageId);
-    deps.live?.boardChanged(room);
+    const ids = operations.filter((op,i) => op.kind === "move" && result.statuses[i] === "applied").map(op => op.shapeId);
+    deps.live?.boardChanged(room, ids.length ? { movedBy: me, ids } : undefined);
   }
   return json(res, 200, { ...boardView(result.board), statuses: result.statuses });
 }

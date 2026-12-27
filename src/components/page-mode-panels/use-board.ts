@@ -16,6 +16,7 @@ export function useBoard(pageId: string) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const sent = useRef(0);
+  const [move, setMove] = useState<{ movedBy: string; ids: string[] }>();
   function receive(next: Snapshot) {
     setBoard(old => next.revision >= old.revision ? { ...old, ...next } : old);
   }
@@ -30,7 +31,10 @@ export function useBoard(pageId: string) {
     read();
     const stream = new EventSource(url);
     stream.addEventListener("open", read);
-    stream.addEventListener("board", read);
+    stream.addEventListener("board", event => {
+      setMove(JSON.parse(event.data));
+      read();
+    });
     stream.addEventListener("presence", event => {
       setPeople(parsePresence(JSON.parse(event.data)) ?? []);
     });
@@ -56,7 +60,7 @@ export function useBoard(pageId: string) {
     setFailed(true);
     return null;
   }
-  return { ...board, people: othersHere(people, board.me), pointers, point, failed, setFailed, save,
+  return { ...board, move, people: othersHere(people, board.me), pointers, point, failed, setFailed, save,
     ask: (selection: string[], request: string) => post<{ operations: Proposal }>({ selection, request }),
     retry() { setFailed(false); setAttempt(n => n+1); } };
 }

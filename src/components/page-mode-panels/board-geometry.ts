@@ -4,7 +4,7 @@ import type { BoardShape } from "../../../shared/board-operations";
 export type Shapes = Record<string, BoardShape>;
 
 export function position(shape: BoardShape, shapes: Shapes): Point {
-  const parent = shape.art?.type === "stroke" && shape.art.parent ? shapes[shape.art.parent] : undefined;
+  const parent = shape.art?.type !== "image" && shape.art?.parent ? shapes[shape.art.parent] : undefined;
   return [shape.x + (parent?.x ?? 0), shape.y + (parent?.y ?? 0)];
 }
 

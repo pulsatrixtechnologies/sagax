@@ -5,7 +5,7 @@ import type { Proposal } from "./use-board";
 export function Stroke({ points, note }: { points: Point[]; note?: boolean }) {
   return <><polyline points={points.join(" ")} fill="none" stroke={note ? "#bc3825" : "#5541c8"}
     strokeWidth={note ? 5 : 9} strokeLinecap="round" strokeLinejoin="round" />
-    {!note && points.length === 2 && points.map(([x,y],i) => <circle key={i} cx={x} cy={y} r={12} fill="white" stroke="#5541c8" strokeWidth={7}/>)}
+    {!note && points.length > 1 && [points[0]!,points.at(-1)!].map(([x,y],i) => <circle key={i} cx={x} cy={y} r={12} fill="white" stroke="#5541c8" strokeWidth={7}/>)}
   </>;
 }
 
@@ -17,7 +17,7 @@ export function BoardArt({ shapes, ids, proposal }: { shapes: Shapes; ids?: stri
     const points = proposal?.find(op => op.shapeId === id)?.points;
     return <g key={id} data-shape={id} transform={`translate(${x} ${y})`}>
       {art?.type === "image" ? <image width={704} height={art.height} href={art.src} /> :
-        art?.type === "text" ? <text fontSize={24} fill="currentColor">{art.text}</text> :
+        art?.type === "text" ? <text fontSize={26} fill={art.parent ? "#bc3825" : "currentColor"} fontStyle={art.parent ? "italic" : undefined} fontWeight={600}>{art.text}</text> :
         art?.type === "stroke" ? <Stroke points={points ?? art.points} note={!!art.parent} /> :
         <circle r={8} fill="currentColor" />}
     </g>;
@@ -31,8 +31,9 @@ export function Preview({ shapes, ids, proposal, after }: { shapes: Shapes; ids:
     const [x,y] = position(shape, shapes);
     for (const [a,b] of op.points) all.push([x+a,y+b]);
   }
-  const { x,y,width,height } = bounds(all, 46);
-  return <svg className="w-full rounded-xl bg-hover" style={{ aspectRatio: "1.9" }} preserveAspectRatio="xMidYMid slice" viewBox={[x,y,width,height].join(" ")}>
+  const { x,y,width,height } = bounds(all, 35);
+  const fit = Math.max(width, height*1.9);
+  return <svg className="w-full rounded-xl bg-hover" style={{ aspectRatio: "1.9" }} viewBox={[x+(width-fit)/2,y+(height-fit/1.9)/2,fit,fit/1.9].join(" ")}>
     <BoardArt shapes={shapes} ids={ids} proposal={after ? proposal : undefined} />
   </svg>;
 }

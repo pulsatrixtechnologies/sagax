@@ -318,8 +318,9 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
   if (nameError) throw new PersonConnectionsError(nameError, "invalid_name");
   if ("url" in value) {
     const auth = value.auth ?? (value.token ? "token" : "none");
-    // a Tailscale address already has its path, their own node
-    const via = value.via && !urlOnTailnet(value.url) ? value.via : undefined;
+    // a Tailscale address of their private network already has its path, their
+    // own node; it is no address of an enrolled computer (viaError)
+    const via = value.via && !(value.via.path === "network" && urlOnTailnet(value.url)) ? value.via : undefined;
     const readable = URL.canParse(value.url);
     const bad = (via && readable ? viaError(value.url, via, { type: value.type, auth }) : null) ?? urlError(value.url, allowPrivate, via);
     if (bad) throw new PersonConnectionsError(bad.message, bad.code);

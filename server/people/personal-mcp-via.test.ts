@@ -62,7 +62,13 @@ describe("what each chosen path may save", () => {
     }
   });
 
-  it("a Tailscale address keeps its own path, whatever was chosen in the form", () => {
+  it("a Tailscale address is not one of an enrolled computer: refused, never saved on another path", () => {
+    for (const url of ["http://desk.example.ts.net:3000/mcp", "https://desk.example.ts.net/mcp", `http://${[100, 64, 0, 7].join(".")}:3000/mcp`]) {
+      expect(code({ name: "lab", url, via: ENROLLED }), url).toBe("enrolled_address");
+    }
+  });
+
+  it("a Tailscale address chosen as the private network keeps its own path", () => {
     const { server } = parsePersonalMcpInput({ name: "lab", url: "http://workstation.example.ts.net:9001/mcp", via: NETWORK });
     expect(server).not.toHaveProperty("via");
   });

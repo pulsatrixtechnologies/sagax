@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { MyConnections, PersonalServer } from "@/lib/my-connections";
 import type { RemoteHostCard } from "../remote-session/remote-hosts-client";
+import { parsePersonalMcpInput } from "../../../server/people/person-connections";
 import { usePersonalMcp } from "../plugins/PersonalServers";
 import { PersonalServerForm } from "./MyConnectionsSettings";
 
@@ -109,6 +110,21 @@ describe("where a personal server runs", () => {
       expect(host.querySelector('[role="alert"]')?.textContent).toContain("does not match");
       expect(calls.add).not.toHaveBeenCalled();
     }
+  });
+
+  it("says when the address is not one of the enrolled computer, a Tailscale one included, and stays open", async () => {
+    const onDone = vi.fn(async () => {});
+    // the server's own rule answers the form (parsePersonalMcpInput)
+    calls.update.mockImplementationOnce(async (_name, body) => {
+      try { parsePersonalMcpInput(body); } catch (error) { throw Object.assign(new Error("refused"), { body: { code: (error as { code: string }).code } }); }
+      return {};
+    });
+    form({ editing: server({ via: { path: "enrolled", hostId: STUDIO } }), onDone });
+    type("Address", "http://desk.example.ts.net:3000/mcp");
+    save();
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe("Use the address the server has on that computer, like http://127.0.0.1:3000/mcp."));
+    expect(path()).toBe("enrolled");
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it("says when no computer is enrolled yet", () => {

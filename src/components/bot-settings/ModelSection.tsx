@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures } from "../../../shared/picture-read";
+import { engineModelReadsPictures, engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures } from "../../../shared/picture-read";
 import { currentTaskBot, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingApprovals } from "../PendingApproval";
@@ -106,8 +106,8 @@ export function ModelSection({ bot }: { bot: Bot }) {
  * not to read pictures, including one the catalogue marked, is left out.
  * Its first row goes back to the bot's
  * own model. A saved model no engine offers now, or one that cannot read
- * pictures, stays named. The warning says the bot's model reads the photos
- * only when that model can. */
+ * pictures, stays named: opening the menu never replaces it. The warning says
+ * the bot's model reads the photos only when that model can. */
 export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
   const state = useStoreFields("instances");
   const dispatch = useStoreDispatch();
@@ -124,6 +124,13 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   // The same answer paste, send and retry use. Under Auto it is the
   // server's answer for this bot.
   const ownReads = mainModelReadsPictures(own, bot.modelSelection, undefined, bot.autoPictures);
+  // A model that is connected but reads text only will not "come back".
+  const textOnly = missing && engine?.snapshot.state === "available" && Boolean(row) && !engineModelReadsPictures(engine, saved?.model);
+  const away = textOnly
+    ? (ownReads ? "botModel.photos.textOnly" : "botModel.photos.textOnlyHeld")
+    : (ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld");
+  // on the plain surface the notes start with the title, past the row's icon
+  const noteClass = cn("mt-2 text-[12px] leading-4 text-ink-secondary", plain && "pl-7");
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (
@@ -143,6 +150,7 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
           label={label}
           choose={{
             value: saved,
+            pickedOnly: true,
             label: name,
             keep: { label: t("botModel.photos.same"), onKeep: () => save(null) },
             engine: photoEngine,
@@ -156,8 +164,8 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
           <p className="mt-2 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</p>
         </>
       )}
-      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld")}</p>}
-      {!saved && reads.length === 0 && <p data-photo-model-none="" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.none")}</p>}
+      {missing && <p data-photo-model-unavailable="" role="status" className={noteClass}>{t(away)}</p>}
+      {!saved && reads.length === 0 && <p data-photo-model-none="" className={noteClass}>{t("botModel.photos.none")}</p>}
     </div>
   );
 }

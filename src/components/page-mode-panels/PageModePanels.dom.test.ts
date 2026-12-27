@@ -345,6 +345,7 @@ describe("Edit", () => {
 
   it("holds the kind, the content and both ways to save at the foot", async () => {
     await render(panel());
+    expect(side().querySelector("[data-open-board]")).toBeTruthy();
     expect(side().querySelector<HTMLTextAreaElement>("[data-page-editor]")!.value).toContain("Harbor notes");
     expect(named(t("pages.editor.kind"))?.getAttribute("aria-haspopup")).toBe("listbox");
     const foot = side().querySelector("[data-page-side-footer]")!;

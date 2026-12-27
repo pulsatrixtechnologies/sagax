@@ -534,8 +534,8 @@ function MessagesListItem({
         // them as rows); only a fold the person asked for shows.
         return m.compaction?.by === "harness" ? null : <CompactionChip message={m} />;
       case "screen":
-        // views on request only (shared/requested-views.ts)
-        return m.requested ? <ScreenFrame threadId={threadId} message={m} /> : null;
+        // views on request only, and a finished session's one row (shared/requested-views.ts)
+        return m.requested || m.finalCapture ? <ScreenFrame threadId={threadId} message={m} /> : null;
       case "video":
         return m.video && m.requested ? (
           <div className="flex justify-start">

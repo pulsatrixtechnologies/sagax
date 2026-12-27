@@ -97,3 +97,12 @@ it("asks nothing for a bot on a model its owner picked", async () => {
   await run("hello there");
   expect(readTaskClass).not.toHaveBeenCalled();
 });
+
+it("uses a quality backup for this continuation alone", async () => {
+  const { run, pick, bot } = world();
+  const qualityBackup = { instanceId: "writer", model: "nimbus-fast" };
+  expect(await run("resume", { cardContinuation: true, qualityBackup })).toMatchObject({ value: { model: "nimbus-fast" } });
+  expect(pick).not.toHaveBeenCalled();
+  expect(bot.modelSelection.auto).toBe(true);
+  expect(await run("another question")).toMatchObject({ value: { model: "nimbus-large" } });
+});

@@ -127,9 +127,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 ### 2.2 Conversation et compositeur
 
 Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
-du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
-ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
-code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+du texte du message. Comme le bloc de code sans nom de fichier, il ne garde aucune bande
+libre au-dessus. À la souris, seuls la copie du code et un petit bouton d'outils se
+montrent au survol, à un endroit sans texte ; les autres outils s'ouvrent par-dessus le
+contenu quand le pointeur est sur ce bouton, ou au focus clavier sur un outil. Au
+toucher et en mode Personnaliser, les outils gardent leur rangée. Le tableau agrandi et
+le code avec nom de fichier gardent leur barre.
 
 **Bureau.**
 
@@ -3328,6 +3331,15 @@ reste en tête quand l’application peut ouvrir le fichier. Échap ramène le
 focus au nom du fichier. Le dialogue du système choisit la destination.
 Une annulation reste silencieuse. Un fichier disparu ou un dossier ne propose
 pas de copie. [Captures en clair et en sombre](../mockups/save-copy/).
+
+#### Dernière capture d'une session (#9883)
+
+- Un tour qui a agi sur un ordinateur ou un navigateur laisse une seule rangée
+  compacte : vignette de taille fixe, « Écran final », loupe. Un clic ouvre l'image
+  dans la visionneuse habituelle. La capture que la personne a demandée reste
+  affichée en entier, sans rangée en double.
+- La rangée ne devient jamais la ligne d'aperçu dans la barre latérale et se masque
+  avec Personnaliser (Détails du message). iPhone et Android ne l'affichent pas.
 
 ### 8.5 Réglages
 

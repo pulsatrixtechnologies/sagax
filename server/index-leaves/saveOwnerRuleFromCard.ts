@@ -3,7 +3,7 @@
 import { cardNotRead } from "../approvals/aimed-answer.ts";
 import { routineReviewRefusal } from "../routines/routine-origin.ts";
 import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
-import { MAIL_SOURCE } from "../approvals/mail-rule.ts";
+import { fromEvent, MAIL_SOURCE } from "../approvals/mail-rule.ts";
 import { exactCandidate } from "../approvals/unproven-rule.ts";
 export type Host = Record<string, any>;
 
@@ -63,7 +63,11 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // #5364: a sagax_settings Always allow without a bot target is person-wide
   const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target && candidate.from !== "unproven" ? null : bot.id;
   // a yes that does not say it showed the whole card keeps no rule: the answer is taken once, and the next card asks again
-  if (cardNotRead(host, threadId, requestId, { behavior, shown, reviewed: reviewedSha256 })) return null;
+  // and its receipt says so (`ruleKept`, D-20261226-002)
+  if (cardNotRead(host, threadId, requestId, { behavior, shown, reviewed: reviewedSha256 })) {
+    host.store.patchMessage(threadId, message.id, { card: { ...card, ruleKept: false } });
+    return null;
+  }
   // a routine card confirmed only once it was read whole keeps no rule before
   // that either: the answer this rule comes with would be refused
   const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;
@@ -79,7 +83,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // A text's card keeps the whole batch it shows, and nothing for one skill apart (D-20261222-102). An email's keeps each
   // skill it shows, with that exact content (M-20261224-016).
   const candidates = !multiple || wholeTool ? [candidate] : candidate.from !== "unproven" ? batch.map(skillRuleCandidate)
-    : candidate.scope.source === MAIL_SOURCE ? batch.map((item) => exactCandidate(skillRuleCandidate(item), null, MAIL_SOURCE, host.ruleWordsFor?.(threadId))) : [candidate];
+    : candidate.scope.source === MAIL_SOURCE || fromEvent(candidate.scope.source) ? batch.map((item) => exactCandidate(skillRuleCandidate(item), null, candidate.scope.source!, host.ruleWordsFor?.(threadId))) : [candidate];
   const inputs = candidates.map(item => ({
     ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
     ...(item.destructive ? { destructive: item.destructive } : {}),
@@ -103,7 +107,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
     return { status: status === 409 || status === 503 ? status : 500, error: error instanceof Error ? error.message : String(error) };
   }
   const saved = rules[0];
-  host.store.patchMessage(threadId, message.id, { card: { ...card, ruleSaved: {
+  host.store.patchMessage(threadId, message.id, { card: { ...card, ...(card.wholeText && rule === "allow" ? { ruleKept: true } : {}), ruleSaved: {
     id: saved.id, behavior: saved.behavior, description: multiple && !wholeTool ? candidate.description : saved.description,
   } } });
   return null;

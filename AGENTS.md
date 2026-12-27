@@ -93,7 +93,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A bot's reply always reads as a reply, its Markdown whole; never an error row for a reply (2026-10-29).
 - A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
 - A busy send is never an error and never a chooser: the bot or the server routes it (2026-10-18).
-- Chat views and widgets are on request, except relevant follow-up suggestions in a reply (2026-10-20, #876, D-20261208-094).
+- Chat views and widgets are on request, but for reply follow-ups and a final capture (2026-10-20, #876, D-20261208-094, #9883).
 - A result that needs the person reaches them once, as one card in their conversation with that bot, never guessed from words (2026-11-05, #2014).
 - An AI client's turns go to its own hidden conversation with the bot and notify nobody, except an approval or a question (2026-10-29, #291).
 - Context compaction is Sagax's own and invisible (2026-10-08).
@@ -127,10 +127,11 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
 - A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
-- A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
-- Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
+- Refusal holds only that model unless the plan is spent (2026-11-02).
+- Auto skips disabled providers and disabled or refused models. Refusals climb to stronger models. Pins win (2026-10-29, 2026-10-30).
+- Re-ask once after a local announcement without action. Only Auto sends failed checks to a backup. Never retry questions (2026-12-26, #9185).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
-- A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
+- Hiding a provider blocks new choices only. Hiding or restoring it never moves bots or changes their models (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).
 - Never fix the Codex Perspicax bridge by removing the reserved-variable guard or sharing `SAGAX_PERSPICAX_*` with another server (2026-10-30).
@@ -219,7 +220,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Pages
 
-- A published page is reached only within its sharing; never replace an unreadable registry with an empty one (2026-10-16).
+- Honor page sharing. Never reset an unreadable registry (2026-10-16).
+- Never sync reader rows (2026-12-26, #6453).
 
 ## Reach and notifications
 

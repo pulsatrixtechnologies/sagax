@@ -29,6 +29,9 @@ export function defaultUiLayout(): LoadedLayout {
         left: 1,
         usagePlacement: "inBar",
       },
+      composerContext: { order: defaultZoneOrder("composerContext"), hidden: [] },
+      home: { order: defaultZoneOrder("home"), hidden: [] },
+      library: { order: defaultZoneOrder("library"), hidden: [] },
       sidebar: {
         order: defaultZoneOrder("sidebar"),
         hidden: [],
@@ -53,6 +56,7 @@ export function defaultUiLayout(): LoadedLayout {
       waitingActions: { order: defaultZoneOrder("waitingActions"), hidden: [] },
       appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
       accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },
+      drawing: { order: defaultZoneOrder("drawing"), hidden: [] },
       usageBreakdown: { order: defaultZoneOrder("usageBreakdown"), hidden: [] },
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
@@ -158,6 +162,11 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
       ? record.usagePlacement
       : (fallback.usagePlacement ?? "inBar");
     return { ...record, order, hidden, left, usagePlacement };
+  }
+  if (zoneId === "sidebar") {
+    // the names on Claude's rows were hidden here; the Recents menu holds that choice, off by default (#10941)
+    order = order.filter((id) => id !== "threadOwner");
+    hidden = hidden.filter((id) => id !== "threadOwner");
   }
   if (order.length === 0 && hidden.length === 0) {
     order = [...fallback.order];

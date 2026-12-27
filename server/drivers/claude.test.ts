@@ -662,6 +662,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     delete process.env.FAKE_CLAUDE_TRANSIENTS;
     delete process.env.FAKE_CLAUDE_ELICIT;
     delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    delete process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS;
     delete process.env.FAKE_CLAUDE_PARTIAL_FAILS;
     delete process.env.FAKE_CLAUDE_ANSWERED_FAILS;
     delete process.env.FAKE_CLAUDE_STATE;
@@ -2806,6 +2807,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const prompts = join(scratch, "relaunch-prompts.jsonl");
     process.env.FAKE_CLAUDE_DUMP = dump;
     process.env.FAKE_CLAUDE_PROMPTS = prompts;
+    // an older CLI cannot be moved to another effort: the change relaunches it
+    process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS = "1";
     const halves = (memory: string) => ({ system: `You are Testy.\n\nYour memory:\n${memory}`, systemStable: "You are Testy.", systemVolatile: `Your memory:\n${memory}` });
 
     await instance.adapter.sendTurn({ threadId: "t-relaunch", text: "one", ...halves("likes tea") });

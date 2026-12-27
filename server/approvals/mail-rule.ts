@@ -12,6 +12,11 @@ import { ruleMatchesStart, type CustomRule, type TurnStart } from "../../shared/
 
 /** Where an email's request comes from, as a rule kept there says it. A text's source is a digest, so never this word. */
 export const MAIL_SOURCE = "email";
+/** The same for what a trigger of another kind brought: that kind, so an always kept for one answers for no other, nor for
+ * an email [D-20261226-006]. */
+const EVENT = "event:";
+export const eventSource = (type: string): string => `${EVENT}${type}`;
+export const fromEvent = (source: string | undefined): boolean => source?.startsWith(EVENT) === true;
 /** In place of the digest of one request: any request of the rule's tool. */
 export const ANY_CALL = "*";
 

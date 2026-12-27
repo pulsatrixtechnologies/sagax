@@ -338,6 +338,7 @@ export interface VerificationServer {
  * throwaway DATA_DIR and config.json exist and before the server child is
  * spawned, so lot 5 migration can absorb seeded marketplace state. */
 export interface VerificationLaunchOptions {
+  fixtureBin?: string;
   prepareDataDir?: (dataDir: string) => void | Promise<void>;
 }
 
@@ -651,6 +652,7 @@ export async function launchVerificationServer(
   const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
   // Opt-in live Local VM fixture: keep the temporary home and fake engine,
   // granting only the explicitly selected machine connection and static UI.
+  if (options?.fixtureBin) childEnv.PATH = [options.fixtureBin, childEnv.PATH].join(delimiter);
   if (localVm) Object.assign(childEnv, {
     SAGAX_EXTRA_PATH: [localVm.binDir, ...(process.platform === "win32" ? [join(childEnv.SYSTEMROOT || "C:\\Windows", "System32")] : [])].join(delimiter),
     CONTAINER_HOST: localVm.host,

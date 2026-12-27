@@ -281,3 +281,41 @@ it("the desktop on an organization server (bundled UI, net.fetch): a Markdown an
     await fixture.close();
   }
 }, 120_000);
+
+it("notifies a second drawing editor and serves the saved stroke on a fresh read", async () => {
+  const fixture = await launchVerificationServer();
+  const controller = new AbortController();
+  try {
+    const pages = new PublishedPages(fixture.info.dataDir);
+    const made = pages.propose({ botId: "b1", threadId: "t1", title: "Lake", kind: "html", content: "<p>Plan</p>" });
+    if (!made.ok) throw new Error(made.error);
+    const url = fixture.info.url + "/api/pages/" + made.page.id + "/board";
+    const stream = await fetch(url, {
+      headers: { accept: "text/event-stream" },
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    });
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let events = "";
+    async function until(event: string) {
+      while (!events.includes("event: " + event)) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error("Drawing stream closed");
+        events += value;
+      }
+    }
+    await until("presence");
+    const art = { type: "stroke", points: [[0,0],[40,20]] };
+    const created = await fetch(url, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operations: [{ kind: "create", shapeId: "trail", id: "first", baseVersion: 0, x: 12, y: 17, art }] }),
+    });
+    expect(created.status).toBe(200);
+    await until("board");
+    expect(await (await fetch(url)).json()).toMatchObject({ revision: 1, shapes: { trail: { art } } });
+    await reader.cancel();
+  } finally {
+    controller.abort();
+    await fixture.close();
+  }
+}, 120_000);

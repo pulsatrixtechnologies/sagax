@@ -39,6 +39,7 @@ import {
   type LocalVmInventoryInstance,
   type VpsComputerInventoryInstance,
 } from "./LocalComputerSection";
+import { sharedFolderPlan } from "./LocalComputerSection.tsx-parts/inventoryApi";
 
 const cloudVm: LocalVmInventoryInstance = {
   botId: "cloud-bot",
@@ -180,6 +181,53 @@ describe("Local VM inventory UI", () => {
     expect(markup).toContain("Stop this bot&#x27;s turn before deleting its desktop.");
     expect(markup).toContain("disabled=\"\"");
     expect(markup).not.toMatch(/viewer_url|workspace_path|password=/);
+  });
+
+  it("offers each managed desktop its own shared folder, blocked while its bot works (#9879)", () => {
+    const markup = renderToStaticMarkup(createElement(LocalVmInventoryCard, {
+      instances: [
+        { ...cloudVm, sharedFolder: "/Users/ada/Plans" },
+        { ...cloudVm, botId: "b2", name: "Nimbus", sharedFolder: null, inUse: true },
+        { ...cloudVm, botId: "b3", name: "Other", managed: false },
+      ],
+      maxInstances: 4,
+      loading: false,
+      deletingBotId: null,
+      sharedFolderPath: "/mnt/shared",
+      error: null,
+      unavailableReason: null,
+      onRefresh: vi.fn(),
+      onDelete: vi.fn(),
+      onShareFolder: vi.fn(),
+    }));
+    const [, first = "", second = ""] = markup.split("data-shared-folder=");
+    expect(markup.match(/data-shared-folder=/g)).toHaveLength(2);
+    expect(markup).toContain("/Users/ada/Plans");
+    expect(markup).toContain("Read only, in this desktop only, at /mnt/shared");
+    expect(markup).toContain("Shared folder of Nimbus&#x27;s desktop");
+    expect(first).toContain("Stop sharing");
+    expect(second).not.toContain("Stop sharing");
+    expect(second).toContain("disabled");
+  });
+
+  it("keeps the folder of a desktop that is not created, without counting it or offering to delete it", () => {
+    const markup = renderToStaticMarkup(createElement(LocalVmInventoryCard, {
+      instances: [cloudVm, { ...cloudVm, botId: "b2", name: "Nimbus", container: "missing", ready: false, sharedFolder: "/Users/ada/Plans" }],
+      maxInstances: 4, loading: false, deletingBotId: null, sharedFolderPath: "/mnt/shared", error: null, unavailableReason: null,
+      onRefresh: vi.fn(), onDelete: vi.fn(), onShareFolder: vi.fn(),
+    }));
+    expect(markup).toContain("1/4 created");
+    expect(markup).toContain("1 per-bot desktop found.");
+    expect(markup).toContain("Not created");
+    expect(markup).toContain("Stop sharing");
+    expect(markup).toContain("Delete Research&#x27;s Local VM".replace("Research", cloudVm.name));
+    expect(markup).not.toContain("Delete Nimbus");
+  });
+
+  it("asks before a desktop is created again with or without the folder", () => {
+    expect(sharedFolderPlan(null, "/a", { exists: false, folder: null })).toMatchObject({ confirmation: null, request: ["/api/local-computer/shared-folder", { body: JSON.stringify({ folder: "/a" }) }] });
+    expect(sharedFolderPlan("b1", "/a", { exists: true, folder: null })).toMatchObject({ confirmation: expect.stringContaining("Share /a"), request: ["/api/bots/b1/local-computer/shared-folder", expect.anything()] });
+    expect(sharedFolderPlan("b1", null, { exists: true, folder: "/a" }).confirmation).toContain("Stop sharing /a");
   });
 
   it("keeps state labels honest", () => {

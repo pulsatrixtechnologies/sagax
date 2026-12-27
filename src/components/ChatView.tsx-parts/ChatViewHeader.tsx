@@ -1,3 +1,4 @@
+import { FocusToggle } from "../FocusPins";
 import { useThreadsMode } from "@/lib/thread-preferences";
 import { useDesktopStrip } from "../DesktopCapabilities";
 import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, PanelRight } from "lucide-react";
@@ -349,7 +350,9 @@ export function ChatViewHeader({
   const watchPlace = foldingMenu || (narrowHeader && breadcrumb) ? watchScreenPlace(messages, liveTools, place) : null;
   const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
-  const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
+  // On a phone the existing menu owns Share so the pin pill leaves room for the title.
+  const phonePins = sidebarViewport === "phone" && !uiCustomize.active && controlOrder.includes("focusPins");
+  const callShare = ((hideName && groupedMenu) || (phonePins && foldingMenu)) && chatShareOffered(bot, state.config);
   const exportMenu = foldingMenu ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...watchRow,
@@ -389,6 +392,13 @@ export function ChatViewHeader({
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
     // the open page's pane holds it (Claude's layout, lot D3c)
     : { botPanel: panelInPane ? null : botPanelButton, exportMenu, liveCall, tasks };
+  // The rail and reader cover this header at runtime. Their controls share
+  // the same order in Customize, with the pin switch as the dividing point.
+  if (uiCustomize.active) {
+    controlById.pinRail = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.pinRail")}</span>;
+    controlById.threadReturn = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.threadReturn")}</span>;
+  }
+  controlById.focusPins = <FocusToggle />;
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
@@ -427,7 +437,8 @@ export function ChatViewHeader({
     {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
         header's right too (the reference has Share upper right as well as on
         the menu); during a call the bar still owns the header (M-20261211-006). */}
-    {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
+    {onThisCall ? null : callShare ? <ChatSharePill bot={bot} config={state.config} anchor={controlsRef} open={sharing} onOpenChange={setSharing} />
+      : !(phonePins && crumbMenu) && <ChatSharePill bot={bot} config={state.config} />}
     {watchScreen}
     {orderedControls}
     </>}

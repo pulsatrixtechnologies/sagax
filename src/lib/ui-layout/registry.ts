@@ -39,7 +39,11 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
+  labelKey: id === "create-project" ? "sidebar.places.project"
+    : id === "create-markdown" ? "botPanel.library.kind.document"
+    : id === "create-presentation" ? "pages.kind.presentation"
+    : id === "create-design" ? "pages.kind.design"
+    : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -131,6 +135,41 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.composerBar",
     components: Object.freeze(composerComponents),
   },
+  composerContext: {
+    id: "composerContext",
+    labelKey: "ui.customize.zone.composerContext",
+    components: [
+      { id: "project", labelKey: "composer.context.project" },
+      { id: "bot", labelKey: "ui.customize.item.contextBot" },
+      { id: "place", labelKey: "ui.customize.item.contextPlace" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // One above the box, the other under it: moving one swaps them.
+  home: {
+    id: "home",
+    labelKey: "ui.customize.zone.home",
+    components: [
+      { id: "greeting", labelKey: "ui.customize.item.greeting" },
+      { id: "pages", labelKey: "chat.home.pages" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
+  // title and the others at the end of the tabs, then the tabs. "Make
+  // something new" has one place: it hides, it does not move.
+  library: {
+    id: "library",
+    labelKey: "botPanel.tab.library",
+    components: [
+      { id: "search", labelKey: "sidebar.search" },
+      { id: "view", labelKey: "library.view" },
+      { id: "create", labelKey: "sidebar.new" },
+      { id: "recents", labelKey: "library.tab.recents" },
+      { id: "pages", labelKey: "palette.typed.pages" },
+      { id: "chats", labelKey: "sidebar.places.conversations" },
+      { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "make", labelKey: "library.makeNew" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   sidebar: {
     id: "sidebar",
     labelKey: "ui.customize.zone.sidebar",
@@ -185,6 +224,46 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
       { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  drawing: {
+    id: "drawing", labelKey: "pages.board.open", components: [
+      { id: "boardopen", labelKey: "pages.board.open", fixed: false, hideable: true },
+      { id: "boardback", labelKey: "breadcrumb.back", fixed: false, hideable: true },
+      { id: "boardtitle", labelKey: "pages.label", fixed: false, hideable: true },
+      { id: "boardpeople", labelKey: "pages.board.people", fixed: false, hideable: true },
+      { id: "boardbot", labelKey: "pages.board.bot", fixed: false, hideable: true },
+      { id: "boardmembers", labelKey: "pages.board.people", fixed: false, hideable: true },
+      { id: "boardtools", labelKey: "pages.board.tools", fixed: false, hideable: true },
+      { id: "boardselect", labelKey: "sidebar.select.start", fixed: false, hideable: true },
+      { id: "boarddraw", labelKey: "screenMarks.tool.pen", fixed: false, hideable: true },
+      { id: "boardshape", labelKey: "pages.board.shape", fixed: false, hideable: true },
+      { id: "boardtext", labelKey: "approval.fact.text", fixed: false, hideable: true },
+      { id: "boardimage", labelKey: "pages.board.image", fixed: false, hideable: true },
+      { id: "boardundo", labelKey: "common.undo", fixed: false, hideable: true },
+      { id: "boardredo", labelKey: "pages.board.redo", fixed: false, hideable: true },
+      { id: "boardmove", labelKey: "memoryManager.move", fixed: false, hideable: true },
+      { id: "boardcaption", labelKey: "pages.board.image", fixed: false, hideable: true },
+      { id: "boardcanvas", labelKey: "pages.board.canvas", fixed: false, hideable: true },
+      { id: "boardselection", labelKey: "pages.board.selection", fixed: false, hideable: true },
+      { id: "boardannotate", labelKey: "pages.board.annotate", fixed: false, hideable: true },
+      { id: "boardzoom", labelKey: "pages.board.zoom", fixed: false, hideable: true },
+      { id: "boardout", labelKey: "canvas.zoomOut", fixed: false, hideable: true },
+      { id: "boardscale", labelKey: "pages.board.zoom", fixed: false, hideable: true },
+      { id: "boardin", labelKey: "canvas.zoomIn", fixed: false, hideable: true },
+      { id: "boardreview", labelKey: "pages.board.review", fixed: false, hideable: true },
+      { id: "boardonly", labelKey: "pages.board.only", fixed: false, hideable: true },
+      { id: "boardrequest", labelKey: "pages.board.request", fixed: false, hideable: true },
+      { id: "boardbefore", labelKey: "pages.board.before", fixed: false, hideable: true },
+      { id: "boardafter", labelKey: "pages.board.after", fixed: false, hideable: true },
+      { id: "boardreject", labelKey: "pages.board.reject", fixed: false, hideable: true },
+      { id: "boardaccept", labelKey: "pages.board.accept", fixed: false, hideable: true },
+      { id: "boardempty", labelKey: "pages.board.empty", fixed: false, hideable: true },
+      { id: "boardhint", labelKey: "pages.board.hint", fixed: false, hideable: true },
+      { id: "boardask", labelKey: "pages.board.ask", fixed: false, hideable: true },
+      { id: "boarderror", labelKey: "pages.board.error", fixed: false, hideable: true },
+      { id: "boardagain", labelKey: "pages.board.again", fixed: false, hideable: true },
+      { id: "boardretry", labelKey: "pages.panel.retry", fixed: false, hideable: true },
     ],
   },
   usageBreakdown: {
@@ -250,6 +329,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "time", labelKey: "ui.customize.item.messageTime" },
       { id: "caption", labelKey: "ui.customize.item.caption" },
+      { id: "finalCapture", labelKey: "chat.finalScreen" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   videoTools: {
@@ -320,7 +400,6 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       BUILT_IN_SECTION_ID,
       "accountUsage",
       "placesInbox",
-      "threadOwner",
     ];
   }
   if (zoneId === "conversationHeader") return [...CONVERSATION_HEADER_COMPONENT_IDS];

@@ -10,6 +10,8 @@
  * fetch. Both ask before anything is dialed, so no call can reach the route
  * before its wiring. */
 import { attachTailnetRoute, tailnetRouteReady } from "../people/personal-mcp-route.ts";
+import { personalMcpViaKey } from "../people/personal-mcp-path.ts";
+import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
 import { notePersonalTailnetSighting } from "../people/personal-tailnet.ts";
 import { tailnetDialSpec } from "../sandbox/sandbox-tailnet-dial.ts";
 export type Host = Record<string, any>;
@@ -33,13 +35,14 @@ export function personalTailnetRouteReady(host: Host): boolean {
   return true;
 }
 
-/** Whether one person's own list still holds that server, on, at that address.
+/** Whether one person's own list still holds that server, on, at that address
+ * and by that path.
  * Their list is read as their mount reads it; an unreadable list holds none. */
-export function personalServerStillSaved(host: Host, principalId: string, server: string, url: string): boolean {
+export function personalServerStillSaved(host: Host, principalId: string, server: string, url: string, via?: PersonalMcpVia): boolean {
   try {
     const servers = host.personConnections.servers(principalId);
     const held = Object.hasOwn(servers, server) ? servers[server] : undefined;
-    return Boolean(held && held.kind === "remote" && held.enabled && held.url === url);
+    return Boolean(held && held.kind === "remote" && held.enabled && held.url === url && personalMcpViaKey(held.via) === personalMcpViaKey(via));
   } catch {
     return false;
   }

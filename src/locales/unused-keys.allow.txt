@@ -562,7 +562,6 @@ sidebar.newChat.to
 sidebar.newOrShare
 sidebar.section.deleteAria
 sidebar.section.dragToReorder
-sidebar.section.new
 sidebar.select.bar
 sidebar.servers
 sidebar.switchServer

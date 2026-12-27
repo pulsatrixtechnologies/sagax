@@ -1,3 +1,4 @@
+import { fullPage } from "./focus-pins";
 // Opening a published page: the one way (2026-10-28; lot 5 layout 2026-10-31).
 //
 //   openPage(page)            in its conversation frame, when that
@@ -158,6 +159,7 @@ export function hasBotPanel(botId: string): boolean {
  * while the switch is on, the window is at least 1024 px wide and a side
  * host of that bot is on screen. */
 export function sidePanelReady(botId: string): boolean {
+  if (fullPage.get() === "on") return false;
   if (SIDE_PANEL_LIBRARY.choice.get() !== "on") return false;
   // the Dots profile card (lot D5c) is no column to read in: the page keeps its own window
   if (INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].panel === "card") return false;
@@ -167,8 +169,9 @@ export function sidePanelReady(botId: string): boolean {
 
 /** Which way a page opens, given where it was asked, whether its conversation
  * is on screen and whether the bot's panel can read it. Pure. */
-export function pageOpenWay(where: PageOpenWhere, hosted: boolean, side = false): PageOpenWay {
+export function pageOpenWay(where: PageOpenWhere, hosted: boolean, side = false, full = false): PageOpenWay {
   if (where !== "panel") return "window";
+  if (full && hosted) return "panel";
   if (side) return "side";
   return hosted ? "panel" : "window";
 }
@@ -229,7 +232,7 @@ export function useSideArtifact(): SideArtifact | null {
  */
 export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): Promise<PageOpened> {
   if (!isPageReaderId(page.pageId)) return null;
-  const way = pageOpenWay(where, hasPagePanelHost(page.botId), sidePanelReady(page.botId));
+  const way = pageOpenWay(where, hasPagePanelHost(page.botId), sidePanelReady(page.botId), fullPage.get() === "on");
   if (way === "side") {
     openPagePanel({ ...page, place: "side" });
     return "side";

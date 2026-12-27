@@ -129,6 +129,12 @@ describe("designs (#2717)", () => {
     expect(Object.values(sagax.tokens).join(" ")).not.toContain("--color-");
     expect(DESIGN_CANVAS_CSS).not.toContain("--color-");
     for (const [name, value] of Object.entries(sagax.tokens)) expect(value).not.toContain(`var(${name},`);
+    // font, corners, spacing and shadow are the person's too (#9949), with
+    // the shipped values for an export read outside the app
+    expect(sagax.tokens["--font-body"]).toBe("var(--font-sans, Geist, system-ui, sans-serif)");
+    expect(sagax.tokens["--space-4"]).toBe("calc(var(--space-unit, 4px) * 4)");
+    expect(sagax.tokens["--elev-raised"]).toContain("var(--float-shadow,");
+    for (const size of ["sm", "md", "lg", "pill"]) expect(sagax.tokens[`--radius-${size}`]).toContain("var(--radius, 12px)");
     expect(DESIGN_CANVAS_CSS).toContain("--foreground:var(--fg,#111)");
   });
 

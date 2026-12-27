@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** personalHostRefusalCached (#1388). Pure move from server/index.ts. */
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
+import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
+import { personalViaRouteReady, personalViaState } from "./personalViaPath.ts";
 import { personalOwnComputerState } from "./personalOwnComputer.ts";
 import { personalTailnetRouteReady } from "./personalTailnetRoute.ts";
 import { personalMcpAddressAnswer, personalMcpOnTailnet, personalMcpOwnComputer, personalMcpPrivateAllowed } from "../people/person-connections.ts";
@@ -34,8 +36,8 @@ export interface PersonalHostCheck extends PersonalHostAnswer {
  * its own words (`server/capabilities/capabilities.ts`, My connections):
  * undefined when the address is allowed or nothing was checked for this person
  * and address yet, which a screen reads the same way (nothing to say). */
-export function personalHostRefusalReasonCached(host: Host, principalId: string | null | undefined, url: string): PersonalMcpRefusalReason | undefined {
-  const seen = host.personalHostChecks.get(personalHostCheckKey(principalId, url));
+export function personalHostRefusalReasonCached(host: Host, principalId: string | null | undefined, url: string, via?: PersonalMcpVia): PersonalMcpRefusalReason | undefined {
+  const seen = host.personalHostChecks.get(personalHostCheckKey(principalId, url, via));
   if (!seen?.refused) return undefined;
   // a refusal none of the reasons covers (a name this server cannot resolve)
   // keeps the word it had: an address this server cannot reach
@@ -46,15 +48,15 @@ export function personalHostRefusalReasonCached(host: Host, principalId: string 
  * person, with the route the mount then takes: both come from one evaluation of
  * `personalMcpAddressAnswer`, so the mount never dials an address down a path
  * the check did not judge. */
-export function createPersonalHostAnswerCached(getHost: () => Host): (url: string, principalId?: string | null) => Promise<PersonalHostAnswer> {
-async function personalHostAnswerCached(url: string, principalId?: string | null): Promise<PersonalHostAnswer> {
+export function createPersonalHostAnswerCached(getHost: () => Host): (url: string, principalId?: string | null, via?: PersonalMcpVia) => Promise<PersonalHostAnswer> {
+async function personalHostAnswerCached(url: string, principalId?: string | null, via?: PersonalMcpVia): Promise<PersonalHostAnswer> {
   const host = getHost();
 
   // Answered per person, and cached per person: their Tailscale network and
   // their computer are theirs, so the same address is reachable in one
   // person's turn and refused in another's (server/people/personal-tailnet.ts,
   // server/desktop/desktop-tunnels.ts).
-  const key = personalHostCheckKey(principalId, url);
+  const key = personalHostCheckKey(principalId, url, via);
   // Whether this launch can dial a tailnet address for this person: the path
   // (a call that starts on the host and ends inside their own environment,
   // server/people/personal-mcp-route.ts, docs/plans/2026-12-01-personal-mcp-tailnet.md)
@@ -76,7 +78,8 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   const onComputer = personalMcpOwnComputer(url);
   const seen = host.personalHostChecks.get(key);
   const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
-  if (!onComputer && seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null, ...(seen.address ? { address: seen.address } : {}) };
+  // a path the person chose is a live fact too: asked again every time
+  if (!onComputer && !via && seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null, ...(seen.address ? { address: seen.address } : {}) };
   // their node is asked only for an address written as one of their network's
   const tailnet = personalMcpOnTailnet(url) && personalTailnetConnected({
     dataDir: host.DATA_DIR,
@@ -94,6 +97,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
     dialable,
     ownComputer: onComputer && personalOwnComputerState(host, principalId),
     personal: Boolean(principalId),
+    ...(via ? { via, pathState: !personalViaRouteReady(host, via.path) ? undefined : await personalViaState(host, principalId, via) } : {}),
   });
   const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null, ...(answer.address ? { address: answer.address } : {}) };
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();

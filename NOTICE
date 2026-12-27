@@ -126,6 +126,11 @@ License 1.1 (third_party/schibsted-grotesk/OFL.txt). The desktop bundles its
 unmodified variable WOFF2 file (Latin subset, src/styles/fonts). Nothing is
 fetched at run time.
 
+Its titles are drawn in Source Serif 4, Copyright 2014 The Source Serif 4
+Project Authors (https://github.com/adobe-fonts/source-serif), used under the SIL
+Open Font License 1.1 (third_party/source-serif-4/OFL.txt): a variable WOFF2
+Latin subset at one optical size (src/styles/fonts), bundled the same way.
+
 The iOS companion app bundles the unmodified mermaid library (mermaid.min.js,
 the version pinned by pnpm-lock.yaml), Copyright (c) 2014 - 2022 Knut
 Sveidqvist, under the MIT License (third_party/mermaid/LICENSE), to draw

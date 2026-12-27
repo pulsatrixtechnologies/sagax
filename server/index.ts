@@ -549,7 +549,7 @@ import { limitFailoverText, resetClockText, type LimitFailoverLine } from "../sh
 import { isTechnicalNoticeName } from "../shared/chat-notices.ts";
 import { renewalPrompt } from "./context/context-renewal.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
-import { turnRunFor, type TurnRun } from "./turns/turn-run.ts";
+import { turnRunFor, type TurnFallback, type TurnRun } from "./turns/turn-run.ts";
 import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextInChain, type AutoChainEntry, type AutoEngine, type AutoHarnesses, type CatalogFacts } from "./models/model-auto.ts";
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
@@ -1215,6 +1215,7 @@ import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/cap
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir } from "./people/person-connections.ts";
+import { editedPersonalMcpBody } from "./people/personal-mcp-edit.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -1273,7 +1274,7 @@ import { teamWorkClearSteps } from "../shared/team-work.ts";
 import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts";
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
-import { pageActionsHost, pageReaderBotOf, } from "./index-leaves/pageActionsHost.ts";
+import { pageActionsHost, pageReaderBotOf, pageDrawingBot } from "./index-leaves/pageActionsHost.ts";
 import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -1662,7 +1663,7 @@ import { createSseFrameFor } from "./index-leaves/sseFrameFor.ts";
 import { createInboxPending, todayDepsFor } from "./index-leaves/inboxPending.ts";
 import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
-import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
+import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
 import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
@@ -1896,6 +1897,7 @@ import { createHarnessCommandAccount } from "./index-leaves/harnessCommandAccoun
 import { createHoldBootEngineSlot } from "./index-leaves/holdBootEngineSlot.ts";
 import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabilityIsActive.ts";
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
+import { createLocalVmActions } from "./index-leaves/localVmActions.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
 import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
@@ -2167,7 +2169,7 @@ import { createTurnsHeldOnGroup } from "./index-leaves/turnsHeldOnGroup.ts";
 import { createThreadFileRefForPath } from "./index-leaves/threadFileRefForPath.ts";
 import { createSyncGithubToSandbox } from "./index-leaves/syncGithubToSandbox.ts";
 import { createStopParallelTask } from "./index-leaves/stopParallelTask.ts";
-import { createStartMeetingSummary } from "./index-leaves/startMeetingSummary.ts";
+import { createStartMeetingSummary } from "./index-leaves/startMeetingSummary.ts"; import { createOutsideVoice, summarizeMeeting } from "./index-leaves/outsideVoice.ts";
 import { createSpeakerOwnWordsTurn } from "./index-leaves/speakerOwnWordsTurn.ts";
 import { createSpeakerMayRunRoutineNow } from "./index-leaves/speakerMayRunRoutineNow.ts";
 import { createSendSkillResolution } from "./index-leaves/sendSkillResolution.ts";
@@ -6696,6 +6698,9 @@ bindLeafHost({
   get unattendedConsent() { return unattendedConsent; },
   get remoteSessionsAdmin() { return remoteSessionsAdmin; },
   get unattendedHosts() { return unattendedHosts; },
+  get remoteHostAccess() { return remoteHostAccess; },
+  get remoteHostSharing() { return remoteHostSharing; },
+  get remoteHostBotGate() { return remoteHostBotGate; },
   get remoteBotHosts() { return remoteBotHosts; },
   get resourceUsage() { return resourceUsage; },
   get remoteSupportSeats() { return remoteSupportSeats; },
@@ -8416,7 +8421,7 @@ const revokeEngineCapabilities = createRevokeEngineCapabilities(getLeafHost);
 const reloadProviders = createReloadProviders(getLeafHost);
 const meetingBrowserRefusal = createMeetingBrowserRefusal(getLeafHost);
 const openMeetingBrowser = createOpenMeetingBrowser(getLeafHost);
-const startMeetingSummary = createStartMeetingSummary(getLeafHost);
+const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().map((one) => ({ id: one.id, disabledAt: one.disabledAt, consoleDisabled: one.consoleDisabled, mergedInto: one.mergedInto, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
 const resolveAndSendMeeting = createResolveAndSendMeeting(getLeafHost);
 const resolveAndSendPhoneCallConsent = createResolveAndSendPhoneCallConsent(getLeafHost);
 const perspicaxReadAlone = createPerspicaxReadAlone(getLeafHost);
@@ -8958,7 +8963,7 @@ function liveSessionPerson(sessionId: string): string | null {
 // traffic leaves through it (server/desktop/desktop-egress.ts).
 const desktopBridges = new DesktopBridges(liveSessionPerson, Date.now, join(DATA_DIR, "desktop-computer-names.json"), join(DATA_DIR, "desktop-mac-apps.json"), join(DATA_DIR, "desktop-devices.json"), join(DATA_DIR, "computer-order.json"), createLidReturnHost(getLeafHost));
 /** The last model fallback per thread (session.model-fallback). */
-const modelFallbackByThread = new Map<string, { requested: string; actual: string }>();
+const modelFallbackByThread = new Map<string, TurnFallback>();
 /** #1154: the last model fallback per person, engine and picked model, so a
  * new conversation's first turn names the model that really answers. */
 const modelFallbackByPayer = new Map<string, string>();
@@ -10637,12 +10642,12 @@ function resumableCards(threadId: string, since: number, memberId?: string): Arr
     }
     const secret = message.secret;
     if (secret && !secret.resumed && !secret.superseded) {
-      open.push({ id: message.id, waits: `provide ${secret.label}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
       continue;
     }
     const signIn = message.signIn;
     if (signIn && !signIn.resumed && !signIn.superseded && !signIn.answeredInChat) {
-      open.push({ id: message.id, waits: `sign in to ${signIn.site}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
     }
   }
   return open;
@@ -12204,7 +12209,7 @@ bookingOutcome.restore();
 const outbound: OutboundFeatures = forwardOutbound(outboundFeatures);
 /** Filled once reach-me settings exist (created later in this file). */
 const ownerCallLookup: {
-  smsNumber?: (principalId: string, botId: string) => string | undefined;
+  smsNumber?: (principalId: string, botId: string) => string | undefined; numbersOf?: (principalId: string) => (string | undefined)[];
   voiceLine?: (turn: { threadId: string; generation: string; botId: string }) => Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
 } = {};
 // a conversation call's transcript leaves its card 30 days after the call
@@ -12958,8 +12963,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13055,7 +13060,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
+  sync: pageSync, pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -13088,8 +13093,8 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive, sessions: pageSessions,
-  // someone else commented: the page's person hears it (Annotate)
+  live: pageLive, sessions: pageSessions, boards: pageBoards,
+  boardBot: pageDrawingBot(pageReaderBot, botTextEngine),
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
     const who = pageThreadName(by) || "Someone";
@@ -13251,11 +13256,7 @@ ROUTES.push(createGithubCredentialRoutes({
 async function updatePersonalMcpServer(principalId: string, name: string, body: unknown): Promise<void> {
   const previous = personConnections.servers(principalId)[name];
   if (!previous) throw new PersonConnectionsError("No server with that name.", "not_found", 404);
-  const next = { ...(body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}) };
-  if (typeof next.name !== "string" || !next.name) next.name = name;
-  if (previous.kind === "remote" && next.auth === "token" && !next.token && previous.token) next.token = previous.token;
-  if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
-  if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;
+  const next = editedPersonalMcpBody(previous, name, body);
   const keepSignIn = previous.kind === "remote" && previous.auth === "oauth" && next.auth === "oauth" && next.url === previous.url && next.name === name;
   personConnections.remove(principalId, name, { keepKeys: true });
   try {
@@ -18781,7 +18782,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get mirrorBackgroundReply() { return mirrorBackgroundReply; },
   get mirrorLateRunReply() { return mirrorLateRunReply; },
   get modelAccessRefusals() { return modelAccessRefusals; },
-  get modelContextWindow() { return modelContextWindow; },
+  get turnContextWindow() { return turnContextWindow; },
   get modelFallbackByPayer() { return modelFallbackByPayer; },
   get modelFallbackByThread() { return modelFallbackByThread; },
   get modelFallbackPayerKey() { return modelFallbackPayerKey; },
@@ -21967,7 +21968,7 @@ const meetingService: MeetingService = createMeetingService({
   browserRefusal: meetingBrowserRefusal,
   openBrowser: openMeetingBrowser,
   transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), voiceModeDeps, deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
-  summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
+  summarize: summarizeMeeting(startMeetingSummary, outsideVoice),
   audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
 });
 try { meetingService.recoverInterrupted(); } catch (error) {
@@ -22014,7 +22015,7 @@ const dispatchKpiRefreshedRuns = new Set<string>();
 // when it needs no approval (server/artifacts/artifact-sources.ts).
 const artifactRefresher = createArtifactRefresher({
   store: artifactStore,
-  alsoTick: () => pageDataRefresh.tick(),
+  alsoTick: async () => { await Promise.all([pageDataRefresh.tick(), pageSync.tick()]); },
   log: (line) => console.warn(line),
   // dispatch_kpi keeps its own cache: run it as soon as the dashboard opens
   refreshOnOpen: (artifact) => artifact.source?.kind === "tool" && isDispatchKpi(artifact.source.tool),
@@ -22078,14 +22079,7 @@ ROUTES.push(createPreferenceImportRoutes({
   }
 }));
 ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
-  mayUseBot: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    const viewer = authzViewerFromId(viewerId);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
+  mayUseBot: botWaitPanel.mayUseBot,
   owner: (auth) => channelFilterViewerId(auth) ?? undefined,
   // the same rule as the bot's own list (sameBotTaskOwner, without case)
   mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
@@ -28236,7 +28230,7 @@ const listeningSessions = new ListeningSessions({
   // at the person's stop the bot gets the transcript as data, in one turn
   // that speaks for that person (server/listening/listening-turn.ts)
   onEnded: listeningEndedTurn({
-    startTurn: ({ botId, threadId, prompt, principalId }) => startMeetingSummary(botId, threadId, prompt, { speaker: personSpeaker(principalId), what: "the answer to the conversation you listened to" }),
+    startTurn: ({ botId, threadId, prompt, transcript, principalId, heard }) => startMeetingSummary(botId, threadId, prompt, { listeningTranscript: transcript, confined: outsideVoice(heard), speaker: personSpeaker(principalId) }),
   }),
   log: (line) => console.warn(line),
 });
@@ -31403,6 +31397,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({
+  waits: botWaitPanel.calendarWaits,
   list: () => calendarCalls!.list(),
   get: (id) => calendarCalls!.get(id),
   create: (body) => calendarCalls!.create(body as never),
@@ -32093,23 +32088,7 @@ ROUTES.push(createLocalComputerRoutes({
   mode: () => localVmMode(cfg),
   maxInstances: () => localVmMaxInstances(cfg),
   idleTimeoutMs: localVmIdleMs,
-  runSharedAction: async (action, auth) => {
-    if (action === "pull") localVmImageBusy = true;
-    else localVmLifecycleBusy.add(SHARED_LOCAL_VM_TARGET.key);
-    try {
-      const status = await containerComputerAction(action, undefined, undefined, SHARED_LOCAL_VM_TARGET, localVmResources(cfg));
-      if (action === "run" || action === "start") {
-        localVmSeen.add(SHARED_LOCAL_VM_TARGET.key);
-      }
-      return {
-        ...localVmViewerStatus(status, auth),
-        commands: setupCommands(status.runtime, process.platform, SHARED_LOCAL_VM_TARGET)
-      };
-    } finally {
-      if (action === "pull") localVmImageBusy = false;
-      else localVmLifecycleBusy.delete(SHARED_LOCAL_VM_TARGET.key);
-    }
-  },
+  ...createLocalVmActions(getLeafHost),
   sharedScreenshot: () => containerComputerScreenshot(undefined, undefined, SHARED_LOCAL_VM_TARGET),
   touchSharedIdle: () => localVmIdleFor(SHARED_LOCAL_VM_TARGET).touch(),
   cancelSharedIdle: () => localVmIdleFor(SHARED_LOCAL_VM_TARGET).cancel(),
@@ -33743,7 +33722,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
     const person = principals.byId(principalId);
     return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
   },
-  wake: createWakeFromOutbound(getLeafHost),
+  wake: createWakeFromOutbound(getLeafHost, outsideVoice),
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);

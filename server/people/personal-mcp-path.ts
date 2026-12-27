@@ -7,7 +7,10 @@
 // person's own node (server/bots/bot-tailscale.ts), and WireGuard already
 // carries it, so `http://` is allowed there. Their computer's loopback is
 // reached only through their own desktop tunnel (server/desktop/desktop-egress.ts),
-// which opens the port there. Every other private address stays refused: the
+// which opens the port there. Two more are theirs only when they chose that path
+// for the server (`via`, #9928): a port of a computer they enrolled for remote
+// access, and an address of their private network, opened from their own
+// computer. Every other private address stays refused: the
 // engine connects from the Sagax host, and there a private address means the
 // host's own neighbours.
 //
@@ -17,6 +20,7 @@
 // `server/media/media-proxy-guard.ts`: never a second copy that can drift. This
 // file adds the names, the ranges as text and the per person key, and takes a
 // bare host: `urlHost` has already left the brackets and the port out.
+import { urlOnPrivateNetwork, type PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
 import { isTailnetAddress } from "../../shared/phone-transport.ts";
 import { isLoopbackMediaHost } from "../media/media-proxy-guard.ts";
 
@@ -86,6 +90,10 @@ export function urlOnOwnComputer(value: string): boolean {
 /** How a turn reaches one saved address for one person:
  * - `tailnet`: through that person's own node, never from the Sagax host;
  * - `computer`: through that person's own desktop tunnel, on their computer;
+ * - `enrolled`: through that person's own remote session on the computer they
+ *   chose, on its loopback;
+ * - `network`: through that person's own desktop tunnel, which opens an address
+ *   of the network their computer is on;
  * - `host`: the Sagax host dials it itself, so the private address guard judges
  *   whatever the host's DNS answers for it.
  *
@@ -102,14 +110,22 @@ export function urlOnOwnComputer(value: string): boolean {
  * public name (a Tailscale Funnel) the host dials when its DNS says it is
  * public, so a launch that cannot reach their network never takes away a public
  * address a person already used. */
-export type PersonalMcpRoute = "tailnet" | "computer" | "host";
+export type PersonalMcpRoute = "tailnet" | "computer" | "enrolled" | "network" | "host";
 
-export function personalMcpRoute(url: string, person: { tailnet: boolean; dialable?: boolean }): PersonalMcpRoute {
+export function personalMcpRoute(url: string, person: { tailnet: boolean; dialable?: boolean; via?: PersonalMcpVia }): PersonalMcpRoute {
   const host = urlHost(url);
+  // the path they chose, for an address that fits it and for no other
+  if (person.via && urlFitsVia(url, person.via)) return person.via.path;
   if (isLoopbackAddress(host)) return "computer";
   if (isTailnetAddress(host)) return "tailnet";
   if (isTailnetHostname(host) && person.tailnet && person.dialable !== false) return "tailnet";
   return "host";
+}
+
+/** Whether an address is one the chosen path may carry: the loopback of the
+ * enrolled computer, or an address of a private network. */
+export function urlFitsVia(url: string, via: PersonalMcpVia): boolean {
+  return via.path === "enrolled" ? urlOnOwnComputer(url) : urlOnPrivateNetwork(url);
 }
 
 /** The url the engine is handed for a saved address on the person's own
@@ -145,12 +161,18 @@ export function isPersonLocalMcpHost(host: string): boolean {
  * leaves that origin goes without it (server/public-fetch.ts). */
 export const TAILNET_ROUTE_KEY_HEADER = "x-sagax-route-key";
 
+/** One chosen path as text: the same address on two computers is two servers. */
+export function personalMcpViaKey(via: PersonalMcpVia | undefined): string {
+  return !via ? "" : via.path === "enrolled" ? `enrolled:${via.hostId}` : via.path;
+}
+
 /** The key of one person's own address check. The same address answers per
  * person and never for everyone on the server at once: their tailnet is theirs,
  * and another person's turn must not read it as reachable. A person with no id
  * (a plugin's own server) keeps its own entry. The separator is written as an
  * escape: a NUL typed as a byte would make this file binary and its diff
  * unreadable, and a person's id can hold no character that a url cannot. */
-export function personalHostCheckKey(principalId: string | null | undefined, url: string): string {
-  return `${principalId?.trim().toLowerCase() ?? ""}\u0000${url}`;
+export function personalHostCheckKey(principalId: string | null | undefined, url: string, via?: PersonalMcpVia): string {
+  const path = via ? `\u0000${personalMcpViaKey(via)}` : "";
+  return `${principalId?.trim().toLowerCase() ?? ""}\u0000${url}${path}`;
 }

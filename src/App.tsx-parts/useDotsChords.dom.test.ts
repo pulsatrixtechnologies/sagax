@@ -15,6 +15,7 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { endCall, startCall } from "@/lib/call";
+import { pastChatsChord } from "@/lib/past-chats-chord";
 import { DotsThreadHead } from "@/components/DotsThread";
 import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { useLayoutChords } from "./useLayoutChords";
@@ -104,6 +105,7 @@ afterEach(async () => {
   delete (window as unknown as { ogb?: unknown }).ogb;
   endCall();
   interfaceLayoutChoice.set("sagax");
+  pastChatsChord.set(null);
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
   vi.clearAllMocks();
 });
@@ -241,6 +243,88 @@ describe("the dots layout's chords", () => {
     expect(await press(",", { ctrlKey: true })).toEqual({ taken: false, prevented: false });
   });
 
+  it.each([["darwin", { metaKey: true }], ["win32", { ctrlKey: true }]] as const)("goes to the next layout with Cmd/Ctrl+Shift+B, and leaves the chord to that layout from then on (%s)", async (platform, mod) => {
+    await mount("dots", platform);
+    expect(await press("B", { ...mod, shiftKey: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    expect(await press("B", { ...mod, shiftKey: true })).toEqual({ taken: false, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    expect(actions).toEqual([]);
+  });
+
+  it("answers a held Cmd+Shift+B once: its repeats never reach the next layout's chord", async () => {
+    await mount("dots");
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(await press("B", { metaKey: true, shiftKey: true, repeat: true })).toEqual(TAKEN);
+    expect(await press("B", { metaKey: true, shiftKey: true, repeat: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    // a new press is the worn layout's own again
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual({ taken: false, prevented: false });
+  });
+
+  it("changes no layout under a window over the conversation", async () => {
+    await mount("dots");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe("dots");
+  });
+
+  it.each([["darwin", "meta+shift+f", { metaKey: true }], ["win32", "ctrl+shift+f", { ctrlKey: true }]] as const)("searches past chats with the chord the person assigned, once per press (%s)", async (platform, chord, mod) => {
+    pastChatsChord.set(chord);
+    await mount("dots", platform);
+    const scopes: (PaletteScope | undefined)[] = [];
+    const onOpen = (event: Event) => { scopes.push((event as CustomEvent<PaletteScope>).detail); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(await press("F", { ...mod, shiftKey: true })).toEqual(TAKEN);
+    expect(await press("F", { ...mod, shiftKey: true, repeat: true })).toEqual({ taken: true, prevented: false });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("F", { ...mod, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toEqual(["chats"]);
+    expect(actions).toEqual([]);
+  });
+
+  // the bot panel and the profile card are marked up as dialogs, and are no window over the conversation
+  it.each(["app-docked-panel", "data-dots-profile-card"])("answers the next layout and the assigned chord with a side panel open (%s)", async (panel) => {
+    pastChatsChord.set("meta+shift+f");
+    await mount("dots");
+    const card = document.createElement("div");
+    card.setAttribute("role", "dialog");
+    if (panel.startsWith("data-")) card.setAttribute(panel, "");
+    else card.className = panel;
+    document.body.append(card);
+    const scopes: unknown[] = [];
+    const onOpen = () => { scopes.push(1); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(await press("F", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toHaveLength(1);
+    expect(await press("B", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    card.remove();
+  });
+
+  it("never lets an assigned chord take another row's, and answers it in the Dots layout only", async () => {
+    pastChatsChord.set("meta+l");
+    await mount("dots");
+    const scopes: unknown[] = [];
+    const onOpen = () => { scopes.push(1); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    await press("l", { metaKey: true });
+    expect(document.querySelector("[data-chat-find]")).not.toBeNull();
+    pastChatsChord.set("meta+shift+f");
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    await mount("claude");
+    expect(await press("F", { metaKey: true, shiftKey: true })).toEqual({ taken: false, prevented: false });
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    expect(scopes).toEqual([]);
+  });
+
   it("does not answer Sagax's own Cmd+Shift+F, which the list does not have", async () => {
     await mount("dots");
     expect(await press("F", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
@@ -268,6 +352,7 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
   ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],
   ["Control+Shift+V", "V", { ctrlKey: true, shiftKey: true }],
+  ["Cmd+Shift+B", "B", { metaKey: true, shiftKey: true }],
 ];
 
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout", (layout) => {
@@ -275,6 +360,7 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout
     await mount(layout);
     const before = state;
     expect(await press(key, mods)).toEqual({ taken: false, prevented: false });
+    expect(interfaceLayoutChoice.get()).toBe(layout);
     expect(state).toBe(before);
     expect(actions).toEqual([]);
     expect(called).not.toHaveBeenCalled();

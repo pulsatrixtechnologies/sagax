@@ -64,10 +64,12 @@ describe.skipIf(process.platform === "win32")("a turn that a trigger starts", ()
     const codex = await s.makes("Codex", "codex");
     for (const level of LEVELS) {
       expect((await s.api("PATCH", `/api/bots/${codex}`, level)).status).toBe(200);
-      rmSync(codexDump, { force: true });
       const shell = async (source: Record<string, unknown>) => {
         rmSync(codexDump, { force: true });
-        expect((await fires(await trigger(codex, source))).status).toBeLessThan(300);
+        const webhookId = await trigger(codex, source);
+        expect((await fires(webhookId)).status).toBeLessThan(300);
+        await expect.poll(async () => (await s.api("GET", "/api/routines")).body.runs
+          .find((entry: { webhookId?: string }) => entry.webhookId === webhookId)?.status, { timeout: 60_000 }).toBe("completed");
         let argv: string[] = [];
         await expect.poll(() => { try { argv = JSON.parse(readFileSync(codexDump, "utf8")).argv; return true; } catch { return false; } }, { timeout: 60_000 }).toBe(true);
         return argv.includes("features.shell_tool=false");

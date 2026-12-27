@@ -353,6 +353,15 @@ function kindsBehind(host: Host, threadId: string, steps = 0): string[] {
   return opened?.confined && opened.source ? opened.source.split("+") : ["unknown"];
 }
 
+function openingSource(getHost: () => Host, by: SetOffBy): string | undefined {
+  try {
+    const host = getHost();
+    const kinds = by.runs?.length ? by.runs.map((run) => triggerKind(host, run))
+      : by.threadId ? kindsBehind(host, by.threadId) : ["unknown"];
+    return kinds.includes("unknown") ? undefined : [...new Set(kinds)].sort().join("+");
+  } catch { return undefined; }
+}
+
 /** What the trigger of a routine's email tag is named with. */
 const MAIL_TAG_TRIGGER = mailTagTriggerId("");
 const MAIL_KINDS: ReadonlySet<string> = new Set(["botmail", "telephony"]);
@@ -513,15 +522,7 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
 };
 
 botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
-botmailConfined.openingSource = (by: SetOffBy): string | undefined => {
-  try {
-    const host = getHost();
-    const kinds = by.runs?.length ? by.runs.map((run) => triggerKind(host, run))
-      : by.threadId ? kindsBehind(host, by.threadId) : ["unknown"];
-    return kinds.includes("unknown") ? undefined : [...new Set(kinds)].sort().join("+");
-  } catch { return undefined; }
-};
-
+botmailConfined.openingSource = (by: SetOffBy) => openingSource(getHost, by);
 /** Where that is asked from, as "Always allow" keeps it: a run its owner's grant lifts says it as any other does. */
 botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? channelOf(getHost, threadId);
 

@@ -228,6 +228,7 @@ it("offers only the owner's groups, replaces a selection and stops delivery on r
   const select = (chatId: number) => telegram.chooseGroup("pr_a", team, "b1", chatId);
   expect(await select(-3)).toBe(false);
   expect(await select(-1)).toBe(true);
+  expect(telegram.groups!.choices("pr_a", team).filter(group => group.linked)).toHaveLength(1);
   await receive(inGroup(-1, 7, "first"), inGroup(-2, 8, "ignored"));
   expect(await select(-2)).toBe(true);
   await receive(inGroup(-1, 9, "old"), inGroup(-2, 10, "second"));

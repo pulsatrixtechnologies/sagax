@@ -85,17 +85,23 @@ export class TelegramGroups {
 
   choices(person: string, team: string) {
     const entries = this.entries(person, team);
-    const used = new Set(entries.flatMap(({ link }) => (link.groups ?? []).filter(group => group.teamId !== team).map(group => group.chatId)));
+    // Prefer a live binding over cached discoveries, including when two
+    // personal bots have seen the same group.
     const seen = new Set<number>();
-    return entries.flatMap(({ botId, link }) => {
-      const active = link.groups?.filter(group => group.teamId === team) ?? [];
-      return [...active, ...link.availableGroups ?? []].flatMap(({ chatId, title }) => {
-        const linked = active.some(group => group.chatId === chatId);
-        if (used.has(chatId) || (!linked && (seen.has(chatId) || entries.some(entry => entry.link.groups?.some(group => group.chatId === chatId))))) return [];
+    const result: Array<{ botId: string; chatId: number; title: string; linked: boolean }> = [];
+    for (const { botId, link } of entries) {
+      for (const { chatId, teamId, title } of link.groups ?? []) {
+        if (teamId === team && !seen.has(chatId)) result.push({ botId, chatId, title, linked: true });
         seen.add(chatId);
-        return [{ botId, chatId, title, linked }];
-      });
-    });
+      }
+    }
+    for (const { botId, link } of entries) {
+      for (const { chatId, title } of link.availableGroups ?? []) {
+        if (!seen.has(chatId)) result.push({ botId, chatId, title, linked: false });
+        seen.add(chatId);
+      }
+    }
+    return result;
   }
 
   choose(person: string, team: string, botId: string, chatId: number) {

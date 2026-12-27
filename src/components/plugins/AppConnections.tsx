@@ -1,10 +1,12 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Circle, CircleCheck, Send } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { readableOr } from "../../../shared/human-id";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
+import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
 import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { ConnectedPill } from "./CatalogParts";
 import { CARD_ICON, PLUGINS } from "./plugins-style";
@@ -14,10 +16,10 @@ type Group = { botId: string; chatId: number; title: string; linked: boolean };
 type Calendar = { connected: false } | { connected: true; appleId: string };
 type Page = "add" | "icloud" | "telegram" | "mine";
 const calendarPath = "/api/me/icloud-calendar";
-const card = cn(PLUGINS.card, "flex flex-col gap-3.5 rounded-2xl px-4 py-5");
+const card = cn(SETTINGS_CARD_SURFACE, "gap-3.5 rounded-2xl px-4 py-[22px]");
 const primary = cn(PLUGINS.primaryPill, "min-h-11 sm:min-h-8");
 const secondary = cn(PLUGINS.fillPill, "min-h-11 sm:min-h-8");
-const field = cn(PLUGINS.outlineField, "min-h-11 sm:min-h-9 sm:py-1.5");
+const field = cn(PLUGINS.outlineField, "min-h-11 sm:min-h-[42px]");
 const actions = "flex flex-wrap items-center justify-between gap-2";
 const note = "rounded-xl border border-hairline-weak px-3.5 py-2.5 text-[13px] text-ink-secondary";
 
@@ -33,7 +35,7 @@ function AppName({ team, hint, active }: { team?: Team; hint?: boolean; active?:
       <div className={hint ? "text-[15px]" : "text-[15px] font-medium"}>{t(team ? "botPanel.reachMe.telegram.label" : "appConnections.icloud")}</div>
       <div className={cn("text-ink-secondary", hint ? "mt-1.5 text-[13px]" : "mt-0.5 text-[12px]")}>
         {hint ? t(team ? "appConnections.telegramHint" : "appConnections.calendarHint")
-          : team ? t("appConnections.teamName", { name: team.name }) : t("engineConnect.account.personal")}
+          : team ? t("appConnections.teamName", { name: readableOr(team.name, t("settings.account.team")) }) : t("engineConnect.account.personal")}
       </div>
     </div>
     {hint && <ChevronRight size={16} />}
@@ -54,7 +56,7 @@ function CalendarForm({ busy, error, connect }: { busy: boolean; error: boolean;
   return <>
     <AppName />
     <h3 className="text-[13px] text-ink-secondary">{t("appConnections.calendarTitle")}</h3>
-    <form onSubmit={submit} className={card} autoComplete="off">
+    <form onSubmit={submit} className={cn(card, "before:-mt-3.5 before:border-t before:border-hairline")} autoComplete="off">
       <Parts items={{
         calendarInfo: error ? <p role="alert" className={note}>{t("appConnections.calendarError")}</p>
           : <p className="text-ink-secondary">{t("appConnections.calendarInfo")}</p>,
@@ -62,7 +64,7 @@ function CalendarForm({ busy, error, connect }: { busy: boolean; error: boolean;
         password: <label>{t("appConnections.password")}<input required ref={password} type="password" disabled={busy} autoComplete="new-password" className={cn(field, "mt-1.5")} placeholder={t("appConnections.placeholder")} /></label>,
       }} />
       <div className={actions}><Parts items={{
-        help: <button type="button" className="text-[13px] text-link hover:underline" onClick={() => void openExternalLink("https://support.apple.com/102654")}>{t("appConnections.help")}</button>,
+        help: <button type="button" className="text-[13px] text-accent-text hover:underline" onClick={() => void openExternalLink("https://support.apple.com/102654")}>{t("appConnections.help")}</button>,
         connect: <button type="submit" disabled={busy} className={primary}>{t(error ? "connectors.action.retry" : "connectApps.action.connect")}</button>,
       }} /></div>
     </form>
@@ -79,20 +81,21 @@ function GroupPicker({ team, groups, busy, error, refresh, link }: {
   return <>
     <AppName team={team} />
     <h3 className="text-[13px] text-ink-secondary">{t("appConnections.choose")}</h3>
-    <div className={cn(card, "items-start")}>
+    <div className={cn(card, "items-start before:-mt-3.5 before:w-full before:border-t before:border-hairline")}>
       {error || !groups.length ? busy ? <p role="status">{t("myConnections.loading")}</p> : <>
         <p role={error ? "alert" : "status"} className={cn(note, "w-full")}>{t(error ? "appConnections.groupError" : "appConnections.empty")}</p>
         <Parts items={{ refresh: <button className={secondary} onClick={refresh}>{t(error ? "connectors.action.retry" : "people.refresh")}</button> }} />
       </> : <Parts items={{
-        groupInfo: <p className="text-ink-secondary">{t("appConnections.groupInfo", { name: team.name })}</p>,
+        groupInfo: <p className="text-ink-secondary">{t("appConnections.groupInfo", { name: readableOr(team.name, t("settings.account.team")) })}</p>,
         search: <input type="search" className={field} value={query} onChange={event => setQuery(event.target.value)} aria-label={t("appConnections.search")} placeholder={t("appConnections.search")} />,
         choose: <fieldset className="w-full min-w-0 divide-y divide-hairline" aria-label={t("appConnections.choose")}>
+          {!matches.length && <p role="status" className="text-ink-secondary">{t("chat.find.noResults")}</p>}
           {matches.map(group => {
             const Icon = group === selected ? CircleCheck : Circle;
             return <label key={group.chatId} className="flex min-h-11 cursor-pointer items-center gap-2.5 py-2.5 focus-within:ring-1">
               <input className="sr-only" type="radio" name="team-group" checked={group === selected} onChange={() => pick(group)} />
-              <Icon size={19} className={cn("shrink-0", group === selected ? "text-link" : "text-ink-secondary")} />
-              {group.title}
+              <Icon size={19} className={cn("shrink-0", group === selected ? "text-accent-text" : "text-ink-secondary")} />
+              {readableOr(group.title, t("settings.sidebarHidden.kind.group"))}
             </label>;
           })}
         </fieldset>,
@@ -127,7 +130,7 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
       setBusy(false);
     });
     return () => { live = false; };
-  }, [team]);
+  }, [team?.id]);
 
   async function run(task: () => Promise<void>, next: Page) {
     setBusy(true);
@@ -151,9 +154,9 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
     void run(async () => setCalendar(await api<Calendar>(body ? calendarPath + "/credentials" : calendarPath,
       body ? { method: "PUT", body } : { method: "DELETE" })), "mine");
   }
-  const choose = (target?: Team) => <section className="mt-2">
-    <h3 className="mb-3 text-[13px] text-ink-secondary">{target ? t("appConnections.team", { name: target.name }) : t("appConnections.personal")}</h3>
-    <button disabled={busy} className={cn(card, "w-full py-6 text-left hover:bg-hover")} onClick={() => {
+  const choose = (target?: Team) => <section className="mt-1">
+    <h3 className="mb-3 text-[13px] text-ink-secondary">{target ? t("appConnections.team", { name: readableOr(target.name, t("settings.account.team")) }) : t("appConnections.personal")}</h3>
+    <button disabled={busy} className={cn(card, "w-full text-left hover:bg-hover")} onClick={() => {
       setError(false);
       if (target ? linked.length : calendar.connected) setPage("mine");
       else if (target) changeGroup("refresh");
@@ -162,10 +165,10 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
   </section>;
   const adding = page === "add" || (page === "mine" && !any && !busy);
   return <div className="min-h-0 overflow-y-auto text-[14px] leading-5 text-ink [overflow-wrap:anywhere]" data-connections-page={page}>
-    <button className="ml-3 mt-3 flex min-h-9 items-center gap-1 text-[13px] hover:underline sm:ml-6" onClick={back}>
+    <button className="ml-3 mt-3 flex min-h-9 sm:mt-2 items-center gap-1 text-[13px] hover:underline sm:ml-6" onClick={back}>
       <ChevronLeft size={17} />{t("connectApps.title")}
     </button>
-    <div key={page} className="mx-auto flex w-full max-w-[632px] flex-col gap-4 px-4 pb-6 pt-3 motion-safe:animate-card-fade-in" aria-busy={busy}>
+    <div key={page} className={cn("mx-auto flex w-full max-w-[628px] flex-col gap-4 px-4 pb-6 motion-safe:animate-card-fade-in", page === "icloud" || page === "telegram" ? "pt-5 sm:pt-4" : "pt-3 sm:pt-0")} aria-busy={busy}>
       {page === "icloud" ? <CalendarForm busy={busy} error={error} connect={changeCalendar} />
         : page === "telegram" && team ? <GroupPicker team={team} busy={busy} groups={groups} error={error} refresh={() => changeGroup("refresh")} link={group => changeGroup("link", group)} />
         : <>
@@ -184,8 +187,8 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
             </section> : null,
             telegram: team && linked.length ? linked.map(group => <section key={group.chatId} className={card}>
               <AppName team={team} active />
-              <div className="border-t border-hairline pt-3 font-medium">{group.title}</div>
-              <Parts items={{ groupActive: <p className="text-ink-secondary">{t("appConnections.groupActive", { name: team.name })}</p> }} />
+              <div className="border-t border-hairline pt-3 font-medium">{readableOr(group.title, t("settings.sidebarHidden.kind.group"))}</div>
+              <Parts items={{ groupActive: <p className="text-ink-secondary">{t("appConnections.groupActive", { name: readableOr(team.name, t("settings.account.team")) })}</p> }} />
               <div className={actions}><Parts items={{
                 change: <button className={secondary} disabled={busy} onClick={() => changeGroup("refresh")}>{t("appConnections.change")}</button>,
                 unlink: <button className={secondary} disabled={busy} onClick={() => changeGroup("unlink", group)}>{t("task.removeLink")}</button>,

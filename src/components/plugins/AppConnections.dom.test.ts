@@ -35,3 +35,31 @@ it("clears the masked password even on failure and removes the connection", asyn
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("uses saved card order and visibility in each layout", async () => {
+  const { setUiLayout, defaultUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+  const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const team = { id: "t", name: "Studio" };
+  vi.mocked(api).mockImplementation(async path => path.endsWith("telegram-groups") ? { groups: [] } : { connected: false });
+  try {
+    for (const layout of ["sagax", "claude", "dots", "grok"] as const) {
+      interfaceLayoutChoice.set(layout);
+      const saved = defaultUiLayout();
+      saved.zones.appConnections = { order: ["telegram", "icloud"], hidden: [] };
+      await act(async () => {
+        setUiLayout(saved);
+        root.render(createElement(AppConnections, { team, back: () => {}, key: layout }));
+      });
+      const cards = () => Array.from(host.querySelectorAll("[data-ui-movable]"), node => node.getAttribute("data-ui-movable"));
+      expect(cards()).toEqual(["telegram", "icloud"]);
+      await act(async () => setUiLayout({ ...saved, zones: { ...saved.zones, appConnections: { order: ["icloud"], hidden: ["telegram"] } } }));
+      expect(cards()).toEqual(["icloud"]);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    interfaceLayoutChoice.set("sagax");
+    resetUiLayoutStoreForTests();
+  }
+});

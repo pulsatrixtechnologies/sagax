@@ -238,7 +238,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
   // Only pass a page node when one is open: ConnectAppsView treats any
   // defined page as a subpage and hides the open tab's list.
-  const team = state.groups?.find(group => group.id === state.selectedId && !group.dm && !group.peopleDm && !group.archivedAt);
+  const team = state.groups?.find(group => group.id === state.selectedId && !group.dm && !group.peopleDm);
   const subpage: ReactNode = page.page === "main" ? null : page.page === "connections" ? (
     <AppConnections key={team?.id} team={team} summary={page.summary} back={() => popTo(0)} />
   ) : (

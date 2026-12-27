@@ -48,7 +48,9 @@ export interface ReachMeRouteDeps {
   bot(id: string): { id: string } | null | undefined;
   settings: ReachMeStore;
   channelStatus(person: string, botId: string): Record<ReachChannelId, ReachChannelView>;
-  telegram: Pick<ReachTelegram, "connect" | "disconnect"> & Partial<Pick<ReachTelegram, "refreshGroups" | "chooseGroup">> & { groups?: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink"> & Partial<Pick<NonNullable<ReachTelegram["groups"]>, "choices">> | null };
+  telegram: Pick<ReachTelegram, "connect" | "disconnect" | "refreshGroups" | "chooseGroup"> & {
+    groups: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink" | "choices"> | null;
+  };
   whatsapp: Pick<ReachWhatsApp, "connect" | "update" | "disconnect" | "renewLink" | "sendCode" | "confirm">;
 }
 
@@ -71,15 +73,15 @@ export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
       const telegram = deps.telegram;
       if (!team || !body) return json(res, 400, { error: "Missing team." });
       if (body.action === "refresh") {
-        const groups = await telegram.refreshGroups?.(person, team);
+        const groups = await telegram.refreshGroups(person, team);
         return groups ? json(res, 200, { groups }) : json(res, 502, { error: "Telegram unavailable." });
       }
       if (body.action === "link" && botId && typeof body.chatId === "number") {
-        if (!await telegram.chooseGroup?.(person, team, botId, body.chatId)) return json(res, 409, { error: "Group unavailable." });
+        if (!await telegram.chooseGroup(person, team, botId, body.chatId)) return json(res, 409, { error: "Group unavailable." });
       } else if (body.action === "unlink" && botId) {
         telegram.groups?.unlink(person, botId, team);
       } else if (body.action !== "status") return json(res, 400, { error: "Invalid selection." });
-      return json(res, 200, { groups: telegram.groups?.choices?.(person, team).filter(group => group.linked) ?? [] });
+      return json(res, 200, { groups: telegram.groups?.choices(person, team).filter(group => group.linked) ?? [] });
     }
     const m = /^\/api\/bots\/([\w-]+)\/reach-me(\/telegram|\/whatsapp|\/whatsapp\/link)?$/.exec(path);
     if (!m) return PASS;

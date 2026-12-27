@@ -5,6 +5,8 @@ import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const syncLook = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/page-look-sync", () => ({ usePageLookSync: syncLook }));
 const signal = vi.hoisted(() => vi.fn());
 const dock = vi.hoisted(() => vi.fn(async () => undefined));
 
@@ -38,6 +40,7 @@ import { ArtifactStandaloneWindow, readArtifactWindowTarget, windowPageId } from
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {
   vi.restoreAllMocks();
+  syncLook.mockClear();
   signal.mockClear();
   dock.mockClear();
   location.hash = "";
@@ -75,6 +78,7 @@ describe("Dock to side in the shared menu", () => {
     const root = createRoot(host);
     try {
       await act(async () => { root.render(createElement(ArtifactStandaloneWindow)); });
+      expect(syncLook).toHaveBeenCalledWith(true);
       const button = host.querySelector("button");
       if (id === "page:pg_notes12345") {
         expect(button).toBeNull();

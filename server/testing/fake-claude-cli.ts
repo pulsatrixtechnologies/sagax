@@ -1926,6 +1926,14 @@ process.stdin.on("data", (c) => {
       }
       continue;
     }
+    // A change of effort on the running process (2.1.358 answers success).
+    // FAKE_CLAUDE_REFUSE_FLAG_SETTINGS=1: answer as a CLI that does not know it.
+    if (control?.type === "control_request" && control.request?.subtype === "apply_flag_settings") {
+      out(process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS === "1"
+        ? { type: "control_response", response: { subtype: "error", request_id: control.request_id, error: "Unsupported control request subtype: apply_flag_settings", error_code: "unsupported_request" } }
+        : { type: "control_response", response: { subtype: "success", request_id: control.request_id } });
+      continue;
+    }
     if (turnRunning || lateTurnWaiting) {
       // folded into the running turn, unless it landed after that turn's
       // last model call — then the real CLI queues it for the next turn,

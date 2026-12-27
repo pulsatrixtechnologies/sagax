@@ -1,3 +1,4 @@
+import { plainTopicTitle } from "../../shared/plain-text";
 import { t } from "@/lib/i18n";
 
 /** The sentinel title the server stores for a thread that has no message
@@ -8,8 +9,8 @@ import { t } from "@/lib/i18n";
 const UNTITLED_THREAD = "New thread";
 
 /** A thread's title as it shows: the untitled sentinel reads in the app
- * language, every other title passes through untouched. */
+ * language, older titles can still contain clipped document links. */
 export function threadTitleForDisplay(title: string | undefined): string {
   if (title !== undefined && title.trim() === UNTITLED_THREAD) return t("task.newShort");
-  return title ?? "";
+  return plainTopicTitle(title ?? "");
 }

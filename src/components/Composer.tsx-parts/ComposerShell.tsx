@@ -43,6 +43,7 @@ import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } f
 import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
+import { ComposerDraftPlayer, useDraftReadError } from "./DraftReadAloud";
 import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { ComposerMicButton } from "../ComposerControls";
@@ -119,7 +120,7 @@ export function ComposerShell({
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
   const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
-    attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
+    attachmentNotice, setAttachmentNotice, engineSupportsImages, picturesUnread } = draft;
   const {
     setCaret, setDismissedAt, setDismissedSlashAt,
     inputRef, mentionListRef, commandListRef, fileInput, modelMenu, composerRowRef,
@@ -174,6 +175,7 @@ export function ComposerShell({
     }
   };
 
+  const draftReadError = useDraftReadError(draftIdValue);
   const composerShellClass = useChatComposerShellClass();
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
@@ -219,7 +221,7 @@ export function ComposerShell({
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
-    research: sendApi.research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    research: sendApi.research, readingBot: bot ?? members?.[0], config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -233,15 +235,17 @@ export function ComposerShell({
       <ComposerNotices
         dictationError={dictation.error}
         voiceNoteError={voiceNote.error}
+        readAloudError={draftReadError ? t("composer.readDraft.failed") : null}
         failedSends={failedSends}
         draftId={draftIdValue}
         onRetryFailed={retryFailedSend}
       />
-      <div className="pointer-events-auto relative w-full">
+      <div className="pointer-events-auto relative w-full" data-read-aloud-row="">
         {!locked && voiceNote.phase === "preview" && voiceNote.preview && (
           <VoiceMessagePreview preview={voiceNote.preview} discard={voiceNote.cancel}
             send={attachmentPending || sendBlockStops(sendBlock) ? undefined : voiceNote.sendPreview} />
         )}
+        <ComposerDraftPlayer draftId={draftIdValue} />
         <WorkplaceNotice place={modeBot ? effectivePlace(modeBot, composerTask) : null} />
         {commandMotion.shown && (
           <ComposerCommandMenu
@@ -263,6 +267,7 @@ export function ComposerShell({
             listRef={mentionListRef}
             className={mentionMotion.className}
             exitProps={mentionMotion.exitProps}
+            documentTopicLimit={commands.documentTopicLimit}
             candidates={candidates}
             highlight={highlight}
             roomPeopleCount={roomPeople.length}
@@ -293,7 +298,8 @@ export function ComposerShell({
           onRemove={removeAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current: typeof attachments) => current.map((attachment: (typeof attachments)[number]) => attachment.id === citation.id ? citation : attachment))}
           onDisplayInChatBox={displayPasteInChatBox}
-          allowImages={engineSupportsImages}
+          allowImages={engineSupportsImages || picturesUnread !== null}
+          picturesUnread={picturesUnread}
           notice={attachmentNotice}
           onNotice={setAttachmentNotice}
           onPendingChange={(pending: boolean) => changeDraftAttachmentPending(draftIdValue, pending)}
@@ -489,7 +495,7 @@ function ComposerOutMeterRow({ side, paired, context, plan, api, note, model }: 
 
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
-  const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+  const { research, readingBot, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -499,6 +505,8 @@ function composerSlotNodes(p: AnyProps) {
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       research={research}
+      readingBot={readingBot}
+      tts={config?.tts}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}

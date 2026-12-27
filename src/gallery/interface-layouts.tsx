@@ -10,15 +10,23 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
- * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window; it closes as in the app)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=reach|reach-call|reach-file (what an email's run asks at Full access)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
+ * &words=1 (with &card=routine or &card=approval: the card's yes covers its words, wire.ts `wholeText`, &routine= steps
+ * long; every answer is kept on window.__answers; &facts=<n> gives the approval card n more lines of detail between its
+ * words and its answers; &rule=1 lets the routine card offer "Always allow", and once allowed it is drawn as its schedule)
+ * &late=1 (with &card=approval: the card is left out at first and comes when a test calls window.__bringCard(), as a
+ * card that comes while something lies over the page)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &card=person-message|person-message-names|short-message|page-source|page-delete (what an email's turn asks, confined-cards.ts)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
+ * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
  * &page=closed (no page beside the conversation in Claude's layout)
  * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
@@ -38,7 +46,9 @@ import { openPagePanel } from "../lib/open-page";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
+import { phoneCards } from "./phone-cards-scene";
 import { chatWidgetCase } from "./chat-widget-cases";
+import { confinedRows } from "./confined-cards";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -86,6 +96,11 @@ window.fetch = async (input, init) => {
   if (version) return reply({ version: { n: Number(version[1]), kind: "html", title: pageTitle, state: "published", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
   if (/^\/api\/pages\/[^/]+$/.test(url.pathname)) return reply({ page: pageSummary() });
   if (url.pathname.includes("/annotations") || url.pathname.includes("/comments")) return reply({ annotations: [], comments: [] });
+  // &rule=1: the routine its card made, as its schedule reads it
+  if (url.pathname === "/api/routines/routine-invoices") return reply({
+    routine: { id: "routine-invoices", botId: "atlas", name: fr ? "Factures" : "Invoices", prompt: "", enabled: true, target: "bot", runOn: "maus", durationMinutes: 5, schedule: { type: "daily", time: "09:00", weekdays: [1, 4] }, nextRunAt: at, updatedAt: 1, createdAt: 1, canEdit: true, canRun: true },
+    summary: fr ? "Tous les lundis et jeudis à 9 h." : "Every Monday and Thursday at 9:00 AM.", dates: [Date.UTC(2027, 0, 4, 14), Date.UTC(2027, 0, 7, 14)], timeZone: "America/Toronto",
+  });
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -122,6 +137,7 @@ const conversation: Message[] = [
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
 conversation.push(...chatWidgetCase(params.get("widgets") ?? "", fr, "page", at + 8 * 60_000));
+conversation.push(...confinedRows(params.get("card") ?? "", fr, "page", at + 9 * 60_000));
 // #10175's shots: a short code block and a table in the conversation, so the
 // code and table tools a layout reveals on hover have something to act on.
 if (params.get("blocks") === "1") {
@@ -177,7 +193,31 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+/** A card whose yes covers its words (wire.ts `wholeText`), for the tests that read what its answer says it showed. */
+const words = params.get("words") === "1";
+const stepCount = params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24;
+const facts = Number(params.get("facts")) || 0;
+const scheduled = params.get("rule") === "1";
+// &card=reach|reach-call|reach-file: an email's run at Full access asks before it writes to a colleague, calls or attaches
+// a file of the machine (server/request-pipeline/unproven-action.ts)
+const reach = {
+  reach: ["message_person", fr ? "écrire à une personne de ton organisation" : "write to a person of your organization", fr ? "Ada : La facture est classée." : "Ada: The invoice is filed.", { to: "Ada", message: fr ? "La facture est classée." : "The invoice is filed." }],
+  "reach-call": ["place_phone_call", fr ? "lancer un appel téléphonique" : "place a phone call", fr ? "+15145550142 : Confirmer la livraison de vendredi." : "+15145550142: Confirm Friday's delivery.", { to: "+15145550142", objective: fr ? "Confirmer la livraison de vendredi." : "Confirm Friday's delivery." }],
+  "reach-file": ["attach_file", fr ? "joindre un fichier qui est hors de son dossier" : "attach a file that is outside its folder", "/srv/reports/ledger.csv", { path: "/srv/reports/ledger.csv" }],
+}[params.get("card") ?? ""] as [string, string, string, Record<string, string>] | undefined;
+if (reach) {
+  const [tool, action, subtitle, input] = reach;
+  const rule = { tool: `safety:${tool}`, from: "unproven", scope: { call: "c1", source: "mail" }, description: fr ? "Cette demande exacte, par courriel" : "This exact request, by email" };
+  conversation.push({ id: "a-reach", role: "bot", kind: "options", at: at + 9 * 60_000, text: "", parentId: "page", confinedTurn: true, card: {
+    title: "Approval needed", subtitle, tool, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], requestId: "req-reach", held: "x", heldCode: "approval.held.confined", ownerRule: rule,
+    plain: { title: fr ? `Permettre à Atlas de ${action} ?` : `Allow Atlas to ${action}?`, line: subtitle, action, locale: fr ? "fr" : "en" },
+    ownerRuleTool: { ...rule, scope: { source: "mail" }, description: fr ? "Toute demande de cet outil, par courriel" : "Every request of this tool, by email" },
+  } } as unknown as Message);
+}
 if (params.get("card") === "approval") {
+  // what a bot would do in the person's name, said whole on one line
+  const said = Array.from({ length: stepCount }, (_, i) => fr ? `Lis le message ${i + 1}, puis classe-le.` : `Read message ${i + 1}, then file it.`).join(" ");
+  const act = fr ? `Atlas · Chaque jour à 9 h · ${said}` : `Atlas · Every day at 9:00 AM · ${said}`;
   // an open tool approval (a pending floating card over the composer) with
   // enough messages behind it to scroll the conversation
   conversation.push(
@@ -190,6 +230,7 @@ if (params.get("card") === "approval") {
       card: {
         title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
         tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
+        ...(words ? { subtitle: act, wholeText: act.length, tool: "agents__sagax_act", toolInput: JSON.stringify({ enabled: true, ...(facts ? { instructions: Array.from({ length: facts }, (_, i) => `${i + 1}. ${fr ? "Ouvre le dossier" : "Open folder"} ${i + 1}.`).join("\n") } : {}), target: { routine: fr ? "Factures" : "Invoices", does: "create" } }), botActRequest: { id: "req-write" } } : {}),
         options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
         // the owner's own rule a real card carries: it is what offers
         // "Always allow", so the gallery card shows the same row
@@ -198,28 +239,36 @@ if (params.get("card") === "approval") {
   );
 }
 if (params.get("card") === "routine") {
-  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+  const steps = Array.from({ length: stepCount }, (_, i) => fr
     ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
     : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
   const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  const subtitle = `${[
+    field("Action", fr ? "Créer la routine" : "Create routine"),
+    field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+    field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+  ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`;
   conversation.push(
     line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
     { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
       card: {
         title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
-        subtitle: `${[
-          field("Action", fr ? "Créer la routine" : "Create routine"),
-          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
-          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
-        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        subtitle, ...(words ? { wholeText: subtitle.length } : {}),
+        ...(scheduled ? { ownerRule: { tool: "sagax:routine", scope: { action: "create" }, description: fr ? "Créer des routines" : "Create routines" } } : {}),
         options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
-        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, ...(words ? {} : { reviewFirst: true, shown: "a1".repeat(32) }) },
       } } as unknown as Message,
   );
 }
+const cardSet = params.get("set");
+if (cardSet) {
+  conversation.length = 0;
+  conversation.push(line("set-ask", "user", fr ? "Montre-moi." : "Show me.", 0));
+  phoneCards(cardSet, fr, at).forEach((row, index) => conversation.push(line(`set-${index}`, "bot", "", index + 1, index ? `set-${index - 1}` : "set-ask", row)));
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine" && !cardSet) {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold
@@ -227,6 +276,8 @@ if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !=
 // welcome is drawn only when the conversation holds none (ChatViewShell).
 // Its thread was never written to either (updatedAt is createdAt), as a
 // conversation nothing was sent in is on the server.
+/** &late=1: the approval card, kept out of the conversation until a test brings it. */
+const lateCard = params.get("late") === "1" && params.get("card") === "approval" ? conversation.pop() : undefined;
 const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
@@ -274,6 +325,15 @@ if (nameParam) {
 }
 
 function galleryReducer(state: AppState, action: Action): AppState {
+  // &late=1: the card that was left out comes now
+  if ((action as { type: string }).type === "galleryBringCard") {
+    return lateCard ? { ...state, bots: state.bots.map((each) => (each.id === "atlas" ? { ...each, messages: [...(each.messages ?? []), lateCard], activeLeafId: lateCard.id } : each)) } : state;
+  }
+  if ((action as { type: string }).type === "galleryScheduled") {
+    const name = fr ? "Factures" : "Invoices";
+    return { ...state, bots: state.bots.map((each) => ({ ...each, messages: each.messages?.map((message) => (message.id === "r-card"
+      ? { ...message, text: name, widget: { v: 1, root: { type: "Card", id: "n0", title: name }, routineScheduleId: "routine-invoices" } } as unknown as Message : message)) })) };
+  }
   try {
     return reducer(state, action);
   } catch {
@@ -287,6 +347,7 @@ const commands = { flushBotPatches: async () => null, refreshInstances: async ()
  * frame around the real conversation. */
 function ShellRow() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(params.get("sheet") === "shortcuts");
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
     document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
@@ -302,15 +363,21 @@ function ShellRow() {
           </LayoutFrame>
         </div>
       </div>
-      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
+      {sheetOpen && <KeyboardShortcutsModal open onClose={() => setSheetOpen(false)} />}
     </div>
   );
 }
 
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
-  const dispatch = useMemo(() => (action: Action) => apply(action), []);
+  const dispatch = useMemo(() => (action: Action) => {
+    if (action.type === "decideRequest") ((window as { __answers?: unknown[] }).__answers ??= []).push({ behavior: action.behavior, shown: action.shown, rule: action.rule });
+    apply(action);
+    // as the server settles it: the routine's schedule comes on the answered card
+    if (scheduled && action.type === "decideRequest" && action.behavior === "allow") apply({ type: "galleryScheduled" } as unknown as Action);
+  }, []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  useEffect(() => { Object.assign(window, { __bringCard: () => apply({ type: "galleryBringCard" } as unknown as Action) }); }, []);
   const children: ReactNode = <ShellRow />;
   return (
     <BotEditorStore value={value as never}>

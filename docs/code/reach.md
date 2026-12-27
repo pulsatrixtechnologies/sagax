@@ -124,12 +124,48 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
 - Confined runs (S2): a run woken by a `botmail` trigger is confined like a
   guest's turn (`botmailConfined` in server/index.ts, `botmailRunConfined`
   in server/mail/bot-inbound-mail.ts): no shell or WebFetch (`guestConfined`,
-  Claude `--restricted`), Ask whatever the bot's level (no Full, no Auto),
-  no rule the owner saved and no kept card answers for it, no self-apply.
+  Claude `--restricted`), no rule the owner saved and no kept card answers
+  for it, no self-apply. Its level is Ask below Full access; at Full access
+  the person's choice covers such a run too (#4226,
+  `server/approvals/turn-level.ts`): the run keeps the bot's level for what
+  this server decides, but for three things. Writing to a colleague
+  (`message_person`, `message_user`, `post_to_room` where somebody else reads
+  the room), attaching a file from outside the bot's folder and placing a call
+  ask the person on one card, once or always, on every engine since the server
+  asks it itself (`reachOutAnswer` in
+  `server/request-pipeline/unproven-action.ts`, D-20261226-003). A call is
+  asked where every call is placed (`callAnswer` there, called by
+  `business/server/outbound/outbound-calls.ts`), so `place_phone_call`,
+  `phone_call_owner` and the connector's `voice_call` draw the same card, whose
+  answer holds for each, and a number the person always lets the bot call in
+  their own turns answers none of them; the engine's own ask of `voice_call` in such a turn
+  goes on without one (`callAsksItself`). They ask even
+  where the owner's own routine runs at the Full access they confirmed, and in
+  the work that run hands on (`botmailConfined.reachAsks`); only the trigger's
+  full tools switch says otherwise. An "always" there is that very request, or
+  the whole tool by email. Claude Code runs a confined turn in Ask, whatever the
+  level (`server/drivers/claude/turn-prepare-args.ts`), so what that engine asks
+  itself is a card. Tests: `server/mail/full-access-reach.e2e.test.ts`,
+  `server/mail/outside-calls.e2e.test.ts`.
   An engine that cannot run confined refuses the run. The trigger's owner
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
   confined (fail closed).
+- A message left at a phone line's public reception (a caller who is on no
+  list, `server/bots/public-reception.ts`) is confined the same way
+  (D-20261222-003): the turn that tells the person about it
+  (`setOff({ confined: true })` in `server/mail/inbound-area.ts`), the row
+  that holds the caller's words, the card, drawn by the bot or by the server
+  when no turn could start, and the turn that answers that card. The
+  person's own words there open an ordinary turn again. On a bot
+  whose engine cannot run confined, no turn runs: the caller's words stay and
+  the server draws the card (`PublicReceptionTurns.deliver`), dated after the
+  moment its conversation went on confined (`drawServerCard`). While that
+  card waits there, the person's own line is refused with what waits and the
+  way out (`confined_card_engine`, in the app's language by
+  `src/lib/server-error-text.ts`); once the card is put away, her words open
+  an ordinary turn. On a real server:
+  `server/bots/public-reception.e2e.test.ts`.
 - Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
   the one place the rule is written): a conversation is confined while a
   confined run is at work or waiting on it, or while a card written or
@@ -149,7 +185,9 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   read by the reply target and by the words of the suggested replies alone.
   From the answer (`message.confinedFrom`, or the line that carries it) the
   conversation stays confined until a turn opens there on a new request (a
-  press is never one), after the bot has written something since. Admission
+  press is never one), after the bot has written something since. A card put
+  away with no answer answers nothing: cancelled, expired, or skipped with
+  the app's own control (`card.skipped`). Admission
   takes the verdict once and saves it on the line that opens the turn
   (`message.confinedOpening`: true, false, `"held"` when only the run or the
   card that holds the conversation confines it, `"run"` on that run's own
@@ -195,9 +233,20 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   of it.
 - Such a card says how many characters its yes covers (`card.wholeText`), and an
   answer given in an app says it showed them (`shown` in the body of
-  `/respond`): the card in the chat, the watch and the person's AI client have it
-  whole and always do. Without it the yes is taken once, as before the answer
-  said anything, and makes none of it their word: what it makes keeps its mark
+  `/respond`): the watch and the person's AI client have it whole and always do;
+  the web and desktop card writes it whole and says so once every line of it was
+  on screen, wherever the card is drawn (`wholeTextShown` in
+  `src/lib/request-review.ts`), so a text longer than what is in view, answered
+  with no scroll, is not said shown. That is measured before the answer leaves:
+  the pointer or the focus reaching the answers looks at the words, and a yes
+  that comes while a line stands in sight uncounted waits for its two frames
+  (`answerWhenCounted`). While some of it is still out of view once the page is
+  still, the card says by its answers that "Always allow" will keep no rule
+  (`KeepsNoRule`), also when all of it is past an edge of the window and the
+  answers are what is left on screen, and no answer is taken away; the receipt,
+  the line under a confirmed routine's schedule and the one left in the Inbox
+  tray then say whether a rule was kept (`card.ruleKept`, `RuleReceipt.tsx`). Without it the yes is taken once, as before
+  the answer said anything, and makes none of it their word: what it makes keeps its mark
   and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
   request or the whole tool by email: so for an app that does not say it. A
   place that may show less offers Allow only when it draws all of it, and opens
@@ -579,6 +628,22 @@ only wakes a routine, like bot email. Covered by
   stays out of reach (D-20261222-067). When no turn of the conversation takes
   the line and a phone trigger does, the run it wakes keeps that verdict,
   whatever the trigger or its routine's full access allow (`RoutineRun.confined`).
+  The turn that sums up a call the bot made, a meeting it noted or a
+  conversation the person listened to is confined the same way when a voice from
+  outside the organization was heard, and an ordinary one between its people
+  (D-20261226-008). `server/index-leaves/outsideVoice.ts` says which: a voice is
+  inside when the server can tell whose it is (a number a person gave as their
+  own in Reach me, for any bot, a voice the device named after one of them). One it cannot
+  name is from outside; the online notetaker names none, so its notes are always
+  confined. A result that holds nothing of what was said (nobody answered)
+  confines nothing. The conversation goes on confined (`confinedFrom`,
+  `confinedSource`) until the person writes. On an engine that can run no such
+  turn, the summary alone is written, by one text of the bot's own model with no
+  tool at all (`written` in `server/index-leaves/startMeetingSummary.ts`,
+  `drivers/acp/background-text.ts`); if that fails, the person gets a short recap in the
+  speakers' own words. For an online meeting, the full transcript is posted
+  as well, with a line explaining why the model could not write the notes.
+  Tests: `server/listening/outside-voice.e2e.test.ts`.
   It joins a running turn only when that one already asks the
   same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the

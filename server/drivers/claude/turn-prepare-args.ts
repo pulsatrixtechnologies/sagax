@@ -45,6 +45,9 @@ if (startupModelRefresh) await startupModelRefresh;
 const liveLevel = liveApprovalModes.get(turn.threadId);
 if (logicalTurnId !== undefined && liveLevel?.turnId === logicalTurnId) turn = { ...turn, approvalMode: liveLevel.mode };
 else if (logicalTurnId === undefined && turn.warmOnly !== true) liveApprovalModes.delete(turn.threadId);
+// A confined turn has one mode on this engine: Ask, with no shell. It runs in it at every level the bot has, rather than
+// never start [D-20261226-003]: what it asks is still answered by this server.
+if (turn.guestConfined && turn.approvalMode !== undefined && turn.approvalMode !== "ask") turn = { ...turn, approvalMode: "ask" };
 turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
 if (config.managedModels && (!turn.model || !config.managedModels.includes(turn.model))) throw new Error("This model is not assigned to this workspace.");
 if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);

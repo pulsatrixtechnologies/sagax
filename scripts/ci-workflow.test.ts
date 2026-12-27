@@ -77,7 +77,7 @@ describe("CI concurrency", () => {
       os: "${{ fromJSON(needs.static.outputs.vitest_os) }}", shard: Array.from({ length: 24 }, (_, i) => i + 1),
       exclude: [{ os: "macos-latest" }],
     });
-    expect(workflow.jobs.vitest["timeout-minutes"]).toBe("${{ matrix.os == 'ubuntu-latest' && 30 || 45 }}");
+    expect(workflow.jobs.vitest["timeout-minutes"]).toBe("${{ matrix.os == 'ubuntu-latest' && 30 || (matrix.os == 'windows-latest' && 75 || 45) }}");
     // Ubuntu 26.04 (today's ubuntu-latest) lets bubblewrap box the Cloud e2e fixtures; the Linux shards keep 24.04.
     expect(workflow.jobs.vitest["runs-on"]).toBe("${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}");
   });

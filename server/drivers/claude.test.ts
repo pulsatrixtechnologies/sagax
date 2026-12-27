@@ -662,6 +662,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     delete process.env.FAKE_CLAUDE_TRANSIENTS;
     delete process.env.FAKE_CLAUDE_ELICIT;
     delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    delete process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS;
     delete process.env.FAKE_CLAUDE_PARTIAL_FAILS;
     delete process.env.FAKE_CLAUDE_ANSWERED_FAILS;
     delete process.env.FAKE_CLAUDE_STATE;
@@ -1441,6 +1442,24 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(Object.keys(seen.mcpConfig.mcpServers)).not.toContain("planted");
     expect(after("--allowedTools").split(",")).not.toContain("mcp__browser");
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
+  });
+
+  it("runs a confined turn in Ask whatever the bot's level, with no shell [D-20261226-003]", async () => {
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284" });
+    const launched = async (approvalMode: "ask" | "auto" | "full") => {
+      const threadId = `t-confined-${approvalMode}`;
+      const dump = join(scratch, `dump-${threadId}.json`);
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      await instance.adapter.sendTurn({ threadId, text: "hello", approvalMode, guestConfined: true, cwd: mkdtempSync(join(scratch, `${threadId}-`)) });
+      await recorder.until((e) => e.type === "turn.completed" && e.threadId === threadId);
+      const { argv } = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] };
+      const after = (flag: string) => argv[argv.indexOf(flag) + 1];
+      return { restricted: argv.includes("--restricted"), mode: after("--permission-mode"), tools: after("--tools"), ahead: after("--allowedTools") };
+    };
+    const asked = await launched("ask");
+    expect(asked).toMatchObject({ restricted: true, mode: "default" });
+    expect(await launched("auto")).toEqual(asked);
+    expect(await launched("full"), "an email's run on a bot at Full access starts").toEqual(asked);
   });
 
   it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {
@@ -2788,6 +2807,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const prompts = join(scratch, "relaunch-prompts.jsonl");
     process.env.FAKE_CLAUDE_DUMP = dump;
     process.env.FAKE_CLAUDE_PROMPTS = prompts;
+    // an older CLI cannot be moved to another effort: the change relaunches it
+    process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS = "1";
     const halves = (memory: string) => ({ system: `You are Testy.\n\nYour memory:\n${memory}`, systemStable: "You are Testy.", systemVolatile: `Your memory:\n${memory}` });
 
     await instance.adapter.sendTurn({ threadId: "t-relaunch", text: "one", ...halves("likes tea") });

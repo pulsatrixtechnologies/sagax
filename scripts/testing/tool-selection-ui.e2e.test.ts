@@ -40,10 +40,10 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     const second = initial.find(bot => bot.id !== first.id)!;
     const selectBot = async (name: string) => {
       await dismissOverlays({ evaluate, snapshot });
-      return evaluate(`(() => {
-      const button = [...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}));
-      if (!button) throw new Error('Missing fixture bot'); button.click(); return true;
-    })()`);
+      // The fixture API can list bots before the renderer has populated its buttons.
+      const button = `[...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}))`;
+      await expect.poll(() => evaluate(`Boolean(${button})`), { timeout: 30_000 }).toBe(true);
+      await evaluate(`${button}.click(); true`);
     };
     // #6954 stopped drawing the per-bot card of General > Advanced, the one
     // screen with a bot's tool selection (M-20261208-050, M-20261208-051: the
@@ -69,7 +69,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       if (fold.querySelector('fieldset')?.disabled) return false;
       if (${JSON.stringify(value)} === 'all') {
         const reset = [...fold.querySelectorAll('button')].find(b => b.textContent.trim() === 'All current tools');
-        if (reset) reset.click(); return true;
+        if (!reset) return false;
+        reset.click(); return true;
       }
       const toggle = fold.querySelector('[role="switch"]');
       if (!toggle || toggle.matches(':disabled')) return false;
@@ -81,22 +82,37 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       // existing UI tests; saving still uses the real button and API.
       await evaluate(`(() => {
         const input = document.querySelector('textarea[aria-label=' + ${JSON.stringify(JSON.stringify(name))} + ']');
-        if (!input || input.disabled) throw new Error('Selection field unavailable: ' + ${JSON.stringify(name)} + ', proposed ' + ${JSON.stringify(text)} + ', status ' + document.querySelector('[role=status]')?.textContent);
+        if (!input || input.matches(':disabled')) throw new Error('Selection field unavailable: ' + ${JSON.stringify(name)} + ', proposed ' + ${JSON.stringify(text)} + ', status ' + document.querySelector('[role=status]')?.textContent);
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(text)});
         input.dispatchEvent(new Event('input', { bubbles: true })); return true;
       })()`);
     };
     const scope = async (id = first.id) => (await bots()).find(bot => bot.id === id)?.toolScope;
+    // GET can see the write while the fieldset is still locked. Once the
+    // draft disappears, the fields reflect the renderer's own bot refresh.
+    const saveSelection = async (expected: SavedBot["toolScope"]) => {
+      await click("Save tool selection");
+      await expect.poll(() => evaluate(`(() => {
+        const fields = document.querySelector('[data-tool-advanced] fieldset');
+        if (!fields || fields.disabled || [...document.querySelectorAll('button')].some(button =>
+          ['Save tool selection', 'Saving tool selection…'].includes(button.textContent.trim()))) return null;
+        const [allow, deny] = fields.querySelectorAll('textarea');
+        return { listed: !allow.disabled, allow: allow.value, deny: deny.value };
+      })()`), { timeout: 30_000 }).toEqual({
+        listed: expected?.allow !== undefined,
+        allow: expected?.allow?.join("\n") ?? "",
+        deny: expected?.deny?.join("\n") ?? "",
+      });
+      expect(await scope()).toEqual(expected);
+    };
     await selectBot(first.name); await openTools(first.name);
     await evaluate("document.querySelectorAll('details[data-advanced-fold]').forEach(d => { d.open = true; }); true");
     expect(await snapshot()).toContain("Engine tools");
     await mode("custom");
     await fill("Allow (one per line)", "native:*\nmcp:mail:read_notes");
     await fill("Exclude (one per line)", "mcp:mail:send");
-    await click("Save tool selection");
     const selected = { allow: ["native:*", "mcp:mail:read_notes"], deny: ["mcp:mail:send"] };
-    await expect.poll(() => scope()).toEqual(selected);
-    expect(await evaluate("document.querySelector('textarea[aria-label=\"Allow (one per line)\"]').value")).toBe("native:*\nmcp:mail:read_notes");
+    await saveSelection(selected);
 
     await fill("Allow (one per line)", "native:read*");
     expect(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save tool selection')?.disabled")).toBe(true);
@@ -104,16 +120,9 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await fill("Allow (one per line)", "");
     expect(await snapshot()).toContain("An empty Allow list selects no tools");
     expect(await snapshot()).toContain("This engine cannot limit native tools");
-    await click("Save tool selection");
-    await expect.poll(() => scope()).toEqual({ allow: [], deny: ["mcp:mail:send"] });
-    // The empty-list readout is drawn from the bot held in the renderer's
-    // store, and that copy lands on the server's own refresh, some time after
-    // the PATCH response. Reading the page once here raced that refresh: the
-    // save was still shown in flight while the server already answered with
-    // the new lists. Poll it, as every other page read here does.
+    await saveSelection({ allow: [], deny: ["mcp:mail:send"] });
     await expect.poll(snapshot, { timeout: 30_000 }).toContain("No tools selected");
-    await mode("all"); await click("Save tool selection");
-    await expect.poll(() => scope()).toBeUndefined();
+    await mode("all"); await saveSelection(undefined);
 
     // A rejected save must leave the server and saved status unrestricted,
     // while keeping the edit available for a successful retry.
@@ -130,8 +139,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await click("Save tool selection");
     await expect.poll(snapshot).toContain("Fixture selection rejected");
     expect(await scope()).toBeUndefined();
-    await click("Save tool selection");
-    await expect.poll(() => scope()).toEqual({ allow: ["native:*"], deny: [] });
+    await saveSelection({ allow: ["native:*"], deny: [] });
 
     // Hold a failure across a real bot switch. Its late error and draft
     // cannot populate the second bot's editor or write to that bot.

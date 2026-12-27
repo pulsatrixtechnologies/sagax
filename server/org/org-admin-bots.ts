@@ -9,6 +9,7 @@ import { BOT_ZIP_MAX_BYTES, type BotZipPreview } from "../../shared/bot-zip.ts";
 import type { BotCapabilities } from "../../shared/capabilities.ts";
 import type { VoiceTtsProvider } from "../../shared/voice-providers.ts";
 import { sharedBotSpeech } from "../voice/shared-bot-speech.ts";
+import { inheritedVoicePreference, type BotOwnVoice } from "../../shared/voice-mode.ts";
 import type { AdminBot, AdminBotReach, AdminPerson } from "./org-admin-routes.ts";
 import {
   badRequest,
@@ -45,6 +46,8 @@ export interface BotsDeps {
    * and the bot's own voice language. */
   voice?: {
     preference(principalId: string): unknown;
+    /** #9673: the voice set on the bot's record. */
+    ownVoice?(botId: string): BotOwnVoice | undefined;
     language(botId: string): string | undefined;
     /** #4231: the bot's own voice chat speed (`voiceSpeed`), if set */
     speed?(botId: string): number | undefined;
@@ -290,7 +293,9 @@ export function botsRoutes(deps: BotsDeps): ConsoleRoute[] {
         if (!entry || !detail) return notFound("No such bot.");
         const owner = entry.reach.ownerPrincipalId;
         const voice = deps.voice;
-        const speech = voice ? await sharedBotSpeech(voice.preference(owner), {
+        const preference = voice?.preference(owner);
+        const ownVoice = voice?.ownVoice?.(entry.bot.id);
+        const speech = voice ? await sharedBotSpeech(ownVoice ? inheritedVoicePreference(preference, preference, entry.bot.id, ownVoice) : preference, {
           id: entry.bot.id, voiceLanguage: voice.language(entry.bot.id), voiceSpeed: voice.speed?.(entry.bot.id), persona: voice.persona?.(entry.bot.id),
         }, async () => voice.autoProvider?.(owner)) : null;
         return ok({ bot: { ...entry.bot, ...detail, ...(speech ? { speech } : {}) } });

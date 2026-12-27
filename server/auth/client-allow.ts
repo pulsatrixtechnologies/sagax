@@ -232,9 +232,9 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // Connect apps > Tailscale: the person's bot computer joins their tailnet.
   { methods: ["GET", "DELETE"], path: /^\/api\/me\/tailscale$/ },
   { methods: ["POST"], path: /^\/api\/me\/tailscale\/(setup|join|refresh|disconnect)$/ },
-  // The person's own OpenAPI document (server/routes/openapi-connector.ts).
-  // Their bots only. No admin right. Header values are never answered.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/openapi$/ },
+  // The person's own OpenAPI document and iCloud calendar (server/host/person-own-routes.ts).
+  // Their bots only. No admin right. Header values and the password are never answered.
+  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/(?:openapi|icloud-calendar(?:\/credentials)?)$/ },
   // The person's YAML workflows (server/routes/workflows.ts). No admin right.
   // Steps do not start a model turn. An approval waits for their answer.
   { methods: ["GET", "PUT"], path: /^\/api\/me\/workflows$/ },
@@ -434,6 +434,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // page-session checks edit access on upgrade and ownership on reset.
   { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
+  { methods: ["PUT"], path: /^\/api\/pages\/look$/, feature: "orgDirectory" }, // #9949: the look of the person signed in, theirs alone
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
@@ -795,8 +796,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/reset$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/update$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/power$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/me\/server-environment\/(?:update|power)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
   // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },
@@ -913,7 +913,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume)$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume|link)$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

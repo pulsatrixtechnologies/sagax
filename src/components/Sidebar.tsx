@@ -1,4 +1,5 @@
 import { equalRows, peerBots } from "@/state/view-slices";
+import { useShellSidebar } from "@/lib/shell-facts";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import {
   memo,
@@ -9,8 +10,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
-  type RefObject,
+  type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -54,7 +54,6 @@ import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
-import { InstanceProviderMark } from "./ProviderIcons";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
@@ -114,6 +113,7 @@ import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { NAME_DATE_COLUMN, nameDateRowPad, RowDate, RowEngineMark, useNameDateRows } from "./Sidebar.tsx-parts/RowMarks";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
@@ -277,10 +277,10 @@ export function GroupListItem({
   const hasThreadList = inSidebar && (group.peopleDm
     ? (group.tasks?.length ?? 1) > 1 || (group.projects?.length ?? 0) > 0 || Boolean(query)
     : (group.tasks?.length ?? 1) > 1 || Boolean(query));
+  const canCreateThread = !group.dm && !group.peopleDm && density !== "icons" && threadsMode !== "one";
   const expanded = !group.dm && threadsOpen && density !== "icons" && hasThreadList;
   // quiet rows keep the line only while the room reports work in progress
   const groupStatus = Boolean(group.busyBotId) || Boolean(group.working);
-  const roomBusy = groupStatus;
   const members = groupMemberBots(group, state.bots);
   const last = group.messages.at(-1);
   // A direct conversation with a person reads as that person.
@@ -290,7 +290,8 @@ export function GroupListItem({
   // The person's presence, also in the rail's accessible name (no text there).
   const peerPresence = usePresence(peer?.id);
   // No achievement title or points here: they live in the person panel.
-  const previewShown = density !== "tight" && !expanded && (!quiet || groupStatus);
+  const nameDate = useNameDateRows(density !== "icons" && density !== "tight");
+  const previewShown = density !== "tight" && !expanded && (!(quiet || nameDate) || groupStatus);
   return (
     <>
     <div className="group relative">
@@ -321,6 +322,7 @@ export function GroupListItem({
         // sits.
         density !== "icons" && (inSidebar ? "pl-6" : "pl-2"),
         selected && !expanded ? "bg-sidebar-selected" : "hover:bg-sidebar-hover",
+        nameDate && nameDateRowPad(showThreads),
       )}
       title={density === "icons" ? rowName : undefined}
       aria-label={density === "icons" ? [rowName, peerPresence ? presenceLabel(peerPresence) : null, groupStatus ? t("chat.activity.working") : null, group.unread ? t("task.unread") : null].filter(Boolean).join(" · ") : undefined}
@@ -329,13 +331,13 @@ export function GroupListItem({
       {peer
         ? <span data-sidebar-row-avatar className={cn("flex shrink-0 items-center justify-center", density === "icons" ? "size-12" : density === "tight" ? "size-5" : density === "compact" ? "size-7" : "size-9")}><PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={density === "icons" ? 44 : density === "tight" ? TIGHT_AVATAR : density === "compact" ? 28 : 36} presenceId={peer.id} presenceRing="border-sidebar" /></span>
         : <span data-sidebar-row-avatar className="flex shrink-0"><StackedMauses members={members} density={density} viewerId={viewerActorId(state.config)} picture={group.avatarUrl} /></span>}
-      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", density === "icons" && "hidden")}>
+      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", density === "icons" && "hidden", nameDate && NAME_DATE_COLUMN)}>
         <div className="flex items-baseline justify-between gap-2">
           <span className={cn("flex min-w-0 grow items-center gap-1.5 text-[14px] leading-5 text-sidebar-ink", (selected && !expanded) || group.unread ? "font-semibold" : "font-medium")}>
             <span className="min-w-0 truncate">{rowName}</span>
-            {peer && !quiet && <PersonLabelTag principalId={peer.id} className="max-w-[46%] shrink" />}
+            {peer && !quiet && !nameDate && <PersonLabelTag principalId={peer.id} className="max-w-[46%] shrink" />}
           </span>
-          {selected && last && !expanded && <span className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{formatTime(last.at)}</span>}
+          {nameDate ? !expanded && <RowDate hasActions={canCreateThread} messages={group.messages} showThreads={showThreads} /> : selected && last && !expanded && <span className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{formatTime(last.at)}</span>}
           {group.unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
         {previewShown && <div className="flex items-center justify-between gap-2">
@@ -355,7 +357,7 @@ export function GroupListItem({
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
     </button>}
     {/* one conversation: no thread is made or opened from the row */}
-    {!group.dm && !group.peopleDm && density !== "icons" && threadsMode !== "one" && <button type="button" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
+    {canCreateThread && <button type="button" disabled={groupStatus} aria-label={t("task.newShort")} title={t(groupStatus ? "task.newBusy" : "task.newShort")}
       onClick={() => { setThreadsOpen(true); dispatch({ type: "newGroupTask", groupId: group.id }); }}
       className="pointer-events-none absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-drawer:pointer-events-auto max-drawer:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></button>}
     </div>
@@ -435,6 +437,7 @@ export function BotListItem({
   const inSidebar = threads && threadsMode === "sidebar" && !iconOnly;
   const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, inSidebar ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects), true);
   const threadsListed = inSidebar && threadsOpen;
+  const nameDate = useNameDateRows(!iconOnly && !tight);
   const rowClass = cn(
     "flex items-center text-left outline-none transition-colors duration-fast ease-out-quint focus-visible:ring-1 focus-visible:ring-accent/60",
     iconOnly
@@ -449,7 +452,7 @@ export function BotListItem({
         inSidebar && "pl-6"),
     // room for New thread and the "..." while they show (hover, focus, touch,
     // and the drawer below ~420: the full sidebar starts at 704px now, #4093)
-    !iconOnly && !selection?.active && (tight ? tightActionRoom(showThreads) : "group-hover:pr-[64px] group-focus-within:pr-[64px] max-drawer:pr-[64px] touch:pr-[64px]"),
+    !iconOnly && !selection?.active && (tight ? tightActionRoom(showThreads) : nameDate ? nameDateRowPad(showThreads) : "group-hover:pr-[64px] group-focus-within:pr-[64px] max-drawer:pr-[64px] touch:pr-[64px]"),
     // room for the selection check
     !iconOnly && selection?.active && "pr-9",
     // The Primary Bot is called out by the star on its avatar, not by
@@ -497,9 +500,8 @@ export function BotListItem({
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
   const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
-  // Grok Bot marks an unread bot with a blue dot at the row's end, the name
-  // keeps its weight.
-  const trailingDot = !iconOnly && unread && !renaming && !deleting && !selection?.active;
+  const showRowActions = !renaming && !deleting && !iconOnly && !selection?.active;
+  const trailingDot = showRowActions && unread;
   const body = (
     <>
       {/* flex, not inline: an inline wrapper adds a baseline gap under the
@@ -511,10 +513,10 @@ export function BotListItem({
         title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}
         mascot={{ ...mascotState, motion: mascotMotion?.kind ?? "none", motionKey: mascotMotion?.nonce ?? 0, animated: mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing) }}
         signals={{ working, waiting, teammateWait, teammateLabel: teammateWait ? teammateWaitLine(bot) : "", queued, failed: failedStep }} />
-      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
+      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", nameDate ? NAME_DATE_COLUMN : trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">
-            {bot.pinned && !tight && <Pin size={12} className="shrink-0 text-sidebar-ink-secondary" />}
+            {bot.pinned && !tight && !nameDate && <Pin size={12} className="shrink-0 text-sidebar-ink-secondary" />}
             <RenameTitle
               key={iconOnly ? "icons" : "expanded"}
               value={bot.name}
@@ -537,17 +539,14 @@ export function BotListItem({
             />
           </span>
           {share && !renaming && <BotShareIcon state={share} />}
-          {title && !renaming && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
-          {!iconOnly && !renaming && instances[0] && bot.modelSelection.model && (
-            <span role="img" aria-label={bot.modelSelection.model} title={bot.modelSelection.model} className="inline-flex shrink-0 text-sidebar-ink-secondary">
-              <InstanceProviderMark instance={instances[0]} size={14} />
-            </span>
-          )}
+          {title && !renaming && !nameDate && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
+          {!iconOnly && !renaming && !nameDate && instances[0] && bot.modelSelection.model && <RowEngineMark model={bot.modelSelection.model} instance={instances[0]} />}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
+          {nameDate && !renaming && <RowDate hasActions={showRowActions} messages={visible} showThreads={showThreads} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
-        {tight ? <span className="sr-only" role={statusLine ? "status" : undefined}>{tightLine}</span> : (!quiet || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">
+        {tight ? <span className="sr-only" role={statusLine ? "status" : undefined}>{tightLine}</span> : (!(quiet || nameDate) || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">
           {deleting ? (
             <span role="status" className="flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-sidebar-ink-secondary">
               <Loader2 size={12} className="shrink-0 animate-spin" />
@@ -641,7 +640,7 @@ export function BotListItem({
       </div>
       {tight && !renaming && !deleting && <TightRowBubble name={bot.name} role={title} line={tightLine} unread={unread} />}
       {trailingDot && (
-        <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", tight ? `group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 ${tightUnreadDotPlace(showThreads)}` : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
+        <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", nameDate && statusLine && "top-[17px]", tight ? `group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 ${tightUnreadDotPlace(showThreads)}` : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
       )}
       {selection?.active && !renaming && (
         <span data-sidebar-select-mark aria-hidden="true" className={cn("pointer-events-none absolute top-1/2 flex size-[18px] -translate-y-1/2 items-center justify-center rounded-full border", iconOnly ? "right-1 top-3" : "right-3", selection.selected ? "border-accent bg-accent text-accent-ink" : "border-sidebar-ink-secondary/60")}>
@@ -651,7 +650,7 @@ export function BotListItem({
       {!renaming && iconOnly && unread && (
         <span data-sidebar-unread-icon className={cn("pointer-events-none absolute size-2 rounded-full border border-sidebar bg-unread", iconUnreadDotPosition(Boolean(primary || sharer)))} />
       )}
-      {!renaming && !deleting && !iconOnly && !selection?.active && <>
+      {showRowActions && <>
         {/* direct New thread, beside the "..." (2026-10-15) */}
         {showThreads && <button type="button" data-sidebar-bot-new-thread={bot.id} aria-label={t("task.newShort")} title={t("task.newShort")}
           onClick={() => { if (inSidebar) setThreadsOpen(true); dispatch({ type: "newTask", botId: bot.id }); }}
@@ -778,6 +777,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const railList = railLayout && viewport !== "phone";
   const workBot = railList && viewport === "wide" ? state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden) : undefined;
   const density = railList ? "tight" : ownDensity;
+  useShellSidebar(sidebarRef, density === "icons", showLogo);
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
   const actions = useSidebarBotActions({ state, dispatch, showThreads, open, onClose, remoteClient });
@@ -956,8 +956,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       // drawer below SIDEBAR_DRAWER_BELOW (~420), the automatic rail up to
       // SIDEBAR_AUTO_RAIL_BELOW, the person's own density above (#5985)
       data-sidebar-layout={viewport === "phone" ? "drawer" : autoRail ? "auto-rail" : "own"}
-      data-sidebar-density={density}
-      data-sidebar-logo={showLogo ? "" : undefined}
+      data-sidebar-density={density} data-sidebar-logo={showLogo ? "" : undefined}
       data-sidebar-surface=""
       style={density === "icons" ? { width: SIDEBAR_RAIL_WIDTH } : { width: sidebarWidth }}
       className={cn(

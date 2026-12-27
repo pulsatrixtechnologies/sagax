@@ -77,29 +77,44 @@ test("Windows recovers inherited empty DACLs and still validates the original le
     const protectedDacl = () => ps("[IO.File]::GetAccessControl((Join-Path $env:SAGAX_FIXTURE_DIR 'protected.txt')).GetSecurityDescriptorSddlForm('Access')");
     const original = protectedDacl();
     env.SAGAX_FIXTURE_LEASE = recordPath;
-    // Model an older writer leaving an empty *unprotected* DACL. The legacy
-    // API sets that exact descriptor; normal SetAccessControl would inherit
-    // the private parent's entries immediately and never exercise recovery.
-    const setEmptyFixtureDacls = () => ps(`
+    // Remove inheritable grants through the parent, as in #6109. Keep
+    // directory access so the lease reader can still enumerate the folder.
+    // Never install a replacement DACL on either child.
+    ps(`
+$dir = $env:SAGAX_FIXTURE_DIR
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$folderOnly = [System.Security.AccessControl.DirectorySecurity]::new()
+$folderOnly.SetSecurityDescriptorSddlForm("D:P(A;;FA;;;$user)", 'Access')
+[IO.Directory]::SetAccessControl($dir, $folderOnly)
+`);
+    // Restore only the folder policy with the legacy API. Propagating
+    // these grants to the stranded children is the product's job.
+    const setFolderPolicy = (adminRights) => ps(`
 Add-Type -Namespace Fixture -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
 public static extern bool SetFileSecurity(string path, uint sections, byte[] descriptor);
 '@
-$empty = [System.Security.AccessControl.RawSecurityDescriptor]::new('D:')
-$binary = New-Object byte[] $empty.BinaryLength
-$empty.GetBinaryForm($binary, 0)
-foreach ($file in @($env:SAGAX_FIXTURE_LEASE, (Join-Path $env:SAGAX_FIXTURE_DIR 'fixture.txt'))) {
-  if (-not [Fixture.Native]::SetFileSecurity($file, 4, $binary)) { throw 'fixture DACL setup failed' }
+$dir = $env:SAGAX_FIXTURE_DIR
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$sddl = "D:P(A;OICI;FA;;;$user)(A;OICI;FA;;;SY)(A;OICI;${adminRights};;;BA)"
+$policy = [System.Security.AccessControl.RawSecurityDescriptor]::new($sddl)
+$binary = New-Object byte[] $policy.BinaryLength
+$policy.GetBinaryForm($binary, 0)
+if (-not [Fixture.Native]::SetFileSecurity($dir, 4, $binary)) { throw 'folder DACL setup failed' }
+foreach ($file in @($env:SAGAX_FIXTURE_LEASE, (Join-Path $dir 'fixture.txt'))) {
+  $acl = [IO.File]::GetAccessControl($file, 'Access')
+  $raw = [System.Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
+  if ($acl.AreAccessRulesProtected -or $null -eq $raw.DiscretionaryAcl -or $raw.DiscretionaryAcl.Count -ne 0) {
+    throw 'expected an empty, unprotected child DACL'
+  }
 }
 `);
     // A root with a deliberately different policy must remain untouched.
-    execFileSync(join(system, "icacls.exe"), [dir, "/grant:r", "*S-1-5-32-544:(OI)(CI)RX"]);
-    setEmptyFixtureDacls();
+    setFolderPolicy("FRFX");
     assert.throws(acquire, { code: "SAGAX_LEASE_READ_DENIED" });
     assert.throws(() => readFileSync(recordPath), (e) => ["EACCES", "EPERM"].includes(e.code));
 
-    execFileSync(join(system, "icacls.exe"), [dir, "/grant:r", "*S-1-5-32-544:(OI)(CI)F"]);
-    setEmptyFixtureDacls();
+    setFolderPolicy("FA");
     assert.throws(() => readFileSync(recordPath), (e) => ["EACCES", "EPERM"].includes(e.code));
     assert.throws(acquire, /lease is invalid/);
     assert.equal(readFileSync(recordPath, "utf8"), "invalid record");

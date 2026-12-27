@@ -111,6 +111,28 @@ describe("the outbound calls registration point (#6270)", () => {
     expect(await forwarding.placeCall({ principalId: "jean", botId: "bot-a", threadId: "t-1", generation: "g1", room: false }, {})).toEqual({ text: "Phone calls are not available on this server. Nothing was placed.", isError: true });
   });
 
+  it("the routes mounted at start, before business/ is loaded, answer through whichever set is registered when a request arrives", async () => {
+    const { forwardOutbound } = await import("./outbound-features.ts");
+    const forwarding = forwardOutbound(outboundFeatures);
+    const context = { ownsThread: () => true, principalForThread: () => "jean", inRoom: () => false };
+    const mounted = { internal: forwarding.internalRoutes(context), person: forwarding.routes({ principal: () => "jean" }) };
+    const asks = async (which: keyof typeof mounted, path: string) => {
+      let status = 0;
+      const answer = { res: {} as ServerResponse, path, method: "POST", json: ((_res: ServerResponse, code: number) => { status = code; }) as never, readBody: (async () => ({})) as never };
+      await (mounted[which] as (ctx: never) => unknown)(answer as never);
+      return status;
+    };
+    expect([await asks("internal", "/api/internal/phone-call"), await asks("person", "/api/me/phone-calls")]).toEqual([503, 503]);
+    let built = 0;
+    const served = () => { built += 1; return async (ctx: { res: ServerResponse; json(res: ServerResponse, status: number, body: unknown): void }) => ctx.json(ctx.res, 200, {}); };
+    setOutboundFeatures({ ...outboundFeatures(), internalRoutes: served, routes: served } as unknown as OutboundFeatures);
+    expect([await asks("internal", "/api/internal/phone-call"), await asks("person", "/api/me/phone-calls")]).toEqual([200, 200]);
+    await asks("internal", "/api/internal/phone-call");
+    expect(built, "each is built once, not per request").toBe(2);
+    setOutboundFeatures(undefined);
+    expect(await asks("internal", "/api/internal/phone-call")).toBe(503);
+  });
+
   it("with business/: the Primary Bot answers a call or a purchase through the registered set", async () => {
     const { createIndexPrimaryApprovals } = await import("./index-leaves/primaryApprovals.ts");
     const purchase = { id: "pay_0123456789abcdef", botId: "bot-a", threadId: "t-1", merchant: "Boutique", domain: "shop.example.test", amount: "10.00", currency: "CAD", cardName: "Visa", cardLast4: "4242", cardBrand: "visa", status: "pending", createdAt: 1, title: "Pay 10.00 CAD to Boutique?", line: "1 item." };

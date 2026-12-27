@@ -204,7 +204,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | The memory's files (read only: MEMORY.md and the topics memory/<topic>.md, their size; bot.memoryFile reads and changes one) | Bot editor > Memory | `sagax_settings` get, set `bot.memoryFiles` | simple |
 | One memory file (get: value its path, e.g. memory/clients.md; set: {path, text, expectedHash?} writes or creates it, {path, renameTo} renames a topic, {path, delete: true} deletes it) | Bot editor > Memory | `sagax_settings` get, set `bot.memoryFile` | simple |
 | Undo a change of the memory (get lists the last changes; set with a change's id puts the file back) | Bot editor > Memory > History | `sagax_settings` get, set `bot.memoryUndo` | simple |
-| A skill on or off ({name, enabled}), or removed ({name, remove: true}); me: true for the person's own skill on all their bots | Bot editor > Skills | `sagax_settings` get, set `bot.skill` | simple |
+| A skill on or off for this bot alone ({name, enabled}; a shared one only once approved), or removed ({name, remove: true}); me: true for the person's own skill on all their bots | Bot editor > Skills | `sagax_settings` get, set `bot.skill` | simple |
 | Import a skill from GitHub onto a bot ({repo: owner/repo, path?: its folder, ref?: a branch or tag}, or a GitHub, SKILL.md or skills.sh link; me: true for the person's own skill on all their bots; then bot.skill {name, enabled} turns it on or off) | Bot editor > Persona > Skills > Import | `sagax_settings` get, set `bot.skillImport` | simple |
 | What the bot receives on top of its engine, read only: one list of its plugins, skills, MCP servers, account connectors, Perspicax Roles and Flow, each with its scope (bot, me, organization, installation, account), its state and what its engine receives | Bot panel > Capabilities | `sagax_settings` get, set `bot.capabilities` | simple |
 | Tools the bot stopped listing up front because it never uses them (each one is still found by search when needed): get lists them and the ones kept listed always; set {bringAllBack: true} brings every one back, {tool: <server>/<tool>, alwaysListed: true/false} keeps one listed always or gives it back to the rule. Takes effect at the bot's next conversation | Settings > Developer > Per bot > Tool selection | `sagax_settings` get, set `bot.toolsLeftOut` | simple |
@@ -226,6 +226,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Where the bot runs (null: this server; {kind: machine, deviceId}; workers list the machines) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.host` | simple |
 | Machines a bot may run on (read only) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.workers` | simple |
 | The bot's email address (its local part) | Bot panel > Overview > Email address | `sagax_settings` get, set `bot.inboundMail` | simple |
+| The folder of this computer this bot's own Local VM may read, read-only (null: none; its desktop is created again) | Settings > Computer > Advanced > Per-bot desktops | `sagax_settings` get, set `bot.localVmSharedFolder` | simple (élargit les droits pour le bot qui parle lui-même) |
 | Delete this bot's own Local VM (value true) | Bot panel > Computer > Delete | `sagax_settings` set `bot.localVmRemove` | suppression |
 | Skills from the library this bot uses (their names) | Bot editor > Skills > Library | `sagax_settings` get, set `bot.librarySkills` | simple (élargit les droits pour le bot qui parle lui-même) |
 | The bot's versions (get lists them; set {id, expectedRevision} restores one) | Bot editor > Changes | `sagax_settings` get, set `bot.history` | simple |
@@ -406,6 +407,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
 | Interface layout (the window's arrangement alone: sagax, claude, grok, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
 | Apply an interface preset by its id (sagax: today's window, claude, grok, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 
 ### Notifications et confidentialité
 
@@ -424,7 +426,6 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Nudge shake | Settings > General > Notifications > Nudges | `sagax_settings` get, set `notifications.nudgeShake` | simple |
 | Read receipts | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.readReceipts` | simple |
 | Show when online | Settings > General > Notifications > Privacy | `sagax_settings` get, set `notifications.presence` | simple |
-| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Analytics opt-out | Settings > Permissions > Privacy | `sagax_settings` get, set `notifications.analyticsOptOut` | simple |
 | People you blocked ({block: {id, name}} or {unblock: id}; get lists them) | Settings > General > Notifications > Privacy > Blocked people | `sagax_settings` get, set `notifications.blocks` | simple |
 | What the server watches for you, by domain ({domain, state, botId?} with state on, off or never turns a domain on for one of your bots, off, or never; {domain, watch, on} switches one watch; get answers your choices, when you were first asked and the last asks first, then the domains you can choose (available: domain slug, label, eligible, each watch with its summary, cadence and what it lacks), a page at a time: get with value {offset: nextOffset} reads on; use a slug from available; absent = off) | No screen yet: ask any of your bots | `sagax_settings` get, set `notifications.proactiveChoices` | simple |
@@ -541,6 +542,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
+| Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder) | Settings > Permissions > This computer | `sagax_settings` get, set `computer.openPrograms` | élargit les droits |
 | Where bots work for you ({place: computer/server, network: all/lan/off}; organization server) | Settings > Computer > Bot workplace | `sagax_settings` get, set `computer.botWorkplace` | élargit les droits |
 | Rename one of your other computers ({computer: its name, name: the new name}) | Settings > Computer > Other computers | `sagax_settings` set `computer.rename` | simple |
 | Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |
@@ -555,6 +557,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Start or stop your server computer (organization server) | Settings > Computer > Server environment | `sagax_settings` set `computer.power` | simple |
 | This computer's Local VMs (read only: status and instances) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.localVm` | simple |
 | A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up) | Settings > Computer > Bot's computer | `sagax_settings` set `computer.localVmAction` | simple; organisation : organisation |
+| The folder of this computer the shared Local VM may read, read-only (null: none; its desktop is created again) | Settings > Computer > Advanced > Local VM | `sagax_settings` get, set `computer.localVmSharedFolder` | simple; organisation : organisation |
 
 ### Appareil (app ouverte de la personne)
 

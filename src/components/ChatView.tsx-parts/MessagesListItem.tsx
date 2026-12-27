@@ -66,6 +66,7 @@ import { isFailedTeammateStep } from "@/lib/step-label";
 import { botNames } from "../ToolActivity";
 import { SeenByRow, type SeenFace } from "../SeenBy";
 import { formatTime } from "@/state/store";
+import { RunStampContext } from "./run-stamp";
 import type { EffectivePlace } from "@/lib/place";
 import type { Dispatch } from "react";
 import type { AppState } from "@/state/store";
@@ -533,8 +534,8 @@ function MessagesListItem({
         // them as rows); only a fold the person asked for shows.
         return m.compaction?.by === "harness" ? null : <CompactionChip message={m} />;
       case "screen":
-        // views on request only (shared/requested-views.ts)
-        return m.requested ? <ScreenFrame threadId={threadId} message={m} /> : null;
+        // views on request only, and a finished session's one row (shared/requested-views.ts)
+        return m.requested || m.finalCapture ? <ScreenFrame threadId={threadId} message={m} /> : null;
       case "video":
         return m.video && m.requested ? (
           <div className="flex justify-start">
@@ -676,11 +677,13 @@ export function sameListedItem(a: ListedItem, b: ListedItem): boolean {
   }
 }
 
-export const TranscriptRow = memo(function TranscriptRow(props: RowProps) {
+export const TranscriptRow = memo(function TranscriptRow({ runStamps = "", ...props }: RowProps & { runStamps?: string }) {
   const first = listedItemMessages(props.item)[0];
   return (
     <StepBoundary stepId={stepIdOf(first)} fallbackText={stepFallbackText(first)}>
-      <MessagesListItem {...props} />
+      <RunStampContext value={runStamps}>
+        <MessagesListItem {...props} />
+      </RunStampContext>
     </StepBoundary>
   );
 }, (previous, next) => {

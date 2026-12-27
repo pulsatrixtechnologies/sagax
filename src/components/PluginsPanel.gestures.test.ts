@@ -286,6 +286,11 @@ describe("Plugins, driven like the owner does", () => {
       await click(section("skills")!.querySelector("[data-plugin-skill]"));
       const switches = () => [...host.querySelectorAll("[data-bots-for] [role=switch]")].map(el => el.getAttribute("aria-checked"));
       expect(switches()).toEqual(["false", "false", "false"]);
+      const field = $("[data-skill-field=name]") as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "draft");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       const choose = async (id: string, assignedBots: typeof state.bots) => {
         const path = "/api/bots/" + id + "/skills/my-writing";
         API[path] = { ok: true };
@@ -300,6 +305,9 @@ describe("Plugins, driven like the owner does", () => {
       expect(switches()).toEqual(["true", "true", "false"]);
       await choose("bot-a", state.bots.slice(1, 2));
       expect(switches()).toEqual(["false", "true", "false"]);
+      expect(field.value).toBe("draft");
+      await click($("[data-plugins-back]"));
+      expect(section("skills")?.querySelector("[data-row-scope]")?.textContent).toBe("1 bot");
     } finally {
       state.bots.splice(1);
       API["/api/me/skills-library"] = original;

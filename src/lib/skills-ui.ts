@@ -1,4 +1,13 @@
-// Pure helpers for the bot Skills list and skill editor (person UI).
+import type { api } from "@/state/store";
+
+// The installation library replaces a bot's whole list. Read it at click time.
+export async function setLibraryAssignment(request: typeof api, botId: string, name: string, on: boolean, fallback: string[] = []) {
+  const base = `/api/bots/${encodeURIComponent(botId)}`;
+  const listing = await request<{ assignedSkills?: string[] }>(`${base}/skills`);
+  const current = listing.assignedSkills ?? fallback;
+  const skills = on ? [...new Set([...current, name])] : current.filter(skill => skill !== name);
+  await request(`${base}/skills-library`, { method: "PUT", body: JSON.stringify({ skills }) });
+}
 
 /** Human label for a skill source path shown behind a disclosure. */
 export function skillSourceLabel(source: string): string {

@@ -145,6 +145,8 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Capabilities
 
+- An editable skill page changes recipients through the same links as each bot's skill list. Keep approval separate from assignment (D-20261227-008, #11167).
+
 - One resolved list per bot feeds every screen; add fields, never rename one without saying so in the PR (2026-10-30).
 - No Capabilities tab in the bot panel: the resolved list lives in Plugins > Installed (2026-11-01).
 - References past the prompt budget are named with their route, never dropped; never restore the plugin scanner's silent 40-file cutoff (2026-10-31, #3295).

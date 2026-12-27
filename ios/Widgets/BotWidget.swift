@@ -56,7 +56,10 @@ private struct BotWidgetContentView: View {
             } else if let entity = entry.entity {
                 VStack(alignment: .leading) {
                     Text(verbatim: entry.row?.chat.name ?? entity.name).font(.headline)
-                    if let row = entry.row {
+                    if case .stale(let snapshot) = entry.state {
+                        Text("As of \(snapshot.writtenAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption)
+                    } else if let row = entry.row {
                         Text(verbatim: row.line).font(.caption).lineLimit(2)
                     } else {
                         Text("All quiet").font(.caption)

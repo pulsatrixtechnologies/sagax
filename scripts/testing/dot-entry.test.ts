@@ -52,3 +52,9 @@ it.each([
   expect(families).toContain(".accessoryRectangular");
   expect(widget).toContain(".widgetAccessoryBackground()");
 });
+
+it("qualifies stale lock screen chat status before presenting a current update", () => {
+  const widget = source("Widgets/BotWidget.swift");
+  const accessory = widget.slice(widget.indexOf("private var accessory:"), widget.indexOf("// MARK: - Intent"));
+  expect(accessory).toMatch(/case \.stale\(let snapshot\).*As of .*snapshot\.writtenAt.*else if let row = entry\.row/s);
+});

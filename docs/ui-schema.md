@@ -110,6 +110,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.pinnedTiles` | `sidebar.pinnedTiles` | `ui.customize.item.pinnedTiles` | no | yes | 13, 61, 254, 35 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.projects` | `sidebar.projects` | `projects.title` | no | yes | 13, 107, 254, 94 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.dots-work` | `sidebar.dots-work` | `ui.customize.item.dotsWork` | no | yes | 13, 148, 254, 170 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-work-date` | `sidebar.dots-work-date` | `approval.fact.date` | no | yes | 45, 196, 116, 28 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.dots-roster` | `sidebar.dots-roster` | `sidebar.dots.roster` | no | yes | 13, 318, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
@@ -202,6 +203,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.buttons.dotsRetry` | `botPanelButtons.dotsRetry` | `botProfile.retry` | no | yes | 12, 158, 115, 44 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsPause` | `botPanelButtons.dotsPause` | `botPanel.routines.pause` | no | yes | 131, 158, 151, 44 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsResume` | `botPanelButtons.dotsResume` | `botPanel.routines.resume` | no | yes | 12, 158, 115, 44 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsDeleteTask` | `botPanelButtons.dotsDeleteTask` | `task.deleteAria` | no | yes | 12, 206, 115, 44 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsPlan` | `botPanelButtons.dotsPlan` | `dots.checkPlan` | no | yes | 16, 192, 153, 44 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.dotsVisit` | `botPanelButtons.dotsVisit` | `dots.visit` | no | yes | 175, 192, 160, 44 | 28 x 28 | 1440 x 900 |
 | `bot.folders.heading` | `desktopFolderControls.heading` | `desktopFolders.title` | no | yes | 2, 13, 156, 18 | 28 x 18 | 1440 x 900 |

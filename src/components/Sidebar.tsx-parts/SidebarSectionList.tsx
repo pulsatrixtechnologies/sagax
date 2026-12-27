@@ -168,7 +168,7 @@ export function SidebarSectionList({
   const firstTeam = folded || customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
   const [rosterOpen, setRosterOpen] = useState(false);
   const block = (id: string): ReactNode => (
-    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster"}
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster" || id === "dots-work"}
       label={id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
       {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
     </UiMovableBlock>

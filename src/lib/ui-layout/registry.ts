@@ -43,6 +43,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "create-markdown" ? "botPanel.library.kind.document"
     : id === "create-presentation" ? "pages.kind.presentation"
     : id === "create-design" ? "pages.kind.design"
+    : id === "dots-work-date" ? "approval.fact.date"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
@@ -111,6 +112,7 @@ export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",
+  dotsDeleteTask: "task.deleteAria",
   dotsPlan: "dots.checkPlan",
   dotsVisit: "dots.visit",
   gear: "botPanel.editPersona",
@@ -565,6 +567,7 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "pinnedTiles",
       "projects",
       "dots-work",
+      "dots-work-date",
       "dots-roster",
       "library",
       GENERAL_SECTION_ID,

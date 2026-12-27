@@ -279,6 +279,10 @@ describe("the Dots layout's left column", () => {
     await draw();
     const dates = [...host.querySelectorAll("[data-dots-work] time")];
     expect(dates.map(date => date.textContent)).toEqual(["Apr 12, 2026", "Mar 9, 2026"]);
+    act(() => customize.begin());
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work-date"]')!.click());
+    expect(host.querySelector("[data-dots-work] time")).toBeNull();
+    expect(host.querySelector('[data-dots-work="cloud"]')?.textContent).toContain("Server move");
   });
 
   it("shows the selected bot's work and resumes its cloud thread", async () => {
@@ -301,7 +305,7 @@ describe("the Dots layout's left column", () => {
   });
 
   const rowOf = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-work] button")].find(row => row.textContent?.includes(title))!;
-  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.textContent);
+  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.getAttribute("title"));
 
   it("opens an earlier topic inside the one conversation and marks its row", async () => {
     interfaceLayoutChoice.set("dots");

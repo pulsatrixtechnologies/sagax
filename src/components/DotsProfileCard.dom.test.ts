@@ -178,6 +178,10 @@ describe("the Dots profile card", () => {
     await act(async () => setUiLayout(hideInZone(layout, "botPanelButtons", "dotsPause")));
     expect(card()!.querySelector("[data-work-action=pause]")).toBeNull();
     expect(card()!.querySelector("[data-work-action=retry]")).not.toBeNull();
+    expect(card()!.querySelector("[data-work-action=delete]")).not.toBeNull();
+    await act(async () => setUiLayout(hideInZone(layout, "botPanelButtons", "dotsDeleteTask")));
+    expect(card()!.querySelector("[data-work-action=delete]")).toBeNull();
+    expect(card()!.querySelector("[data-work-action=pause]")).not.toBeNull();
   });
 
   it("offers Call before Portrait in the default profile", async () => {

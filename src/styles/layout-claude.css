@@ -67,19 +67,13 @@
     font-size: 14px;
   }
 
-  /* Search says its keys, and a row's mark gives its place to the row's "…" */
+  /* Search shows its keyboard shortcut. */
   & [data-places-chord] {
     opacity: 0;
     transition: opacity var(--transition-duration-fast);
   }
   & [data-sidebar-place="search"]:is(:hover, :focus-visible) + [data-places-chord] {
     opacity: 1;
-  }
-  & [data-thread-unread] {
-    transition: opacity var(--transition-duration-fast);
-  }
-  & .group\/thread:is(:hover, :focus-within) [data-thread-unread] {
-    opacity: 0;
   }
 
   /* the foot: one 44 px line under a hairline */

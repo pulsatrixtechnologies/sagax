@@ -14,6 +14,7 @@ import { folderRuleCandidate } from "../approvals/owner-approval.ts";
 import { OwnerApprovalStore } from "../approvals/owner-approval-store.ts";
 import { CustomRuleStore } from "../rules/custom-rules-store.ts";
 import { ADA, BOB, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText } from "../testing/lid-handoff-desk.ts";
+import { captureSleepWork } from "./lid-capture.ts";
 import { createLidReturnHost } from "./lid-return-host.ts";
 
 const WRITE = "mcp__sagax-desktop__write_file";
@@ -349,4 +350,27 @@ it("a file a rule holds is no yes to the computer's own card: an earlier no stil
   maple.connect();
   await maple.work();
   expect(maple.text("guarded/plan.txt")).toBe(PLAN);
+});
+
+it("two sleeps targeting the same path never open concurrent rule cards", async () => {
+  const { made, customRules, leaf, cards } = world();
+  const maple = asleep(made);
+  captureSleepWork({
+    handoffRoot: made.root, person: ADA, computerId: maple.tag, sequence: 2,
+    jobs: [{ id: "second", botId: BOT, threadId: THREAD, sent: false,
+      operation: { action: "write_file", path: maple.path("guarded/plan.txt"), content: "updated", encoding: "utf8" } }],
+  });
+  expect(bundlesOnServer(made)).toHaveLength(2);
+  customRules.addOrgRule({ when: `writing files in ${maple.path("guarded")}`, behavior: "ask" });
+  let decline!: () => void;
+  const pending = new Promise<"deny">(resolve => { decline = () => resolve("deny"); });
+  leaf.confirmHeldCard = async request => { cards.push(request); return pending; };
+  maple.connect();
+  await maple.work();
+  const simultaneous = cards.length;
+  decline();
+  await maple.work();
+  expect(simultaneous).toBe(1);
+  expect(cards).toHaveLength(2);
+  expect(maple.files()).toEqual([]);
 });

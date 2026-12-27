@@ -54,6 +54,16 @@ describe("a member's own secret request card (#4471)", () => {
     expect(requiredScope(method, path, {})).toBe("client");
   });
 
+  // #9949: PUT /api/pages/look had no class and fell to admin, so on an
+  // organization server a member's pages never wore their theme. The handler
+  // writes the look of the person signed in, and nobody else's. A server of
+  // one person keeps a single look: a paired device never replaces it.
+  it("is the person's own route: /api/pages/look", () => {
+    expect(requiredScope("GET", "/api/pages/look", ORG)).toBe("client");
+    expect(requiredScope("PUT", "/api/pages/look", ORG)).toBe("client");
+    expect(requiredScope("PUT", "/api/pages/look", {})).toBe("admin");
+  });
+
   // #10215: GET and POST /api/routines/:id/adoption had no class and fell to
   // admin. Adopting is the bot owner's own act. The handler still answers
   // only that owner, on their own sign-in.

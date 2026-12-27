@@ -64,9 +64,18 @@ test("a Windows exclusive open that cannot resolve a dangling link reports an oc
   const link = path.join(home, "work", "link.txt");
   fs.symlinkSync(path.join(home, "missing", "target.txt"), link);
   t.mock.method(fs.promises, "writeFile", async () => {
-    throw Object.assign(new Error("ENOENT: missing target"), { code: "ENOENT" });
+    throw Object.assign(new Error("ENOENT: missing target"), { code: "ENOENT", syscall: "open" });
   });
   const result = await executeBridgeOperation({ action: "write_file", path: link, content: "x", exclusive: true }, deps(home), signal()).catch(bridgeOperationError);
   assert.match(result.content[0].text, /^EEXIST\b/);
   assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+});
+
+test("a link does not turn an out-of-order chunk into a name collision", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const link = path.join(home, "work", "link.txt");
+  fs.symlinkSync(path.join(home, "missing", "target.txt"), link);
+  const operation = { action: "write_file", path: link, content: "x", exclusive: true, transfer: "b".repeat(36), position: 1, final: true };
+  await assert.rejects(executeBridgeOperation(operation, deps(home), signal()), /out of order/);
 });

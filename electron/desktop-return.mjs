@@ -59,7 +59,9 @@ export async function writeDesktopFile(target, operation, checkParents) {
   } catch (error) {
     // Windows can report the missing target of a dangling link instead
     // of EEXIST. Inspect the name itself without following the link.
-    if (operation.exclusive) {
+    // Only a failure to claim the final name is a collision. Preserve
+    // errors while receiving chunks or writing the temporary file.
+    if (operation.exclusive && error.syscall === (operation.transfer ? "link" : "open")) {
       const entry = await fs.lstat(target).catch(() => undefined);
       if (entry?.isDirectory()) throw new Error("The destination is a folder.", { cause: error });
       if (entry?.isSymbolicLink() && error.code !== "EEXIST") {

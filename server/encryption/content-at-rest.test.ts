@@ -7,7 +7,7 @@
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -209,7 +209,7 @@ describe("attachments", () => {
     expect(sealedOnDisk(saved.path)).toBe(true);
     expect(bytesOnDisk(saved.path)).not.toContain("orchid");
     expect(readAtRestSync(saved.path).equals(plain)).toBe(true);
-    expect(readAttachment(image.path.split("/").at(-1)!)?.bytes.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    expect(readAttachment(basename(image.path))?.bytes.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     // a range in the middle, across a chunk boundary: only its chunks are read
     const handle = await openHandle(saved.path, "r");
     const file = await describeHandle(handle, saved.path);
@@ -592,7 +592,7 @@ describe("erasure and backups", () => {
       const staged = await stageWorkspaceBackup(target, exported.path, { password: "correct horse battery staple" });
       const data = join(target, ".backups", staged.id, "staged", "data");
       expect(readFileSync(join(data, "workspaces", "b1", "MEMORY.md"), "utf8")).toBe("the harbor velvet memory\n");
-      expect(readFileSync(join(data, "attachments", saved.path.split("/").at(-1)!), "utf8")).toContain("copperlantern");
+      expect(readFileSync(join(data, "attachments", basename(saved.path)), "utf8")).toContain("copperlantern");
       expect(readFileSync(join(data, "native", "t1.ndjson"), "utf8")).toContain("meadowquartz");
       // no sealed file and no kept original travels
       const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
@@ -620,7 +620,7 @@ describe("erasure and backups", () => {
     expect(() => readAtRestSync(join(workspaceDir("b2"), "MEMORY.md"))).toThrow(ContentErased);
     expect(readMemoryFile("b2").text).toBe("");
     expect(() => readAtRestSync(saved.path)).toThrow(ContentErased);
-    expect(readAttachment(saved.path.split("/").at(-1)!)).toBeNull();
+    expect(readAttachment(basename(saved.path))).toBeNull();
   });
 
   it("copies sealed files and logs in the clear for the archive, and refuses a locked key", async () => {

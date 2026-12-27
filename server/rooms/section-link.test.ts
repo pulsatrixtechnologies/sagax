@@ -1,9 +1,10 @@
 // #2045: bot/group membership by stable section id.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { closeImportedStores, recordTempDir } from "../testing/temp-dirs.ts";
 import type { ModelSelection } from "../contracts.ts";
 import {
   isSectionId,
@@ -57,12 +58,13 @@ describe("Store membership by section id (#2045)", () => {
     vi.resetModules();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await closeImportedStores();
     const dir = process.env.SAGAX_DATA_DIR;
     if (previous === undefined) delete process.env.SAGAX_DATA_DIR;
     else process.env.SAGAX_DATA_DIR = previous;
     vi.resetModules();
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    recordTempDir(dir);
   });
 
   it("two people with the same team name keep their bots after a rename", async () => {

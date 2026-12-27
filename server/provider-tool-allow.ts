@@ -6,6 +6,7 @@
 // a different endpoint or command that happens to reuse the same name.
 import { createHash } from "node:crypto";
 
+import type { ApprovalWords } from "../shared/approval-describe.ts";
 import { isReadOnlyTool } from "../shared/outbound.ts";
 import { FILE_WRITE_TOOL } from "../shared/step-up.ts";
 
@@ -24,7 +25,13 @@ export function providerMcpTool(name: string): ProviderMcpTool | null {
 
 /** Match the entire app tool name, never a verb inside an unrelated action. */
 export function isFileOrCodeTool(tool: string): boolean {
-  return FILE_WRITE_TOOL.test(tool) || /^(?:create_directory|delete_file|remove_file|run_code|execute_code|code_execution)$/i.test(tool);
+  return FILE_WRITE_TOOL.test(tool) || /^(?:create_directory|run_code|execute_code|code_execution)$/i.test(tool);
+}
+
+/** Offered alongside the exact owner rule, through the same choice as a mail tool. */
+export function providerToolRule(candidate: { tool: string; from?: "hold" | "origin" }, parsed: ProviderMcpTool, key: string, bot: string, words: ApprovalWords) {
+  const description = words.t("approval.rule.providerTool", { bot, app: parsed.server, tool: parsed.tool });
+  return { tool: candidate.tool, scope: { providerTool: key }, description, ...(candidate.from ? { from: candidate.from } : {}) };
 }
 
 export function providerToolAllowKey(

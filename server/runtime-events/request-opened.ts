@@ -31,15 +31,16 @@ import {
   ownerDecision,
   ownerVerdictOver,
   ruleInputFor,
+  exactFileRule,
 } from "../approvals/owner-approval.ts";
-import { answersOutside, MAIL_SOURCE, mailToolRule, wordRulesOutside } from "../approvals/mail-rule.ts";
+import { answersOutside, fileDeletion, MAIL_SOURCE, mailToolRule, wordRulesOutside } from "../approvals/mail-rule.ts";
 import { appendDecision, decisionCall } from "../decision-log.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
 import { allowSavedPermission } from "../turns/saved-permission-pass.ts";
 import { cardStandingGrants, orgServerExecRouting } from "../exec-target.ts";
 import { HOST_RUN_REASONS } from "../engines/engine-access.ts";
 import { providerLabel } from "../memes/providers.ts";
-import { isFileOrCodeTool, providerMcpTool, providerToolAllowKey } from "../provider-tool-allow.ts";
+import { isFileOrCodeTool, providerMcpTool, providerToolAllowKey, providerToolRule } from "../provider-tool-allow.ts";
 import { ARTIFACT_DATA_TOOL, isArtifactDataTool } from "../../shared/artifact-data-consent.ts";
 import {
   memberEnvironmentAutonomyAllowed,
@@ -582,11 +583,12 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // and it is read as the person's agreement to the consent disclosure.
       const artifactDataKey = permission && asker && event.requestId && !guestDriven && !strictCard && !foreignDestination
         && isArtifactDataTool(event.tool) ? ARTIFACT_DATA_TOOL : null;
-      const toolAllowKey = artifactDataKey ?? (configuredMcp === undefined
+      const providerKey = artifactDataKey ?? (configuredMcp === undefined
         ? null
         : providerToolAllowKey(providerInstanceId, event.tool, configuredMcp));
-      // 2026-10-21 (parité 1C): a message send whose every recipient is on
-      // the bot's allowed recipients goes with no card (shared/allowed-recipients.ts).
+      const fileKey = providerTool && isFileOrCodeTool(providerTool.tool) ? providerKey : null;
+      const toolAllowKey = fileKey ? null : providerKey;
+      // A send to allowed recipients needs no card (shared/allowed-recipients.ts).
       const recipientsListed = Boolean(permission && asker && event.requestId && !strictCard && !guestDriven && !foreignDestination
         && host.sendRecipientsAllowed((host.botForThread(asker.id, event.threadId) ?? asker).allowedRecipients, event.mcpTool ?? event.tool, event.input));
       // 2026-10-30: a plain read of the person's own engine account
@@ -704,7 +706,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : undefined;
       const offeredApp = screenApp && host.appRuleOffered(screenApp) ? screenApp : undefined;
       const ownerCall = ownerLayer && asker
-        ? { ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}),
+        ? { ...(fileKey ? { providerTool: fileKey } : {}), ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}),
           ...(askedBy !== null ? { unprovenBy: askedBy } : {}), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }
         : null;
       // 2026-10-17 (re-review of #690): the owner's permission mode (auto,
@@ -862,15 +864,15 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // each scope is offered only if saving it would take effect.
       const askRule = owner?.kind === "card" && owner.reason === "ask-rule" ? owner.rule : undefined;
       const replaces = (candidate: Parameters<typeof askRuleReplacedBy>[4]) => !askRule || (asker !== undefined && askRuleReplacedBy(host.ownerApprovals, askRule, cardAnswerer, asker.id, candidate));
-      // The card prefers an owner rule over allowKey. For a configured file
-      // or code tool remember the tool across inputs, not just this payload.
-      // A personal ask rule still needs its matching replacement.
-      const rememberTool = toolAllowKey && providerTool && isFileOrCodeTool(providerTool.tool) && !askRule && !gateAllowKey;
-      const ownerRuleCandidate = !rememberTool && replaces(ownerRuleCandidate0) ? ownerRuleCandidate0 : undefined;
-      const ownerRuleFolderCandidate = ownerRuleCandidate && replaces(ownerRuleFolderCandidate0) ? ownerRuleFolderCandidate0 : undefined;
-      // M-20261224-016: an email's card also offers the whole tool, for what comes by email; alone when the request is not known whole here
-      const mailTool0 = askedBy === MAIL_SOURCE && holdsBeforeAsk && owner?.kind === "card" && owner.reason !== "admin" ? mailToolRule(normalizeRuleTool(ownerTool), ownerTool, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : undefined;
-      const ownerRuleToolCandidate = replaces(mailTool0) ? mailTool0 : undefined;
+      const deletion = fileDeletion(ownerTool);
+      const exact = ownerRuleCandidate0 && ownerCall && askedBy === null && (fileKey || deletion) && !askRule
+        ? exactFileRule(ownerRuleCandidate0, ownerCall) : ownerRuleCandidate0;
+      const ownerRuleCandidate = replaces(exact) ? exact : undefined;
+      const ownerRuleFolderCandidate = !deletion && !fileKey && ownerRuleCandidate && replaces(ownerRuleFolderCandidate0) ? ownerRuleFolderCandidate0 : undefined;
+      const toolChoice = deletion || !holdsBeforeAsk || owner?.kind !== "card" || owner.reason === "admin" ? undefined
+        : askedBy === MAIL_SOURCE ? mailToolRule(normalizeRuleTool(ownerTool), ownerTool, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
+        : fileKey && askedBy === null && !gateAllowKey && ownerRuleCandidate0 ? providerToolRule(ownerRuleCandidate0, providerTool, fileKey, asker.name, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : undefined;
+      const ownerRuleToolCandidate = replaces(toolChoice) ? toolChoice : undefined;
       const alwaysHolds = alwaysAllowHolds({ customDecision, ownerAsk: askRule !== undefined && !ownerRuleCandidate, ownSandbox: ownSandboxCall });
       // Auto's reviewer is the engine's own. Claude accepts `--permission-mode
       // auto` for any model and starts in Manual without a word when auto is

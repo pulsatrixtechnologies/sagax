@@ -9199,9 +9199,9 @@ describe("harness HTTP API", () => {
       await expect(linearWrite).resolves.toMatchObject({ behavior: "deny" });
 
       // #9780: always keeps the request unless the person chooses the whole tool.
-      const askFile = async (id: string, path: string, tool = "mcp__linear__write_file", scope?: "exact" | "tool") => {
-        const pending = raise(id, id, { path }, tool);
-        const find = async () => (await messages()).find((m) => m.card?.subtitle === id)?.card;
+      const askFile = async (id: string, path: string, tool = "mcp__linear__write_file", scope?: "exact" | "tool", command = id) => {
+        const pending = raise(id, command, { path }, tool);
+        const find = async () => (await messages()).find((m) => m.card?.subtitle === command && !m.card.answered)?.card;
         await expect.poll(find).toBeTruthy();
         const offered = (await find())!;
         expect(offered).toHaveProperty("ownerRule");
@@ -9219,10 +9219,16 @@ describe("harness HTTP API", () => {
         })).status).toBe(200);
         await expect(pending).resolves.toMatchObject({ behavior });
       };
+      const automatic = async (id: string, command: string, path: string) => {
+        const pending = raise(id, command, { path }, "mcp__linear__write_file");
+        let answer: { behavior: string } | undefined;
+        void pending.then(value => { answer = value; });
+        await expect.poll(() => answer, { message: id }).toMatchObject({ behavior: "allow" });
+      };
       await askFile("write notes", "notes.md", undefined, "exact");
-      await expect(raise("repeat", "write notes", { path: "notes.md" }, "mcp__linear__write_file")).resolves.toMatchObject({ behavior: "allow" });
-      await askFile("write summary", "summary.md", undefined, "tool");
-      await expect(raise("again", "write report", { path: "report.md" }, "mcp__linear__write_file")).resolves.toMatchObject({ behavior: "allow" });
+      await automatic("repeat", "write notes", "notes.md");
+      await askFile("write summary", "summary.md", undefined, "tool", "write notes");
+      await automatic("again", "write report", "report.md");
       await askFile("run example", "report.md", "mcp__linear__execute_code");
       await askFile("other app", "report.md", "mcp__parcels__write_file");
       await askFile("delete notes", "notes.md", "mcp__linear__delete_file");
@@ -9246,10 +9252,13 @@ describe("harness HTTP API", () => {
         await api("DELETE", `/api/bots/${other.id}`);
       }
 
-      const rules = (await api("GET", "/api/approval-rules")).body.rules.filter((r: { botId: string }) => r.botId === bot.id);
+      const rules = (await api("GET", "/api/approval-rules")).body.rules.filter(
+        (r: { botId: string; tool: string }) => r.botId === bot.id && r.tool === "linear__write_file",
+      );
       expect(rules).toHaveLength(2);
+      expect(rules).toContainEqual(expect.objectContaining({ description: "Always allow Quill to use write_file in linear" }));
       for (const rule of rules) expect((await api("DELETE", `/api/approval-rules/${rule.id}`)).status).toBe(200);
-      await askFile("write again", "notes.md");
+      await askFile("write again", "notes.md", undefined, undefined, "write notes");
 
       // #4525: an ArtifactData write offers the bot's "ArtifactData" grant
       // (the one Access > Always allowed writes); it is the person's

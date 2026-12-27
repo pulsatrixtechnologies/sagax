@@ -1,11 +1,11 @@
 // Adopting a routine: the route that makes a routine its bot's owner's own
 // (server/routes/routine-adoption.ts). The real routine manager and the real
 // routines routes; fake values.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { hostSource, serverSource } from "../testing/host-source.ts";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -59,9 +59,9 @@ describe("adopting a routine", () => {
     expect(w.ask(session(ADA), "POST", routine.id, { seen: w.routines.adoptionView(routine.id, ADA)!.seen }, "server")).toEqual(ROUTINE_ADOPTION_REFUSALS.closed);
     expect(routineRegisteredBy(w.routines.getRoutine(routine.id), ADA)).toBe(false);
     // the server's wiring gives the route no switch of its own
-    const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../index.ts"), "utf8");
-    expect(index).toContain("adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },");
-    expect(index).not.toMatch(/adoption: \{[^}]*open/);
+    const teams = hostSource("teams-routes.ts");
+    expect(teams).toContain("adoption: { view: (id, owner) => liveDeps.routines!.adoptionView(id, owner), adopt: (id, owner, seen) => liveDeps.routines!.adopt(id, owner, seen) },");
+    expect(serverSource()).not.toMatch(/adoption: \{[^}]*open/);
   });
 
   it("the owner is shown the routine, then adopts it as shown: a routine nobody created becomes theirs", () => {

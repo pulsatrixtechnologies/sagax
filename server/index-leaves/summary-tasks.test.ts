@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { hostSource } from "../testing/host-source.ts";
 import { describe, expect, it } from "vitest";
 
 import { createInstancesForViewer, summaryWritersForViewer } from "./instancesForViewer.ts";
@@ -88,12 +88,12 @@ describe("summary tasks", () => {
   });
 
   it("gives the runtime subscriber the summary follow-up writer", () => {
-    const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    const source = hostSource("events-wiring.ts");
     const start = source.indexOf("installMainRuntimeEventSubscriber(bus, () => ({");
     expect(start).toBeGreaterThan(-1);
     expect(source.slice(start, start + 800)).toContain("get draftSummaryFollowUps()");
-    expect(source).toContain("summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)");
-    expect(source).toContain("offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)");
+    expect(hostSource("automation-wiring.ts")).toContain("summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)");
+    expect(hostSource("workspace-wiring.ts")).toContain("offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)");
   });
 
   it("does not save a listed engine that cannot write", async () => {

@@ -5,7 +5,7 @@
 import { createSocket } from "node:dgram";
 import { EventEmitter } from "node:events";
 import type { NetworkInterfaceInfoIPv4 } from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lanAddresses, tailscaleAddress } from "../src/listener.ts";
 import {
@@ -816,5 +816,107 @@ describe("advertisableAddresses on a Mac", () => {
         await responder.stop();
       }
     }
+  });
+});
+
+describe("Sagax LAN discovery", () => {
+  const nic = (address: string): NetworkInterfaceInfoIPv4 => ({
+    address, family: "IPv4", internal: false, cidr: address + "/24",
+    netmask: "255.255.255.0", mac: "00:00:00:00:00:00",
+  });
+  const lan = nic("192.0.2.1");
+  const tunnel = nic("198.51.100.1");
+  const local = { address: "192.0.2.2", port: 5353 };
+  const vpn = { address: "198.51.100.2", port: 5353 };
+  const active: MdnsResponder[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const peer of active.splice(0)) await peer.stop();
+    vi.restoreAllMocks();
+  });
+
+  async function start(key: number, interfaces = { en0: [lan], utun1: [tunnel], wg0: [tunnel] }) {
+    const socket = new FakeSocket();
+    const peer = new MdnsResponder({ socketFactory: () => socket, interfaces: () => interfaces });
+    active.push(peer);
+    const found = vi.fn();
+    const started = await peer.discover({
+      displayName: "Ada R.", discoveryKey: Buffer.alloc(32, key),
+      contacts: [{ contactId: "friend", displayName: "Ada R.", discoveryKey: Buffer.alloc(32, 2) }],
+      onPeer: found,
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    return { socket, found, started };
+  }
+
+  it("pins discovery to the LAN and answers only local questions", async () => {
+    const { socket, started } = await start(1);
+    expect(started).toBe(true);
+    expect(socket.memberships).toEqual([lan.address]);
+    expect(socket.ops.filter(op => op.op === "pin").map(op => op.address)).toEqual([lan.address, lan.address]);
+    const browse = socket.packets.find(packet => !decodeMessage(packet)?.response)!;
+    socket.packets.length = 0;
+    socket.emit("message", browse, vpn);
+    socket.emit("message", browse, { ...vpn, port: 40000 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.packets).toHaveLength(0);
+    socket.emit("message", browse, local);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.packets).toHaveLength(1);
+    expect(decodeMessage(socket.packets[0])?.response).toBe(true);
+    expect((await start(1, { en0: [], utun1: [tunnel], wg0: [tunnel] })).started).toBe(false);
+  });
+
+  it("browses again after rotation and recognizes the same contact by id", async () => {
+    const browser = await start(1);
+    const other = await start(2);
+    async function browse() {
+      const packet = browser.socket.packets.findLast(p => !decodeMessage(p)?.response)!;
+      other.socket.packets.length = 0;
+      other.socket.emit("message", packet, local);
+      await vi.advanceTimersByTimeAsync(1);
+      const answer = other.socket.packets[0];
+      browser.socket.emit("message", answer, local);
+      return browser.found.mock.lastCall?.[0];
+    }
+    const first = await browse();
+    expect(first).toMatchObject({ displayName: "Ada R.", rotatingId: expect.any(String), contactId: "friend" });
+    browser.socket.packets.length = 0;
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    const second = await browse();
+    expect(second.contactId).toBe("friend");
+    expect(second.rotatingId).not.toBe(first.rotatingId);
+  });
+
+  it("ignores self, tunnel traffic, malformed packets and goodbyes, and flags a namesake as unknown", async () => {
+    const { socket, found } = await start(1);
+    const other = await start(3);
+    const answer = other.socket.packets.find(p => decodeMessage(p)?.response)!;
+    socket.emit("message", socket.packets.find(p => decodeMessage(p)?.response), local);
+    socket.emit("message", answer, vpn);
+    socket.emit("message", answer.subarray(0, -1), local);
+    await active[1].stop();
+    socket.emit("message", other.socket.packets.at(-1), local);
+    expect(found).not.toHaveBeenCalled();
+    socket.emit("message", answer, local);
+    expect(found).toHaveBeenCalledWith(expect.objectContaining({ displayName: "Ada R.", contactId: null }));
+  });
+
+  it("uses its own service without opening phone access or answering pairing queries", async () => {
+    const listen = vi.spyOn((await import("node:net")).Server.prototype, "listen");
+    const { socket } = await start(1);
+    const browse = socket.packets.find(p => !decodeMessage(p)?.response)!;
+    expect(decodeMessage(browse)?.questions[0].name).toBe("_sagax-peer._udp.local");
+    expect(socket.packets.some(p => p.includes(encodeName(SERVICE_NAME)))).toBe(false);
+    socket.packets.length = 0;
+    socket.emit("message", query(SERVICE_NAME, TYPE.PTR), local);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.packets).toHaveLength(0);
+    expect(listen).not.toHaveBeenCalled();
   });
 });

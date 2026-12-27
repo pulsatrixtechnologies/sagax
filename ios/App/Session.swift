@@ -618,7 +618,7 @@ final class Session: ObservableObject {
             // right" instead of loading).
             let preview = Connection(
                 id: "preview-current",
-                name: "Milind’s MacBook Pro",
+                name: "Studio Mac",
                 host: "preview.tailnet.ts.net",
                 port: 8810,
                 allowedTailnetHost: "preview.tailnet.ts.net"

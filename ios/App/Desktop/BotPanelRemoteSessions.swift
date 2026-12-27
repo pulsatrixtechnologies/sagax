@@ -186,7 +186,7 @@ struct RemoteViewerPresentation: ViewModifier {
     @ObservedObject var model: BotRemoteSessionsModel
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $model.viewer) { row in
+        content.themedFullScreenCover(item: $model.viewer) { row in
             // The live roster can be empty during a refresh. ComputerView follows updates itself.
             ComputerView(bot: model.bot, remoteSession: row)
         }

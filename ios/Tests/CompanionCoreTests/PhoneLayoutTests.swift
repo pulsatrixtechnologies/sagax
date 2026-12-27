@@ -94,7 +94,7 @@ final class PhoneLayoutTests: XCTestCase {
         let live = try source("App/Features/Chat/StreamingBubble.swift")
         let settled = try source("App/Features/Chat/TextBubble.swift")
         // one fill for both: the grey, tinted or clear by the two appearance toggles
-        XCTAssertTrue(live.contains(".fill(BubbleColor.botReply(desktop: desktop))"))
+        XCTAssertTrue(live.contains("fill: BubbleColor.botReply(desktop: desktop))"))
         XCTAssertTrue(settled.contains("return BubbleColor.botReply(desktop: desktop)"))
         XCTAssertTrue(live.contains("Theme.Chat.bubblePaddingH"))
         XCTAssertTrue(live.contains("BubbleColor.theirsText"))

@@ -29,6 +29,7 @@
 // folders) and is cached in memory once read (a version never changes).
 // Caps: per person, per bot, per server, versions per page, total bytes.
 import { withoutRecordLinks } from "../../shared/record-cards.ts";
+import { PageSyncSettings } from "./page-sync-settings.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -95,6 +96,7 @@ function conversationOnlyPage(): PageError {
 }
 
 export class PublishedPages {
+  readonly syncSettings: PageSyncSettings;
   private readonly file: string;
   private readonly contentDir: string;
   private readonly key: Buffer;
@@ -126,6 +128,7 @@ export class PublishedPages {
     this.clock = clock;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
+    this.syncSettings = new PageSyncSettings(join(dataDir, "page-sync"));
     this.contentDir = join(dataDir, "published-pages");
     this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
@@ -441,6 +444,7 @@ export class PublishedPages {
     const who = ownerId.trim().toLowerCase();
     if (!who) return;
     for (const page of this.list(who)) this.remove(page.id);
+    this.syncSettings.forget(who);
     this.designs.forgetPerson(who);
     const all = { ...this.looks() };
     if (!(who in all)) return;

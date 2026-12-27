@@ -72,6 +72,7 @@ export interface PublicPageOptions {
 }
 
 export interface PublishedPageRouteDeps {
+  sync?: import("../pages/page-sync-job.ts").PageSyncJob;
   pages: PublishedPages;
   /** The person's principal id on an organization server; undefined for the
    * owner of a one-person server (who manages every page). */

@@ -2730,3 +2730,33 @@ it("masks a real key and a real bearer value in a bot page of either kind", () =
     expect(saved).toContain("Authorization: Bearer «redacted 30 chars»");
   }
 });
+
+it("keeps page sync behind the person gate and selects only that person's pages", async () => {
+  const { PageSyncJob } = await import("./page-sync-job.ts");
+  const { PageStore } = await import("./page-store.ts");
+  const { pages, dir } = store();
+  const mine = proposed(pages, "one").page.id;
+  const other = proposed(pages, "two").page.id;
+  const sync = new PageSyncJob({ dir, pages, store: new PageStore(null), connect: async () => undefined });
+  const handler = createPublishedPageRoutes({
+    pages, sync,
+    owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+    isPerson: (auth) => auth.kind === "session",
+    origin: () => "https://example.org",
+    reachable: () => true,
+  });
+  const path = "/api/pages/sync";
+  const one = session("one");
+  expect((await call(handler, serviceLoopback, "GET", path)).status).toBe(403);
+  expect((await call(handler, one, "PUT", path, { repository: "demo/.." })).status).toBe(400);
+  expect((await call(handler, one, "PUT", path, { repository: "demo/book" })).status).toBe(200);
+  expect((await call(handler, one, "PATCH", path + "/" + other, { synced: true })).status).toBe(404);
+  expect((await call(handler, one, "PATCH", path + "/" + mine, { synced: 1 })).status).toBe(400);
+  expect((await call(handler, one, "PATCH", path + "/" + mine, { includeRecords: true })).status).toBe(200);
+  expect((await call(handler, one, "POST", path + "/all")).status).toBe(200);
+  expect((await call(handler, one, "GET", path)).body).toMatchObject({ repository: "demo/book", pages: { [mine]: { synced: true, includeRecords: true } } });
+  expect(Object.keys(sync.settings.get("one").pages)).toEqual([mine]);
+  expect((await call(handler, session("two"), "GET", path)).body).toMatchObject({ repository: null, pages: {}, conflicts: [] });
+  expect((await call(handler, one, "PUT", path, { repository: null })).status).toBe(200);
+  expect(sync.settings.repository("one")).toBeNull();
+});

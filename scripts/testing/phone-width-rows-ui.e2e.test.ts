@@ -106,6 +106,24 @@ suite("phone width rows on the real renderer (#10221)", () => {
     }
   });
 
+  it("keeps the selected profile tab visible when the window narrows", async () => {
+    const page = await open(1440, profile, "[data-bot-profile-tabs] [role=tab]");
+    try {
+      const row = page.locator("[data-bot-profile-tabs]");
+      const tab = row.getByRole("tab", { name: "Analytique" });
+      await tab.click();
+      await expect.poll(() => tab.getAttribute("aria-selected")).toBe("true");
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect.poll(() => tab.evaluate(node => {
+        const frame = node.closest('[role="tablist"]')!.getBoundingClientRect();
+        const rect = node.getBoundingClientRect();
+        return Math.max(frame.left - rect.left, rect.right - frame.right);
+      })).toBeLessThanOrEqual(0.5);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("consumes vertical wheel input only while the profile row can move", async () => {
     const page = await open(320, profile, "[data-bot-profile-tabs]");
     try {

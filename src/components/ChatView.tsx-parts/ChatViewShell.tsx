@@ -54,8 +54,7 @@ import { useEmptyBoxUp } from "./useEmptyBoxUp";
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
   const {
-    side, bot, profile, storeBots, engine, state, dispatch,
-    showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
+    side, bot, profile, storeBots, engine, state, dispatch, showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide, pageChatSurface, setPageChatSurface,
     openPage, pageBeside, pageCover, pageOpenerRef, composerDockRef, composerDock,
     backgroundEffect, canWrite, computerStarting, findOpen, setFindOpen,

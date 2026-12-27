@@ -190,7 +190,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Computers and browsers
 
-- Every system suspend signals sleep for the signed-in person and desktop app. Reconnecting signals wake. Quitting or losing contact alone never triggers handoff (2026-12-19, #8850).
+- Suspend hands off per person and app, reconnect wakes, quit or link loss alone does neither (#8850). Keep downloads until removal (2026-12-26, #10903).
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
 - Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer; a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (`docs/coding-sessions.md`, 2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).
@@ -236,13 +236,3 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).
 - An app older than `MINIMUM_APP_VERSION` is asked to update by the server's answer to its send; never hold an app whose version cannot be read (`docs/code/apps.md`, 2026-11-26, #5397).
-
-## Kept files after sleep (#10903)
-
-The chat reads only the signed-in person's files for its current thread
-through the desktop bridge routes. A download leaves the file in its
-handoff until explicit removal. Retries go through the same grouped rule
-and computer approvals as a wake. Desktop apps advertise chunkedReturn
-for staged exclusive writes. Keep the fallback for older apps and verify
-the readback before deleting a handoff. Run the lid-return tests and the
-isolated lid-return.e2e.test.ts separately.

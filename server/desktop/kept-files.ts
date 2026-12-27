@@ -19,7 +19,7 @@ export function keptEntries(root: string | undefined, host: LidReturnHost | unde
       const busy = running.has(directory);
       for (const file of bundle.returns) {
         const state = journal.files[file.path] ?? {};
-        if (state.at || !(state.saved || state.queued || state.refused || state.rule || journal.denied || computer?.legacy || computer?.blocked)) continue;
+        if (state.at || !(state.declined || state.saved || state.queued || state.refused || state.rule || journal.denied || computer?.legacy || computer?.blocked)) continue;
         const meta = bundle.workspaceFiles.find(item => item.path === file.path)!;
         const refused = state.refused ?? "";
         const reason = computer?.legacy || /1 MiB|older app/i.test(refused) ? "legacy"
@@ -64,7 +64,8 @@ export function changeEntries(entries: ReturnType<typeof keptEntries>, ids: stri
         state.saved = action === "saved";
         state.queued = action === "retry";
       }
-      if (action === "retry") delete journal.denied;
+      // The other files keep their answer for the current wake.
+      // An explicit retry passes selected paths to returnBundle.
     }
     saveJournal(directory, journal, bundle.threadId, host?.atRest);
     if (action === "retry") retry(directory, bundle.computerId, paths);

@@ -669,3 +669,43 @@ it("only the owner can recover a refusal and a download survives until removal",
   expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "remove")).toBe(true);
   expect(bundlesOnServer(made)).toEqual([]);
 });
+
+it("retrying one refusal keeps the other visible and stops sending on another no", async () => {
+  const made = world();
+  const maple = asleep(made, { "first.txt": TEXT, "second.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const files = () => made.bridges.keptFiles(ADA, THREAD);
+  const first = files()[0]!.id;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(files()).toHaveLength(2);
+  expect(files()[0]).toMatchObject({ queued: false, again: true });
+  made.state.answer = true;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(maple.files()).toEqual(["first.txt"]);
+  expect(files().map(file => file.name)).toEqual(["second.txt"]);
+});
+
+it("an updated app can recover a file refused by an older app", async () => {
+  const made = world();
+  const maple = asleep(made, { "large.txt": "a".repeat(1_200_000) });
+  maple.chunked = false;
+  maple.connect();
+  await maple.work();
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.reason).toBe("legacy");
+  maple.chunked = true;
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["large.txt"]);
+});
+
+it("keeps verification offsets above one GiB valid without changing attachment staging", async () => {
+  const { desktopBridgeOperation } = await import("./desktop-bridge-operation.ts");
+  const read = { action: "read_file", path: "report", encoding: "base64", offset: 2 ** 31 };
+  expect(desktopBridgeOperation.safeParse(read).success).toBe(true);
+  expect(desktopBridgeOperation.safeParse({ ...read, action: "stage_file" }).success).toBe(false);
+});

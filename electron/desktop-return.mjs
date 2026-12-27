@@ -1,0 +1,67 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+
+export async function registerReturns(body, connect) {
+  if (body.capabilities.exclusiveWrite) {
+    try { return await connect({ ...body, capabilities: { ...body.capabilities, chunkedReturn: true } }); }
+    catch (error) { if (error?.status !== 400) throw error; }
+  }
+  return connect(body);
+}
+
+export function validReturnChunk(operation) {
+  return operation.exclusive === true && typeof operation.transfer === "string" &&
+    /^[a-f0-9-]{36}$/.test(operation.transfer) && Number.isSafeInteger(operation.position) &&
+    operation.position >= 0 && typeof operation.final === "boolean";
+}
+
+// Keep the handle private across chunks. Publishing with link is atomic and
+// fails if the name (even a symlink) has appeared during the transfer.
+const returnsInFlight = new Map();
+async function receiveReturn(target, { transfer, position, final }, data) {
+  let entry = returnsInFlight.get(transfer);
+  if (!entry && position === 0) {
+    const temp = path.join(path.dirname(target), ".return-" + randomUUID());
+    const handle = await fs.open(temp, "wx", 0o600);
+    entry = { temp, target, handle, offset: 0 };
+    returnsInFlight.set(transfer, entry);
+  }
+  if (!entry || entry.target !== target || entry.offset !== position || entry.busy) throw new Error("Return chunks out of order");
+  entry.busy = true;
+  clearTimeout(entry.timer);
+  const discard = async () => {
+    returnsInFlight.delete(transfer);
+    await entry.handle.close().catch(() => {});
+    await fs.unlink(entry.temp).catch(() => {});
+  };
+  try {
+    await entry.handle.writeFile(data);
+    entry.offset += data.length;
+    if (final) {
+      await entry.handle.close();
+      await fs.link(entry.temp, target);
+      await discard();
+    } else {
+      entry.busy = false;
+      entry.timer = setTimeout(discard, 180000);
+      entry.timer.unref();
+    }
+    return { content: [{ type: "text", text: "received " + entry.offset }] };
+  } catch (error) {
+    await discard();
+    throw error;
+  }
+}
+
+export async function writeDesktopFile(target, operation, checkParents) {
+  const data = Buffer.from(operation.content ?? "", operation.encoding === "base64" ? "base64" : "utf8");
+  // The ordinary tool still takes one write. A return's size is independent
+  // of this per-message bound.
+  if (data.length > 1024 * 1024) throw new Error("Files are limited to 1 MiB per write");
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await checkParents();
+  if (operation.transfer) return receiveReturn(target, operation, data);
+  await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+  return { content: [{ type: "text", text: "wrote " + data.length + " bytes to " + target }] };
+}

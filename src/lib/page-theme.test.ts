@@ -83,6 +83,14 @@ const FULL: WidgetThemeTokens = Object.fromEntries(WIDGET_THEME_TOKENS.map((name
     : `#${(0x100000 + index).toString(16)}`]));
 
 describe("the whole theme (#9949)", () => {
+  it("exposes every app token by name without overwriting the small corner", () => {
+    const tokens: WidgetThemeTokens = { ...FULL, "--radius-sm": "3px", "--radius-lg": "8px" };
+    for (const css of [widgetThemeFromTokens(tokens).css, pageThemeVars("dark", tokens).split("@media")[0]!]) {
+      const declarations = new Map(css.slice(css.indexOf("{") + 1, -1).split(";").map((pair) => pair.split(":") as [string, string]));
+      for (const name of WIDGET_THEME_TOKENS) expect(declarations.get(name), name).toBe(tokens[name]);
+    }
+  });
+
   it("knows every token family of the app's stylesheets", () => {
     const file = join(process.cwd(), "src", "lib", "widget-tokens.generated.ts");
     expect(readFileSync(file, "utf8")).toBe(widgetTokensSource());

@@ -138,6 +138,8 @@ it("finds a project's pages and opens its conversations and creations from Recen
   try {
     act(() => projectsSwitch.set("on"));
     expect(all("[data-page-app]")).toHaveLength(2);
+    expect(q("[data-library-project]")?.textContent).toContain("Nimbus");
+    expect(q("[data-library-no-match]")).toBeNull();
     await click("[data-library-tab=recents]");
     await type("Nimbus");
     await click("[data-library-project]");

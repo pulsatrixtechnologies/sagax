@@ -242,16 +242,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/engines/engine-transcripts.test.ts",
-      "test": "the backup's view of engine homes > sorts the files a backup must filter inside",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows denied removal of the database fixture. Verify backup handles are released before cleanup.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/sandboxd-k8s/sandboxd-k8s.test.ts",
       "test": "kubernetes exec variables (the API server's exec has no environment) > sets them for the real command (python3 loader), exactly as given",
       "platforms": [

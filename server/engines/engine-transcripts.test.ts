@@ -330,7 +330,12 @@ describe("the backup's view of engine homes", () => {
   it("sorts the files a backup must filter inside", () => {
     const data = temp();
     const db = join(data, "state_5.sqlite");
-    new DatabaseSync(db).exec("CREATE TABLE t (id TEXT)");
+    const fixture = new DatabaseSync(db);
+    try {
+      fixture.exec("CREATE TABLE t (id TEXT)");
+    } finally {
+      fixture.close();
+    }
     expect(engineStoreKind("principals/p/claude/history.jsonl", join(data, "none"))).toBe("history");
     expect(engineStoreKind("principals/p/grok/.grok/logs/unified.jsonl", join(data, "none"))).toBe("logs");
     expect(engineStoreKind("principals/p/claude/.claude.json", join(data, "none"))).toBe("settings");

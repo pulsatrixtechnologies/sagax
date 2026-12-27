@@ -146,6 +146,43 @@ describe("POST /api/insights/events", () => {
     expect(rows[0]!.d).toBeUndefined();
   });
 
+  it("writes answer.shared and action.taken with the server's time and no payload", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const { call } = harness(dir);
+    const { sent: answer } = await call("POST", "/api/insights/events", {
+      events: [
+        { n: "answer.shared", s: "web", v: "0.8.215" },
+        { n: "action.taken" },
+        // a payload on either is outside the catalog: never conversation text
+        { n: "answer.shared", d: { text: "hello" } },
+        { n: "action.taken", d: { kind: "delete" } },
+      ],
+    });
+    expect(answer?.status).toBe(200);
+    const rows = storedRows(dir);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.n)).toEqual(["answer.shared", "action.taken"]);
+    expect(rows[0]!.s).toBe("web");
+    expect(rows[0]!.v).toBe("0.8.215");
+    for (const row of rows) {
+      expect(row.d).toBeUndefined();
+      expect(row.x).toBe(sessionTokenFor("s-insights-1"));
+      expect(Date.parse(String(row.t)) % (5 * 60_000)).toBe(0);
+    }
+  });
+
+  it("writes nothing of the new names while the flag is off", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => false);
+    const { call } = harness(dir);
+    const off = await call("POST", "/api/insights/events", {
+      events: [{ n: "answer.shared" }, { n: "action.taken" }],
+    });
+    expect(off.sent?.status).toBe(200);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
+  });
+
   it("draws no token while the flag is off", async () => {
     const dir = tempDataDir();
     clearInsightsTokens();

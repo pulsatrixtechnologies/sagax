@@ -130,6 +130,8 @@ describe("the screen's state and words", () => {
     expect(remoteControllable(view)).toBe(true);
     expect(remoteControllable({ ...view, os: "macos" })).toBe(false);
     expect(remoteControllable({ ...view, osKnown: false })).toBe(false);
+    expect(remoteControllable({ ...view, os: "linux", client: "app", screenReadOnly: true })).toBe(false);
+    expect(remoteControllable({ ...view, os: "macos", client: "app", screenDenied: true })).toBe(false);
     expect(remoteHasScreen(view)).toBe(true);
     expect(remoteHasScreen({ ...view, headless: true })).toBe(false);
     expect(remoteHasScreen({ ...view, state: "ended" })).toBe(false);
@@ -215,6 +217,11 @@ describe("the chat screen card", () => {
     expect(document.body.textContent).toContain(t("remoteSession.screenReadOnlyHint"));
     const before = requests.filter((request) => request.url.endsWith("/screen")).length;
     await act(async () => { button(t("remoteSession.retry"))!.click(); });
+    expect(requests).toContainEqual({ url: `/api/bots/wren/remote-sessions/${view.id}/os`, method: "POST" });
+    if (screenAsks) {
+      expect(requests.some((request) => request.url.endsWith("/screen"))).toBe(false);
+      return;
+    }
     await flush();
     expect(requests.filter((request) => request.url.endsWith("/screen")).length).toBeGreaterThan(before);
   });

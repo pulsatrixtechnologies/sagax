@@ -87,7 +87,7 @@ extension DemoServer {
         threadFiles = [
             DemoThreadFile(
                 id: DemoFileID.plan, threadId: "demo-thread-atlas", messageId: "atlas-4",
-                source: "written", name: t("weekly-plan.md", "plan-semaine.md"),
+                source: "attachment", name: t("weekly-plan.md", "plan-semaine.md"),
                 mime: "text/markdown", at: base - 11 * 60_000, size: planText.count,
                 available: true, path: "/demo/files/weekly-plan.md", pinned: true, bytes: planText
             ),

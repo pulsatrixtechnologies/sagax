@@ -119,7 +119,7 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
-        if zones.contains(.duetHeader) || zones.contains(.appearanceChoices) { return "Customize" }
+        if zones.contains(.duetPlaceParts) || zones.contains(.appearanceChoices) { return "Customize" }
         return zones == [.composerBar] || zones == [.grokBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
@@ -339,6 +339,24 @@ struct UILayoutEditor: View {
         case "botAccent": "Accent"
         case "reviewMode": "Review mode"
         case "exceptions": "My rules"
+        case "pagesCreate": "Creation card"
+        case "pagesTools": "Filters"
+        case "pagesList": "Finished work"
+        case "pagesTemplates": "Templates"
+        case "pagesSort": "Sort order"
+        case "pagesTypes": "Types"
+        case "pagesSearch": "Search"
+        case "pagesLayout": "List or grid"
+        case "sessionsNew": "New session"
+        case "sessionsNeedsYou": "Needs you"
+        case "sessionsWorking": "Working"
+        case "sessionsReady": "Ready"
+        case "sessionsPaused": "Paused until it reconnects"
+        case "placeBot": "The bot beside the title"
+        case "pagesThumbs": "Thumbnails"
+        case "pagesMore": "Row menu"
+        case "pagesAdd": "Create button"
+        case "sessionsRefresh": "Refresh button"
         default: "Message field"
         }
     }
@@ -374,6 +392,10 @@ private extension UILayout.Zone {
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
         case .duetParts, .grokParts: "Other parts"
+        case .duetPages: "Pages, sections"
+        case .duetPagesTools: "Pages, filters"
+        case .duetComputer: "Computer, sections"
+        case .duetPlaceParts: "Pages and Computer, other parts"
         case .grokCard: "Plus menu"
         case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
@@ -400,8 +422,11 @@ extension UILayout.Zone {
 
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] + duetPagesPlace + [.duetComputer] : Theme.isGrok ? grok : [.composerBar]
     }
+
+    /// What Duet's Pages place lists when it is customized from there.
+    static var duetPagesPlace: [UILayout.Zone] { [.duetPages, .duetPagesTools, .duetPlaceParts] }
 
     private static var grok: [UILayout.Zone] {
         [.grokBar, .grokCard] + (UIDevice.current.userInterfaceIdiom == .phone ? [.grokSearch] : []) + [.grokParts, .appearanceChoices, .reviewChoices]

@@ -51,8 +51,9 @@ struct ComputerView: View {
     /// Embedded: open the full screen view.
     var onFullScreen: (() -> Void)?
 
-    init(bot: Bot, remoteSession: RemoteSessionView? = nil, embeddedWidth: CGFloat? = nil, onFullScreen: (() -> Void)? = nil) {
+    init(bot: Bot, remoteSession: RemoteSessionView? = nil, embeddedWidth: CGFloat? = nil, onFullScreen: (() -> Void)? = nil, picked: String? = nil) {
         self.bot = bot
+        _picked = State(initialValue: picked)
         self.embeddedWidth = embeddedWidth
         self.onFullScreen = onFullScreen
         _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
@@ -101,6 +102,8 @@ struct ComputerView: View {
     /// Local VM or This computer, connected or not).
     private var showsLocal: Bool {
         if let chosen { return chosen != .cloud }
+        // a computer opened by name: never the cloud's screen while the list is on its way
+        if let picked, picked.hasPrefix("desktop:") { return true }
         return showsLocalVm
     }
 
@@ -628,7 +631,17 @@ struct ComputerView: View {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder
     private var waiting: some View {
+        // Duet draws a computer at rest: the stage is never bare black
+        if Theme.isDuet, controller.noComputer || offline || !(current.busy == true || controller.isHeld) {
+            DuetStageRest(name: current.name, offline: offline, none: controller.noComputer)
+        } else {
+            waitingWords
+        }
+    }
+
+    private var waitingWords: some View {
         VStack(spacing: 8) {
             if controller.noComputer {
                 Image(systemName: "desktopcomputer.trianglebadge.exclamationmark")

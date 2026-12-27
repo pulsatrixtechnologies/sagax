@@ -18,6 +18,9 @@ public struct UILayout {
         /// call, the drawer's sections, and the parts that stand alone and
         /// are only shown or hidden. Kept as stored by the other clients too.
         case duetCall, duetDrawer, duetParts
+        /// Duet's Pages and Computer places: their sections, the row of
+        /// filters, and the parts that stand alone.
+        case duetPages, duetPagesTools, duetComputer, duetPlaceParts
         /// The reference layout's message bar: the microphone is a button like
         /// the others there. Until it is edited it follows `composerBar`.
         case grokBar
@@ -50,6 +53,10 @@ public struct UILayout {
             case .duetCall: ["callMute", "callEnd"]
             case .duetDrawer: ["topics", "bots"]
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
+            case .duetPages: ["pagesCreate", "pagesTools", "pagesList", "pagesTemplates"]
+            case .duetPagesTools: ["pagesSort", "pagesTypes", "pagesSearch", "pagesLayout"]
+            case .duetComputer: ["sessionsNew", "sessionsNeedsYou", "sessionsWorking", "sessionsReady", "sessionsPaused"]
+            case .duetPlaceParts: ["placeBot", "pagesThumbs", "pagesMore", "pagesAdd", "sessionsRefresh"]
             case .grokBar: ["plus", "usage", "dictation", "voice"]
             case .grokCard: ["photos", "camera", "scan", "files"]
             case .grokSearch: SearchScope.allCases.map(\.rawValue)
@@ -60,9 +67,9 @@ public struct UILayout {
         }
 
         /// Whether the order of this zone's items is drawn. The parts of
-        /// `duetParts` and of `grokParts` each stand in a place of their own:
+        /// `duetParts`, `duetPlaceParts` and `grokParts` each stand in a place of their own:
         /// they are shown or hidden, never moved.
-        public var ordered: Bool { self != .duetParts && self != .grokParts }
+        public var ordered: Bool { self != .duetParts && self != .duetPlaceParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }

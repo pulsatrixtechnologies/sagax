@@ -600,7 +600,7 @@ export const HELD_NOTE = {
   "approval.held.customRule": "Your rule asks you first for this.",
   "approval.held.connectorNoDetails": "Grok did not share this call's details. Allow it only if you asked for it.",
   "approval.held.heard": "The bot asked while summarizing the meeting or conversation.",
-  "approval.held.confined": "Asked while the bot handled an email or a phone message it received.",
+  "approval.held.confined": "Asked while the bot handled an email, a phone message or an event it received.",
 } as const;
 
 export type HeldNoteKey = keyof typeof HELD_NOTE;

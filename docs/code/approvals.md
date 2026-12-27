@@ -169,7 +169,7 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
-- What comes from outside (a confined turn: an email or a phone message woke it)
+- What comes from outside (a confined turn: an email, a phone message or another trigger woke it)
   keeps and is answered by its own rules (D-20261222-102, M-20261224-016):
   - "Always allow" on its card keeps that very request (the same tool, every
     argument, the same folder) from that source: the number for a text
@@ -219,10 +219,11 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   was kept (D-20261222-025, `docs/code/reach.md`). Any other request asks
   (D-20261222-102): everything a text asks, these files included; and by email, one that
   only reads, runs or names what is in these folders, a file of that name in another
-  project, another bot's folder or another system, and a command that is hard to read. **Known limit:** until an operating
-  system barrier holds what such a turn starts (#10463), a command the person allowed on
-  a card can still change one of these files in a way the server does not read. Nothing
-  is put back: what the person changes, in the app or by hand, stays.
+  project, another bot's folder or another system, and a command that is hard to read.
+  On macOS an approval leaves the operating system's write restrictions on the
+  engine and its descendants in place (#10463). Elsewhere a command allowed on a
+  card can still change a settings file in a way the server does not read.
+  Changes the person makes in the app or by hand stay.
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.

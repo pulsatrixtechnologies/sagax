@@ -14,8 +14,18 @@ import { otherAuthorName, viewerActorId } from "@/lib/viewer";
 import { nudgeLineText } from "@/lib/nudge-line";
 import { sidebarGoalRunPreview } from "@/lib/sidebar-layout";
 import { roomSpeakerIds } from "@/lib/room-threads";
+import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard";
 import { isClientCancellation } from "../../../shared/client-cancel";
 import type { Bot, ConfigStatus, Group, InstanceInfo, Message } from "@/state/store";
+
+/** Match the chat before flattening Markdown or adding a speaker name. */
+function previewMessage(messages: Message[]): Message | undefined {
+  const last = lastSpokenLine(messages, (message) =>
+    message.role === "bot" && message.kind === "text" && isPureLeakedSystemHarnessMessage(message.text));
+  if (last?.role !== "bot" || last.kind !== "text" || !last.text) return last;
+  const text = stripLeakedSystemHarnessMessages(last.text);
+  return text === last.text ? last : { ...last, text };
+}
 
 /** #9918: a wait's end notice (wait_until) reads in the reader's language,
  * the way the conversation itself draws it, from the key and the values the
@@ -51,7 +61,7 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
   }
   if (group.working) return t("sidebar.preview.teamWorking");
   // the bot's last words, never a silent run receipt (#2081)
-  const last = lastSpokenLine(group.messages);
+  const last = previewMessage(group.messages);
   if (!last) return t("sidebar.preview.noMessages");
   const notice = waitNoticeText(last);
   if (notice) return notice;
@@ -129,7 +139,7 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
   // the harness's receipts (digest, compaction) to the reply a person reads
   // (#2081) and past a run receipt with nothing to read: the preview is the
   // bot's last words, never "Routine ... failed"
-  const last = lastSpokenLine(visible);
+  const last = previewMessage(visible);
   if (!last) return "";
   // #9918: a wait's end notice reads in the reader's language
   const notice = waitNoticeText(last);

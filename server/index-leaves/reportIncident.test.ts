@@ -90,8 +90,9 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
       incidentLedger: { note: () => ({ muted: false, count: 1, mayRetry: true }) },
       threadBusy: () => busy,
       startTurn: async (_bot: string, text: string, turn: Record<string, any>) => { started.push({ text, ...turn }); },
-      botmailConfined: { setOff: (by: unknown) => { asked.push(by); return confined ? { confined } : {}; } },
+      botmailConfined: { openingSource: () => "calendar", setOff: (by: unknown) => { asked.push(by); return confined ? { confined } : {}; } },
     });
+    if (confined) tasks.push({ threadId: "previous", title: "Team incidents", openedBy: { confined, source: "botmail" } });
     const run = { id: "run-1" };
     const report = (setOffBy?: { runs: unknown[] }) => reportIncident({ kind: "routine-failed", bot: nova, threadId: "run-thread", detail: "the mailbox is full", run: "webhook", setOffBy });
     report({ runs: [run] });
@@ -100,6 +101,7 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
     expect(asked, "the run when it is one, else the conversation that failed").toEqual([{ runs: [run] }, { threadId: "run-thread" }]);
     expect(started.map((turn) => [turn.threadId, turn.confined])).toEqual(Array(2).fill([confined ? "chief-confined" : "chief-incidents", confined]));
     expect(opened.map((task) => task.openedBy.confined), "opened once, then reused").toEqual(confined ? [true] : []);
+    if (confined) expect(opened[0]?.openedBy.source).toBe("calendar");
     expect(started[0]!.text.includes("retry_thread"), "a confined turn cannot hand work out").toBe(!confined);
   });
 

@@ -1524,6 +1524,7 @@
   "phone.signIn.sendCode": "Enviar um código por e-mail",
   "phone.signIn.tailnetNote": "O outro dispositivo precisa estar na mesma tailnet.",
   "phone.signIn.timedOut": "O acesso seguro está demorando mais que o esperado. Tente de novo ou pareie direto nesta Wi-Fi.",
+  "signIn.rowLabel": "Entre em {site}",
   "phone.signIn.title": "Entre para parear com segurança",
   "phone.signIn.unavailable": "O acesso remoto online não está disponível agora. Você ainda pode parear direto na mesma Wi-Fi.",
   "phone.signIn.verify": "Verificar e continuar",

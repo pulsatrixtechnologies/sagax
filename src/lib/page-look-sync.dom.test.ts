@@ -5,7 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resetPageLookSync, sendPageLook, usePageSkin } from "./page-look-sync";
+import { currentPageLook, resetPageLookSync, sendPageLook, usePageSkin } from "./page-look-sync";
 import { decodeSkinTokens, SKIN_PARAM_MAX, skinRevision, themeRevision } from "./page-theme";
 import { fallbackWidgetTokens, WIDGET_THEME_TOKENS, widgetThemeFromTokens, type WidgetTheme, type WidgetThemeTokens } from "./widget-kit";
 
@@ -27,6 +27,24 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   resetPageLookSync();
+});
+
+it("keeps the active scheme's own colors and motion, and shared palette in the sibling", () => {
+  const html = document.documentElement;
+  const sheet = document.createElement("style");
+  sheet.textContent = '[data-skin="pulsatrix"]{--color-panel:black;--transition-duration-ui:180ms}[data-skin="pulsatrix-light"]{--color-panel:white;--identity-green:green}';
+  document.head.append(sheet);
+  try {
+    html.dataset.skin = "pulsatrix";
+    html.style.cssText = "--color-panel:#222333;--identity-green:#087654;--transition-duration-ui:80ms";
+    const look = currentPageLook(document, false);
+    expect(look?.dark).toMatchObject({ "--color-panel": "#222333", "--transition-duration-ui": "80ms" });
+    expect(look?.light).toMatchObject({ "--color-panel": "white", "--identity-green": "#087654" });
+  } finally {
+    sheet.remove();
+    html.removeAttribute("style");
+    delete html.dataset.skin;
+  }
 });
 
 describe("usePageSkin", () => {

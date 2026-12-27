@@ -170,7 +170,7 @@ struct ApprovalDetailSheet: View {
     /// line and it says more than the question.
     private var titleLine: String? {
         if card.rulesChangeRequest != nil { return nil }
-        let text = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = card.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || text == title ? nil : text
     }
 

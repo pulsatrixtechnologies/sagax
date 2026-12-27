@@ -285,7 +285,7 @@ struct CardView: View {
     /// run a command", in the app's language); every other card its title.
     private func cardTitle(_ card: OptionCard) -> String {
         if let request = card.rulesChangeRequest { return request.title }
-        guard let rule = AllowRuleText.savedRule(card) else { return card.title }
+        guard let rule = AllowRuleText.savedRule(card) else { return card.displayTitle }
         let action = AllowRuleText.action(of: rule) ?? .of(tool: card.tool)
         let name = message.from?.name ?? chat.name
         return String(localized: "\(name) wants to \(ApprovalDock.phrase(action))")

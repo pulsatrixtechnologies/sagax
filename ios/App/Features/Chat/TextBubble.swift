@@ -221,7 +221,8 @@ struct TextBubble: View {
                         .background { latencyProbe(.settled(message.id)) }
                         .accessibilityIdentifier("raw-markdown-\(message.id)")
                 } else {
-                    let markdown = RecordLinks.chipText(text: message.text, recordText: message.recordText) ?? ""
+                    let receipt = message.artifactCard == nil ? nil : message.text.flatMap(ServerText.savedPage)
+                    let markdown = RecordLinks.chipText(text: receipt ?? message.text, recordText: message.recordText) ?? ""
                     MarkdownText(
                         // #4572: a bot's record links draw as chips from `recordText`;
                         // everything else (copy, quote, speech) reads `text`

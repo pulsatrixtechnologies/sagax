@@ -22,6 +22,7 @@ struct MyProfileParityGallery: View {
                 }
             }
         }
+        .onAppear { ParityReady.shared.arrived(IPadParityScreen.myProfileBlocks.rawValue) }
         .environment(\.desktopTheme, phone ? DesktopTheme.of(palette) : theme)
     }
 

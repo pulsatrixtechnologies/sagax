@@ -391,6 +391,47 @@ enum IPadParityScreen: String, CaseIterable {
 }
 
 #if DEBUG
+/// simctl has no accessibility query. Mirror the identifier only once the
+/// requested destination has mounted and the launch overlay is gone.
+@MainActor
+final class ParityReady: ObservableObject {
+    static let shared = ParityReady()
+    @Published private(set) var identifier: String?
+    private let requested = UserDefaults.standard.string(forKey: "parityCapture")
+    private let folder = FileManager.default.temporaryDirectory
+
+    func mark(_ stage: String) {
+        guard requested != nil else { return }
+        try? String(ProcessInfo.processInfo.systemUptime).write(
+            to: folder.appendingPathComponent("parity-" + stage), atomically: true, encoding: .utf8)
+    }
+
+    func arrived(_ screen: String) {
+        guard let requested, !Task.isCancelled else { return }
+        if screen == requested || ParityScreen(argument: requested)?.rawValue == screen ||
+            IPadParityScreen(argument: requested)?.rawValue == screen {
+            mark("destination")
+            identifier = "parity." + requested
+        }
+    }
+
+    func publish(_ id: String) {
+        try? id.write(to: folder.appendingPathComponent("parity-ready"), atomically: true, encoding: .utf8)
+    }
+}
+
+struct ParityReadyMarker: View {
+    @ObservedObject private var ready = ParityReady.shared
+    var body: some View {
+        if let id = ready.identifier {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier(id)
+                .onAppear { ready.publish(id) }
+        }
+    }
+}
+
 struct ParityLaunch {
     let endpoint: URL
     let token: String
@@ -456,7 +497,7 @@ struct ParityScreenLauncher: ViewModifier {
                 if screen.opensAraChat {
                     // Wait for the fleet, then push Ara's chat the way a deep link does.
                     let name = ParityLaunch.current?.chatName ?? "Ara"
-                    for _ in 0..<150 {
+                    for _ in 0..<400 {
                         if let ara = session.state.bots.first(where: { $0.name == name }) {
                             session.openChat(threadId: ara.threadId)
                             return
@@ -470,8 +511,15 @@ struct ParityScreenLauncher: ViewModifier {
                     }
                     return
                 }
+                if screen == .home {
+                    while session.state.bots.isEmpty && !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 100_000_000)
+                    }
+                    ParityReady.shared.arrived(screen.rawValue)
+                    return
+                }
                 if screen.opensFromHome { return }
-                for _ in 0..<150 where session.state.bots.isEmpty {
+                for _ in 0..<400 where session.state.bots.isEmpty {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
                 presented = screen
@@ -484,7 +532,7 @@ struct ParityScreenLauncher: ViewModifier {
             }
             .themedFullScreenCover(isPresented: coverBinding) {
                 if presented == .themeGallery {
-                    ThemeGalleryView()
+                    ThemeGalleryView().onAppear { ParityReady.shared.arrived(ParityScreen.themeGallery.rawValue) }
                 } else {
                     ParityPlaceholderView(screen: presented ?? .home) { presented = nil }
                 }

@@ -102,7 +102,7 @@ final class ComposerWidthUITests: XCTestCase {
             let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 10))
             XCTAssertEqual(input.placeholderValue, "Message")
-            ParityShots.save("large-prompt-\(skin)", app)
+            ParityShots.save("large-prompt-\(skin)", app, ready: input)
         }
     }
 

@@ -667,6 +667,9 @@ struct DesktopShell: View {
                 // a group's panel docks in the same slot (GroupPanel.swift)
                 if roomOpen, let room = selectedPanelRoom {
                     AnyView(DesktopGroupPanel(room: room))
+                        #if DEBUG
+                        .onAppear { ParityReady.shared.arrived(IPadParityScreen.groupPanel.rawValue) }
+                        #endif
                         .frame(width: panel)
                         .background { DesktopColumnGround(fill: theme.app, line: theme.hairlineWeak, edge: .leading) }
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
@@ -1131,7 +1134,7 @@ private struct DesktopShellRouting: ViewModifier {
         case .mainCollapsed, .mainRail: model.presetDensity(.icons)
         default: model.presetDensity(.comfortable)
         }
-        for _ in 0..<150 {
+        for _ in 0..<400 {
             if screen == .groupChat || screen == .groupPanel {
                 // the room chat (Peer Managers), as the reference selects it;
                 // group-panel: its header pill opened the panel
@@ -1169,6 +1172,9 @@ private struct DesktopShellRouting: ViewModifier {
                     model.show(notice: DesktopNotice(kind: .threadGone, botName: "Helix"), clearsAfter: 600)
                 }
                 await applyParitySidebar(screen)
+                if !screen.isDesktopChat && ![.panelDetails, .panelLibrary, .panelComputer].contains(screen) {
+                    ParityReady.shared.arrived(screen.rawValue)
+                }
                 return
             }
             try? await Task.sleep(nanoseconds: 100_000_000)

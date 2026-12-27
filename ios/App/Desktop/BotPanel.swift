@@ -198,6 +198,13 @@ private struct BotPanelContent: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Bot panel"))
         .accessibilityIdentifier("desktop-bot-panel")
+        #if DEBUG
+        .onAppear {
+            if let screen = ParityLaunch.current?.iPadScreen, [.panelDetails, .panelLibrary, .panelComputer].contains(screen), screen.panelTab == tab {
+                ParityReady.shared.arrived(screen.rawValue)
+            }
+        }
+        #endif
     }
 
     // MARK: Top bar

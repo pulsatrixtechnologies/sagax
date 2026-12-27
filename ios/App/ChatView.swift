@@ -798,6 +798,10 @@ struct ChatView: View {
                 openBotConversation = (split.leading + split.inline).first
             }
             await pageDebugLaunch()
+            ParityReady.shared.arrived(ParityScreen.chat.rawValue)
+            if ProcessInfo.processInfo.arguments.contains("-cards-preview") {
+                ParityReady.shared.arrived(ProcessInfo.processInfo.arguments.contains("-cards-top") ? "cards-top" : "cards")
+            }
             if let screen = ParityLaunch.current?.screen {
                 if screen.opensComputer { showingComputer = true }
                 if screen.opensProfile {
@@ -1329,7 +1333,12 @@ struct ChatView: View {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
                 })
 #if DEBUG
-                .task { await desktopParityLaunch(proxy) }
+                .task {
+                    await desktopParityLaunch(proxy)
+                    if desktopChat != nil, let screen = DesktopChatParity.screen, screen.isDesktopChat, !messages.isEmpty {
+                        ParityReady.shared.arrived(screen.rawValue)
+                    }
+                }
 #endif
                 .task(id: desktopRoom?.id) {
                     guard desktopRoom != nil else { return }

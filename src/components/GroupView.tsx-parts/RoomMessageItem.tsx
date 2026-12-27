@@ -39,6 +39,7 @@ import { RosterLine } from "../RosterLine";
 import { ConversationRoutineToggle } from "../RoutineToggleLine";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
 import { RoomTextMessage } from "./RoomTextMessage";
+import type { RunStamp } from "@/lib/run-stamps";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import type { MentionPeer } from "@/lib/mentions";
 import { roomAuthor } from "@/lib/room-authors";
@@ -62,6 +63,7 @@ export function RoomMessageItem({
   mentionPeers,
   transcript,
   emergingId,
+  runStamp,
   newestMessageId,
   newestUserMessageId,
   onReply,
@@ -92,6 +94,8 @@ export function RoomMessageItem({
   mentionPeers: MentionPeer[];
   transcript: Message[];
   emergingId?: string | null;
+  /** The run's end time (src/lib/run-stamps.ts). */
+  runStamp?: RunStamp;
   newestMessageId?: string;
   newestUserMessageId?: string;
   onReply: (message: Message) => void;
@@ -248,6 +252,7 @@ export function RoomMessageItem({
           mentionPeers={mentionPeers}
           transcript={transcript}
           emerging={m.id === emergingId}
+          runStamp={runStamp}
           eager={m.id === newestMessageId || m.id === newestUserMessageId}
           mine={mine}
           joinsAbove={joinsAbove}

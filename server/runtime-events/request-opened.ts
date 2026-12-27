@@ -3,7 +3,7 @@
 import { alwaysAllowHolds, askRuleReplacedBy } from "../approvals/always-allow-holds.ts";
 import { TASK_WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { toolChangesRules } from "../../shared/step-up.ts";
-import { mcpAllowKey } from "../../shared/approval-describe.ts";
+import { mcpAllowKey, parseArgs } from "../../shared/approval-describe.ts";
 import { CONFIDENTIAL_CARD_REFUSED } from "../threads/confidential-threads.ts";
 import { DATA_DIR } from "../config.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
@@ -20,6 +20,7 @@ import {
   ownerModeForTurn,
   perspicaxSelfAnswer,
   perspicaxSelfAnswerAt,
+  perspicaxTool,
 } from "../approvals/owner-autonomy.ts";
 import {
   cardRuleCandidate,
@@ -63,6 +64,7 @@ import { turnGround } from "../index-leaves/turnGround.ts";
 import { reachesEngineSettings } from "../workspace/engine-settings-reach.ts";
 import { takeCallArguments } from "../harness/call-arguments.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
+import { callAsksItself } from "../request-pipeline/unproven-action.ts";
 import { callLineLaunchRead } from "../voice/call-line-check.ts";
 /** The call a request names, as the person's and the organization's rules
  * read it (shared/custom-rules.ts): an engine's request.opened, whichever
@@ -112,6 +114,12 @@ const ruleCall = (event: any, tool: string) => ({
 });
 /** Such a turn asks for every built-in: a read of a file in its own folder is no action to confirm; a command is. */
 const readsOwnFolder = (event: any): boolean => event.launchFolderRead === true && !event.command;
+
+/** A phone call by the connector's own tool, in a turn something from outside woke: asked once, where it is placed. */
+function askedWherePlaced(host: any, event: any, asker: any): boolean {
+  const tool = event.mcpTool ?? event.tool;
+  return perspicaxTool(tool) !== null && !host.foreignToolSpelling(tool, host.foreignMcpServerNames(asker, event.threadId)) && callAsksItself(host, event.threadId, tool, parseArgs(event.input));
+}
 
 export function handleRequestOpened(event: any, ctx: any, host: any): void {
   const {
@@ -187,7 +195,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       const emailDraftRequest = permission && event.requestId && asker
         ? host.takeEmailSendPass(event.threadId, asker.id, event.mcpTool ?? event.tool, event.input)
         : null;
-      const emailDraftCall = emailDraftRequest !== null;
+      const emailDraftCall = emailDraftRequest !== null, callAsks = permission && event.requestId && asker ? askedWherePlaced(host, event, asker) : false;
       // #4638: the person's Post on an X draft card answers the bot's own X call carrying exactly that text
       const xPostCall = Boolean(permission && event.requestId && asker && host.takeXPostPass(event.threadId, asker.id, event.mcpTool ?? event.tool, event.input));
       const safetyWho = permission && event.requestId ? host.safetyPrincipal(event.threadId) : undefined;
@@ -210,7 +218,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           ...(asker ? { botId: asker.id } : {})
         })
         : null;
-      const safetyEffect = emailDraftCall && reviewedSafety && reviewedSafety.kind !== "allow"
+      const safetyEffect = (emailDraftCall || callAsks) && reviewedSafety && reviewedSafety.kind !== "allow"
         && reviewedSafety.classKey === "outbound:send" && (reviewedSafety.verdict.code === "safer" || reviewedSafety.verdict.code === "confirm")
         ? null
         : reviewedSafety;
@@ -508,7 +516,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, callAsks, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy });
       break;
     }
   }
@@ -517,7 +525,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, callAsks, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too
@@ -618,6 +626,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
           providerToolAllowed: Boolean(toolAllowKey && host.botForThread(asker.id, event.threadId)?.alwaysAllow?.includes(toolAllowKey)),
           commandAllowed: Boolean(command && host.commandAllowlist.matches(asker.id, command)),
           safetyHold: safetyEffect?.kind === "hold",
+          callAsksItself: callAsks && !strictCard,
           // A gate card stays a person's choice. Reads the gate already
           // trusts never reach this branch.
           safetyAllow: safetyEffect?.kind === "allow" && safetyEffect.auto === true && event.sagaxGate !== true,

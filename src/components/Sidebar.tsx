@@ -1,4 +1,5 @@
 import { equalRows, peerBots } from "@/state/view-slices";
+import { useShellSidebar } from "@/lib/shell-facts";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import {
   memo,
@@ -9,8 +10,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
-  type RefObject,
+  type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -778,6 +778,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const railList = railLayout && viewport !== "phone";
   const workBot = railList && viewport === "wide" ? state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden) : undefined;
   const density = railList ? "tight" : ownDensity;
+  useShellSidebar(sidebarRef, density === "icons", showLogo);
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
   const actions = useSidebarBotActions({ state, dispatch, showThreads, open, onClose, remoteClient });
@@ -956,8 +957,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       // drawer below SIDEBAR_DRAWER_BELOW (~420), the automatic rail up to
       // SIDEBAR_AUTO_RAIL_BELOW, the person's own density above (#5985)
       data-sidebar-layout={viewport === "phone" ? "drawer" : autoRail ? "auto-rail" : "own"}
-      data-sidebar-density={density}
-      data-sidebar-logo={showLogo ? "" : undefined}
+      data-sidebar-density={density} data-sidebar-logo={showLogo ? "" : undefined}
       data-sidebar-surface=""
       style={density === "icons" ? { width: SIDEBAR_RAIL_WIDTH } : { width: sidebarWidth }}
       className={cn(

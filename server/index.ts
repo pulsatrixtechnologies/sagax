@@ -20651,13 +20651,13 @@ const webhooks = new WebhookManager({
   cancelQueued: (webhookId, message) => routines!.cancelQueuedWebhook(webhookId, message),
   pendingRuns: (webhookId) => routines!.activeWebhookRunCount(webhookId),
   // delivery:"post" webhooks land in a dedicated "Updates" task, never
-  // bot.threadId (the bot's currently-selected task) -- see
-  // resolvePostThread below. Fixes
+  // bot.threadId (the bot's currently-selected task) -- see resolvePostThread below.
   // Post to the thread named by the routine. The bot's selected thread may
   // have changed while the routine was running.
-  post: (botId, threadId, text) => {
+  post: (botId, threadId, text, webhookName) => {
     if (!store.bot(botId)) return;
-    const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
+    // The chat says the message came from that webhook; the turn it wakes stays an ordinary one [D-20261226-007].
+    const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true, relayVia: "webhook", relayAsk: { text: "", by: webhookName } });
     // News in its own thread like any reply: unread, so an activity row
     // reaches it while threads are hidden.
     store.patchTask(botId, threadId, { unread: true });

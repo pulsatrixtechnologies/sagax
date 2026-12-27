@@ -593,7 +593,7 @@ function MessagesListItem({
         }
         return (
           <>
-          {!user && m.relayVia && <RelayViaLabel message={m} />}
+          {!user && (m.relayVia || m.webhookPost) && <RelayViaLabel message={m} />}
           <Bubble
             message={m}
             emerging={emerging}

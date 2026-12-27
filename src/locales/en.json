@@ -2700,6 +2700,7 @@
   "chat.relayVia.label": "Where this came from: {via}",
   "chat.relayVia.by": "{via} · {by}",
   "chat.relayVia.organization": "Organization approval",
+  "chat.relayVia.webhook": "Webhook",
   "chat.relayVia.botForPerson": "{bot} for {person}",
   "chat.parallel.state.done": "Done",
   "chat.parallel.state.failed": "Did not finish",

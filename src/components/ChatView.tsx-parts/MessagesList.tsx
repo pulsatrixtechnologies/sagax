@@ -381,6 +381,6 @@ function canJoinToolRun(run: Extract<ListedItem, { kind: "run" }>, message: Mess
   if (!message.turnTerminal && message.id !== lastBotTextId) return false;
   const last = run.messages.at(-1)!;
   if (last.turnId !== message.turnId || startsNewStretch(last.at, message.at)) return false;
-  if (message.parallelTask || message.relayVia || message.from?.botId !== last.from?.botId) return false;
+  if (message.parallelTask || message.relayVia || message.webhookPost || message.from?.botId !== last.from?.botId) return false;
   return !run.messages.some((step) => shownCwWidget(step.tool));
 }

@@ -577,6 +577,19 @@ describe("memoized transcript rows", () => {
     )));
   }
 
+  it("keeps a legacy webhook post separate from the preceding tool card", () => {
+    const draw = toolList();
+    const call = { ...step("check", 3_000, "Read"), turnId: undefined };
+    const reply = { ...note("reply", 5_000, "Done"), turnId: undefined };
+    draw([ask, call, reply]);
+    expect(row(reply.id)?.contains(runs()[0]!)).toBe(true);
+    const post = { ...reply, id: "post", webhookPost: true };
+    draw([ask, call, post]);
+    expect(row(post.id)?.querySelector('[data-relay-via="webhook"]')).toBeTruthy();
+    expect(runs()).toHaveLength(1);
+    expect(row(post.id)?.contains(runs()[0]!)).toBe(false);
+  });
+
   it("refreshes the card inside an unchanged reply when its timing or calls change", () => {
     const start = note("start", 1_000, "Checking.");
     const reply = note("reply", 5_000, "Done");

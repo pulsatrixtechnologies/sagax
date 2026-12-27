@@ -5,6 +5,7 @@
 import "./crab-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { memo, useEffect, useId, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { CRAB_SKIN_TIER, type CrabSkin } from "../../shared/mascot-look";
@@ -256,6 +257,7 @@ export function CrabMascot({
 
   const rigOn = running && live;
   const stillPose = !rigOn && reducedShown?.blink ? { ...crabRestPose(), blink: reducedShown.blink, expression: reducedShown.expression } : null;
+  useStillShadow(root, ".crab-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

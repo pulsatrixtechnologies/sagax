@@ -265,7 +265,7 @@ const PICTURE_GATES = [
     "turnRequests(host, bot, engines, modeEngines, refused)",
     "const picked = forcedPick(modeRequest);", "if (!picked) return autoReadsPictures(request);",
     "return engineModelReadsPictures(modeEngines.find((engine) => engine.instanceId === instanceId), model, request.catalog)",
-    "engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker",
+    "const pool = withOwnerPhotoRow(host, bot, engines);", "engines: pool, photos: bot.imageModelSelection }, worker",
     "engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup",
   ] },
   { file: "server/index-leaves/modeEnginesNow.ts", calls: ["host.autoEnginesFor?.(bot, speaker, guestConfined, undefined, false, cachedOnly)"] },

@@ -12,7 +12,7 @@ import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFo
 import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../context/compact-prompt.ts";
+import { compactBotLast, compactBotLastWanted, isLocalTurnModel, localModelPrompt } from "../context/compact-prompt.ts";
 import { compactListedSchemaBytes } from "../context/context-buckets.ts";
 import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
@@ -55,7 +55,7 @@ function fillToolPurposes(state: TurnState): void {
 
 // What limit failover remembers of a dispatched turn: who pays, on which
 // engine, and what a retry needs.
-function createNoteTurnDispatch(host: StartTurnHost) {
+export function createNoteTurnDispatch(host: StartTurnHost) {
   const { autoPayerKey, isLocalModelId, limitFailover, limitScopeFor, ownerPaysForMember } = host;
 
   return function noteTurnDispatch(state: TurnState, localModel: boolean): void {
@@ -64,7 +64,7 @@ function createNoteTurnDispatch(host: StartTurnHost) {
     // Successful turns release the limit dispatch before answer checks run.
     const local = isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true;
     const request = host.directRequestOwners.get(state.threadId);
-    if (request) request.localModel = local || localModel;
+    if (request) request.localModel = isLocalTurnModel({ driverKind: state.instance.driverKind, model: state.model, localModel });
     limitFailover.noteDispatch(state.threadId, {
       botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
       payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
@@ -216,7 +216,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // for the person whose servers the turn's pi home names (piTurnPerson)
     const organization = IDENTITY.kind === "perspicax";
     const localModel = engineOnLocalModel(state.instance, state.model, organization, organization ? piTurnPerson(state.bot, state.speaker) : null);
-    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel });
+    const promptChoice = { ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel };
+    const wantsCompact = usesCompactPrompt(promptChoice);
     // #2037: Claude with localPrompt full still needs the bot's agents use
     // so native tool search can defer everything outside the core and pins.
     const needsAgentsUse = wantsCompact || state.instance.driverKind === "claudeAgent";
@@ -348,7 +349,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       state.promptParts = hidden.sections;
     }
     if (!state.warmOnly) turnTrace(state.threadId, "prompt-sections");
-    const localRoutes = localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model });
+    const localRoutes = localModelPrompt(promptChoice);
     const promptRefs = promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope);
     const publishPrompt = () => {
       state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"

@@ -175,7 +175,7 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
  * person there accepts each viewing), and the mouse and keyboard while
  * control is held. */
 export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
-  const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
+  const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control, os: view.osKnown === false ? undefined : view.os });
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it

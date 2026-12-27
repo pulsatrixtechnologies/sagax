@@ -68,6 +68,7 @@ export const boxes = {
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {
+    dotsName: [60, 12, 144, 32], dotsWrite: [0, 60, 342, 48],
     dotsMenu: [0, 104, 342, 36], dotsRead: [0, 187, 167, 36], dotsDictate: [175, 187, 167, 36],
     dotsAvatar: [175, 64, 167, 36], dotsCall: [0, 143, 167, 36], dotsChannels: [175, 143, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],

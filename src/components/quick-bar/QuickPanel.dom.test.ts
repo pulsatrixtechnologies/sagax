@@ -380,7 +380,7 @@ it("keeps Dot actions ordered, sends typed words through a live call and never o
   const root = createRoot(host);
   const input = vi.fn();
   const view: QuickView = {
-    dot: ["dotsDictate", "dotsRead", "dotsCall"],
+    dot: ["dotsDictate", "dotsRead", "dotsCall", "dotsWrite"],
     bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
     selected: "a", locale: "en", app: "Sagax",
     voice: { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } },
@@ -390,6 +390,8 @@ it("keeps Dot actions ordered, sends typed words through a live call and never o
     draw();
     const buttons = () => Array.from(host.querySelectorAll("button"), node => node.textContent);
     expect(buttons().slice(-2)).toEqual(["Dictate", "Read thread"]);
+    expect(host.querySelector("strong")).toBeNull();
+    expect(host.querySelector("button")!.style.backgroundColor).not.toBe("");
     host.querySelectorAll("button")[2]!.click();
     expect(input).toHaveBeenCalledWith({ kind: "read", botId: "a" });
     view.voice = { ...view.voice!, call: { startedAt: Date.now() } as NonNullable<QuickView["voice"]>["call"] };

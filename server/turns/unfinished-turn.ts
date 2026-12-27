@@ -95,7 +95,7 @@ export function endsWithAnnouncement(text: string, localModel = false): boolean 
   // A gerund can be the subject of a result ("Checking the logs showed
   // no errors"). Keep explicit work in progress ("Checking why it failed").
   const subject = sentence.split(/\b(?:why|whether|if|how|what|where|when|which|that)\b/i, 1)[0]!;
-  return !/\b(?:is|are|was|were|showed|shows|found|returned|failed|succeeded|completed|revealed)\b/i.test(subject);
+  return !/\b(?:is|are|was|were|showed|shows|found|returned|succeeded|revealed|(?:failed|completed)(?=$|[.!,:]|\s+(?:to|with|because|after|in|on|at)\b))\b/i.test(subject);
 }
 
 // A give-up opens the last sentence too: the bot says it cannot or will not

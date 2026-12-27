@@ -672,6 +672,7 @@ describe("announcements across local engines", () => {
   );
   it("re-asks for the same short action as the chat driver", () => {
     expect(decideUnfinishedTurn([text("Checking why it failed.")], local)).toBe("announced");
+    expect(decideUnfinishedTurn([text("Checking failed tests now.")], local)).toBe("announced");
     const rows = [text("Opening the report now.")];
     expect(decideUnfinishedTurn(rows, local)).toBe("announced");
     expect(decideUnfinishedTurn(rows, { ...local, actionNudged: true })).toBeNull();

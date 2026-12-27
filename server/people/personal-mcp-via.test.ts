@@ -35,6 +35,9 @@ describe("the addresses of a private network", () => {
     expect(personalMcpPathOf("https://mcp.example.com/mcp")).toBe("public");
     expect(personalMcpPathOf(LOCAL)).toBe("computer");
     expect(personalMcpPathOf("http://[::1]:3000/mcp")).toBe("computer");
+    expect(personalMcpPathOf("http://[::ffff:127.0.0.1]:3000/mcp")).toBe("computer");
+    expect(personalMcpPathOf("http://[::ffff:7fff:ffff]:3000/mcp")).toBe("computer");
+    expect(personalMcpPathOf("https://[::ffff:128.0.0.1]/mcp")).toBe("public");
     expect(personalMcpPathOf(LAN)).toBe("network");
     expect(personalMcpPathOf("http://workstation.example.ts.net:9001/mcp")).toBe("network");
     expect(personalMcpPathOf("")).toBe("public");

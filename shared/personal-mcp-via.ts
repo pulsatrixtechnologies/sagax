@@ -22,7 +22,10 @@ function hostOf(url: string): string {
 }
 
 const LOCAL_SUFFIXES = [".local", ".lan", ".home.arpa"];
-const loopback = (host: string): boolean => host === "::1" || host.endsWith(".localhost") || isLoopbackHost(host);
+// URL writes IPv4-mapped 127/8 in hex, e.g. ::ffff:7f00:1. Match the
+// server's isLoopbackMediaHost when choosing and checking the form path.
+const loopback = (host: string): boolean => host === "::1" || host.endsWith(".localhost")
+  || isLoopbackHost(host) || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host);
 
 /** Whether an address is one of a private network, from its text alone: an RFC
  * 1918 or unique local address, or a name only a local network answers (one

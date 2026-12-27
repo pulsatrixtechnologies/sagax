@@ -66,6 +66,17 @@ describe("where a personal server runs", () => {
     expect(path()).toBe("enrolled");
   });
 
+  it("keeps a mapped loopback address on this computer when chosen explicitly", async () => {
+    form();
+    const url = "http://[::ffff:127.0.0.1]:3000/mcp";
+    type("Address", url);
+    expect(path()).toBe("computer");
+    choose("Where it runs", "This computer");
+    flushSync(() => button("Add").click());
+    await vi.waitFor(() => expect(calls.add).toHaveBeenCalled());
+    expect(calls.add.mock.calls[0]![0]).toMatchObject({ url, auth: "none" });
+  });
+
   it("offers only the computers the person enrolled, by name and state, and sends the one chosen", async () => {
     form();
     choose("Where it runs", "Enrolled computer");

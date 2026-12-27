@@ -548,7 +548,7 @@ struct DesktopShell: View {
         let theme = DesktopTheme.of(themePalette)
         return GeometryReader { geometry in
             AnyView(content(width: geometry.size.width, theme: theme))
-                .onValueChange(of: textSize.isAccessibilitySize, initial: true) { model.accessibilityText = $0 }
+                .task(id: textSize.isAccessibilitySize) { model.accessibilityText = textSize.isAccessibilitySize }
                 .onValueChange(of: geometry.size.width, initial: true) { model.windowWidth = $0 }
         }
         // under the status bar: the time and the battery stay in sight, the

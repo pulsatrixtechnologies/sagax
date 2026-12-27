@@ -2254,7 +2254,7 @@ extension ChatListView {
             }
         }
         #if DEBUG
-        .onValueChange(of: [showingSearch, showingNewChat, showingNewGroup, showingCreateBot], initial: true) { _ in
+        .task(id: [showingSearch, showingNewChat, showingNewGroup, showingCreateBot]) {
             guard let screen = ParityLaunch.current?.screen else { return }
             switch screen {
             case .search where showingSearch, .searchTyped where showingSearch,

@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
 import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
+import type { RulesChangeRequestCardData } from "../../shared/rules-change-request";
 import { ruleRequestParts, type RuleRequestCardData } from "../../shared/rule-request";
 import { redactSecretsInText } from "../../shared/redact";
 import { humanizeToolIds } from "../../shared/tool-display-name";
@@ -245,14 +246,12 @@ export function ruleRequestLines(rule: RuleRequestCardData): string[] {
   return lines.map(redactSecretsInText);
 }
 
-type RulesChange = NonNullable<OptionCardData["rulesChangeRequest"]>;
-
-export function rulesChangeAction(request: RulesChange): string {
+export function rulesChangeAction(request: RulesChangeRequestCardData): string {
   const words = t(`memberRules.card.${request.action}`, { old: request.oldText ?? "", text: request.text ?? "" });
   return redactSecretsInText(words);
 }
 
-export function rulesChangeLines(request: RulesChange): string[] {
+export function rulesChangeLines(request: RulesChangeRequestCardData): string[] {
   const name = request.requestedBy === "" || !request.requestedByName ? t("memberRules.card.askerUnknown") : request.requestedByName;
   const lines = [redactSecretsInText(t("approval.askedByBot", { name })), rulesChangeAction(request)];
   if (request.set) lines.push(redactSecretsInText(t("memberRules.card.set", { set: request.set })));

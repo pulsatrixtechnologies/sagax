@@ -217,8 +217,20 @@ read refuses every edit (`board_unreadable`) and is never replaced.
 A bot's edits go through `PageBoards.editSelection`: an operation on a shape
 the person did not select, a new shape included, answers `outside` and changes
 nothing. The person's route refuses a bot acting for them (`selection_only`).
-No screen draws the board and no bot tool calls `editSelection` yet. Tests:
-`server/routes/page-board.test.ts`.
+
+**Shared board** in the page editor opens `PageBoard` (#9676, #9677).
+A board event stream on the same address keeps its editor presence and
+pointers separate from the reading link. Ink and text attached to an image
+store coordinates relative to the image. The marquee selects routes ahead
+of annotations. Click an annotation directly to select it.
+
+The editor sends selected stroke IDs and a request. The reader's bot gets
+only their polylines and the request, without tools. The server pairs the
+returned lines with the original IDs and versions. Reject discards the
+preview locally. Accept submits the reviewed operations with the selection.
+A version conflict cancels the whole proposal without discarding other edits.
+Tests live in `server/routes/page-board.test.ts`, `server/pages/published-pages.e2e.test.ts`
+and beside the editor in `src/components/page-mode-panels`.
 
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 

@@ -28,7 +28,7 @@ export function BoardReview({ name, request, shapes, proposal, stale, moved, acc
         </div>
       </>}
     </div>
-    {!stale && <div className="grid grid-cols-2 gap-2 border-t border-pane-edge p-4 pt-3 [&_button]:h-11">
+    {!stale && <div role="group" aria-label={t("pages.board.actions")} className="grid grid-cols-2 gap-2 border-t border-pane-edge p-4 pt-3 [&_button]:h-11">
       <BoardItems items={{
         reject: <button className="ui-button" onClick={reject}><X size={16}/>{t("pages.board.reject")}</button>,
         accept: <button className="ui-button ui-button-primary" onClick={accept}><Check size={16}/>{t("pages.board.accept")}</button>,

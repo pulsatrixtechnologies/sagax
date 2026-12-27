@@ -32,10 +32,11 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
   const [members, setMembers] = useState(false);
   const [zoom, setZoom] = useState(1);
   const input = useRef<HTMLInputElement>(null);
+  const boardRoot = useRef<HTMLDivElement>(null);
   const [past, setPast] = useState<BoardOperation[]>([]);
   const [future, setFuture] = useState<BoardOperation[]>([]);
   const entries = Object.values(shapes);
-  const image = entries.findLast(s => s.art?.type === "image")?.art;
+  const image = entries.slice().reverse().find(s => s.art?.type === "image")?.art;
   const linked = entries.some(s => s.art?.type !== "image" && s.art?.parent);
   const empty = board.revision >= 0 && !entries.length && tool === "select";
   const stale = proposal?.some(op => shapes[op.shapeId]?.version !== op.baseVersion) ?? false;
@@ -44,6 +45,11 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
   const locked = waiting || !!proposal;
   const count = ids.length === 1 ? t("pages.board.one") : t("pages.board.many",{n:ids.length});
   const pick = () => input.current?.click();
+  useEffect(() => {
+    const previous = document.activeElement;
+    boardRoot.current?.focus({ preventScroll: true });
+    return () => { if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }); };
+  }, []);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -60,8 +66,21 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
     const inverse: BoardOperation = op.kind === "create" ? { id, shapeId, kind: "delete", baseVersion }
       : op.kind === "move" ? { ...op, id, baseVersion, dx: -op.dx, dy: -op.dy }
       : { id, shapeId: uid(), kind: "create", baseVersion: 0, x: old!.x, y: old!.y, art: old!.art };
-    setPast(list => undo ? list.slice(0,-1) : [...list,inverse]);
-    setFuture(list => undo ? [...list,inverse] : redo ? list.slice(0,-1) : []);
+    // Local undo advances a shape version too. Keep subsequent undo steps
+    // tied to that version so another editor's intervening change still wins.
+    const advance = (step: BoardOperation): BoardOperation => {
+      if (step.kind === "create") {
+        const art = step.art;
+        if (inverse.kind === "create" && art && art.type !== "image" && art.parent === shapeId) {
+          return { ...step, art: { ...art, parent: inverse.shapeId } };
+        }
+        return step;
+      }
+      if (step.shapeId !== shapeId) return step;
+      return { ...step, shapeId: inverse.shapeId, baseVersion: baseVersion || 1 };
+    };
+    setPast(list => undo ? list.slice(0,-1).map(advance) : [...list.map(advance),inverse]);
+    setFuture(list => undo ? [...list.map(advance),inverse] : redo ? list.slice(0,-1).map(advance) : []);
     select([]);
   }
   function create(art: Art,x: number,y: number) {
@@ -77,7 +96,12 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
   async function accept() {
     if (!proposal || stale || waiting) return;
     setWaiting(true);
-    if (await board.save(proposal,ids)) { reject(); setRequest(""); }
+    if (await board.save(proposal,ids)) {
+      setPast(list => list.filter(step => !ids.includes(step.shapeId)));
+      setFuture([]);
+      reject();
+      setRequest("");
+    }
     setWaiting(false);
   }
   function choose(next: Tool) { setTool(next); select([]); }
@@ -85,8 +109,8 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
     <button className="ui-icon-button size-11 shrink-0 rounded-lg aria-pressed:bg-[#2464bf] aria-pressed:text-white"
       title={label} aria-label={label} aria-pressed={active} onClick={click}><Icon size={19}/></button>;
   const add = <button className="ui-button ui-button-primary" onClick={pick}><ImagePlus size={16}/>{t("pages.board.image")}</button>;
-  return createPortal(<div {...useUiZoneProps("drawing")} data-page-board="" role="region" aria-label={t("pages.board.open")}
-    className="fixed inset-0 z-[100] flex flex-col bg-app text-[13px] text-ink">
+  return createPortal(<div {...useUiZoneProps("drawing")} ref={boardRoot} tabIndex={-1} data-page-board="" role="region" aria-label={t("pages.board.open")}
+    className="fixed inset-0 z-[100] flex outline-none flex-col bg-app text-[13px] text-ink">
     <header className="relative flex h-14 shrink-0 items-center gap-3 border-b border-pane-edge px-3 sm:h-[60px]">
       <BoardItems items={{
         back: icon(ArrowLeft,t("breadcrumb.back"),close),
@@ -120,7 +144,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
             <BoardItems items={{draw:<button className="ui-button" onClick={()=>choose("draw")}><Pencil size={16}/>{t("screenMarks.tool.pen")}</button>, image:add}}/>
           </div>
         </section> : board.revision >= 0 && <>
-          <BoardItems items={{tools:<div inert={locked} className="flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-pane-edge bg-raised p-1 shadow-md sm:absolute sm:top-5">
+          <BoardItems items={{tools:<div inert={locked} className="flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-pane-edge bg-raised p-1 shadow-md max-sm:max-w-[282px] sm:absolute sm:top-5">
             <BoardItems items={{
               select:icon(Scan,t("sidebar.select.start"),()=>choose("select"),tool==="select"),
               draw:icon(Pencil,t("screenMarks.tool.pen"),()=>choose("draw"),tool==="draw"),
@@ -133,7 +157,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
             }}/>
           </div>}}/>
           {tool==="text" && <BoardItems items={{text:<input className="rounded-lg bg-raised p-2" placeholder={t("approval.fact.text")} maxLength={500} value={text} onChange={e=>setText(e.target.value)}/>}}/>}
-          <section className="flex w-full max-w-[704px] flex-col gap-2 sm:mt-16" style={{maxWidth:"min(704px, calc((100dvh - 260px)*1.466))"}}>
+          <section className="flex w-full max-w-[704px] flex-col gap-2 sm:mt-16" style={{maxWidth:ids.length && !proposal ? "min(704px, max(300px, calc((100dvh - 385px)*1.466)))" : "min(704px, max(300px, calc((100dvh - 260px)*1.466)))"}}>
             <BoardItems items={{
               caption:image?.type==="image" && <p className="flex items-center gap-1 truncate text-ink-secondary"><ImagePlus size={16}/>{image.name}{linked && " · "+t("pages.board.linked")}</p>,
               canvas:<BoardCanvas {...{board,tool,ids,zoom,select,create,edit,text,locked}}/>,
@@ -141,7 +165,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
             <div className="flex items-center justify-between">
               <BoardItems items={{
                 selection:!!ids.length && <span className="flex items-center gap-2"><Scan size={15}/>{count}</span>,
-                annotate:image && <button className={locked ? "ui-button ml-auto max-sm:hidden" : "ui-button ml-auto"} disabled={locked} aria-pressed={tool==="annotate"} onClick={()=>choose("annotate")}><Pencil size={15}/>{t("pages.board.annotate")}</button>,
+                annotate:image && <button className={locked ? "ui-button ml-auto max-sm:hidden" : "ui-button ml-auto"} aria-pressed={tool==="annotate"} onClick={()=>{ if (!waiting) { reject(); choose("annotate"); } }}><Pencil size={15}/>{t("pages.board.annotate")}</button>,
               }}/>
             </div>
           </section>

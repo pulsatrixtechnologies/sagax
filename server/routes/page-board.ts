@@ -36,8 +36,8 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   const viewer = pageViewerOf(deps, auth);
   const me = viewer.principalId ?? "local";
   const room = "board:" + pageId;
-  const name = deps.names?.([me])[me] ?? "";
   if (method === "GET" && req.headers.accept === "text/event-stream" && deps.live) {
+    const name = deps.names?.([me])[me] ?? "";
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" });
     const leave = deps.live.join(room, { id: me, name }, res);
     if (!leave) { res.end(); return; }
@@ -60,6 +60,7 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   }
   const selection = Array.isArray(body?.selection) && body.selection.every(id => typeof id === "string")
     ? [...new Set<string>(body.selection)] : undefined;
+  if (body?.selection !== undefined && !selection) return json(res, 400, { error: "Invalid selection." });
   if (typeof body?.request === "string") {
     const read = deps.boards.read(pageId);
     if (!read.ok) return json(res, read.status, { error: read.error });

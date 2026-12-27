@@ -25,6 +25,9 @@ import { cronIsDescribed, cronScheduleLabel } from "../../shared/cron-label";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+import { ConversationApproval } from "./ConversationApproval";
 import { InlineApproval } from "./InlineApproval";
 import { approvalProposalTitle, localizedMasked, maskedCard, rulesChangeAction, toolApprovalView, toolLabel } from "./approval-card-display";
 import { redactSecretsInText } from "../../shared/redact";
@@ -379,6 +382,9 @@ export function ApprovalCard({
   threadId: string;
   inline?: { bot?: Pick<Bot, "id" | "name" | "allowedRecipients">; groupId?: string; conversationBotId?: string };
 }) {
+  const layout = useInterfaceLayout();
+  const position = usePiecePosition("approvalLine");
+  const compact = layout.floatingApproval === "line" && position !== "hidden";
   const card = message.card;
   if (!card) return null;
   // A change that applied without a person reads as one line with Undo.
@@ -396,9 +402,21 @@ export function ApprovalCard({
     const requester = bot?.id ? { id: bot.id, name: bot.name, allowedRecipients: bot.allowedRecipients } : message.from
       ? { id: message.from.botId, name: message.from.name } : undefined;
     return <InlineApproval key={message.id} pending={pending} threadId={threadId} askerName={bot?.name}
+      conversationLine={compact ? { card, name: bot?.name, end: position === "end", status: t("approval.skillBatch.waiting") } : undefined}
       {...inline} bot={inline?.bot ?? requester} />;
   }
 
+  const outcome = approvalCardOutcome(card);
+  if (compact && outcome && card.answeredBy?.via !== "auto-review") {
+    return <ConversationApproval key={message.id} card={card} name={bot?.name} end={position === "end"} status={approvalPill(card)?.label ?? outcome}>
+      <ApprovalReceipt message={message} bot={bot} expanded />
+    </ConversationApproval>;
+  }
+  return <ApprovalReceipt message={message} bot={bot} />;
+}
+
+function ApprovalReceipt({ message, bot, expanded = false }: { message: Message; bot?: Pick<Bot, "name">; expanded?: boolean }) {
+  const card = message.card!;
   const settled = card.answered;
   const expired = card.expired === true;
   // decided by voice on a Live call rather than tapped
@@ -443,7 +461,7 @@ export function ApprovalCard({
     // breaks between words where it can (break-all split mid-word at 390 px)
     const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
     return (
-      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
+      <StepRow defaultOpen={expanded} testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
         label={withRule(granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label, card)}
         target={granted && step.title ? undefined : step.target}
         below={shownCommand ? <div data-approval-command="" title={shownCommand} className="line-clamp-4 w-full min-w-0 break-words font-mono text-[12px] leading-[18px] text-ink-tertiary">{shownCommand}</div> : undefined}>
@@ -474,7 +492,7 @@ export function ApprovalCard({
     const outbound = outboundSummary(shown);
     const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : receiptAction();
     return (
-      <StepRow
+      <StepRow defaultOpen={expanded}
         testId="approval-receipt"
         data={{ "data-approval-receipt": pill?.tone }}
         icon={<span data-status-pill={pill?.tone} className="flex">
@@ -535,7 +553,7 @@ export function ApprovalCard({
   if (!open) {
     const done = settled === "allow" && !expired;
     return (
-      <StepRow
+      <StepRow defaultOpen={expanded}
         testId="proposal-receipt"
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}

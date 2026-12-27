@@ -126,9 +126,13 @@ final class AppIconUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            for alert in [app.alerts.firstMatch, springboard.alerts.firstMatch] where alert.exists {
+            // The tablet settings sheet is itself an accessibility alert.
+            // Its first button closes Settings. Target only the system OK.
+            for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists {
+                let ok = alert.buttons["OK"]
+                guard ok.exists else { continue }
                 if let name { shot(name) }
-                alert.buttons.firstMatch.tap()
+                ok.tap()
                 XCTAssertTrue(alert.waitForNonExistenceCompat(timeout: 5))
                 return
             }

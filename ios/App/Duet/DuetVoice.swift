@@ -198,6 +198,11 @@ struct DuetCallNotes: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let name: String
     let status: String
+    /// The conversation, and its approvals this page covers: a yes that needs
+    /// the whole text read is refused by voice, so it is read and given here.
+    let chat: Chat
+    let approvals: [PendingApproval]
+    @State private var reviewing = false
     @State private var shown: CallBarPanel?
     @State private var list: CallSettingsPanel.List?
 
@@ -236,6 +241,11 @@ struct DuetCallNotes: View {
                 .padding(.top, Duet.headerTop + (Duet.round - Duet.menuButton) / 2)
             }
             Spacer()
+            if !approvals.isEmpty {
+                DuetButton(title: Text("Review pending approval"), filled: true, wide: false) { reviewing = true }
+                    .accessibilityIdentifier("duet-call-approval")
+                    .padding(.horizontal, 40).padding(.bottom, 18)
+            }
             if let note = call.note {
                 VStack(spacing: 10) {
                     Text(verbatim: note).font(palette.duetFont(14.5)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -253,6 +263,16 @@ struct DuetCallNotes: View {
             }
         }
         .onAppear { call.loadVoices() }
+        // answered, here or by voice: back to the call
+        .onValueChange(of: approvals.isEmpty) { none in if none { reviewing = false } }
+        .themedSheet(isPresented: $reviewing) {
+            ScrollView {
+                ApprovalDock(chat: chat, approvals: approvals, inline: true).padding(16)
+            }
+            .background(palette.bg.color.ignoresSafeArea())
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .themedSheet(item: $shown) { which in
             ScrollView {
                 Group {
@@ -293,7 +313,7 @@ extension ChatView {
     @ViewBuilder
     var duetCall: some View {
         if case let .bot(bot) = current {
-            DuetCallStage(chat: current, bot: bot, call: call) { jumpToEnd += 1 }
+            DuetCallStage(chat: current, bot: bot, call: call, approvals: duetCallApprovals) { jumpToEnd += 1 }
         }
     }
 }
@@ -304,6 +324,8 @@ struct DuetCallStage: View {
     let chat: Chat
     let bot: Bot
     @ObservedObject var call: CallController
+    /// The approvals of the conversation the page covers.
+    let approvals: [PendingApproval]
     /// The call is over and the conversation is back.
     let ended: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -346,7 +368,7 @@ struct DuetCallStage: View {
             Color.clear.modifier(DuetCallPage(
                 progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), headerBusy: chat.busy, status: status,
                 interrupt: call.state.botAudible ? { call.interrupt() } : nil))
-            DuetCallNotes(call: call, name: bot.name, status: status)
+            DuetCallNotes(call: call, name: bot.name, status: status, chat: chat, approvals: approvals)
                 .opacity(Double(duetSpan(progress, 0.6, 1)))
         }
     }

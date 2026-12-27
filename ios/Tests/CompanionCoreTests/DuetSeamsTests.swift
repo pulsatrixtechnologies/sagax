@@ -1,0 +1,53 @@
+import Foundation
+@testable import CompanionCore
+import XCTest
+
+/// Where Duet's own screens meet the conversation (#10680): what the call
+/// page covers stays reachable, and what steps aside comes back. The rules
+/// are in the package; the views live in the app target, so the rest reads
+/// its sources, as PhoneBotPanelLayoutTests does.
+final class DuetSeamsTests: XCTestCase {
+    private func source(_ path: String) throws -> String {
+        let ios = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: ios.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// The source between two marks, the first one included.
+    private func part(_ text: String, from start: String, to end: String) throws -> String {
+        let begin = try XCTUnwrap(text.range(of: start), "\(start) is gone")
+        let stop = try XCTUnwrap(text.range(of: end, range: begin.upperBound..<text.endIndex), "\(end) is gone")
+        return String(text[begin.lowerBound..<stop.lowerBound])
+    }
+
+    // MARK: - An approval during a call
+
+    private func entry(_ id: String, folded: [PinnedWaitingEntry] = []) throws -> PinnedWaitingEntry {
+        let json = #"{"id":"m-\#(id)","role":"bot","kind":"options","at":1,"card":{"title":"Approve?","subtitle":"ls","options":["Allow","Deny"],"requestId":"\#(id)","tool":"Bash"}}"#
+        let message = try JSONDecoder().decode(Message.self, from: Data(json.utf8))
+        let item = WaitingItem(id: id, kind: "approval", botId: "b", botName: "Ada", threadId: "t", messageId: message.id, at: 1, title: "ls", options: ["Allow", "Deny"], threadTitle: nil)
+        var entry = PinnedWaitingEntry(item: item, message: message)
+        entry.folded = folded
+        return entry
+    }
+
+    /// A card the call page covers is out of view though the thread still
+    /// reports it visible: it is offered, the folded ones too.
+    func testACardUnderTheCallPageIsOutOfView() throws {
+        let entries = [try entry("new", folded: [try entry("old")]), try entry("elsewhere")]
+        let thread: Set<String> = ["t:new", "t:old"]
+        XCTAssertEqual(PinnedWaiting.outOfView(entries, inThread: thread, visible: ["t:new"]).map(\.id), ["t:old"])
+        XCTAssertEqual(PinnedWaiting.outOfView(entries, inThread: thread, visible: []).map(\.id), ["t:new", "t:old"], "during a call nothing in the thread is in view")
+    }
+
+    func testTheCallPageOpensTheApprovalItCovers() throws {
+        let dock = try source("App/Features/Chat/ChatApprovalDock.swift")
+        XCTAssertTrue(dock.contains("private var approvalsInView: Set<String> { showsDuetCall ? [] : visibleApprovalIds }"))
+        XCTAssertEqual(dock.components(separatedBy: "visibleApprovalIds").count - 1, 1, "every reader goes through approvalsInView")
+        let voice = try source("App/Duet/DuetVoice.swift")
+        let notes = try part(voice, from: "struct DuetCallNotes: View {", to: "extension CallBarPanel")
+        XCTAssertTrue(notes.contains("duet-call-approval"))
+        XCTAssertTrue(notes.contains("ApprovalDock(chat: chat, approvals: approvals, inline: true)"), "the whole card, with its answers")
+        XCTAssertTrue(voice.contains("approvals: duetCallApprovals"))
+    }
+}

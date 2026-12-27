@@ -162,9 +162,12 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
     }
     // The report reads what the failed turn said: after a confined one it is
     // confined, in a conversation the other reports do not read.
-    const setOff = host.botmailConfined.setOff(input.setOffBy ?? { threadId });
-    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt && candidate.openedBy?.confined === setOff.confined)
-      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now(), ...setOff });
+    const by = input.setOffBy ?? { threadId };
+    const setOff = host.botmailConfined.setOff(by);
+    const source = setOff.confined === true ? host.botmailConfined.openingSource(by) : undefined;
+    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt && candidate.openedBy?.confined === setOff.confined
+      && (setOff.confined !== true || (source && candidate.openedBy.source === source)))
+      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now(), ...setOff, source });
     if (!incidents || incidents.threadId === threadId) {
       tellThePerson();
       return;

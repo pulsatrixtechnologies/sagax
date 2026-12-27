@@ -11,7 +11,7 @@ import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
-import { attentionJumpAction, attentionOwnerName, crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
+import { conversationJump, attentionOwnerName, crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
 
 function usePins() {
   const bots = useStoreSelector(s => s.bots);
@@ -60,8 +60,9 @@ export function FocusRail() {
       aria-current={current || undefined} data-focus-pin={pin?.task.threadId ?? "home"}
       className="flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-ink hover:bg-raised aria-current:bg-accent/15"
       onClick={() => {
-        if (pin && bot) openBotThread(dispatch, bot, pin.task.threadId, showThreads);
-        else dispatch(pin ? attentionJumpAction(pin) : { type: "select", id: owner });
+        const jump = pin ? conversationJump(pin, bots) : { type: "select" as const, id: owner };
+        if (jump.type === "switchTask" && bot) openBotThread(dispatch, bot, jump.threadId, showThreads);
+        else dispatch(jump);
       }}>
       <Face bot={bot} unread={pin?.task.unread} />
       <span className="max-w-14 truncate text-[11px] font-medium max-drawer:hidden">{name}</span>

@@ -715,11 +715,12 @@ describe("Thread link", () => {
 });
 
 it("draws a dot only on a pinned unread row", () => {
-  const render = (pinned: boolean, unread: boolean) => renderToStaticMarkup(createElement(SidebarThreadRow, {
-    task: { threadId: "one", title: "Garden", pinned, unread }, ownerId: "a", current: false,
+  const render = (pinned: boolean, unread: boolean, bubble = false) => renderToStaticMarkup(createElement(SidebarThreadRow, {
+    bubble, task: { threadId: "one", title: "Garden", pinned, unread }, ownerId: "a", current: false,
     onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
   }));
-  expect(render(true, true)).toContain("data-pin-unread");
-  expect(render(true, false)).not.toContain("data-pin-unread");
-  expect(render(false, true)).not.toContain("data-pin-unread");
+  expect(render(true, true, true).match(/data-(?:pin|thread)-unread/g)).toHaveLength(1);
+  expect(render(true, true)).toContain("data-thread-unread");
+  expect(render(true, false)).not.toContain("data-thread-unread");
+  expect(render(false, true)).not.toContain("data-thread-unread");
 });

@@ -408,9 +408,9 @@ it("returns to the same sidebar and marks a reply only on its pin until opened",
   expect(container.querySelector('[data-focus-pin="home"]')).toBeTruthy();
   const pin = container.querySelector<HTMLButtonElement>('[data-focus-pin="t-iris"]')!;
   await act(async () => pin.click());
-  const jump = dispatched.find(action => action.type === "switchTask")!;
-  expect(jump).toMatchObject({ type: "switchTask", threadId: "t-iris" });
-  state = reducer(reducer(state, jump), { type: "taskSwitched", bot: state.bots[1]! });
+  const jump = dispatched.at(-1)!;
+  expect(jump).toMatchObject({ type: "select", id: "iris" });
+  state = reducer(state, jump);
   await draw();
   expect(marked()).toBeUndefined();
   await act(async () => container.querySelector<HTMLButtonElement>("[data-pin-toggle]")!.click());

@@ -391,7 +391,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
           )}
         </span>
         {bubble && <BubbleOwner ownerId={ownerId} name={ownerBot?.name ?? groupName} />}
-        {task.pinned && task.unread && <span data-pin-unread="" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-unread" />}
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
@@ -400,7 +399,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         {!bubble && updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}
         {task.pinned === true && <Pin size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-        {bubble && task.unread && !status && <span data-thread-unread="" aria-hidden="true" className="mr-1 size-[7px] rounded-full bg-[var(--places-unread,var(--color-unread))]" />}
+        {task.unread && (task.pinned || (bubble && !status)) && <span data-thread-unread="" aria-hidden="true" className="mr-1 size-[7px] rounded-full bg-[var(--places-unread,var(--color-unread))]" />}
         {bubble ? null : ownerBot ? <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span> : ownerMark}
         {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[10px] font-medium text-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) ? (task.ultracode ? <span className="size-2 shrink-0 rounded-full ultracode-sidebar-dot animate-status-pulse" aria-label={activityLabel ?? t("chat.activity.working")} /> : <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} />) : task.queued ? <span className="shrink-0 text-[10px] text-sidebar-ink-secondary">{t("task.queued")}</span> : null}
       </span>}

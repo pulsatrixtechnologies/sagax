@@ -146,6 +146,9 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchDates.v1",
   "sagax.routineSwitches.v1",
   "sagax.routineStatistics.v1",
+  "sagax.routineCalendarView.v1",
+  "sagax.calendarWaits.v1",
+  "sagax.calendarCheckBacks.v1",
   // where Customize placed each of those five pieces, "start" | "end"
   // (src/lib/compact-positions.ts)
   "sagax.searchFilters.position.v1",

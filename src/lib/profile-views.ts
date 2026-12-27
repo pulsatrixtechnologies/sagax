@@ -14,6 +14,7 @@
 // each of those lands on its view inside the profile's frame (#6476). Pure, so
 // the rules are tested without a store.
 
+import { routineCalendarView } from "./routine-appearance";
 import { ROUTINES_CALENDAR_ENABLED } from "./routines-calendar-availability";
 
 /** The views, in the mock-up's order. */
@@ -95,7 +96,7 @@ export function profileViewParent(view: ProfileViewName): ProfileViewName | null
 
 /** Keep old Calendar addresses valid while opening List when Calendar is hidden. */
 export function availableProfileView(view: ProfileViewName): ProfileViewName {
-  return view === "routines-calendar" && !ROUTINES_CALENDAR_ENABLED ? "routines" : view;
+  return view === "routines-calendar" && !ROUTINES_CALENDAR_ENABLED && routineCalendarView.get() === "off" ? "routines" : view;
 }
 
 /** The activeView a view shows under. */

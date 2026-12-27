@@ -14,6 +14,7 @@ import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
+import { extractTurnAudio } from "./turn-images.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { openingChanges } from "../index-leaves/botmailConfined.ts";
 import { unprovenLineText } from "../messages/written-by.ts";
@@ -38,6 +39,17 @@ function editOrRetry(store: Store, state: TurnState): Message {
   if (!edited) throw Object.assign(new Error("only a user text message can be edited"), { status: 400 });
   store.patchTask(state.bot.id, threadId, { rewound: true });
   return edited;
+}
+
+/** Resolve only transport tags from this newly submitted text. The original
+ * string remains the durable message. Native-image providers get a path-free
+ * prompt and bounded inputs instead of needing a Read tool; path-reading
+ * drivers retain the attachment tag as their compatibility route. A
+ * recording for a model that listens likewise keeps its tag in the text, so
+ * every other engine keeps what it had. */
+function resolvedMediaFor(state: TurnState, extractTurnImages: (text: string) => unknown): void {
+  state.resolvedImages = extractTurnImages(state.text);
+  state.resolvedAudio = state.instance.adapter.capabilities.nativeAudioInput === true ? extractTurnAudio(state.text) : [];
 }
 
 export function createPrepareAdmitStartTurn(
@@ -139,11 +151,7 @@ export function createPrepareAdmitStartTurn(
       ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {})
     } };
   }
-  // Resolve only transport tags from this newly submitted text. The original
-  // string remains the durable message. Native-image providers get a
-  // path-free prompt and bounded inputs instead of needing a Read tool;
-  // path-reading drivers retain the attachment tag as their compatibility route.
-  state.resolvedImages = extractTurnImages(state.text);
+  resolvedMediaFor(state, extractTurnImages);
   // Files sealed at rest go plain in place for the engine (server/encryption/content-at-rest.ts):
   // this message's attachments before anything reads them; the bot's memory
   // files in parallel with the rest of the setup, awaited before the engine

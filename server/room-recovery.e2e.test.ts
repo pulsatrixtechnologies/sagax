@@ -50,8 +50,11 @@ it("boots and reports an interrupted routine back to its source room", async () 
       if (restarted?.exitCode !== null) throw new Error(readFileSync(logPath, "utf8"));
       return fetch(url + "/api/health").then(r => r.ok).catch(() => false);
     }, { timeout: restartTimeout, interval: 150 }).toBe(true);
-    const { runs } = await request("/api/routines", {}, url) as any;
-    expect(runs[0]).toMatchObject({ status: "failed", error: "Sagax restarted while this routine was running" });
+    // The health endpoint can answer before startup recovery publishes the run.
+    await expect.poll(async () => {
+      const { runs } = await request("/api/routines", {}, url) as any;
+      return runs.find((run: { id: string }) => run.id === "interrupted-room-run");
+    }, { timeout: 15_000 }).toMatchObject({ status: "failed", error: "Sagax restarted while this routine was running" });
     const { messages } = await request(`/api/threads/${channel.activeTaskId}/messages`, {}, url) as any;
     expect(messages.filter((m: any) => m.routineRun?.runId === "interrupted-room-run"))
       .toMatchObject([{ routineRun: { status: "failed" } }]);

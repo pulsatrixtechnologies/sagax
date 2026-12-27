@@ -7,15 +7,12 @@ import type { ControlChannel } from "./remote-control-channels.ts";
 
 /** The longest screen id kept: the assistant's stable ids and Windows
  * monitor names (\\.\DISPLAYn) are short; anything longer is malformed. */
-export const SCREEN_ID_MAX = 128;
+export { SCREEN_ID_MAX } from "../../shared/remote-control.ts";
 /** A screen switch is a deliberate gesture, not a stream: beyond this many
  * per second the rest are refused, so a stuck or hostile client cannot make
  * the host re-size its capture and re-key its encoder without bound. */
 export const SCREEN_CHANGES_PER_SECOND = 5;
-/** Printable ASCII without spaces: the ids the assistant lists (monitor
- * names, display uuids) and the literal "all" live here; control bytes,
- * spaces and non-ASCII are malformed. */
-const SCREEN_ID = new RegExp(`^[!-~]{1,${SCREEN_ID_MAX}}$`);
+import { SCREEN_ID } from "../../shared/remote-control.ts";
 
 export interface ScreensChannel extends ControlChannel {
   cap: "screens";

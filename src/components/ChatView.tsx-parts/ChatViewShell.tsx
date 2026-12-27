@@ -3,6 +3,7 @@ import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
+import { KeptFiles } from "../KeptFiles";
 import { LiveReply } from "../LiveReply";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -36,6 +37,7 @@ import { ChatRowsContext } from "./types";
 import { ChatBusyContext } from "../MessageActions";
 import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { MessagesList } from "./MessagesList";
+import { useDotsMeet } from "../DotsThread";
 import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
@@ -53,8 +55,7 @@ import { useEmptyBoxUp } from "./useEmptyBoxUp";
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
   const {
-    side, bot, profile, storeBots, engine, state, dispatch,
-    showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
+    side, bot, profile, storeBots, engine, state, dispatch, showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide, pageChatSurface, setPageChatSurface,
     openPage, pageBeside, pageCover, pageOpenerRef, composerDockRef, composerDock,
     backgroundEffect, canWrite, computerStarting, findOpen, setFindOpen,
@@ -108,7 +109,8 @@ export function ChatViewShell(m: Record<string, any>) {
     </RailAligned>
   ) : null;
   const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
-  const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
+  const dotsMeet = useDotsMeet();
+  const emptyShown = askedFresh || (windowedMessages.length === 0 && (dotsMeet || !bot.busy) && (!streamHasEarlier || !streamDrawn));
   const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
 <GreetingHomeProvider value={greetingHost}>
@@ -299,6 +301,7 @@ export function ChatViewShell(m: Record<string, any>) {
               </div>
             </div>
           )}
+          {bot.threadId && !preview && <KeptFiles key={JSON.stringify([viewerActorId(state.config), bot.threadId])} thread={bot.threadId} bot={bot.name} />}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
         {/* The card adds scroll room without resizing the observed transcript. */}

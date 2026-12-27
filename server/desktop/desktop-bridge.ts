@@ -28,7 +28,8 @@ import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineU
 import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { DESKTOP_RESULT_BYTES, LOCAL_MODEL_RESULT_BYTES, desktopBridgeCapability, isLargeLocalChat, isLocalMediaOperation, NO_CONTROL, type DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { BridgePower } from "./desktop-bridge-power.ts";
-import { LidHandoffs } from "./lid-handoffs.ts";
+import { changeEntries } from "./kept-files.ts";
+import { LidHandoffs, type LidDelivery, type ReturnBatches } from "./lid-handoffs.ts";
 import type { LidReturnHost } from "./lid-return.ts";
 import { LID_HANDOFF_DIR_NAME } from "../lid-handoff.ts";
 import type { DevicePowerState } from "../../shared/device-power.ts";
@@ -408,7 +409,13 @@ export class DesktopBridges {
     const person = bridge.person;
     this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
     if (bridge.registration.capabilities.exclusiveWrite !== true) return;
-    this.handoffs.deliver({
+    this.handoffs.deliver(this.delivery(bridge, computerId));
+  }
+
+  private delivery(bridge: Bridge, computerId: string): LidDelivery {
+    const person = bridge.person;
+    return {
+      chunked: bridge.registration.capabilities.chunkedReturn === true,
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
@@ -419,6 +426,35 @@ export class DesktopBridges {
         }
         return this.request(person, operation, () => true, undefined, bridge.registration.id, context);
       },
+    };
+  }
+
+  private kept(person: string, threadId: string) {
+    const devices = this.devices(person);
+    return this.handoffs.entries(person, threadId, id => {
+      const device = devices.find(d => d.computerId === id);
+      const bridge = this.returnBridge(person, id);
+      return device && { ...device, legacy: !!bridge && !bridge.registration.capabilities.exclusiveWrite, blocked: device.access === "never" };
+    });
+  }
+
+  private returnBridge(person: string, id: string) {
+    return [...this.bridges.values()].find(b => b.person === person && appTag(b.session) === id && this.online(b));
+  }
+
+  keptFiles(person: string, threadId: string) {
+    return this.kept(person, threadId).map(entry => entry.view);
+  }
+
+  keptContent(person: string, threadId: string, id: string) {
+    return this.kept(person, threadId).find(entry => entry.view.id === id)?.content();
+  }
+
+  changeKept(person: string, threadId: string, ids: string[], action: "retry" | "saved" | "remove") {
+    const batches: ReturnBatches = new Map();
+    return changeEntries(this.kept(person, threadId), ids, action, this.handoffs.returnHost, (directory, computerId, paths) => {
+      const bridge = this.returnBridge(person, computerId);
+      if (bridge?.registration.capabilities.exclusiveWrite) this.handoffs.retry(this.delivery(bridge, computerId), directory, paths, batches);
     });
   }
 

@@ -9,7 +9,28 @@
 import SwiftUI
 import CompanionCore
 
+/// Mount the transcript on the next main turn, once NavigationStack has
+/// finished sizing its destination. Otherwise the push and every rich row
+/// share the same main-thread stack (#5159). Keep the destination in this
+/// stack so dismiss, swipe back and nested pushes retain their environment.
+private struct PushedChat: View {
+    let chat: Chat
+    @State private var ready = false
+
+    var body: some View {
+        if ready {
+            ChatView(chat: chat)
+        } else {
+            Theme.bg.ignoresSafeArea()
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationBarBackButtonHidden(true)
+                .onAppear { DispatchQueue.main.async { ready = true } }
+        }
+    }
+}
+
 struct ChatListView: View {
+    @Environment(\.dynamicTypeSize) private var rosterTypeSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @State private var query = ""
@@ -39,6 +60,10 @@ struct ChatListView: View {
     /// cannot push without a tap, and a new bot appearing silently at the
     /// bottom of the roster is a poor answer to pressing +.
     @State private var path = NavigationPath()
+    /// Duet (iPhone): the Primary Bot's conversation is the first screen and
+    /// this list its drawer.
+    @ObservedObject private var duet = DuetGate.shared
+    @State private var duetDrawer = DuetDrawerModel()
     @State private var searchHits: [SearchHit] = []
     @State private var searching = false
     @State private var searchOpen = false
@@ -72,6 +97,8 @@ struct ChatListView: View {
     /// The team a "New bot here" chose (NB3); nil from the + menu.
     @State private var createBotSection: String?
     @State private var showingSettings = false
+    /// Whether Duet's first screen stood under Settings when they opened (`drawsDuet`).
+    @State private var duetUnderSettings: Bool?
     @AppStorage(CollapsedSections.key) private var collapsedRaw = "[]"
     @State private var expandedBots = Set<String>()
     @State private var collapsedFolders = Set<String>()
@@ -107,7 +134,7 @@ struct ChatListView: View {
         NavigationStack(path: $path) {
             AnyView(homeContent)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Chat.self) { ChatView(chat: $0) }
+            .navigationDestination(for: Chat.self) { PushedChat(chat: $0) }
             // Show threads off on any device: the thread list sheet goes
             .onValueChange(of: sidebarPrefs.threads.allows(.threadList)) { allowed in
                 if !allowed { managingThreads = nil }
@@ -118,12 +145,12 @@ struct ChatListView: View {
                 // lands in the chat (#2098): those close
                 showingAutomations = false
                 openedWidgetRoutine = nil
-                path.append(chat)
+                show(chat)
                 session.consumeNotificationChat()
             }
             .onValueChange(of: session.pendingChat) { chat in
                 guard let chat else { return }
-                path.append(chat)
+                show(chat)
                 session.consumePendingChat()
             }
             .onValueChange(of: session.pendingInbox) { open in
@@ -149,11 +176,11 @@ struct ChatListView: View {
             }
             .task {
                 if let chat = session.notificationChat {
-                    path.append(chat)
+                    show(chat)
                     session.consumeNotificationChat()
                 }
                 if let chat = session.pendingChat {
-                    path.append(chat)
+                    show(chat)
                     session.consumePendingChat()
                 }
             }
@@ -165,7 +192,7 @@ struct ChatListView: View {
             .themedSheet(isPresented: $showingUpdates) {
                 UpdatesSheet { chat in
                     showingUpdates = false
-                    path.append(chat)
+                    show(chat)
                 }
             }
             .themedSheet(isPresented: $showingNewSection) {
@@ -177,7 +204,7 @@ struct ChatListView: View {
             .themedSheet(isPresented: $showingTeamMap) {
                 TeamMapSheet { chat in
                     showingTeamMap = false
-                    path.append(chat)
+                    show(chat)
                 }
             }
             .themedSheet(isPresented: $showingConnectedApps) {
@@ -210,13 +237,13 @@ struct ChatListView: View {
                 NewSectionSheet()
             }
             // the person sheet (RM21), from a room line, a row or a header
-            .personSheetPresenter { chat in path.append(chat) }
+            .personSheetPresenter { chat in show(chat) }
             .themedSheet(item: $managingThreads) { chat in
                 if sidebarPrefs.threads.allows(.threadList) {
                     TaskManagerView(chat: chat) { threadId in
                         guard let bot = session.state.bot(forThread: threadId) else { return }
                         managingThreads = nil
-                        path.append(Chat.bot(bot))
+                        show(Chat.bot(bot))
                     }
                 }
             }
@@ -241,12 +268,12 @@ struct ChatListView: View {
             .onReceive(BotWizardPresenter.shared.$finishedBotId) { id in
                 guard let id, let bot = session.state.bot(id) else { return }
                 BotWizardPresenter.shared.finishedBotId = nil
-                path.append(Chat.bot(bot))
+                show(Chat.bot(bot))
             }
             .onValueChange(of: threadActions.created?.threadId) { threadId in
                 guard let created = threadActions.created, threadId != nil else { return }
                 threadActions.created = nil
-                path.append(Chat.bot(created))
+                show(Chat.bot(created))
             }
             .task(id: query) {
                 let expected = query
@@ -265,7 +292,159 @@ struct ChatListView: View {
                 guard !Task.isCancelled, query == expected else { return }
                 searchHits = hits
             }
+            // Duet's first screen stands over the root, as the last word of this
+            // chain and not under it: under it, every sheet and observer of the
+            // home was one more level between the window and a row of the
+            // conversation (#5159). The home's own layers come with it.
+            .overlay { if drawsDuet { AnyView(duetRoot) } }
         }
+        // One layer over the stack, for every layout: each level here is one
+        // more for the main thread under a pushed conversation (#5159).
+        .overlay {
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                // `key`, not `wearsDuet`: the action may belong to the drawing before the change
+                .onAppear {
+                    duet.follow(session, worn: wearsDuet)
+                    if let duetLook { DuetMemory.save(duetLook, session.connection?.id) }
+                }
+                .onValueChange(of: duetKey) { key in duet.follow(session, worn: !key.isEmpty) }
+                .onValueChange(of: duetLook) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
+                .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
+                // the page that asks for a Primary Bot stands over the home's
+                // root (`DuetPrimaryLayer`, HomeRoot), never here: see there
+                .onReceive(duet.entered) {
+                    showingSettings = false
+                    path = NavigationPath()
+                }
+        }
+    }
+
+    /// Opens a conversation. Duet's first screen already is the Primary
+    /// Bot's: it comes back to it, on the thread asked for.
+    private func show(_ chat: Chat) {
+        guard wearsDuet else {
+            path.append(chat)
+            return
+        }
+        duetDrawer.close()
+        if case let .bot(bot) = chat, case let .ready(primary) = duet.primary(session), primary.id == bot.id {
+            path = NavigationPath()
+            if !bot.threadId.isEmpty { session.threadSwitches[bot.id] = ThreadSwitch(threadId: bot.threadId) }
+        } else {
+            path.append(chat)
+        }
+    }
+
+    // MARK: - Duet
+
+    private var wearsDuet: Bool { themePalette.id.isDuet }
+
+    /// Duet's first screen is the one drawn. It follows the look, except
+    /// under open Settings: the home is hidden there, and swapping it for
+    /// Duet's first screen (or back) while the person picks a look in
+    /// Appearance made the navigation stack build its root again, Settings
+    /// and the page they were on included. The swap waits for Settings to
+    /// close.
+    private var drawsDuet: Bool { showingSettings ? duetUnderSettings ?? wearsDuet : wearsDuet }
+
+    private func openSettings() {
+        duetUnderSettings = wearsDuet
+        showingSettings = true
+    }
+
+    /// Changes when the Primary Bot does, or Duet itself: never on a message.
+    private var duetKey: String {
+        guard wearsDuet else { return "" }
+        switch duet.primary(session) {
+        case .waiting: return "waiting"
+        case let .ready(bot): return "ready:\(bot.id)"
+        case let .missing(gone): return "missing:\(gone?.bot.id ?? ""):\(gone.map { "\($0.reason)" } ?? "")"
+        }
+    }
+
+    private var duetLook: Bot? {
+        guard wearsDuet, case let .ready(bot) = duet.primary(session) else { return nil }
+        return bot.brandLook
+    }
+
+    /// Duet's first screen with the home's own layers over it (Settings,
+    /// search, the apps card) and what the home's chain hands its rows: the
+    /// same objects, set here because this stands outside that chain.
+    private var duetRoot: some View {
+        AnyView(duetHome)
+            // Settings open full screen: the first screen hides at once, as the home does
+            .opacity(showingSettings ? 0 : 1)
+            .allowsHitTesting(!showingSettings)
+            .accessibilityHidden(showingSettings)
+            .animation(nil, value: showingSettings)
+            .overlay { AnyView(homeOverlays) }
+            .environmentObject(threadActions)
+            .environmentObject(sectionActions)
+            .environmentObject(botActions)
+            .environmentObject(selection)
+            .environment(\.sidebarShowsThreads, sidebarPrefs.threads.allows(.sidebarTree))
+    }
+
+    private var duetHome: some View {
+        let primary = duet.primary(session)
+        let home = DuetHome(
+            openDrawer: { duetDrawer.open() },
+            openApp: openHomeApp,
+            account: selectAccount,
+            openProfile: openMyProfile,
+            openUpdates: { showingUpdates = true },
+            openConnections: { openHomeApp(.connectApps) },
+            covered: { !path.isEmpty }
+        )
+        return DuetShell(
+            drawer: duetDrawer,
+            // in a hosting controller of its own (#5159): what the home hands a
+            // conversation is set on it here, the skin and the language inside
+            chat: AnyView(
+                DuetDetached(
+                    content: DuetConversation(primary: primary, home: home)
+                        .environmentObject(session)
+                        .environmentObject(threadActions)
+                        .environmentObject(sectionActions)
+                        .environmentObject(botActions)
+                        .environmentObject(selection)
+                )
+                .ignoresSafeArea()
+            ),
+            menu: AnyView(duetDrawerContent(primary))
+        )
+        .overlay(alignment: .top) {
+            if CompanionLayout.supportsIslandPresentation {
+                NeedsYouIsland(
+                    update: session.state.updates.first { $0.kind == .needsYou }
+                ) { chat in show(chat) }
+            }
+        }
+    }
+
+    private func duetDrawerContent(_ primary: DuetPrimary) -> some View {
+        DuetDrawer(
+            bot: primary.bot,
+            search: { showingSearch = true },
+            create: { showingNewChat = true },
+            settings: { selectAccount(.settings) },
+            rows: {
+                if session.isDemo { DemoBanner() }
+                homeRows(chats: pinnedChats)
+                standardSections
+            },
+            topics: {
+                if let bot = primary.bot, sidebarPrefs.threads.allows(.threadList) {
+                    DuetTopics(bot: bot) { thread in
+                        if let thread { session.threadSwitches[bot.id] = ThreadSwitch(threadId: thread) }
+                        duetDrawer.close()
+                    }
+                }
+            },
+            foot: { if selection.active { HomeSelectionBar(model: selection) } }
+        )
     }
 
     private var legacyHome: some View {
@@ -298,7 +477,7 @@ struct ChatListView: View {
                                         Task {
                                             if let chat = await session.open(hit) {
                                                 Haptics.selection()
-                                                path.append(chat)
+                                                show(chat)
                                             }
                                         }
                                     } label: {
@@ -369,7 +548,7 @@ struct ChatListView: View {
                 if CompanionLayout.supportsIslandPresentation {
                     NeedsYouIsland(
                         update: session.state.updates.first { $0.kind == .needsYou }
-                    ) { chat in path.append(chat) }
+                    ) { chat in show(chat) }
                 }
             }
             }
@@ -633,14 +812,14 @@ struct ChatListView: View {
                     collapsedFolders: $collapsedFolders,
                     creating: creatingBinding(bot.id),
                     openRow: {
-                        path.append(session.returning(to: summary.chat))
+                        show(session.returning(to: summary.chat))
                     },
-                    open: { chat in path.append(chat) },
+                    open: { chat in show(chat) },
                     manage: { chat in managingThreads = chat }
                 )
             case let .room(room):
                 Button {
-                    path.append(summary.chat)
+                    show(summary.chat)
                 } label: {
                     CompactRoomRow(room: room, lastActivity: summary.lastActivity, waiting: waiting.contains(room.id))
                 }
@@ -673,7 +852,7 @@ struct ChatListView: View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, summary in
             VStack(spacing: 0) {
                 Button {
-                    path.append(session.returning(to: summary.chat))
+                    show(session.returning(to: summary.chat))
                 } label: {
                     ChatRow(
                         chat: summary.chat,
@@ -695,7 +874,7 @@ struct ChatListView: View {
                         collapsedFolders: $collapsedFolders,
                         creating: creatingBinding(bot.id)
                     ) { chat in
-                        path.append(chat)
+                        show(chat)
                     } manage: { chat in
                         managingThreads = chat
                     }
@@ -782,12 +961,16 @@ struct ChatListView: View {
     /// New (the desktop's compose-to picker): the search sheet as New
     /// chat, with Create new Bot, Create group chat, the bots and, on an
     /// organization server, the members (owner, 2026-10-18).
+    @ViewBuilder
     private var newMenuButton: some View {
-        GlassCircleButton(systemImage: "plus", accessibilityLabel: "Create") {
-            showingNewChat = true
+        if sidebarPrefs.uiLayout.grokShows("homeCreate") {
+            GlassCircleButton(systemImage: "plus", accessibilityLabel: "Create") {
+                showingNewChat = true
+            }
+            .grokRim(Circle())
+            .accessibilityFocused($chromeFocus, equals: .plus)
+            .accessibilityIdentifier("home-plus")
         }
-        .accessibilityFocused($chromeFocus, equals: .plus)
-        .accessibilityIdentifier("home-plus")
     }
 
     private var updatesButton: some View {
@@ -845,7 +1028,7 @@ struct ChatListView: View {
     private func selectAccount(_ item: AccountMenuItem) {
         Haptics.selection()
         switch item {
-        case .settings: showingSettings = true
+        case .settings: openSettings()
         case .archivedBots: accountSheet = .archivedBots
         case .releaseNotes: accountSheet = .releaseNotes
         case .about: accountSheet = .about
@@ -869,7 +1052,7 @@ struct ChatListView: View {
             // opens the panel door once this chat is on screen.
             if let bot = session.state.bot(botId) {
                 let chat = session.returning(to: .bot(bot))
-                if path.isEmpty { path.append(chat) }
+                if path.isEmpty { show(chat) }
                 session.requestPanelDoor(.computerButton)
             }
         case let .routine(routineId, _):
@@ -902,14 +1085,14 @@ struct ChatListView: View {
         guard openChat || named != nil else { return }
         for _ in 0..<150 where path.isEmpty {
             if openChat, let first = chats.first {
-                path.append(first.chat)
+                show(first.chat)
                 return
             }
             // `-previewOpenBot <id>`: that bot's chat (store preview captures).
             // `-previewPanelSection <section>`: its panel, then that Edit bot
             // page (BotPanelPhone), as the iPad shell does.
             if let named, let bot = session.state.bot(named) {
-                path.append(Chat.bot(bot))
+                show(Chat.bot(bot))
                 if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
                     session.requestPanelDoor(.nameCapsule)
                 }
@@ -1407,7 +1590,10 @@ extension ChatListView {
     @ViewBuilder
     var homeContent: some View {
         Group {
-            if density == .standard {
+            if drawsDuet {
+                // drawn over this root, outside its chain (`duetRoot`)
+                AnyView(Color.clear)
+            } else if density == .standard {
                 AnyView(standardHome)
             } else {
                 AnyView(legacyHome)
@@ -1420,7 +1606,8 @@ extension ChatListView {
         .allowsHitTesting(!showingSettings)
         .accessibilityHidden(showingSettings)
         .animation(nil, value: showingSettings)
-        .overlay { AnyView(homeOverlays) }
+        // Duet draws them over its own first screen (`duetRoot`)
+        .overlay { if !drawsDuet { AnyView(homeOverlays) } }
         .task(id: session.connection?.id) {
             await session.loadAccount()
             await sidebarPrefs.load(session)
@@ -1451,7 +1638,7 @@ extension ChatListView {
             case .newGroupChat?: showingNewGroup = true
             case .createBot?, .createBotImport?: showingCreateBot = true
             case .botWizard?: BotWizardPresenter.shared.open()
-            case .settingsTop?, .settingsBottom?, .plugins?, .account?, .botComputer?, .appearance?: showingSettings = true
+            case .settingsTop?, .settingsBottom?, .plugins?, .account?, .botComputer?, .appearance?: openSettings()
             default: break
             }
         }
@@ -1512,7 +1699,7 @@ extension ChatListView {
             if CompanionLayout.supportsIslandPresentation {
                 NeedsYouIsland(
                     update: session.state.updates.first { $0.kind == .needsYou }
-                ) { chat in path.append(chat) }
+                ) { chat in show(chat) }
             }
         }
     }
@@ -1638,10 +1825,11 @@ extension ChatListView {
                 } else {
                     homeAccountButton
                     Spacer(minLength: 0)
-                    if rosterChromeAtTop {
+                    if rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                         GlassCircleButton(systemImage: "magnifyingglass", accessibilityLabel: "Search") {
                             showingSearch = true
                         }
+                        .grokRim(Circle())
                         .accessibilityFocused($chromeFocus, equals: .search)
                         .accessibilityIdentifier("home-search")
                     }
@@ -1681,20 +1869,20 @@ extension ChatListView {
             HomeSelectionBar(model: selection)
         } else {
             HStack(spacing: HomeMetrics.bottomGap) {
-                HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp)
+                if sidebarPrefs.uiLayout.grokShows("homeApps") { HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) }
                 if avatarAtTrailingCorner {
                     if showUpdatesButton { updatesButton.frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
                     standardChromeTrailing
                 } else if showUpdatesButton {
                     updatesButton.frame(maxWidth: .infinity)
-                    if !rosterChromeAtTop {
+                    if !rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                         GlassCircleButton(systemImage: "magnifyingglass", accessibilityLabel: "Search") {
                             showingSearch = true
                         }
                         .accessibilityFocused($chromeFocus, equals: .search)
                         .accessibilityIdentifier("home-search")
                     }
-                } else if !rosterChromeAtTop {
+                } else if !rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                     HomeSearchPill { showingSearch = true }
                         .accessibilityFocused($chromeFocus, equals: .search)
                 } else {
@@ -1757,7 +1945,8 @@ extension ChatListView {
     private var pinnedGrid: some View {
         let lead = pinnedLead
         let rest = pinnedChats.filter { $0.id != lead?.id }
-        let rows = stride(from: 0, to: rest.count, by: 3).map { Array(rest[$0..<min($0 + 3, rest.count)]) }
+        let columns = Theme.isGrok && rosterTypeSize.isAccessibilitySize ? 2 : 3
+        let rows = stride(from: 0, to: rest.count, by: columns).map { Array(rest[$0..<min($0 + columns, rest.count)]) }
         return VStack(spacing: 0) {
             if let lead {
                 // The long-press menu stays on the cell. This button used to
@@ -1835,7 +2024,13 @@ extension ChatListView {
     ) -> some View {
         let collapsed = isCollapsed(key)
         return LazyVStack(alignment: .leading, spacing: 0) {
-            HomeSectionHeader(title: title, collapsed: collapsed) { toggleSection(key) }
+            Group {
+                if drawsDuet {
+                    DuetDrawerSection(title: title, collapsed: collapsed) { toggleSection(key) }
+                } else {
+                    HomeSectionHeader(title: title, collapsed: collapsed) { toggleSection(key) }
+                }
+            }
                 .contextMenu {
                     if let layout, let id = HomeSectionKey.sectionID(for: key) {
                         SidebarSectionMenu(
@@ -1859,7 +2054,9 @@ extension ChatListView {
 
     /// Rows in the roster's order: unread first, then the most recent.
     private func homeRows(chats: [Chat]) -> some View {
-        let ids = Set(chats.map(\.id))
+        var ids = Set(chats.map(\.id))
+        // the drawer's head is the Primary Bot already
+        if drawsDuet, let primary = duet.primary(session).bot { ids.remove(primary.id) }
         let ordered = rosterSummaries.filter { ids.contains($0.chat.id) }
         let waiting = waitingChats
         let queued = session.state.queuedThreadIds
@@ -1870,14 +2067,19 @@ extension ChatListView {
             Button {
                 if selection.active { if let botId { selection.toggle(botId) } } else { openChat(chat) }
             } label: {
-                HomeChatRow(
-                    chat: chat,
-                    preview: summary.line,
-                    stamp: RelativeStamp.list(summary.lastActivity),
-                    status: status,
-                    state: MausState.forChat(chat, in: session),
-                    selection: selection.active && botId != nil ? .init(selected: botId.map(selection.contains) ?? false) : nil
-                )
+                let mark: HomeChatRow.Selection? = selection.active && botId != nil ? .init(selected: botId.map(selection.contains) ?? false) : nil
+                if drawsDuet {
+                    DuetDrawerRow(chat: chat, preview: summary.line, status: status, selection: mark)
+                } else {
+                    HomeChatRow(
+                        chat: chat,
+                        preview: summary.line,
+                        stamp: RelativeStamp.list(summary.lastActivity),
+                        status: status,
+                        state: MausState.forChat(chat, in: session),
+                        selection: mark
+                    )
+                }
             }
             .buttonStyle(.plain)
             .id(chat.id)
@@ -1967,14 +2169,14 @@ extension ChatListView {
 
     private func openSearchResult(_ destination: SearchDestination) {
         switch destination {
-        case let .chat(chat): path.append(session.returning(to: chat))
-        case let .exact(chat): path.append(chat)
+        case let .chat(chat): show(session.returning(to: chat))
+        case let .exact(chat): show(chat)
         }
     }
 
     private func openChat(_ chat: Chat) {
         Haptics.selection()
-        path.append(session.returning(to: chat))
+        show(session.returning(to: chat))
     }
 
     // MARK: Long press
@@ -2014,7 +2216,7 @@ extension ChatListView {
             if showingCreateBot {
                 CreateBotSheet(section: createBotSection, close: { showingCreateBot = false }) { bot in
                     showingCreateBot = false
-                    path.append(Chat.bot(bot))
+                    show(Chat.bot(bot))
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(2)
@@ -2022,7 +2224,7 @@ extension ChatListView {
             if showingNewGroup {
                 NewGroupSheet(close: { showingNewGroup = false }) { room in
                     showingNewGroup = false
-                    path.append(Chat.room(room))
+                    show(Chat.room(room))
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(3)

@@ -130,3 +130,31 @@ describe("orphaned skill folders (#10561)", () => {
     expect(lstatSync(target).isDirectory()).toBe(true);
   });
 });
+it("lists the original spelling and recovers under the declared lower-case name", () => {
+  makeOrphan("Notes", SKILL("notes"));
+  expect(listBotOrphanSkillDirs(bot).map(item => item.name)).toEqual(["Notes"]);
+  expect(reimportOrphanSkillDir(bot, "Notes")).toMatchObject({ skill: { name: "notes" } });
+  expect(archiveOrphanSkillDir(bot, "Notes")).toMatchObject({ notFound: true });
+});
+
+it("points a blocked import to both recovery actions", () => {
+  makeOrphan("notes");
+  expect(installSkill(bot, "local:test", [{ path: "SKILL.md", content: SKILL("notes") }]))
+    .toMatchObject({ error: expect.stringMatching(/Skills.*Import again.*Archive/) });
+});
+
+it("restores interrupted recovery once without replacing new files", async () => {
+  const { restoreInterruptedSkillRecoveries } = await import("./skill-orphans.ts");
+  mkdirSync(skillsRoot, { recursive: true });
+  const staged = join(DATA_DIR, "skill-state", bot, "orphan-recovery", "Notes-01234567-1234-4123-8123-012345678901");
+  mkdirSync(staged, { recursive: true });
+  writeFileSync(join(staged, "SKILL.md"), SKILL("notes"));
+  mkdirSync(orphanDir("Notes"));
+  restoreInterruptedSkillRecoveries(bot);
+  expect(existsSync(staged)).toBe(true);
+  rmSync(orphanDir("Notes"), { recursive: true });
+  restoreInterruptedSkillRecoveries(bot);
+  restoreInterruptedSkillRecoveries(bot);
+  expect(readFileSync(join(orphanDir("Notes"), "SKILL.md"), "utf8")).toBe(SKILL("notes"));
+  expect(existsSync(staged)).toBe(false);
+});

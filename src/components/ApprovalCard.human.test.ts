@@ -183,7 +183,11 @@ describe("composer panel and stepper", () => {
 
   it("never counts an admin-only or proposal card as read-only", () => {
     const admin = ask("d", TOOL, ARGS, { adminApproval: true });
-    expect(readOnlyApprovals(pendingApprovals([admin]))).toEqual([]);
+    const proposal = ask("e", "rules_update", ARGS, {
+      mcpTool: TOOL,
+      rulesChangeRequest: { action: "append", text: "Send a summary", requestedByName: "Ada" },
+    });
+    expect(readOnlyApprovals(pendingApprovals([admin, proposal]))).toEqual([]);
   });
 
   it("follows the picked request by id and falls back to the oldest", () => {

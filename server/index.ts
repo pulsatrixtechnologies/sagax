@@ -208,7 +208,7 @@ import { createWorkingFolderRule } from "./people/working-folder.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
-import { answererIdentity, isRoom, isRoomAskCard, roomAskAnswer, roomMayPost, roomAskAudience, roomPeople, routineRoomThread, type AnswererIdentity, type RoomPerson } from "./rooms/room-ask-cards.ts";
+import { answererIdentity, createRoomCardAccess, isRoom, roomMayPost, roomPeople, routineRoomThread, type RoomPerson } from "./rooms/room-ask-cards.ts";
 import * as boat from "./computer/boat.ts";
 import { cloudComputerRpc } from "./computer/cloud-computer-tools.ts";
 import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./data/deps.ts";
@@ -1000,7 +1000,7 @@ import { routeTurnModel } from "./turns/turn-model-routing.ts";
 import { effortAcceptedByModel, effortForModel } from "../shared/model-capabilities.ts";
 import { isAutoOptimize } from "../shared/model-auto-optimize.ts";
 import { VoiceLatencyLog } from "./voice/voice-latency.ts";
-import { clearTurnArrival, noteTurnArrival, noteTurnQueued, setTurnTimingWriter, turnTrace, type TurnTiming } from "./turns/turn-trace.ts";
+import { clearTurnArrival, noteTurnArrival, noteTurnQueued, setTurnTimingWriter, turnCounters, turnTrace, type TurnTiming } from "./turns/turn-trace.ts";
 import { unansweredCallMessage, VOICE_CALL_WATCHDOG_MS, voiceCallRecoveryPrompt } from "./voice/voice-call-watchdog.ts";
 import * as grokVoice from "./tts/grok.ts";
 import { realtimeUrl, WORK_TIMEOUT_MS as REALTIME_WORK_TIMEOUT_MS } from "./voice/realtime-call.ts";
@@ -1250,6 +1250,7 @@ import { createAchievementRoutes } from "./routes/achievements.ts";
 import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
 import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
+import { wireNotebook } from "./memory/notebook-wiring.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
 import { createMyToolGrantRoutes } from "./routes/my-tool-grants.ts";
@@ -1298,6 +1299,7 @@ import { CloudAgentManager } from "./cloud-agents/manager.ts";
 import { createProviderRegistry } from "./cloud-agents/providers/registry.ts";
 import { createCloudAgentRoutes } from "./routes/cloud-agents.ts";
 import { createCodeRoutes } from "./routes/code.ts";
+import { roomInbox } from "./approvals/room-inbox.ts";
 import { createInboxRoute } from "./host/approvals-inbox.ts";
 import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
 import { type InboxBulkRefusal, type InboxKind, type InboxLostAccess } from "../shared/approvals-inbox.ts";
@@ -6470,6 +6472,8 @@ bindLeafHost({
   get companyMemory() { return companyMemory; },
   get memoryPromptFor() { return memoryPromptFor; },
   get userSandbox() { return userSandbox; },
+  get userSandboxAvailable() { return () => Boolean(userSandbox); },
+  get signInCards() { return signInCards; },
   get sandboxBotFolders() { return sandboxBotFolders; },
   get attributeSandboxEntries() { return attributeSandboxEntries; },
   get updateRoutinePathsAfterTidy() { return updateRoutinePathsAfterTidy; },
@@ -15824,10 +15828,6 @@ function adminPerson(principalId: string): AdminPerson {
   return { principalId, sub, name };
 }
 
-/** Slice 7: the pending cards a console person may see: owner cards of the
- * bots they own (approvalOwnerId), and for an organization admin every
- * admin card. Never an owner card to an admin who does not own the bot. */
-
 // ── the Approvals screen (server/routes/approvals-inbox.ts, 2026-10-19) ──
 /** The person the screen is for: never a bot acting as them, an AI
  * client or a local service (they answer nothing here). */
@@ -15843,10 +15843,6 @@ function managedTeamIds(principalId: string): Set<string> {
   if (IDENTITY.kind !== "perspicax" || !isPrincipalId(principalId)) return new Set();
   return new Set((principals.byId(principalId)?.teams ?? []).filter((team) => team.manager === true).map((team) => team.id));
 }
-
-/** Every open card of every conversation, questions included. */
-
-/** Where an Allow would run, in the screen's plain words. */
 
 /** Why a card cannot be in a bulk answer, or true. */
 function inboxBulkVerdict(threadId: string, card: NonNullable<Message["card"]>, kind: InboxKind, needsKey: boolean): true | InboxBulkRefusal {
@@ -16812,31 +16808,16 @@ function routineRunRoom(threadId: string, botId: string): string | null {
   return routineRoomThread(routines?.runForThread(threadId), botId, (id) => store.groupByThread(id));
 }
 
-/** #4219: who may answer the room card `requestId` (server/rooms/room-ask-cards.ts):
- * whoever the room's verdict lets post there, and an addressed card's
- * addressee alone. */
-function roomAskAnswerFor(auth: RequestAuth, threadId: string, requestId: string): ReturnType<typeof roomAskAnswer> {
-  const card = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card;
-  const group = store.groupByThread(threadId);
-  if (!group) return { kind: "other" };
-  return roomAskAnswer(card, group, { mayPost: roomViewerMayPost(group, channelViewerId(auth)), answererId: groupReaderId(auth) });
-}
-
-/** #4219: who hears the keyed room card: its addressee, else the room's people. */
-function roomAskAudienceFor(threadId: string, card: { askKey?: string; askTo?: import("../shared/wire.ts").AskAddressee } | null | undefined): string[] | undefined {
-  const group = store.groupByThread(threadId);
-  if (!group || !isRoomAskCard(card, group)) return undefined;
-  return roomAskAudience(card, group, card?.askTo ? [] : roomPeopleOf(group));
-}
-
-/** #4219: the person answering a keyed room card, as the bot hears them. */
-function roomAskAnswerer(auth: RequestAuth, threadId: string, requestId: string): AnswererIdentity | null {
-  if (roomAskAnswerFor(auth, threadId, requestId).kind !== "allowed") return null;
-  const id = groupReaderId(auth);
-  if (!id) return null;
-  const person = principals.byId(id);
-  return answererIdentity(id, personDisplayName(person) || messageSender(auth)?.name || "", person);
-}
+const { roomAskAnswerFor, roomAskAudienceFor, roomAskAnswerer } = createRoomCardAccess({
+  cardFor: (threadId, requestId) => store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card,
+  groupByThread: (threadId) => store.groupByThread(threadId),
+  mayPost: (group, auth) => roomViewerMayPost(group, channelViewerId(auth)),
+  readerId: groupReaderId, peopleOf: roomPeopleOf,
+  identity: (id, auth) => {
+    const person = principals.byId(id);
+    return answererIdentity(id, personDisplayName(person) || messageSender(auth)?.name || "", person);
+  },
+});
 
 /** #4219: a pending room card re-addressed to another person: they get its
  * notification, even with the room closed; nobody else does. */
@@ -18637,6 +18618,18 @@ function appendFinishUntilRow(threadId: string, line: FinishUntilLine, turnId?: 
 const soloGoalReceipts = new Map<string, Message>();
 
 installMainRuntimeEventSubscriber(bus, () => ({
+  get activeInternalGenerationByThread() { return activeInternalGenerationByThread; },
+  get agentPendingApproval() { return agentPendingApproval; },
+  get billsEachUse() { return billsEachUse; },
+  get grantRemoteExecApproval() { return grantRemoteExecApproval; },
+  get limitFailoverConfig() { return limitFailoverConfig; },
+  get postedCardTurns() { return postedCardTurns; },
+  get roomAskAudienceFor() { return roomAskAudienceFor; },
+  get savedSteps() { return savedSteps; },
+  get turnCounters() { return turnCounters; },
+  // The leaf saves passes. A fresh host per event must spend the same map.
+  get savedPermissionPasses() { return leafHostBindings.savedPermissionPasses; },
+  set savedPermissionPasses(value) { leafHostBindings.savedPermissionPasses = value; },
   get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get reportBackgroundError() { return reportBackgroundError; },
   get EXEC_USE_BOT_COMPUTER() { return EXEC_USE_BOT_COMPUTER; },
@@ -18894,6 +18887,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get scheduleUnfinishedTurn() { return scheduleUnfinishedTurn; },
   get scheduleVoiceCallWatchdog() { return scheduleVoiceCallWatchdog; },
   get screenPollers() { return screenPollers; },
+  get stopScreenPoller() { return stopScreenPoller; },
   get sendRecipientsAllowed() { return sendRecipientsAllowed; },
   get serverApprovalWords() { return serverApprovalWords; },
   get sessionModelByThread() { return sessionModelByThread; },
@@ -22558,12 +22552,11 @@ ROUTES.push(createMemoryManagerRoutes({
   },
 }));
 ROUTES.push(createBotMemoryRoutes({
+  source: wireNotebook(getLeafHost),
   bot: (id) => store.bot(id),
-  // the Soul edit's gate, as for the Files category below
   mayEdit: botMemoryMayEdit,
   taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
   upkeep: memoryUpkeep,
-  // the bot's Memory settings: recall by meaning, over its memory and its own chats
   semantic: (botId) => {
     const bot = store.bot(botId);
     return semanticIndex.status(botId, bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : []);
@@ -24390,6 +24383,11 @@ ROUTES.push(createInboxRoute({
   openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
   recheckRoutineCards: () => routineNeedsWatch.pass(),
   viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+  messages: (auth, viewer, open) => roomInbox({
+    store, reader: viewer.principalId, senderId: messageSender(auth)?.id,
+    visible: room => groupVisible(room, channelFilterViewerId(auth)),
+    project: (threadId, lines) => projectMessages(threadId, lines, viewerForApproval(auth)),
+  }, open),
   lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
   journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
   scopes: (_auth, viewer) => ({
@@ -26968,7 +26966,7 @@ function reachMePerson(person: string): string {
 }
 const {
   reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
-  reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
+  reachMeTelegram, reachMeTeamsChannel, reachMeChannelPost, reachMeWhatsApp, reachMeService, reachMeTeams,
   grokBridgeStore, grokBridgeSecrets, grokBridgeService,
 } = createReachMeHost({
   identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
@@ -26993,7 +26991,7 @@ ROUTES.push(createReachMeRoutes({
     telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
     whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
   }),
-  telegram: reachMeTelegram,
+  teamsChannel: reachMeChannelPost, telegram: reachMeTelegram,
   whatsapp: reachMeWhatsApp
 }));
 if (IDENTITY.kind === "perspicax") setInterval(() => presence.sweep(), PRESENCE_SWEEP_MS).unref();
@@ -31467,7 +31465,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend, channelFilterViewerId,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
@@ -32683,7 +32681,7 @@ ROUTES.push(createBotsMutateRoutes({
   lockedLookRefusal,
   maySetBotHost,
   releaseMachineTurnsForBot,
-  mcpServerNameError,
+  mcpServerNameError, mcpPolicyRefusal, mcpOAuth,
   memberAutoRefused,
   memberBotFieldRefusal,
   memberBotFieldViolation,

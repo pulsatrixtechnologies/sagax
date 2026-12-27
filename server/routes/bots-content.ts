@@ -56,13 +56,13 @@ import {
   type StagedSkillWrite,
 } from "../skills/skills.ts";
 import { unshadowedNativeSkills } from "../skills/native-skills.ts";
-import { archiveOrphanSkillDir, listBotOrphanSkillDirs, reimportOrphanSkillDir, type OrphanSkillSummary } from "../skills/skill-orphans.ts";
+import { archiveOrphanSkillDir, listBotOrphanSkillDirs, reimportOrphanSkillDir } from "../skills/skill-orphans.ts";
 import { setNativeSkillEnabled } from "../skills/native-skill-choices.ts";
 import type { BotRecord } from "../store.ts";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { permissionRefusal, type PermissionKey } from "../../shared/permissions.ts";
 import type { SkillsLibrarySkillWire } from "../../shared/wire.ts";
-import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
+import type { GitHubSkillOrigin, OrphanSkillSummary } from "../../shared/skill-import.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface BotsContentStore {
@@ -194,12 +194,12 @@ async function handleOrphanRecover(
   return true;
 }
 
-const ORPHAN_RECOVER_PATH = /^\/api\/bots\/([\w-]+)\/skills\/orphans\/([a-z0-9-]+)\/recover$/;
+const ORPHAN_RECOVER_PATH = /^\/api\/bots\/([\w-]+)\/skills\/orphans\/([a-zA-Z0-9-]+)\/recover$/;
 
 /** Every bot skill path this file owns, one pattern for the refusal gate and
  * the handler: a path the handler answers must pass the first gate too, or the
  * request is dropped before any handler runs. */
-const BOT_SKILL_PATH = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?|\/orphans\/[a-z0-9-]+\/recover)?|skills-library)$/;
+const BOT_SKILL_PATH = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?|\/orphans\/[a-zA-Z0-9-]+\/recover)?|skills-library)$/;
 
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
   const moveAssignments = (from: string, to: string) => moveLibraryAssignments(deps.store, from, to);

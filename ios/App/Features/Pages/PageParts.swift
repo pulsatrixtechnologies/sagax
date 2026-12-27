@@ -116,12 +116,16 @@ struct PageWebView: UIViewRepresentable {
     var askTitle: String?
     var onAsk: (() -> Void)?
     var selectionRelay: PageSelectionRelay?
+    var onPreviewFailure: (() -> Void)?
+    var onPreviewStart: (() -> Void)?
 
     static let placeWorld = "sagax-page-place"
     static let placeHandler = "sagaxPagePlace"
 
     func makeCoordinator() -> Coordinator {
         let coordinator = Coordinator(apiBase: apiBase, onPlace: onPlace, capabilities: capabilities, onSelection: onSelection, onAsk: onAsk)
+        coordinator.onPreviewStart = onPreviewStart
+        coordinator.onPreviewFailure = onPreviewFailure
         coordinator.onTyping = onTyping
         return coordinator
     }
@@ -168,6 +172,8 @@ struct PageWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onPlace = onPlace
+        context.coordinator.onPreviewStart = onPreviewStart
+        context.coordinator.onPreviewFailure = onPreviewFailure
         context.coordinator.onTyping = onTyping
         context.coordinator.onSelection = onSelection
         context.coordinator.onAsk = onAsk
@@ -184,6 +190,7 @@ struct PageWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeAllScriptMessageHandlers()
+        view.navigationDelegate = nil
         view.stopLoading()
     }
 
@@ -219,6 +226,8 @@ struct PageWebView: UIViewRepresentable {
         var onSelection: ((PageSelectionUpdate) -> Void)?
         var onAsk: (() -> Void)?
         var capabilities: PageCapabilityBroker?
+        var onPreviewFailure: (() -> Void)?
+        var onPreviewStart: (() -> Void)?
         private var loaded: PageWebSource?
         private var loadedDraw = -1
         private var htmlPlace = 0
@@ -272,10 +281,33 @@ struct PageWebView: UIViewRepresentable {
 
         private func show(_ webView: WKWebView) {
             guard webView.alpha < 1 else { return }
+            onPreviewStart?()
             UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2) { webView.alpha = 1 }
         }
 
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { show(webView) }
+        // A slow subresource can postpone didFinish long after the document is visible.
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            show(webView)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed(error)
+        }
+
+        private func failed(_ error: Error) {
+            // A replacement load (for example a theme change) cancels the previous one.
+            let reason = error as NSError
+            if reason.domain == NSURLErrorDomain && reason.code == NSURLErrorCancelled { return }
+            onPreviewFailure?()
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            onPreviewFailure?()
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             show(webView)

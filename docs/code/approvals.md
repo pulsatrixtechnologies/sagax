@@ -158,6 +158,12 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   `sagax:conversation`). A value too long to keep offers no rule, never a
   wider one. Non-engine cards match the whole scope key for key
   (`ruleCoversExactScope`).
+- Configured file and code tools (#9780, M-20261224-016) offer two owner
+  rules. Always allow this request keeps the complete call digest. The
+  separate `ownerRuleTool` choice names the bot, tool and app and covers
+  other inputs. Both bind the provider and server configuration and can
+  be removed in Settings > Security. File deletions (`delete_file` and
+  `remove_file`) offer only the exact request, including by email.
 - Situations (`OwnerRule.from`): a held card (safety hold, sandbox
   widening) and a turn that is not the person's own words (routine,
   webhook, another bot, their real computer) are answered only by a rule
@@ -175,7 +181,7 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     argument, the same folder) from that source: the number for a text
     (`unproven-rule.ts`), the email channel for an email. It answers no other
     request and no other turn, the person's own included.
-  - An email's card has one more answer, said apart: this whole tool, by email
+  - Except for file deletions, an email's card also offers the whole tool by email
     (`ownerRuleTool`, `server/approvals/mail-rule.ts`; `ruleScope: "tool"` on the
     answer). It answers every request of that tool of that bot that comes by email, and
     nothing else. When the engine does not tell a request whole, it is the only

@@ -275,7 +275,7 @@ export function autoVerdict(
     /** The person saved an Allow rule for this exact gated MCP tool
      * (BotRecord.alwaysAllow "mcp:<server>__<tool>"). */
     ruleAllowed?: boolean;
-    /** The person's durable grant for this exact read-shaped MCP tool (provider-tool allow key). */
+    /** The person's durable grant for this exact provider MCP tool (provider-tool allow key). */
     providerToolAllowed?: boolean;
     /** Safety review: the person must accept this call. Full and Auto do not. */
     safetyHold?: boolean;

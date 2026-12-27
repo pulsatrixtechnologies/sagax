@@ -19,6 +19,8 @@ struct RichTableView: View {
     var scrollIdentifier: String?
     /// CSV cells are data, drawn as written rather than as Markdown.
     var literal = false
+    /// The reference layout draws a reply's own table as a card of the thread.
+    var card = false
     var identifier: String?
     let inline: (String, Bool) -> Text
     let plain: (String) -> String
@@ -83,8 +85,11 @@ struct RichTableView: View {
     /// (37 pt rows) on 30 % rules. A header tap sorts.
     private func desktopBody(_ theme: DesktopTheme) -> some View {
         let order = self.order
+        // the reference layout keeps no toolbar over a table: a line only
+        // while a filter is on, to read and clear it
+        let quiet = Theme.isGrok
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
+            if !quiet || !query.isEmpty { HStack(spacing: 6) {
                 DesktopLucideGlyph(paths: DesktopLucide.table2, size: 12)
                     .foregroundStyle(theme.inkSecondary)
                 if query.isEmpty {
@@ -114,31 +119,20 @@ struct RichTableView: View {
                     .accessibilityIdentifier(identifier.map { "\($0)-clear-filter" } ?? "table-clear-filter")
                 }
                 Spacer(minLength: 6)
-                DesktopBlockTool(icon: "doc.on.doc", title: "CSV", lucide: DesktopLucide.copy) {
-                    feedback.copy("csv", RichBlocks.tableToCSV(header: headerTexts, rows: order.map { texts[$0] }))
-                }
-                .accessibilityLabel(Text("Copy as CSV"))
-                DesktopBlockTool(icon: "doc.on.doc", title: "Markdown", lucide: DesktopLucide.copy) {
-                    feedback.copy("md", RichBlocks.tableToMarkdown(header: headerTexts, rows: order.map { texts[$0] }, align: exportAlign))
-                }
-                .accessibilityLabel(Text("Copy as Markdown"))
-                DesktopBlockTool(icon: "arrow.up.left.and.arrow.down.right", title: nil, lucide: DesktopLucide.maximize2) {
-                    fullscreen = true
-                }
-                .accessibilityLabel(Text("Open the table in full screen"))
-                .accessibilityIdentifier("rich-table-fullscreen")
+                if !quiet { desktopTools(order) }
             }
             .padding(.horizontal, 10)
             .frame(height: 32.5)
             .background(theme.inset)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) } }
             desktopGrid(theme, order: order, cells: scrollIdentifier)
         }
         // inside the 1 pt border, as the desktop's box
         .padding(1)
         .background(theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: quiet ? 14 : 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: quiet ? 14 : 8, style: .continuous).strokeBorder(theme.hairline.opacity(quiet ? 1 : 0.5), lineWidth: 1))
+        .modifier(GrokHoverTools(on: quiet, theme: theme) { desktopTools(order) })
         // the long-press menu's copies say Copied, as the phone's
         .overlay(alignment: .bottomTrailing) {
             RichCopiedBadge(feedback: feedback, identifier: identifier.map { "\($0)-copied" } ?? "table-copied")
@@ -173,6 +167,23 @@ struct RichTableView: View {
         }
     }
 
+    @ViewBuilder
+    private func desktopTools(_ order: [Int]) -> some View {
+        DesktopBlockTool(icon: "doc.on.doc", title: "CSV", lucide: DesktopLucide.copy) {
+            feedback.copy("csv", RichBlocks.tableToCSV(header: headerTexts, rows: order.map { texts[$0] }))
+        }
+        .accessibilityLabel(Text("Copy as CSV"))
+        DesktopBlockTool(icon: "doc.on.doc", title: "Markdown", lucide: DesktopLucide.copy) {
+            feedback.copy("md", RichBlocks.tableToMarkdown(header: headerTexts, rows: order.map { texts[$0] }, align: exportAlign))
+        }
+        .accessibilityLabel(Text("Copy as Markdown"))
+        DesktopBlockTool(icon: "arrow.up.left.and.arrow.down.right", title: nil, lucide: DesktopLucide.maximize2) {
+            fullscreen = true
+        }
+        .accessibilityLabel(Text("Open the table in full screen"))
+        .accessibilityIdentifier("rich-table-fullscreen")
+    }
+
     private func desktopGrid(_ theme: DesktopTheme, order: [Int], cells: String? = nil) -> some View {
         DesktopTableGrid(
             headers: table.headers.map { render($0, tail: false) },
@@ -188,7 +199,8 @@ struct RichTableView: View {
     /// HTML's automatic table layout: each column's share of the width
     /// follows its widest cell (plus the 20 pt of padding).
     private func desktopWeights(_ theme: DesktopTheme) -> [CGFloat] {
-        let head = theme.uiFont(12.5, .semibold), body = theme.uiFont(12.5)
+        let size = DesktopTableGrid.textSize
+        let head = theme.uiFont(size, .semibold), body = theme.uiFont(size)
         return table.headers.indices.map { index in
             // a header also holds its (hidden) 11 pt sort arrow, 4 pt off
             var widest = textWidth(table.headers[index], font: head) + 15
@@ -201,6 +213,7 @@ struct RichTableView: View {
 
     private var phoneBody: some View {
         let order = self.order
+        let grok = card && Theme.isGrok
         return VStack(alignment: .leading, spacing: 4) {
             if !query.isEmpty {
                 HStack(spacing: 6) {
@@ -222,18 +235,23 @@ struct RichTableView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier.map { "\($0)-filtered" } ?? "table-filtered")
+                .padding(.horizontal, grok ? 14 : 0)
+                .padding(.top, grok ? 10 : 0)
             }
-            grid(order)
+            if grok { grokGrid(order) } else { grid(order) }
             if order.isEmpty && !table.rows.isEmpty {
                 Text("No rows match the filter.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, grok ? 14 : 0)
+                    .padding(.bottom, grok ? 10 : 0)
             }
         }
+        .modifier(GrokTableCard(on: grok))
         .overlay(alignment: .topTrailing) {
             RichCopiedBadge(feedback: feedback, identifier: identifier.map { "\($0)-copied" } ?? "table-copied")
         }
-        .contentShape(.contextMenuPreview, Rectangle())
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: grok ? Theme.Metric.bubbleRadius : 0, style: .continuous))
         .contextMenu { menu(order) }
         .alert("Filter rows", isPresented: $filtering) {
             TextField("Filter rows", text: $draftQuery)
@@ -248,6 +266,12 @@ struct RichTableView: View {
     @ViewBuilder
     private func menu(_ order: [Int]) -> some View {
         let shown = order.map { texts[$0] }
+        // with no toolbar to hold it, full screen is in the menu
+        if Theme.isGrok, desktop != nil {
+            Button { fullscreen = true } label: {
+                Label("Open the table in full screen", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+        }
         Button {
             feedback.copy("csv", RichBlocks.tableToCSV(header: headerTexts, rows: shown))
         } label: {
@@ -283,8 +307,22 @@ struct RichTableView: View {
         }
     }
 
+    private func grokGrid(_ order: [Int]) -> some View {
+        let size = Theme.Font.bodySize * typeScale
+        return GrokTableGrid(
+            headers: table.headers.enumerated().map { render($1, tail: tail && table.rows.isEmpty && $0 == table.headers.count - 1) },
+            rows: order.enumerated().map { position, index in
+                table.rows[index].enumerated().map { render($1, tail: tail && position == order.count - 1 && $0 == table.rows[index].count - 1) }
+            },
+            labels: [headerTexts] + order.map { texts[$0] },
+            widths: columnWidths(size: size),
+            alignments: table.headers.indices.map(alignment),
+            sort: sort, size: size, identifier: scrollIdentifier
+        )
+    }
+
     private func grid(_ order: [Int]) -> some View {
-        let widths = columnWidths()
+        let widths = columnWidths(size: 15 * typeScale)
         return OverflowScroll(hint: true) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
@@ -375,9 +413,9 @@ struct RichTableView: View {
 
     /// Column width is the widest single-line cell, measured on the words
     /// that are actually drawn. A code span is also measured in monospace.
-    private func columnWidths() -> [CGFloat] {
-        let headerFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .semibold)
-        let bodyFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .regular)
+    private func columnWidths(size: CGFloat = 15) -> [CGFloat] {
+        let headerFont = UIFont.systemFont(ofSize: size, weight: .semibold)
+        let bodyFont = UIFont.systemFont(ofSize: size, weight: .regular)
         return table.headers.indices.map { index in
             var widest = textWidth(table.headers[index], font: headerFont)
             for row in table.rows where index < row.count {
@@ -446,7 +484,7 @@ struct DesktopTableGrid: View {
                         ForEach(Array(headers.enumerated()), id: \.offset) { index, header in
                             Button { sortBy(index) } label: {
                                 HStack(spacing: 4) {
-                                    header.font(theme.font(12.5, .semibold)).lineLimit(1)
+                                    header.font(theme.font(Self.textSize, .semibold)).lineLimit(1)
                                     if sort?.column == index {
                                         Image(systemName: sort?.direction == .asc ? "arrow.up" : "arrow.down")
                                             .font(.system(size: 9, weight: .semibold))
@@ -466,7 +504,7 @@ struct DesktopTableGrid: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
                         HStack(spacing: 0) {
                             ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
-                                cell.font(theme.font(12.5))
+                                cell.font(theme.font(Self.textSize))
                                     .foregroundStyle(theme.ink)
                                     .lineLimit(1)
                                     .padding(.horizontal, 10)
@@ -484,6 +522,9 @@ struct DesktopTableGrid: View {
         }
         .frame(height: Self.rowHeight * CGFloat(rows.count + 1))
     }
+
+    /// The thread's own size in the reference layout.
+    static var textSize: CGFloat { Theme.isGrok ? DesktopChatMetrics.textSize : 12.5 }
 
     /// `py-2` around a 20 pt line, and its 1 pt rule.
     static let rowHeight: CGFloat = 37

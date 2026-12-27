@@ -437,6 +437,9 @@ public struct CompanionState: Sendable {
             }
 
         case let .messageRemoved(threadId, messageId):
+            if let index = bots.firstIndex(where: { $0.threadId == threadId && $0.pinnedWidget?.id == messageId }) {
+                bots[index].pinnedWidget = nil
+            }
             // #4039: the server took it out for good. The row leaves at once
             // and a branch that ended on it ends on its parent.
             guard var thread = messages[threadId],
@@ -466,6 +469,10 @@ public struct CompanionState: Sendable {
             // that is authoritative and must replace the previous context.
             if let index = bots.firstIndex(where: { $0.id == bot.id }) {
                 var merged = bot
+                if merged.pinnedWidget == nil, bots[index].threadId == bot.threadId,
+                   let pin = bots[index].pinnedWidget, pin.id == bot.pinnedMessageIdForShownThread {
+                    merged.pinnedWidget = pin
+                }
                 merged.tasks = mergingStamps(merged.tasks, previous: bots[index].tasks)
                 if let replacement = bot.messages {
                     messages[bot.threadId] = replacement

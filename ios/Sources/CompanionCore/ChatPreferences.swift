@@ -278,7 +278,7 @@ func previewText(of message: Message) -> String {
     // says "waiting on you" beside it
     case .options:
         guard let card = message.card else { return "" }
-        return PlainText.from(markdown: card.isPending && !card.subtitle.isEmpty ? card.subtitle : card.title)
+        return PlainText.from(markdown: card.isPending && !card.subtitle.isEmpty ? card.subtitle : card.displayTitle)
     case .secret:
         return message.secret?.label ?? message.text ?? String(localized: "Credential required")
     case .activity:

@@ -1,6 +1,7 @@
 // PATCH /api/bots/:id admission: host, org Full access, member field gates (#1383).
 // Never imports server/index.ts.
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
+import { appAccessPatch } from "./copy-mcp-access.ts";
 import { teamPatchPlan } from "../team/team-defaults.ts";
 import { applyToolKeepChange, parseToolKeepChange, toolKeepEngine, toolKeepPersonFor } from "../tools/tool-keep-person.ts";
 
@@ -15,6 +16,20 @@ export async function admitBotPatch(env: BotsMutateEnv, state: BotPatchState): P
   // never a bot field.
   const patchStepUp = body.stepUp;
   delete body.stepUp;
+  // Expand before admission so normal ownership, field, session and busy
+  // checks see every change. Revalidate after asynchronous patch preparation.
+  if (Object.hasOwn(body, "copyMcpAccess")) {
+    const request = body.copyMcpAccess;
+    const plan = Object.keys(body).length === 1 && appAccessPatch(env, m[1]!, request);
+    if (!plan) {
+      env.json(env.res, 403, { error: "This app access cannot be copied." });
+      return true;
+    }
+    delete body.copyMcpAccess;
+    Object.assign(body, plan);
+    const expected = JSON.stringify(plan);
+    state.copyStillValid = () => JSON.stringify(appAccessPatch(env, m[1]!, request)) === expected;
+  }
   // #4527 lot E: the tools the bot keeps listed for this person (server/tools/
   // tool-keep-person.ts). A request of its own: nothing else rides along.
   // Any person who may use the bot changes their own list only, never

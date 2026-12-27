@@ -13,6 +13,7 @@ import CompanionCore
 enum DesktopPaletteAction: Sendable {
     case chat(Chat)
     case message(SearchHit)
+    case file(SearchHit), routine(Routine)
     case newConversation, newBot, routines, teamMap, capabilities, shortcuts, releaseNotes, about
     case settings(DesktopSettingsSection?)
     case botSettings(Bot)
@@ -25,8 +26,15 @@ struct DesktopCommandPalette: View {
     @EnvironmentObject private var model: DesktopShellModel
     @State private var query = DesktopCommandPalette.parityQuery
     @State private var hits: [SearchHit] = []
+    @State private var routines: [Routine] = []
+    @State private var selectedRoutine: Routine?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     @State private var searching = false
     @State private var cursor = 0
+    /// The reference layout's pills: one kind of result, or all of them.
+    @State private var only: DesktopPaletteGroup?
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     @FocusState private var focused: Bool
     @AppStorage("sagax.palette.recent.v1") private var recentsRaw = ""
     let close: () -> Void
@@ -34,7 +42,8 @@ struct DesktopCommandPalette: View {
     private typealias Item = DesktopPaletteItem<DesktopPaletteAction>
 
     var body: some View {
-        let sections = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)
+        let all = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems)
+        let sections = shownSections(all + librarySections)
         let entries = sections.flatMap(\.items)
         GeometryReader { geometry in
             ZStack(alignment: .top) {
@@ -43,7 +52,8 @@ struct DesktopCommandPalette: View {
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {
-                    field
+                    field(entries)
+                    if showsPills { groupPills(all.map(\.group) + [.files, .routines]) }
                     Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1)
                     ScrollViewReader { reader in
                         ScrollView {
@@ -94,6 +104,14 @@ struct DesktopCommandPalette: View {
             }
         }
         .ignoresSafeArea()
+        .task(id: showsPills) {
+            if showsPills { routines = await session.loadRoutines().routines }
+        }
+        .themedSheet(item: $selectedRoutine) { routine in
+            NavigationStack {
+                RoutineDetailView(routine: routine) { routines = await session.loadRoutines().routines }
+            }
+        }
         .task(id: query) { await search() }
         .onValueChange(of: query) { _ in cursor = 0 }
         .onAppear { focused = !DesktopCommandPalette.parityNoKeyboard }
@@ -104,16 +122,81 @@ struct DesktopCommandPalette: View {
 
     // MARK: Pieces
 
-    private var field: some View {
+    private var showsPills: Bool { Theme.isGrok && prefs.uiLayout.grokShows("searchFilters") }
+
+    private var librarySections: [(group: DesktopPaletteGroup, items: [Item])] {
+        guard showsPills else { return [] }
+        let scopes: Set<SearchScope>
+        switch only {
+        case .files: scopes = [.files]
+        case .routines: scopes = [.routines]
+        case nil where !SearchCatalog.normalized(query).isEmpty: scopes = [.files, .routines]
+        default: return []
+        }
+        let rows = SearchCatalog.library(query: query, scopes: scopes, bots: session.state.bots,
+            rooms: session.state.rooms, routines: routines, transcript: { session.visibleTranscript(forThread: $0) },
+            schedule: { RoutineWording.compact($0) })
+        let items: [Item] = rows.compactMap { row in
+            switch row {
+            case let .file(hit, _):
+                return Item(id: row.id, group: .files, label: hit.snippet, detail: hit.name, action: .file(hit))
+            case let .routine(routine, detail):
+                return Item(id: row.id, group: .routines, label: routine.name, detail: detail, action: .routine(routine))
+            default: return nil
+            }
+        }
+        return DesktopPalette.sections(items: items, query: "", recents: [])
+    }
+
+    /// Files and routines stay selected even when there is no match.
+    private func shownSections(_ all: [(group: DesktopPaletteGroup, items: [Item])]) -> [(group: DesktopPaletteGroup, items: [Item])] {
+        guard showsPills, let only else { return all }
+        if only != .files && only != .routines && !all.contains(where: { $0.group == only }) { return all }
+        return all.filter { $0.group == only }
+    }
+
+    private func groupPills(_ groups: [DesktopPaletteGroup]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                groupPill(String(localized: "All"), on: only.map { !groups.contains($0) } ?? true, id: "all") { only = nil }
+                ForEach(groups, id: \.self) { group in
+                    groupPill(Self.label(group), on: only == group, id: group.rawValue) { only = group }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private func groupPill(_ title: String, on: Bool, id: String, choose: @escaping () -> Void) -> some View {
+        Button {
+            cursor = 0
+            choose()
+        } label: {
+            Text(verbatim: title)
+                .font(expanded ? .caption : theme.font(12.5, .medium))
+                .foregroundStyle(on ? theme.app : theme.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .background(on ? theme.ink : theme.raised, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("desktop-palette-filter.\(id)")
+    }
+
+    private func field(_ entries: [Item]) -> some View {
         HStack(spacing: 12) {
             DesktopIconView(icon: .search, size: 20)
                 .foregroundStyle(theme.inkSecondary)
             TextField(text: $query, prompt: Text("Search Bots, chats, settings…").foregroundColor(theme.inkSecondary)) {
                 Text("Command palette")
             }
-            .font(theme.font(16))
+            .font(expanded ? .body : theme.font(16))
             // `text-[16px] leading-6`: the field's line is 24, its row 56
-            .frame(height: 24)
+            .frame(minHeight: 24)
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
             .focused($focused)
@@ -121,7 +204,6 @@ struct DesktopCommandPalette: View {
             .autocorrectionDisabled()
             .submitLabel(.go)
             .onSubmit {
-                let entries = DesktopPalette.sections(items: items, query: query, recents: recents, messages: messageItems).flatMap(\.items)
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
@@ -205,9 +287,13 @@ struct DesktopCommandPalette: View {
                             iconChip(.messageSquare)
                             Text(verbatim: hit.title).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
                             if let task = hit.task { Text(verbatim: "· \(task)").font(theme.font(13)).foregroundStyle(theme.inkSecondary) }
+                            if Theme.isGrok {
+                                Spacer(minLength: 8)
+                                Text(verbatim: RelativeStamp.list(hit.at)).font(theme.font(12)).foregroundStyle(theme.inkSecondary).fixedSize()
+                            }
                         }
-                        .lineLimit(1)
-                        .frame(height: 28)
+                        .lineLimit(expanded ? nil : 1)
+                        .frame(minHeight: 28)
                         snippet(hit)
                             .padding(.leading, 40) // `pl-10` (CommandPalette, 2026-12-13)
                     }
@@ -220,16 +306,16 @@ struct DesktopCommandPalette: View {
                         if let stackDetail {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(verbatim: title)
-                                    .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(1)
+                                    .font(expanded ? .body : theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
                                 Text(verbatim: stackDetail)
-                                    .font(theme.font(12)).foregroundStyle(theme.inkSecondary).lineLimit(1)
+                                    .font(expanded ? .caption : theme.font(12)).foregroundStyle(theme.inkSecondary).lineLimit(expanded ? nil : 1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             Text(verbatim: title)
-                                .font(theme.font(14)).foregroundStyle(theme.ink).lineLimit(1)
+                                .font(expanded ? .body : theme.font(14)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: 21)
+                                .frame(minHeight: 21)
                         }
                         if !item.shortcut.isEmpty, keyboard.present {
                             HStack(spacing: 4) { ForEach(item.shortcut, id: \.self) { keycap($0) } }
@@ -264,7 +350,7 @@ struct DesktopCommandPalette: View {
         // 12.5/18.75 measured on the face that is drawn: the system face's
         // line height made each line 1.5 pt taller than the Mac's
         return DesktopText(Text(attributed), size: 12.5, line: 18.75, color: \.inkSecondary)
-            .lineLimit(2)
+            .lineLimit(expanded ? nil : 2)
     }
 
     private func keycap(_ key: String) -> some View {
@@ -353,11 +439,17 @@ struct DesktopCommandPalette: View {
     }
 
     private func activate(_ item: Item) {
+        if case let .routine(routine) = item.action {
+            focused = false
+            selectedRoutine = routine
+            return
+        }
         recentsRaw = DesktopPalette.remember(item.id, in: recents).joined(separator: "\n")
         close()
         switch item.action {
         case let .chat(chat): model.open(session.returning(to: chat))
-        case let .message(hit):
+        case .routine: break
+        case let .file(hit), let .message(hit):
             Task { if let chat = await session.open(hit) { model.open(chat) } }
         case .newConversation: model.menu = DesktopMenuRequest(kind: .new, anchor: .zero)
         case .newBot: model.modal = .newBot
@@ -380,6 +472,8 @@ struct DesktopCommandPalette: View {
 
     static func label(_ group: DesktopPaletteGroup) -> String {
         switch group {
+        case .files: String(localized: "Files")
+        case .routines: String(localized: "Routines")
         case .recent: String(localized: "Recent")
         case .conversations: String(localized: "Conversations")
         case .bots: String(localized: "Bots")
@@ -394,6 +488,8 @@ struct DesktopCommandPalette: View {
         switch item.action {
         case .chat(.room): .users
         case .chat(.bot): .bot
+        case .file: .fileText
+        case .routine: .calendarDays
         case .message: .messageSquare
         case .newConversation: .squarePen
         case .newBot: .plus

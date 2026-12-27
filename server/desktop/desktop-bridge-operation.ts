@@ -29,6 +29,7 @@ export const desktopBridgeCapabilities = z.object({
   agentSessions: z.boolean().optional(),
   /** write_file with `exclusive` creates a file and never replaces one
    * (#8850). A desktop without it is sent no returned file. */
+  chunkedReturn: z.boolean().optional(),
   exclusiveWrite: z.boolean().optional(),
 }).strict();
 export type DesktopBridgeCapabilities = z.infer<typeof desktopBridgeCapabilities>;
@@ -79,7 +80,7 @@ export const desktopBridgeOperation = z.object({
   content: z.string().max(1_500_000).optional(),
   encoding: z.enum(["utf8", "base64"]).optional(),
   /** stage_file can carry the server's largest accepted video in chunks. */
-  offset: z.number().int().min(0).max(1024 * 1024 * 1024).optional(),
+  offset: z.number().int().min(0).optional(),
   max_bytes: z.number().int().min(1).max(1_000_000).optional(),
   command: z.string().max(100_000).optional(),
   cwd: z.string().max(4096).optional(),
@@ -96,6 +97,8 @@ export const desktopBridgeOperation = z.object({
   final: z.boolean().optional(),
   /** write_file: create the file, and fail when the name exists (a link
    * included) instead of replacing it. */
+  transfer: z.string().uuid().optional(),
+  position: z.number().int().nonnegative().optional(),
   exclusive: z.literal(true).optional(),
   /** local_model: an endpoint id the desktop published. Not a URL. */
   endpoint: z.string().max(40).optional(),
@@ -116,7 +119,8 @@ export const desktopBridgeOperation = z.object({
    * Local VM (a hash of the bot, never its id). The person's other bots'
    * folders stay within reach (#3582). */
   tmp_scope: z.string().regex(/^[a-f0-9]{16}$/).optional(),
-}).strict().refine((operation) => operation.json === undefined || Buffer.byteLength(operation.json) <= localModelJsonLimit(operation), { path: ["json"], message: "The local model request is too large." });
+}).strict().refine(operation => operation.action === "read_file" || (operation.offset ?? 0) <= 1024 * 1024 * 1024,
+  { path: ["offset"], message: "Invalid staging offset" }).refine((operation) => operation.json === undefined || Buffer.byteLength(operation.json) <= localModelJsonLimit(operation), { path: ["json"], message: "The local model request is too large." });
 export type DesktopBridgeOperation = z.infer<typeof desktopBridgeOperation>;
 
 /** A local_model call to a media path, or carrying a media body: only a

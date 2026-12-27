@@ -119,18 +119,17 @@ const click = (selector: string) => flushSync(() => document.querySelector<HTMLB
 
 it("keeps many hidden items scrollable below the reset confirmation (#10745)", async () => {
   let layout = defaultUiLayout();
-  let hiddenCount = 0;
+  let hidden = 0;
   for (const zone of ["conversationHeader", "composerBar"] as const) {
     const ids = zone === "composerBar" ? ["plus", "voice", "context", "model"] : layout.zones[zone].order;
-    for (const id of ids) {
-      layout = hideInZone(layout, zone, id);
-      hiddenCount++;
-    }
+    for (const id of ids) layout = hideInZone(layout, zone, id);
+    hidden += layout.zones[zone].hidden.length;
   }
   setUiLayout(layout);
   mount();
   await new Promise(resolve => setTimeout(resolve));
-  expect(restorable()).toHaveLength(hiddenCount);
+  expect(hidden).toBeGreaterThanOrEqual(10);
+  expect(restorable()).toHaveLength(hidden);
   click("[data-ui-customize-reset]");
   const layer = (selector: string) => Number(document.querySelector(selector)!.className.match(/\bz-\[?(\d+)/)?.[1]);
   expect(layer("[data-ui-customize-chrome]")).toBeLessThan(layer("[data-modal-overlay]"));
@@ -163,4 +162,13 @@ it("uses the column's Scheduled label when restoring the hidden place", async ()
   await new Promise((resolve) => setTimeout(resolve));
   expect(document.querySelector('[data-ui-customize-restore="routines"]')?.closest("li")?.textContent)
     .toContain(t("sidebar.places.scheduled"));
+});
+
+it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and preset controls back in %s", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const draft = hideInZone(defaultUiLayout(), "appearanceChoices", "classicPalette");
+  setUiLayout(hideInZone(draft, "appearanceChoices", "interfacePresets"));
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
 });

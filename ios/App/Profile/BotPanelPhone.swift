@@ -169,20 +169,18 @@ private struct PhoneBotPanelContent: View {
         .themedSheet(item: $sharedFile) { file in ProfileShareSheet(items: [file.url]) }
         .themedSheet(isPresented: $sharingTemplate) { ShareTemplateSheet(bot: current).environmentObject(session) }
         .themedSheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false } }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Archive \(current.name)?"),
-            isPresented: $confirmingArchive,
-            titleVisibility: .visible
+            isPresented: $confirmingArchive
         ) {
             Button(String(localized: "Archive")) { Task { await archiveBot() } }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text("Its conversations are kept. Archived bots in the account menu brings it back.")
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(current.name)?"),
-            isPresented: $confirmingDelete,
-            titleVisibility: .visible
+            isPresented: $confirmingDelete
         ) {
             Button(String(localized: "Delete"), role: .destructive) { Task { await deleteBot() } }
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -199,10 +197,9 @@ private struct PhoneBotPanelContent: View {
                 Task { await session.renameBot(target, to: draft) }
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(deletingRoutine?.name ?? String(localized: "this routine"))?"),
-            isPresented: Binding(get: { deletingRoutine != nil }, set: { if !$0 { deletingRoutine = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deletingRoutine != nil }, set: { if !$0 { deletingRoutine = nil } })
         ) {
             Button(String(localized: "Delete routine"), role: .destructive) {
                 guard let routine = deletingRoutine else { return }
@@ -211,6 +208,7 @@ private struct PhoneBotPanelContent: View {
                     deletingRoutine = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
@@ -357,7 +355,7 @@ private struct PhoneBotPanelContent: View {
     }
 
     private var panelLayoutEditor: some View {
-        UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+        UILayoutEditor(zones: UILayout.Zone.panel) { customizing = false }
     }
 
     @ViewBuilder
@@ -732,7 +730,7 @@ private struct PhoneBotPanelContent: View {
                 codingActivity
             }
         case "remoteSessions":
-            PhonePanelRemoteSessions(botId: bot.id)
+            PhonePanelRemoteSessions(bot: current)
                 .environment(\.desktopTheme, DesktopTheme.of(themePalette))
         case "permissions":
             if prefs.showPanelPermissions, session.surfaceGate.organization { BotPanelPermissionRefusals(botId: bot.id).id(bot.id) }

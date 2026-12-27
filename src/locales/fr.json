@@ -12470,6 +12470,7 @@
   "remoteSession.osUnknown": "OS inconnu",
   "remoteSession.headless": "Serveur sans interface : shell seulement",
   "remoteTakeover.screen": "Écran",
+  "remoteTakeover.allScreens": "Tous les écrans",
   "remoteTakeover.screenPrevious": "Écran précédent",
   "remoteTakeover.screenNext": "Écran suivant",
   "remoteTakeover.viewFit": "Ajuster",

@@ -426,3 +426,14 @@ it("waits for the selected display's frame before sending a click on that stream
   expect(link.sent.at(-1)).toEqual({ t: "screen", id: "all" });
   expect(sockets).toHaveLength(1);
 });
+
+it("keeps the current display and session if the relay drops a selection", async () => {
+  negotiate();
+  announce("left");
+  act(() => live.picker!.select("right"));
+  await tick(12_000);
+  expect(live.phase).toBe("active");
+  expect(live.picker?.current).toBe("left");
+  expect(live.picker?.pending).toBeUndefined();
+  expect(sockets[0]!.readyState).toBe(Link.OPEN);
+});

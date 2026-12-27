@@ -12453,6 +12453,7 @@
   "remoteSession.osUnknown": "OS unknown",
   "remoteSession.headless": "Server without a desktop: shell only",
   "remoteTakeover.screen": "Screen",
+  "remoteTakeover.allScreens": "All screens",
   "remoteTakeover.screenPrevious": "Previous screen",
   "remoteTakeover.screenNext": "Next screen",
   "remoteTakeover.viewFit": "Fit",

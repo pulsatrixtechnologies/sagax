@@ -28,7 +28,7 @@ import { controlSupportedOs } from "@/lib/remote-control-os";
 import { clearRemoteSessionLocal, focusRemoteSessionLocal } from "@/lib/remote-session-focus";
 import { closeRemoteSession, setRemoteSessionOs } from "./remote-session-client";
 import { remoteClosePhase } from "./remote-close";
-import { useRemoteControl } from "./use-remote-control";
+import { useRemoteControl, type ScreenPickerState } from "./use-remote-control";
 
 /** How often the chat picture is refreshed while it plays. */
 export const SCREEN_POLL_MS = 4000;
@@ -174,8 +174,9 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
  * WebSocket, the polled picture until the first one arrives (none when the
  * person there accepts each viewing), and the mouse and keyboard while
  * control is held. */
-export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
+export function RemoteLiveScreen({ botId, view, control, actual = false, onPicker, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onPicker?: (picker?: ScreenPickerState) => void; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
   const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control, os: view.osKnown === false ? undefined : view.os });
+  useEffect(() => { onPicker?.(live.picker); }, [onPicker, live.picker]);
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it
@@ -249,14 +250,15 @@ export function RemoteTakeover({ botId, view, state, onClose, onSession }: {
   onSession?: (id: string) => void;
 }) {
   const [actual, setActual] = useState(false);
+  const [picker, setPicker] = useState<ScreenPickerState>();
   const [caps, setCaps] = useState<readonly string[]>([]);
   return (
     <SandboxDesktopModal
       title={remoteScreenCaption(view)}
       state={state === "paused" ? "running" : state}
       onClose={onClose}
-      toolbar={<RemoteTakeoverToolbar caps={caps} actual={actual} onActualChange={setActual} />}
-      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onCaps={setCaps} onSession={onSession} />}
+      toolbar={<RemoteTakeoverToolbar caps={caps} picker={picker} actual={actual} onActualChange={setActual} />}
+      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onPicker={setPicker} onCaps={setCaps} onSession={onSession} />}
     />
   );
 }

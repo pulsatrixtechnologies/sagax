@@ -51,3 +51,20 @@ it("keeps only the dates of a phone's Gantt axis that neither touch nor repeat",
   // a wide column keeps Mermaid's own axis
   expect(shown(await window.drawDiagram!("g", "gantt", "{}"))).toEqual(TICKS);
 });
+
+it("includes the bottom row when the narrow flowchart extends beyond its viewBox", async () => {
+  vi.spyOn(mermaid, "initialize").mockImplementation(() => undefined);
+  vi.spyOn(mermaid, "render").mockResolvedValue({ diagramType: "flowchart-v2", svg: '<svg class="flowchart" viewBox="0 0 900 140"><g class="node"/></svg>' });
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: async () => [] } });
+  await import("./diagram-frame.ts");
+  const bounds = { x: 4, y: 4, width: 892, height: 180 };
+  const original = Object.getOwnPropertyDescriptor(SVGSVGElement.prototype, "getBBox");
+  Object.defineProperty(SVGSVGElement.prototype, "getBBox", { configurable: true, value: () => bounds });
+  try {
+    const drawing = await window.drawDiagram!("f", "flowchart TD", JSON.stringify({ htmlLabels: false, flowchart: { diagramPadding: 4 } }));
+    expect(drawing).toContain('viewBox="0 0 900 188"');
+  } finally {
+    if (original) Object.defineProperty(SVGSVGElement.prototype, "getBBox", original);
+    else Reflect.deleteProperty(SVGSVGElement.prototype, "getBBox");
+  }
+});

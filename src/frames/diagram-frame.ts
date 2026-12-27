@@ -44,7 +44,7 @@ function thinDates(page: HTMLElement): boolean {
 
 /** The SVG with the size of its smallest words on it, in its own units: a phone
  * never draws them too small to read (#10754). Read here, where it is laid out. */
-function laidOut(svg: string, phoneGantt: boolean): string {
+function laidOut(svg: string, phoneGantt: boolean, flowPadding?: number): string {
   const page = document.createElement("div");
   page.innerHTML = svg;
   document.body.append(page);
@@ -52,7 +52,18 @@ function laidOut(svg: string, phoneGantt: boolean): string {
     .filter((element) => !["style", "title", "desc"].includes(element.localName) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
     .map((element) => Number.parseFloat(getComputedStyle(element).fontSize))
     .filter((size) => size > 0);
-  const drawing = phoneGantt && thinDates(page) ? new XMLSerializer().serializeToString(page.querySelector("svg")!) : svg;
+  const root = page.querySelector("svg");
+  let changed = phoneGantt && thinDates(page);
+  // Mermaid can measure the viewBox before the last row of nodes settles.
+  // Read the finished paths in SVG units before sizing the inline frame.
+  if (root && flowPadding !== undefined) {
+    const { x, y, width, height } = root.getBBox();
+    if (width > 0 && height > 0) {
+      root.setAttribute("viewBox", [x - flowPadding, y - flowPadding, width + 2 * flowPadding, height + 2 * flowPadding].join(" "));
+      changed = true;
+    }
+  }
+  const drawing = changed && root ? new XMLSerializer().serializeToString(root) : svg;
   page.remove();
   return sizes.length ? drawing.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : drawing;
 }
@@ -66,7 +77,8 @@ const drawOne: DrawDiagram = async (id, code, configJson) => {
   const config = JSON.parse(configJson);
   mermaid.initialize(config);
   const { svg, diagramType } = await mermaid.render(id, code);
-  return laidOut(svg, diagramType === "gantt" && Boolean(config.gantt?.useWidth));
+  const flowPadding = config.htmlLabels === false && diagramType.startsWith("flowchart") ? config.flowchart?.diagramPadding : undefined;
+  return laidOut(svg, diagramType === "gantt" && Boolean(config.gantt?.useWidth), flowPadding);
 };
 
 // Mermaid holds one configuration for the page and queues its drawings: set

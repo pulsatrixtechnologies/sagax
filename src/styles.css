@@ -7393,48 +7393,128 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* Reserve one row outside the card so revealing tools neither covers
-   the preceding message nor moves content under the pointer. */
+/* The tools a layout reveals. A mouse opens them over the content from a
+   button where there is no text, with no band kept above the block; touch and
+   Customize keep them in their own row (#10175). */
 [data-reveal-tools] {
-  --block-tools-height: 40px;
-  margin-top: var(--block-tools-height);
-  position: relative;
-  overflow: visible;
-  @media (hover: none), (pointer: coarse) { --block-tools-height: 44px; }
+  --block-tools-top: 0px;
   & > [data-block-tools] {
-    position: absolute;
-    z-index: 3;
-    inset-inline: 0;
-    bottom: 100%;
-    height: var(--block-tools-height);
+    position: relative;
+    z-index: 3; /* Keep Copy above the positioned code lines. */
     flex-wrap: nowrap;
     white-space: nowrap;
-    border-radius: var(--radius-lg);
     background: var(--color-inset);
   }
   &:has(.ui-movable) > [data-block-tools] {
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
+  & > [data-block-reveal] { display: none; }
+  /* The card clips what leaves it, so the focus ring stays inside. */
+  & button:focus-visible {
+    outline-offset: -2px;
+    --tw-ring-inset: inset;
+  }
+  & > button:last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+  /* A 44px Copy button must fit a one line block. */
+  @media (hover: none), (pointer: coarse) {
+    & > [data-code-body] { min-height: 44px; }
+  }
   /* Only a mouse can reveal them: on a touch screen the tools stay in their
      row, or nothing says they exist and a tap on their place does nothing
      (#10175). */
   @media (hover: hover) and (pointer: fine) {
-    &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
-      pointer-events: none;
+    --block-tools-reach: calc(var(--block-tools-top) + 38px);
+    /* As tall as what it draws, then taken back: it adds no height and still
+       gives a short block its width. */
+    &:not(:has(.ui-movable)) > [data-block-tools] {
+      height: var(--block-tools-reach);
+      margin-bottom: calc(-1 * var(--block-tools-reach));
+      padding: calc(var(--block-tools-top) + 3px) 4px 0;
+      align-items: flex-start;
+      justify-content: safe flex-end;
+      gap: 0;
+      border: 0;
       background: transparent;
-      border-color: transparent;
-      /* Every tool but Copy wears data-block-part. The parts are named for the
-         same reason as the pinned card's: nothing unnamed after :has(). */
+      pointer-events: none;
+      /* Outside Customize the movable wrappers draw no box, so a chip is
+         the part itself. Side by side they read as one strip. */
       & > [data-block-part],
-      & > [data-ui-movable],
+      & > [data-ui-movable] > [data-block-part],
+      & > [data-code-actions] {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        height: 32px;
+        margin: 0;
+        background: var(--color-inset);
+        pointer-events: auto;
+      }
+      & > [data-ui-movable] > [data-block-part] {
+        border-radius: 0;
+        padding-inline: 6px;
+      }
+      & > [data-block-icon] { display: none; }
+      /* The row count, or the language and its line count. */
+      & > [data-block-label] {
+        flex-shrink: 1;
+        min-width: 0;
+        padding-inline: 8px 4px;
+        border-radius: 8px 0 0 8px;
+      }
+      /* A narrow table gives up filter width before the row count. */
+      & > [data-block-label][data-testid] { flex-shrink: 0; }
+      & > [data-ui-movable] > [data-block-filter] {
+        flex-shrink: 1;
+        min-width: 60px;
+      }
+      & > [data-code-actions],
+      & > [data-ui-movable]:last-child > [data-block-part] { border-radius: 0 8px 8px 0; }
+      & [data-code-copy] { top: 3px; }
+    }
+    /* The strip covers what is under it, so only this button opens it. */
+    &:not(:has(.ui-movable)) {
+      position: relative;
+      & > [data-block-reveal] {
+        display: flex;
+        position: absolute;
+        z-index: 4;
+        top: 0;
+        right: 4px;
+        width: 28px;
+        height: calc(var(--block-tools-top) + 3px);
+        align-items: center;
+        justify-content: center;
+        color: var(--color-ink-secondary);
+      }
+    }
+    &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
+    /* When tools stay open for filtering or focus, keep the rows clickable. */
+    &:not(:has(.ui-movable))[data-tools-pinned] thead::after,
+    &[data-filtered] thead::after {
+      content: "";
+      display: table-row;
+      height: 38px;
+    }
+    &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
+      /* Copy stays available in the corner of the code. */
+      & > [data-block-part],
       & [data-ui-movable] > [data-block-part] {
         opacity: 0;
+        pointer-events: none;
+      }
+      & > [data-code-actions] {
+        background: transparent;
+        pointer-events: none;
       }
     }
   }
 }
 [data-reveal-tools="table"] {
+  --block-tools-top: var(--table-head-height, 35px);
   border-radius: 18px;
   & > [data-block-tools] {
     gap: 4px;
@@ -7449,15 +7529,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       & > svg, & label > svg { display: none; }
     }
   }
-  & > [data-block-tools] + div {
-    overflow: hidden;
-    border-radius: inherit;
-  }
   & table {
     font-size: inherit;
     line-height: 22px;
   }
   & tr { height: 41px; }
+  /* The tools button has a column of its own, at the end of the title row. */
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:has(.ui-movable)) {
+      & [data-table-scroll] { margin-inline-end: 28px; }
+      & > [data-block-reveal] {
+        right: 0;
+        background: linear-gradient(var(--color-raised), var(--color-raised)) top / 100% var(--block-tools-top) no-repeat;
+      }
+    }
+  }
 }
 [data-reveal-tools="code"] {
   --color-inset: var(--skin-code-surface, var(--color-raised));
@@ -7478,6 +7564,24 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
     & [data-code-copy] { right: auto; left: 4px; }
     & .code-fence { margin-left: 36px; margin-right: 0; }
+  }
+  /* Copy and the tools button stand beside the code, never on it. */
+  @media (hover: hover) and (pointer: fine) {
+    & .code-fence { margin-right: 36px; }
+    &:not(:has(.ui-movable)) {
+      & > [data-block-reveal] { top: 3px; width: 32px; height: 32px; }
+      & > [data-block-tools] > [data-code-actions] { padding-right: 36px; }
+    }
+    &:has([data-code-copy]) .code-fence { margin-right: 68px; }
+    &:not(:has(.ui-movable)):has([data-code-copy]) {
+      & > [data-block-reveal] { right: 36px; }
+      & > [data-block-tools] > [data-code-actions] { padding-right: 68px; }
+    }
+    /* Copy moved to the start leaves the right corner to the button. */
+    &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
+      & .code-fence { margin-right: 36px; }
+      &:not(:has(.ui-movable)) > [data-block-reveal] { right: 4px; }
+    }
   }
   & .code-gutter { opacity: 1; }
 }

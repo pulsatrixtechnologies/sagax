@@ -9229,6 +9229,7 @@
   "browser.typeSecret.field": "Mot de passe ou code pour la page",
   "browser.typeSecret.note": "Il va seulement à la page. Sagax ne le conserve pas, ne le journalise pas et ne l'affiche pas.",
   "signIn.title": "Connexion requise",
+  "signIn.rowLabel": "Connecte-toi à {site}",
   "signIn.cardLabel": "{name} a besoin que tu te connectes à {site}",
   "signIn.banner": "a besoin que tu te connectes à {site}",
   "signIn.open": "Ouvrir",

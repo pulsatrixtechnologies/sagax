@@ -1925,6 +1925,7 @@
   "browser.typeSecret.field": "Password or code for the page",
   "browser.typeSecret.note": "It goes only to the page. Sagax does not keep, log or show it.",
   "signIn.title": "Sign in needed",
+  "signIn.rowLabel": "Sign in to {site}",
   "signIn.cardLabel": "{name} needs you to sign in to {site}",
   "signIn.banner": "needs you to sign in to {site}",
   "signIn.open": "Open",

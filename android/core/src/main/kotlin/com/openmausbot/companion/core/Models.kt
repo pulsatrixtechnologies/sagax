@@ -268,6 +268,8 @@ data class Message(
     val reactions: List<Reaction>? = null,
     val comm: CommChip? = null,
     val hasImage: Boolean? = null,
+    /** screen messages: a finished session's last frame (#9883). */
+    val finalCapture: Boolean? = null,
     val png: String? = null,
     val mime: String? = null,
     /** Agent-generated images on text replies, including late message patches. */

@@ -31,8 +31,9 @@ import { resetMarkers, useEngineLimits, type ResetMarker } from "@/lib/limit-res
 import type { ResetDrop } from "@/components/routines/LimitResetMarkers";
 import { readableError } from "@/lib/plain-error";
 import { t } from "@/lib/i18n";
-import type { CalendarEventItem, EventKind, EventSeed } from "./types";
+import type { CalendarEventItem, EventKind, EventSeed, OpenableEventItem } from "./types";
 import { nextHour, projectCalls, routineEditorAt } from "./helpers";
+import { useCalendarFeed } from "./useCalendarFeed";
 import { selectRoutinesPage, useInFlightRuns, useStableHandler } from "./routinesPageModel";
 
 export type RoutinesPageProps = {
@@ -79,15 +80,15 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   };
   const [routineFilter, setRoutineFilter] = useState<string | undefined>(state.routinesFocus?.routineId);
   const [statusFilter, setStatusFilter] = useState<RoutineRunStatusFilter>(state.routinesFocus?.runStatus ?? "all");
-  const [calls, setCalls] = useState<CalendarCall[]>([]);
   const [quick, setQuick] = useState<EventSeed | null>(null);
   const [editor, setEditor] = useState<EventSeed | null>(null);
-  const [selected, setSelected] = useState<CalendarEventItem | null>(null);
+  const [selected, setSelected] = useState<OpenableEventItem | null>(null);
   const rail = useRightRailOpen();
   const profileRail = useState(true);
   const [botsOpen, setBotsOpen] = profile ? profileRail : rail;
   const [webhookCreateRequest, setWebhookCreateRequest] = useState(0);
   const [error, setError] = useState("");
+  const { calls, setCalls, waits, loadCalls } = useCalendarFeed(routinesOnly, setError);
   const visibleBots = state.bots.filter((bot) => !bot.hidden);
   const rangeStart = viewDays === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, viewDays);
@@ -109,17 +110,6 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // the routines in a wider scope.
   const botChoices = scoped.scope === "mine" ? visibleBots.map((bot) => ({ id: bot.id, name: bot.name })) : scoped.facets.botChoices;
 
-  const loadCalls = useCallback(async () => {
-    try {
-      const response = await api("/api/calendar-calls");
-      setCalls(response.calls ?? []);
-    } catch (cause) {
-      setError(readableError(cause));
-    }
-  }, []);
-  useEffect(() => {
-    if (!routinesOnly) void loadCalls();
-  }, [loadCalls, routinesOnly]);
   useDismissMenus([newMenuRef, navMenuRef, filtersMenuRef]);
 
   // The plans come from the schedules alone (scheduledRoutineItems ignores
@@ -131,22 +121,26 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const items = useMemo<CalendarEventItem[]>(() => {
     const routineItems = scheduledRoutineItems(scopedRoutines, [], rangeStart, rangeEnd).map((item) => ({ ...item, kind: "routine" as const }));
     const callItems = projectCalls(calls, rangeStart, rangeEnd).map((item) => ({ ...item, kind: "call" as const }));
-    const next = [...routineItems, ...callItems]
-      .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.routine?.botId ?? item.run?.botId) === botFilter))
+    const waitItems = waits.filter((wait) => wait.at >= rangeStart && wait.at < rangeEnd)
+      .map((wait) => ({ kind: "wait" as const, id: `wait:${wait.id}`, at: wait.at, durationMinutes: 30, wait }));
+    const next = [...routineItems, ...callItems, ...waitItems]
+      .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.kind === "wait" ? item.wait.botId : item.routine?.botId ?? item.run?.botId) === botFilter))
       .sort((left, right) => left.at - right.at);
     const held = heldItems.current;
     const kept = new Map<string, CalendarEventItem>();
     const shared = next.map((item) => {
       const old = held.get(item.id);
       const same = old && old.kind === item.kind && old.at === item.at && old.durationMinutes === item.durationMinutes
-        && (item.kind === "call" ? old.kind === "call" && old.call === item.call : old.kind === "routine" && old.routine === item.routine && old.run === item.run);
+        && (item.kind === "call" ? old.kind === "call" && old.call === item.call
+          : item.kind === "wait" ? old.kind === "wait" && old.wait === item.wait
+          : old.kind === "routine" && old.routine === item.routine && old.run === item.run);
       const value = same ? old : item;
       kept.set(item.id, value);
       return value;
     });
     heldItems.current = kept;
     return shared;
-  }, [scopedRoutines, calls, rangeStart, rangeEnd, botFilter]);
+  }, [scopedRoutines, calls, waits, rangeStart, rangeEnd, botFilter]);
 
   // The ranges either side are projected while the page is idle, one day per
   // idle slice (no long task), so Previous and Next (and Day, 3 days, Week)
@@ -414,6 +408,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // a routine or a call opens its details beside the calendar.
   // 2026-12-06: inside My profile's frame a routine card opens its page, not the side panel.
   const openGridItem = useStableHandler((item: CalendarEventItem) => {
+    if (item.kind === "wait") return;
     if (item.kind === "routine" && item.run) {
       openRun(item.run);
       return;

@@ -16,7 +16,7 @@ export const boxes = {
     source: [3, 3, 24, 24], restart: [29, 3, 24, 24], fullscreen: [55, 3, 24, 24],
   },
   messageActions: { react: [0, 0, 24, 24], reply: [26, 0, 24, 24], speak: [52, 0, 24, 24], more: [78, 0, 24, 24] },
-  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21] },
+  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21], finalCapture: [0, 0, 208, 54] },
   videoTools: {
     play: [0, 0, 34, 34], back: [36, 0, 34, 34], forward: [72, 0, 34, 34], time: [108, 8, 72, 18],
     sound: [182, 0, 120, 34], pip: [304, 0, 34, 34], popout: [340, 0, 34, 34], more: [404, 0, 34, 34],

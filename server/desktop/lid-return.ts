@@ -131,7 +131,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
   const save = () => saveJournal(directory, journal, bundle.threadId, atRest);
   const note = (file: LidFileReturn, state: FileState) => {
-    journal.files[file.path] = { ...journal.files[file.path], ...state };
+    journal.files[file.path] = state;
     save();
   };
   const open = () => !input.host || input.host.threadOpen(where);
@@ -152,7 +152,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   const candidates = bundle.returns.flatMap(file => {
     const state = journal.files[file.path];
     if (state?.at !== undefined || state?.refused !== undefined) return [];
-    const write: LidWrite = { ...where, startedBy: file.startedBy, path: state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
+    const write: LidWrite = { ...where, startedBy: file.startedBy, path: state?.rule?.path ?? state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
     return [{ file, write, before: state?.rule }];
   });
   // Record a no for the whole list before another write can lose its connection.
@@ -218,11 +218,13 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
   const refusal = destinationRefusal(file.to, run.platform);
   if (refusal) return { refused: refusal };
   const bytes = Buffer.from(text, file.encoding === "base64" ? "base64" : "utf8");
-  let n = state.n ?? 1;
-  let candidate = state.intended ?? file.to;
+  // A separate rule may have held the next sibling before it was tried.
+  // Resume there without replaying the original path's approval.
+  let candidate = state.rule?.path ?? state.intended ?? file.to;
+  let n = (state.n ?? 1) + (candidate === (state.intended ?? file.to) ? 0 : 1);
   // A copy this very job may already have made: an earlier return noted this
   // name before it was cut, or the computer had taken the bot's own write.
-  let own = state.intended !== undefined || file.sent === true;
+  let own = state.intended === candidate || (candidate === file.to && file.sent === true);
   for (;;) {
     // The rules judge the path about to be written, the name beside a taken one too.
     const held = await run.review(candidate);

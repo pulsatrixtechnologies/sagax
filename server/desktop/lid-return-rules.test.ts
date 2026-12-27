@@ -540,3 +540,21 @@ it("recognizes a completed write before reporting a new write refusal", async ()
   expect(rows[0]?.ok).toBe(true);
   expect(bundlesOnServer(made)).toEqual([]);
 });
+
+it("does not repeat the first card after declining a different rule on the sibling", async () => {
+  const { made, cards, answers, ownerApprovals } = world();
+  const maple = asleep(made);
+  mkdirSync(maple.path("guarded"));
+  writeFileSync(maple.path("guarded/plan.txt"), "original");
+  for (const name of ["plan.txt", "plan-2.txt"]) {
+    ownerApprovals.add({ ownerId: ADA, botId: null, tool: "sagax-desktop__write_file", scope: { path: maple.path("guarded/" + name) }, behavior: "ask", description: name });
+  }
+  answers.push("allow", "deny");
+  maple.connect();
+  await maple.work();
+  expect(cards).toHaveLength(2);
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(cards).toHaveLength(2);
+  expect(maple.files()).toEqual(["guarded/plan.txt"]);
+});

@@ -118,3 +118,9 @@ describe("Reach me routes", () => {
     expect(whatsapp.map((entry) => entry.call)).toEqual(["connect", "update", "renewLink", "sendCode", "confirm", "confirm", "disconnect"]);
   });
 });
+
+it("requires a signed-in person and a valid group selection", async () => {
+  const path = "/api/me/telegram-groups";
+  expect((await (await serve(null)).call("POST", path, { team: "team-design" })).status).toBe(403);
+  expect((await (await serve()).call("POST", path, { action: "link", team: "team-design" })).status).toBe(400);
+});

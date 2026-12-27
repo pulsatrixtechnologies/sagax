@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { DeviceAuthController } from "../device-auth.ts";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
-import { MinimaxCodeAgentDriver } from "./minimaxCode.ts";
-import { expect, it } from "vitest";
+import { MINIMAX_DEVICE_SIGN_IN, MinimaxCodeAgentDriver } from "./minimaxCode.ts";
+import { expect, it, vi } from "vitest";
 import { instanceConfigs } from "../../config.ts";
 import { BUILT_IN_DRIVERS } from "../builtIn.ts";
 
@@ -35,3 +36,33 @@ it("starts minimaxCode in ACP mode and confirms the requested permissions", asyn
     await removeTempDir(dir);
   }
 });
+
+it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "expired"])(
+  "confirms MiniMax Code login from the CLI's saved state (%s)", async (status) => {
+    const home = mkdtempSync(join(tmpdir(), "device-"));
+    const cli = join(home, "mcode");
+    const url = "https://account.minimax.io/oauth2/device/authorize?user_code=ABCD1234";
+    writeFileSync(cli, `#!/bin/sh
+[ "$*" = "login --region global --no-browser" ] || exit 1
+echo 'Open: ${url}' >&2
+echo 'Code: ABCD1234' >&2
+dir="$MINIMAX_DATA_DIR/auth/prod/en/mcode-public"
+mkdir -p "$dir"
+echo '{"status":"${status}"}' > "$dir/auth-state.json"
+`, { mode: 0o700 });
+    const controller = new DeviceAuthController(MINIMAX_DEVICE_SIGN_IN, {
+      cli, environment: () => ({ HOME: home, MINIMAX_DATA_DIR: join(home, "data"), PATH: process.env.PATH }),
+      startupTimeoutMs: 3000,
+    });
+    try {
+      const start = await controller.start();
+      expect(start).toMatchObject({ authorizationUrl: url, userCode: "ABCD1234" });
+      await vi.waitFor(async () => {
+        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : "failed");
+      });
+    } finally {
+      await controller.dispose();
+      await removeTempDir(home);
+    }
+  },
+);

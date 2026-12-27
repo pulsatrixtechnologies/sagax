@@ -305,6 +305,19 @@ describe("the Claude layout's left column", () => {
     expect(shellHeader()()).toBe(0);
   });
 
+  it("reserves a flex slot for actions beside the owner and unread mark", async () => {
+    const { SidebarThreadRow } = await import("./SidebarThreadRow");
+    await act(async () => root.render(createElement(SidebarThreadRow, {
+      task: { threadId: "weekly", title: "Weekly report", unread: true }, bubble: true, groupName: "Ops",
+      ownerId: "ops", current: false, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
+    })));
+    const row = q("[data-thread-owner]")!.closest("button")!.parentElement!;
+    expect(row.querySelector("[data-thread-unread]")).not.toBeNull();
+    const actions = row.querySelector("button[aria-expanded]")!;
+    expect(actions.classList.contains("shrink-0")).toBe(true);
+    expect(actions.classList.contains("absolute")).toBe(false);
+  });
+
   it("shows and hides the conversation owner names from the Recents menu, a screen reader and the tooltip always saying them (#10941)", async () => {
     await draw();
     const owner = () => q("[data-recent-threads] [data-thread-owner]")!;

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_DIR } from "../config.ts";
 import {
   BASE_IMAGE_DIGEST, BASE_IMAGE_LABEL, CUA_DRIVER_VERSION, DRIVER_LABEL, IMAGE, IMAGE_LAYER_LABEL, IMAGE_LAYER_VERSION,
-  MANAGED_LABEL, TARGET_LABEL, VM_WORKSPACE_GUEST, WORKSPACE_LABEL,
-  containerComputerAction, containerComputerStatus, containerRunArgs, localVmDesktopSpec, localVmResumable, perBotLocalVmTarget,
+  MANAGED_LABEL, SHARED_LOCAL_VM_TARGET, TARGET_LABEL, VM_WORKSPACE_GUEST, WORKSPACE_LABEL,
+  containerComputerAction, containerComputerStatus, containerRunArgs, localVmDesktopSpec, localVmResumable, perBotLocalVmTarget, setupCommands,
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   setDesktopSharedFolder(chosen.key, null);
   setDesktopSharedFolder(other.key, null);
+  setDesktopSharedFolder(SHARED_LOCAL_VM_TARGET.key, null);
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -196,6 +197,20 @@ describe("changing it", () => {
     await changeSharedFolder(chosen, null, { status: async () => status({}), act });
     expect(act.mock.calls).toEqual([["remove"], ["run"]]);
     expect(desktopSharedFolder(chosen.key)).toBeNull();
+  });
+
+  it("keeps settings available when Apple container cannot mount a folder chosen with Docker", async () => {
+    const target = SHARED_LOCAL_VM_TARGET;
+    const act = vi.fn(async () => status({}));
+    const deps = { status: async () => status({ runtime: "container", container: "stopped" }), act };
+    await expect(changeSharedFolder(target, folder, deps)).rejects.toMatchObject({ status: 409 });
+    expect(desktopSharedFolder(target.key)).toBeNull();
+    expect(act).not.toHaveBeenCalled();
+    setDesktopSharedFolder(target.key, folder);
+    expect(setupCommands("container", "darwin").run).toBeNull();
+    expect(setupCommands("docker", "darwin").run).toContain(SHARED_FOLDER_GUEST);
+    await changeSharedFolder(target, null, deps);
+    expect(desktopSharedFolder(target.key)).toBeNull();
   });
 
   it("keeps a stopped desktop stopped", async () => {

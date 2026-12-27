@@ -51,6 +51,7 @@ export {
 } from "./container-limits.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
+  appleFolderNeedsQuoting,
   assertSharedFolderAvailable,
   desktopSharedFolder,
   SHARED_FOLDER_GUEST,
@@ -1289,6 +1290,7 @@ export function setupCommands(
       view: target.viewerPort ? `http://127.0.0.1:${target.viewerPort}/vnc.html` : "",
     };
   }
+  const sharedFolder = desktopSharedFolder(target.key);
   const command = (args: string[]) => [runtime, ...args].join(" ");
   return {
     install,
@@ -1297,10 +1299,10 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
-      runtime === "container" && target.key !== SHARED_LOCAL_VM_TARGET.key
+      runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || appleFolderNeedsQuoting(sharedFolder))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {
-          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolder: desktopSharedFolder(target.key),
+          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolder,
         })),
     start: command(["start", target.containerName]),
     stop: command(["stop", target.containerName]),

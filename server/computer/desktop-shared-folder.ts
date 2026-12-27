@@ -80,13 +80,17 @@ export function assertSharedFolderAvailable(folder: string | null): void {
   if (problem) throw refusal("shared_folder_missing", problem);
 }
 
+export function appleFolderNeedsQuoting(folder: string | null): boolean {
+  return folder !== null && /[",\n]/.test(folder);
+}
+
 /** Docker and Podman read --mount as one CSV record, so a comma or a quote in
  * the path is quoted. Apple container splits on every comma. The folder is
  * never relabelled and its owner never changed: it is the person's own. */
 export function sharedFolderMountArgs(runtime: Runtime, folder: string | null | undefined): string[] {
   if (!folder) return [];
   let source = `source=${folder}`;
-  if (/[",\n]/.test(folder)) {
+  if (appleFolderNeedsQuoting(folder)) {
     if (runtime === "container") throw refusal("shared_folder_missing", "Apple container cannot share a folder with a comma or a quote in its path");
     source = `"${source.replaceAll('"', '""')}"`;
   }
@@ -120,6 +124,7 @@ export async function changeSharedFolder(
   const exists = before.container !== "missing";
   if (previous === folder && (!exists || before.persistence === "durable")) return before;
   if (folder !== null && !before.daemonUp) throw refusal("runtime_stopped", before.problem ?? "Start the container runtime first");
+  if (before.runtime === "container") sharedFolderMountArgs(before.runtime, folder);
   setDesktopSharedFolder(target.key, folder);
   if (!before.daemonUp || !exists) return deps.status();
   const running = before.container === "running" && before.image;

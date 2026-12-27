@@ -1,14 +1,19 @@
-# Settings and bot profile at phone widths (#10776)
+# Settings and bot profile at phone and desktop widths (#10776)
 
-Each PNG stacks three unscaled crops from headless Chrome at the named viewport width.
-From top to bottom they show the Usage breakdown, Account identity and bot profile tabs.
-The settings and bot profile galleries use synthetic data, the three-engine sample,
-touch input, reduced motion and a device scale factor of one. The language parameter
-is fr or de. Untranslated keys retain the catalog fallback.
+Each PNG stacks three unscaled crops from headless Chrome at the named viewport
+width. They show the Usage breakdown, Account identity and bot profile tabs.
+Both sides use emulated touch, reduced motion and a device scale factor of one.
+The Settings and bot profile galleries use fictional data. For these captures,
+the three-engine Usage fixture supplies each engine's sample cost as
+`apiCostUsd` so the legend includes billed amounts. The language parameter is
+`fr` or `de`. Untranslated labels use the catalog fallback.
 
-At 320 px the second count and share used to extend outside the card. The legend now
-uses one column and the segments wrap. At 390 and 1440 px the visible controls keep
-their sizes. Transparent hit areas do not appear in the images.
+The selector buttons grow from 20 to 44 px on touch screens. At 320 and
+390 px the four choices occupy two rows with a 4 px gap. At 1440 px they fit
+on one row. The legend uses one, two and three columns respectively.
+The count and percentage stay together. The separator and price move to the
+next line as a unit when space runs out. At 1440 px in French the first two
+prices wrap and the third stays beside the percentage.
 
 | Layout | Language | Theme | Width | Before | After |
 | --- | --- | --- | ---: | --- | --- |

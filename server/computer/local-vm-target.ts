@@ -47,6 +47,7 @@ export interface ContainerComputerStatus {
   workspace_path: string;
   workspace_guest_path: string;
   /** The folder of this computer the person shared with this desktop, read-only. */
+  shared_folders?: import("./desktop-shared-folder.ts").DesktopFolder[];
   shared_folder: string | null;
   shared_folder_guest_path: string;
   viewer_port: number | null;

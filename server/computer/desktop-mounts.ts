@@ -1,11 +1,11 @@
 // Which mounts a private desktop may have, as its runtime reports them:
 // exactly the durable folder, writable, and the person's shared folder when
-// there is one, read-only (#9879). container-computer.ts reads the result as
+// there is one, with matching access (#9879). container-computer.ts reads the result as
 // the desktop's persistence.
 import { resolve } from "node:path";
 
 import type { Runtime } from "./local-vm-target.ts";
-import { SHARED_FOLDER_GUEST } from "./desktop-shared-folder.ts";
+import type { DesktopFolder } from "./desktop-shared-folder.ts";
 
 /** The durable folder in the desktop. */
 export const VM_WORKSPACE_GUEST = "/home/cua/workspace";
@@ -33,7 +33,7 @@ function samePodmanWindowsWorkspaceSource(source: string | undefined, expectedWo
 }
 
 /** Exactly the durable folder, writable, and the person's shared folder when
- * there is one, read-only: any other mount disqualifies the desktop. The
+ * there is one, with matching access: any other mount disqualifies the desktop. The
  * runtime lists mounts in no fixed order. */
 export function dockerMountsAreSafe(
   mounts:
@@ -41,7 +41,7 @@ export function dockerMountsAreSafe(
     | undefined,
   platform: NodeJS.Platform,
   expectedWorkspace: string,
-  sharedFolder: string | null,
+  folders: DesktopFolder[] = [],
   runtime: Runtime = "docker",
 ): boolean {
   const bound = (destination: string, source: string) => mounts?.find((mount) =>
@@ -50,9 +50,9 @@ export function dockerMountsAreSafe(
       (runtime === "podman" && platform === "win32" && samePodmanWindowsWorkspaceSource(mount.Source, source))));
   const workspace = bound(VM_WORKSPACE_GUEST, expectedWorkspace);
   return Boolean(
-    mounts?.length === (sharedFolder ? 2 : 1) &&
+    mounts?.length === 1 + folders.length &&
       workspace && workspace.RW !== false &&
-      (!sharedFolder || bound(SHARED_FOLDER_GUEST, sharedFolder)?.RW === false),
+      folders.every(row => bound(row.guest, row.folder)?.RW === (row.access === "edit")),
   );
 }
 
@@ -60,17 +60,20 @@ export function appleMountsAreSafe(
   mounts: Array<{ source?: string; destination?: string; options?: string[] }> | undefined,
   platform: NodeJS.Platform,
   expectedWorkspace: string,
-  sharedFolder: string | null,
+  folders: DesktopFolder[] = [],
 ): boolean {
   const bound = (destination: string, source: string) => mounts?.find((mount) =>
     mount.destination === destination && sameWorkspaceSource(mount.source, platform, source));
   const readOnly = (mount: { options?: string[] }) =>
     (mount.options ?? []).some((option) => option === "ro" || option === "readonly");
   const workspace = bound(VM_WORKSPACE_GUEST, expectedWorkspace);
-  const shared = sharedFolder ? bound(SHARED_FOLDER_GUEST, sharedFolder) : undefined;
+
   return Boolean(
-    mounts?.length === (sharedFolder ? 2 : 1) &&
+    mounts?.length === 1 + folders.length &&
       workspace && !readOnly(workspace) &&
-      (!sharedFolder || (shared && readOnly(shared))),
+      folders.every(row => {
+        const mount = bound(row.guest, row.folder);
+        return mount && readOnly(mount) === (row.access === "read");
+      }),
   );
 }

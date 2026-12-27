@@ -53,7 +53,8 @@ import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./d
 import {
   appleFolderNeedsQuoting,
   assertSharedFolderAvailable,
-  desktopSharedFolder,
+  desktopFolders,
+  type DesktopFolder,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
   sharedFolderMountArgs,
@@ -379,7 +380,12 @@ export async function containerRuntimeStatus(
   };
 }
 
+function folderProblem(status: ContainerComputerStatus) {
+  return status.shared_folders?.map(row => sharedFolderProblem(row.folder)).find(Boolean) ?? sharedFolderProblem(status.shared_folder);
+}
+
 function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): ContainerComputerStatus {
+  const folders = desktopFolders(target.key);
   return {
     platform,
     runtime: null,
@@ -406,8 +412,9 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     target_key: target.key,
     workspace_path: target.workspaceDir,
     workspace_guest_path: VM_WORKSPACE_GUEST,
-    shared_folder: desktopSharedFolder(target.key),
-    shared_folder_guest_path: SHARED_FOLDER_GUEST,
+    shared_folders: folders,
+    shared_folder: folders[0]?.folder ?? null,
+    shared_folder_guest_path: folders[0]?.guest ?? SHARED_FOLDER_GUEST,
     viewer_port: target.viewerPort,
     viewer_url: target.viewerPort ? `http://127.0.0.1:${target.viewerPort}/vnc.html` : "",
   };
@@ -432,7 +439,7 @@ export function localVmResumable(
   status: ContainerComputerStatus,
 ): status is ContainerComputerStatus & { runtime: Runtime } {
   return Boolean(status.runtime) && status.daemonUp && status.image && status.container === "stopped"
-    && existingContainerProblem(status) === null && sharedFolderProblem(status.shared_folder) === null
+    && existingContainerProblem(status) === null && folderProblem(status) === null
     && status.network === "loopback" && status.security === "hardened" && status.persistence === "durable";
 }
 
@@ -458,7 +465,7 @@ function statusProblem(status: ContainerComputerStatus): string | null {
   if (status.container === "missing" && !status.create_supported) {
     return "Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port";
   }
-  const shared = status.container === "running" ? null : sharedFolderProblem(status.shared_folder);
+  const shared = status.container === "running" ? null : folderProblem(status);
   if (shared) return shared;
   if (status.container === "missing") return "Create the Local VM";
   const existing = existingContainerProblem(status);
@@ -638,7 +645,7 @@ export async function containerComputerStatus(
       status.imageMatches =
         appleImage === IMAGE && status.image_id !== null && appleImageId === status.image_id;
       status.managed = containerOwnershipLabelsMatch(detail?.configuration?.labels, target);
-      status.persistence = appleMountsAreSafe(detail?.configuration?.mounts, platform, target.workspaceDir, status.shared_folder)
+      status.persistence = appleMountsAreSafe(detail?.configuration?.mounts, platform, target.workspaceDir, status.shared_folders)
         ? "durable"
         : "unsafe";
       const resources = detail?.configuration?.resources;
@@ -680,7 +687,7 @@ export async function containerComputerStatus(
         detail?.Mounts,
         platform,
         target.workspaceDir,
-        status.shared_folder,
+        status.shared_folders,
         status.runtime,
       ) ? "durable" : "unsafe";
       status.security = (
@@ -777,7 +784,8 @@ export interface DesktopRunOptions {
   platform: NodeJS.Platform;
   resources: DesktopResources;
   hostUser: HostUser | null;
-  /** Mounted read-only at SHARED_FOLDER_GUEST (desktop-shared-folder.ts). */
+  sharedFolders?: DesktopFolder[];
+  /** Legacy single read-only mount. */
   sharedFolder?: string | null;
 }
 
@@ -847,7 +855,7 @@ export function containerRunArgs(
     runtime === "podman"
       ? `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST},relabel=private`
       : `type=bind,source=${target.workspaceDir},target=${VM_WORKSPACE_GUEST}`,
-    ...sharedFolderMountArgs(runtime, desktop.sharedFolder),
+    ...(desktop.sharedFolders?.flatMap(row => sharedFolderMountArgs(runtime, row.folder, row.guest, row.access)) ?? sharedFolderMountArgs(runtime, desktop.sharedFolder)),
     "-e",
     `VNC_PW=${password}`,
     "-p",
@@ -928,7 +936,7 @@ export async function containerComputerAction(
   const folderRefusal = action === "run" ? localVmFolderRefusal(target) : null;
   if (folderRefusal) throw Object.assign(new Error(folderRefusal), { status: 409 });
 
-  if (action === "run") assertSharedFolderAvailable(before.shared_folder);
+  if (action === "run" || action === "start") for (const row of before.shared_folders ?? []) assertSharedFolderAvailable(row.folder);
 
   if (action === "pull") {
     await prepareManagedImage(runtime, runner);
@@ -943,7 +951,7 @@ export async function containerComputerAction(
           platform,
           resources,
           hostUser: currentHostUser(platform),
-          sharedFolder: before.shared_folder,
+          sharedFolders: before.shared_folders,
         })
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
@@ -951,7 +959,7 @@ export async function containerComputerAction(
     await runner(runtime, args, 2 * 60_000);
     if (before.shared_folder && runtime !== "container" && (action === "run" || action === "start")) {
       const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
-      if (!seen || !sharedFolderIsSealed(seen.stdout)) {
+      if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
         await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
         throw sharedFolderWritable();
       }
@@ -1248,7 +1256,7 @@ export function setupCommands(
       view: target.viewerPort ? `http://127.0.0.1:${target.viewerPort}/vnc.html` : "",
     };
   }
-  const sharedFolder = desktopSharedFolder(target.key);
+  const sharedFolders = desktopFolders(target.key);
   const command = (args: string[]) => [runtime, ...args].join(" ");
   return {
     install,
@@ -1257,10 +1265,10 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
-      runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || appleFolderNeedsQuoting(sharedFolder))
+      runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || sharedFolders.some(row => appleFolderNeedsQuoting(row.folder)))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {
-          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolder,
+          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolders,
         })),
     start: command(["start", target.containerName]),
     stop: command(["stop", target.containerName]),

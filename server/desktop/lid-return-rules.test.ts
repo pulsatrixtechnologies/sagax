@@ -595,3 +595,24 @@ it("does not repeat the first card after declining a different rule on the sibli
   expect(cards).toHaveLength(2);
   expect(maple.files()).toEqual(["guarded/plan.txt"]);
 });
+
+it("does not send a pending write to an older app that connects during rule review", async () => {
+  const { made, leaf, customRules, cards } = world();
+  const maple = asleep(made);
+  customRules.addOrgRule({ when: `writing files in ${maple.path("guarded")}`, behavior: "ask" });
+  let approve!: () => void;
+  const answer = new Promise<"allow">(resolve => { approve = () => resolve("allow"); });
+  leaf.confirmHeldCard = async request => { cards.push(request); return answer; };
+  const notices: string[] = [];
+  Object.assign(leaf.store, { appendMessage: (_: string, message: { text: string }) => notices.push(message.text) });
+  maple.connect();
+  await maple.work();
+  expect(cards).toHaveLength(1);
+  maple.older = true;
+  maple.connect();
+  approve();
+  expect(await maple.work()).toEqual([]);
+  expect(maple.files()).toEqual([]);
+  expect(notices).toEqual([expect.stringContaining("Update the app")]);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});

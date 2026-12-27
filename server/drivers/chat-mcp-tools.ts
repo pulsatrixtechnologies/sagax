@@ -202,7 +202,7 @@ export class ChatMcpClient {
   private failure?: string;
   private pending = new Map<number, { method: string; resolve(value: unknown): void; reject(error: Error): void }>();
 
-  constructor(server: Server, computerUse = false) {
+  constructor(server: Server, computerUse = false, settingsProfile?: string) {
     this.frameBytes = computerUse ? 32 * 1024 * 1024 : FRAME_BYTES;
     const stderr = createStdioStderrCapture(stdioStartSecrets(server), STDERR_TAIL_BYTES);
     try {
@@ -211,7 +211,7 @@ export class ChatMcpClient {
       // Claude and Codex drivers do; a PATH the user set on the server wins.
       this.child = spawnCli(server.command, server.args, {
         stdio: ["pipe", "pipe", "pipe"], env: chatMcpEnvironment(server.env),
-      }, "bot");
+      }, "bot", settingsProfile);
     } catch { throw new Error("MCP server could not start; check its command and installation"); }
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => this.onData(chunk));
@@ -445,7 +445,7 @@ function toolTier(entry: { hostTool: boolean; agents: boolean; directory: boolea
  * A warm mount is reused: `bindResultSave` points the next turn's results at that turn's folder and mask.
  * Under `schemaProfile` the model reads each tool's schema fitted to its provider; calls are still checked against the full one. */
 export async function mountChatTools(integrations: SendTurnInput["integrations"], signal: AbortSignal, computerUse = false, toolScope?: ToolScope, callTimeoutMs: number = DEFAULT_CALL_MS, toolLimit: number = DEFAULT_TOOL_LIMIT, resultFolder?: string, scrub: (text: string) => string = redactSecretsInText,
-  schemaProfile?: ToolSchemaProfile, compact?: CompactPromptInput): Promise<ChatToolSession> {
+  schemaProfile?: ToolSchemaProfile, compact?: CompactPromptInput, settingsProfile?: string): Promise<ChatToolSession> {
   let saveFolder = resultFolder;
   let saveScrub = scrub;
   const { scope, servers, searchable, besideBrowser } = chatMcpServers(integrations, computerUse, toolScope, compact);
@@ -637,7 +637,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       if (signal.aborted || closed) throw aborted();
       // Every mounted MCP server can return images when the caller enables
       // image delivery, including custom servers. Text stays bounded below.
-      const client = new ChatMcpClient(descriptor, computerUse);
+      const client = new ChatMcpClient(descriptor, computerUse, settingsProfile);
       clients.push(client);
       started.set(name, client);
       // A searched server's three directory tools are already narrowed to

@@ -506,7 +506,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                             <span aria-hidden="true" data-usage-swatch="" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: tileColor(group, index) }} />
                             <span className="min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary" title={group.label}>{group.label}</span>
                           </span>
-                          <span className="min-w-0 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
+                          <span className="flex min-w-0 flex-wrap gap-x-1 pl-4 text-[13px] leading-[18px] tabular-nums text-ink">
                             <span className="whitespace-nowrap">
                               {t("usage.personal.turns", { turns: group.turns })}
                               {sum > 0 && <> · {formatTileShare(group.turns / sum)}</>}

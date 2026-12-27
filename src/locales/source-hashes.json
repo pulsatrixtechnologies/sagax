@@ -17660,6 +17660,7 @@
       "serverError.adminRoute.fleet": "2fed4dda8a68b4627174062ba1aa4103bea99fdda49c6e95098f6b714de7c3e5",
       "serverError.adminRoute.decisions": "34866b6cd661a61656896732e0b49cd754745f26540844f8ffbcb53d26f4ca56",
       "serverError.adminRoute.toolGrants": "e97e0ff4544b04871579b843fc48de9a6198b734ded3311b9a33c538277fce89",
+      "serverError.adminRoute.insights": "52979119b79ef2020558076f1257eb135695a7ced9654ba69c25c78c8c4dc077",
       "serverError.adminRoute.instances": "4ab1012861c81487554b598576f9ef70f6f264689103beb51ffec5bc6a55330c",
       "serverError.adminRoute.botPresets": "e0dabf05826213848d1208752acf4060e5ab2e210ddd0be32f7f4b6d8372b667",
       "serverError.adminRoute.customDomain": "c9db7694f0786fa0635bba8459e5e6bfd9509d7c8b8836aaa0e58c8f59bb0e32",

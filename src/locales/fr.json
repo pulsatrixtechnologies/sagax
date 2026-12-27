@@ -13011,6 +13011,7 @@
   "approval.heard.failed": "Le résumé n'a pas pu être écrit : {error}",
   "approval.heard.highlights": "Résumé en extraits",
   "approval.heard.transcript": "Transcription de la réunion",
+  "approval.rule.providerTool": "Toujours permettre à {bot} d’utiliser {tool} dans {app}",
   "approval.rule.mailTool": "{action} : toute demande de cet outil venue par courriel",
   "approval.action.alwaysAllowRequest": "Toujours permettre cette demande",
   "approval.action.alwaysAllowMailTool": "Toujours permettre cet outil par courriel",

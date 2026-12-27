@@ -101,7 +101,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Approvals and access
 
 - Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
-- Always allow saves an owner rule, listed and revocable in Settings > Security. Offer it on every approval card (2026-10-19, 2026-11-05).
+- Every card offers Always allow (owner rules in Settings > Security). File and code tools need a separate tool choice (#9780).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
 - Full access has one gate. Fix all surfaces there. Register the surface and test it (`docs/code/approvals.md`, 2026-11-02, #1905).
 - Full needs no GO or confirmation. Only Refuse, Ask first, isolation, sensitive paths, the shared server and real questions hold a call (2026-10-28).

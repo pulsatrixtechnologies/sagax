@@ -10,6 +10,28 @@ final class PinnedWidgetTests: XCTestCase {
         XCTAssertEqual(card.items.first?.value, "840")
         var snapshot = WidgetSnapshot.empty(connectionID: "first")
         snapshot.pins = [card]
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "updates-fleet", withExtension: "json", subdirectory: "Fixtures")
+            ?? Bundle.module.url(forResource: "updates-fleet", withExtension: "json"))
+        let fleet = try JSONDecoder().decode(Fleet.self, from: Data(contentsOf: url))
+        var state = CompanionState()
+        var bot = try XCTUnwrap(fleet.bots.first)
+        bot.tasks = nil
+        bot.pinnedMessageId = message.id
+        bot.pinnedWidget = message
+        state.bots = [bot]
+        XCTAssertEqual(state.pinnedWidgets.first?.items.first?.value, "840")
+        let replacement = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "840", with: "970")
+            .replacingOccurrences(of: #""v":1"#, with: #""v":1,"updatedAt":3000"#)
+        let next = try JSONDecoder().decode(Message.self, from: Data(replacement.utf8))
+        state.apply(.messagePatch(threadId: bot.threadId, message: next))
+        XCTAssertEqual(state.pinnedWidgets.first?.items.first?.value, "970")
+        XCTAssertEqual(state.pinnedWidgets.first?.date, Date(timeIntervalSince1970: 3))
+        state.apply(.messageRemoved(threadId: bot.threadId, messageId: message.id))
+        XCTAssertTrue(state.pinnedWidgets.isEmpty)
+        state.hydrate(fleet)
+        XCTAssertTrue(state.pinnedWidgets.isEmpty)
+        XCTAssertEqual(snapshot.removingRow(answeredInThread: "other").pins, [card])
         XCTAssertEqual(snapshot.failedRefresh(for: "first")?.pins, [card])
         XCTAssertEqual(snapshot.failedRefresh(for: "first")?.pins?.first?.date, Date(timeIntervalSince1970: 1))
         XCTAssertNil(snapshot.failedRefresh(for: "second"))

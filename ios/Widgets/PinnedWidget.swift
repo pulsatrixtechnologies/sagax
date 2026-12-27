@@ -33,14 +33,15 @@ struct SelectPin: WidgetConfigurationIntent {
 struct PinChoice: AppEntity {
     let id: String
     let name: String
+    let account: String
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Bot")
     static let defaultQuery = Choices()
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
     struct Choices: EntityQuery {
         func suggestedEntities() async throws -> [PinChoice] {
-            let pins = WidgetSnapshotStore.makeAppGroupStore()?.read()?.pins ?? []
-            return pins.map { PinChoice(id: $0.threadID, name: $0.name) }
+            guard let snapshot = WidgetSnapshotStore.makeAppGroupStore()?.read() else { return [] }
+            return (snapshot.pins ?? []).map { PinChoice(id: $0.threadID, name: $0.name, account: snapshot.connectionID) }
         }
 
         func entities(for identifiers: [String]) async throws -> [PinChoice] {
@@ -63,13 +64,24 @@ struct PinProvider: AppIntentTimelineProvider {
     func snapshot(for configuration: SelectPin, in context: Context) async -> Entry {
         let snapshot = WidgetSnapshotStore.makeAppGroupStore()?.read()
         let pins = snapshot?.pins ?? []
-        let pin = pins.first { $0.threadID == configuration.bot?.id } ?? pins.first
+        let pin: PinnedWidgetContent?
+        if let bot = configuration.bot, bot.account == snapshot?.connectionID {
+            pin = pins.first { $0.threadID == bot.id }
+        } else {
+            pin = pins.first
+        }
         return Entry(pin: pin, failed: snapshot?.pinRefreshFailed == true,
                      order: snapshot?.pinOrder ?? UILayout.Zone.pinnedWidget.items)
     }
 
     func timeline(for configuration: SelectPin, in context: Context) async -> Timeline<Entry> {
-        Timeline(entries: [await snapshot(for: configuration, in: context)], policy: .never)
+        let interval = WidgetSnapshotState.freshnessInterval
+        if let previous = WidgetSnapshotStore.makeAppGroupStore()?.read(),
+           Date().timeIntervalSince(previous.writtenAt) >= interval {
+            try? await RetryPin.refresh(reload: false)
+        }
+        let entry = await snapshot(for: configuration, in: context)
+        return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(interval)))
     }
 }
 
@@ -79,12 +91,16 @@ struct RetryPin: AppIntent {
     static var isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
+        try await Self.refresh(reload: true)
+        return .result()
+    }
+
+    static func refresh(reload: Bool) async throws {
         let store = WidgetSnapshotStore.makeAppGroupStore()
         guard let connection = SagaxSharedConnectionStore.loadRegistry().activeConnection,
               store?.read()?.connectionID == connection.id,
-              let token = try SagaxSharedKeychain.token(for: connection.id) else { return .result() }
-        await WidgetSnapshotRefresh.refresh(connection: connection, token: token, store: store)
-        return .result()
+              let token = try SagaxSharedKeychain.token(for: connection.id) else { return }
+        await WidgetSnapshotRefresh.refresh(connection: connection, token: token, store: store, reload: reload)
     }
 }
 

@@ -84,7 +84,7 @@ enum WidgetRouteRequest {
 /// answered row locally, so a refresh that fails anywhere simply leaves
 /// that truthfully-older snapshot standing.
 enum WidgetSnapshotRefresh {
-    static func refresh(connection: Connection, token: String, store: WidgetSnapshotStore?) async {
+    static func refresh(connection: Connection, token: String, store: WidgetSnapshotStore?, reload: Bool = true) async {
         guard let store, let original = store.read(), original.connectionID == connection.id else { return }
         func stillCurrent() -> Bool {
             SagaxSharedConnectionStore.loadRegistry().activeConnectionID == connection.id && store.read() == original
@@ -98,7 +98,7 @@ enum WidgetSnapshotRefresh {
         else {
             if stillCurrent(), let failed = original.failedRefresh(for: connection.id) {
                 try? store.write(failed)
-                WidgetCenter.shared.reloadAllTimelines()
+                if reload { WidgetCenter.shared.reloadAllTimelines() }
             }
             return
         }
@@ -115,6 +115,6 @@ enum WidgetSnapshotRefresh {
         guard stillCurrent() else { return }
         snapshot.pinOrder = original.pinOrder
         try? store.write(snapshot)
-        WidgetCenter.shared.reloadAllTimelines()
+        if reload { WidgetCenter.shared.reloadAllTimelines() }
     }
 }

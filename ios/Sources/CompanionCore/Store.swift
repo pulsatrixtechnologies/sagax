@@ -437,6 +437,9 @@ public struct CompanionState: Sendable {
             }
 
         case let .messageRemoved(threadId, messageId):
+            if let index = bots.firstIndex(where: { $0.threadId == threadId && $0.pinnedWidget?.id == messageId }) {
+                bots[index].pinnedWidget = nil
+            }
             // #4039: the server took it out for good. The row leaves at once
             // and a branch that ended on it ends on its parent.
             guard var thread = messages[threadId],

@@ -232,6 +232,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Apps
 
+- A pinned comparison shows one item per row, keeps its last successful time on failure and clears on sign-out (2026-12-26, #9872, #9874).
 - Every release has its notes in `docs/releases/X.Y.Z.md`, shown in the app before and after an update.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).

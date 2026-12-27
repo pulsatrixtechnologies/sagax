@@ -37,7 +37,7 @@ public struct PinnedWidgetContent: Codable, Equatable, Sendable {
 extension CompanionState {
     public var pinnedWidgets: [PinnedWidgetContent] {
         bots.compactMap { bot in
-            guard let id = bot.pinnedMessageIdForShownThread, !isConfidentialThread(bot.threadId),
+            guard let id = bot.pinnedMessageIdForShownThread, bot.tasks?.first(where: { $0.threadId == bot.threadId })?.isConfidential != true,
                   let message = messages[bot.threadId]?.last(where: { $0.id == id }) ?? bot.pinnedWidget,
                   message.id == id else { return nil }
             return PinnedWidgetContent(message: message, threadID: bot.threadId, name: bot.name, color: bot.color)

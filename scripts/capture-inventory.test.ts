@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { writeInventoryFile } from "./capture-inventory.ts";
+import { codexInventoryTools, writeInventoryFile } from "./capture-inventory.ts";
 
 const directories: string[] = [];
 afterEach(() => {
@@ -41,4 +41,21 @@ describe("native tool inventory capture", () => {
     expect(writeInventoryFile(path, next, 0, 0)).toBe(true);
     expect(readFileSync(path, "utf8")).toBe(next);
   });
+});
+
+it("waits for the matching search and records the initial and deferred Codex tools", () => {
+  const tools = [{ name: "list_agent_models" }, { type: "web_search" }];
+  const unrelated = { type: "tool_search_output", call_id: "other", tools: [{ name: "other" }] };
+  expect(codexInventoryTools({ tools })).toBeNull();
+  expect(codexInventoryTools({ tools, input: [unrelated] })).toBeNull();
+  const result = {
+    type: "tool_search_output", call_id: "capture",
+    tools: [
+      { type: "namespace", name: "message_user", tools: [{ name: "request_user_input" }] },
+      { type: "namespace", name: "goals", tools: [{ name: "get_goal" }, { name: "update_goal" }] },
+    ],
+  };
+  expect(codexInventoryTools({ tools, input: [unrelated, result] })).toEqual([
+    "list_agent_models", "web_search", "request_user_input", "get_goal", "update_goal",
+  ]);
 });

@@ -589,6 +589,9 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   Other clips use word lengths and measured duration. Browser voices use
   word boundary events when available.
   The `message-actions` gallery's `scene=read-aloud` uses a silent fixture.
+- The composer reads a draft aloud with the same `Speaker`, readiness rule and
+  player as a message (`Composer.tsx-parts/DraftReadAloud.tsx`). A room uses its
+  first bot's voice. Leaving the draft stops the reading.
 - The xAI key never reaches a client: the server proxies speech to text
   (`/voice/transcribe`) and text to speech (`/voice/speak`, `/voice/voices`);
   no route answers a key or a part of one.

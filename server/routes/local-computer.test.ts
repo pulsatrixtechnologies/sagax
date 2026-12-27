@@ -306,6 +306,51 @@ describe("createLocalComputerRoutes", () => {
       }
     });
 
+    it.each([true, false])("saves the end of a replaced share while busy, and never the new one (shared=%s)", async shared => {
+      const target = shared ? SHARED_LOCAL_VM_TARGET : perBotLocalVmTarget("b1");
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
+      const [first, second] = [join(root, "one"), join(root, "two")];
+      mkdirSync(first);
+      mkdirSync(second);
+      mkdirSync(DATA_DIR, { recursive: true });
+      const actions = createLocalVmActions(() => ({ localVmTargetForBot: () => target, localVmLifecycleBusy: new Set() }));
+      const path = shared ? "/api/local-computer/shared-folder" : "/api/bots/b1/local-computer/shared-folder";
+      try {
+        setDesktopSharedFolder(target.key, first);
+        const turn = baseDeps({ ...actions, sharedInUse: () => true, botInUse: () => true });
+        expect((await share(turn, path, second)).sent).toMatchObject({ status: 409, body: { code: "in_use" } });
+        expect(desktopFolders(target.key)).toEqual([]);
+        // nothing to end: the refused grant leaves no trace
+        expect((await share(turn, path, second)).sent?.status).toBe(409);
+        expect(desktopFolders(target.key)).toEqual([]);
+      } finally {
+        setDesktopSharedFolder(target.key, null);
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("names a setup action instead of a turn", async () => {
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
+      const shared = "/api/local-computer/shared-folder";
+      const bot = "/api/bots/b1/local-computer/shared-folder";
+      const actions = createLocalVmActions(() => ({ localVmTargetForBot: () => perBotLocalVmTarget("b1"), localVmLifecycleBusy: new Set() }));
+      mkdirSync(DATA_DIR, { recursive: true });
+      try {
+        for (const [over, path] of [[{ setupBusy: () => true }, shared], [{ sharedLifecycleBusy: () => true }, shared],
+          [{ botSetupBusy: () => true }, bot], [{ botProvisionBusy: () => true }, bot]] as const) {
+          for (const body of [{ folder: root, change: "edit" }, { folder: root, change: "read" }, { folder: root }]) {
+            const result = await call(baseDeps({ ...actions, ...over }), { method: "POST", path, headers: { "content-type": "application/json" }, body });
+            expect(result.sent).toMatchObject({ status: 409, body: { code: "setup_running" } });
+            expect(JSON.stringify(result.sent?.body)).not.toMatch(/turn/i);
+          }
+        }
+        const both = baseDeps({ ...actions, setupBusy: () => true, sharedInUse: () => true });
+        expect((await share(both, shared, root)).sent).toMatchObject({ status: 409, body: { code: "in_use" } });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it.each(["relative", "parent", "link"])("refuses an edit grant through a %s path", async kind => {
       const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
       try {
@@ -381,7 +426,8 @@ describe("createLocalComputerRoutes", () => {
         for (const [over, path, folder, status] of cases) {
           const deps = baseDeps(over);
           expect((await share(deps, path, folder)).sent?.status, `${path} ${Object.keys(over)}`).toBe(status);
-          expect(deps.shareFolder).not.toHaveBeenCalled();
+          // asked only to save the end of a share, marked busy
+          for (const call of vi.mocked(deps.shareFolder).mock.calls) expect(call[4]).toBeTruthy();
         }
       } finally {
         rmSync(grant, { recursive: true, force: true });

@@ -531,7 +531,7 @@ describe("a withdrawal that was saved but not confirmed", () => {
     await changeSharedFolder(chosen, folder, idle, "edit");
     const { fake, status, deps } = live();
     for (let i = 0; i < 2; i++) {
-      await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, change)).rejects.toMatchObject({ code: "in_use" });
+      await expect(changeSharedFolder(chosen, folder, { ...deps, busy: "turn" }, change)).rejects.toMatchObject({ code: "in_use" });
     }
     expect((await status()).shared_folder_retry).toEqual({ folder, change });
     expect(fake.calls.some(call => call[1] === "rm")).toBe(false);
@@ -557,13 +557,31 @@ describe("a withdrawal that was saved but not confirmed", () => {
   it("is over once the desktop is removed another way, or the person lets it edit again", async () => {
     await changeSharedFolder(chosen, folder, idle, "edit");
     const { status, deps } = live();
-    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, "remove")).rejects.toMatchObject({ code: "in_use" });
+    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: "turn" }, "remove")).rejects.toMatchObject({ code: "in_use" });
     await deps.act("remove");
     expect((await status()).shared_folder_retry).toBeNull();
 
     await changeSharedFolder(chosen, folder, idle, "edit");
-    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: true }, "read")).rejects.toMatchObject({ code: "in_use" });
+    await expect(changeSharedFolder(chosen, folder, { ...deps, busy: "turn" }, "read")).rejects.toMatchObject({ code: "in_use" });
     await changeSharedFolder(chosen, folder, deps, "edit");
     expect((await status()).shared_folder_retry).toBeNull();
+  });
+});
+
+describe("replacing the first share", () => {
+  it("adds the new folder only once the old mount is confirmed gone", async () => {
+    const second = join(root, "Notes");
+    mkdirSync(second);
+    setDesktopSharedFolder(chosen.key, folder);
+    const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder)] });
+    const status = (verifyAbsence?: boolean) => containerComputerStatus(fake.run, "linux", chosen, { verifyAbsence });
+    const failing = vi.fn(async () => { throw new Error("runtime unavailable"); });
+    await expect(changeSharedFolder(chosen, second, { status, act: failing })).rejects.toMatchObject({ code: "shared_folder_unverified" });
+    expect(desktopFolders(chosen.key)).toEqual([]);
+
+    setDesktopSharedFolder(chosen.key, folder);
+    const done = await changeSharedFolder(chosen, second, { status, act: action => containerComputerAction(action, fake.run, "linux", chosen) });
+    expect(done).toMatchObject({ container: "missing", shared_folder: second, shared_folder_retry: null });
+    expect(desktopFolders(chosen.key).map(row => row.folder)).toEqual([second]);
   });
 });

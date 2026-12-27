@@ -21,6 +21,13 @@ const file = () => join(DATA_DIR, SHARED_FOLDERS_FILE);
 
 const refusal = (code: string, message: string) => Object.assign(new Error(message), { status: 409, code });
 
+/** What keeps a desktop from being changed now. */
+export type DesktopBusy = "turn" | "setup";
+
+export const desktopBusy = (busy: DesktopBusy) => busy === "turn"
+  ? refusal("in_use", "The Local VM is busy. Stop the turn first")
+  : refusal("setup_running", "Another Local VM setup action is still running. Try again when it is done");
+
 export type FolderChange = FolderAccess | "remove";
 
 /** A right the person withdrew that no engine confirmed gone yet. Saved with
@@ -274,7 +281,7 @@ export async function changeSharedFolder(
   folder: string | null,
   deps: {
     status: (verifyAbsence?: boolean) => Promise<ContainerComputerStatus>;
-    busy?: boolean;
+    busy?: DesktopBusy;
     act: (action: Extract<LifecycleAction, "remove" | "run">) => Promise<ContainerComputerStatus>;
   },
   change?: FolderChange,
@@ -289,19 +296,31 @@ export async function changeSharedFolder(
   const next = changed(previous, folder, change, pending);
   // Persist a withdrawal before any runtime call. Neither a failed removal
   // nor a failed restart may restore write access.
+  const kept = next.filter(item =>
+    previous.some(row => row.folder === item.folder && (row.access === "edit" || item.access === "read")));
   const lost = previous.filter(row =>
     !next.some(item => item.folder === row.folder && (row.access === "read" || item.access === "edit"))).map(row => row.folder);
   const revoking = folder === null || change === "remove" || lost.length > 0 ||
     (change === "read" && folder !== null && pending.includes(folder));
-  if (revoking) save(target.key, next, [...pending, ...lost]);
-  if (deps.busy) throw refusal("in_use", "The Local VM is busy. Stop the turn first");
+  if (revoking) save(target.key, kept, [...pending, ...lost]);
+  if (deps.busy) throw desktopBusy(deps.busy);
   if (revoking) {
+    // The folder that takes the place of a withdrawn one, once that is confirmed.
+    const added = JSON.stringify(next) !== JSON.stringify(kept);
+    const add = (runtime: Runtime | null) => {
+      if (!stillSaved(target.key, kept)) throw changedFolder();
+      if (staleFolder(next)) throw staleRefusal(next);
+      if (runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
+      save(target.key, next);
+    };
     const unverified = (): never => { throw sharedFolderUnverified(); };
     const before = await deps.status(true).catch(unverified);
     if (!before.daemonUp || before.container === "unknown") throw sharedFolderUnverified();
     if (before.container === "missing") {
       settleWithdrawals(target.key);
-      return before;
+      if (!added) return before;
+      add(before.runtime);
+      return deps.status();
     }
     const result = await deps.act("remove").catch(unverified);
     if (result.runtime !== before.runtime || result.container !== "missing") throw sharedFolderUnverified();
@@ -309,10 +328,17 @@ export async function changeSharedFolder(
     if (!confirmed.daemonUp || confirmed.container !== "missing" || confirmed.runtime !== before.runtime ||
         before.available?.some(engine => !confirmed.available?.includes(engine))) throw sharedFolderUnverified();
     settleWithdrawals(target.key);
-    if (before.container !== "running" || !before.image) return confirmed;
-    const started = await deps.act("run");
-    if (started.container !== "running" || started.persistence !== "durable") throw sharedFolderUnverified();
-    return started;
+    if (added) add(before.runtime);
+    if (before.container !== "running" || !before.image) return added ? deps.status() : confirmed;
+    try {
+      const started = await deps.act("run");
+      if (started.container !== "running" || started.persistence !== "durable") throw sharedFolderUnverified();
+      return started;
+    } catch (error) {
+      // The new share failed; the withdrawal stands.
+      if (added && stillSaved(target.key, next)) save(target.key, kept);
+      throw error;
+    }
   }
 
   const before = await deps.status();

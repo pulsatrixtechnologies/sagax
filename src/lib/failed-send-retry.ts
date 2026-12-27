@@ -1,4 +1,4 @@
-import { directChatAcceptsPicture, mainModelReadsPictures } from "../../shared/picture-read";
+import { directChatAcceptsPicture, engineTakesPictures, mainModelReadsPictures } from "../../shared/picture-read";
 import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
 import { forgetAttachmentUploads } from "./attachment-uploads";
 import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
@@ -55,7 +55,29 @@ export function composerImageTargetsSupport(
     }
     return roomTakesImages(group, roomRespondersForComposer(message, members, group, viewerId), botSupportsImages);
   };
-  return { botSupportsImages, imageTargetsSupport };
+  // The engine takes pictures but the model in use reads text only: the
+  // composer keeps the picture and says this line, instead of turning it into
+  // a file. A room has no model control, so its line names the bot.
+  const botReadsTextOnly = (candidate?: Bot) => {
+    if (!candidate) return false;
+    // Auto can choose outside the displayed catalog. Its server answer wins.
+    if (candidate.modelSelection.auto) {
+      const reads = candidate.autoPictures ?? group?.memberImageSupport?.[candidate.id];
+      if (reads !== undefined) return !reads;
+    }
+    const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
+    return engineTakesPictures(own) && !botSupportsImages(candidate);
+  };
+  const textOnlyLine = (message: string, mode: SendMode): string | null => {
+    if (imageTargetsSupport(message, mode)) return null;
+    if (!group) return botReadsTextOnly(bot) ? t("composer.error.modelTextOnly") : null;
+    const targets = mode === "goal"
+      ? [goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined]
+      : roomRespondersForComposer(message, members, group, viewerId);
+    const reader = targets.find(botReadsTextOnly);
+    return reader ? t("composer.error.roomTextOnly", { bot: reader.name }) : null;
+  };
+  return { botSupportsImages, imageTargetsSupport, textOnlyLine };
 }
 
 export function sendRefusalReason(reason: string, failure: unknown): string {

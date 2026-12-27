@@ -570,12 +570,8 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      // A person may remember one exact read, file or code tool from one configured
-      // MCP server. Bind it to the provider and current server config: a
-      // provider switch or server edit invalidates the grant rather than
-      // silently transferring it. Built-in tools and unconfigured/spoofed
-      // server names never get a durable key. Never on a member's bot (one
-      // action at a time) nor on an admin's card, nor a call bound for another person's place.
+      // Only configured MCP tools on the owner's own turn qualify. The key
+      // binds the exact tool to the provider and current server configuration.
       const providerInstanceId = asker ? event.providerInstanceId ?? asker.modelSelection.instanceId : "";
       const providerTool = permission && asker && event.requestId && !event.requiresExplicitApproval && !guestDriven && !strictCard && !foreignDestination && !memberAsker
         ? providerMcpTool(event.tool)

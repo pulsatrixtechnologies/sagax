@@ -51,7 +51,7 @@ const NOT_FOUND = { ok: false, status: 404, error: "No task with that id for thi
 
 /** onChange: every add, move, note and removal, so the panel updates live
  * (frame `bot.tasks`, ids only) instead of only when it opens. */
-export function createBotTaskStore(options: { file: string; now?: () => number; onChange?: (frame: BotTasksFrame) => void }): BotTaskStore {
+export function createBotTaskStore(options: { file: string; now?: () => number; onChange?: (frame: BotTasksFrame) => void; onReport?: (task: Readonly<BotTask>) => void }): BotTaskStore {
   const now = options.now ?? Date.now;
   const changed = (botId: string, ownerId: string | undefined) => {
     try { options.onChange?.({ kind: BOT_TASKS_FRAME, botId, ...(ownerId ? { audience: ownerId } : {}) }); } catch { /* a listener never fails a write */ }
@@ -123,6 +123,10 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
         record(task, state, at, by);
         save();
         changed(botId, task.ownerId);
+        if (state === "waiting" || state === "done") {
+          try { options.onReport?.({ ...task }); }
+          catch { console.warn("Could not post the task update to the conversation."); }
+        }
       }
       return { ok: true, task };
     },

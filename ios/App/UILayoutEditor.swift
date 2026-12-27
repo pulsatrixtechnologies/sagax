@@ -259,6 +259,11 @@ struct UILayoutEditor: View {
 
     static func label(_ id: String) -> LocalizedStringKey {
         switch id {
+        case "dotIdentity": "Dot"
+        case "dotRead": "Read thread"
+        case "dotWrite": "Write"
+        case "dotDictate": "Dictate"
+        case "dotCall": "Call"
         case "pinHeader": "Bot and time"
         case "pinFirst": "First item"
         case "pinSecond": "Second item"
@@ -344,7 +349,6 @@ private extension UILayout.Zone {
         case .botPage: "Tabs"
         case .botPanelSections: "Sections"
         case .botPanelButtons: "Buttons"
-        case .pinnedWidget: "Pinned widget"
         case .composerBar, .grokBar: "Message bar buttons"
         case .duetHeader: "Top of the screen"
         case .duetPlaces: "Bottom bar"
@@ -355,6 +359,9 @@ private extension UILayout.Zone {
         case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
         case .reviewChoices: "Approvals"
+        case .dotWatch: "Apple Watch"
+        case .dotWidget: "Dot widget"
+        case .pinnedWidget: "Pinned widget"
         }
     }
 
@@ -370,6 +377,8 @@ extension UILayout {
 }
 
 extension UILayout.Zone {
+    static var panel: [UILayout.Zone] { [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget, .dotWidget, .dotWatch] }
+
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
         Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
@@ -400,7 +409,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget] : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
+                UILayoutEditor(zones: panel ? UILayout.Zone.panel : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

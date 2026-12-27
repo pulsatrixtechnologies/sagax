@@ -81,6 +81,7 @@ export const boxes = {
     dotsWork: [0, 0, 40, 40], dotsName: [48, 0, 94, 40],
     dotsRetry: [12, 158, 115, 44], dotsPause: [131, 158, 151, 44], dotsResume: [12, 158, 115, 44],
     dotsPlan: [16, 192, 153, 44], dotsVisit: [175, 192, 160, 44],
+    dotsMenu: [0, 216, 342, 36], dotsWrite: [0, 260, 342, 48], dotsRead: [0, 316, 167, 36], dotsDictate: [175, 316, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
   },
   botPanelSections: {

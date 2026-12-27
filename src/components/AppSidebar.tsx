@@ -66,10 +66,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const chat = useStoreSelector(s => s.activeView === "chat" && !!s.selectedId);
   const customize = useUiCustomize();
   const focused = focus && chat && !customize.active;
-  return <>
-    {focused && <FocusRail />}
-    <div className={focused ? "hidden" : "contents"} data-focus-sidebar="">
-      {folded ? <ExpandPlaces /> : (
+  const sidebar = folded ? <ExpandPlaces /> : (
     <>
       <button
         type="button"
@@ -112,8 +109,10 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         }}
       />}
     </>
-      )}
-    </div>
+  );
+  return <>
+    {focused && <FocusRail />}
+    <div className={focused ? "hidden" : "contents"} data-focus-sidebar="">{sidebar}</div>
   </>;
 }
 

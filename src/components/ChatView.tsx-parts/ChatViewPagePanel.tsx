@@ -1,8 +1,7 @@
 import { createPortal } from "react-dom";
-import { useLayoutEffect } from "react";
 import { useFullPage } from "@/lib/focus-pins";
 import { useApprovalLayer } from "@/lib/approval-visibility";
-import type { Dispatch, RefObject } from "react";
+import { useLayoutEffect, type Dispatch, type RefObject } from "react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";

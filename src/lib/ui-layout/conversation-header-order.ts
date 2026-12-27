@@ -4,7 +4,7 @@ import { orderedOf } from "./ordered-of";
 import type { ZoneLayout } from "./types";
 import { CONVERSATION_HEADER_COMPONENT_IDS } from "./types";
 
-const CONTROL_IDS = ["botPanel", "exportMenu", "liveCall", "tasks", "focusPins"] as const;
+const CONTROL_IDS = ["botPanel", "exportMenu", "liveCall", "tasks", "pinRail", "threadReturn", "focusPins"] as const;
 
 export function conversationHeaderHidden(zone: ZoneLayout, id: string): boolean {
   return zone.hidden.includes(id);
@@ -21,4 +21,12 @@ export function conversationHeaderTitleVisible(zone: ZoneLayout): boolean {
 
 export function isConversationHeaderComponent(id: string): boolean {
   return (CONVERSATION_HEADER_COMPONENT_IDS as readonly string[]).includes(id);
+}
+
+/** The two alternate views share the header. Moving a control past the
+ * switch changes the side it occupies when its view takes the window. */
+export function focusPlacement(zone: ZoneLayout, id: "pinRail" | "threadReturn") {
+  if (zone.hidden.includes(id)) return "hidden";
+  const order = conversationHeaderControlOrder({ ...zone, hidden: [] });
+  return order.indexOf(id) < order.indexOf("focusPins") ? "start" : "end";
 }

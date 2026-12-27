@@ -25,3 +25,11 @@ it("prefers the conversation host over a side reader only for full-window pages"
   expect(pageOpenWay("panel", true, true, false)).toBe("side");
   expect(pageOpenWay("window", true, true, true)).toBe("window");
 });
+
+it("lets the rail and page return move to the opposite side or hide separately", async () => {
+  const { focusPlacement } = await import("@/lib/ui-layout/conversation-header-order");
+  const zone = { order: ["focusPins", "pinRail", "threadReturn"], hidden: ["threadReturn"] };
+  expect(focusPlacement(zone, "pinRail")).toBe("end");
+  expect(focusPlacement(zone, "threadReturn")).toBe("hidden");
+  expect(focusPlacement({ order: [], hidden: [] }, "threadReturn")).toBe("start");
+});

@@ -31,6 +31,7 @@ export const boxes = {
     historyArrows: [20, 10, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
     exportMenu: [535, 11, 36, 36], liveCall: [579, 18, 59, 24], tasks: [646, 15, 53, 28], focusPins: [707, 10, 132, 38],
+    pinRail: [12, 340, 72, 220], threadReturn: [12, 10, 124, 36],
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],

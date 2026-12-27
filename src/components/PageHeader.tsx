@@ -1,3 +1,5 @@
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { focusPlacement } from "@/lib/ui-layout/conversation-header-order";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
 
@@ -8,7 +10,7 @@ import { PageTabHeader } from "./PageTabParts";
 
 export const PAGE_ROUND_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline/50 bg-raised text-ink shadow-sm hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-export function PageHeader({ title, actions, className, fade, onClose, closeLabel, backToThread: thread, focusClose, closeAfterActions, lead, variant = "pill", trailing }: {
+export function PageHeader({ title, actions, className, fade, onClose, closeLabel, backToThread, focusClose, closeAfterActions, lead, variant = "pill", trailing }: {
   title: ReactNode;
   actions: ReactNode;
   className?: string;
@@ -31,7 +33,10 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
     if (focusClose) closeRef.current?.focus({ preventScroll: true });
   }, [focusClose]);
 
-  const back = thread ? t("page.backToThread") : closeLabel ?? t("pages.backToChat");
+  const placement = focusPlacement(useUiLayout().zones.conversationHeader, "threadReturn");
+  const thread = backToThread && placement !== "hidden";
+  const closeLast = thread ? placement === "end" : closeAfterActions;
+  const back = thread ? t("ui.customize.item.threadReturn") : closeLabel ?? t("pages.backToChat");
   const close = onClose && (
     <button ref={closeRef} type="button" data-page-close aria-label={back} title={back} onClick={onClose} className={cn(PAGE_ROUND_BUTTON, "window-no-drag", thread && "w-auto gap-1 px-3 text-xs font-semibold")}>
       {thread ? <><ArrowLeft size={14} />{back}</> : <X size={17} aria-hidden="true" />}
@@ -47,12 +52,12 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
       <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />
       <div className="flex min-w-0 items-center gap-2 justify-self-start">
         {lead}
-        {(thread || !closeAfterActions) && close}
+        {!closeLast && close}
       </div>
       <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">{title}</div>
       <div className="flex items-center gap-2 justify-self-end">
         {actions}
-        {!thread && closeAfterActions && close}
+        {closeLast && close}
       </div>
     </header>
   );

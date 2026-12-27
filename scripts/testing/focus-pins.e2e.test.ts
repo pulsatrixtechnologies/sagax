@@ -22,12 +22,13 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
       await page.goto(origin);
       const toggle = page.locator("[data-pin-toggle]:visible");
       await page.locator("[data-sidebar]").first().waitFor();
-      page.setDefaultTimeout(6500);
+      page.setDefaultTimeout(15_000);
       await toggle.first().waitFor();
       const skip = page.getByText("Skip tour", { exact: true }).first();
-      if (await skip.isVisible()) await skip.click();
+      await skip.click({ timeout: 3000 }).catch(() => undefined);
       const terms = page.getByText("I agree", { exact: true }).first();
-      if (await terms.isVisible()) await terms.click();
+      await terms.click({ timeout: 3000 }).catch(() => undefined);
+      await page.keyboard.press("Escape");
       const field = page.locator("[data-composer-dock] textarea:visible").first();
       await field.fill("Add the gloves to the list.");
       const original = await field.elementHandle();

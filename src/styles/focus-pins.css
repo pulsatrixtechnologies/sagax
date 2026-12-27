@@ -17,3 +17,24 @@
     display: none;
   }
 }
+
+[data-focus-rail="end"] {
+  & > nav { left: auto; right: .75rem; }
+  & > div { right: auto; left: .75rem; }
+}
+@media (width >= 480px) {
+  .app-shell-row:has(> [data-focus-rail="end"]) [data-chat-column] {
+    padding-inline: 0 5.25rem;
+  }
+  .app-shell-row:has(> [data-focus-rail="hidden"]) [data-chat-column] {
+    padding-inline-start: 0;
+  }
+}
+
+/* On a phone the pill already opens the panel. Give its name the space
+   occupied by the second trigger, except while arranging the controls. */
+@container chathead (width < 30rem) {
+  html:not([data-ui-customize="1"]) [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
+    display: none;
+  }
+}

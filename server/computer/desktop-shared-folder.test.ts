@@ -1,5 +1,5 @@
 // One more folder of this computer, read-only, for one private desktop (#9879).
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import {
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
-  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder,
+  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs,
 } from "./desktop-shared-folder.ts";
 
 const chosen = perBotLocalVmTarget("ada");
@@ -275,4 +275,47 @@ it("rolls back a share when a recreated desktop does not confirm its mounts", as
   await expect(changeSharedFolder(chosen, folder, { status, act: status }, "edit"))
     .rejects.toMatchObject({ code: "shared_folder_unverified" });
   expect(desktopSharedFolder(chosen.key)).toBeNull();
+});
+
+describe("editable desktop mounts", () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+
+  it.each(["relative", "parent", "link"])("rejects a %s source at mount construction", kind => {
+    symlinkSync(folder, join(root, "alias"), "junction");
+    const path = kind === "relative" ? "notes" : kind === "parent" ? folder + "/.." : join(root, "alias");
+    expect(() => sharedFolderMountArgs("docker", path, SHARED_FOLDER_GUEST, "edit")).toThrow();
+  });
+
+  it("does not lend a replacement directory at the same name", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    renameSync(folder, join(root, "moved"));
+    mkdirSync(folder);
+    const fake = docker(chosen, { mounts: null });
+    await expect(containerComputerAction("run", fake.run, "linux", chosen)).rejects.toMatchObject({ code: "shared_folder_changed" });
+    expect(fake.calls.some(call => call[1] === "run")).toBe(false);
+  });
+
+  it("tears down a bind swapped for a link while the runtime starts", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const fake = docker(chosen, { mounts: null, mountinfo: `36 35 98:0 / ${SHARED_FOLDER_GUEST} rw - ext4 /dev/a rw\n` });
+    const run: CommandRunner = async (cmd, args) => {
+      if (args[0] === "run") {
+        renameSync(folder, join(root, "moved"));
+        symlinkSync(root, folder, "junction");
+      }
+      return fake.run(cmd, args);
+    };
+    await expect(containerComputerAction("run", run, "linux", chosen)).rejects.toMatchObject({ code: "shared_folder_changed" });
+    expect(fake.calls.some(call => call[1] === "rm")).toBe(true);
+  });
+
+  it.each(["remove", "read"] as const)("never restores write access after a failed %s", async change => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const status = async () => ({ container: "running", daemonUp: true, image: true } as ContainerComputerStatus);
+    const act = vi.fn(async () => { throw new Error("runtime unavailable"); });
+    await expect(changeSharedFolder(chosen, folder, { status, act }, change)).rejects.toThrow();
+    const command = setupCommands("docker", "linux", chosen).run;
+    if (change === "read") expect(command).toContain(`target=${SHARED_FOLDER_GUEST},readonly`);
+    else expect(command).not.toContain(folder);
+  });
 });

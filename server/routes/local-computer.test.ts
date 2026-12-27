@@ -1,6 +1,6 @@
 // Characterization of P6 local-computer routes moved out of server/index.ts
 // (#1388): interrupt, shared Local VM, bot Local VM. Auth gate already ran.
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -273,6 +273,22 @@ describe("createLocalComputerRoutes", () => {
   describe("the folder shared with one desktop (#9879)", () => {
     const share = (deps: LocalComputerRouteDeps, path: string, folder: unknown) =>
       call(deps, { method: "POST", path, headers: { "content-type": "application/json" }, body: { folder } });
+
+    it.each(["relative", "parent", "link"])("refuses an edit grant through a %s path", async kind => {
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
+      try {
+        mkdirSync(join(root, "inside"));
+        symlinkSync(root, join(root, "alias"), "junction");
+        const folder = kind === "relative" ? "inside" : kind === "parent" ? root + "/inside/.." : join(root, "alias");
+        const deps = baseDeps();
+        const result = await call(deps, { method: "POST", path: "/api/local-computer/shared-folder",
+          headers: { "content-type": "application/json" }, body: { folder, change: "edit" } });
+        expect(result.sent?.status).toBe(400);
+        expect(deps.shareFolder).not.toHaveBeenCalled();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
 
     it("shares an existing folder with that desktop, and stops sharing it", async () => {
       const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "sagax-share-route-")));

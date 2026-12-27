@@ -490,8 +490,7 @@ export const Bubble = memo(function Bubble({
           <MessageBar
             side="bot"
             time={formatTime(stamp ?? message.at)}
-            blankTime={stamp === null}
-            timeAtRest={typeof stamp === "number" && layout.runEnd === "rest"}
+            blankTime={stamp === null} timeAtRest={typeof stamp === "number" && layout.runEnd === "rest"}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}

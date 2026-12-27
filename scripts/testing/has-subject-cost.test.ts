@@ -17,9 +17,16 @@
 // So what follows :has() ends on something it names by class, id or attribute — a tag is not enough.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = new URL("../../", import.meta.url);
+type Node = { type: string; start: number; end: number; [key: string]: unknown };
+const require = createRequire(import.meta.url);
+const { parse } = require(require.resolve("@babel/parser", { paths: [dirname(require.resolve("@babel/core/package.json"))] })) as {
+  parse(code: string, options: object): Node;
+};
 const files = execFileSync("git", ["ls-files", "src/*.css", "src/**/*.css"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
 
 // The retro skins still end on tags: their rules restyle the markdown renderer's own DOM (the table and code
@@ -106,6 +113,88 @@ export function fullSelectors(css: string): string[] {
   }
   return found;
 }
+
+/** The containers that hold the whole app, a whole conversation or the message box: whatever changes in them, :has() asks them again. */
+const WHOLE_APP = /\.app-shell-row(?![\w-])|\[data-(?:app-shell|chat-column|approval-column|composer-dock|chat-bottom-edge)[\]=]/;
+
+/** Whether a selector asks one of those containers with :has(). A container named inside :not() is another element. */
+export function asksWholeApp(selector: string): boolean {
+  return splitOutside(selector, /[\s>~+]/).some((compound) => {
+    let own = compound;
+    let asks = false;
+    for (let at = own.search(/:(?:not|has)\(/); at >= 0; at = own.search(/:(?:not|has)\(/)) {
+      const { inner, end } = argument(own, own.indexOf("(", at));
+      asks ||= own.startsWith(":has(", at) || inner.includes(":has(");
+      own = own.slice(0, at) + own.slice(end + 1);
+    }
+    return asks && WHOLE_APP.test(own);
+  });
+}
+
+describe("the containers that hold the app", () => {
+  it("are never asked with :has(): the element that carries the fact writes it on them (src/lib/shell-facts.ts)", () => {
+    const found = files.flatMap((file) => fullSelectors(readFileSync(new URL(file, ROOT), "utf8")).filter(asksWholeApp).map((selector) => `${file}: ${selector}`));
+    expect(found.join("\n")).toBe("");
+  });
+
+  it("recognizes the question, nested or negated, and leaves the rest alone", () => {
+    for (const rule of [".app-shell-row:has(.a) .b", "[x] ~ .app-shell-row:not(:has(> .a)) .b", "[data-composer-dock]:has(> .a)", "[data-chat-bottom-edge]:has(.a) > .b", "[data-chat-column][data-x]:has(.a)", "[data-approval-column]:has(.a) .b"]) {
+      expect(asksWholeApp(rule), rule).toBe(true);
+    }
+    for (const rule of [".app-shell-row[data-shell-logo] .b", ".app-shell-row [data-a]:has(.b)", "[data-app-shell] > :not(.app-shell-row):has(.b)", "[data-composer-dock-row]:has(.a)"]) {
+      expect(asksWholeApp(rule), rule).toBe(false);
+    }
+    expect(fullSelectors(".app-shell-row { &:has(> .a), &:is(.b) { color: red } }").filter(asksWholeApp)).toEqual([".app-shell-row:has(> .a)"]);
+  });
+
+  // The attribute is right only if every element that carries the fact wears its mark, whichever window, page or
+  // gallery draws it: the mark finds the container by itself, so wearing it is the whole contract.
+  const FACTS: readonly [fact: RegExp, mark: RegExp][] = [
+    [/className=[^>]*["\s]content-topbar[\s"]|className=\{SCREEN_PANEL_TOP_ROW\}/, /shellTopbar/],
+    [/\sdata-(?:compose-to|page-surface)(?=[\s=>])/, /shellCover/],
+    [/\sdata-panel-card=/, /shellPanelCard/],
+    [/\sdata-panel-bot=\{/, /shellPanel(?!Card)/],
+    [/\sdata-pinned-waiting=/, /dockPinned/],
+    [/\sdata-request-text=/, /requestOpen/],
+    [/\sdata-chat-header-center=/, /shellCall\[/],
+    [/\sdata-sidebar-surface=/, /useShellSidebar\(sidebarRef, /],
+  ];
+
+  it("hear of every fact from the element that carries it", () => {
+    const sources = execFileSync("git", ["ls-files", "src/**/*.tsx", "business/**/*.tsx"], { cwd: ROOT, encoding: "utf8" }).split("\n")
+      .filter((file) => file && !file.endsWith(".test.tsx"));
+    const worn = new Map<RegExp, number>();
+    const bare: string[] = [];
+    for (const file of sources) {
+      const text = readFileSync(new URL(file, ROOT), "utf8");
+      if (!FACTS.some(([fact]) => fact.test(text))) continue;
+      const at = (node: Node) => text.slice(node.start, node.end);
+      const visit = (node: Node) => {
+        if (node.type === "JSXElement") {
+          const { attributes, name } = node.openingElement as { attributes: Node[]; name: Node };
+          // only the element's own attributes, comments left out
+          const own = ` ${attributes.map(at).join(" ")} `;
+          for (const [fact, mark] of FACTS) {
+            if (!fact.test(own)) continue;
+            worn.set(fact, (worn.get(fact) ?? 0) + 1);
+            const ref = own.match(/\sref=\{([^}]*)\}/)?.[1] ?? "";
+            const made = text.match(new RegExp(`const ${ref.match(/^\w+$/)?.[0] ?? "-"} = useMarkedRef\\([^;]*;`))?.[0] ?? "";
+            // ScreenBar keeps its own ref, so the bar's first part speaks for it
+            const child = at(name) === "ScreenBar" ? at(node) : "";
+            const hook = String(mark).includes("useShellSidebar") ? text : "";
+            if (!mark.test(`${ref} ${made} ${child} ${hook}`)) bare.push(`${file}: <${at(name)}> carries ${fact} without ${mark}`);
+          }
+        }
+        for (const value of Object.values(node)) {
+          for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === "string") visit(child as Node);
+        }
+      };
+      visit(parse(text, { sourceType: "module", plugins: ["typescript", "jsx"] }));
+    }
+    expect(bare.join("\n")).toBe("");
+    expect(FACTS.filter(([fact]) => !worn.has(fact)).map(String)).toEqual([]);
+  }, 60_000);
+});
 
 describe("rules that go on after :has()", () => {
   it("end on an element they name", () => {

@@ -209,6 +209,8 @@ export interface FakeOidcProvider {
   /** The profile's /mcp catalog; absent: one small api_list (a measurement
    * serves a catalog as big as a real organization's, #1276). */
   mcpTools?: unknown[];
+  /** What a tool of /mcp answers as JSON, from its arguments; undefined: the usual words. */
+  mcpAnswer?: (tool: string, args: Record<string, unknown>) => unknown;
   /** 0.8.44: refuse the account connection (no profile in the resource) with
    * invalid_target to a person who holds no profile, as a Perspicax that
    * gives such a person no MCP access does. Off: anyone signed in gets it. */
@@ -818,12 +820,13 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
         provider.mcpRequests.push(record);
         const headers: Record<string, string> = { "content-type": "text/event-stream", "cache-control": "no-store" };
         if (frame.method === "initialize") headers["mcp-session-id"] = `sess-${randomBytes(6).toString("hex")}`;
+        const answered = frame.method === "tools/call" ? provider.mcpAnswer?.(String(frame.params?.name), frame.params?.arguments ?? {}) : undefined;
         const result = frame.method === "initialize"
           ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fake-perspicax", version: "1" } }
           : frame.method === "tools/list"
             ? { tools: provider.mcpTools ?? [{ name: "api_list", description: "List the APIs of this profile", inputSchema: { type: "object" } }] }
             : frame.method === "tools/call"
-              ? { content: [{ type: "text", text: entry.profile ? `profile ${entry.profile} for ${entry.sub}` : `account for ${entry.sub}` }] }
+              ? { content: [{ type: "text", text: answered !== undefined ? JSON.stringify(answered) : entry.profile ? `profile ${entry.profile} for ${entry.sub}` : `account for ${entry.sub}` }] }
               : {};
         res.writeHead(200, headers);
         res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result })}\n\n`);

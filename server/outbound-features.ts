@@ -27,6 +27,7 @@ import type { PrimaryCard } from "./approvals/primary-approvals.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
 import type { InternalRouteHandler } from "./routes/internal-route.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
+import type { CallRefusal } from "../shared/approval-waiting.ts";
 import type { PurchaseListing } from "./vault/credential-vault.ts";
 
 /** What the pilot form reads and writes. */
@@ -45,7 +46,7 @@ export type PrimaryOutboundDecision =
  * Every method is present whether the folder is there or not. */
 export interface OutboundFeatures {
   /** One call: place, answer, place for real (never in a room). */
-  placeCall(context: { principalId: string; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean }>;
+  placeCall(context: { principalId: string; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean; refused?: CallRefusal }>;
   /** Perspicax's call_result for a conversation call. */
   callResult(input: { sub: string; result: CallResultBody }): "applied" | "unknown" | "not_yours" | "already";
   /** Mid-call progress from Perspicax. */
@@ -252,6 +253,9 @@ export interface OutboundLayerHooks {
   personCallTool(name: string, principalId: string, botId: string, args: Record<string, unknown>): Promise<OutboundToolAnswer>;
   /** The person's approval level for this turn (Auto may skip the card). */
   approvalMode(botId: string, threadId: string): string | undefined;
+  /** Asks the person about a call of a turn something from outside woke (request-pipeline/unproven-action.ts callAnswer).
+   * `unasked`: it would leave with no card of its own. */
+  asksCall?(turn: { threadId: string; generation: string; botId: string }, call: { tool: string; to: string; objective: string }, unasked: boolean): Promise<CallRefusal | "allowed" | null>;
   /** phone_call_owner (#2194): the person's Reach me SMS number for this bot. */
   ownerSmsNumber(principalId: string, botId: string): string | undefined;
   /** phone_call_owner: read voice_line as the person (turn already mounted). */

@@ -28,6 +28,7 @@ struct PagePublishCardView<Fallback: View>: View {
     @State private var previewPath: String?
     /// No preview to draw: a neutral line, never a spinner that does not end.
     @State private var previewUnavailable = false
+    @State private var previewStarted = false
     @Namespace private var pageZoom
     @State private var openedAlone = false
 
@@ -104,21 +105,24 @@ struct PagePublishCardView<Fallback: View>: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 Theme.bg
-                if let previewPath,
+                if !previewUnavailable, let previewPath,
                    let source = session.pageWebSource(pageId: ref.pageId, previewPath: previewPath, theme: theme, y: 0) {
-                    PageWebView(source: source, apiBase: session.pageApiBase, interactive: false, dark: theme == .dark)
+                    PageWebView(source: source, apiBase: session.pageApiBase, interactive: false, dark: theme == .dark,
+                                onPreviewFailure: { previewUnavailable = true },
+                                onPreviewStart: { previewStarted = true })
                         .frame(width: proxy.size.width * 2, height: Self.thumbHeight * 2)
                         .scaleEffect(0.5, anchor: .topLeading)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                } else if deleted || previewUnavailable {
+                    if !previewStarted { loading }
+                } else if deleted || previewUnavailable || previewPath != nil {
                     Text(deleted ? String(localized: "Page deleted") : String(localized: "Preview unavailable"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .accessibilityIdentifier("page-card-unavailable")
                 } else {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    loading
                 }
             }
         }
@@ -130,6 +134,10 @@ struct PagePublishCardView<Fallback: View>: View {
                 .allowsHitTesting(false)
         }
         .accessibilityIdentifier("page-card-thumb")
+    }
+
+    private var loading: some View {
+        ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// "Page", then where this version stands.
@@ -177,7 +185,12 @@ struct PagePublishCardView<Fallback: View>: View {
     }
 
     private func load() async {
-        guard let client = session.settingsClient else { return }
+        guard let client = session.settingsClient else {
+            previewUnavailable = true
+            return
+        }
+        if previewUnavailable || previewPath == nil { previewStarted = false }
+        previewUnavailable = false
         do {
             page = try await client.publishedPage(id: ref.pageId)
         } catch APIError.status(404, _) {

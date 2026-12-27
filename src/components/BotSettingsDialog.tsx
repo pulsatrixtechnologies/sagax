@@ -32,6 +32,7 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { botRoutineRuns } from "@/state/view-slices";
 
 import { showsComputer, visiblePanelTabs, type PanelTab } from "./bot-settings/panel-tabs";
+import { DesktopFolders } from "./bot-settings/DesktopFolders";
 import { ComputerCard, computerWindowRequest } from "./bot-settings/ComputerCard";
 import type { BrowserSignIn } from "./BrowserPanel";
 import { VoiceChatCard } from "./bot-settings/VoiceChatCard";
@@ -290,7 +291,11 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const showCompact = compact;
 
-  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computerShown ? { onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace } : null} /></>;
+  const computer = computerShown ? {
+    onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"),
+    windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace,
+  } : null;
+  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computer} /></>;
   return (
     <>
       <PanelPageHostProvider value={panelHost}>
@@ -441,16 +446,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                       onAddToMeeting={() => dispatch({ type: "openRoutine", botId: bot.id })}
                     />
                   ),
-                  ...(computerShown ? { computer: (
-                    <ComputerCard
-                      bot={bot}
-                      onPatch={derived.patch}
-                      readOnly={!canEditBotField(state.config, bot, "computer")}
-                      windowRequest={windowRequest}
-                      onWindowClose={closeComputerWindow}
-                      onOpenVmWorkspace={onOpenVmWorkspace}
-                    />
-                  ) } : {}),
+                  ...(computer ? { computer: <ComputerCard bot={bot} {...computer} /> } : {}),
+                  ...(computer && !computer.readOnly ? { desktopFolders: <DesktopFolders key={bot.id} bot={bot} /> } : {}),
                   voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
                   // What the bot does now and did: each folds away when empty.
                   taskList: <BotTaskSection botId={bot.id} />,

@@ -36,6 +36,7 @@ export interface Status {
   workspace_path: string;
   workspace_guest_path: string;
   /** The folder of this computer this desktop reads, or null. */
+  shared_folders?: { folder: string; access: "read" | "edit"; guest: string }[];
   shared_folder?: string | null;
   shared_folder_guest_path?: string;
   idle_timeout_ms: number;
@@ -68,6 +69,7 @@ export interface LocalVmInventoryInstance {
   managed: boolean;
   problem: string | null;
   inUse: boolean;
+  sharedMount?: { guest: string; access: "read" | "edit" };
   sharedFolder?: string | null;
 }
 

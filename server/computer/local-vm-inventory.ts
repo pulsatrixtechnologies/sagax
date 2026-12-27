@@ -33,6 +33,7 @@ export interface LocalVmInventoryEntry {
   inUse: boolean;
   /** The one host path here: the folder the person chose for this desktop. */
   sharedFolder: string | null;
+  sharedMount?: { guest: string; access: "read" | "edit" };
 }
 
 /** Idle cleanup is destructive. An exact derived name alone is not ownership:
@@ -110,5 +111,8 @@ export function localVmInventoryEntry(
     problem: status.problem,
     inUse,
     sharedFolder: status.shared_folder ?? null,
+    ...(status.shared_folders?.[0] ? { sharedMount: {
+      guest: status.shared_folders[0].guest, access: status.shared_folders[0].access,
+    } } : {}),
   };
 }

@@ -30,3 +30,20 @@ class CaptureTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
                 if not visible:
                     frame.assert_not_called()
+
+    def test_lost_destination_resets_previous_frame(self):
+        ready = Mock(side_effect=[True, False, True, True])
+        frame = Mock(return_value=b"same")
+        capture(self.output, ready, frame, pause=lambda: None)
+        self.assertEqual(frame.call_count, 3)
+
+    def test_stable_frame_arriving_after_deadline_is_rejected(self):
+        ticks = iter([0, 1, 2, 3, 4, 41, 42])
+        with self.assertRaises(TimeoutError):
+            capture(self.output, lambda: True, lambda remaining: b"same",
+                    clock=lambda: next(ticks), pause=lambda: None)
+        self.assertFalse(self.output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

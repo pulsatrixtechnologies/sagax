@@ -210,9 +210,6 @@ export interface AutoPick {
    * them: the pick is the bot's own model, and its sentence says so. */
   noPictureReader?: true;
   classifiedBy?: "decider";
-  /** #5658: the level plain Auto chose for this work (none when the person
-   * pinned one, or a mode sets its own). A continuation keeps it. */
-  autoEffort?: EffortLevel;
 }
 
 export interface AutoRequest {
@@ -987,7 +984,7 @@ function pickSentence(pick: AutoPick): string {
 export function autoModelRecord(pick: AutoPick, at: number): AutoModelRecord {
   return {
     instanceId: pick.selection.instanceId,
-    model: pick.selection.model,
+    model: pick.selection.model, ...(pick.selection.effort ? { effort: pick.selection.effort } : {}),
     engineLabel: pick.engineLabel,
     modelLabel: pick.modelLabel,
     role: pick.role,
@@ -998,7 +995,6 @@ export function autoModelRecord(pick: AutoPick, at: number): AutoModelRecord {
     ...(pick.fromEngineLabel ? { fromEngineLabel: pick.fromEngineLabel } : {}),
     ...(pick.mode ? { mode: pick.mode } : {}),
     ...(pick.classifiedBy ? { classifiedBy: pick.classifiedBy } : {}),
-    ...(pick.autoEffort ? { effort: pick.autoEffort } : {}),
     at,
   };
 }

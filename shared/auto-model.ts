@@ -50,8 +50,8 @@ export interface AutoModelRecord {
   mode?: ForcedModelMode;
   /** #8129: the decision model read the class, not the keywords. */
   classifiedBy?: "decider";
-  /** #5658: the effort plain Auto chose for the work; absent when the person
-   * pinned a level or a mode set its own. */
+  /** #5658: the effort the pick named for its turn, which a continuation
+   * keeps under plain Auto. Absent when the model ran at its own default. */
   effort?: EffortLevel;
   at: number;
 }

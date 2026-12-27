@@ -171,7 +171,7 @@ function autoPickForTurn(input: {
     const engine = engines.find((candidate) => candidate.instanceId === pick.selection.instanceId);
     if (level) return engine?.effortLevels && effortAcceptedByEngine(level, engine.effortLevels) ? { ...pick, selection: { ...pick.selection, effort: level } } : pick;
     const chosen = pick.mode || input.onCall ? undefined : work();
-    return chosen ? { ...pick, autoEffort: chosen, selection: { ...pick.selection, effort: chosen } } : pick;
+    return chosen ? { ...pick, selection: { ...pick.selection, effort: chosen } } : pick;
   };
   /** The level for this turn's words, on the model the pick took. */
   const ownEffort = (pick: AutoPick): EffortLevel | undefined => {

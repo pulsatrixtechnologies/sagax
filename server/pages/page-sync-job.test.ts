@@ -116,7 +116,7 @@ it.each(["local", "remote"] as const)("applies only a current %s choice and reus
   await job.tick(60_000);
   expect([...files.keys()].filter(name => /^notes-[\da-f]{6}\/page.md$/.test(name))).toHaveLength(1);
   expect(job.status("one").conflicts).toHaveLength(1);
-  const choice = { pageId: id, path: "page.md", side };
+  const choice = { ...job.status("one").conflicts[0], side };
   files.set("notes/page.md", "later");
   expect(await job.run("one", choice)).toBe(false);
   expect(files.get("notes/page.md")).toBe("later");
@@ -162,7 +162,7 @@ it("keeps a local edit when the remote file disappeared and allows restoring it"
   files.delete("notes/page.md");
   await job.run("one");
   expect(job.status("one").conflicts).toMatchObject([{ local: "new", remote: null }]);
-  expect(await job.run("one", { pageId: id, path: "page.md", side: "local" })).toBe(true);
+  expect(await job.run("one", { ...job.status("one").conflicts[0], side: "local" })).toBe(true);
   expect(files.get("notes/page.md")).toBe("new");
 });
 
@@ -192,4 +192,31 @@ it("removes both versions and choices when the account is deleted", async () => 
   pages.forgetPerson("one");
   expect(job.settings.get("one")).toEqual({ pages: {}, repository: null });
   expect(job.status("one").conflicts).toEqual([]);
+});
+
+it("rejects a choice from before a background refresh replaced the conflict", async () => {
+  const { job, pages, files, id } = setup();
+  await job.tick();
+  pages.edit(id, { kind: "markdown", content: "ours" });
+  files.set("notes/page.md", "first remote");
+  await job.run("one");
+  const choice = { ...job.status("one").conflicts[0], side: "local" as const };
+  files.set("notes/page.md", "second remote");
+  await job.run("one");
+  expect(await job.run("one", choice)).toBe(false);
+  expect(files.get("notes/page.md")).toBe("second remote");
+});
+
+it("pulls consecutive remote edits without treating local formatting as an edit", async () => {
+  const { job, open, pages, files, id, store } = setup();
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  for (const n of [1, 2]) {
+    files.set("notes/records.json", JSON.stringify({ items: { a: n } }));
+    files.set("notes/meta.json", JSON.stringify({ title: "Title " + n, kind: "markdown", updatedAt: n }));
+    expect(await open().run("one")).toBe(true);
+    expect(job.status("one").conflicts).toEqual([]);
+    expect(pages.get(id)?.title).toBe("Title " + n);
+    expect(store.sharedRows(id)).toEqual({ items: { a: n } });
+  }
 });

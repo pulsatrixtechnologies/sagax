@@ -890,8 +890,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return result.ok ? status() : json(res, result.status, result);
       }
       if (id && resolve && method === "POST") {
-        if (typeof body.path !== "string" || (body.side !== "local" && body.side !== "remote")) return invalid();
-        const ok = await sync.run(person, { pageId: id, path: body.path, side: body.side });
+        if (typeof body.revision !== "string" || typeof body.path !== "string" || (body.side !== "local" && body.side !== "remote")) return invalid();
+        const ok = await sync.run(person, { pageId: id, revision: body.revision, path: body.path, side: body.side });
         return ok ? status() : json(res, 409, { code: "sync_failed", error: "Refresh the page sync status." });
       }
       return invalid();

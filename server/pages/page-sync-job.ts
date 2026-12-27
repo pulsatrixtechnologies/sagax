@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -18,12 +19,22 @@ interface Dependencies {
   active?(page: PageRecord): boolean;
   busy?(id: string): boolean;
 }
+function digest(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function revision(repository: string, conflict: SyncConflict) {
+  return digest(JSON.stringify([repository, conflict]));
+}
+
 interface Saved extends PageSyncState {
+  imported?: Record<string, string>;
   repository: string;
   person: string;
   folder: string;
 }
 interface Resolution {
+  revision: string;
   pageId: string;
   path: string;
   side: "local" | "remote";
@@ -74,7 +85,7 @@ export class PageSyncJob {
       }
     }
     return { repository, pages: Object.fromEntries(selected.map(({ id }) => [id, pages[id]])),
-      conflicts, error: this.errors.get(person) ?? null };
+      conflicts: conflicts.map(item => ({ ...item, revision: revision(repository!, item) })), error: this.errors.get(person) ?? null };
   }
 
   // The existing page refresher calls this every five seconds.
@@ -153,6 +164,16 @@ export class PageSyncJob {
     };
     const local = pageFolderFiles(source, { includeRecords });
     const base = { ...state.synced };
+    // A pull may reformat JSON or assign a local timestamp. Compare the
+    // unchanged import against its original repository representation.
+    const comparable = { ...local };
+    const imported: Record<string, string> = {};
+    for (const [path, hash] of Object.entries(state.imported ?? {})) {
+      if (local[path] !== undefined && digest(local[path]) === hash) {
+        setFile(comparable, path, base[path]);
+        imported[path] = hash;
+      }
+    }
     const repo = new GithubPageFolder(request, repository, folder, current);
     const paths = [...new Set([...Object.keys(local), ...Object.keys(base)])];
     await repo.load(paths);
@@ -165,17 +186,17 @@ export class PageSyncJob {
     if (resolution) {
       const { path, side } = resolution;
       const conflict = state.conflicts.find(item => item.path === path);
-      if (!conflict || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw Error("Stale choice");
+      if (!conflict || resolution.revision !== revision(repository, conflict) || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw Error("Stale choice");
       setFile(base, path, conflict[side === "local" ? "remote" : "local"]);
     }
     // A retry after a partial upload can find identical changes on both sides.
     for (const path of paths) {
-      if ((local[path] ?? null) === await repo.readFile(folder, path)) setFile(base, path, local[path]);
+      if ((comparable[path] ?? null) === await repo.readFile(folder, path)) setFile(base, path, comparable[path]);
     }
-    const pull = await pullPage(repo, folder, id, local, { synced: base, conflicts: [] });
+    const pull = await pullPage(repo, folder, id, comparable, { synced: base, conflicts: [] });
     // Only push local-only changes. A pulled or conflicting path is already
     // accounted for by pullPage, including a remote deletion.
-    const skip = [...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
+    const skip = [...Object.keys(imported), ...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
     for (const path of skip) setFile(base, path, local[path]);
     await pushPage(repo, folder, source, { synced: base, conflicts: [] }, { includeRecords });
     if (!current()) throw Error("Page changed");
@@ -196,6 +217,14 @@ export class PageSyncJob {
       const rows = pull.removed.includes("records.json") ? {} : JSON.parse(merged["records.json"]);
       store.replaceSharedRows(id, rows, person, PAGE_LIMITS.bytesPerOwner - pages.ownerBytes(page.ownerId));
     }
-    writeFileAtomicIfChanged(this.file(id), JSON.stringify({ ...state, synced: pull.synced, conflicts: pull.conflicts }), { mode: 0o600 });
+    if (pull.pulled.length || pull.removed.length) {
+      const after = pageFolderFiles(this.snapshot(pages.get(id)!, includeRecords), { includeRecords });
+      for (const path of ["meta.json", "records.json"]) {
+        if (after[path] !== undefined && after[path] !== pull.synced[path]
+          && !pull.conflicts.some(item => item.path === path)) imported[path] = digest(after[path]);
+        else delete imported[path];
+      }
+    }
+    writeFileAtomicIfChanged(this.file(id), JSON.stringify({ ...state, imported, synced: pull.synced, conflicts: pull.conflicts }), { mode: 0o600 });
   }
 }

@@ -7,9 +7,10 @@ import { type AutoRequest, type AutoChainEntry, type TaskClass, type TaskInput, 
 import { botPictureAnswers, ownerPictureEngine, roomMemberReadsPictures, type PictureSource } from "../models/picture-engines.ts";
 import { modelOn } from "../../shared/offered-models.ts";
 import { engineModelReadsPictures } from "../../shared/picture-read.ts";
-import { heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
+import { effortForWork, heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
 import { isForcedModelMode, type ModeResolution, type ModelMode } from "../../shared/model-mode.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
+import type { EffortLevel } from "../../shared/wire.ts";
 import { statSync } from "node:fs";
 export type Host = Record<string, any>;
 
@@ -124,6 +125,8 @@ function autoPickForTurn(input: {
   held?: AutoModelRecord;
   /** How many pictures the message this turn answers carries. */
   photos?: number;
+  /** The turn is on a live call, whose own level holds (server/turns/turn-effort.ts). */
+  onCall?: boolean;
   /** #8129: what the decision model read this request as (readTaskClass,
    * below). It stands in for the keyword scores; absent, they decide. */
   taskClass?: TaskClass;
@@ -160,11 +163,22 @@ function autoPickForTurn(input: {
   // D-20261126-017: under Auto the person's choice always holds. The Effort level she clicked is used on
   // every turn, whatever model and engine Auto takes for it (a turn Auto hands to Heavy included), wherever
   // that engine takes the level. Fast, Expert and Heavy chosen by the person keep setting their own.
-  const held = (pick: AutoPick): AutoPick => {
+  // #5658: with no level chosen, the effort follows the work as the model does. A pick Heavy made has its
+  // own, a live call keeps the call's level, and a continuation keeps that of the turn it continues.
+  const held = (pick: AutoPick, work: () => EffortLevel | undefined = () => ownEffort(pick)): AutoPick => {
+    if (isForcedModelMode(bot.modelSelection.mode)) return pick;
     const level = bot.modelSelection.effort;
-    if (!level || isForcedModelMode(bot.modelSelection.mode)) return pick;
     const engine = engines.find((candidate) => candidate.instanceId === pick.selection.instanceId);
-    return engine?.effortLevels && effortAcceptedByEngine(level, engine.effortLevels) ? { ...pick, selection: { ...pick.selection, effort: level } } : pick;
+    if (level) return engine?.effortLevels && effortAcceptedByEngine(level, engine.effortLevels) ? { ...pick, selection: { ...pick.selection, effort: level } } : pick;
+    const chosen = pick.mode || input.onCall ? undefined : work();
+    return chosen ? { ...pick, selection: { ...pick.selection, effort: chosen } } : pick;
+  };
+  /** The level for this turn's words, on the model the pick took. */
+  const ownEffort = (pick: AutoPick): EffortLevel | undefined => {
+    // no words (a warm, the menu's preview): no work to read, so no level
+    if (!input.text.trim()) return undefined;
+    const engine = engines.find((candidate) => candidate.instanceId === pick.selection.instanceId);
+    return engine && effortForWork(pick.taskClass ?? "general", engine, pick.selection.model);
   };
   if (input.role === "continue") {
     const record = input.held ?? host.store.taskByThread(bot.id, input.threadId)?.autoModel;
@@ -182,7 +196,7 @@ function autoPickForTurn(input: {
           ...(record.via ? { via: record.via } : {}), ...(record.fromEngineLabel ? { fromEngineLabel: record.fromEngineLabel } : {}),
           ...(record.classifiedBy ? { classifiedBy: record.classifiedBy } : {}),
           chain: [{ instanceId: record.instanceId, model: record.model }, { instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }]
-        })
+        }, () => record.effort)
       };
     }
   }
@@ -195,7 +209,7 @@ function autoPickForTurn(input: {
     if (photo) return { payer, pick: held(photo) };
   }
   if (worker) {
-    return { payer, pick: onAccount(pickWorkerModel({ ...request, task: { ...turnTask(host, bot, input.text, true), ...decided } })) };
+    return { payer, pick: held(onAccount(pickWorkerModel({ ...request, task: { ...turnTask(host, bot, input.text, true), ...decided } }))) };
   }
   // #4900, #5088: the person chose Fast, Expert or Heavy in the composer: the
   // mode's rule picks among the engines they can use (never a pinned model's

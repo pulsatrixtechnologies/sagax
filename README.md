@@ -103,7 +103,9 @@ added Apple Watch support and put each project next to its bot.
 On `main`, you can draw together on a page's Shared board, review a bot's
 edits to selected strokes and sync selected pages with GitHub. The inbox
 keeps sign-in requests in view until you handle them. You can also pin a
-bot's comparison as a widget on iPhone or Mac.
+bot's comparison as a widget on iPhone or Mac. On iPhone, the Duet layout
+keeps your primary bot at the top. On iPhone and iPad, you can control a
+remote computer from the app.
 
 The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 

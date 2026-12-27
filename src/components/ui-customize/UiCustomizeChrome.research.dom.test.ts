@@ -117,16 +117,20 @@ it("steps over the absent model when moving the context toward the field in Grok
 
 const click = (selector: string) => flushSync(() => document.querySelector<HTMLButtonElement>(selector)!.click());
 
-it("keeps ten hidden items scrollable below the reset confirmation (#10745)", async () => {
+it("keeps many hidden items scrollable below the reset confirmation (#10745)", async () => {
   let layout = defaultUiLayout();
+  let hiddenCount = 0;
   for (const zone of ["conversationHeader", "composerBar"] as const) {
     const ids = zone === "composerBar" ? ["plus", "voice", "context", "model"] : layout.zones[zone].order;
-    for (const id of ids) layout = hideInZone(layout, zone, id);
+    for (const id of ids) {
+      layout = hideInZone(layout, zone, id);
+      hiddenCount++;
+    }
   }
   setUiLayout(layout);
   mount();
   await new Promise(resolve => setTimeout(resolve));
-  expect(restorable()).toHaveLength(10);
+  expect(restorable()).toHaveLength(hiddenCount);
   click("[data-ui-customize-reset]");
   const layer = (selector: string) => Number(document.querySelector(selector)!.className.match(/\bz-\[?(\d+)/)?.[1]);
   expect(layer("[data-ui-customize-chrome]")).toBeLessThan(layer("[data-modal-overlay]"));

@@ -1642,7 +1642,7 @@ import { createCodexConnectorHost, type CodexConnectorLaunch } from "./connector
 import { installMainRuntimeEventSubscriber } from "./runtime-events/dispatcher.ts";
 import { createApplyConfigHttpPatch } from "./routes/config-http-patch.ts";
 import { createAuthenticate } from "./request-pipeline/authenticate.ts";
-import { createRunInternal } from "./request-pipeline/run-internal.ts";
+import { callAnswer } from "./request-pipeline/unproven-action.ts"; import { createRunInternal } from "./request-pipeline/run-internal.ts";
 import { createStartGroupTurn } from "./index-leaves/startGroupTurn.ts";
 import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperation.ts";
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
@@ -1662,7 +1662,7 @@ import { createSseFrameFor } from "./index-leaves/sseFrameFor.ts";
 import { createInboxPending, todayDepsFor } from "./index-leaves/inboxPending.ts";
 import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
-import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
+import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
 import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
@@ -10637,12 +10637,12 @@ function resumableCards(threadId: string, since: number, memberId?: string): Arr
     }
     const secret = message.secret;
     if (secret && !secret.resumed && !secret.superseded) {
-      open.push({ id: message.id, waits: `provide ${secret.label}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
       continue;
     }
     const signIn = message.signIn;
     if (signIn && !signIn.resumed && !signIn.superseded && !signIn.answeredInChat) {
-      open.push({ id: message.id, waits: `sign in to ${signIn.site}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
     }
   }
   return open;
@@ -33748,7 +33748,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
     return bot ? approvalModeForTurn(bot, false, threadId) : undefined;
-  },
+  }, asksCall: (turn, call, unasked) => callAnswer(getLeafHost(), turn, call, unasked),
   // phone_call_owner (#2194): late-bound after reachMeSettings exists
   ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
   voiceLine: (turn) => ownerCallLookup.voiceLine

@@ -80,9 +80,15 @@ it.skipIf(process.platform === "win32")("asks the person to sign in from a real 
     expect(notices[0].notification.title).toBe("Signer needs you to sign in to example.com");
     // The request is waiting on the person, not finished.
     expect(await wait()).toBe("needs-user");
+    // #9864: the inbox lists the handed work once, and not as a waiting row over the composer
+    const inbox = (await api("GET", "/api/approvals?waiting=1")).body;
+    expect(inbox.pending).toEqual([expect.objectContaining({ kind: "handoff", botId: bot.id, threadId: bot.threadId, messageId: cards[0].id })]);
+    expect(inbox.waiting).toEqual([]);
+    expect((await api("GET", "/api/approvals?count=1")).body).toMatchObject({ count: 1 });
 
     expect(await api("POST", `/api/bots/${bot.id}/sign-in-cards/${cards[0].id}/done`, { threadId: bot.threadId }))
       .toMatchObject({ status: 200, body: { done: true, resumed: true } });
+    expect((await api("GET", "/api/approvals")).body.pending).toEqual([]);
     await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(2);
     expect(asked(evidence()[1])).toContain("the person finished signing in to example.com. Check you are signed in, then continue");
     await expect.poll(async () => (await messages()).some((message) => message.text === SIGNED_IN_REPLY), { timeout: 15_000 }).toBe(true);
@@ -100,6 +106,7 @@ it.skipIf(process.platform === "win32")("a reply in the chat answers the sign-in
     await expect.poll(async () => (await messages()).some((message) => message.text === ASKED_REPLY), { timeout: 20_000 }).toBe(true);
     expect(await wait()).toBe("needs-user");
     const card = (await messages()).find((message) => message.kind === "signin");
+    expect((await api("GET", "/api/approvals")).body.pending).toHaveLength(1);
 
     await send("I signed in, go on.");
     await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(2);
@@ -111,6 +118,7 @@ it.skipIf(process.platform === "win32")("a reply in the chat answers the sign-in
     expect(settled?.signIn).toMatchObject({ site: "example.com", answeredInChat: true });
     expect(settled?.signIn.done).toBeUndefined();
     expect(await wait()).toBe("settled");
+    expect((await api("GET", "/api/approvals")).body.pending).toEqual([]);
     const task = (await bots()).find((candidate) => candidate.id === bot.id);
     expect(["idle", "working"]).toContain(task?.activity);
 

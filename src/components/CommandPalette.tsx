@@ -124,6 +124,18 @@ function Keys({ keys }: { keys: string[] }) {
   );
 }
 
+function requestedScope(event: Event): PaletteScope {
+  const asked = (event as CustomEvent<PaletteScope>).detail;
+  return asked === "bots" || asked === "chats" ? asked : "all";
+}
+
+/** The dialog's name and its field's words, by what it lists. */
+const PALETTE_NAMES = {
+  all: { aria: "palette.aria", placeholder: "palette.placeholder" },
+  bots: { aria: "palette.bots.aria", placeholder: "palette.bots.placeholder" },
+  chats: { aria: "shortcuts.item.searchPastChats", placeholder: "shortcuts.item.searchPastChats" },
+} as const;
+
 /** Soft round chip behind an action icon (reference quick search).
  * Uses raised-hover: on the default skins raised equals card, so a raised
  * chip would disappear into the panel. */
@@ -255,17 +267,17 @@ export function CommandPalette({
     const onKey = (e: KeyboardEvent) => {
       if (isPaletteToggle(e)) {
         e.preventDefault();
-        // from the bots search, ⌘K shows everything instead of closing
-        const fromBots = scopeNow.current === "bots";
+        // from a narrowed search, ⌘K shows everything instead of closing
+        const narrowed = scopeNow.current !== "all";
         setScope("all");
-        setOpen((o) => fromBots || !o);
+        setOpen((o) => narrowed || !o);
       }
     };
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
       searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
-      setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
+      setScope(requestedScope(event));
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -331,7 +343,7 @@ export function CommandPalette({
           messageHits: q ? messageHits : [],
           scope,
           everyArtifact: split,
-          olderMessages: split && Boolean(q) && older !== undefined && !searching,
+          olderMessages: (split || scope === "chats") && Boolean(q) && older !== undefined && !searching,
           recents,
           isMac,
           desktop: Boolean(window.ogb),
@@ -559,7 +571,7 @@ export function CommandPalette({
         tabIndex={split ? -1 : undefined}
         role="dialog"
         aria-modal="true"
-        aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
+        aria-label={t(PALETTE_NAMES[scope].aria)}
         data-command-palette=""
         data-palette-scope={scope}
         className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
@@ -571,8 +583,8 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
-            aria-label={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
+            placeholder={t(PALETTE_NAMES[scope].placeholder)}
+            aria-label={t(PALETTE_NAMES[scope].placeholder)}
             aria-controls="command-palette-list"
             aria-activedescendant={entries.length ? `command-palette-option-${selected}` : undefined}
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
@@ -583,9 +595,9 @@ export function CommandPalette({
           setCursor(0);
           input.current?.focus();
         }} />}
-        <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
+        <div id="command-palette-list" role="listbox" aria-label={t(PALETTE_NAMES[scope].aria)} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <PaletteEmpty query={query} searching={searching} hint={scope !== "bots" && category === "all"} />
+            <PaletteEmpty query={query} searching={searching} hint={scope === "all" && category === "all"} prompt={scope === "chats" ? t("palette.empty.chats") : undefined} />
           )}
           {sections.map((section, sectionIndex) => (
             <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>

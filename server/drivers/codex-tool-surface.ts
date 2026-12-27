@@ -7,6 +7,8 @@
 // https://developers.openai.com/codex/browser
 export function codexToolSurfaceArgs(): string[] {
   return [
+    // Codex 0.180.0 otherwise restricts the deferred question tool to Plan mode.
+    "-c", "features.default_mode_request_user_input=true",
     "-c", "features.apps=false",
     "-c", "features.browser_use=false",
     "-c", "features.browser_use_external=false",

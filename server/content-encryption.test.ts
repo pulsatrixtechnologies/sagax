@@ -15,7 +15,7 @@ import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts
 import {
   vacuumAfterSealing,
   chatFollowups, checkRunCardMessages, closeMessageDb, closeMessageSearch, configureContentEncryption, contentEncryptionModeFromEnv, contentEncryptionStatus,
-  contentKeyChanged, deleteThread, eraseContentOwner, flushContentIndex, hasUnprojectedSealedRows, insertMessage, latestSaidByBot, openApprovalCardMessages, openWaitingRowCandidates, reprojectSealedRows,
+  contentKeyChanged, deleteThread, eraseContentOwner, flushContentIndex, hasUnprojectedSealedRows, insertMessage, latestSaidByBot, openApprovalCardMessages, openHandedCardRows, openWaitingRowCandidates, reprojectSealedRows,
   readCommandReceipt, readMessageText, readThread, readThreadTail, recallMessages, recentMessages, runContentMigration, saveChatFollowup,
   searchMessages, searchMessagesAsync, setMigrationFaultForTests, threadsReferencing, unlockContentKeys, updateMessage, withCommandReceipt, type ContentOwnerResolver,
 } from "./messages/message-db.ts";
@@ -142,6 +142,23 @@ describe("waiting rows in a sealed store (#3517)", () => {
     expect(hasUnprojectedSealedRows()).toBe(false);
     expect(openWaitingRowCandidates().map((hit) => hit.message.id)).toEqual(["open"]);
     expect(readThread("t1", legacy("t1")).messages.map((message) => message.id)).toEqual(["open", "done"]);
+  });
+});
+
+describe("sign-in and key cards in a sealed store (#9864)", () => {
+  const card = (id: string, kind: string, extra: Record<string, unknown>) =>
+    msg(id, "", { role: "bot", kind, ...extra } as unknown as Partial<Message>);
+
+  it("finds the open ones by their flags, and keeps the site and the key's name sealed", () => {
+    insertMessage("t1", card("open", "signin", { signIn: { site: "zebra.example", url: "https://zebra.example/", place: "browser" } }));
+    insertMessage("t1", card("done", "signin", { signIn: { site: "zebra.example", url: "https://zebra.example/", place: "browser", done: true } }));
+    insertMessage("t1", card("key", "secret", { secret: { target: "customSecret", label: "zebra token", savedFor: "pr_zebra" } }));
+    insertMessage("t1", card("given", "secret", { secret: { target: "customSecret", label: "zebra token", provided: true } }));
+    expect(openHandedCardRows().map((hit) => hit.message.id)).toEqual(["open", "key"]);
+    const db = raw();
+    const json = (db.prepare("SELECT json FROM messages WHERE id IN ('open', 'key')").all() as Array<{ json: string }>).map((row) => row.json).join("");
+    db.close();
+    expect(json).not.toContain("zebra");
   });
 });
 

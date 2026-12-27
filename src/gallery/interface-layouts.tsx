@@ -76,12 +76,12 @@ try {
   // a private window: the page still draws the sagax layout
 }
 
-const pageId = "galleryPage01";
+const pageId = params.has("pins") ? "gardenPage01" : "galleryPage01";
 const pageTitle = params.has("pins") ? (fr ? "Le jardin samedi" : "Saturday in the garden") : fr ? "Rapport du mois" : "Monthly report";
 const at = Date.UTC(2026, 10, 1, 13, 0);
 const pageSummary = () => ({
   id: pageId, title: pageTitle, status: "published", access: "private", expiresAt: null, currentVersion: 1,
-  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: at, expired: false, comments: 0,
+  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: params.has("pins") ? at + 420_000 : at, expired: false, comments: 0,
   versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: at, state: "published", bytes: 1200, botId: "atlas" }],
 });
 document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
@@ -333,6 +333,7 @@ if (params.has("pins")) {
       line("b2", "bot", fr ? "On termine les semis à 10 h 15. Il reste un quart d’heure pour boire de l’eau et se laver les mains avant de passer aux arrosoirs." : "We finish planting at 10:15. That leaves fifteen minutes for water and handwashing before watering.", 6, "u2"));
   }
   for (const [index, member] of team.slice(1).entries()) {
+    if (!nameParam) member.title = (fr ? ["Jardin", "Horaire", "Vérification"] : ["Garden", "Schedule", "Review"])[index]!;
     const task = member.tasks?.[0];
     if (task) Object.assign(task, { updatedAt: at - index, pinned: true, unread: member.id === "iris" && screen === "chat" });
   }

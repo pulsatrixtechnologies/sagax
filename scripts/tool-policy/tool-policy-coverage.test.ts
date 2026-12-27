@@ -16,6 +16,12 @@ const rows = toolPolicyRows();
 const keys = new Set(rows.map(policyKey));
 
 describe("tool policy coverage", () => {
+  it("keeps product insights admin-only and off by default", () => {
+    expect(policyFor("GET", "/api/insights")).toMatchObject({
+      matched: true, readOnly: true, tier: "admin", scope: "insights:admin", defaultEnabled: false,
+    });
+  });
+
   it("finds the server's routes", () => {
     expect(inventory.length).toBeGreaterThan(300);
   });

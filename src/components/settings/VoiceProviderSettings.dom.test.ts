@@ -6,6 +6,10 @@ import { VOICE_MODE_STORAGE_KEY } from "../../../shared/voice-mode";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 
+vi.mock("@/state/store", () => ({
+  useStoreOptional: () => ({ state: { config: { tts: { provider: "xai" } } } }),
+}));
+
 // Keep the component's hooks, requests and preference writes real; native
 // selects stand in for the shared popover control.
 vi.mock("../SettingsPrimitives", () => {
@@ -170,4 +174,9 @@ it("changes only the bot without its own voice after the Settings default change
   expect(await open(own)).toBe("sal");
   expect(await open(plain)).toBe("ara");
   expect(readVoiceModeSettings().bots).toBeUndefined();
+
+  await open(own);
+  choose("voiceProviders.voice", "eve");
+  expect(await open(plain)).toBe("ara");
+  expect(await open(own)).toBe("eve");
 });

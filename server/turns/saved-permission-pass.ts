@@ -8,7 +8,23 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { builtinAgentToolName } from "../people/member-tool-scope.ts";
+import { previewIsPartial } from "../tools/tool-summary.ts";
 import { writeFileAtomic } from "../atomic.ts";
+
+/** The displayed summary can be identical for two different commands.
+ * Bind both sides of a late answer to the complete call, including its target.
+ * A partial preview cannot prove a match. Only the hash goes to disk. */
+export function permissionStep(tool: string | undefined, summary: unknown, input: string | undefined, unproven: boolean): string | null {
+  const name = builtinAgentToolName(tool?.trim());
+  const words = typeof summary === "string" ? summary : "";
+  if (name === "remote_session_exec" || name === "host_computer") {
+    if (!input || previewIsPartial(input)) return null;
+    return JSON.stringify([name, words.trim(), input]);
+  }
+  if (!unproven) return words;
+  return input && !previewIsPartial(input) ? `${words}\0${input}` : null;
+}
 
 export interface SavedPermissionPass {
   threadId: string;

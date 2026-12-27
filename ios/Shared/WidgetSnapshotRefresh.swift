@@ -113,6 +113,9 @@ enum WidgetSnapshotRefresh {
             sinceClock.stamp(for: update.chat, kind: update.kind)
         }
         guard stillCurrent() else { return }
+        if let dot = original.dot, let bot = state.bots.first(where: { $0.id == dot.id && $0.hidden != true }) {
+            snapshot.dot = DotIdentity(bot: bot, order: dot.order)
+        }
         snapshot.pinOrder = original.pinOrder
         try? store.write(snapshot)
         if reload { WidgetCenter.shared.reloadAllTimelines() }

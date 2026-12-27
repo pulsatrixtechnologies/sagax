@@ -48,25 +48,25 @@ struct YourConnectionsSection: View {
                 if model.data?.waiting == true, model.busy == nil { await model.refresh() }
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Remove \(removing ?? "")?"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button(String(localized: "Remove"), role: .destructive) {
                 if let name = removing { Task { await model.run("rm:\(name)") { try await $0.removePersonalServer(name: name) } } }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(String(localized: "Your bots stop using it in your conversations and routines."))
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Disconnect GitHub?"),
-            isPresented: $disconnectingGithub,
-            titleVisibility: .visible
+            isPresented: $disconnectingGithub
         ) {
-            Button(String(localized: "Disconnect"), role: .destructive) {
+            Button(String(localized: "Disconnect"), role: Theme.undoableRole) {
                 Task { await model.run("gh-off") { try await $0.disconnectGithub() } }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 

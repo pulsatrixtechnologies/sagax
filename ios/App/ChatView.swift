@@ -68,6 +68,15 @@ struct ChatView: View {
     @Environment(\.desktopChat) var desktopChat
     /// The desktop transcript's tokens (set with `desktopChat`).
     @Environment(\.desktopChatText) var desktopChatText
+    /// Duet's first screen (App/Duet): this chat is the Primary Bot's, with
+    /// the layout's own header; nil everywhere else.
+    @Environment(\.duetHome) var duetHome
+    /// Duet: the Conversation place brings the newest message back.
+    @State var jumpToEnd = 0
+    @State var duetPlusMore = false
+    /// Duet: the keyboard is up for a field of the conversation (an answer in
+    /// a card): the places leave, as they do for the message bar.
+    @State var duetTyping = false
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -101,6 +110,9 @@ struct ChatView: View {
     @State var openBotConversation: BotConversation?
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
+    /// Duet's own + card is open (`duetPlusSheet`); the other layouts open
+    /// the system's menu and never set it.
+    @State var showingPlus = false
     /// The pasteboard holds something the composer can take (the + menu).
     @State var canPasteNow = false
     @State var promptPins: [String] = []
@@ -118,6 +130,9 @@ struct ChatView: View {
     @State var panelTab: DesktopPanelTab = .activity
     /// The live call (the composer's white capsule): the desktop's voice mode.
     @ObservedObject var call = CallController.shared
+    /// Duet's call page, for what stands around it (App/Duet/DuetVoice.swift).
+    /// It only changes in Duet, as a call starts and as its page leaves.
+    @ObservedObject var duetCallScene = DuetCallScene.shared
     /// The card under the call bar: its settings, its transcript, or none.
     @State var callPanel: CallBarPanel?
     /// Dynamic Type's factor for the call bar's row (CallBarMetrics.scale).
@@ -147,6 +162,8 @@ struct ChatView: View {
     @State var showingPhotoPicker = false
     /// The composer's "+" > Take Photo: the system camera.
     @State var showingCamera = false
+    /// The reference layout's + > Scan document.
+    @State var showingScanner = false
     @State var showingFileImporter = false
     @State var selectedPhotos: [PhotosPickerItem] = []
     @State var attachments: [PendingMessageAttachment] = []
@@ -398,7 +415,11 @@ struct ChatView: View {
         // Type-erased at two seams (layout, lifecycle, presentations): the
         // whole chain as one opaque type made the optimizer abort ("Possible
         // non-terminating type substitution") when archiving Release.
-        AnyView(screen)
+        // Keep the lifecycle tasks and their observers mounted alongside
+        // the conversation. A navigation push walks every background and
+        // task above openContent while sizing a transcript row (#5159).
+        AnyView(openContent)
+        .background { lifecycleObservers }
         .environment(\.recordZoomNamespace, recordZoom)
         .environment(\.chatLatency, session.chatLatency)
         .environment(\.inlineApprovalViewport, approvalViewport)
@@ -417,6 +438,10 @@ struct ChatView: View {
                     .environmentObject(session)
                     .transition(.opacity)
             }
+            // Duet's + card, in the layer the screen already has: not one
+            // more level above a row (#5159)
+            duetPlusSheet
+            grokPlusSheet
         }
         // Stays on the screen: the record opens out of its card in the transcript.
         .themedSheet(item: $recordSheet) { item in
@@ -428,10 +453,9 @@ struct ChatView: View {
                 .presentationDragIndicator(.visible)
         }
         // Stays on the screen: on the iPad the dialog points at it.
-        .confirmationDialog(
+        .themedConfirmation(
             Text(deleteBotConfirmTitle),
-            isPresented: $confirmingDeleteBot,
-            titleVisibility: .visible
+            isPresented: $confirmingDeleteBot
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 Task { await deleteBotFromChat() }
@@ -553,13 +577,14 @@ struct ChatView: View {
             }
     }
 
-    var screen: some View {
+    var lifecycleObservers: some View {
         // A type-erased boundary: one long modifier chain on `body` made the
         // Release (-O, whole module) compiler abort with "non-terminating type
         // substitution" in ChatView.body (0.5.22, after #763).
         AnyView(screenLifecycle)
-        .task {
+        .task(id: session.pendingDot?.id) {
             takePendingPanelDoor(session.pendingPanelDoor)
+            takeDotAction()
         }
         .onAppear { voiceNote.onCapped = { sendVoiceNote() } }
         .observeBeside {
@@ -641,8 +666,15 @@ struct ChatView: View {
             // Leaving the conversation hangs up, as on the desktop; a profile
             // or the computer pushed over it keeps the call.
             let chat = current
+            // Duet's first screen is never pushed: another conversation over it
+            // hangs up, and so does leaving Duet or handing the role to another
+            // bot (the first screen is no longer this conversation); a panel or
+            // the computer does not.
             DispatchQueue.main.async {
-                if !isPresented, call.isOnCall(chat) { call.end() }
+                let left = duetHome.map { home in
+                    DuetRules.leftFirstScreen(covered: home.covered(), worn: Theme.isDuet, primary: DuetGate.shared.primary(session), botId: chat.id)
+                } ?? !isPresented
+                if left, call.isOnCall(chat) { call.end() }
             }
         }
         // Can this bot answer the person now? Asked on opening, on a bot,
@@ -653,6 +685,9 @@ struct ChatView: View {
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
         .observeBeside {
             Color.clear
+                // Duet's page opens over the home: these settings, a cover, give way.
+                // Beside the chain, never one more level above the transcript (#5159).
+                .onReceive(DuetGate.shared.$request) { if $0 != nil, showingEngineSettings { showingEngineSettings = false } }
                 .onValueChange(of: scenePhase) { phase in
                     if phase != .active {
                         dictation.stop()
@@ -713,7 +748,7 @@ struct ChatView: View {
     }
 
     var arrival: some View {
-        AnyView(openContent)
+        Color.clear
         .task(id: "\(threadId)#\(openAttempt)") {
             guard await resolveOpenThread() else { return }
             let openedChat = current
@@ -798,7 +833,8 @@ struct ChatView: View {
                 }
                 .onValueChange(of: session.state.hasLoadedPage(forThread: threadId)) { loaded in
                     let requestedThread = threadId
-                    if !loaded { Task { await session.loadThreadIfNeeded(requestedThread) } }
+                    // a deleted bot takes its thread along: nothing to load again
+                    if !loaded, !selectedThreadWasRemoved { Task { await session.loadThreadIfNeeded(requestedThread) } }
                 }
                 .onValueChange(of: current.unread) { unread in
                     // A message can arrive while this chat is already on screen. The
@@ -825,6 +861,7 @@ struct ChatView: View {
                     takePrefill()
                     selectedPhotos = []
                     power.commandMenuForced = false
+                    showingPlus = false
                     finder.close()
                     follow.resume()
                     // The local task picker changed threads. A download
@@ -937,6 +974,12 @@ struct ChatView: View {
                             .padding(.vertical, 8)
                         }
 
+                        // Duet: with nothing said yet, the bot speaks first
+                        if duetGreetsFirst, sidebarPrefs.uiLayout.shows("emptyCard"), transcript.isEmpty, topicsAbove.isEmpty, !current.busy, case let .bot(bot) = current,
+                           session.state.hasLoadedPage(forThread: threadId), session.state.hasMore[threadId] != true {
+                            DuetGreeting(bot: bot) { submit($0) }
+                        }
+
                         // once read: alone on the screen it was the first
                         // thing seen of a conversation still on its way
                         if !fresh, !conversationSplit.leading.isEmpty, session.state.hasLoadedPage(forThread: threadId) {
@@ -981,6 +1024,13 @@ struct ChatView: View {
                             presenceSlot: desktopChat != nil && current.isBot && !transcript.isEmpty ? DesktopChatMetrics.presenceSlot : 0
                         )
 
+                        // Duet closes a finished answer with one quiet line;
+                        // never under something that waits
+                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot,
+                           transcript.last?.head.card?.isPending != true, sidebarPrefs.uiLayout.shows("disclaimer") {
+                            DuetNote(name: current.name)
+                        }
+
                         // The bottom of the conversation: 26.3 pt from the
                         // last bubble to the composer's top, less the
                         // composer's own top padding. Scrolling targets this,
@@ -1001,7 +1051,11 @@ struct ChatView: View {
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
-                    .frame(maxWidth: .infinity)
+                    // Duet and the reference layout: the thread is at least as tall as the room it has, its
+                    // rows at the foot of it (`duetThreadRoom`). The same modifier
+                    // as before for every other layout (no height asked there): not
+                    // one more level above a row (#5159).
+                    .frame(maxWidth: .infinity, minHeight: duetThreadRoom, alignment: .bottom)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1009,7 +1063,8 @@ struct ChatView: View {
                     .environment(\.conversationGallery, conversationGallery)
                     .environment(\.openPagePanel, openPagePanelAction)
                     .environment(\.desktopFindHit, desktopFindHit)
-                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge))
+                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge,
+                                                  settlesAtEnd: (Theme.isDuet || Theme.isGrok) && desktopChat == nil))
 #if DEBUG && !STACK_MEASURE
                     // A Debug-only probe is one more layout level between the
                     // window and every transcript row, and a phone (Release)
@@ -1039,7 +1094,7 @@ struct ChatView: View {
                         // a desktop group's header is a band (the shared
                         // 56 pt `--app-topbar-height`) with its notices
                         // under it (GroupView.tsx), not a float
-                        Color.clear.frame(height: Self.topBarHeight)
+                        Color.clear.frame(height: barHeight)
                         if let desktopRoom {
                             DesktopRoomBanners(room: desktopRoom)
                         }
@@ -1054,8 +1109,7 @@ struct ChatView: View {
                         if ConfidentialBanner.shows(for: current) {
                             ConfidentialBannerView(edge: .top)
                         }
-                        Color.clear.frame(height: (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight)
-                            + (callPillShown ? CallBarMetrics.inset(scale: callBarScale) : 0))
+                        Color.clear.frame(height: roomUnderHeader)
                     }
                     // a desktop banner stack (a notice, a group's band) sits in
                     // the column's flow, opaque: the transcript never shows
@@ -1074,36 +1128,42 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    // The ground over the rows alone until they are in place
-                    // (`revealTranscript`): the header, the message bar and
-                    // the empty conversation are there from the first frame.
-                    if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
-                    // Beside the scroll, in the layer that already holds the
-                    // fade: no layout level more above a row (#5169).
-                    if emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
-                        EmptyConversationView(chat: current)
-                    } else if desktopChat == nil {
-                        ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
-                    } else if let desktop = desktopChatText, desktopRoom == nil {
-                        // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
-                        // the header's 56 pt band is the chat's own ground, so
-                        // what scrolls under the pill is hidden, then 24 pt
-                        // fade it out over the transcript. [M-20261209-044]
-                        DesktopChatTopFade(ground: desktop.app)
+                    // Several views in one overlay are centred on each other, whatever the overlay's
+                    // alignment: beside a full height fade the header stood in the middle of the iPad.
+                    ZStack(alignment: .top) {
+                        // The ground over the rows alone until they are in place
+                        // (`revealTranscript`): the header, the message bar and
+                        // the empty conversation are there from the first frame.
+                        if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
+                        // Beside the scroll, in the layer that already holds the
+                        // fade: no layout level more above a row (#5169).
+                        // (Duet's bot speaks first instead, in the transcript: `DuetGreeting`)
+                        if !duetGreetsFirst, emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
+                            EmptyConversationView(chat: current)
+                        } else if desktopChat == nil, Theme.isDuet {
+                            // Duet: the thread is gone behind the header and comes back under it
+                            DuetStatusFade(header: barHeight)
+                        } else if desktopChat == nil {
+                            ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
+                        } else if let desktop = desktopChatText, desktopRoom == nil {
+                            // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
+                            // the header's 56 pt band is the chat's own ground, so
+                            // what scrolls under the pill is hidden, then 24 pt
+                            // fade it out over the transcript. [M-20261209-044]
+                            DesktopChatTopFade(ground: desktop.app)
+                        }
+                        // One top layer keeps the same drawing order without
+                        // sizing the transcript through three more overlays.
+                        pinnedBanner
+                        chatHeaderSlot
+                        VStack(spacing: 6) {
+                            // #2013: server updating or unreachable, Perspicax
+                            // unreachable, Reconnected; at the top, never over the composer
+                            ConnectionNoticeBanner()
+                            TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
+                        }
+                        .padding(.top, barHeight + 6)
                     }
-                }
-                .overlay(alignment: .top) { pinnedBanner }
-                .overlay(alignment: .top) { chatHeaderSlot }
-                // a failed routine run or a routine's access card: a passing
-                // banner under the top bar, never a row (TransientNotices)
-                .overlay(alignment: .top) {
-                    VStack(spacing: 6) {
-                        // #2013: server updating or unreachable, Perspicax
-                        // unreachable, Reconnected; at the top, never over the composer
-                        ConnectionNoticeBanner()
-                        TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
-                    }
-                    .padding(.top, Self.topBarHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
                     let showsJump = !follow.following && !follow.held && !transcript.isEmpty
@@ -1111,12 +1171,34 @@ struct ChatView: View {
                         follow.resume()
                         withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
-                    if desktopChat == nil {
-                        ChatBottomEdge(showsJump: showsJump, jump: jump)
-                    } else if showsJump {
-                        // JumpToLatestPill.tsx: 16 above the composer
-                        DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
-                            .padding(.bottom, 16)
+                    ZStack(alignment: .bottom) {
+                        if Theme.isDuet, desktopChat == nil {
+                            // Duet's fade and its own way back to the end, in the
+                            // layer the other layouts' button already has: not one
+                            // more level above a row (#5159)
+                            DuetBottomFade()
+                            // with the places on screen it stands over the message bar
+                            // itself, which moves (`DuetFoldMove`)
+                            if !showsDuetPlaces, showsJump {
+                                DuetJumpButton { jumpToEnd += 1 }
+                                    .padding(.trailing, Duet.edge - 3)
+                                    .padding(.bottom, 6)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                        } else if desktopChat == nil {
+                            ChatBottomEdge(showsJump: showsJump, jump: jump)
+                        } else if showsJump {
+                            // JumpToLatestPill.tsx: 16 above the composer
+                            DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
+                                .padding(.bottom, 16)
+                        }
+                        // The reminder follows inline visibility. Keep it out of
+                        // the composer so it cannot resize the viewport that
+                        // determines that visibility during bottom anchoring.
+                        if session.account?.canWrite(in: threadId) != false {
+                            approvalReminder
+                                .padding(.bottom, showsJump ? 64 : 8)
+                        }
                     }
                 }
                 .animation(.snappy(duration: 0.2), value: follow.following)
@@ -1166,7 +1248,12 @@ struct ChatView: View {
                 .scrollDismissesKeyboard(.interactively)
                 // The call bar sits over the thread, outside the tap above,
                 // so a tap in its card never folds the card it lands in.
-                .overlay(alignment: .top) { callBar }
+                // Duet's call page shares this layer: one level over the
+                // thread for every layout, as before it (#5159).
+                .overlay(alignment: .top) {
+                    if !showsDuetCall { callBar }
+                    if Theme.isDuet, desktopChat == nil { duetCall }
+                }
                 // `initial: true` is what opens the chat on the newest
                 // message where `scrollAnchorCompat` cannot (iOS 16). On 17 the
                 // anchor has already put us there and this is a no-op.
@@ -1183,6 +1270,40 @@ struct ChatView: View {
                         let motion = revealedThread == threadId ? Motion.animation(.snappy, reduce: reduceMotion) : nil
                         withAnimation(motion) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
+                    // Duet's own observers, on the same clear sibling (DuetBar.swift)
+                    DuetThreadObservers(
+                        jump: jumpToEnd,
+                        focused: composerFocused,
+                        toEnd: {
+                            follow.resume()
+                            withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                        },
+                        // the last words stay over the message bar as the keyboard
+                        // comes up, when the reader was at the end
+                        keepEnd: {
+                            guard Theme.isDuet, desktopChat == nil, follow.following else { return }
+                            Task {
+                                for delay in [40, 260, 200] {
+                                    try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                                    guard composerFocused else { return }
+                                    follow.resume()
+                                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                                }
+                            }
+                        },
+                        typing: { up in
+                            if up {
+                                guard Theme.isDuet, desktopChat == nil, !duetTyping else { return }
+                                Task {
+                                    // the message bar's own focus is known a moment later
+                                    try? await Task.sleep(nanoseconds: 30_000_000)
+                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                                }
+                            } else if duetTyping {
+                                withAnimation(.easeOut(duration: 0.2)) { duetTyping = false }
+                            }
+                        }
+                    )
                 }
                 // Long markdown replies finish laying out after the first
                 // pass; settle on the newest message once they have, unless a
@@ -1323,6 +1444,13 @@ struct ChatView: View {
 
     // MARK: - Header
 
+    /// What stands under the header in the room kept at the top of the
+    /// thread: the pinned banner, then the call bar (Duet's call page takes
+    /// the screen instead, and keeps no room there).
+    var roomUnderHeader: CGFloat {
+        (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + (callPillShown && !showsDuetCall ? CallBarMetrics.inset(scale: callBarScale) : 0)
+    }
+
     /// The top bar of reference 02: 44 pt glass circles 18 pt from the
     /// edges (back, computer) and the centred name capsule.
     static let topBarHeight: CGFloat = 56
@@ -1347,6 +1475,8 @@ struct ChatView: View {
     /// interrupts).
     func workingLineStop(_ chat: Chat) -> WorkingLineStop? {
         guard session.account?.canWrite(in: threadId) != false else { return nil }
+        // Duet: the message bar's round is this Stop, until something is typed
+        guard duetStop == nil else { return nil }
         let thread = threadId
         switch chat {
         case let .bot(bot):
@@ -1406,6 +1536,12 @@ struct ChatView: View {
                         } else if index > 0 {
                             Color.clear.frame(height: DesktopChatMetrics.rowGap)
                         }
+                    } else if Theme.isDuet {
+                        if startsANewStretch(at: index, in: transcript), index > 0 || !topicDividerShown {
+                            DuetDateLine(date: row.head.date, first: index == 0)
+                        } else if index > 0 {
+                            Color.clear.frame(height: DuetThread.gap(after: transcript[index - 1], before: row))
+                        }
                     } else if startsANewStretch(at: index, in: transcript), index > 0 || !topicDividerShown {
                         // 11 pt #555557, centred: about 22.6 pt
                         // under the previous bubble and 17.6 pt
@@ -1424,6 +1560,8 @@ struct ChatView: View {
                             // bar's height, which made up the rest)
                             DesktopNewMessagesDivider()
                                 .padding(.bottom, DesktopChatMetrics.rowGap)
+                        } else if Theme.isDuet {
+                            DuetNewLine()
                         } else {
                             NewMessagesLine()
                         }
@@ -1666,11 +1804,12 @@ struct ChatLiveTail: View {
     /// beside them (D-20261204-015).
     private var workingLine: some View {
         HStack(spacing: 10) {
-            workingWords
+            // Duet's pill is one of the parts a person can hide (Customize); the Stop stays
+            if Theme.isDuet, presenceSlot == 0 { if SidebarPrefsModel.shared.uiLayout.shows("working") { duetWorkingWords } } else { workingWords }
             if let stop { stopButton(stop) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, ChatView.rowGap)
+        .padding(.top, Theme.isDuet ? 15 : ChatView.rowGap)
         .id(ChatView.liveBubbleId)
     }
 
@@ -1699,6 +1838,16 @@ struct ChatLiveTail: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Stop this turn"))
         .accessibilityIdentifier("chat-working-stop")
+    }
+
+    /// Duet: the pill; the bot itself stands at the top, its line running.
+    private var duetWorkingWords: some View {
+        let label = step.flatMap { WorkingStepText.label($0.step) }
+        return DuetWorkingPill(words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name) is working")
+            .accessibilityValue(label ?? "")
+            .accessibilityIdentifier("chat-thinking")
     }
 
     private var workingWords: some View {

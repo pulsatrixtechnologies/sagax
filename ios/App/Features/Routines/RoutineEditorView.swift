@@ -215,8 +215,8 @@ struct RoutineEditorView: View {
             }
             // a swipe down never loses a change: Cancel asks first
             .interactiveDismissDisabled(dirty)
-            .confirmationDialog(String(localized: "Close without saving your changes?"), isPresented: $confirmingClose, titleVisibility: .visible) {
-                Button(String(localized: "Close without saving"), role: .destructive) { dismiss() }
+            .themedConfirmation(String(localized: "Close without saving your changes?"), isPresented: $confirmingClose) {
+                Button(String(localized: "Close without saving"), role: Theme.undoableRole) { dismiss() }
                     .accessibilityIdentifier("routine-editor-discard")
                 Button(String(localized: "Keep editing"), role: .cancel) {}
             }

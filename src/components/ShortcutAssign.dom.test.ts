@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { shortcutGroupsForChords } from "@/lib/layout-chords";
-import { pastChatsChord } from "@/lib/past-chats-chord";
+import { dotPanelChord, pastChatsChord } from "@/lib/past-chats-chord";
 import { ShortcutAssign } from "./ShortcutAssign";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,4 +106,21 @@ describe("recording a chord", () => {
     await press(document.body, "F", { ctrlKey: true, shiftKey: true });
     expect(shape()).toEqual(idle);
   });
+});
+
+it("assigns the Dot panel without replacing the past chat chord", async () => {
+  await act(async () => {
+    root.render(createElement(ShortcutAssign, { label: "Open panel", groups: shortcutGroupsForChords("enter", "dots"), isMac: true, panel: true }));
+  });
+  try {
+    expect(dotPanelChord.get()).toBe("meta+.");
+    await record();
+    expect(dotPanelChord.get()).toBeNull();
+    await record();
+    await press(document.body, "j", { metaKey: true, altKey: true, shiftKey: true });
+    expect(dotPanelChord.get()).toBe("meta+alt+shift+j");
+    expect(pastChatsChord.get()).toBeNull();
+  } finally {
+    act(() => dotPanelChord.set("meta+."));
+  }
 });

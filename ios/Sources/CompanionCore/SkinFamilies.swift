@@ -68,7 +68,9 @@ public struct SkinVariant: Equatable, Hashable, Identifiable, Sendable {
 }
 
 public enum SkinFamilyID: String, CaseIterable, Identifiable, Sendable {
-    case phone, sagax, pulsatrix, studio, atelier, retro98
+    case phone, sagax, pulsatrix, studio, atelier, retro98, duet
+    /// The reference layout; the desktop's id for its theme family.
+    case grok = "reference"
     public var id: String { rawValue }
 }
 
@@ -105,7 +107,17 @@ public struct SkinFamily: Equatable, Identifiable, Sendable {
             }
             return SkinFamily(id: id, name: family.name, tagline: family.tagline, variants: variants)
         }
-        return [phone] + desktop
+        // the iPhone's own layout; the iPad and the computer never list it
+        let duet = SkinFamily(
+            id: .duet, name: "Duet", tagline: "One thread, with your Primary Bot.",
+            variants: [SkinVariant(id: "duet", name: "Duet", light: .duetLight, dark: .duetDark)]
+        )
+        // the reference layout, on the iPhone and the iPad
+        let grok = SkinFamily(
+            id: .grok, name: "Sand", tagline: "Quiet greys, and your messages in the bot's color.",
+            variants: [SkinVariant(id: "basic", name: "Sand", light: .grokLight, dark: .grokDark)]
+        )
+        return [phone] + desktop.filter { $0.id != .grok } + [grok, duet]
     }()
 
     /// The variants the picker offers for the scheme worn now: those with a

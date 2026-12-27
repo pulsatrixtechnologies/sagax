@@ -217,7 +217,7 @@ struct BulkEditBotsSheet: View {
                 Text("Each bot is changed on its own, as in its own settings: a bot that refuses keeps its values and says why.")
             }
         }
-        .confirmationDialog(summary, isPresented: $reviewing, titleVisibility: .visible) {
+        .themedConfirmation(summary, isPresented: $reviewing) {
             Button(String(localized: "Apply")) { Task { await model.apply(session: session, bots: bots) } }
                 .accessibilityIdentifier("bulk-edit-apply")
             Button(String(localized: "Cancel"), role: .cancel) {}

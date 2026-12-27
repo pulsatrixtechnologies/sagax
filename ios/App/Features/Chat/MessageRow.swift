@@ -202,9 +202,9 @@ struct MessageRow: View {
                     .environmentObject(session)
             }
         }
-        .confirmationDialog(blockTitle, isPresented: $confirmingBlock, titleVisibility: .visible) {
+        .themedConfirmation(blockTitle, isPresented: $confirmingBlock) {
             if let author = session.personAuthor(of: message, in: chat) {
-                Button("Block", role: .destructive) { Task { _ = await session.block(author) } }
+                Button("Block", role: Theme.undoableRole) { Task { _ = await session.block(author) } }
                     .accessibilityIdentifier("block-confirm")
             }
             Button("Cancel", role: .cancel) {}

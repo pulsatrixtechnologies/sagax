@@ -165,7 +165,7 @@ struct BotPanelDetails: View {
     init(bot: Bot) {
         self.bot = bot
         _activity = StateObject(wrappedValue: BotActivityModel(botId: bot.id))
-        _remoteSessions = StateObject(wrappedValue: BotRemoteSessionsModel(botId: bot.id))
+        _remoteSessions = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
     }
 
     private var showsActivity: Bool { session.surfaceGate.allows(.botActivity) }

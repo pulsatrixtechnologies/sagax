@@ -19,6 +19,7 @@ import { applyBoardOperations, type BoardOperation, type BoardState } from "../.
 import { PAGE_STORE_DOC_ID } from "../../shared/page-capabilities.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
+import type { PageLive } from "./page-live.ts";
 import type { PageError, PageRecord } from "./page-record-types.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
@@ -63,8 +64,11 @@ export class PageBoards {
   private readonly root: string;
   private readonly pages: Pick<PublishedPages, "get" | "room">;
 
+  private readonly live: PageLive | undefined;
+
   /** `root`: the folder of the Pages' contents (published-pages). */
-  constructor(root: string, pages: Pick<PublishedPages, "get" | "room">) {
+  constructor(root: string, pages: Pick<PublishedPages, "get" | "room">, live?: PageLive) {
+    this.live = live;
     this.root = root;
     this.pages = pages;
   }
@@ -96,7 +100,9 @@ export class PageBoards {
     const { board, statuses } = applyBoardOperations(current.board, operations);
     const changed = board !== current.board;
     const refused = changed ? this.save(page, board) : null;
-    return refused ?? { ok: true, board, statuses, changed };
+    if (refused) return refused;
+    if (changed) this.live?.boardChanged(page);
+    return { ok: true, board, statuses, changed };
   }
 
   /** A bot's edits, held to the shapes the person selected when they asked:

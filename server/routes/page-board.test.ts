@@ -11,6 +11,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { requiredScope } from "../auth/request-auth.ts";
 import { confidentialPagePath } from "../backup/confidential-research-backup.ts";
 import { PageBoards } from "../pages/page-board.ts";
+import { attachPageLifecycle } from "../pages/page-lifecycle.ts";
 import { PageLive } from "../pages/page-live.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
 import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
@@ -31,10 +32,9 @@ function world() {
   if (!made.ok) throw new Error(made.error);
   const pageId = made.page.id;
   pages.setEditors(pageId, ["pr_bo"], "pr_ada");
-  const open = () => new PageBoards(join(dir, "published-pages"), pages);
-  const boards = open();
-  pages.countKeptBytes((id) => boards.bytes(id));
   const live = new PageLive();
+  const { pageBoards: boards } = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false, live);
+  const open = () => new PageBoards(join(dir, "published-pages"), pages, live);
   const routes = createPublishedPageRoutes({
     pages, boards, live,
     owner: (who) => who.kind === "session" ? who.session.principalId : undefined,
@@ -96,12 +96,14 @@ describe("a shared drawing", () => {
 
   it("lets the bot change the selected shapes only", async () => {
     const w = await drawn();
+    const { frames } = await w.call("pr_bo", "GET", "live");
     const answer = w.boards.editSelection(w.pageId, ["box"], [move("s1", "box", 5), move("s2", "arrow", 5), remove("s3", "arrow"), create("extra", 0)]);
     expect(answer).toMatchObject({ ok: true, statuses: ["applied", "outside", "outside", "outside"] });
     expect(w.open().read(w.pageId)).toMatchObject({ board: { revision: 3 } });
     expect((await w.call("pr_ada", "GET")).body.shapes).toEqual({ box: { version: 2, x: 15, y: 0 }, arrow: { version: 1, x: 50, y: 0 } });
     // nothing selected is nothing to change
     expect(w.boards.editSelection(w.pageId, [], [move("s4", "box", 5, 2)])).toMatchObject({ statuses: ["outside"] });
+    expect(frames.filter((frame) => frame.startsWith("event: board"))).toHaveLength(1);
   });
 
   it("does not let a bot go around the selection through its person's own route", async () => {
@@ -134,6 +136,15 @@ describe("who reaches a drawing, and what is kept", () => {
     expect((await w.call("pr_ada", "GET")).body.revision).toBe(2);
     expect((await w.call("pr_ada", "PUT")).result).toBe(PASS);
     for (const method of ["GET", "POST"]) expect(requiredScope(method, `/api/pages/${w.pageId}/board`, {})).toBe("client");
+  });
+
+  it("stops sending drawing changes to a removed draft editor", async () => {
+    const w = await drawn();
+    const { frames } = await w.call("pr_bo", "GET", "live");
+    w.pages.setEditors(w.pageId, [], "pr_ada");
+    await w.edit("pr_ada", move("a1", "box", 4));
+    expect(frames.join("")).not.toContain("event: board");
+    expect(w.live.isOpen(w.pageId, "pr_bo")).toBe(false);
   });
 
   it("refuses a body that is not a list of operations and applies none of it", async () => {

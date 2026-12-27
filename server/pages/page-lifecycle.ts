@@ -5,12 +5,13 @@ import { createResearchStore } from "../research/store.ts";
 import { PageBoards } from "./page-board.ts";
 import { PageDataApprovals } from "./page-data-approvals.ts";
 import { PageFiles } from "./page-files.ts";
+import type { PageLive } from "./page-live.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
 import { PageSessions } from "./page-session.ts";
 import { PageStore } from "./page-store.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
-export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean) {
+export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: PageLive) {
   // Ask first answers of page data reads: "Always allow" kept on disk per person
   // (the organization's Always allow policy, as for a bot's card: off, no
   // page card offers or keeps "Always allow")
@@ -23,7 +24,8 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   // #3413 lot 5: the files a page's readers add, counted the same way
   const pageFiles = new PageFiles(join(dataDir, "page-files"));
   const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, redact: redactSecretsInText });
-  const pageBoards = new PageBoards(join(dataDir, "published-pages"), publishedPages);
+  const pageBoards = new PageBoards(join(dataDir, "published-pages"), publishedPages, live);
+  if (live) publishedPages.onEditorsChanged((page) => live.refreshEditors(page));
   // a revoke and a delete settle the live document first, a removed editor
   // leaves it, and "keep updated" waits while people write (published-pages.ts)
   publishedPages.bindLive(pageSessions);

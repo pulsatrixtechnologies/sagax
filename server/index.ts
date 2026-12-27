@@ -12959,7 +12959,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
 const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);

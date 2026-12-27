@@ -1100,9 +1100,9 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
   const { route, match } = thread;
   const page = deps.pages.get(match[1]!);
   const now = deps.now?.() ?? Date.now();
-  const who = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true })
-    // an editor of a page not published yet hears its drawing change too
-    ?? (route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null) : null;
+  const annotator = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true }) : null;
+  // An editor of a draft hears its drawing change too.
+  const who = annotator ?? (page && route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null);
   if (!page || !who) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
   const clean = (text: string) => (deps.redact ? deps.redact(text) : text);
   const answer = (): PageThreadsAnswer => {
@@ -1120,7 +1120,7 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
     const name = deps.names?.([who.by])[who.by] ?? "";
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no", connection: "keep-alive" });
     res.write(": open\n\n");
-    const leave = deps.live.join(page.id, { id: who.by, name }, res);
+    const leave = deps.live.join(page.id, { id: who.by, name }, res, { owner: who.owner, editorOnly: !annotator });
     if (!leave) {
       res.end();
       return;

@@ -21,6 +21,8 @@
 //   event: page.changed { change: "data" }    the page refreshed itself:
 //                                             read its stored last data again
 import type { ServerResponse } from "node:http";
+import { pageHasEditor } from "../../shared/published-pages.ts";
+import type { PageRecord } from "./page-record-types.ts";
 import type { PageChangedFrame } from "../../shared/page-changed.ts";
 
 export interface LiveReader {
@@ -29,6 +31,8 @@ export interface LiveReader {
 }
 
 interface Listener extends LiveReader {
+  owner?: boolean;
+  editorOnly?: boolean;
   res: Pick<ServerResponse, "write" | "end">;
 }
 
@@ -61,11 +65,11 @@ export class PageLive {
 
   /** A reader's bar opened; null when the page or the person has too many
    * streams. The returned function leaves. */
-  join(pageId: string, reader: LiveReader, res: Listener["res"]): (() => void) | null {
+  join(pageId: string, reader: LiveReader, res: Listener["res"], access?: Pick<Listener, "owner" | "editorOnly">): (() => void) | null {
     const room = this.rooms.get(pageId) ?? new Set<Listener>();
     const mine = [...room].filter((entry) => entry.id.toLowerCase() === reader.id.toLowerCase()).length;
     if (room.size >= LIVE_LIMITS.perPage || mine >= LIVE_LIMITS.perPerson) return null;
-    const listener: Listener = { ...reader, res };
+    const listener: Listener = { ...reader, ...access, res };
     room.add(listener);
     this.rooms.set(pageId, room);
     this.ensureHeartbeat();
@@ -74,7 +78,7 @@ export class PageLive {
     return () => {
       if (left) return;
       left = true;
-      room.delete(listener);
+      if (!room.delete(listener)) return;
       if (!room.size) this.rooms.delete(pageId);
       else this.presence(pageId);
       this.stopWhenEmpty();
@@ -134,8 +138,24 @@ export class PageLive {
   }
 
   /** The page's drawing changed: every open editor reads it again. */
-  boardChanged(pageId: string): void {
-    this.send(pageId, sseEvent("board", {}));
+  boardChanged(page: PageRecord): void {
+    this.send(page.id, sseEvent("board", {}), (entry) => entry.owner || pageHasEditor(page.editors, entry.id));
+  }
+
+  /** A draft editor admitted solely by the editors list loses the stream with that access. */
+  refreshEditors(page: PageRecord): void {
+    const room = this.rooms.get(page.id);
+    if (!room) return;
+    const before = room.size;
+    for (const entry of room) {
+      if (!entry.editorOnly || pageHasEditor(page.editors, entry.id)) continue;
+      room.delete(entry);
+      entry.res.end();
+    }
+    if (room.size === before) return;
+    if (!room.size) this.rooms.delete(page.id);
+    else this.presence(page.id);
+    this.stopWhenEmpty();
   }
 
   /** Whether this person has the page open now. */
@@ -194,8 +214,9 @@ export class PageLive {
     this.send(pageId, sseEvent("presence", { people: this.people(pageId) }));
   }
 
-  private send(pageId: string, frame: string): void {
+  private send(pageId: string, frame: string, include?: (entry: Listener) => boolean): void {
     for (const entry of this.rooms.get(pageId) ?? []) {
+      if (include && !include(entry)) continue;
       try {
         entry.res.write(frame);
       } catch { /* a closed stream leaves on its own close */ }

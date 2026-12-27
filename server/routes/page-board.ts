@@ -43,6 +43,5 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   if (!operations) return json(res, 400, { error: "Send { operations: [{ id, kind: create, move or delete, shapeId, baseVersion, x and y, or dx and dy }] }.", code: "bad_body" });
   const result = deps.boards.edit(pageId, operations);
   if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
-  if (result.changed) deps.live?.boardChanged(pageId);
   return json(res, 200, { ...boardView(result.board), statuses: result.statuses });
 }

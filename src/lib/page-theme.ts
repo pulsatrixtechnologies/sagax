@@ -143,6 +143,9 @@ export function pageThemeStyle(input: Parameters<typeof pageThemeCss>[0]): strin
 
 /** At most this many characters of `s=`, whatever the size of the theme. */
 export const SKIN_PARAM_MAX = 4096;
+// Leave room for the origin, frame path, ticket and options. Keep accepting
+// the full parameter from older clients.
+const SKIN_WRITE_MAX = SKIN_PARAM_MAX - 512;
 
 const REVISION_KEY = "@";
 const REVISION = /^[a-z0-9]{1,24}$/;
@@ -170,18 +173,18 @@ const encodeEntries = (entries: Array<[string, string]>) => base64url(new TextEn
 
 /** Whether an address can carry every token of a look by itself. */
 export function skinTokensFit(tokens: WidgetThemeTokens | undefined): boolean {
-  return encodeEntries(skinEntries(tokens, false)).length <= SKIN_PARAM_MAX;
+  return encodeEntries(skinEntries(tokens, false)).length <= SKIN_WRITE_MAX;
 }
 
 /** The app tokens as the `s=` value; "" when there is nothing to send.
  * `revision` names the look the server already has (themeRevision): the
  * rest of the tokens then stays there. Never over SKIN_PARAM_MAX. */
 export function encodeSkinTokens(tokens: WidgetThemeTokens | undefined, revision?: string): string {
-  const entries = skinEntries(tokens, revision !== undefined);
-  if (!entries.length) return "";
   const reference: Array<[string, string]> = revision !== undefined && REVISION.test(revision) ? [[REVISION_KEY, revision]] : [];
+  const entries = skinEntries(tokens, reference.length > 0);
+  if (!entries.length && !reference.length) return "";
   let value = encodeEntries([...reference, ...entries]);
-  while (value.length > SKIN_PARAM_MAX) {
+  while (value.length > SKIN_WRITE_MAX) {
     entries.pop();
     value = encodeEntries([...reference, ...entries]);
   }
@@ -203,8 +206,12 @@ function readSkinParam(value: string | null | undefined): Record<string, unknown
 /** Read `s=` back: only the known tokens with safe values; undefined for
  * anything else (empty, too long, not base64url, not a JSON object). */
 export function decodeSkinTokens(value: string | null | undefined): WidgetThemeTokens | undefined {
-  const tokens = sanitizeWidgetTokens(readSkinParam(value) ?? {});
-  return Object.keys(tokens).length ? tokens : undefined;
+  const param = readSkinParam(value);
+  if (!param) return undefined;
+  const tokens = sanitizeWidgetTokens(param);
+  // An empty override map still forwards the revision through the wrapper.
+  const revision = param[REVISION_KEY];
+  return Object.keys(tokens).length || (typeof revision === "string" && REVISION.test(revision)) ? tokens : undefined;
 }
 
 /** The look an `s=` value refers to, when it names one. */

@@ -446,7 +446,9 @@ identity palette. The Sagax design system of a canvas reads the same names.
 
 `s=` (`encodeSkinTokens`, src/lib/page-theme.ts) stays under
 `SKIN_PARAM_MAX` whatever the theme: it names the revision of the theme the
-server keeps, plus the few values that fit. The server
+server keeps, plus the few values that fit. Web and phone previews reserve
+512 characters for the origin, path, ticket and options. A separate page
+window syncs its look too, so it can use the revision on its own. The server
 (server/pages/page-themes.ts) keeps the last 8 revisions of a person's theme
 beside their look, and draws an unknown revision from the address alone over
 the fallback skins. A page's own unlayered styles still win

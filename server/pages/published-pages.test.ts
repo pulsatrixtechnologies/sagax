@@ -1983,6 +1983,9 @@ describe("a reading link in its person's look", () => {
       expect(body).toContain("--space-unit:6px");
       expect(body).toContain("--chart-2:#0a7a55");
     }
+    const spacing = { "--spacing": "7px" };
+    pages.setLook("pr_alice", { dark: spacing });
+    expect(await draw(pages, encodeSkinTokens(spacing, themeRevision(spacing)))).toContain("--space-unit:7px");
     // another theme worn since (a second computer): the first is still known
     pages.setLook("pr_alice", { dark: { ...theme, "--spacing": "3px" } });
     expect(await draw(pages, skin)).toContain("--space-unit:6px");

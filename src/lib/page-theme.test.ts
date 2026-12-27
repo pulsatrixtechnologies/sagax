@@ -145,6 +145,20 @@ describe("the whole theme (#9949)", () => {
       ...Object.fromEntries(WIDGET_CORE_TOKENS.map((name) => [name, fallbackWidgetTokens("dark")[name]])), "--spacing": "5px" });
   });
 
+  it("leaves room for the preview frame path, ticket and options", () => {
+    const frame = "https://example.test/pages/preview-frame/" + "a".repeat(40) + "/1234?t=" + "b".repeat(144) + "&a=1&k=10000000&c=dark&p=application&s=";
+    for (const revision of [undefined, "abc"]) {
+      const tokens = Object.fromEntries(WIDGET_THEME_TOKENS.map((name) => [name, "a".repeat(110)]));
+      expect((frame + encodeSkinTokens(tokens, revision)).length).toBeLessThanOrEqual(4096);
+    }
+  });
+
+  it("preserves a known revision even when the only overrides are outside the core", () => {
+    const tokens = { "--spacing": "7px" };
+    const revision = themeRevision(tokens);
+    expect(skinRevision(encodeSkinTokens(tokens, revision))).toBe(revision);
+  });
+
   it("names the look the server keeps, with the core tokens only", () => {
     const revision = themeRevision(FULL);
     const value = encodeSkinTokens(FULL, revision);

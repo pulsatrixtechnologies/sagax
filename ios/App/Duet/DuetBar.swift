@@ -447,7 +447,6 @@ extension ChatView {
         if showingPlus, Theme.isDuet, desktopChat == nil {
             ZStack(alignment: .bottom) {
                 Color.black.opacity(Theme.palette.isDark ? 0.35 : 0.2)
-                    .background(.ultraThinMaterial)
                     .ignoresSafeArea()
                     .onTapGesture { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
 

@@ -101,6 +101,13 @@ export function attentionJumpAction(entry: AttentionThread):
     : { type: "switchGroupTask", groupId: entry.groupId, threadId: entry.task.threadId };
 }
 
+/** Opening one conversation from a list: the bot's own thread on screen is
+ * selected, never switched to again. */
+export function conversationJump(entry: AttentionThread, bots: readonly Pick<Bot, "id" | "threadId">[]): ReturnType<typeof attentionJumpAction> {
+  return entry.kind === "bot" && bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId
+    ? { type: "select", id: entry.botId } : attentionJumpAction(entry);
+}
+
 /** The unpin action for one entry — same dispatch shape as the thread row's
  * own context-menu pin toggle (Sidebar.tsx), just reachable without opening
  * the menu first. */

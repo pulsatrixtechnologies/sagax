@@ -827,6 +827,15 @@ eligible request. `?ignored=1` includes those still-open requests in a
 separate field. The original request stays open and other approvers keep
 their own inbox state.
 
+The list also holds the work handed to the person: an open sign-in card and an
+open key or saved-login card (`server/approvals/handed-rows.ts`, kind
+`handoff`). Each is listed once, for one person (whose vault or saved key it
+is, else who wrote the line the bot was answering, else the conversation's
+starter or the bot's owner; a confidential conversation is its owner's), and
+leaves when the card closes. A card a teammate's question or a routine's report
+already lists is not listed again. These rows are not waiting items: the card
+is already in its conversation.
+
 History and Journal scope decisions to the person's own activity before any
 search. In a shared installation, `GET /api/approvals/journal?export=1` carries
 a partial chain with the original seals of attributable personal decisions.

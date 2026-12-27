@@ -63,16 +63,16 @@ describe("a model change in the box (composer.modelChange, #8701)", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("claude, one conversation: a topic that holds a message opens a new topic; an empty one is reused", () => {
+  it("claude, threads hidden in Settings: the same new conversation, since each opens on its own there (#10941)", () => {
     interfaceLayoutChoice.set("claude");
     const stream = { threadId: "t-nova", title: "", createdAt: 10, stream: true };
     mount(bot({ messages: said, tasks: [{ ...stream, updatedAt: 20 }] as never }));
     after!();
-    expect(dispatch.mock.calls.map(([action]) => action.type)).toContain("createFreshTopic");
+    expect(dispatch.mock.calls.map(([action]) => action.type)).toEqual(["newTask"]);
     dispatch.mockReset();
     mount(bot({ tasks: [{ ...stream, updatedAt: 10 }] as never }));
     after!();
-    expect(dispatch.mock.calls.map(([action]) => action.type)).not.toContain("createFreshTopic");
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("claude: a picker that is not the box's (a settings row) keeps the conversation", () => {

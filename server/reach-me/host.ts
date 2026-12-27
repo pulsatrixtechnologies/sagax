@@ -62,6 +62,8 @@ export interface ReachMeHostDeps {
   /** phone_call_owner (#2194): filled here, read by the phone routes. */
   ownerCallLookup: {
     smsNumber?: (principalId: string, botId: string) => string | undefined;
+    /** Every number that person gave as their own, whichever bot it was for (index-leaves/outsideVoice.ts). */
+    numbersOf?: (principalId: string) => (string | undefined)[];
     voiceLine?: (turn: { threadId: string; generation: string; botId: string }) => Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
   };
   /** Late-bound: linked at boot, null until then. */
@@ -109,6 +111,7 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
   const reachMeSettings = createReachMeStore(deps.dataDir);
   // phone_call_owner (#2194): resolve the person's verified number from Reach me
   deps.ownerCallLookup.smsNumber = (principalId, botId) => reachMeSettings.effective(principalId, botId).smsNumber;
+  deps.ownerCallLookup.numbersOf = (principalId) => reachMeSettings.entriesOf(principalId).map((entry) => entry.settings.smsNumber);
   deps.ownerCallLookup.voiceLine = async (turn) => {
     const mcp = deps.perspicaxMcp();
     if (!mcp) return { ok: false, error: "Perspicax is not linked on this server" };

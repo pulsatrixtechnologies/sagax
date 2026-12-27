@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
+import { shellTopbar } from "@/lib/shell-facts";
 import { useCaptionChrome, useMacInsetChrome } from "../DesktopCapabilities";
 import { RoutineTitle } from "../routines/RoutineRowMenu";
 
@@ -40,7 +41,7 @@ export function PanelPageHeader({ name, onBack, onClose, onRename, backLabel, cl
   const { macInset, browser } = useMacInsetChrome();
   return <>
     {(macInset || browser) && <div className="content-topbar-strip" />}
-    <div data-panel-page-header data-routine-detail-header className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
+    <div ref={shellTopbar} data-panel-page-header data-routine-detail-header className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
       <button type="button" aria-label={backLabel ?? t("botPanel.routines.back")} onClick={onBack} className={CIRCLE_BUTTON}><ChevronLeft size={18} strokeWidth={1.75} /></button>
       {onRename
         ? <span className="absolute inset-x-14 flex justify-center"><RoutineTitle name={name} editable onRename={onRename} className="truncate text-center text-[14px] font-semibold text-ink" /></span>

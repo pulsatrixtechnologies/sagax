@@ -199,3 +199,26 @@ describe("conversation threads mode", () => {
     expect(threadsModeOf(true, "sidebar")).toBe("sidebar");
   });
 });
+
+// #10941 (M-20261219-003): Inspired by Claude lists the conversations
+// themselves, so a click on one always opens it. The other layouts and the
+// stored choice do not move.
+describe("a layout that lists the conversations", () => {
+  it.each([[null, false], ["0", false], ["1", true]] as const)("opens each on its own in Inspired by Claude alone, with %s stored", async (stored, elsewhere) => {
+    const preference = await import("./thread-preferences");
+    const { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } = await import("./interface-layout");
+    if (stored !== null) local.setItem(preference.SHOW_THREADS_KEY, stored);
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      interfaceLayoutChoice.set(id);
+      const own = id === "claude";
+      expect(preference.useShowThreads(), id).toBe(own || elsewhere);
+      expect(preference.separateTranscripts(), id).toBe(own || elsewhere);
+      expect(preference.singleStreamTurnField(), id).toEqual({ singleStream: !(own || elsewhere) });
+      expect(preference.useLayoutOwnsConversations(), id).toBe(own);
+      // the person's own choice, as Settings shows it and as it is stored
+      expect(preference.useShowThreadsChoice(), id).toBe(elsewhere);
+      expect(local.getItem(preference.SHOW_THREADS_KEY)).toBe(stored);
+    }
+    interfaceLayoutChoice.set("sagax");
+  });
+});

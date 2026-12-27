@@ -150,3 +150,13 @@ it("restores hidden suggestions in the Dots draft after confirmation (#10748)", 
   await new Promise(resolve => setTimeout(resolve));
   expect(position()).toBe("hidden");
 });
+
+it("uses the column's Scheduled label when restoring the hidden place", async () => {
+  const { t } = await import("@/lib/i18n");
+  interfaceLayoutChoice.set("claude");
+  setUiLayout(hideInZone(defaultUiLayout(), "places", "routines"));
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(document.querySelector('[data-ui-customize-restore="routines"]')?.closest("li")?.textContent)
+    .toContain(t("sidebar.places.scheduled"));
+});

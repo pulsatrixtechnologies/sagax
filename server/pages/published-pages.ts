@@ -29,6 +29,7 @@
 // folders) and is cached in memory once read (a version never changes).
 // Caps: per person, per bot, per server, versions per page, total bytes.
 import { withoutRecordLinks } from "../../shared/record-cards.ts";
+import { PageSyncSettings } from "./page-sync-settings.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,8 @@ import { PageThumbnails } from "./page-thumbnails.ts";
 import { redactKnownSecrets } from "../redact.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
+import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
+import { joinLook, readThemes, resolveSkin, splitLook, type PersonThemes } from "./page-themes.ts";
 import type { DesignSystem } from "../../src/lib/design-systems.ts";
 import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
@@ -95,6 +98,7 @@ function conversationOnlyPage(): PageError {
 }
 
 export class PublishedPages {
+  readonly syncSettings: PageSyncSettings;
   private readonly file: string;
   private readonly contentDir: string;
   private readonly key: Buffer;
@@ -111,6 +115,8 @@ export class PublishedPages {
   /** Each person's look (src/lib/page-look.ts), kept apart from the index. */
   private readonly looksFile: string;
   private looksCache: Record<string, PageLook> | null = null;
+  /** The rest of each look, by revision (page-themes.ts), read with the looks. */
+  private themesCache: Record<string, PersonThemes> = {};
   /** Each person's own design systems (#2717), kept apart like the looks. */
   private readonly designs: PageDesignSystems;
   private indexUnreadable = false;
@@ -126,6 +132,7 @@ export class PublishedPages {
     this.clock = clock;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
+    this.syncSettings = new PageSyncSettings(join(dataDir, "page-sync"));
     this.contentDir = join(dataDir, "published-pages");
     this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
@@ -213,6 +220,7 @@ export class PublishedPages {
   private looks(): Record<string, PageLook> {
     if (this.looksCache) return this.looksCache;
     const out: Record<string, PageLook> = {};
+    const themes: Record<string, PersonThemes> = {};
     try {
       const raw = JSON.parse(readFileSync(this.looksFile, "utf8")) as unknown;
       if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.looks)) throw new Error("invalid looks");
@@ -220,13 +228,21 @@ export class PublishedPages {
         const look = sanitizePageLook(value);
         if (!look) throw new Error("invalid look");
         out[key] = look;
+        themes[key] = readThemes(isRecord(raw.themes) ? raw.themes[key] : undefined);
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.refuseUnreadable("looks");
     }
     this.looksUnreadable = false;
     this.looksCache = out;
+    this.themesCache = themes;
     return out;
+  }
+
+  private saveLooks(looks: Record<string, PageLook>, themes: Record<string, PersonThemes>): void {
+    writeFileAtomic(this.looksFile, JSON.stringify({ version: 1, looks, themes }), { mode: 0o600 });
+    this.looksCache = looks;
+    this.themesCache = themes;
   }
 
   /** Never turn an unreadable registry into an empty one. Keep failures
@@ -244,7 +260,16 @@ export class PublishedPages {
    * reading link of their pages is drawn in. `owner` is the page's ownerId,
    * "" for a one-person server's owner. */
   look(owner: string | undefined): PageLook | null {
-    return this.looks()[(owner ?? "").toLowerCase()] ?? null;
+    const key = (owner ?? "").toLowerCase();
+    const look = this.looks()[key];
+    return look ? joinLook(look, this.themesCache[key]!) : null;
+  }
+
+  /** The tokens a preview address stands for: its own over the theme of that
+   * person's it refers to (src/lib/page-theme.ts `s=`). */
+  skin(owner: string | undefined, look: { skin?: WidgetThemeTokens; revision?: string }): WidgetThemeTokens | undefined {
+    this.looks();
+    return resolveSkin(this.themesCache[(owner ?? "").toLowerCase()] ?? { kept: [] }, look.skin, look.revision);
   }
 
   /** Keep a person's look (checked again here); written only when it
@@ -253,11 +278,12 @@ export class PublishedPages {
     const look = sanitizePageLook(value);
     if (!look) return null;
     const key = (owner ?? "").toLowerCase();
-    const all = { ...this.looks() };
-    if (JSON.stringify(all[key] ?? null) === JSON.stringify(look)) return look;
-    all[key] = look;
-    writeFileAtomic(this.looksFile, JSON.stringify({ version: 1, looks: all }), { mode: 0o600 });
-    this.looksCache = all;
+    const looks = this.looks();
+    const split = splitLook(look, this.themesCache[key] ?? { kept: [] });
+    if (!split) return null;
+    if (JSON.stringify([looks[key], this.themesCache[key]]) !== JSON.stringify([split.look, split.themes])) {
+      this.saveLooks({ ...looks, [key]: split.look }, { ...this.themesCache, [key]: split.themes });
+    }
     return look;
   }
 
@@ -441,12 +467,14 @@ export class PublishedPages {
     const who = ownerId.trim().toLowerCase();
     if (!who) return;
     for (const page of this.list(who)) this.remove(page.id);
+    this.syncSettings.forget(who);
     this.designs.forgetPerson(who);
     const all = { ...this.looks() };
     if (!(who in all)) return;
+    const themes = { ...this.themesCache };
     delete all[who];
-    writeFileAtomic(this.looksFile, JSON.stringify({ version: 1, looks: all }), { mode: 0o600 });
-    this.looksCache = all;
+    delete themes[who];
+    this.saveLooks(all, themes);
   }
 
   list(ownerId: string | undefined): PageRecord[] {

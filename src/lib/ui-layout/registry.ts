@@ -39,7 +39,11 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
+  labelKey: id === "create-project" ? "sidebar.places.project"
+    : id === "create-markdown" ? "botPanel.library.kind.document"
+    : id === "create-presentation" ? "pages.kind.presentation"
+    : id === "create-design" ? "pages.kind.design"
+    : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -131,6 +135,41 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.composerBar",
     components: Object.freeze(composerComponents),
   },
+  composerContext: {
+    id: "composerContext",
+    labelKey: "ui.customize.zone.composerContext",
+    components: [
+      { id: "project", labelKey: "composer.context.project" },
+      { id: "bot", labelKey: "ui.customize.item.contextBot" },
+      { id: "place", labelKey: "ui.customize.item.contextPlace" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // One above the box, the other under it: moving one swaps them.
+  home: {
+    id: "home",
+    labelKey: "ui.customize.zone.home",
+    components: [
+      { id: "greeting", labelKey: "ui.customize.item.greeting" },
+      { id: "pages", labelKey: "chat.home.pages" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
+  // title and the others at the end of the tabs, then the tabs. "Make
+  // something new" has one place: it hides, it does not move.
+  library: {
+    id: "library",
+    labelKey: "botPanel.tab.library",
+    components: [
+      { id: "search", labelKey: "sidebar.search" },
+      { id: "view", labelKey: "library.view" },
+      { id: "create", labelKey: "sidebar.new" },
+      { id: "recents", labelKey: "library.tab.recents" },
+      { id: "pages", labelKey: "palette.typed.pages" },
+      { id: "chats", labelKey: "sidebar.places.conversations" },
+      { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "make", labelKey: "library.makeNew" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   sidebar: {
     id: "sidebar",
     labelKey: "ui.customize.zone.sidebar",
@@ -164,6 +203,12 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  // one place, on the pinned card's top row: it hides, it does not move
+  waitingActions: {
+    id: "waitingActions",
+    labelKey: "task.sheet.waiting",
+    components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
@@ -171,6 +216,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+    ],
+  },
+  accountEmail: {
+    id: "accountEmail",
+    labelKey: "settings.section.account",
+    components: [
+      { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
+      { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  usageBreakdown: {
+    id: "usageBreakdown",
+    labelKey: "settings.section.usage",
+    components: [
+      { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
+      { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
     ],
   },
   reviewChoices: {
@@ -228,6 +289,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "time", labelKey: "ui.customize.item.messageTime" },
       { id: "caption", labelKey: "ui.customize.item.caption" },
+      { id: "finalCapture", labelKey: "chat.finalScreen" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   videoTools: {
@@ -298,7 +360,6 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       BUILT_IN_SECTION_ID,
       "accountUsage",
       "placesInbox",
-      "threadOwner",
     ];
   }
   if (zoneId === "conversationHeader") return [...CONVERSATION_HEADER_COMPONENT_IDS];

@@ -34,6 +34,8 @@ export interface InboxOutcome {
   decision: InboxDecision;
   /** the answer in words, when the card gave one */
   detail?: string;
+  /** after "Always allow" on a card whose yes covers its words: whether a rule was kept (D-20261226-002) */
+  ruleKept?: boolean;
 }
 
 /** One line of the Waiting stack: a request, its outcome once answered, or one of the app's notices.
@@ -142,7 +144,7 @@ export interface InboxTrayList {
   setJournalDays: (days: number) => void;
   bulk: InboxBulk;
   changingIgnore: string | null;
-  onDecided: (entry: InboxApproval, decision: InboxDecision, detail?: string) => void;
+  onDecided: (entry: InboxApproval, decision: InboxDecision, detail?: string, ruleKept?: boolean) => void;
   onDecideFailed: (key: string) => void;
   changeIgnored: (entry: InboxApproval, ignored: boolean) => Promise<void>;
   restoreAll: () => Promise<void>;
@@ -251,8 +253,8 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     setAnswered((was) => new Map(was).set(key, Date.now()));
     setSelected((was) => (was === key ? selectionAfterRemoval(keysRef.current, key) : was));
   }, []);
-  const onDecided = useCallback((entry: InboxApproval, decision: InboxDecision, detail?: string) => {
-    setOutcomes((was) => new Map(was).set(entry.key, { entry, decision, ...(detail ? { detail } : {}) }));
+  const onDecided = useCallback((entry: InboxApproval, decision: InboxDecision, detail?: string, ruleKept?: boolean) => {
+    setOutcomes((was) => new Map(was).set(entry.key, { entry, decision, ...(detail ? { detail } : {}), ...(ruleKept === undefined ? {} : { ruleKept }) }));
     settle(entry.key);
     void refresh();
   }, [settle, refresh]);

@@ -57,8 +57,8 @@ export function AskCard({
       // card's width, the whole message column: one card, one width.
       className={ASK_CARD_SURFACE}
     >
-      <div className={cn("flex min-w-0 gap-2", plain ? "items-start" : "items-center")}>
-        {icon && <span aria-hidden="true" className="flex shrink-0 text-accent-text">{icon}</span>}
+      <div className={cn("flex min-w-0 gap-2", plain ? "items-start" : "items-start [&>*]:min-h-[18px]")}>
+        {icon && <span aria-hidden="true" className="flex shrink-0 items-center self-start text-accent-text">{icon}</span>}
         {/* the direction goes on the text, not the box: an English title
             in a right-to-left chat still sits beside its icon */}
         <div
@@ -66,8 +66,9 @@ export function AskCard({
             "min-w-0 flex-1",
             plain
               ? "break-words text-[15px] font-semibold leading-6 text-ink"
-              : "truncate text-[13.5px] font-semibold text-accent-text",
+              : "line-clamp-2 break-words text-[13.5px] font-semibold leading-[18px] text-accent-text",
           )}
+          title={typeof title === "string" ? title : undefined}
         >
           <bdi dir="auto">{title}</bdi>
         </div>

@@ -188,7 +188,7 @@ const ROWS = {
 export type View = string[][];
 
 function read(host: HTMLElement): View {
-  return Object.values(ROWS).map((row) => [...host.querySelectorAll<HTMLElement>(`${row} [data-ui-movable]`)].map((node) => {
+  return Object.values(ROWS).map((row) => [...host.querySelectorAll<HTMLElement>(`${row} [data-ui-zone="composerBar"][data-ui-movable]`)].map((node) => {
     const id = node.dataset.uiMovable!;
     return isRing(id) && !node.querySelector("[data-composer-meter]") ? `${id}~` : id;
   }));

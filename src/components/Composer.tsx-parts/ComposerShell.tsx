@@ -42,6 +42,7 @@ import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
+import { ComposerContext } from "./ComposerContext";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { ComposerDraftPlayer, useDraftReadError } from "./DraftReadAloud";
 import { sendBlockStops } from "@/lib/send-state";
@@ -120,7 +121,7 @@ export function ComposerShell({
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
   const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
-    attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
+    attachmentNotice, setAttachmentNotice, engineSupportsImages, picturesUnread } = draft;
   const {
     setCaret, setDismissedAt, setDismissedSlashAt,
     inputRef, mentionListRef, commandListRef, fileInput, modelMenu, composerRowRef,
@@ -267,6 +268,7 @@ export function ComposerShell({
             listRef={mentionListRef}
             className={mentionMotion.className}
             exitProps={mentionMotion.exitProps}
+            documentTopicLimit={commands.documentTopicLimit}
             candidates={candidates}
             highlight={highlight}
             roomPeopleCount={roomPeople.length}
@@ -297,7 +299,8 @@ export function ComposerShell({
           onRemove={removeAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current: typeof attachments) => current.map((attachment: (typeof attachments)[number]) => attachment.id === citation.id ? citation : attachment))}
           onDisplayInChatBox={displayPasteInChatBox}
-          allowImages={engineSupportsImages}
+          allowImages={engineSupportsImages || picturesUnread !== null}
+          picturesUnread={picturesUnread}
           notice={attachmentNotice}
           onNotice={setAttachmentNotice}
           onPendingChange={(pending: boolean) => changeDraftAttachmentPending(draftIdValue, pending)}
@@ -585,7 +588,8 @@ function composerSlotNodes(p: AnyProps) {
   // over the box's backdrop, which starts in this row
   const aboveMeter = outMeter("above", null, null);
   const beside = meters.byModel ? movable("context", contextRing) : null;
-  const underNote = under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
+  const underNote = under.context && bot && !group ? <ComposerContext bot={bot} threadId={threadId} />
+    : under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
   const underModelChip = modelUnder && bot ? <>{meters.byModel === "before" && beside}{underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />)}{meters.byModel === "after" && beside}</> : null;
   const belowRow = planRing && placement === "below"
     ? outMeter("below", underNote, underModelChip)

@@ -106,16 +106,18 @@ describe.each(INTERFACE_LAYOUT_IDS)("the reference's second chords in the shell'
   });
 });
 
-it("opens New chat and cycles both workspace arrangements in Dots", async () => {
+// D-20261226-016: the chord wears the next layout in Dots, and is that layout's own from then on
+it("opens New chat in Dots, and Cmd+Shift+B changes the layout before it ever opens the bot's screen", async () => {
   await mount("dots");
   expect(await press("n", { metaKey: true })).toBe(true);
   expect(container.querySelector("[data-compose=chat]")).not.toBeNull();
   await press("n", { metaKey: true });
   try {
-    for (const open of [true, false]) {
-      expect(await press("B", { metaKey: true, shiftKey: true })).toBe(true);
-      expect(isScreenPanelOpen()).toBe(open);
-    }
+    expect(await press("B", { metaKey: true, shiftKey: true })).toBe(true);
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+    expect(isScreenPanelOpen()).toBe(false);
+    expect(await press("B", { metaKey: true, shiftKey: true })).toBe(true);
+    expect(isScreenPanelOpen()).toBe(true);
   } finally {
     setScreenPanelOpen(false);
   }

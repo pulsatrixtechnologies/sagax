@@ -5,6 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  waitingActions: { done: [0, 0, 112, 28] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -15,7 +16,7 @@ export const boxes = {
     source: [3, 3, 24, 24], restart: [29, 3, 24, 24], fullscreen: [55, 3, 24, 24],
   },
   messageActions: { react: [0, 0, 24, 24], reply: [26, 0, 24, 24], speak: [52, 0, 24, 24], more: [78, 0, 24, 24] },
-  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21] },
+  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21], finalCapture: [0, 0, 208, 54] },
   videoTools: {
     play: [0, 0, 34, 34], back: [36, 0, 34, 34], forward: [72, 0, 34, 34], time: [108, 8, 72, 18],
     sound: [182, 0, 120, 34], pip: [304, 0, 34, 34], popout: [340, 0, 34, 34], more: [404, 0, 34, 34],
@@ -26,6 +27,13 @@ export const boxes = {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     context: [480, 9, 28, 28], usage: [516, 9, 28, 28], voice: [627, 9, 48, 28],
   },
+  composerContext: { project: [0, 0, 78, 28], bot: [0, 0, 84, 28], place: [86, 0, 68, 28] },
+  home: { greeting: [0, 0, 296, 40], pages: [0, 0, 656, 178] },
+  library: {
+    search: [716, 3, 240, 28], view: [792, 48, 56, 28], create: [860, 48, 96, 28],
+    recents: [0, 46, 52, 32], pages: [78, 46, 40, 32], chats: [144, 46, 92, 32], scheduled: [262, 46, 48, 32],
+    make: [0, 108, 956, 134],
+  },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
@@ -33,9 +41,10 @@ export const boxes = {
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
+    "create-project": [37, 130, 234, 36], "create-markdown": [37, 168, 234, 36],
+    "create-presentation": [37, 206, 234, 36], "create-design": [37, 244, 234, 36],
     "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
-    threadOwner: [190, 291, 64, 16],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],
@@ -66,11 +75,14 @@ export const boxes = {
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
   },
+  accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],
     pages: [8, 174, 263, 36], routines: [8, 212, 263, 36], capabilities: [8, 250, 263, 36],
+    projects: [8, 118, 304, 32], library: [8, 152, 304, 32],
   },
 } as const satisfies Record<string, Record<string, Box>>;

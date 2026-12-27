@@ -151,7 +151,7 @@ describe("the Dots layout's left column", () => {
     const sidebar = list()!;
     const rows = (attribute: string) => [...sidebar.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
     if (layout === "claude") {
-      expect(places(sidebar)).toEqual(["new", "library", "search"]);
+      expect(places(sidebar)).toEqual(["new", "search", "library", "routines", "capabilities"]);
       expect(rows("data-sidebar-thread-row")).toEqual(["t-atlas-2", "t-atlas", "t-iris"]);
     } else {
       expect(rows("data-sidebar-section-id")).toEqual(["section:Ops"]);

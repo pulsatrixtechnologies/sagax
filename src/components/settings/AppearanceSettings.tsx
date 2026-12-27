@@ -30,7 +30,7 @@ import { hiddenSidebarRows } from "@/lib/sidebar-hidden-entries";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { viewerActorId } from "@/lib/viewer";
 import { setShowAllHistory, useShowAllHistory } from "@/lib/panel-visibility";
-import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
+import { chooseThreadsView, useLayoutOwnsConversations, useShowThreads, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
 import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, type PersonalizeGroup } from "@/lib/personalize-preferences";
@@ -415,6 +415,8 @@ function ThreadsViewRow() {
   const enabled = useShowThreadsChoice();
   const location = useThreadsLocationChoice();
   const value: ThreadsView = enabled ? location : "hidden";
+  // a layout that lists the conversations opens each on its own (#10941)
+  if (useLayoutOwnsConversations()) return null;
   return (
     <CompactRow label={t("settings.threadsView.title")} rowId="threadsView">
       <PillSelect<ThreadsView>
@@ -434,7 +436,7 @@ function ThreadsViewRow() {
 /** One conversation only: how long away (or quiet) before coming back opens
  * a fresh topic (src/lib/fresh-topic.ts). Hidden while threads show. */
 function FreshTopicRow() {
-  const enabled = useShowThreadsChoice();
+  const enabled = useShowThreads();
   const hours = useFreshTopicAfter();
   if (enabled) return null;
   return (

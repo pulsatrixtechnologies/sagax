@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { viewerActorId } from "@/lib/viewer";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
@@ -24,6 +25,7 @@ import { useRailLayout } from "./DotsList";
 import { UiMovable, useUiCustomize } from "./ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { PlacesOrganizer } from "./PlacesOrganizer";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { Sidebar } from "./Sidebar";
 
@@ -40,6 +42,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const layout = useInterfaceLayout();
   const savedDensity = useSidebarDensity();
   const places = layout.left === "places";
+  const viewer = useStoreSelector((state) => viewerActorId(state.config));
   const rail = useRailLayout() && viewport !== "phone";
   const listShown = !rail || (viewport === "wide" && savedDensity !== "icons");
   // A drawer left open while the window widens past a phone would keep its
@@ -66,7 +69,8 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const chat = useStoreSelector(s => s.activeView === "chat" && !!s.selectedId);
   const customize = useUiCustomize();
   const focused = focus && chat && !customize.active;
-  const sidebar = folded ? <ExpandPlaces /> : (
+  // Keep the sections window available from the library even when folded.
+  const sidebar = folded ? <PlacesOrganizer key={viewer} viewer={viewer}><ExpandPlaces /></PlacesOrganizer> : (
     <>
       <button
         type="button"

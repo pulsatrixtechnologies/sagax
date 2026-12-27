@@ -12,6 +12,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { closePagePanel, closeSideArtifact, latestPageVersionIn, renameOpenPage, useOpenPage, useSideArtifact } from "@/lib/open-page";
 import { sideReading } from "@/lib/side-reading";
+import { useShellFocusCover } from "@/lib/shell-facts";
 import type { Bot } from "@/state/store";
 import { ClaudeArtifactPanelView, SideBackButton } from "../ClaudeArtifactPanelView";
 import { PageSurface } from "../PageViewer";
@@ -22,6 +23,8 @@ function SideReaderLayer({ opening, label, pageId, onBack, children }: { opening
   const rootRef = useRef<HTMLDivElement>(null);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+  // an artifact reads no page panel, so the row only hears of a cover while one is up
+  useShellFocusCover(rootRef, pageId !== undefined);
   // each new reading takes the focus once, like a pushed page
   useEffect(() => {
     const root = rootRef.current;

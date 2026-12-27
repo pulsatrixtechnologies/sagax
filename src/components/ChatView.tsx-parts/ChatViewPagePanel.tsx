@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { useFullPage } from "@/lib/focus-pins";
+import { shellFocusCover } from "@/lib/shell-facts";
 import { useApprovalLayer } from "@/lib/approval-visibility";
 import { useLayoutEffect, type Dispatch, type RefObject } from "react";
 import { BotAvatar } from "../Avatar";
@@ -155,6 +156,7 @@ export function ChatViewPagePanel({
   ) : undefined;
   const surface = (
     <div
+      ref={shellFocusCover}
       data-approval-layer={pageCover ? "" : undefined}
       data-page-panel={openPage.pageId}
       data-page-surface-mode={pageChatSurface}

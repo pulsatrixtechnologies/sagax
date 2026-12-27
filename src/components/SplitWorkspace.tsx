@@ -287,6 +287,7 @@ function ChildSlot({ node, share, row, main, children }: { node: SplitNode; shar
     <>
       {children}
       <div
+        data-split-child="" data-split-main={hasMain ? "" : undefined}
         className={cn("relative flex min-h-0 min-w-0", !hasMain && "max-md:hidden", hasMain && "max-md:!flex-[1_1_0px]")}
         style={{ flex: `${share} 1 0px`, ...(row ? { minWidth: 240 } : { minHeight: 160 }) }}
       >

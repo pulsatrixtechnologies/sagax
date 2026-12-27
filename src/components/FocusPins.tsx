@@ -2,10 +2,11 @@ import { useUiLayout } from "@/lib/ui-layout/preference";
 import { focusPlacement } from "@/lib/ui-layout/conversation-header-order";
 import { openBotThread } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { ArrowLeft, ArrowUpRight, Users } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { changeFocus, useFocusPins } from "@/lib/focus-pins";
+import { useShellFocusRail } from "@/lib/shell-facts";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -49,6 +50,8 @@ export function FocusRail() {
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const selected = useStoreSelector(s => s.selectedId);
   const rail = focusPlacement(useUiLayout().zones.conversationHeader, "pinRail");
+  const railRef = useRef<HTMLDivElement>(null);
+  useShellFocusRail(railRef, rail);
   const groupThread = useStoreSelector(s => s.groups.find(group => group.id === selected)?.threadId);
   const home = bots.find(bot => !bot.hidden && isViewersPrimaryBot(bot, viewer));
   function item(name: string, bot?: Bot, pin?: AttentionThread) {
@@ -68,7 +71,7 @@ export function FocusRail() {
       <span className="max-w-14 truncate text-[11px] font-medium max-drawer:hidden">{name}</span>
     </button>;
   }
-  return <div data-focus-rail={rail} className="pointer-events-none absolute inset-0 z-30">
+  return <div ref={railRef} data-focus-rail={rail} className="pointer-events-none absolute inset-0 z-30">
     <div className="pointer-events-auto absolute right-3 top-3"><FocusToggle /></div>
     {rail !== "hidden" && (home || pins.length > 0) && <nav aria-label={t("sidebar.pinnedThreads.title")}
       className="window-no-drag pointer-events-auto absolute left-3 top-1/2 flex max-h-[80%] -translate-y-1/2 flex-col gap-1 overflow-auto rounded-3xl border border-hairline bg-panel p-1 shadow-md max-drawer:top-1 max-drawer:max-w-[calc(100%-9rem)] max-drawer:translate-y-0 max-drawer:flex-row">

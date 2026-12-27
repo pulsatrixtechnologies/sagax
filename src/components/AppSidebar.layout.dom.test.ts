@@ -69,6 +69,7 @@ function Shell() {
     settingsOpen: state.settingsOpen,
   });
   return createElement("div", {
+    className: "app-shell-row",
     "data-app-shell-row": "", "data-drawer-state": drawerOpen ? "open" : "closed",
     onClickCapture: drawerOpen ? noteDrawerAction : undefined,
   },
@@ -400,6 +401,9 @@ it("returns to the same sidebar and marks a reply only on its pin until opened",
   const original = aside();
   const density = savedDensity();
   await act(async () => focusPins.set("on"));
+  // the row wears what the focus CSS reads, so the rail is never asked for with :has()
+  const railMark = () => container.querySelector(".app-shell-row")!.hasAttribute("data-shell-focus-rail");
+  expect(railMark()).toBe(true);
   const marked = () => container.querySelector("[data-pin-unread]")?.closest("[data-focus-pin]")?.getAttribute("data-focus-pin");
   expect(marked()).toBeUndefined();
   state = { ...state, bots: state.bots.map(b => b !== other ? b : { ...b, tasks: b.tasks!.map(task => ({ ...task, unread: true })) }) };
@@ -415,6 +419,7 @@ it("returns to the same sidebar and marks a reply only on its pin until opened",
   expect(marked()).toBeUndefined();
   await act(async () => container.querySelector<HTMLButtonElement>("[data-pin-toggle]")!.click());
   expect(container.querySelector("[data-focus-rail]")).toBeNull();
+  expect(railMark()).toBe(false);
   expect(aside()).toBe(original);
   expect(savedDensity()).toBe(density);
 });

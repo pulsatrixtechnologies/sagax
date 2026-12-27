@@ -73,6 +73,27 @@ export const dockPinned = refOf((node) => {
   return () => { for (const leave of undo) leave(); };
 });
 
+/** The focus rail, a column of the row: there, and where it stands (the way `.app-shell-row:has(> [data-focus-rail])`
+ * and its "end" and "hidden" values read it). */
+export function useShellFocusRail(rail: RefObject<Element | null>, stand: string) {
+  useLayoutEffect(() => {
+    const node = rail.current;
+    if (!node) return;
+    return both(columnOfRow("data-shell-focus-rail"),
+      stand === "end" ? columnOfRow("data-shell-focus-rail-end") : () => none,
+      stand === "hidden" ? columnOfRow("data-shell-focus-rail-hidden") : () => none)(node);
+  }, [rail, stand]);
+}
+
+const focusCover = inRow("data-shell-focus-cover");
+/** A page panel or the library stage drawn over the app: while the rail stands it hides, the way
+ * `.app-shell-row:has([data-page-panel], [data-library-stage])` read it. */
+export const shellFocusCover = refOf(focusCover);
+/** The same fact for an element that keeps its own ref and wears the panel only some of its life. */
+export function useShellFocusCover(node: RefObject<Element | null>, covered: boolean) {
+  useLayoutEffect(() => (node.current && covered ? focusCover(node.current) : undefined), [node, covered]);
+}
+
 /** A request to read whole, open in a conversation: every column around it says so. */
 export const requestOpen = refOf((node) => {
   const undo: (() => void)[] = [];

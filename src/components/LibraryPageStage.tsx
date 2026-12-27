@@ -4,10 +4,11 @@ import type { LibraryPage } from "@/lib/library-page";
 import { EmbeddedLibraryPage } from "./EmbeddedLibraryPage";
 import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { PageSurface } from "./PageViewer";
+import { shellFocusCover } from "@/lib/shell-facts";
 
 export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose(): void }) {
   return (
-    <main data-library-stage="" className="absolute inset-0 z-[41] flex min-h-0 min-w-0 flex-col bg-app">
+    <main ref={shellFocusCover} data-library-stage="" className="absolute inset-0 z-[41] flex min-h-0 min-w-0 flex-col bg-app">
       {page.kind !== "reader" ? (
         // every page, one that refreshes itself included, in the one reader (D-20261211-001)
         <LibraryPageSurface page={page} onClose={onClose} />

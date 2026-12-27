@@ -61,8 +61,11 @@ const WORK_EFFORT: Readonly<Record<AutoTaskClass, readonly EffortLevel[]>> = {
 
 /** The effort plain Auto gives one piece of work on the model it picked, among
  * the levels that model takes. None for a model of the person's own that
- * announces no level: a strict server refuses a field it does not know. */
+ * announces no level: a strict server refuses a field it does not know. None
+ * on Grok Build either: its level is a launch argument, and one that changed
+ * from turn to turn would relaunch the engine. */
 export function effortForWork(taskClass: AutoTaskClass, engine: AutoEngine, model: string): EffortLevel | undefined {
+  if (engine.driverKind === "grokAgent") return undefined;
   const row = [...engine.models.options, ...(engine.unranked ?? [])].find((option) => option.id === model);
   if (!row || (!row.effortLevels && (row.local || row.localNetwork || row.custom))) return undefined;
   return effortForMode(WORK_EFFORT[taskClass], modelNativeEffortLevels(row, engine.effortLevels));

@@ -107,10 +107,10 @@ describe("a mode in the turn's pick", () => {
     const ask = (text: string, effort?: "low" | "medium" | "high" | "max", mode?: "fast" | "expert" | "heavy", role: "orchestration" | "continue" = "orchestration") =>
       real({ bot: { ...bot(mode), modelSelection: { ...bot(mode).modelSelection, ...(effort ? { effort } : {}) } }, threadId: "t1", speaker, role, text })?.pick;
 
-    it("nothing clicked: Auto decides the level too, turn by turn", () => {
-      // a turn Auto hands to Heavy runs at Heavy's level, an ordinary one at the level its work calls for (#5658)
+    it("nothing clicked: Auto decides, turn by turn (no level of the person's is added)", () => {
+      // a turn Auto hands to Heavy runs at Heavy's level, an ordinary one on Grok Build at the engine's own (none sent)
       expect(ask(RISKY)).toMatchObject({ autoHeavy: "risky", selection: { effort: "high" } });
-      expect(ask("hello there")?.selection.effort).toBe("low");
+      expect(ask("hello there")?.selection.effort).toBeUndefined();
     });
 
     it.each(["low", "medium", "high"] as const)("a level clicked, %s, runs every turn: whatever model and engine Auto takes, a turn it hands to Heavy included", (level) => {

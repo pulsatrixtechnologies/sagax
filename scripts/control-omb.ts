@@ -338,6 +338,7 @@ export interface VerificationServer {
  * throwaway DATA_DIR and config.json exist and before the server child is
  * spawned, so lot 5 migration can absorb seeded marketplace state. */
 export interface VerificationLaunchOptions {
+  fixtureBin?: string;
   prepareDataDir?: (dataDir: string) => void | Promise<void>;
 }
 
@@ -512,6 +513,9 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   if (parentEnv.SAGAX_TEST_FAIL_AUDIO_APPEND_ONCE) {
     childEnv.SAGAX_TEST_FAIL_AUDIO_APPEND_ONCE = parentEnv.SAGAX_TEST_FAIL_AUDIO_APPEND_ONCE;
   }
+  // Room dispatch e2e fault injection (#10558): marker-file faults inside the
+  // fixture server (see dispatch-setup-faults.mjs).
+  if (parentEnv.SAGAX_TEST_DISPATCH_SETUP_FAULTS === "1") childEnv.SAGAX_TEST_DISPATCH_SETUP_FAULTS = "1";
   // No-phone-home e2e: where the fixture logs every outbound connection
   // (server/testing/network-audit.mjs).
   if (parentEnv.SAGAX_TEST_NETWORK_AUDIT) childEnv.SAGAX_TEST_NETWORK_AUDIT = parentEnv.SAGAX_TEST_NETWORK_AUDIT;
@@ -555,6 +559,7 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
   return [
     "--experimental-strip-types",
     ...(childEnv.SAGAX_TEST_FAIL_AUDIO_APPEND_ONCE === "1" ? hook("fail-audio-append-once.mjs") : []),
+    ...(childEnv.SAGAX_TEST_DISPATCH_SETUP_FAULTS === "1" ? hook("dispatch-setup-faults.mjs") : []),
     ...(childEnv.SAGAX_TEST_NETWORK_AUDIT ? hook("network-audit.mjs") : []),
     ...(childEnv.SAGAX_TEST_DESKTOP_OWNER_TOKEN || childEnv.SAGAX_TEST_DESKTOP_IPC === "1" ? hook("desktop-parent.mjs") : []),
     ...(childEnv.SAGAX_TEST_APPROVAL_CLOCK === "1" ? hook("approval-clock-hooks.mjs") : []),
@@ -647,6 +652,7 @@ export async function launchVerificationServer(
   const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
   // Opt-in live Local VM fixture: keep the temporary home and fake engine,
   // granting only the explicitly selected machine connection and static UI.
+  if (options?.fixtureBin) childEnv.PATH = [options.fixtureBin, childEnv.PATH].join(delimiter);
   if (localVm) Object.assign(childEnv, {
     SAGAX_EXTRA_PATH: [localVm.binDir, ...(process.platform === "win32" ? [join(childEnv.SYSTEMROOT || "C:\\Windows", "System32")] : [])].join(delimiter),
     CONTAINER_HOST: localVm.host,

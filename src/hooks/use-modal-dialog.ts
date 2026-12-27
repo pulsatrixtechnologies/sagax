@@ -6,7 +6,9 @@
 // descendant React handlers and document-level menus have seen the event.
 import { useEffect, useRef, type RefObject } from "react";
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// Tab skips a tabindex of -1, whatever wears it (the rows of a list the field drives).
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]'
+  .split(", ").map((control) => `${control}:not([tabindex="-1"])`).join(", ");
 
 /** The dialog element should carry `tabIndex={-1}` so it can take focus when
  * it has no field to start in. Bind it for as long as the dialog is mounted. */

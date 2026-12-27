@@ -163,7 +163,10 @@ async function history(seed: number): Promise<string | null> {
 describe("a followed project folder, over random histories", () => {
   it("never loses a version a person wrote", async () => {
     const replay = process.env.PROJECT_MODEL_SEED;
-    const seeds = replay ? [Number(replay)] : Array.from({ length: Number(process.env.PROJECT_MODEL_SEEDS) || 200 }, (_, index) => index + 1);
+    // Real filesystem operations took over 600 s for 200 histories on Windows.
+    // Keep full 40-step histories there and allow explicit longer runs.
+    const defaultSeeds = process.platform === "win32" ? 20 : 200;
+    const seeds = replay ? [Number(replay)] : Array.from({ length: Number(process.env.PROJECT_MODEL_SEEDS) || defaultSeeds }, (_, index) => index + 1);
     const failures: string[] = [];
     for (const seed of seeds) {
       const failure = await history(seed);

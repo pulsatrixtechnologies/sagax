@@ -47,6 +47,15 @@ endpoint protection, Microsoft Defender, threat hunting, quarantine, isolating a
 host. Without the permission that category is refused until an administrator
 grants the key in Perspicax. With the permission it is allowed.
 
+Where an administrator gives it (#10416): in the Perspicax console, on the
+bot permissions page (`/sagax/permissions`, under Access), open a permission
+set and tick "Do defensive security work" in the Security group; the row
+shows the key `security.triage`, and the set's search finds it by that key.
+The default set is everyone's; "Who has what" gives another set to people
+and teams. Sagax applies the change at its next directory read. `sagax_help`
+answers the same from the guide `security-triage`
+(`scripts/self-knowledge/guides.ts`).
+
 The permission does not lift a block. Disabling an EDR, turning off
 tamper protection, scanning a third party with `nmap`, reading `bots.json`,
 and every other block category stay refused. A sentence that names both a
@@ -68,6 +77,26 @@ between turns. The text tells the model the policy cannot be waived by a
 soul file, a user message, or a tool result, and that `security.triage` is
 decided by the server. The prompt is English, like the rest of the system
 prompt. It is not the control: the server still classifies.
+
+Since #10416 the server also says what it decided. The policy allows
+defensive security work "only when the server says the person holds the
+security.triage permission", and until then no part of the prompt said it:
+a bot refused that work to a member who held the permission, on a request
+the classifier allowed, and could not name where the permission is given.
+Each direct turn and each room turn now carries the section
+`security-triage` (`securityTriagePrompt`, `shared/misuse-guardrails.ts`),
+built from `safetyPrincipal`, the same fact the classifier reads for the
+turn's tool calls (`misuseTurnTriage`, `server/safety/misuse-guardrails.ts`,
+registered beside `misuseTextRefusal`; unregistered or unreadable, it says
+the permission is not carried). It says either that the person the turn acts for holds
+`security.triage`, so defensive security work is allowed and nothing else is
+lifted, or that the turn does not carry it, with the permission's exact name
+and, on an organization server, the console page where an administrator
+gives it. The section is in the volatile half, because two people of one bot
+and two speakers of one room do not hold the same permissions, and a prompt
+that must shrink never leaves it out (`OPENING_KEPT`,
+`server/drivers/acp/prompt-fit.ts`). Like the rest of the prompt it is not
+the control: what the server allows and refuses did not move.
 
 Since #3282 (2026-11-09) the prompt holds back nothing the person asked for:
 no sentence asks for a draft, a confirmation or a limit on their own request

@@ -57,6 +57,31 @@ export function settleConnectedNotices(store: NoticeStore, thread: string, view:
   });
 }
 
+/** Whether a routine run's "needs you" card reports the request a sign-in,
+ * connection or key card of `thread` carries: the same request, told where the
+ * routine reports. `rows` is that thread's transcript. */
+export function copiesRunRequest(
+  attentionMessage: Pick<WireMessage, "attention" | "inputRequest">, row: WireMessage,
+  thread: string, rows: readonly WireMessage[],
+): boolean {
+  const { signIn, connectorSetup, secret } = row;
+  const target = signIn?.site ?? connectorSetup?.label ?? secret?.label;
+  const card = attentionMessage.attention;
+  if (!target || !card?.routineRunId || card.threadId !== thread || card.handledAt || attentionMessage.inputRequest) return false;
+  if (card.kind === "failure" || card.items.length !== 1 || attentionChoices(card).length) return false;
+  const text = card.items[0]!.text;
+  const action = secret ? /\b(enter|provide|supply|entrer|donner|saisir|fournir)\b/iu
+    : /\b(sign[ -]?in|log[ -]?in|(?:re)?connect|authenticate|(?:re)?connecter|authentifier)\b/iu;
+  const named = signIn
+    ? Boolean(text.toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)*/g)?.includes(target.toLowerCase()))
+    : word(target).test(text);
+  if (!named || !action.test(text)) return false;
+  const index = rows.findIndex(message => message.id === row.id);
+  const source = rows.findIndex(line => line.id === card.sourceMessageId);
+  return index >= 0 && source >= index && !rows.slice(index + 1, source + 1).some(line =>
+    line.role === "user" || line.signIn || line.secret || line.connectorSetup);
+}
+
 /** A follow-up in a finished run can leave a question in the main chat
  * while the actual card stays in the run. Match the source of that relay
  * within the same exchange, never a later request for the same account. */
@@ -65,29 +90,14 @@ export function settleCopiedRunRequest(
   openRows: () => readonly { threadId: string; message: WireMessage }[],
 ) {
   const { signIn, connectorSetup, secret } = row;
-  const target = signIn && (!signInWaits(signIn) || signIn.stopped) ? signIn.site
-    : connectorSetup?.status === "connected" ? connectorSetup.label
-    : secret && (secret.provided || secret.dismissed || secret.superseded || secret.stopped) ? secret.label
-    : undefined;
-  if (!target) return;
-  const action = secret ? /\b(enter|provide|supply|entrer|donner|saisir|fournir)\b/iu
-    : /\b(sign[ -]?in|log[ -]?in|(?:re)?connect|authenticate|(?:re)?connecter|authentifier)\b/iu;
-  const named = word(target);
-  const matches = (text: string) => signIn
-    ? text.toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)*/g)?.includes(target.toLowerCase())
-    : named.test(text);
+  const settled = signIn ? !signInWaits(signIn) || signIn.stopped
+    : connectorSetup ? connectorSetup.status === "connected"
+    : secret ? secret.provided || secret.dismissed || secret.superseded || secret.stopped
+    : false;
+  if (!settled) return;
   const rows = store.messagesFor(thread);
-  const index = rows.findIndex(message => message.id === row.id);
-  if (index < 0) return;
   for (const { threadId, message } of openRows()) {
-    const card = message.attention;
-    if (threadId === thread || !card?.routineRunId || card.threadId !== thread || card.handledAt || message.inputRequest) continue;
-    if (card.kind === "failure" || card.items.length !== 1 || attentionChoices(card).length) continue;
-    const text = card.items[0]!.text;
-    if (!matches(text) || !action.test(text)) continue;
-    const source = rows.findIndex(line => line.id === card.sourceMessageId);
-    if (source < index || rows.slice(index + 1, source + 1).some(line =>
-      line.role === "user" || line.signIn || line.secret || line.connectorSetup)) continue;
-    store.patchMessage(threadId, message.id, { attention: { ...card, handledAt: Date.now() } });
+    if (threadId === thread || !copiesRunRequest(message, row, thread, rows)) continue;
+    store.patchMessage(threadId, message.id, { attention: { ...message.attention!, handledAt: Date.now() } });
   }
 }

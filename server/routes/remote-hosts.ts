@@ -70,6 +70,7 @@ export function createRemoteHostsRoutes(deps: {
         online: unattendedHostOnline(row, at),
         section: placed.get(row.hostId)?.section ?? null,
         ...(row.os ? { os: row.os } : {}),
+        ...(row.sharedBy ? { shared: true as const } : {}),
         access: chosen.get(row.hostId) ?? "always",
       }));
       return json(res, 200, { available: listed.available, hosts, ...(listed.reason ? { reason: listed.reason } : {}) });

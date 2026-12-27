@@ -11,6 +11,7 @@
 //      =history | journal   the tray on that tab
 //      =ignored the Ignored view, one request set aside
 //      =groups  one bot asked the same thing three times, and two near copies beside it [D-20261212-104]
+//      =routine | act   one card whose yes covers its words (wire.ts wholeText), &steps=<n> steps long (default 1)
 // &n=0|3|40 &scope=org &today=1 &routine=1 &xpost=1 &held=1 &notices=1 keep
 // the meaning they had on the Approvals screen's page.
 import type { InboxApproval, InboxHeldSignal, InboxHistoryEntry, InboxLostAccess, InboxPayload, InboxTab } from "../../shared/approvals-inbox";
@@ -105,7 +106,22 @@ function groupFixtures(): InboxApproval[] {
   return asked.map(([text, age], i) => ({ ...question(i, 0, age, { title, text, options }), threadId: "t-groups", key: `t-groups:req-${i}` }));
 }
 
+/** A routine to create, or what a bot would do: a yes to it covers its words, and it offers "Always allow". */
+function wordsFixture(routine: boolean): InboxApproval {
+  const steps = Array.from({ length: Number(params.get("steps")) || 1 }, (_, i) => FR ? `${i + 1}. Lis le message ${i + 1}, puis classe-le.` : `${i + 1}. Read message ${i + 1}, then file it.`);
+  const name = FR ? "Factures" : "Invoices";
+  const subtitle = routine ? `${FR ? "Nom : " : "Name: "}${name}\n\nInstructions${FR ? " " : ""}:\n${steps.join("\n")}` : `${name} · ${steps.join(" ")}`;
+  return permission(960, 0, 2, routine ? "schedule_routine" : "agents__sagax_act", { target: { routine: name } }, { threadTitle: name }, {
+    title: FR ? `Planifier « ${name} » ?` : `Schedule “${name}”?`, subtitle, wholeText: subtitle.length, allowSession: undefined,
+    ownerRule: { tool: "sagax:routine", scope: { action: "create" }, description: FR ? "Créer des routines" : "Create routines" },
+    ...(routine
+      ? { options: FR ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], routineRequest: { version: 1, requestId: "req-960", botId: BOTS[0]!.id, threadId: "t960", createdAt: NOW, operation: { action: "create", routine: {} } } }
+      : { botActRequest: { id: "req-960" } }),
+  });
+}
+
 function fixtures(n: number): InboxApproval[] {
+  if (TRAY === "routine" || TRAY === "act") return [wordsFixture(TRAY === "routine")];
   if (TRAY === "groups") return groupFixtures();
   if (MOCK) return mockFixtures(n);
   const out: InboxApproval[] = [];

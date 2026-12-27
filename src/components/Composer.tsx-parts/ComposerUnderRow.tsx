@@ -19,7 +19,7 @@ export function ComposerUnderRow({ meter, note, model }: {
     // its own `composer` container: the meter's figures fold at the box's width
     <div data-composer-under-row="" className="@container/composer relative z-[1] w-full">
       <div className="flex min-h-7 items-center gap-2 px-2 pt-1">
-        {note && <span data-composer-note="" className="min-w-0 truncate pl-1.5 text-[12.5px] text-ink-secondary">{note}</span>}
+        {note && typeof note !== "string" ? note : note && <span data-composer-note="" className="min-w-0 truncate pl-1.5 text-[12.5px] text-ink-secondary">{note}</span>}
         {meter && <span className="ml-auto flex min-w-0 items-center">{meter}</span>}
         {model && <span data-composer-under-model="" className={meter ? "flex shrink-0 items-center" : "ml-auto flex shrink-0 items-center"}>{model}</span>}
       </div>

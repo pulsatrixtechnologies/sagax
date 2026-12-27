@@ -261,7 +261,12 @@ export function usePluginsPanelState() {
     }
     // [M-20261211-003] a "Manage" link: the manage page, on the scope it was opened with
     if (state.pluginsPage === "manage") {
-      setStack([{ page: "main" }]);
+      const key = state.pluginsFocusApps?.[0];
+      const stack: Page[] = [{ page: "main" }];
+      if (key) stack.push(key.startsWith("account:")
+        ? { page: "account", key: "claude:" + key.slice("account:".length) }
+        : { page: "detail", key });
+      setStack(stack);
       setSearch("");
       setTab("installed");
       viewChosen.current = true;
@@ -288,7 +293,7 @@ export function usePluginsPanelState() {
       setKindState("connectors");
       revealLater("[data-plugins-providers]");
     }
-  }, [requestedTab, botCatalogTarget, state.pluginsPage, state.pluginsSurface]);
+  }, [requestedTab, botCatalogTarget, state.pluginsPage, state.pluginsSurface, state.pluginsFocusApps]);
   const skillsLibraryOn = skillsLibraryEnabled(state.config);
   const back = useCallback(() => setStack((current) => current.length > 1 ? current.slice(0, -1) : current), []);
   useEffect(() => { void BotCatalogPane.preload().catch(() => undefined); }, []);
@@ -396,7 +401,8 @@ export function usePluginsPanelState() {
         else if (action === "close") close();
         return;
       }
-      if (event.key !== "Tab" || !dialog) return;
+      // a page (the Claude layout) keeps no focus to itself
+      if (event.key !== "Tab" || !dialog || dialog.getAttribute("aria-modal") !== "true") return;
       const items = focusable();
       if (items.length === 0) {
         event.preventDefault();

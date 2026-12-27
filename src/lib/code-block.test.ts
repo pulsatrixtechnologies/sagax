@@ -34,7 +34,8 @@ async function parseFenceMetaInChild(metas: readonly string[]): Promise<{ title?
   const child = spawn(process.execPath, [
     "--disable-warning=ExperimentalWarning",
     "--import",
-    fileURLToPath(new URL("./code-block-unsafe-range.hooks.mjs", import.meta.url)),
+    // a URL: `--import` reads a Windows path as the scheme "d:"
+    new URL("./code-block-unsafe-range.hooks.mjs", import.meta.url).href,
     fileURLToPath(new URL("./code-block-unsafe-range.probe.ts", import.meta.url)),
   ], {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),

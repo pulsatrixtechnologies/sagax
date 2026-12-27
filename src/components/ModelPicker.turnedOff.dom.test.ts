@@ -53,6 +53,7 @@ const engine = (instanceId: string, driverKind: string, models: Array<[string, s
 } as unknown as InstanceInfo);
 const claude = engine("claude", "claudeAgent", [["claude-sonnet-5", "Claude Sonnet 5"], ["claude-fable-5-2", "Claude Fable 5.2"]]);
 const codex = engine("codex", "codex", [["gpt-5.6", "GPT-5.6"]]);
+const local = engine("local", "openaiCompat", [["words-model", "Words"], ["sight-model", "Sight"]]);
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const everything = ["claude/claude-sonnet-5", "claude/claude-fable-5-2", "codex/gpt-5.6"];
 
@@ -71,13 +72,13 @@ function threadBot(bot: Bot): Bot {
   return { ...bot, modelSelection: bot.tasks![0]!.modelSelection ?? bot.modelSelection };
 }
 
-type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean; inComposer?: boolean };
+type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean; inComposer?: boolean; pickedOnly?: boolean };
 function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-atlas" }) {
   const picks: unknown[] = [];
   function Harness() {
     const [own, setOwn] = useState(bot);
     const [value, setValue] = useState<{ instanceId?: string; model: string }>(bot.modelSelection);
-    fixture.state = { instances: [claude, codex], bots: [own], config: { myDisabledModels: off }, modelFallbacks: {}, modelVariantSessions: {} };
+    fixture.state = { instances: bot.modelSelection.instanceId === "local" ? [claude, local] : [claude, codex], bots: [own], config: { myDisabledModels: off }, modelFallbacks: {}, modelVariantSessions: {} };
     fixture.apply = (action) => {
       if (action.type !== "setModel") return;
       const selection = action.selection as ModelSelection;
@@ -88,7 +89,11 @@ function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-a
       }));
     };
     if (options.choose) {
-      return createElement(ModelPicker, { choose: { value, label: value.model, onPick: (pick) => { picks.push(pick); setValue(pick); } } });
+      const choose = { value, label: value.model, onPick: (pick: { instanceId?: string; model: string }) => { picks.push(pick); setValue(pick); } };
+      // a saved setting (the photo model) whose own filter leaves the saved row out
+      return createElement(ModelPicker, { choose: options.pickedOnly
+        ? { ...choose, pickedOnly: true, model: (option: object) => (option as { id?: string }).id !== "claude-sonnet-5" && (option as { id?: string }).id !== "words-model" }
+        : choose });
     }
     return createElement(ModelPicker, { bot: threadBot(own), threadId: options.threadId, inComposer: options.inComposer ?? true, viewerLocal: options.viewerLocal });
   }
@@ -174,6 +179,27 @@ describe("a picker over a turned-off model", () => {
     open();
     expect(picks).toEqual([{ instanceId: "claude", model: "claude-fable-5-2" }]);
     expect(notice()).toBe("Claude Sonnet 5 is turned off. Now on Claude Fable 5.2.");
+  });
+
+  it.each([["turned off", ["claude/claude-sonnet-5"]], ["left out by the picker", []]])(
+    "never changes a saved choice by opening, when its model is %s",
+    (_why, off) => {
+      const { picks } = mount(makeBot(sonnet), off, { choose: true, pickedOnly: true });
+      open();
+      expect(picks).toEqual([]);
+      expect(setModels()).toEqual([]);
+      expect(notice()).toBeUndefined();
+    },
+  );
+
+  it("opens All models on the saved model's engine when that model is no longer offered", async () => {
+    mount(makeBot({ instanceId: "local", model: "words-model" }), [], { choose: true, pickedOnly: true });
+    open();
+    act(() => { document.querySelector<HTMLElement>("[data-model-panel-all]")!.click(); });
+    const segments = [...document.querySelectorAll("[data-model-panel-segment]")];
+    expect(segments).toHaveLength(2);
+    expect(document.querySelector('[data-model-panel-segment][aria-checked="true"]')).toBe(segments[1]);
+    expect(document.querySelector("[data-model-menu]")!.textContent).toContain("Sight");
   });
 
   it("opens under a chip near the top of the window, so the line does not push Custom out", () => {

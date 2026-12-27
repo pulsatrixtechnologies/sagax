@@ -25,17 +25,20 @@
     {
       "kind": "waitForNodeStatus",
       "bot": "maker",
-      "status": "completed"
+      "status": "completed",
+      "timeoutMs": 480000
     },
     {
       "kind": "waitForTurns",
       "bot": "chief",
-      "count": 2
+      "count": 2,
+      "timeoutMs": 480000
     },
     {
       "kind": "waitForNodeStatus",
       "bot": "chief",
-      "status": "completed"
+      "status": "completed",
+      "timeoutMs": 480000
     }
   ],
   "invariants": [

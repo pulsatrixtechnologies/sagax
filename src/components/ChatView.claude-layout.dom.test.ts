@@ -37,7 +37,7 @@ const { ChatView } = await import("./ChatView");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { setLocale } = await import("@/lib/i18n");
 const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
-const { hideInZone } = await import("@/lib/ui-layout/draft");
+const { hideInZone, nudgeInZone } = await import("@/lib/ui-layout/draft");
 setLocale("en");
 
 const from = { botId: "atlas", name: "Atlas", color: "blue" as const };
@@ -115,6 +115,18 @@ describe("the Claude layout's conversation", () => {
     expect(first.className).not.toContain("basis-full");
   });
 
+  it("writes replies on the page, in a 750 px column, where the default layout draws a bubble in 960 px (#10941)", async () => {
+    const reply = () => [...host.querySelectorAll<HTMLElement>("[data-retro-role='bot'] [data-chat-bubble]")].at(-1)!;
+    await render("claude");
+    expect(reply().className).not.toContain("bg-bubble-bot");
+    expect(q("[data-transcript-viewport] .max-w-\\[750px\\]")).not.toBeNull();
+    expect(q("[data-composer-shell]")!.className).toContain("100%-750px");
+    await render("sagax");
+    expect(reply().className).toContain("bg-bubble-bot");
+    expect(q("[data-transcript-viewport] .max-w-\\[750px\\]")).toBeNull();
+    expect(q("[data-composer-shell]")!.className).toContain("100%-960px");
+  });
+
   it("draws the page card as a file: its glyph, title and state, no preview", async () => {
     await render("claude");
     const card = q("[data-page-card]")!;
@@ -134,20 +146,22 @@ describe("the Claude layout's conversation", () => {
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Reply…");
   });
 
-  it("renders the model once, under the box on the right, beside the one-line note (D-20261217-024)", async () => {
+  it("renders the model once, under the box on the right, beside who answers, whose tooltip is the note (D-20261217-024, #10941)", async () => {
     await render("claude");
     const pickers = host.querySelectorAll("[data-test-model-picker]");
     expect(pickers).toHaveLength(1);
     expect(q("[data-composer-box] [data-test-model-picker]")).toBeNull();
     const under = q("[data-composer-under-row]")!;
     const model = under.querySelector<HTMLElement>("[data-composer-under-model]")!;
-    const note = under.querySelector<HTMLElement>("[data-composer-note]")!;
+    const who = under.querySelector<HTMLElement>("[data-composer-context]")!;
     expect(model.querySelector("[data-test-model-picker]")).not.toBeNull();
-    expect(note.textContent).toBe("Atlas is AI and can make mistakes.");
-    // one line: the same row, the note gives way (truncates), the model keeps its width
-    expect(note.parentElement).toBe(model.parentElement);
-    expect(note.parentElement!.className).not.toContain("flex-wrap");
-    expect(note.className).toContain("truncate");
+    expect(who.textContent).toBe("AtlasAuto");
+    expect(who.title).toBe("Atlas is AI and can make mistakes.");
+    // one line: the same row, the names give way (truncate), the model keeps its width
+    expect(who.parentElement).toBe(model.parentElement);
+    expect(who.parentElement!.className).not.toContain("flex-wrap");
+    expect(who.className).toContain("min-w-0");
+    expect(who.querySelector("[data-composer-context-bot] > :last-child")!.className).toContain("truncate");
     expect(model.className).toContain("shrink-0");
     // never folded into the + menu (the narrow box's Model row, #4093): the under row keeps it at every width
     expect(model.className).not.toContain("@max-");
@@ -156,16 +170,24 @@ describe("the Claude layout's conversation", () => {
   it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
     setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
     await render("claude");
-    // the context's ring keeps its seat there (#10385); the model has none
-    expect(q('[data-composer-under-model] [data-composer-meter="context"]')).not.toBeNull();
     expect(q('[data-composer-under-model] [data-ui-movable="model"]')).toBeNull();
     expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
-    // the note keeps its line
-    expect(q("[data-composer-note]")).not.toBeNull();
+    // who answers keeps its line
+    expect(q("[data-composer-context]")).not.toBeNull();
     // and the + menu draws no Model row in its place
     const plus = q("[data-composer-plus]")!;
     await act(async () => { plus.click(); });
     expect(document.querySelectorAll("[data-test-model-picker], [data-composer-model-value]")).toHaveLength(0);
+  });
+
+  it("orders and hides who answers and where, under the box, as a zone of Customize (#10941)", async () => {
+    const shown = () => [...host.querySelectorAll<HTMLElement>("[data-composer-context] [data-ui-movable]")].map((node) => node.dataset.uiMovable);
+    await render("claude");
+    expect(shown()).toEqual(["bot", "place"]);
+    act(() => setUiLayout(nudgeInZone(getUiLayout(), "composerContext", "place", -1)));
+    expect(shown()).toEqual(["place", "bot"]);
+    act(() => setUiLayout(hideInZone(getUiLayout(), "composerContext", "bot")));
+    expect(shown()).toEqual(["place"]);
   });
 
   it("wears the message box's own ids on the model under the box, so the Customize mode can hide it there", async () => {

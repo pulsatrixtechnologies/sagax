@@ -159,9 +159,9 @@ export interface AutoEngine {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; images?: boolean }> };
+  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; images?: boolean; effortLevels?: readonly EffortLevel[] }> };
   /** Rows the catalogue never ranks, available for explicit model choices. */
-  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; local?: boolean; localNetwork?: boolean; loaded?: boolean; images?: boolean }>;
+  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; loaded?: boolean; images?: boolean; effortLevels?: readonly EffortLevel[] }>;
   effortLevels?: readonly EffortLevel[];
   via?: AutoPayerVia;
   /** The bot's fast model (ModelSelection.fast) when this engine lists it,
@@ -984,7 +984,7 @@ function pickSentence(pick: AutoPick): string {
 export function autoModelRecord(pick: AutoPick, at: number): AutoModelRecord {
   return {
     instanceId: pick.selection.instanceId,
-    model: pick.selection.model,
+    model: pick.selection.model, ...(pick.selection.effort ? { effort: pick.selection.effort } : {}),
     engineLabel: pick.engineLabel,
     modelLabel: pick.modelLabel,
     role: pick.role,

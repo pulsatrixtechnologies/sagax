@@ -30,8 +30,8 @@ describe("a message with hundreds of pictures (#4205)", () => {
 
   it("keeps the pictures and the tile on one row under a reply, whatever the bubble width", () => {
     const html = render(true);
-    // equal slots that narrow with the bubble, never a wrapping row
-    expect(html).toContain("grid-template-columns:repeat(4, minmax(0, 8rem))");
+    // four slots that narrow with the bubble, never a wrapping row
+    expect(/grid-template-columns:([^;"]*)/.exec(html)![1]!.match(/minmax\(\d+px, [\d.]+fr\)/g)).toHaveLength(4);
     expect(html).not.toMatch(/flex max-w-full flex-wrap gap-2/);
   });
 

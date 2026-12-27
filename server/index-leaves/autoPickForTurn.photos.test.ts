@@ -72,6 +72,25 @@ describe("a bot on Auto with a photo model", () => {
   });
 });
 
+describe("the effort of a photo turn on a model of the owner's own list (#5658)", () => {
+  it("follows the work among the levels that row announces", () => {
+    const owned = { instanceId: "writer", model: "acme-eye" };
+    const host = {
+      autoPayerKey: () => "ada",
+      autoRefusalsFor: () => [],
+      autoEnginesFor: () => [{ ...writer, effortLevels: ["low", "medium", "high"] }],
+      limitFailover: { autoExcluded: () => new Set<string>() },
+      autoCatalogLookup: (_driver: string, id: string) => FACTS[bareModelId(id)],
+      parsedQuickTask: (text: string) => ({ text, attachments: [] }),
+      registry: { get: () => ({ instanceId: "writer" }) },
+      effectiveBotOwner: () => "ada",
+      instanceModelsForViewer: () => ({ options: [{ id: "acme-eye", label: "Acme Eye", local: true, effortLevels: ["medium"] }] }),
+    };
+    const picked = createAutoPickForTurn(() => host)({ bot: bot({ auto: true }, owned), threadId: "t1", speaker: { origin: "person" }, role: "orchestration", text: "what is on this picture?", photos: 1 });
+    expect(picked?.pick.selection).toEqual({ ...owned, effort: "medium" });
+  });
+});
+
 describe("a bot on a model its owner picked, with a photo model", () => {
   const detour = (pickFor: ReturnType<typeof world>, selection: Record<string, unknown> = {}, photo: typeof PHOTO | null = PHOTO) => {
     const record = bot(selection, photo);

@@ -285,7 +285,7 @@ export function sampleProcessTree(pid: number, since?: number): Promise<ProcessS
 
 /** A model request that failed on a usage or rate limit: an engine that then goes quiet is waiting that limit out
  * (OpenCode 1.18 sleeps for the provider's whole retry-after, uncapped, five times over). */
-export const LIMIT_WORDS = /\b429\b|rate.?limit|too many requests|usage limit|quota|GoUsageLimitError|FreeUsageLimitError|insufficient_quota|credits? (?:exhausted|used up)|out of credits/i;
+export const LIMIT_WORDS = /\b429\b|rate.?limit|too many requests|usage limit|\bweekly\/monthly limit exhausted\b|quota|GoUsageLimitError|FreeUsageLimitError|insufficient_quota|credits? (?:exhausted|used up)|out of credits/i;
 
 const knob = (name: string, fallback: number): number => {
   const ms = Number(process.env[name]);

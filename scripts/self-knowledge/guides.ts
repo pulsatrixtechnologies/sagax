@@ -192,8 +192,8 @@ export const GUIDES: Guide[] = [
     title: "See token usage and cost",
     where: "account menu > Usage > View usage (Utilisation > Voir l'utilisation), which opens Settings > Usage",
     keywords: "consommation usage jetons tokens cout cost facture billing forfait plan depense spend",
-    text: "Account menu (avatar) > Usage > View usage opens Settings > Usage: this month and the last 30 days, by bot and by model; everyone sees their own usage. One bot: Edit bot > Activity > Usage. Organization totals: Perspicax console > Organization > Usage and cost (/usage), for managers and admins.",
-    refs: ["menu:sidebar.account.viewUsage", "setting:usage", "bot-setting:usage", "px:console:/usage"],
+    text: "Account menu (avatar) > Usage > View usage opens Settings > Usage: this month and the last 30 days, by bot and by model; everyone sees their own usage. One bot: Edit bot > Activity > Usage. Organization totals: Perspicax console > Organization > Usage and cost (/usage), for managers and admins; or ask a bot (org_usage), which answers with what the person's role shows: the organization, their team or their own turns.",
+    refs: ["tool:org_usage", "menu:sidebar.account.viewUsage", "setting:usage", "bot-setting:usage", "px:console:/usage"],
   },
   {
     id: "stop-bot-turn",
@@ -278,6 +278,16 @@ export const GUIDES: Guide[] = [
     keywords: "iphone ipad ios telephone phone mobile cellulaire application app store testflight appairer pair",
     text: "A native iOS companion app exists and pairs with the Mac or the server by QR code; there is no public App Store link yet (the account menu's Get Sagax on mobile entry stays hidden until one exists). Pairing is offered in the welcome flow's phone step, and an admin's bot can create a pairing code with manage_pairing. Another way: the phone web app (Add to Home Screen). On iOS, computer use is view-only.",
     refs: ["file:docs/ios-companion.md", "file:docs/phone-web-app.md", "tool:manage_pairing", "menu:sidebar.account.mobile"],
+  },
+  {
+    // #10416: a bot refused defensive work and nobody could say where the permission is given
+    id: "security-triage",
+    title: "Defensive security work: the security.triage permission and where an admin grants it",
+    where: "Perspicax console > bot permissions page (/sagax/permissions) > Permission sets (Jeux de permissions) > open a set > Security (Sécurité) > Do defensive security work (Faire le travail de défense)",
+    access: "Perspicax admins grant it; a bot cannot. Every member holds it by default and an organization admin holds every key",
+    keywords: "security.triage triage securite security defensive defense travail de defense incident reponse response edr xdr alertes alerts journaux logs analyse permission autorisation refuse refused accorder grant donner admin administrateur perspicax console jeu de permissions permission set droits sur les bots bot rights bot permissions",
+    text: "security.triage is the permission the bots' security policy names for defensive security work. In the Perspicax console it reads Do defensive security work (Faire le travail de défense), in the Security (Sécurité) group, with the key security.triage under the label. On an organization server every member holds it by default and an organization admin holds every key; on a solo Sagax the person at the computer holds it. Every turn tells the bot what the server decided for the person speaking, so a bot that says the permission is missing is repeating the server. A member lacks it only when their organization's permission sets leave it out. A Perspicax admin then opens the bot permissions page of the console (/sagax/permissions; in the menu under Access, list type Bot permissions), opens a permission set the person holds (the default set is everyone's), ticks Do defensive security work and saves; the search box of the set finds it by security.triage. Who has what (Qui a quoi), on the same page, gives a set to people and teams. Sagax applies the change when it next reads the directory, with no restart. The permission allows defensive work only: every other refusal of the security policy stays.",
+    refs: ["px:console:/sagax/permissions", "file:shared/permissions.ts", "file:shared/misuse-guardrails.ts", "file:docs/security/misuse-guardrails.md"],
   },
   {
     id: "solo-vs-org",

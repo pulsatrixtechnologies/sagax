@@ -4,8 +4,10 @@ export interface WidgetWhere {
   axis: "row" | "col";
   /** The room its parent leaves under it, before the next child. */
   gap: number;
-  /** Inside a list row, where every line is one line. */
+  /** Inside a list row. */
   item?: boolean;
+  /** Inside a row the person picks or presses: its words are never cut (issue 10171). */
+  whole?: boolean;
   /** The first thing in a list row: an icon or image there is its thumbnail. */
   lead?: boolean;
   /** A direct child of the card, with the card's padding: a Row there is a

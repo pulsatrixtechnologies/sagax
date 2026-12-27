@@ -78,7 +78,7 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       return sendTurn.mock.calls.at(-1)![0];
     }
     return {
-      admit, turn, bot, selection, receipt, states,
+      admit, turn, bot, instance, selection, receipt, states,
       setRoutine: (value: boolean) => { routine = value; },
       setRoutineSubagent: (value: string | null) => { routineSubagent = value; },
       takeover: () => { takenOver = true; },
@@ -104,6 +104,27 @@ it("arms a direct title for a separate writer when the chat engine only sends tu
   expect(consumeFirstReply("thread", "Bring cake")).toMatchObject({
     botId: f.bot.id, snippet: "Plan a picnic", request: "Plan a picnic",
   });
+});
+
+// /swarm, and its older spelling /burst, reach the engine as one instruction to
+// share the request among teammates; the transcript keeps what was typed.
+it("sends the same shared-work instruction for /swarm and /burst", async () => {
+  const sent: string[] = [];
+  for (const name of ["swarm", "burst"]) {
+    const f = fixture("claudeAgent", {
+      peerHopTurn: () => false,
+      typedCommandForTurn: async () => ({ kind: "none" }),
+      bundledKnowledgeIndex: async () => null,
+      officeTurnText: (text: string) => ({ text, images: [] }),
+    });
+    f.setRoutine(false);
+    Object.assign(f.instance.adapter.capabilities, { agentsMcp: true });
+    const { state } = await f.admit({ text: `/${name} compare the two plans` });
+    sent.push((state as { providerText: string }).providerText);
+  }
+  expect(sent[0]).toContain("coordinate_bots");
+  expect(sent[0]).toContain("Request: compare the two plans");
+  expect(sent[1]).toBe(sent[0]);
 });
 
 describe("routine effort at turn admission and dispatch", () => {

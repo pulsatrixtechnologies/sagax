@@ -415,7 +415,11 @@ struct ChatView: View {
         // Type-erased at two seams (layout, lifecycle, presentations): the
         // whole chain as one opaque type made the optimizer abort ("Possible
         // non-terminating type substitution") when archiving Release.
-        AnyView(screen)
+        // Keep the lifecycle tasks and their observers mounted alongside
+        // the conversation. A navigation push walks every background and
+        // task above openContent while sizing a transcript row (#5159).
+        AnyView(openContent)
+        .background { lifecycleObservers }
         .environment(\.recordZoomNamespace, recordZoom)
         .environment(\.chatLatency, session.chatLatency)
         .environment(\.inlineApprovalViewport, approvalViewport)
@@ -573,7 +577,7 @@ struct ChatView: View {
             }
     }
 
-    var screen: some View {
+    var lifecycleObservers: some View {
         // A type-erased boundary: one long modifier chain on `body` made the
         // Release (-O, whole module) compiler abort with "non-terminating type
         // substitution" in ChatView.body (0.5.22, after #763).
@@ -743,7 +747,7 @@ struct ChatView: View {
     }
 
     var arrival: some View {
-        AnyView(openContent)
+        Color.clear
         .task(id: "\(threadId)#\(openAttempt)") {
             guard await resolveOpenThread() else { return }
             let openedChat = current
@@ -1144,12 +1148,10 @@ struct ChatView: View {
                         // fade it out over the transcript. [M-20261209-044]
                         DesktopChatTopFade(ground: desktop.app)
                     }
-                }
-                .overlay(alignment: .top) { pinnedBanner }
-                .overlay(alignment: .top) { chatHeaderSlot }
-                // a failed routine run or a routine's access card: a passing
-                // banner under the top bar, never a row (TransientNotices)
-                .overlay(alignment: .top) {
+                    // One top layer keeps the same drawing order without
+                    // sizing the transcript through three more overlays.
+                    pinnedBanner
+                    chatHeaderSlot
                     VStack(spacing: 6) {
                         // #2013: server updating or unreachable, Perspicax
                         // unreachable, Reconnected; at the top, never over the composer

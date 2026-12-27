@@ -26,7 +26,7 @@ export const ZONE_IDS = [
   "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
-  "appearanceChoices",
+  "desktopFolderControls", "appearanceChoices",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
@@ -137,6 +137,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "routines",
   "suggestions",
   "computer",
+  "desktopFolders",
   "voiceChat",
   "taskList",
   "unfinishedWork",

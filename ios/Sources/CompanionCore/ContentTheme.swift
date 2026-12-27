@@ -31,6 +31,9 @@ public enum ContentTheme {
     public static func widgetThemeCSS(dark: Bool, tokens: [String: String]) -> String {
         var css = dark ? WidgetKitGenerated.darkTemplate : WidgetKitGenerated.lightTemplate
         let fallback = dark ? WidgetKitGenerated.darkFallback : WidgetKitGenerated.lightFallback
+        let radius = safeTokenValue(tokens["--radius-xl"]) ?? fallback["--radius-xl"] ?? ""
+        let square = radius.range(of: #"^(0+|0*\.0+)(px|rem)?$"#, options: .regularExpression) != nil
+        css = css.replacingOccurrences(of: placeholder("--radius-pill"), with: square ? "0px" : "999px")
         for name in WidgetKitGenerated.tokenNames {
             let value = safeTokenValue(tokens[name]) ?? fallback[name] ?? "initial"
             css = css.replacingOccurrences(of: placeholder(name), with: value)

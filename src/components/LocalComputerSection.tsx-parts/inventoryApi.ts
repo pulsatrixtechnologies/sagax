@@ -89,7 +89,7 @@ export function computerInventoryRequest(
   return [computerInventoryPaths[inventory], { signal }];
 }
 
-function jsonPostRequest(url: string, body: unknown): ComputerApiRequest {
+export function jsonPostRequest(url: string, body: unknown): ComputerApiRequest {
   return [url, {
     method: "POST",
     headers: { "content-type": "application/json" },

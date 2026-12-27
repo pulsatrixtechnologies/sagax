@@ -21,6 +21,7 @@ import { accentInk, bubbleColors, bubbleDrift } from "./bubble-colors";
 import { holdContrast } from "./bot-accent-colors";
 import { fromHsl, switchColors, toHex, toHsl, parseHex as parseRgb } from "./switch-colors";
 import { SKIN_GROUNDS, type Grounds } from "./skin-grounds";
+import { CUSTOM_SHEET_CHANGED } from "./content-theme-observer";
 import { CUSTOM_DEFAULTS, CUSTOM_KINDS, customKindOf, parseCustomTint, type CustomKind, type CustomTint } from "./custom-tint";
 
 type Scheme = "light" | "dark";
@@ -246,6 +247,7 @@ export function installCustomSheet(tint: string): void {
       adopted ??= new CSSStyleSheet();
       adopted.replaceSync(css);
       if (!doc.adoptedStyleSheets.includes(adopted)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, adopted];
+      doc.dispatchEvent(new Event(CUSTOM_SHEET_CHANGED));
       return;
     } catch {
       /* an engine without constructable sheets: a style element below */
@@ -258,6 +260,7 @@ export function installCustomSheet(tint: string): void {
   }
   el.textContent = css;
   doc.head.appendChild(el);
+  doc.dispatchEvent(new Event(CUSTOM_SHEET_CHANGED));
 }
 
 export type { Grounds };

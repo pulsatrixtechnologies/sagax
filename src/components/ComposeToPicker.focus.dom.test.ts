@@ -96,3 +96,21 @@ describe("ComposeToPicker group search focus (#1797)", () => {
     expect(document.activeElement).toBe(search());
   });
 });
+
+it("returns focus to the New button that opened the picker from the rail on Escape", () => {
+  const opener = document.createElement("button");
+  opener.dataset.sidebarPlace = "new";
+  host.before(opener);
+  try {
+    opener.focus();
+    act(() => root.render(createElement(ComposeToPicker, { onClose: () => root.render(null) })));
+    search().focus();
+    act(() => {
+      search().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(search()).toBeNull();
+    expect(document.activeElement === opener).toBe(true);
+  } finally {
+    opener.remove();
+  }
+});

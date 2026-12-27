@@ -15,6 +15,9 @@ export const RUNTIMES = ["docker", "podman", "container"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
+export type FolderAccess = "read" | "edit";
+export type DesktopFolder = { folder: string; access: FolderAccess; guest: string };
+
 export interface ContainerComputerStatus {
   platform: NodeJS.Platform;
   runtime: Runtime | null;
@@ -47,6 +50,7 @@ export interface ContainerComputerStatus {
   workspace_path: string;
   workspace_guest_path: string;
   /** The folder of this computer the person shared with this desktop, read-only. */
+  shared_folders?: DesktopFolder[];
   shared_folder: string | null;
   shared_folder_guest_path: string;
   viewer_port: number | null;

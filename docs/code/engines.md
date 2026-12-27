@@ -772,8 +772,9 @@ call's level, and a model of the person's own that announces no level gets
 none. A pinned level and the levels of Fast, Expert and Heavy are unchanged.
 A live Claude Code process takes the new level without a relaunch
 (`apply_flag_settings`, beside `set_model`; `liveChange` in
-`server/drivers/spawn-contract.ts`). Max, Ultracode, a CLI that refuses and
-Grok Build, whose level is a launch argument, start a new process.
+`server/drivers/spawn-contract.ts`). Max, Ultracode and a CLI that refuses
+start a new process. Grok Build gets no automatic level: its level is a
+launch argument, so one that changed by turn would relaunch it each time.
 Tests: `server/turns/turn-effort.test.ts`, `server/drivers/grok.test.ts`.
 
 ## A refused run goes on elsewhere, and says who refused (2026-11-02)

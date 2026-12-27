@@ -41,6 +41,19 @@ describe("settleInputRequests (#3438)", () => {
   });
 });
 
+describe("a request the person marked handled (#9817)", () => {
+  it("marks its other rows and cards handled, not answered in words", () => {
+    const { value, messages } = host([
+      { id: "card", at: 10, attention: { kind: "question", botId: "b", threadId: "work-1", items: [{ text: "Which site?" }] } },
+      { id: "ir", at: 11, inputRequest: { botId: "b", threadId: "work-1", botName: "B", question: "Which site?" } },
+    ]);
+    createSettleInputRequests(() => value)("work-1", "handled");
+    const [card, request] = messages.get("conv")!;
+    expect(card!.attention).toMatchObject({ closed: "handled" });
+    expect(request!.inputRequest).toMatchObject({ answered: true, handled: true });
+  });
+});
+
 describe("settling one question of a thread that holds several (#9796)", () => {
   it("closes only the cards of that question: a permission asked on the same thread stays open", () => {
     const request = (id: string, question: string) => ({ id, at: 1, inputRequest: { botId: "b", threadId: "work-1", botName: "B", question } });

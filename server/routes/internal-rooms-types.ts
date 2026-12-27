@@ -47,6 +47,8 @@ export interface InternalRoomsGroup {
   name: string;
   memberIds: string[];
   threadId: string;
+  /** The people in it, on an organization server. */
+  humanIds?: readonly string[];
   dm?: boolean;
   cwd?: string | null;
   section?: string;
@@ -237,6 +239,7 @@ export interface InternalRoomsCall {
   json: InternalRouteContext["json"];
   internalCapability: InternalRoomsCapability;
   readInternalBody: InternalRouteContext["readBody"];
+  reachOut: InternalRouteContext["reachOut"];
   req: { headers: NonNullable<InternalRouteContext["headers"]> };
   store: InternalRoomsStore;
   coordinator: InternalRoomsDeps["coordinator"];

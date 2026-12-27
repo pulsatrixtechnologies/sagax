@@ -1192,6 +1192,11 @@ d'abord » en tête puis cartes et portefeuilles dans une liste.
   la carte épinglée passe à la suivante. Toutes ces cartes expirent selon le même
   délai (#1940 : celui de la personne, sinon celui de l'organisation, sinon 7 jours),
   repliées en « Expiré, sans réponse ». « Toujours permettre » reste sur l'approbation.
+- **La seule demande ouverte** (#9817) : quand la conversation n'attend qu'une chose et
+  que c'est une demande en mots, la carte épinglée offre « Marquer comme traité » avant
+  le × (l'icône seule sur un écran étroit). Elle ferme la demande et retire son attente.
+  Un compte rendu de routine montre alors ce bouton sans ×. Dès que deux choses
+  attendent, aucune carte ne l'offre et chacune garde son ×.
 - **Carte de choix d'un domaine de veilles** (#3457) : la carte compacte de l'approbation
   (#3414), avec une cloche au lieu du bouclier : le titre (« Recevoir les alertes de
   répartition ? »), une ou deux lignes simples, « Pas maintenant » en pilule neutre et

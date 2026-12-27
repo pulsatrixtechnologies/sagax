@@ -41,6 +41,17 @@ function editOrRetry(store: Store, state: TurnState): Message {
   return edited;
 }
 
+/** Resolve only transport tags from this newly submitted text. The original
+ * string remains the durable message. Native-image providers get a path-free
+ * prompt and bounded inputs instead of needing a Read tool; path-reading
+ * drivers retain the attachment tag as their compatibility route. A
+ * recording for a model that listens likewise keeps its tag in the text, so
+ * every other engine keeps what it had. */
+function resolvedMediaFor(state: TurnState, extractTurnImages: (text: string) => unknown): void {
+  state.resolvedImages = extractTurnImages(state.text);
+  state.resolvedAudio = state.instance.adapter.capabilities.nativeAudioInput === true ? extractTurnAudio(state.text) : [];
+}
+
 export function createPrepareAdmitStartTurn(
   host: StartTurnHost,
   claim: (state: TurnState) => PrepareResult,
@@ -140,14 +151,7 @@ export function createPrepareAdmitStartTurn(
       ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {})
     } };
   }
-  // Resolve only transport tags from this newly submitted text. The original
-  // string remains the durable message. Native-image providers get a
-  // path-free prompt and bounded inputs instead of needing a Read tool;
-  // path-reading drivers retain the attachment tag as their compatibility route.
-  state.resolvedImages = extractTurnImages(state.text);
-  // A recording for a model that listens; its tag always stays in the text,
-  // so every other engine keeps what it had.
-  state.resolvedAudio = state.instance.adapter.capabilities.nativeAudioInput === true ? extractTurnAudio(state.text) : [];
+  resolvedMediaFor(state, extractTurnImages);
   // Files sealed at rest go plain in place for the engine (server/encryption/content-at-rest.ts):
   // this message's attachments before anything reads them; the bot's memory
   // files in parallel with the rest of the setup, awaited before the engine

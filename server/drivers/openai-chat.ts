@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import type { ProviderInstance, RuntimeEvent, RuntimeEventListener, SendTurnInput, TurnAccessInput } from "../contracts.ts";
 import { newEventId } from "../contracts.ts";
 import { chatUserContent } from "./chat-images.ts";
+import type { ChatContentPart } from "./chat-images.ts";
 import { chatAudio } from "./chat-audio.ts";
 import { promptHalves, sectionDelta, sectionFingerprints, volatileContextNote, volatileSectionsUpdate, withContextNote } from "./prompt-split.ts";
 import { ChatProtocolError } from "./openai-chat-protocol.ts";
@@ -160,6 +161,29 @@ export function resolveOpenAIChatKey<Config>(options: RuntimeOptions<Config>, tu
  * the same access reads, through the same resolveOpenAIChatKey. */
 export function oneShotOpenAIChatTurn(access: TurnAccessInput | undefined): SendTurnInput | undefined {
   return access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
+}
+
+/** The newest user message as the provider sees it: the words, plus a
+ * recording beside them when the model listens. `textOnly` is the plain-text
+ * rendering (a note when a text-only model gets images) the replayed
+ * history uses. */
+function userContentFor(
+  turn: SendTurnInput,
+  userTurn: SendTurnInput,
+  computerUse: boolean | undefined,
+  seesImages: (turn: SendTurnInput) => boolean,
+  seesAudio: (turn: SendTurnInput) => boolean,
+): { content: string | ChatContentPart[]; textOnly: (text: string) => string } {
+  const textOnly = (text: string) => !computerUse || seesImages(turn) || !turn.images?.length ? text
+    : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
+  const plain = computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
+  // A model that listens receives the recording beside the words; one that
+  // does not keeps the text, tag and transcript it had.
+  const heard = seesAudio(userTurn) && userTurn.audios?.length ? userTurn.audios.map(chatAudio) : [];
+  const content = heard.length
+    ? [...(Array.isArray(plain) ? plain : [{ type: "text" as const, text: plain }]), ...heard]
+    : plain;
+  return { content, textOnly };
 }
 
 /** Shared runtime for the three providers that speak OpenAI chat completions. */
@@ -337,16 +361,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const sectionsRecord = !note || !current ? undefined
       : sectionsNote === null ? { full: true, prints: current as Record<string, string | null> }
       : { full: false, prints: sectionDelta(current, replay.sections ?? {}, Boolean(turn.mentionTurn)) };
-    const textOnly = (text: string) => !options.computerUse || seesImages(turn) || !turn.images?.length ? text
-      : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
     const userTurn = note ? { ...turn, text: withContextNote(note, turn.text) } : turn;
-    const plain = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
-    // A model that listens receives the recording beside the words; one that
-    // does not keeps the text, tag and transcript it had.
-    const heard = seesAudio(userTurn) && userTurn.audios?.length ? userTurn.audios.map(chatAudio) : [];
-    const content = heard.length
-      ? [...(Array.isArray(plain) ? plain : [{ type: "text" as const, text: plain }]), ...heard]
-      : plain;
+    const { content, textOnly } = userContentFor(turn, userTurn, options.computerUse, seesImages, seesAudio);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
     const system = halves.stable ?? turn.system;
@@ -425,7 +441,6 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       capabilities: { ...(options.computerUse ? { computerMcp: options.tools !== false,
         localComputerMcp: options.tools !== false,
         browserMcp: options.tools !== false, nativeImageInput: true, images: true } : {}),
-        // Structured audio rides only when the endpoint answers per model.
         ...(options.audioInput ? { nativeAudioInput: true } : {}),
         // Its tool loop only reaches MCP servers; nothing runs on this machine.
         withholdsHostTools: true,

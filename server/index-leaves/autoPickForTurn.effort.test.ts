@@ -81,6 +81,17 @@ describe("effort under plain Auto", () => {
     expect(pickFor(none)(turn(HARD)).pick.selection.effort).toBeUndefined();
   });
 
+  it("sends none on Grok Build, where another level is another process", () => {
+    const grok: AutoEngine = {
+      instanceId: "claude", driverKind: "grokAgent", displayName: "Grok Build", effortLevels: ["low", "medium", "high"],
+      models: { default: "grok-4.7", options: [{ id: "grok-4.7", label: "Grok 4.7" }] },
+    };
+    const pick = pickFor(grok);
+    for (const text of [HARD, PLAIN, QUICK]) expect(pick(turn(text, { bot: bot({ model: "grok-4.7" }) })).pick.selection.effort).toBeUndefined();
+    // a level the person pinned is still theirs
+    expect(pick(turn(QUICK, { bot: bot({ model: "grok-4.7", effort: "high" }) })).pick.selection.effort).toBe("high");
+  });
+
   it("sends none to a model of the person's own that announces no level", () => {
     const local: AutoEngine = {
       ...claude,

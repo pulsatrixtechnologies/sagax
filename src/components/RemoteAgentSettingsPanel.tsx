@@ -14,6 +14,7 @@ import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { readableError } from "@/lib/plain-error";
+import { shellTopbar } from "@/lib/shell-facts";
 
 type RemoteProfilePatch = Partial<
   Pick<Bot, "name" | "title" | "description" | "avatarUrl" | "avatarCrop" | "voice" | "speakReplies" | "notifications">
@@ -85,7 +86,7 @@ export function RemoteAgentSettingsPanel({ bot }: {
   return (
     <aside className="app-docked-panel animate-panel-in relative z-20 flex h-full w-[400px] shrink-0 flex-col border-l border-pane-edge bg-panel">
       {(macInset || browser) && <div className="content-topbar-strip" />}
-      <div {...dragProps} className={cn("content-topbar flex items-center justify-between px-4 py-3", padClass)}>
+      <div ref={shellTopbar} {...dragProps} className={cn("content-topbar flex items-center justify-between px-4 py-3", padClass)}>
         <button
           onClick={close}
           aria-label={t("botPanel.remote.collapse")}

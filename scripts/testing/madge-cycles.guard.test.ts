@@ -11,7 +11,7 @@
 // lower the matching number in the same PR (strict equality).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join, posix, win32, type PlatformPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -116,13 +116,29 @@ export function madgeProcessEnv(source: NodeJS.ProcessEnv = process.env): NodeJS
   return env;
 }
 
+/** Each scan takes about 30 s; a machine busy with other work can make it wait minutes, and says nothing of the code. */
+const SCAN_LIMIT_MS = 600_000;
+
+/** The environment of a scan. pnpm keeps what it downloads under the account's home, so the tool is not fetched at
+ * every run. HOME stays the throwaway one: madge and pnpm would read personal settings there, and a ~/.madgerc can
+ * hide a cycle. An account without a home (a container started under any user id) keeps the throwaway one for both. */
+export function scanEnv(source: NodeJS.ProcessEnv = process.env, accountHome: () => string = () => userInfo().homedir): NodeJS.ProcessEnv {
+  const env = madgeProcessEnv(source);
+  try {
+    const kept = join(accountHome(), ".cache", "sagax-import-cycle-guard");
+    return { ...env, XDG_CACHE_HOME: join(kept, "cache"), XDG_DATA_HOME: join(kept, "data") };
+  } catch {
+    return env;
+  }
+}
+
 function circularCount(root: keyof typeof MAX): number {
   const launch = madgeLaunch(root);
   const result = spawnSync(launch.command, launch.args, {
     cwd: ROOT,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
-    env: madgeProcessEnv(),
+    env: scanEnv(),
     // Never a shell: cmd.exe and the pnpm batch shim would each parse the caret.
     shell: false,
   });
@@ -141,6 +157,15 @@ describe("madge circular dependencies", () => {
   // The launch is never a shell. The child still keeps SystemRoot, COMSPEC
   // and the temp and profile keys a Windows process needs. Node and pnpm
   // settings stay dropped because they change what the madge CLI prints.
+  it("keeps only pnpm's downloads between scans, never the account's own settings", () => {
+    const env = scanEnv({ PATH: "/bin", HOME: "/throwaway" }, () => "/account");
+    expect(env.HOME).toBe("/throwaway");
+    expect(env.XDG_CACHE_HOME).toBe(join("/account", ".cache", "sagax-import-cycle-guard", "cache"));
+    expect(env.XDG_DATA_HOME).toBe(join("/account", ".cache", "sagax-import-cycle-guard", "data"));
+    const without = scanEnv({ PATH: "/bin", HOME: "/throwaway" }, () => { throw new Error("no such account"); });
+    expect(without).toEqual(madgeProcessEnv({ PATH: "/bin", HOME: "/throwaway" }));
+  });
+
   it("keeps the Windows process plumbing and drops pnpm and node settings", () => {
     const env = madgeProcessEnv({
       Path: "C:\\Tools",
@@ -259,15 +284,15 @@ describe("madge circular dependencies", () => {
     }
   });
 
-  it("shared stays at its ceiling", { timeout: hostTimeout(120_000) }, () => {
+  it("shared stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("shared")).toBe(MAX.shared);
   });
 
-  it("src stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("src stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("src")).toBe(MAX.src);
   });
 
-  it("server stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("server stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("server")).toBe(MAX.server);
   });
 });

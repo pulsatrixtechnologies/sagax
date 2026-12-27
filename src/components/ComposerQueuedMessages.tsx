@@ -1,6 +1,6 @@
 import { CornerDownRight, Pencil, Trash2 } from "lucide-react";
 
-import type { SteerQueueReason } from "../../shared/wire";
+import type { BotQueuedMessage as QueuedItem } from "../../shared/wire";
 import { t } from "@/lib/i18n";
 import { replySnippet } from "@/lib/replies";
 import { splitTranscriptCitations } from "@/lib/citations";
@@ -65,8 +65,6 @@ export function doubleEnterSteersQueue(
   return !hasContent && pendingCount > 0 && now < windowExpiresAt;
 }
 
-type QueuedItem = { queueId: string; text: string; reason?: SteerQueueReason };
-
 function QueuedReasonNotes({ items, held }: { items: QueuedItem[]; held: boolean }) {
   return (
     <>
@@ -107,7 +105,8 @@ function QueuedItemRow({
   onCancel: (queueId: string) => void;
   onEdit?: (queueId: string) => void;
 }) {
-  const label = queuedMessageLabel(item.text);
+  const words = queuedMessageLabel(item.text);
+  const label = item.application ? `${item.application} · ${words}` : words;
   return (
     <li className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5">
       <CornerDownRight
@@ -184,7 +183,7 @@ export function QueuedComposerMessages({
   onCancel,
   onEdit,
 }: {
-  items: Array<{ queueId: string; text: string; reason?: SteerQueueReason }>;
+  items: QueuedItem[];
   onSteer?: () => void;
   steerMode?: "all" | "next";
   steering?: boolean;

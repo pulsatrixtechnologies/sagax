@@ -5,6 +5,15 @@ import XCTest
 @testable import CompanionCore
 
 final class QueuedSendTests: XCTestCase {
+    func testApplicationLabelsOnlyTheWaitingRow() throws {
+        let send = try JSONDecoder().decode(QueuedSend.self, from: Data("""
+        {"queueId":"q1","text":"Review logs","application":"Nimbus"}
+        """.utf8))
+        XCTAssertEqual(send.displayText, "Nimbus · Review logs")
+        XCTAssertEqual(send.editDraft(keeping: ""), "Review logs")
+        XCTAssertEqual(held("q2").displayText, "follow-up")
+    }
+
     private func held(_ queueId: String, _ text: String = "follow-up", reason: String? = nil) -> QueuedSend {
         QueuedSend(queueId: queueId, text: text, reason: reason)
     }

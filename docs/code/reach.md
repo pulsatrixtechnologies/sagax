@@ -349,11 +349,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   `server/harness/call-arguments.ts`) and by a call to the data tools, which write files
   here themselves (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
   end is not refused: it asks as any other. An ordinary turn is not read at all.
-  Known limit: allowed on that card, a command can still change one of these files in a way
-  this reader does not see. The files themselves are not watched and nothing is put
-  back; holding every form is the work of an operating system barrier (#10463).
-  Tests: `engine-settings-reach.test.ts` (engine x way x form) and, on a real
-  server, `server/mail/confined-writes.e2e.test.ts`.
+  On macOS, the server starts a confined turn's engine or local API tool process under
+  a Seatbelt profile from `server/workspace/engine-settings-sandbox.ts` (#10463).
+  Descendants inherit the write restrictions even after the turn ends. The profile
+  participates in process reuse. The server and the person's own turns keep their
+  access. Nothing watches or restores files. On other systems, a command allowed
+  on a card can still change a file in a way the request reader does not see.
+  Tests include `engine-settings-reach.test.ts`, `engine-settings-sandbox.test.ts` and
+  the server tests `confined-writes.e2e.test.ts` and `confined-settings.e2e.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or

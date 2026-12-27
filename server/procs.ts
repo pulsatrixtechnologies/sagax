@@ -250,6 +250,7 @@ export function spawnCli(
   args: string[],
   opts: SpawnOptions,
   owner: CliOwner = "sagax",
+  settingsProfile?: string,
 ): ChildProcessByStdio<Writable, Readable, Readable> {
   const resolved = resolveCli(cli, args);
   assertSafeCliArgv(resolved);
@@ -260,7 +261,10 @@ export function spawnCli(
   // (server/process/spawn-helper.ts), so the fork is of a small process and
   // not of this one: the pid then comes a moment later, and what needs it
   // runs once it is there.
-  const child = spawnChild(resolved.command, resolved.args, {
+  // Resolve the actual executable before wrapping it. Never retry an unprotected launch.
+  const command = settingsProfile ? "/usr/bin/sandbox-exec" : resolved.command;
+  const argv = settingsProfile ? ["-p", settingsProfile, resolved.command, ...resolved.args] : resolved.args;
+  const child = spawnChild(command, argv, {
     ...opts,
     env: shimEnv,
     // posix: own process group so kill(-pid) reaps child MCP servers;

@@ -93,7 +93,7 @@ struct QueuedSendList: View {
             Image(systemName: "arrow.turn.down.right")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.textSecondary)
-            Text(send.text)
+            Text(send.displayText)
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)

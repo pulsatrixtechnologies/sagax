@@ -10,6 +10,49 @@ final class RemoteViewerLifecycleTests: XCTestCase {
         XCTAssertEqual(life.scene(.background), .releaseControl)
     }
 
+    func testALongLockReopensTheStreamOnReturn() {
+        var life = RemoteViewerLifecycle()
+        life.started()
+        life.pictured()
+        _ = life.scene(.background)
+        life.dropped()
+        XCTAssertFalse(life.gaveUp(), "nothing reopens in the background")
+        XCTAssertEqual(life.scene(.inactive), .liftInputs)
+        XCTAssertEqual(life.scene(.active), .reconnect)
+    }
+
+    func testAReturnDuringAnExpiredReconnectionStartsANewOneOnce() {
+        var life = RemoteViewerLifecycle()
+        life.started()
+        _ = life.scene(.background)
+        life.dropped()
+        XCTAssertEqual(life.scene(.active), .none, "the attempt under way is left alone")
+        XCTAssertTrue(life.gaveUp())
+        life.started()
+        life.dropped()
+        XCTAssertFalse(life.gaveUp(), "one return gives one new window")
+    }
+
+    func testALiveStreamAndAnEndedSessionAreLeftAlone() {
+        var life = RemoteViewerLifecycle()
+        life.started()
+        life.pictured()
+        _ = life.scene(.background)
+        XCTAssertEqual(life.scene(.active), .none)
+        life.stopped()
+        _ = life.scene(.background)
+        XCTAssertEqual(life.scene(.active), .none)
+    }
+
+    func testAnAlertDoesNotReopenAStream() {
+        var life = RemoteViewerLifecycle()
+        life.started()
+        life.dropped()
+        XCTAssertFalse(life.gaveUp())
+        _ = life.scene(.inactive)
+        XCTAssertEqual(life.scene(.active), .none)
+    }
+
     /// The server drops what passes 200 key, button and text events a second
     /// (INPUT_EVENTS_PER_SECOND in remote-control-session.ts).
     func testALongPasteStaysUnderTheServersInputRate() throws {

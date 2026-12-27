@@ -174,7 +174,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
 
   // contents is the bar's own page: the card calls this only for a press that
   // came from that page's main frame, which is the person's gesture.
-  return function start(contents) {
+  function start(contents) {
     const panel = BrowserWindow.fromWebContents(contents);
     const source = page();
     if (!panel || !source || active) return;
@@ -213,5 +213,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     panel.hide();
     run.timer = setInterval(() => void track(run), every);
     void overlay.loadURL(url()).catch(() => picking.cancel());
-  };
+  }
+  // Whether the selector is on screen now.
+  start.active = () => Boolean(active);
+  return start;
 }

@@ -117,6 +117,7 @@ export function openInternalRoomsCall(deps: InternalRoomsDeps, ctx: InternalRout
     json,
     internalCapability: capability,
     readInternalBody,
+    reachOut: ctx.reachOut,
     req,
     store,
     coordinator,

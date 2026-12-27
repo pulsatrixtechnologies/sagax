@@ -15,6 +15,7 @@ import type { SkillRequestCardData, SkillBatchCardItem, SkillBatchOutcome } from
 import { withoutRecordLinks } from "../../shared/record-cards";
 import { CardRecordText } from "./CardRecordText";
 import { useRequestReview, watchReviewText } from "@/lib/request-review";
+import { requestOpen, useMarkedRef } from "@/lib/shell-facts";
 
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -68,6 +69,7 @@ const INSTRUCTIONS = /\n\n(Instructions ?:)\n/;
  * composer (18rem), so its first line and its answers are in sight together. */
 function RequestText({ text, print, ariaLabel }: { text: string; print: string; ariaLabel: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const openRef = useMarkedRef(ref, requestOpen);
   useLayoutEffect(() => {
     if (ref.current) return watchReviewText(print, ref.current);
   }, [print, text]);
@@ -75,7 +77,7 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
   const fields = (found ? text.slice(0, found.index) : text).split("\n");
   return (
     <div
-      ref={ref}
+      ref={openRef}
       tabIndex={0}
       role="group"
       aria-label={ariaLabel}
@@ -119,7 +121,8 @@ export function ProposalBody({
   ariaLabel: string;
   /** the card is confirmed only once this text was read whole (lib/request-review.ts) */
   reviewPrint?: string;
-  /** its yes covers the whole text (`wholeText`): in view from the start and to its end, with no press */
+  /** its yes covers the whole text (`wholeText`): written from the start and to its end, with no press; its answer
+   * says it was shown once it was on screen (lib/request-review.ts wholeTextShown) */
   startsOpen?: boolean;
 }) {
   const [ownOpen, setOwnOpen] = useState(startsOpen);

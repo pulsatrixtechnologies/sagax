@@ -29,6 +29,7 @@ import {
 } from "../people/person-connections.ts";
 import type { McpProbeResult } from "../mcp/mcp-probe.ts";
 import { vaultKeyId } from "../mcp/mcp-vault-keys.ts";
+import { AGENT_TOOL_CALL_HEADER } from "../../shared/agent-tool-headers.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
 import { MCP_UPDATE_BUSY, createConfinedInstalls, sharedServerAdd, type ConfinedInstallDeps } from "./internal-integrations-confined.ts";
 import { isSandboxBridgeForward } from "../perspicax/sandbox-bridge-forward.ts";
@@ -245,13 +246,18 @@ export interface InternalIntegrationsDeps extends ConfinedInstallDeps {
     threadId: string;
     botId: string;
     review?: (prompt: string, signal?: AbortSignal) => Promise<string>;
+    fullAccess?: boolean;
   }): Promise<string | null>;
   perspicaxMounted(capability: InternalCapabilityView): boolean;
+  /** That tool is a call whose card this server draws where it is placed (request-pipeline/unproven-action.ts). */
+  callAsksItself?(threadId: string, tool: string, args: unknown): boolean;
   perspicaxRelay(input: {
     threadId: string;
     generation: string;
     botId: string;
     frame: unknown;
+    asksAgain?: boolean;
+    gone?: () => boolean;
   }): Promise<{ status: number; body?: unknown; toolsChanged?: true }>;
   /** #5138: the person's own places of this turn, most preferred first,
    * where a file a connector returns is written (never the Sagax server). */
@@ -717,6 +723,8 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
           threadId: capability.threadId,
           botId: capability.botId,
           review: deps.safetyReviewer(capability.botId),
+          // asked on the call's one card: only what is refused outright is said here
+          ...(typeof confidentialCall?.name === "string" && deps.callAsksItself?.(capability.threadId, confidentialCall.name, confidentialCall.arguments) ? { fullAccess: true } : {}),
         });
         if (perspicaxHeld) {
           const id = frame && typeof frame === "object" && "id" in frame ? (frame as { id?: unknown }).id : undefined;
@@ -728,6 +736,8 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         generation: capability.generation,
         botId: capability.botId,
         frame,
+        // a caller that names its call sends it again while it waits for the person (shared/approval-waiting.ts)
+        ...(ctx.headers?.[AGENT_TOOL_CALL_HEADER] ? { asksAgain: true } : { gone: () => res.destroyed }),
       });
       const relayHeaders = {
         "cache-control": "no-store",

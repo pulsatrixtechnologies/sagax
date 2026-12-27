@@ -621,6 +621,43 @@ describe("the floating strip and the cards that wait in the thread", () => {
     expect(viewport().scrollTop).toBe(0);
   });
 
+  it("keeps the card in the thread while the phone's list of conversations passes over it (#10796)", async () => {
+    await render([person, approval()]);
+    for (const name of ["data-sidebar-layout", "data-drawer-scrim"]) {
+      toast = document.createElement("div");
+      toast.setAttribute(name, "drawer");
+      host.append(toast);
+      await scrollFrame();
+      await stripResized();
+      expect(heldIds(), name).toEqual([]);
+      expect(answerable("a1"), name).toBe(true);
+      toast.remove();
+    }
+    toast = null;
+  });
+
+  it("hands a card back when the pane was carried into the strip's room while it held it (#10796)", async () => {
+    await render([person, approval()]);
+    scrollsLikeABrowser();
+    toast = document.createElement("div");
+    host.append(toast);
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual(["a1"]);
+    // a row settles while the reader follows the end: the card goes above the window
+    tops = { a1: 200, a2: 500 };
+    viewport().scrollTop = 10_000;
+    expect(viewport().scrollTop).toBe(STRIP);
+    toast.remove();
+    toast = null;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    expect(answerable("a1")).toBe(true);
+    expect(spacer().style.height).toBe("0px");
+    expect(viewport().scrollTop).toBe(0);
+  });
+
   it("leaves a reader who scrolled away where they are", async () => {
     // the log runs 400 px past the pane: its end is not on screen
     logHeight = 1_200;

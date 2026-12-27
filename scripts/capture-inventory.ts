@@ -13,3 +13,17 @@ export function writeInventoryFile(path: string, contents: string, failedChecks:
   writeFileSync(path, contents);
   return true;
 }
+
+interface CodexTool { name?: string; type?: string; tools?: CodexTool[] }
+
+/** Codex 0.180.0 returns deferred functions inside namespaces on the next request. */
+export function codexInventoryTools(payload: {
+  tools: CodexTool[];
+  input?: Array<{ type: string; call_id?: string; tools?: CodexTool[] }>;
+}): string[] | null {
+  const result = payload.input?.find(item => item.type === "tool_search_output" && item.call_id === "capture");
+  if (!result?.tools) return null;
+  return [...payload.tools, ...result.tools]
+    .flatMap(tool => tool.tools ?? [tool])
+    .map(tool => tool.name ?? tool.type ?? "");
+}

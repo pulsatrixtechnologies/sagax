@@ -77,3 +77,42 @@ describe("the wait rows of a bot's panel", () => {
     expect(frames).toEqual([]);
   });
 });
+
+describe("the waits and check-backs on the calendar", () => {
+  const at = Date.parse("2026-12-28T15:00:00Z");
+  function calendar() {
+    const bots: Record<string, { id: string; ownerUserId: string }> = { "bot-1": { id: "bot-1", ownerUserId: "pr_bob" }, "bot-2": { id: "bot-2", ownerUserId: "pr_dan" } };
+    const waits = [
+      { id: "w-check", botId: "bot-1", threadId: "t-bob", label: "the report", condition: { kind: "time_reached", at }, expiresAt: at + 3_600_000 },
+      { id: "w-file", botId: "bot-1", threadId: "t-ana", label: "the export", condition: { kind: "file_exists", path: "/x" }, expiresAt: at + 7_200_000 },
+      { id: "w-dan", botId: "bot-2", threadId: "t-dan", label: "not yours", condition: { kind: "time_reached", at }, expiresAt: at + 3_600_000 },
+    ];
+    const owners: Record<string, string> = { "t-bob": "pr_bob", "t-ana": "pr_bob", "t-dan": "pr_dan" };
+    const host: Record<string, any> = {
+      store: { bot: (id: string) => bots[id] ?? null, taskByThread: (_bot: string, threadId: string) => ({ threadId }) },
+      botWaits: { owners: () => ["bot-1", "bot-2", "bot-gone"], list: (botId: string) => waits.filter((wait) => wait.botId === botId) },
+      privateThreadOwner: (_task: unknown, owner: string) => owner,
+      effectiveBotOwner: (bot: { ownerUserId: string }) => bot.ownerUserId,
+      channelFilterViewerId: (auth: { viewer?: string }) => auth.viewer,
+      authzViewerFromId: (id: string) => ({ id }),
+      botFacts: (bot: unknown) => bot,
+      canOnBot: (viewer: { id: string }, _right: string, bot: { ownerUserId: string }) => viewer.id === bot.ownerUserId,
+      directChatOf: () => true,
+      botThreadReadable: (_bot: unknown, threadId: string, viewer?: string) => !viewer || owners[threadId] === viewer,
+      delegatedRequest: () => false,
+    };
+    return createBotWaitPanel(() => host);
+  }
+
+  it("gives each one the time it is due, and only the ID, bot and label", () => {
+    expect(calendar().calendarWaits({ viewer: "pr_bob" })).toEqual([
+      { id: "w-check", botId: "bot-1", label: "the report", kind: "check_back", at },
+      { id: "w-file", botId: "bot-1", label: "the export", kind: "wait", at: at + 7_200_000 },
+    ]);
+  });
+
+  it("keeps a person to the bots they may use", () => {
+    expect(calendar().calendarWaits({ viewer: "pr_dan" }).map((wait: { id: string }) => wait.id)).toEqual(["w-dan"]);
+    expect(calendar().calendarWaits({ viewer: "pr_carl" })).toEqual([]);
+  });
+});

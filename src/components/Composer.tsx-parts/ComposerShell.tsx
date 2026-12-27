@@ -120,7 +120,7 @@ export function ComposerShell({
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
   const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
-    attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
+    attachmentNotice, setAttachmentNotice, engineSupportsImages, picturesUnread } = draft;
   const {
     setCaret, setDismissedAt, setDismissedSlashAt,
     inputRef, mentionListRef, commandListRef, fileInput, modelMenu, composerRowRef,
@@ -267,6 +267,7 @@ export function ComposerShell({
             listRef={mentionListRef}
             className={mentionMotion.className}
             exitProps={mentionMotion.exitProps}
+            documentTopicLimit={commands.documentTopicLimit}
             candidates={candidates}
             highlight={highlight}
             roomPeopleCount={roomPeople.length}
@@ -297,7 +298,8 @@ export function ComposerShell({
           onRemove={removeAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current: typeof attachments) => current.map((attachment: (typeof attachments)[number]) => attachment.id === citation.id ? citation : attachment))}
           onDisplayInChatBox={displayPasteInChatBox}
-          allowImages={engineSupportsImages}
+          allowImages={engineSupportsImages || picturesUnread !== null}
+          picturesUnread={picturesUnread}
           notice={attachmentNotice}
           onNotice={setAttachmentNotice}
           onPendingChange={(pending: boolean) => changeDraftAttachmentPending(draftIdValue, pending)}

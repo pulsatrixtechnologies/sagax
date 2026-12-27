@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, ConfigStatus, InstanceInfo } from "@/state/store";
 import { withCatalogPictures } from "../../../shared/picture-read";
 import { setLocale } from "@/lib/i18n";
+import { SettingsSurfaceProvider } from "../SettingsPrimitives";
 import type { ModelChoose } from "../ModelPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -59,8 +60,10 @@ const render = async (current: Bot, draft = false) => {
 const choose = () => fixture.pickers.find((props) => props.choose)!.choose!;
 const readsWhileAway = "This model is not available right now. The bot's own model reads the photos until it comes back.";
 const photosHeld = "This model is not available right now. Photos are not read until it comes back.";
-const readsWhileAwayFr = "Ce modèle n'est pas disponible en ce moment. Le modèle du Bot lit les photos jusqu'à son retour.";
-const photosHeldFr = "Ce modèle n'est pas disponible en ce moment. Les photos ne sont pas lues jusqu'à son retour.";
+const textOnly = "This model reads text only. The bot's own model handles photos.";
+const textOnlyHeld = "This model reads text only. Photos are not read.";
+const textOnlyFr = "Ce modèle lit seulement le texte. Le modèle du Bot s'occupe des photos.";
+const textOnlyHeldFr = "Ce modèle lit seulement le texte. Les photos ne sont pas lues.";
 const warning = (row: HTMLElement | null) => row?.querySelector("[data-photo-model-unavailable]")?.textContent;
 
 beforeEach(() => {
@@ -129,7 +132,7 @@ describe("Bot > Model > Photo model", () => {
     expect(fixture.instances.filter((instance) => menu.engine!(instance)).map((instance) => instance.instanceId)).toEqual(["lens"]);
   });
 
-  it("shows a saved choice the catalogue says cannot read pictures as unavailable after a refresh, beside a text-only main engine", async () => {
+  it("shows a saved choice the catalogue says cannot read pictures as text only after a refresh, beside a text-only main engine", async () => {
     const [writer, lens] = withCatalogPictures([
       engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large"]], false),
       engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
@@ -141,21 +144,21 @@ describe("Bot > Model > Photo model", () => {
     expect(choose().model!(eye)).toBe(false);
     expect(row?.dataset.botPhotoModel).toBe("unavailable");
     // The old sentence promised this text-only model reads the photos. Paste and retry refuse them, so the warning stays and must not say that.
-    expect(warning(row)).toBe(photosHeld);
+    expect(warning(row)).toBe(textOnlyHeld);
     setLocale("fr");
-    expect(warning(await render(saved))).toBe(photosHeldFr);
+    expect(warning(await render(saved))).toBe(textOnlyHeldFr);
   });
 
-  it("says the bot's own model reads the photos while the photo choice is away, when that model reads pictures", async () => {
+  it("says a text-only photo choice reads text only, never that it will come back", async () => {
     const [writer, lens] = withCatalogPictures([
       engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large", true]], true),
       engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
     ], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
     fixture.instances = [writer!, lens!];
     const saved = bot({ imageModelSelection: { instanceId: "lens", model: "lens-eye" } });
-    expect(warning(await render(saved))).toBe(readsWhileAway);
+    expect(warning(await render(saved))).toBe(textOnly);
     setLocale("fr");
-    expect(warning(await render(saved))).toBe(readsWhileAwayFr);
+    expect(warning(await render(saved))).toBe(textOnlyFr);
   });
 
   it("saves the picked model on the bot, and null when the first row puts the bot's own model back", async () => {
@@ -164,6 +167,21 @@ describe("Bot > Model > Photo model", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "bot-1", patch: { imageModelSelection: { instanceId: "computer", model: "acme-vision" } } });
     choose().keep!.onKeep();
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "bot-1", patch: { imageModelSelection: null } });
+  });
+
+  it("never lets the photo menu replace the saved choice on its own", async () => {
+    await render(bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }));
+    expect(choose().pickedOnly).toBe(true);
+  });
+
+  it("sets its note under the title, past the row's icon", async () => {
+    fixture.instances = [fixture.instances[0]!];
+    const section = createElement(ModelSection, { bot: bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }) });
+    await act(async () => { root.render(createElement(SettingsSurfaceProvider, { surface: "plain", children: section })); });
+    // the icon (20px) and its gap (8px): the title and description start there
+    expect(host.querySelector("[data-photo-model-unavailable]")!.className).toContain("pl-7");
+    await act(async () => { root.render(createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(ModelSection, { bot: bot() }) })); });
+    expect(host.querySelector("[data-photo-model-none]")!.className).toContain("pl-7");
   });
 
   it("names the chosen model by its label", async () => {

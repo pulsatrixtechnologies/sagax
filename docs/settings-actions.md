@@ -226,6 +226,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Where the bot runs (null: this server; {kind: machine, deviceId}; workers list the machines) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.host` | simple |
 | Machines a bot may run on (read only) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.workers` | simple |
 | The bot's email address (its local part) | Bot panel > Overview > Email address | `sagax_settings` get, set `bot.inboundMail` | simple |
+| The folder of this computer this bot's own Local VM may read, read-only (null: none; its desktop is created again) | Settings > Computer > Advanced > Per-bot desktops | `sagax_settings` get, set `bot.localVmSharedFolder` | simple (élargit les droits pour le bot qui parle lui-même) |
 | Delete this bot's own Local VM (value true) | Bot panel > Computer > Delete | `sagax_settings` set `bot.localVmRemove` | suppression |
 | Skills from the library this bot uses (their names) | Bot editor > Skills > Library | `sagax_settings` get, set `bot.librarySkills` | simple (élargit les droits pour le bot qui parle lui-même) |
 | The bot's versions (get lists them; set {id, expectedRevision} restores one) | Bot editor > Changes | `sagax_settings` get, set `bot.history` | simple |
@@ -406,6 +407,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
 | Interface layout (the window's arrangement alone: sagax, claude, grok, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
 | Apply an interface preset by its id (sagax: today's window, claude, grok, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 
 ### Notifications et confidentialité
 
@@ -555,6 +557,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Start or stop your server computer (organization server) | Settings > Computer > Server environment | `sagax_settings` set `computer.power` | simple |
 | This computer's Local VMs (read only: status and instances) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.localVm` | simple |
 | A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up) | Settings > Computer > Bot's computer | `sagax_settings` set `computer.localVmAction` | simple; organisation : organisation |
+| The folder of this computer the shared Local VM may read, read-only (null: none; its desktop is created again) | Settings > Computer > Advanced > Local VM | `sagax_settings` get, set `computer.localVmSharedFolder` | simple; organisation : organisation |
 
 ### Appareil (app ouverte de la personne)
 

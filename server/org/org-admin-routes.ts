@@ -28,7 +28,7 @@ import { MASCOT_CATALOG_FAMILIES, mascotCatalogue } from "../../shared/mascot-ca
 import { permissionCatalogue } from "../../shared/permissions.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { aggregateOrgUsage, ORG_USAGE_MAX_ROWS, parseOrgUsageRange, type OrgUsageAggregate, type UsageRow } from "../usage/usage-ledger.ts";
+import { aggregateOrgUsage, ORG_USAGE_MAX_ROWS, parseOrgUsageRange, type OrgUsageAggregate, type OrgUsageSpeaker, type UsageRow } from "../usage/usage-ledger.ts";
 import type { ConsoleAssertion, ConsoleGrant, ConsoleGrantKind } from "../auth/oidc-rp.ts";
 import type { IdentifiedAdminAction } from "../activity/admin-activity.ts";
 import type { AdminBotEngine } from "./org-admin-bot-engine.ts";
@@ -253,6 +253,12 @@ export function grantCovers(grant: ConsoleGrant | undefined, kind: ConsoleGrantK
   return Boolean(grant && grant.kind === kind && grant.method === method && grant.path === sub);
 }
 
+/** Principal ids of the members and managers of these teams. */
+export function teamPeopleOf(people: readonly { id: string; teams?: readonly { id: string }[] }[], teamIds: readonly string[]): string[] {
+  const wanted = new Set(teamIds);
+  return people.filter((person) => (person.teams ?? []).some((team) => wanted.has(team.id))).map((person) => person.id);
+}
+
 /** The principals a manager reaches: themselves plus the members and
  * managers of every team their claim says they manage. Null for an admin
  * (everyone). */
@@ -260,6 +266,20 @@ export function managedReach(viewer: OrgAdminViewer, teamPeople: (teamIds: reado
   if (viewer.orgAdmin) return null;
   const managed = viewer.teams.filter((team) => team.manager).map((team) => team.id);
   return new Set([viewer.principalId, ...(managed.length ? teamPeople(managed) : [])]);
+}
+
+/** Whether a ledger row is in this reach (null: everyone): the person who
+ * spoke, the person a routine ran as, or the bot's owner. A row nobody is
+ * known to have asked for is an admin's alone. */
+export function usageInReach(reach: ReadonlySet<string> | null): (input: { speaker: OrgUsageSpeaker; ownerPrincipalId: string | null }) => boolean {
+  const has = (principalId: string | null) => Boolean(principalId && reach?.has(principalId));
+  return ({ speaker, ownerPrincipalId }) => {
+    if (!reach) return true;
+    if (speaker.kind === "unattributed") return false;
+    if (speaker.kind === "person" && has(speaker.principalId)) return true;
+    if (speaker.kind === "routine" && has(speaker.runAsPrincipalId)) return true;
+    return has(ownerPrincipalId);
+  };
 }
 
 /** Whether a manager sees this bot: owner in reach, a grant to a managed
@@ -603,7 +623,6 @@ export function createOrgAdminRoutes(deps: OrgAdminRouteDeps): (req: IncomingMes
     }
     const reach = ownOnly ? new Set([viewer.principalId]) : managedReach(viewer, deps.teamPeople);
     const managedTeams = ownOnly ? new Set<string>() : new Set(viewer.teams.filter((team) => team.manager).map((team) => team.id));
-    const inReach = (principalId: string | null | undefined) => !reach || (principalId ? reach.has(principalId) : false);
     const ownBot = (facts: AdminBotReach) => facts.ownerPrincipalId === viewer.principalId;
 
     if (route.name === "capabilities") {
@@ -657,15 +676,9 @@ export function createOrgAdminRoutes(deps: OrgAdminRouteDeps): (req: IncomingMes
         refuse(res, 400, "bad_request", "from and to are YYYY-MM-DD, from before to, at most 92 days.");
         return true;
       }
-      const { rows, truncated } = aggregateOrgUsage(deps.usageRows(range), ({ speaker, ownerPrincipalId }) => {
-        // Under the grant: the rows of the person's own bots.
-        if (ownOnly) return ownerPrincipalId === viewer.principalId;
-        if (!reach) return true;
-        if (speaker.kind === "unattributed") return false;
-        if (speaker.kind === "person" && inReach(speaker.principalId)) return true;
-        if (speaker.kind === "routine" && inReach(speaker.runAsPrincipalId)) return true;
-        return inReach(ownerPrincipalId);
-      }, ORG_USAGE_MAX_ROWS);
+      // Under the grant: the rows of the person's own bots.
+      const visible: ReturnType<typeof usageInReach> = ownOnly ? ({ ownerPrincipalId }) => ownerPrincipalId === viewer.principalId : usageInReach(reach);
+      const { rows, truncated } = aggregateOrgUsage(deps.usageRows(range), visible, ORG_USAGE_MAX_ROWS);
       send(res, 200, { from: range.fromDay, to: range.toDay, rows: rows.map((row) => wireUsageRow(row, deps.person)), truncated });
       return true;
     }

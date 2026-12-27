@@ -17,7 +17,8 @@ export type LidDelivery = Omit<LidReturnInput, "host">;
 
 // Bot bundles from a single conversation and sleep collect their rule cards
 // together. The next group waits for every bundle, including device approval.
-type Batch = { runs: (() => Promise<void>)[]; sent: Promise<void>; cards: ReturnCards };
+type BundleJob = { run(): Promise<void>; finish(retries: ReturnBatches): void };
+type Batch = { jobs: BundleJob[]; sent: Promise<void>; cards: ReturnCards };
 export type ReturnBatches = Map<string, Batch>;
 
 export class LidHandoffs {
@@ -115,25 +116,31 @@ export class LidHandoffs {
 
   private start(key: string, input: LidDelivery, batches: ReturnBatches, answers = new Map<string, Promise<boolean>>()): void {
     if (this.running.has(key)) { this.waiting.set(key, input); return; }
+    let header;
+    try { header = readLidHeader(key, this.host?.atRest?.read)?.bundle; }
+    catch { return; } // An incomplete bundle must not interrupt registration.
+    if (!header) return;
     this.running.add(key);
     const computer = JSON.stringify([input.person, input.computerId]);
     const previous = this.queues.get(computer) ?? Promise.resolve();
-    const header = readLidHeader(key, this.host?.atRest?.read)?.bundle;
-    const id = header ? JSON.stringify([computer, header.threadId, header.sequence, header.writtenAt]) : key;
+    const id = JSON.stringify([computer, header.threadId, header.sequence, header.writtenAt]);
     let batch = batches.get(id);
     if (!batch) {
-      const runs: Batch["runs"] = [];
-      batch = { runs, sent: Promise.resolve(), cards: new Map() };
+      const jobs: BundleJob[] = [];
+      batch = { jobs, sent: Promise.resolve(), cards: new Map() };
       batches.set(id, batch);
       // Collect even nonadjacent bot bundles before the queue advances.
       const tail = previous.then(async () => {
-        await Promise.allSettled(runs.map(run => run()));
+        await Promise.allSettled(jobs.map(job => job.run()));
+        // A reconnect during review must collect a fresh, complete list too.
+        const retries: ReturnBatches = new Map();
+        for (const job of jobs) job.finish(retries);
         if (this.queues.get(computer) === tail) this.queues.delete(computer);
       });
       this.queues.set(computer, tail);
     }
     const group = batch;
-    group.runs.push(async () => {
+    const run = async () => {
       // A queued bundle has not asked yet. Start it on the latest connection.
       const current = this.waiting.get(key) ?? input;
       this.waiting.delete(key);
@@ -148,15 +155,15 @@ export class LidHandoffs {
         group.sent = request.then(() => {}, () => {});
         return request;
       };
-      try {
-        await returnBundle(key, { ...input, send, host: this.host }, answers, group.cards);
-      } finally {
-        this.running.delete(key);
-        const next = this.waiting.get(key);
-        this.waiting.delete(key);
-        if (next) this.start(key, next, new Map(), next.wakeId === input.wakeId ? answers : undefined);
-      }
-    });
+      await returnBundle(key, { ...input, send, host: this.host }, answers, group.cards);
+    };
+    const finish = (retries: ReturnBatches) => {
+      this.running.delete(key);
+      const next = this.waiting.get(key);
+      this.waiting.delete(key);
+      if (next) this.start(key, next, retries, next.wakeId === input.wakeId ? answers : undefined);
+    };
+    group.jobs.push({ run, finish });
   }
 
   /** A conversation is deleted: what a sleep left for it goes with it, now,

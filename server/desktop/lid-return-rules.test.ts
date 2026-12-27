@@ -475,7 +475,7 @@ it("one yes covers twenty taken names under the same rule", async () => {
   }
 });
 
-it.each(["allow", "deny"] as const)("two bots share one %s per rule in the same conversation and sleep", async answer => {
+it.each(["allow", "deny", "reconnect"] as const)("two bots share one card per rule in the same conversation and sleep (%s)", async answer => {
   const { made, leaf, cards, answers, ownerApprovals } = world();
   const maple = desk(made);
   maple.connect();
@@ -489,8 +489,22 @@ it.each(["allow", "deny"] as const)("two bots share one %s per rule in the same 
     })),
   });
   folderRule(ownerApprovals, ADA, maple.path(files[0]!), "ask");
-  answers.push(answer, answer);
-  maple.connect();
+  if (answer === "reconnect") {
+    let expire!: () => void;
+    const pending = new Promise<"timeout">(resolve => { expire = () => resolve("timeout"); });
+    const confirm = leaf.confirmHeldCard;
+    leaf.confirmHeldCard = async request => { cards.push(request); return pending; };
+    maple.connect();
+    await maple.work();
+    expect(cards).toHaveLength(1);
+    cards.length = 0;
+    leaf.confirmHeldCard = confirm;
+    maple.connect();
+    expire();
+  } else {
+    answers.push(answer, answer);
+    maple.connect();
+  }
   await maple.work();
   expect(cards).toHaveLength(1);
   expect(cards[0]!.summary).toContain("Scribe");

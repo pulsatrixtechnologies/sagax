@@ -35,7 +35,7 @@ export const libraryMatch = (query: string, ...texts: (string | undefined)[]) =>
 export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQuery: (next: string) => void; dragProps: object }) {
   const tab = libraryTab.use();
   const look = libraryLook.use();
-  const creation = useCreation();
+  const creation = useCreation("[data-library-new] button");
   return (
     <header {...dragProps} data-library-head="" data-page-column="" className="shrink-0">
       <div className="flex items-center justify-between gap-4">
@@ -85,7 +85,7 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
 /** What the person can start, as tiles: the library's own creation choices
  * (their order and what they hid follow Customize). */
 export function LibraryMakeNew() {
-  const creation = useCreation();
+  const creation = useCreation("[data-library-make-kind=project]");
   if (!creation.choices.length) return null;
   return (
     <section aria-label={t("library.makeNew")} data-library-make="">

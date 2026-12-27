@@ -89,3 +89,8 @@ describe("the window", () => {
     expect(type()).toBe("scheduled");
   });
 });
+
+it("keeps every matching action accessible without a dedicated tab", () => {
+  const items = Array.from({ length: 10 }, (_, i) => item(String(i), "Settings " + i, { kind: "newConversation" }));
+  expect(shape({ query: "settings", base: [{ ...base[1], items }] })).toEqual([["Actions", items.map(row => row.label)]]);
+});

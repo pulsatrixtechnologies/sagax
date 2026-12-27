@@ -42,7 +42,7 @@ const escape = (target: Element) => act(async () => { target.dispatchEvent(new K
 beforeEach(async () => {
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   actions = [];
-  fixture.pages = [page("guide", "Front desk guide"), page("board", "Score board", "published")];
+  fixture.pages = [page("guidebook", "Front desk guide"), page("board", "Score board", "published")];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -77,7 +77,7 @@ it("draws the pages as a grid or a list, and finds them by name; without a match
   await click("[data-library-view=list]");
   expect(q("[data-library-look]")!.dataset.libraryLook).toBe("list");
   await type("guide");
-  expect(all("[data-page-app]").map((tile) => tile.dataset.pageApp)).toEqual(["guide"]);
+  expect(all("[data-page-app]").map((tile) => tile.dataset.pageApp)).toEqual(["guidebook"]);
   expect(q("[data-library-make]")).toBeNull();
   await type("nowhere");
   expect(q("[data-library-no-match]")!.textContent).toBe("No results");
@@ -98,8 +98,35 @@ it("starts a page from New or its tile; Escape closes New's menu and stays in th
 it("offers a page a place in one of the column's sections, from its own menu", async () => {
   const asked = vi.fn();
   window.addEventListener("sagax-places-move", asked);
-  await click("[data-page-app=guide] [data-page-tile-more]");
+  await click("[data-page-app=guidebook] [data-page-tile-more]");
   await click("[data-page-tile-action=section]");
   window.removeEventListener("sagax-places-move", asked);
-  expect((asked.mock.calls[0]![0] as CustomEvent).detail).toBe("file:guide");
+  expect((asked.mock.calls[0]![0] as CustomEvent).detail).toBe("file:guidebook");
+});
+
+it("renders the page itself as an inert preview", async () => {
+  await act(async () => { q("[data-page-app=guidebook] img")?.dispatchEvent(new Event("error")); });
+  expect(q("[data-page-app=guidebook] [data-page-thumb-frame]")?.tabIndex).toBe(-1);
+});
+
+it.each(["tile", "menu"])("returns focus after cancelling a project from the %s", async (source) => {
+  const { projectsSwitch } = await import("@/lib/project-view");
+  const sidebar = document.createElement("div");
+  sidebar.setAttribute("data-places-organize", "");
+  sidebar.append(document.createElement("button"));
+  document.body.prepend(sidebar);
+  try {
+    await act(async () => { projectsSwitch.set("on"); });
+    const selector = source === "tile" ? "[data-library-make-kind=project]" : "[data-library-new] button";
+    const trigger = q(selector)!;
+    trigger.focus();
+    await click(selector);
+    if (source === "menu") await click("[data-menu-key=create-project]");
+    expect(document.querySelector("[data-project-dialog]")).not.toBeNull();
+    await escape(document.querySelector("[data-project-name-field]")!);
+    expect(document.querySelector("[data-project-dialog]")).toBeNull();
+    expect(document.activeElement === trigger).toBe(true);
+  } finally {
+    await act(async () => { projectsSwitch.set("off"); });
+  }
 });

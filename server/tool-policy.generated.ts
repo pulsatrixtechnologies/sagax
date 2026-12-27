@@ -333,6 +333,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"exact","route":"/api/me/sessions","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":false},
   {"method":"GET","kind":"exact","route":"/api/me/spend-cap","tier":"admin","readOnly":true,"scope":"me:admin","defaultEnabled":false,"billing":true},
   {"method":"PUT","kind":"exact","route":"/api/me/spend-cap","tier":"admin","readOnly":false,"scope":"me:admin","defaultEnabled":false,"billing":true},
+  {"method":"POST","kind":"exact","route":"/api/me/telegram-groups","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/me/terms","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"ANY","kind":"exact","route":"/api/me/tool-grants","tier":"admin","readOnly":false,"scope":"tool-grants:admin","defaultEnabled":false},
   {"method":"GET","kind":"exact","route":"/api/me/usage","tier":"admin","readOnly":true,"scope":"me:admin","defaultEnabled":false,"billing":true},

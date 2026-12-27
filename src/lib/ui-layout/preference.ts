@@ -63,6 +63,7 @@ export function defaultUiLayout(): LoadedLayout {
       creationRow: { order: defaultZoneOrder("creationRow"), hidden: [] },
       appAccess: { order: defaultZoneOrder("appAccess"), hidden: [] },
       accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },
+      appConnections: { order: defaultZoneOrder("appConnections"), hidden: [] },
       usageBreakdown: { order: defaultZoneOrder("usageBreakdown"), hidden: [] },
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },

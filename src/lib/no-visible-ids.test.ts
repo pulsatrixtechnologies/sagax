@@ -115,6 +115,11 @@ describe("shared/human-id", () => {
 describe("no UUID on screen", () => {
   setLocale("en");
 
+  it("Apps never shows the team id as the Telegram team name", async () => {
+    const { AppConnections } = await import("@/components/plugins/AppConnections");
+    expectNoUuid(visibleText(createElement(AppConnections, { team: { id: THREAD_ID, name: THREAD_ID }, back: () => {} })));
+  });
+
   it("My computers names a session even when its host, bot and account are opaque ids", () => {
     const { session } = computersFixture();
     const text = visibleText(createElement(RemoteSessionRowView, {

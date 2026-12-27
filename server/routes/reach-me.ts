@@ -48,7 +48,9 @@ export interface ReachMeRouteDeps {
   bot(id: string): { id: string } | null | undefined;
   settings: ReachMeStore;
   channelStatus(person: string, botId: string): Record<ReachChannelId, ReachChannelView>;
-  telegram: Pick<ReachTelegram, "connect" | "disconnect"> & { groups?: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink"> | null };
+  telegram: Pick<ReachTelegram, "connect" | "disconnect" | "refreshGroups" | "chooseGroup"> & {
+    groups: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink" | "choices"> | null;
+  };
   whatsapp: Pick<ReachWhatsApp, "connect" | "update" | "disconnect" | "renewLink" | "sendCode" | "confirm">;
 }
 
@@ -60,6 +62,27 @@ export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
     return { saved: saved !== null, settings: saved ?? deps.settings.effective(person, botId), channels: deps.channelStatus(person, botId) };
   };
   return async ({ req, res, path, method, auth, json, readBody }) => {
+    if (path === "/api/me/telegram-groups") {
+      res.setHeader("cache-control", "private, no-store");
+      const person = deps.person(auth);
+      if (!person) return json(res, 403, { error: "Sign in first." });
+      if (method !== "POST") return json(res, 405, { error: "POST" });
+      const body = await readBody(req).catch(() => null) as Record<string, unknown> | null;
+      const team = text(body?.team);
+      const botId = text(body?.botId);
+      const telegram = deps.telegram;
+      if (!team || !body) return json(res, 400, { error: "Missing team." });
+      if (body.action === "refresh") {
+        const groups = await telegram.refreshGroups(person, team);
+        return groups ? json(res, 200, { groups }) : json(res, 502, { error: "Telegram unavailable." });
+      }
+      if (body.action === "link" && botId && typeof body.chatId === "number") {
+        if (!await telegram.chooseGroup(person, team, botId, body.chatId)) return json(res, 409, { error: "Group unavailable." });
+      } else if (body.action === "unlink" && botId) {
+        telegram.groups?.unlink(person, botId, team);
+      } else if (body.action !== "status") return json(res, 400, { error: "Invalid selection." });
+      return json(res, 200, { groups: telegram.groups?.choices(person, team).filter(group => group.linked) ?? [] });
+    }
     const m = /^\/api\/bots\/([\w-]+)\/reach-me(\/telegram|\/whatsapp|\/whatsapp\/link)?$/.exec(path);
     if (!m) return PASS;
     const bot = deps.bot(m[1]!);

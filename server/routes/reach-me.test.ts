@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
+import { ReachTelegram } from "../reach-me/telegram.ts";
 import { createReachMeStore } from "../reach-me/store.ts";
 import { createReachMeRoutes } from "./reach-me.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -22,7 +23,7 @@ afterEach(async () => {
 
 const TOKEN = `123456789:${"B".repeat(35)}`;
 
-async function serve(person: string | null = "pr_member") {
+async function serve(person: string | null = "pr_member", live?: (store: ReturnType<typeof createReachMeStore>) => ReachTelegram) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-reach-route-"));
   dirs.push(dir);
   const settings = createReachMeStore(dir);
@@ -34,10 +35,13 @@ async function serve(person: string | null = "pr_member") {
     bot: (id) => (id === "bot_abc" ? { id } : null),
     settings,
     channelStatus: () => ({ push: { ready: true, devices: 1 }, sms: { ready: false, reason: "x" }, teams: { ready: true }, telegram: { ready: false }, whatsapp: { ready: false } }),
-    telegram: {
+    telegram: live?.(settings) ?? {
       connect: async (_person, _bot, token) => { tokens.push(token); return { ok: true, username: "my_bot", link: "https://t.me/my_bot?start=abc" }; },
       disconnect: () => {},
+      chooseGroup: async () => false,
+      refreshGroups: async () => [],
       groups: {
+        choices: () => [],
         link: (...args) => { groups.push(["link", ...args]); return args[2] === "team-design" ? { ok: true, link: "https://t.me/my_bot?startgroup=abc" } : { ok: false, status: 404, error: "No such team, or you may not post in it." }; },
         unlink: (...args) => { groups.push(["unlink", ...args]); },
       },
@@ -117,4 +121,50 @@ describe("Reach me routes", () => {
     expect((await call("DELETE", "/api/bots/bot_abc/reach-me/whatsapp")).status).toBe(200);
     expect(whatsapp.map((entry) => entry.call)).toEqual(["connect", "update", "renewLink", "sendCode", "confirm", "confirm", "disconnect"]);
   });
+});
+
+it("requires a signed-in person and a valid group selection", async () => {
+  const path = "/api/me/telegram-groups";
+  expect((await (await serve(null)).call("POST", path, { team: "team-design" })).status).toBe(403);
+  expect((await (await serve()).call("POST", path, { action: "link", team: "team-design" })).status).toBe(400);
+});
+
+it("delivers the selected group through the Apps API and ignores later updates after unlink", async () => {
+  const received: string[] = [];
+  const group = { id: -123, type: "supergroup", title: "Planning" };
+  let updateId = 0;
+  let member = true;
+  let messages: unknown[] = [{ chat: group, from: { id: 123 } }];
+  const { call } = await serve("pr_member", settings => {
+    settings.setTelegram("pr_member", "bot_abc", { username: "demo", chatId: 123 });
+    return new ReachTelegram({
+      settings, language: () => "en", waiting: () => false, schedule: () => () => {},
+      onReply: async () => ({ handled: false, outcome: "no_code" }),
+      secrets: { telegramToken: () => TOKEN, setTelegramToken: () => {} },
+      teams: {
+        has: () => true,
+        find: (person, team) => person === "pr_member" && team === "team" ? { name: "Design", threadId: "design" } : null,
+        post: (thread, line) => received.push(thread + "/" + line.text),
+      },
+      fetch: async input => {
+        const result = String(input).endsWith("/getChatMember") ? { status: member ? "member" : "left" }
+          : messages.splice(0).map(message => ({ update_id: ++updateId, message }));
+        return Response.json({ ok: true, result });
+      },
+    });
+  });
+  const post = (action: string) => call("POST", "/api/me/telegram-groups", { team: "team", botId: "bot_abc", chatId: group.id, action });
+  expect((await post("refresh")).body.groups).toEqual([{ title: "Planning", chatId: -123, botId: "bot_abc", linked: false }]);
+  member = false;
+  expect((await post("link")).status).toBe(409);
+  member = true;
+  expect((await post("link")).body.groups).toMatchObject([{ title: "Planning", linked: true }]);
+  messages = [{ chat: group, text: "before", message_id: 1 }, { chat: { ...group, id: -456 }, text: "elsewhere", message_id: 2 }];
+  await post("refresh");
+  expect(received).toEqual(["design/before"]);
+  expect((await post("unlink")).body.groups).toEqual([]);
+  messages = [{ chat: group, text: "after", message_id: 3 }];
+  await post("refresh");
+  expect(messages).toEqual([]);
+  expect(received).toEqual(["design/before"]);
 });

@@ -38,6 +38,7 @@ export interface FeaturedListing {
  * from it. */
 export type Page =
   | { page: "main" }
+  | { page: "connections"; summary: boolean }
   /** an installed entry's "For which bots" */
   | { page: "botsFor"; key: string }
   | { page: "detail"; key: string }

@@ -6,7 +6,7 @@ export const PAGE_MAP = {
   bot: ["page", "sections", "buttons"],
   settings: ["rail", "general", "header", "security", "account", "usage", "apps"],
   work: ["routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
-  windows: ["record"],
+  windows: ["record", "connections"],
   surfaces: ["page", "browser", "computer"],
   phone: ["chat", "sidebar", "bot"],
 } as const;
@@ -20,6 +20,7 @@ export const ZONE_AREAS = {
   creationFilters: "work.creationFilters",
   creationRow: "work.creationRow",
   appAccess: "settings.apps",
+  appConnections: "windows.connections",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
   inbox: "shell.inbox",

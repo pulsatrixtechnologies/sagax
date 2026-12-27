@@ -267,7 +267,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
+      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
         messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
           expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
         } : undefined} />

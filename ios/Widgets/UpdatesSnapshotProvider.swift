@@ -153,8 +153,8 @@ extension View {
     /// The app's skin (SharedTheme): its ground, its ink, and — when the app
     /// pins one skin — that skin's own light or dark, so `.secondary` text
     /// never lands on a ground of the other appearance.
-    func widgetContainerBackground() -> some View {
-        modifier(WidgetSkin())
+    func widgetContainerBackground(card: Bool = false) -> some View {
+        modifier(WidgetSkin(card: card))
     }
 
     /// The background a lock-screen accessory draws: nothing of its own, so
@@ -172,6 +172,7 @@ extension View {
 }
 
 private struct WidgetSkin: ViewModifier {
+    let card: Bool
     @Environment(\.colorScheme) private var systemScheme
 
     func body(content: Content) -> some View {
@@ -181,7 +182,7 @@ private struct WidgetSkin: ViewModifier {
             .foregroundStyle(palette.textPrimary.color)
             .environment(\.colorScheme, scheme)
         if #available(iOS 17.0, *) {
-            skinned.containerBackground(for: .widget) { palette.bg.color }
+            skinned.containerBackground(for: .widget) { (card ? palette.card : palette.bg).color }
         } else {
             skinned
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

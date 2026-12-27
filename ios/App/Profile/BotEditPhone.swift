@@ -218,12 +218,11 @@ struct PhoneBotEditRoot: View {
                     .models.options.first { $0.id == selection.model }?.label
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Discard changes?"),
-            isPresented: $confirmDiscard,
-            titleVisibility: .visible
+            isPresented: $confirmDiscard
         ) {
-            Button("Discard changes", role: .destructive) { actions.close() }
+            Button("Discard changes", role: Theme.undoableRole) { actions.close() }
             Button("Keep editing", role: .cancel) {}
         } message: {
             Text("Name, role or description still have edits that are not saved.")

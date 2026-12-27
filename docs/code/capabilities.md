@@ -820,6 +820,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   gets this server's public one (`server/mcp/mcp-client-identity.ts`, #9766).
 - iCloud calendar (#9803, `server/calendar/icloud-connection.ts`): one more
   entry of that same file, an Apple Account and an app-specific password.
+  Apps > Add > Add a connection opens iCloud Calendar for the signed-in
+  person. My connections shows the Apple account returned by the status
+  route. Manage access opens the Apple Account site. The password input
+  is cleared before awaiting the request, even when iCloud refuses it.
   `PUT /api/me/icloud-calendar/credentials` asks `caldav.icloud.com` who the
   account is, then saves it; a refusal keeps the connection there was. `GET`
   and `DELETE /api/me/icloud-calendar` read its state and revoke it, for the

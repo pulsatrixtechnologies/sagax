@@ -48,7 +48,7 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
         const questions = form.map(row => row.question);
         emit({
           type: "request.opened", requestId: CARD_PREFIX + id, requestType: "question", tool: "ask_user",
-          summary: message ? `${server}: ${message}` : server, questions, choices: questionChoices(questions),
+          askTitle: server, summary: message, questions, choices: questionChoices(questions),
           // The server asks, not the bot: no mode and no note of Sagax's answers it for the person.
           personOnly: true,
         });

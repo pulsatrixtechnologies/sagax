@@ -1327,6 +1327,7 @@ export interface AppState {
   /** Signed-in Microsoft connectors a typed trigger can subscribe through. */
   webhookGraphConnectors: GraphConnectorOption[];
   settingsOpen: boolean;
+  dotsWorkBotId?: string | null;
   /** The panel opened from a split-view section's pill: that section's bot
    * (settings or computer) or group, always at the window's right edge.
    * null: the panel is the main chat's. One panel at a time; it clears when
@@ -1757,7 +1758,7 @@ export type Action =
       rule?: "allow" | "deny";
       /** 2026-10-26 (#1065): "folder" keeps the card's folder rule (every
        * file of the folder and its subfolders) instead of the exact path.
-       * "tool" keeps the whole tool for what comes by email (ownerRuleTool). */
+       * "tool" keeps the separate tool choice (ownerRuleTool). */
       ruleScope?: "folder" | "tool";
       /** Local UI recovery hook for voice flows. Never sent to the server.
        * `settled` is true when the request was already settled elsewhere
@@ -1841,7 +1842,7 @@ export type Action =
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "setThreadReturn"; threadReturn: AppState["threadReturn"] }
-  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
+  | { type: "toggleSettings"; dotsWork?: boolean; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
   | { type: "openRoutine"; botId: string; routineId?: string }
   | { type: "routineFocused" }
   /** 2026-11-05 (#2098): a run opens in the chat, at its message in the

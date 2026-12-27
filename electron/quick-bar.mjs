@@ -23,13 +23,32 @@ export function barPlace(area) {
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
+  Tray, nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
   let panel, owner, roster, card;
   let resume = permissions?.resume;
   // A pick asked for from outside the bar, held until the bar's page has published its conversation.
   let held;
   const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
+  const dotKey = createCaptureHotkey({ name: "Dot panel", globalShortcut, onPress: () => toggle("dot"), log });
+  let tray, dotId;
+  function syncDot() {
+    const dot = roster?.dot;
+    const bot = dot && roster.bots.find(item => item.id === dot.botId);
+    const chord = bot && dot.chord;
+    dotKey.sync(typeof chord === "string" ? chord.replace("meta+", "Command+") : null, Boolean(chord));
+    if (!bot || !dot.visible || !bot.icon?.startsWith("data:image/png;base64,")) {
+      tray?.destroy();
+      tray = undefined;
+      return;
+    }
+    const icon = nativeImage.createFromDataURL(bot.icon).resize({ width: 18, height: 18 });
+    if (!tray) {
+      tray = new Tray(icon);
+      tray.on("click", () => toggle("dot"));
+    } else tray.setImage(icon);
+    tray.setToolTip(bot.name);
+  }
   let view, expanded;
   let folded = false;
   // Where the person dragged this bar (its top and its middle), and the pointer's hold on it.
@@ -76,7 +95,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   }
   function toggle(initial) {
     if (!mac || !roster || !page()) return;
-    if (panel) return view?.voice?.call ? fold(!folded) : close();
+    if (panel && view?.voice?.call) return fold(!folded);
+    if (panel && (initial !== "dot" || dotId)) return close();
+    if (panel) close();
+    dotId = initial === "dot" ? roster.dot?.botId : undefined;
+    if (initial === "dot" && !dotId) return;
     const source = page();
     owner = source;
     const { x, y, width } = barPlace(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
@@ -90,8 +113,18 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     folded = false;
     view = null;
     place = grip = undefined;
-    const guide = permissions && permissionCard(permissions, win.webContents, render, initial);
+    const guide = !dotId && permissions ? permissionCard(permissions, win.webContents, render, initial) : null;
     card = guide;
+    if (dotId) {
+      const anchor = tray?.getBounds();
+      const area = screen.getDisplayNearestPoint(anchor ?? screen.getCursorScreenPoint()).workArea;
+      place = { x: anchor ? anchor.x + anchor.width / 2 : area.x + area.width / 2, y: area.y };
+      win.on("blur", () => {
+        if (panel !== win || folded) return;
+        if (view?.voice?.call) fold(true);
+        else close();
+      });
+    }
     win.setAlwaysOnTop(true, "floating");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -119,7 +152,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       win.focus();
     });
     win.webContents.once("did-finish-load", () => {
-      if (panel === win && source === page()) source.send("quick:action", { kind: "start", ...held?.botId && { botId: held.botId } });
+      if (panel === win && source === page()) source.send("quick:action", { kind: "start", ...dotId && { dot: true, botId: dotId }, ...held?.botId && { botId: held.botId } });
     });
     void win.loadURL(url()).catch(reset);
   }
@@ -172,13 +205,13 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         const floating = action.card === true;
         const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
         const entry = view?.entry && !view.voice?.call && !floating;
-        const width = Math.min(floating ? 488 : entry ? 728 : BAR_WIDTH, area.width);
+        const width = Math.min(dotId ? 416 : floating ? 488 : entry ? 728 : BAR_WIDTH, area.width);
         // What shows under a moved bar hangs from where the bar is; an unmoved one keeps its centre places.
         const spot = place ?? { x: area.x + area.width / 2,
           y: area.y + (floating ? area.height - height - 30 : entry ? Math.floor(area.height * 0.4) - 24 : Math.floor(area.height * 0.24)) };
         panel.setBounds(clampToDisplays({ x: Math.round(spot.x - width / 2), y: spot.y, width, height }, [area]));
       }
-      if (["choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);
+      if (["read", "choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);
       if (action?.kind === "open" || (action?.kind === "voiceHelp" && action.action === "open-connections")) {
         close();
         focusMain();
@@ -242,6 +275,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       const previous = roster;
       roster = mac && Array.isArray(data?.bots) && data.bots.length && data.labels ? data : null;
       if (!roster || owner !== page() || roster.scope !== previous?.scope) close();
+      if (panel && dotId && dotId !== roster?.dot?.botId && !view?.voice?.call) close();
+      syncDot();
       syncKey(enabled);
       if (resume && roster && page()) {
         resume = false;
@@ -273,6 +308,6 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         { label: labels.quit, click: quit },
       ]));
     },
-    dispose() { key.dispose(); close(); },
+    dispose() { tray?.destroy(); dotKey.dispose(); key.dispose(); close(); },
   };
 }

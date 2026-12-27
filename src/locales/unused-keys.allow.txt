@@ -61,12 +61,9 @@ botAccess.grants.verbHint
 botAccess.tools.customSaved
 botPanel.access.noLimits
 botPanel.access.notConnected
-botPanel.access.paused
 botPanel.access.scopeOff
 botPanel.access.scopeOffHint
-botPanel.access.scopeRead
 botPanel.access.scopeReadHint
-botPanel.access.scopeWrite
 botPanel.access.scopeWriteHint
 botPanel.access.slugAccess
 botPanel.activity.title
@@ -235,7 +232,6 @@ model.simple.manage
 model.simple.model
 model.simple.needsSetup
 model.simple.provider
-model.simple.setUp
 model.simple.signInForOwn
 myConnections.preferences.clear
 myConnections.preferences.cleared

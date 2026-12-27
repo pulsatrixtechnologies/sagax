@@ -143,6 +143,19 @@ final class ConnectionNoticeTests: XCTestCase {
         XCTAssertNil(machine.evaluate(now: 10_500))
     }
 
+    func testChatWithoutAnOfflineLineShowsSustainedLossUntilTheStreamReturns() {
+        var machine = Machine()
+        machine.network(offline: true)
+        machine.streamDisconnected(at: 0)
+        XCTAssertNil(machine.evaluate(now: 1_000, hasOfflineLine: false))
+        XCTAssertEqual(machine.evaluate(now: 8_000, hasOfflineLine: false)?.kind, .serverUnreachable)
+        XCTAssertFalse(machine.probing)
+        machine.network(offline: false)
+        XCTAssertEqual(machine.evaluate(now: 9_000, hasOfflineLine: false)?.kind, .serverUnreachable)
+        machine.streamConnected(at: 10_000)
+        XCTAssertEqual(machine.evaluate(now: 10_000, hasOfflineLine: false)?.kind, .reconnected)
+    }
+
     func testDeviceOfflineAddsNothing() {
         var machine = Machine()
         machine.network(offline: true)

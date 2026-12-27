@@ -1,3 +1,6 @@
+import { readLidHeader } from "../lid-handoff.ts";
+import { keptEntries } from "./kept-files.ts";
+import type { ReturnCards } from "./lid-return-groups.ts";
 import { randomUUID } from "node:crypto";
 // The bridge's side of the lid-close handoff (#8850): what a sleeping
 // computer's open jobs become (lid-capture.ts), and their return when that
@@ -11,6 +14,12 @@ import { computersWithBundles, removeBundles, removeClosedBundles, bundlesOf, re
 const SESSIONS_MAX = 2000;
 
 export type LidDelivery = Omit<LidReturnInput, "host">;
+
+// Bot bundles from a single conversation and sleep collect their rule cards
+// together. The next group waits for every bundle, including device approval.
+type BundleJob = { run(): Promise<void>; finish(retries: ReturnBatches): void };
+type Batch = { jobs: BundleJob[]; sent: Promise<void>; cards: ReturnCards };
+export type ReturnBatches = Map<string, Batch>;
 
 export class LidHandoffs {
   private readonly root: string | undefined;
@@ -89,19 +98,49 @@ export class LidHandoffs {
     if (this.host) removeClosedBundles(this.root, person, this.host);
   }
 
-  /** A pending card only owns its bundle. A later connection takes over
-   * that bundle once, without replaying other conversations. */
-  deliver(input: LidDelivery): void {
-    if (!this.root) return;
-    for (const directory of bundlesOf(this.root, input.person, input.computerId)) this.start(directory, input);
+  entries(person: string, threadId: string, device: Parameters<typeof keptEntries>[5]) {
+    return keptEntries(this.root, this.host, person, threadId, this.running, device);
   }
 
-  private start(key: string, input: LidDelivery, answers = new Map<string, Promise<boolean>>()): void {
+  get returnHost() { return this.host; }
+
+  retry(input: LidDelivery, directory: string, selected: Set<string>, batches: ReturnBatches) {
+    this.start(directory, { ...input, selected }, batches);
+  }
+
+  deliver(input: LidDelivery): void {
+    if (!this.root) return;
+    const batches: ReturnBatches = new Map();
+    for (const directory of bundlesOf(this.root, input.person, input.computerId)) this.start(directory, input, batches);
+  }
+
+  private start(key: string, input: LidDelivery, batches: ReturnBatches, answers = new Map<string, Promise<boolean>>()): void {
     if (this.running.has(key)) { this.waiting.set(key, input); return; }
+    let header;
+    try { header = readLidHeader(key, this.host?.atRest?.read)?.bundle; }
+    catch { return; } // An incomplete bundle must not interrupt registration.
+    if (!header) return;
     this.running.add(key);
     const computer = JSON.stringify([input.person, input.computerId]);
     const previous = this.queues.get(computer) ?? Promise.resolve();
-    const tail = previous.then(() => {
+    const id = JSON.stringify([computer, header.threadId, header.sequence, header.writtenAt]);
+    let batch = batches.get(id);
+    if (!batch) {
+      const jobs: BundleJob[] = [];
+      batch = { jobs, sent: Promise.resolve(), cards: new Map() };
+      batches.set(id, batch);
+      // Collect even nonadjacent bot bundles before the queue advances.
+      const tail = previous.then(async () => {
+        await Promise.allSettled(jobs.map(job => job.run()));
+        // A reconnect during review must collect a fresh, complete list too.
+        const retries: ReturnBatches = new Map();
+        for (const job of jobs) job.finish(retries);
+        if (this.queues.get(computer) === tail) this.queues.delete(computer);
+      });
+      this.queues.set(computer, tail);
+    }
+    const group = batch;
+    const run = async () => {
       // A queued bundle has not asked yet. Start it on the latest connection.
       const current = this.waiting.get(key) ?? input;
       this.waiting.delete(key);
@@ -109,20 +148,22 @@ export class LidHandoffs {
       input = current;
       const send: LidDelivery["send"] = (operation, context) => {
         this.returning.add(context);
-        const latest = this.waiting.get(key);
-        return (latest?.wakeId === input.wakeId ? latest : input).send(operation, context);
+        const request = group.sent.then(() => {
+          const latest = this.waiting.get(key);
+          return (latest?.wakeId === input.wakeId ? latest : input).send(operation, context);
+        });
+        group.sent = request.then(() => {}, () => {});
+        return request;
       };
-      return returnBundle(key, { ...input, send, host: this.host }, answers);
-    })
-      .catch(() => { /* the next connection tries again */ })
-      .finally(() => {
-        if (this.queues.get(computer) === tail) this.queues.delete(computer);
-        this.running.delete(key);
-        const next = this.waiting.get(key);
-        this.waiting.delete(key);
-        if (next) this.start(key, next, next.wakeId === input.wakeId ? answers : undefined);
-      });
-    this.queues.set(computer, tail);
+      await returnBundle(key, { ...input, send, host: this.host }, answers, group.cards);
+    };
+    const finish = (retries: ReturnBatches) => {
+      this.running.delete(key);
+      const next = this.waiting.get(key);
+      this.waiting.delete(key);
+      if (next) this.start(key, next, retries, next.wakeId === input.wakeId ? answers : undefined);
+    };
+    group.jobs.push({ run, finish });
   }
 
   /** A conversation is deleted: what a sleep left for it goes with it, now,

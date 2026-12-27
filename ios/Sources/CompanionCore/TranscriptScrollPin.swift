@@ -96,6 +96,22 @@ public enum TranscriptScrollPin {
         return abs(geometry.offsetY - target) > tolerance ? target : nil
     }
 
+    /// How near its end a transcript must stand to be settled on it.
+    public static let settleReach: CGFloat = 1
+
+    /// A transcript that follows its end and stands within a point of it,
+    /// but not on it: the end itself. A scroll to the newest row and the
+    /// scroll view's own update do not agree on the end by a pixel or two (a
+    /// lazy stack's rows do not always end where its height says), so the
+    /// same thread rested at two places a fraction of a point apart. Nil on
+    /// the end, further away (a reader's place, or an anchoring still under
+    /// way), and under a finger.
+    public static func settleOffset(_ geometry: TranscriptScrollGeometry, userScrolling: Bool) -> CGFloat? {
+        guard !userScrolling else { return nil }
+        let gap = abs(geometry.offsetY - geometry.endOffset)
+        return gap > 0.01 && gap < settleReach ? geometry.endOffset : nil
+    }
+
     /// The offset moved: when it left the content entirely (a scroll to the
     /// bottom computed on estimated row heights), the nearest resting offset,
     /// whether or not the transcript follows its end. Nil while the content

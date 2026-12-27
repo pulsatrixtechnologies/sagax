@@ -7,7 +7,8 @@
 // link can open it: dispatch toggleAppSettings with `subPage`. To add a page,
 // register it in SUB_PAGES (settings/settings-sub-pages.tsx).
 import { createContext, useContext, useEffect } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { t } from "@/lib/i18n";
 import type { AppSettingsSection } from "@/state/settings-section";
 
@@ -122,6 +123,14 @@ export function SettingsSubPage({
 
   return (
     <div data-settings-subpage={pageId} className="flex min-h-0 flex-1 flex-col">
+      {pageId === "computer.devices" ? (
+        <div className="flex flex-col gap-2 px-4 pt-3 sm:px-8 in-[[data-settings-subpage]:has([data-application-form])]:hidden">
+          <SettingsChoiceBlocks zoneId="applicationGrant" items={{
+            permissions: <button type="button" onClick={onBack} className="flex min-h-11 items-center self-start text-[13px] text-ink-secondary"><ChevronLeft size={14} />{t("settings.section.permissions")}</button>,
+            heading: <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>,
+          }} />
+        </div>
+      ) : (
       <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1 pr-12 pt-3 sm:px-6 sm:pt-5">
         <button
           type="button"
@@ -144,6 +153,7 @@ export function SettingsSubPage({
           </ol>
         </nav>
       </div>
+      )}
       <div data-settings-pane="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6 pt-3 sm:px-8">{children}</div>
     </div>
   );

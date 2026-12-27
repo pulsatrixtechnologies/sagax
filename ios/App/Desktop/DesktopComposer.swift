@@ -55,6 +55,9 @@ struct DesktopComposerPill: View {
     /// The + rows the phone's + also has and the iPad has no other door to:
     /// the camera, a voice note, the paste, the search (read on opening).
     var moreActions: () -> [ChatView.PlusAction] = { [] }
+    /// The reference layout: the + opens that layout's card, and the bar holds
+    /// its own buttons, the microphone among them; the model is in the card.
+    var grokPlus: (() -> Void)?
     /// A voice note recording takes the pill's place, as on the phone.
     @ObservedObject var voiceNote: VoiceNoteRecorder
     var sendVoiceNote: () -> Void = {}
@@ -141,13 +144,15 @@ struct DesktopComposerPill: View {
         .task { teachTask = await session.teachTaskOffered() }
     }
 
-    private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false).last == "voice" }
+    private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false, in: UILayout.composerZone).last == "voice" }
 
     private func movableButtons(beforeField: Bool) -> some View {
-        ForEach(prefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
+        ForEach(prefs.uiLayout.composerItems(beforeField: beforeField, in: UILayout.composerZone), id: \.self) { id in
             switch id {
             case "plus":
-                plusButton
+                if let grokPlus { cardPlusButton(grokPlus) } else { plusButton }
+            case "dictation":
+                dictationButton
             case "model":
                 if modelLabel != nil { modelChip }
             case "usage":
@@ -155,7 +160,9 @@ struct DesktopComposerPill: View {
                 // zero-wide, which is the bar the captures already show.
                 if !beforeField, let bot { DesktopComposerUsageSlot(bot: bot) }
             case "voice":
-                if bot != nil {
+                if grokPlus != nil {
+                    if !canSend, !busy, bot != nil || !trailingVoice { voiceButton }
+                } else if bot != nil {
                     // the Mac's one-row bar (D-20261220-105): the mic and,
                     // while the box is empty, the voice conversation
                     dictationButton
@@ -175,7 +182,7 @@ struct DesktopComposerPill: View {
         if bot != nil {
             if canSend || busy { sendButton }
         } else {
-            dictationButton
+            if grokPlus == nil { dictationButton }
             if canSend || busy { sendButton } else if trailingVoice { voiceButton }
         }
     }
@@ -253,6 +260,26 @@ struct DesktopComposerPill: View {
         .accessibilityLabel(Text("Composer actions"))
         .accessibilityIdentifier("desktop-composer-plus")
         .desktopTourAnchor("composer-plus")
+    }
+
+    private func cardPlusButton(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) { secondaryCircle(DesktopIconView(icon: .plus, size: 16, strokeWidth: 2)) }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .hoverEffect(.highlight)
+            .contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
+            .accessibilityLabel(Text("Composer actions"))
+            .accessibilityIdentifier("composer-plus")
+            .desktopTourAnchor("composer-plus")
+    }
+
+    @ViewBuilder
+    private var voiceGlyph: some View {
+        if grokPlus != nil {
+            Image(systemName: "phone.fill").font(.system(size: 14, weight: .medium))
+        } else {
+            DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16)
+        }
     }
 
     /// #2106 / #5529: compact mode chip in the chat bar (web `data-tour="model"`).
@@ -358,7 +385,7 @@ struct DesktopComposerPill: View {
             }
         } label: {
             if bot != nil {
-                DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16)
+                voiceGlyph
                     .foregroundStyle(cta.ink)
                     .frame(width: 28, height: 28)
                     .background(cta.fill, in: Circle())
@@ -367,7 +394,7 @@ struct DesktopComposerPill: View {
                     .padding(.horizontal, -2)
             } else {
                 // a group's call: the quiet circle, no bot colour to wear
-                secondaryCircle(DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16))
+                secondaryCircle(voiceGlyph)
             }
         }
         // the call is unavailable (no realtime voice): a 6 pt warning dot in

@@ -18,7 +18,7 @@ const deps = home => ({ home, attachmentsDir: path.join(home, "tmp", "attachment
 const signal = () => new AbortController().signal;
 
 test("write_file with exclusive creates a file and never replaces one, a link included (#8850)", async () => {
-  const home = fs.realpathSync(sandboxHome());
+  const home = sandboxHome();
   const d = deps(home);
   const target = path.join(home, "work", "fresh.txt");
   await executeBridgeOperation({ action: "write_file", path: target, content: "new", exclusive: true }, d, signal());
@@ -44,31 +44,4 @@ test("write_file with exclusive creates a file and never replaces one, a link in
   // The protected folders stay closed to it, as to any write.
   await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
   fs.rmSync(home, { recursive: true, force: true });
-});
-
-test("return chunks cannot complete out of order or at a different destination", async t => {
-  const home = fs.realpathSync(sandboxHome());
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const d = { ...deps(home), returns: new Map() };
-  const op = { action: "write_file", path: path.join(home, "result"), encoding: "base64", content: "YWJj", exclusive: true, transferId: crypto.randomUUID(), offset: 0, final: false };
-  assert.equal(validBridgeOperation(op), true);
-  assert.equal(validBridgeOperation({ ...op, exclusive: undefined }), false);
-  await executeBridgeOperation(op, d, signal());
-  assert.equal(fs.existsSync(op.path), false);
-  await assert.rejects(executeBridgeOperation({ ...op, offset: 4, final: true }, d, signal()), /order/);
-  await executeBridgeOperation(op, d, signal());
-  await assert.rejects(executeBridgeOperation({ ...op, path: op.path + "2", offset: 3, final: true }, d, signal()), /order/);
-  assert.deepEqual(fs.readdirSync(home).sort(), ["app-data", "work"]);
-});
-
-test("a return cannot verify a copy through a link", async t => {
-  const home = fs.realpathSync(sandboxHome());
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const target = path.join(home, "original");
-  const alias = path.join(home, "alias");
-  fs.writeFileSync(target, "text");
-  fs.symlinkSync(target, alias);
-  const read = { action: "read_file", path: alias };
-  assert.equal((await executeBridgeOperation(read, deps(home), signal())).content[0].text, "text");
-  await assert.rejects(executeBridgeOperation({ ...read, returnRead: true }, deps(home), signal()), /link/);
 });

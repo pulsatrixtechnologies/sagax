@@ -96,8 +96,8 @@ struct WidgetAnswerIntent: AppIntent {
             // The answered row leaves the home screen immediately — even
             // when the refresh behind it cannot reach the computer — so a
             // second tap cannot double-answer from a stale picture.
-            if let store {
-                try? store.write(snapshot.removingRow(answeredInThread: threadId))
+            if let store, let current = store.read(), current.connectionID == snapshot.connectionID {
+                try? store.write(current.removingRow(answeredInThread: threadId))
             }
             WidgetCenter.shared.reloadAllTimelines()
             await WidgetSnapshotRefresh.refresh(connection: connection, token: token, store: store)

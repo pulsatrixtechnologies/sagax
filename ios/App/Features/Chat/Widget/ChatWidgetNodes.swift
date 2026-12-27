@@ -28,6 +28,7 @@ struct ChatWidgetWhere {
 struct ChatWidgetBody: View {
     let root: ChatWidgetNode
     let headed: Bool
+    var highlighted: Int? = nil
     @EnvironmentObject private var form: ChatWidgetForm
     @Environment(\.chatWidgetInk) private var ink
     @State private var all = false
@@ -78,6 +79,8 @@ struct ChatWidgetBody: View {
                         ChatWidgetChoiceRow(node: item, name: name)
                     } else if item.type == "ListViewItem" {
                         ChatWidgetListRow(node: item)
+                            .background(highlighted.map { items.indices.contains($0) && items[$0].id == item.id } == true
+                                        ? ink.accent.opacity(0.16) : Color.clear)
                     } else {
                         ChatWidgetNodeView(node: item, where: ChatWidgetWhere())
                     }

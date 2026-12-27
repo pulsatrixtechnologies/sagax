@@ -174,3 +174,24 @@ it("validates MCP grants, refuses live changes and client sessions, and rechecks
     expect((await api("GET", "/api/mcp/servers")).body.servers).toEqual([]);
   });
 }, 60_000);
+
+it("copies only the selected app to two bots and refuses a third independently", async () => {
+  await withFixture("happy", async ({ api, control }) => {
+    const ids: string[] = [];
+    for (const name of ["Source", "Ada", "Nimbus", "Restricted"]) {
+      const { bot } = await control(["new-bot", "--name", name]);
+      ids.push(bot.id);
+    }
+    const patch = (id: string, body: unknown) => api("PATCH", `/api/bots/${id}`, body);
+    expect((await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ notes: command }) })).status).toBe(201);
+    expect((await api("PATCH", "/api/mcp/servers/notes", { enabled: true })).status).toBe(200);
+    for (const id of ids.slice(1)) expect((await patch(id, { mcpServers: [] })).status).toBe(200);
+    expect((await patch(ids[3]!, { toolScope: { deny: ["mcp:notes:*"] } })).status).toBe(200);
+    const copy = { copyMcpAccess: { source: ids[0], name: "notes", account: "default" } };
+    const responses = await Promise.all(ids.slice(1).map((id) => patch(id, copy)));
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 403]);
+    for (const response of responses.slice(0, 2)) expect(response.body.bot.mcpServers).toEqual(["notes"]);
+    await patch(ids[0]!, { mcpServers: [] });
+    expect((await patch(ids[1]!, copy)).status).toBe(403);
+  });
+}, 180000);

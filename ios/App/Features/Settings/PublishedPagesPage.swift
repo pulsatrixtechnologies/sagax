@@ -40,10 +40,9 @@ struct PublishedPagesPage: View {
             }
         }
         .task { await load() }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(deleting?.title ?? "")?"),
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 if let page = deleting { Task { await delete(page) } }

@@ -61,7 +61,7 @@ final class WidgetSyncBridge {
             self.sinceClock = WidgetSinceClock(seed: store.read())
         }
         cancellable = Publishers.CombineLatest4(session.statePublisher, session.$connection, session.$isDemo, session.$status)
-            .combineLatest(SidebarPrefsModel.shared.$prefs)
+            .combineLatest(SidebarPrefsModel.shared.$prefs, CallController.shared.$target, session.$account)
             .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
             .sink { [weak self, weak session] _ in
                 guard let session else { return }
@@ -125,7 +125,8 @@ final class WidgetSyncBridge {
             snapshot.pinRefreshFailed = previous?.connectionID == connectionID ? previous?.pinRefreshFailed : nil
             if case .offline = status { snapshot.pinRefreshFailed = true }
         } else if let bot = DotIdentity.primary(state.bots, viewer: self.session?.account?.principalId) {
-            snapshot.dot = DotIdentity(bot: bot, order: SidebarPrefsModel.shared.uiLayout.visible(.dotWidget))
+            let order = SidebarPrefsModel.shared.uiLayout.visible(.dotWidget)
+            snapshot.dot = DotIdentity(bot: bot, order: CallController.shared.active ? order.filter { $0 != "dotDictate" && $0 != "dotCall" } : order)
         }
         snapshot.pinOrder = SidebarPrefsModel.shared.uiLayout.visible(.pinnedWidget)
         let frozen = snapshot

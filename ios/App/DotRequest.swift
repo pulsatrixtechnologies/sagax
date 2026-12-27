@@ -1,4 +1,6 @@
 import Foundation
+import AppIntents
+import CompanionCore
 
 struct DotRequest: Equatable {
     let id = UUID()
@@ -19,5 +21,21 @@ extension ChatView {
         case .call:
             if !call.active { startVoiceMode() }
         }
+    }
+}
+
+/// The Shortcuts action has only the three human choices. The account and
+/// bot that a widget pins to its button never appear as editable parameters.
+struct DotShortcut: AppIntent {
+    static var title: LocalizedStringResource = "Open Dot"
+    static var openAppWhenRun: Bool = true
+    @Parameter(title: "Action", default: .write) var operation: DotOperation
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        var intent = OpenDotIntent()
+        intent.operation = operation
+        _ = try await intent.perform()
+        return .result()
     }
 }

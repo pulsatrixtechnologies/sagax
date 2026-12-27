@@ -26,7 +26,7 @@ final class DotActionTests: XCTestCase {
         var snapshot = WidgetSnapshot.empty(connectionID: "demo")
         snapshot.dot = dot
         XCTAssertEqual(snapshot.removingRow(answeredInThread: "unrelated").dot, dot)
-        XCTAssertEqual(OpenDotIntent().operation, .write)
+        XCTAssertEqual(DotShortcut().operation, .write)
         XCTAssertEqual(OpenDotIntent(.call, dot: dot, connection: "demo").operation, .call)
     }
 

@@ -494,3 +494,23 @@ test("the menu keeps work, approval and unread signs and opens usage from its fi
   bar.click(tray);
   assert.ok(items.some(item => item.label === "Usage"));
 });
+
+test("the hidden Dot icon leaves the assigned key live and a close folds the call", async () => {
+  const { keys, bar, roster, windows, calls, emit, source } = setup();
+  const dot = { botId: "a", visible: false, chord: "meta+." };
+  bar.sync({ ...roster, dot }, true);
+  keys.get("Command+.")();
+  await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ["quick:action", { kind: "start", dot: true, botId: "a" }]);
+  const win = windows.at(-1);
+  emit("quick:snapshot", source, { selected: "a", voice: { call: { phase: "listening" } } });
+  emit("quick:input", win.webContents, { kind: "close" });
+  assert.equal(win.closed, undefined);
+  assert.equal(calls.at(-1)[1].voice.folded, true);
+  bar.sync({ ...roster, dot: { ...dot, chord: "meta+shift+d" } }, true);
+  assert.equal(keys.has("Command+."), false);
+  assert.equal(keys.has("Command+shift+d"), true);
+  bar.sync(roster, true);
+  assert.equal(keys.has("Command+shift+d"), false);
+  bar.dispose();
+});

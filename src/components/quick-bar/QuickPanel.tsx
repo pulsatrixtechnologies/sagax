@@ -142,7 +142,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     const text = value.trim();
     if (!text) return;
     pending.current = value;
-    input({ kind: "send", botId: selected, text });
+    input({ kind: call && view.dot ? "callText" : "send", botId: selected, text });
     setDraft("");
     setMenu(false);
     field.current?.focus();
@@ -159,7 +159,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     if (event.key === "Escape" && !event.nativeEvent.isComposing) input({ kind: "close" });
   }}>
     <DotPanel view={view} bot={bot} input={input} draft={draft} setDraft={setDraft} field={field}
-      refresh={() => refresh(n => n + 1)} send={send} />
+      transcript={transcript} send={send} />
   </div>;
   const avatar = call
     ? { label: t(call.botAudible ? "call.visual.interrupt" : "call.visual.reduce", { name: bot.name }),

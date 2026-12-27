@@ -12,6 +12,7 @@ enum DotOperation: String, AppEnum {
 
 /// A foreground intent keeps the microphone actions off the public URL scheme.
 struct OpenDotIntent: AppIntent {
+    static var isDiscoverable = false
     static var title: LocalizedStringResource = "Open Dot"
     static var openAppWhenRun: Bool = true
 

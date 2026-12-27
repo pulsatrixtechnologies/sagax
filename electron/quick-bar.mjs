@@ -113,13 +113,17 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     folded = false;
     view = null;
     place = grip = undefined;
-    const guide = !dotId && permissions && permissionCard(permissions, win.webContents, render, initial);
-    card = guide || null;
+    const guide = !dotId && permissions ? permissionCard(permissions, win.webContents, render, initial) : null;
+    card = guide;
     if (dotId) {
       const anchor = tray?.getBounds();
       const area = screen.getDisplayNearestPoint(anchor ?? screen.getCursorScreenPoint()).workArea;
       place = { x: anchor ? anchor.x + anchor.width / 2 : area.x + area.width / 2, y: area.y };
-      win.on("blur", () => { if (panel === win && !folded) view?.voice?.call ? fold(true) : close(); });
+      win.on("blur", () => {
+        if (panel !== win || folded) return;
+        if (view?.voice?.call) fold(true);
+        else close();
+      });
     }
     win.setAlwaysOnTop(true, "floating");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
@@ -131,7 +135,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     win.once("closed", () => {
       source.removeListener("did-start-loading", reset);
       source.removeListener("destroyed", reset);
-      card === guide && card?.dispose();
+      guide?.dispose();
       if (panel !== win) return;
       held = undefined;
       card = null;

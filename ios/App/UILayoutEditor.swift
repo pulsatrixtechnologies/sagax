@@ -260,6 +260,7 @@ struct UILayoutEditor: View {
     static func label(_ id: String) -> LocalizedStringKey {
         switch id {
         case "dotIdentity": "Dot"
+        case "dotRead": "Read thread"
         case "dotWrite": "Write"
         case "dotDictate": "Dictate"
         case "dotCall": "Call"
@@ -358,6 +359,7 @@ private extension UILayout.Zone {
         case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
         case .reviewChoices: "Approvals"
+        case .dotWatch: "Apple Watch"
         case .dotWidget: "Dot widget"
         case .pinnedWidget: "Pinned widget"
         }
@@ -405,7 +407,7 @@ struct UILayoutSettingsRow: View {
         }
         .themedSheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget, .dotWidget] : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons, .pinnedWidget, .dotWidget, .dotWatch] : desktop && !Theme.isGrok ? [.composerBar] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

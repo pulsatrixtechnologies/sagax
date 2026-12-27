@@ -7,6 +7,7 @@ import { botConfirmCopy } from "./Sidebar.tsx-parts/helpers";
 import { splitBotNameTitle } from "./bot-settings/bot-name-title";
 import { ChannelsCard, type Channel } from "./bot-profile/BotProfilePage.tsx-parts/cards";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { SwitchRow } from "./SettingsPrimitives";
 import { useDotMenu } from "./quick-bar/useDotMenu";
 import { isMacPlatform } from "@/lib/is-mac-platform";
 import { cn } from "@/lib/cn";
@@ -111,10 +112,8 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
                 </button>
               ),
               dotsMenu: window.ogb?.quickBar && isMacPlatform() && menu.owns(bot) && (
-                <label className={PILL}>{t("dotPanel.menu")}
-                  <input type="checkbox" role="switch" checked={menu.id === bot.id && menu.visible}
-                    onChange={event => menu.set(bot.id, event.target.checked)} />
-                </label>
+                <SwitchRow className="w-full py-2" label={t("dotPanel.menu")}
+                  checked={menu.id === bot.id && menu.visible} onChange={on => menu.set(bot.id, on)} />
               ),
               dotsAvatar: (
                 <button type="button" data-dots-appearance="" className={PILL}

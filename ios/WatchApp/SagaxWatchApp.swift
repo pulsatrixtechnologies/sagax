@@ -122,6 +122,8 @@ private struct WatchHome: View {
     @ObservedObject private var call = WatchCallModel.shared
     @Environment(\.scenePhase) private var phase
     @AppStorage(WatchChosenBot.storageKey) private var chosenBotId = ""
+    @State private var dotLayout = false
+    @State private var dotOrder = UILayout.Zone.dotWatch.items
     @State private var pendingDot: DotAction?
     @State private var path: [WatchDestination] = []
     @State private var rows: [WatchBotRow] = []
@@ -154,19 +156,14 @@ private struct WatchHome: View {
                 case .noBot:
                     notice("No bots yet.", systemImage: "person.crop.circle")
                 case .roster:
-                    TimelineView(.explicit(cardExpirations)) { _ in
-                        // #6827: a card with a live page is the home even
-                        // while no bot is kept; the deck then stands on its
-                        // own, its grid button the way to the chooser.
-                        let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
-                        if path.contains(.pages) || (inlineBot == nil && (!pages.isEmpty || showEmptyDeck)) {
-                            WatchDisplayStack(pages: pages)
-                        } else {
-                            picker(fromDeck: false)
-                        }
+                    if dotLayout, let bot = PrimaryBotChoice.bot(chosenId: nil, bots: rows.map(\.bot)) {
+                        dotChat(bot, action: .read)
+                    } else {
+                        deck
                     }
                 }
             }
+
             .navigationDestination(for: WatchDestination.self) { destination in
                 switch destination {
                 case .waiting:
@@ -177,9 +174,7 @@ private struct WatchHome: View {
                     }
                 case .dot(let id, let action):
                     if let row = rows.first(where: { $0.id == id }) {
-                        WatchChat(bot: row.bot, session: session, dotAction: action) { next in
-                            if next == .call { path.append(.call(id)) }
-                        }
+                        dotChat(row.bot, action: action)
                     }
                 case .history(let id):
                     if let bot = rows.first(where: { $0.id == id })?.bot {
@@ -300,9 +295,37 @@ private struct WatchHome: View {
             path = [.waiting]
             notifications.openInbox = false
         }
+        .onChange(of: session.identity) { _, _ in
+            if session.client == nil { pendingDot = nil }
+            dotLayout = false
+            dotOrder = UILayout.Zone.dotWatch.items
+            path = []
+            rows = []
+            Task { await loadBots() }
+        }
         .onChange(of: session.phoneCallEndedAt) { _, _ in
             call.phoneEnded()
         }
+    }
+
+    private var deck: some View {
+        TimelineView(.explicit(cardExpirations)) { _ in
+            // #6827: a card with a live page is the home even
+            // while no bot is kept; the deck then stands on its
+            // own, its grid button the way to the chooser.
+            let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
+            if path.contains(.pages) || (inlineBot == nil && (!pages.isEmpty || showEmptyDeck)) {
+                WatchDisplayStack(pages: pages)
+            } else {
+                picker(fromDeck: false)
+            }
+        }
+    }
+
+    private func dotChat(_ bot: Bot, action: DotAction) -> some View {
+        WatchChat(bot: bot, session: session, dotAction: action, dotOrder: dotOrder) { next in
+            if next == .call { path.append(.call(bot.id)) }
+        }.id(bot.id)
     }
 
     private func openDot() {
@@ -539,6 +562,8 @@ private struct WatchHome: View {
     @MainActor private func loadBots() async {
         guard let client = session.client else { return }
         do {
+            let identity = session.identity
+            async let preferences = try? await client.preferences().preferences
             async let fleet = client.fleet(messages: WatchRoster.messagesPerBot)
             async let waiting = try? WatchWaitingList.read(using: client)
             let snapshot = try await fleet
@@ -548,6 +573,12 @@ private struct WatchHome: View {
             let asks = await waiting
             let cardBots = Set(asks?.waiting.map(\.botId) ?? [])
             try Task.checkCancellation()
+            let prefs = await preferences
+            guard identity == session.identity else { return }
+            if let prefs {
+                dotLayout = prefs["sagax.interfaceLayout.v1"] == "dots"
+                dotOrder = UILayout(prefs[UILayout.key]).visible(.dotWatch)
+            }
             if let asks { waitingCount = asks.waiting.count }
             rows = WatchRoster.rows(mine, transcripts: transcripts, cardBots: cardBots)
             openDot()

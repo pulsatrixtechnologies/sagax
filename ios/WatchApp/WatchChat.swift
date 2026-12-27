@@ -11,6 +11,7 @@ struct WatchChat: View {
     var waitingCount = 0
     var flight = WatchFlight(elapsed: WatchRise.duration, returning: false)
     var dotAction: DotAction? = nil
+    var dotOrder = UILayout.Zone.dotWatch.items
     @State private var readingDot = false
     @State private var beganDictation = false
     var navigate: ((WatchMore) -> Void)?
@@ -142,15 +143,18 @@ struct WatchChat: View {
             } else if sending {
                 ProgressView()
             } else {
-                Button("Read thread", systemImage: "message") { readingDot = true }
+                if dotOrder.contains("dotRead") {
+                    Button("Read thread", systemImage: "message") { readingDot = true }
+                }
                 Spacer(minLength: 0)
                 HStack {
-                    if !call.isActive {
-                        Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
-                    }
-                    if call.offered || call.isActive {
-                        Button("Call", systemImage: "phone") { navigate?(.call) }
-                            .labelStyle(.iconOnly).frame(width: 44)
+                    ForEach(dotOrder, id: \.self) { item in
+                        if item == "dotDictate" && !call.isActive {
+                            Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
+                        } else if item == "dotCall" && (call.offered || call.isActive) {
+                            Button("Call", systemImage: "phone") { navigate?(.call) }
+                                .labelStyle(.iconOnly).frame(width: 44)
+                        }
                     }
                 }
             }
@@ -166,8 +170,20 @@ struct WatchChat: View {
 
     var body: some View {
         Group {
-            if dotAction != nil && !readingDot { dotActions }
-            else { conversation }
+            if dotAction != nil {
+                VStack(spacing: 4) {
+                    if dotOrder.contains("dotIdentity") {
+                        Button { readingDot = false } label: {
+                            HStack(spacing: 4) {
+                                MascotCharacterView(bot: bot, size: 22)
+                                Text(verbatim: bot.name).font(.caption.bold()).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    if readingDot { conversation } else { dotActions }
+                }
+            } else { conversation }
         }
 
         .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
@@ -204,7 +220,7 @@ struct WatchChat: View {
                 TextFieldLink("Reply") { text in submitInput(text) }
             }
         }
-        .navigationTitle(presence == nil ? bot.name : "")
+        .navigationTitle(presence == nil && dotAction == nil ? bot.name : "")
         .tint(presence == nil ? Color(palette.accentText) : .white)
         .task(id: session.identity) {
             await talk.check(bot: bot, client: session.client)
@@ -298,7 +314,7 @@ struct WatchChat: View {
                         WatchTypingIndicator(accent: Color(palette.accent))
                     }
                     Color.clear.frame(height: 0).id("latest")
-                    if presence == nil || meeting.isLive(botId: bot.id) {
+                    if dotAction == nil && (presence == nil || meeting.isLive(botId: bot.id)) {
                         conversationLinks.padding(.top, WatchCardTokens.inset)
                     }
                 }

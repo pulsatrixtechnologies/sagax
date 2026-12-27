@@ -128,7 +128,7 @@ function AttentionSheet({
     }
     : undefined;
   // closed without an answer: skipped or expired, said in one quiet line
-  const closedNote = skipped || card.closed === "skipped" ? t("waitingCard.skipped") : card.closed === "expired" ? t("waitingCard.expired") : settledNote;
+  const closedNote = skipped || card.closed === "skipped" ? t("waitingCard.skipped") : card.closed === "expired" ? t("waitingCard.expired") : card.closed === "handled" ? t("waitingCard.handled") : settledNote;
   const send = async (next: Answer) => {
     if (!next.text.trim() || sending || settled) return;
     setSending(next);

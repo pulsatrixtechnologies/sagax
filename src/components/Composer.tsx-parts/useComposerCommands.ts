@@ -215,6 +215,14 @@ export function useComposerCommands({
       label: "/setup",
       description: t("composer.command.setupDesc"),
     });
+    // Shares one request among several bots (server/swarm-command.ts). Its
+    // older spelling, /burst, still works when typed and is not listed.
+    if (builtIns && !group && supportsAgents(bot)) available.push({
+      id: "swarm",
+      label: "/swarm",
+      description: t("composer.command.swarmDesc"),
+      argumentHint: t("composer.command.swarmHint"),
+    });
     // #2618: a report to the team, asked for in this chat (the server runs it).
     if (builtIns && !group && bot) available.push({
       id: "feedback",
@@ -489,7 +497,7 @@ export function useComposerCommands({
     const replacement = item.kind === "engine"
       ? engineCommandInsertion(item)
       : item.kind === "skill" ? skillCommandInsertion(item, text.slice(slash.end))
-      : command?.id === "learn" ? "/learn " : command?.id === "setup" ? "/setup " : command?.id === "feedback" ? "/feedback " : command?.id === "loop" ? "/loop " : "";
+      : command?.id === "learn" ? "/learn " : command?.id === "setup" ? "/setup " : command?.id === "swarm" ? "/swarm " : command?.id === "feedback" ? "/feedback " : command?.id === "loop" ? "/loop " : "";
     const next = replaceComposerSlashTrigger(text, slash, replacement);
     editText(next.text);
     setCaret(next.caret);

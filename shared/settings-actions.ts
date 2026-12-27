@@ -276,7 +276,7 @@ add({
 // #4504: remove: true removes it; me: true is the person's own skill (all
 // their bots, Capabilities > Me) instead of this bot's
 add({
-  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off ({name, enabled}), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
+  key: "bot.skill", family: "bot", target: "bot", value: "object", label: "A skill on or off for this bot alone ({name, enabled}; a shared one only once approved), or removed ({name, remove: true}); me: true for the person's own skill on all their bots", where: "Bot editor > Skills",
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/skills` }),
   write: (ids, v) => {
     const skill = v as { name?: unknown; enabled?: unknown; remove?: unknown; me?: unknown } | null;

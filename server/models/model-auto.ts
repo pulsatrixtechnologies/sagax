@@ -159,9 +159,9 @@ export interface AutoEngine {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; images?: boolean }> };
+  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; images?: boolean; effortLevels?: readonly EffortLevel[] }> };
   /** Rows the catalogue never ranks, available for explicit model choices. */
-  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; local?: boolean; localNetwork?: boolean; loaded?: boolean; images?: boolean }>;
+  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; loaded?: boolean; images?: boolean; effortLevels?: readonly EffortLevel[] }>;
   effortLevels?: readonly EffortLevel[];
   via?: AutoPayerVia;
   /** The bot's fast model (ModelSelection.fast) when this engine lists it,
@@ -210,6 +210,9 @@ export interface AutoPick {
    * them: the pick is the bot's own model, and its sentence says so. */
   noPictureReader?: true;
   classifiedBy?: "decider";
+  /** #5658: the level plain Auto chose for this work (none when the person
+   * pinned one, or a mode sets its own). A continuation keeps it. */
+  autoEffort?: EffortLevel;
 }
 
 export interface AutoRequest {
@@ -995,6 +998,7 @@ export function autoModelRecord(pick: AutoPick, at: number): AutoModelRecord {
     ...(pick.fromEngineLabel ? { fromEngineLabel: pick.fromEngineLabel } : {}),
     ...(pick.mode ? { mode: pick.mode } : {}),
     ...(pick.classifiedBy ? { classifiedBy: pick.classifiedBy } : {}),
+    ...(pick.autoEffort ? { effort: pick.autoEffort } : {}),
     at,
   };
 }

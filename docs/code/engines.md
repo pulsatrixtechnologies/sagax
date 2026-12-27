@@ -761,6 +761,15 @@ warm or routine that saved nothing runs at high, that API's own default,
 and the chat-completions body carries `reasoning_effort` for a model that
 takes one (grok-4.5 stops at high; grok-4.6 and later take xhigh; an older
 model sends no field). Other engines leave an unset chat effort unset.
+
+Under plain Auto with no level pinned on the bot, the effort follows the
+work turn by turn, as the model does (#5658, `effortForWork` in
+`server/models/model-mode.ts`): low for a quick request, high for coding and
+reasoning, medium otherwise, among the levels the picked model takes. That
+is the saved effort of the turn, so it stands in for the defaults above. A
+continuation keeps the level of the turn it continues, a live call keeps the
+call's level, and a model of the person's own that announces no level gets
+none. A pinned level and the levels of Fast, Expert and Heavy are unchanged.
 Tests: `server/turns/turn-effort.test.ts`, `server/drivers/grok.test.ts`.
 
 ## A refused run goes on elsewhere, and says who refused (2026-11-02)

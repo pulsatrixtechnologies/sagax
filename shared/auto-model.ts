@@ -1,6 +1,7 @@
 // Auto model (docs/plans/2026-10-08-auto-model.md): the shapes the server
 // records of a pick and the renderer draws. The choosing is server/models/model-auto.ts.
 import type { AccountHoldMark } from "./account-hold.ts";
+import type { EffortLevel } from "./model-selection.ts";
 import type { ForcedModelMode, ModeResolution, ModelMode } from "./model-mode.ts";
 
 /** What kind of work a task is. */
@@ -49,6 +50,9 @@ export interface AutoModelRecord {
   mode?: ForcedModelMode;
   /** #8129: the decision model read the class, not the keywords. */
   classifiedBy?: "decider";
+  /** #5658: the effort plain Auto chose for the work; absent when the person
+   * pinned a level or a mode set its own. */
+  effort?: EffortLevel;
   at: number;
 }
 

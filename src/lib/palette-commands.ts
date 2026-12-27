@@ -133,7 +133,7 @@ export interface PaletteContext {
   /** Set only when a channel (not a direct conversation) is open. */
   goal?: PaletteGoal;
   /** "bots": the Bots rows alone (⌘⇧F where it searches bots on its own). */
-  scope?: "all" | "bots";
+  scope?: "all" | "bots" | "chats";
   /** A query finds every page, not the favorites alone (the layout whose ⌘K finds files). */
   everyArtifact?: boolean;
   /** The transcript search left older messages unread: a last row under Messages goes on into them. */
@@ -437,9 +437,14 @@ function messageItems(context: PaletteContext): PaletteItem[] {
  * filtered and ranked on its own (prefix, word start, substring, search
  * words, then letters in order), headings kept; transcript hits (already
  * matched by the server) under Messages. Scope "bots": the bots alone,
- * all of them without a query, ranked the same way with one. */
+ * all of them without a query, ranked the same way with one. Scope
+ * "chats": the transcript hits alone, nothing without a query. */
 export function buildPaletteSections(context: PaletteContext): PaletteSection[] {
   const query = context.query.trim();
+  if (context.scope === "chats") {
+    const items = query ? messageItems(context) : [];
+    return items.length ? [{ group: "messages", label: paletteGroupLabel("messages"), items }] : [];
+  }
   if (context.scope === "bots") {
     const bots = botItems(context);
     const items = query ? rankFuzzy(bots, query, (item) => ({ label: item.label, words: item.words })) : bots;

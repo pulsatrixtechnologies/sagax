@@ -299,6 +299,7 @@ data class Message(
     val attention: JsonElement? = null,
     /** Who sent a user line. Read its name through [authorName]. */
     val sender: MessageAuthor? = null,
+    val application: String? = null,
 ) {
     @Serializable(with = MessageKindSerializer::class)
     enum class Kind { TEXT, OPTIONS, ACTIVITY, SCREEN, DIGEST, COMPACTION, ROUTINE_RUN, UNKNOWN }

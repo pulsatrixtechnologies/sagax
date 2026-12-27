@@ -26,6 +26,7 @@ export type SendTurnDeps = {
     env: Record<string, string | undefined>,
     cwd: string,
     contractKey: string,
+    settingsProfile?: string,
   ) => AcpSession;
   closeSession: (threadId: string, why: string) => void;
   /** Close a cancel-timeout session and await process end; false when kill fails. */

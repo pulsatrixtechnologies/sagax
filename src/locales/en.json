@@ -12340,7 +12340,7 @@
   "remoteTakeover.viewActual": "Actual size",
   "remoteTakeover.clipboard": "Clipboard",
   "remoteTakeover.sound": "Sound",
-  "remoteSession.screenDenied": "macOS refuses the screenshot. On that Mac, allow Screen Recording for the Terminal that runs the session (System Settings, Privacy & Security, Screen Recording).",
+  "remoteSession.screenDenied": "The Mac refused screen capture. Two permissions are missing.",
   "remoteSession.screenDeniedHint": "Accessibility too: without it the mouse and the keyboard cannot go through. Sagax reopens the screen by itself once the permissions are there.",
   "remoteSession.openMacSettings": "Open the Mac settings",
   "remoteSession.screenReadOnly": "This computer runs Wayland: the system refuses to let Sagax move the mouse and the keyboard. The screen stays visible, read only.",

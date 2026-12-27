@@ -22,6 +22,7 @@
  * &late=1 (with &card=approval: the card is left out at first and comes when a test calls window.__bringCard(), as a
  * card that comes while something lies over the page)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &card=person-message|person-message-names|short-message|page-source|page-delete (what an email's turn asks, confined-cards.ts)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
@@ -47,6 +48,7 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { useStoreSelector } from "../state/store-selector";
 import { phoneCards } from "./phone-cards-scene";
 import { chatWidgetCase } from "./chat-widget-cases";
+import { confinedRows } from "./confined-cards";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -135,6 +137,7 @@ const conversation: Message[] = [
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
 conversation.push(...chatWidgetCase(params.get("widgets") ?? "", fr, "page", at + 8 * 60_000));
+conversation.push(...confinedRows(params.get("card") ?? "", fr, "page", at + 9 * 60_000));
 // #10175's shots: a short code block and a table in the conversation, so the
 // code and table tools a layout reveals on hover have something to act on.
 if (params.get("blocks") === "1") {

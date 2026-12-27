@@ -40,6 +40,8 @@ export interface ConfinedWriteRequest {
   text: string;
   /** Everything the yes carries out, as the card's details show it. */
   input: Record<string, unknown>;
+  /** Unchanged page settings for the summary only, never arguments of the call. */
+  effective?: { source?: unknown; interval_seconds?: number };
   /** What makes it this very request, when `input` does not say it all: what an Always allow keeps. */
   exact?: unknown;
   /** Its keys and tokens, and what may hold one: sealed in the file, never on the card nor in the rule. */
@@ -193,7 +195,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
         ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
         card: {
           title: words.t("approval.confined.title"), subtitle, options: ["Allow", "Deny"], requestId, tool, toolInput: JSON.stringify(redacted(request.input)),
-          confinedRequest: { kind: request.kind }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
+          confinedRequest: { kind: request.kind, ...(request.effective && { effective: JSON.stringify(redacted(request.effective)) }) }, noHold: true, ...(offered ? { ownerRule: offered } : {}),
         },
       });
       deps.journal({ threadId, requestId, botId, botName: bot?.name, tool, summary: subtitle, decision: "card-shown", source: "confined" });

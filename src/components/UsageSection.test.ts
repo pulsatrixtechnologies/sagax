@@ -429,7 +429,7 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html.indexOf("data-usage-cycle-turns")).toBeLessThan(html.indexOf("data-usage-period"));
     expect(html).not.toContain("data-usage-rest");
     expect(html).toContain('role="group" class=');
-    expect(html.match(/aria-pressed=/g)).toHaveLength(3);
+    expect(html.match(/<button\b[^>]* aria-pressed="(?:true|false)"/g)).toHaveLength(3);
     expect(html.indexOf(">By provider<")).toBeLessThan(html.indexOf(">By bot<"));
     expect(html.indexOf(">By bot<")).toBeLessThan(html.indexOf(">By model<"));
     // the coloured share bar, then a legend row per group with its share, then the chart

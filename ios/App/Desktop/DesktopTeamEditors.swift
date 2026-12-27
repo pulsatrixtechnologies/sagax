@@ -196,8 +196,9 @@ struct DesktopSectionContextSheet: View {
             } catch { self.error = error.localizedDescription }
             loading = false
         }
-        .confirmationDialog(String(localized: "Discard unsaved changes to these shared instructions?"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button(String(localized: "Discard"), role: .destructive) { close() }
+        .themedConfirmation(String(localized: "Discard unsaved changes to these shared instructions?"), isPresented: $confirmingDiscard) {
+            Button(String(localized: "Discard"), role: Theme.undoableRole) { close() }
+            Button("Cancel", role: .cancel) {}
         }
     }
 

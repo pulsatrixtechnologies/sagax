@@ -378,9 +378,9 @@ export function SheetField({
 
 // the reference's Submit (#4490): a filled pill, 8px by 16px, 14/20 medium;
 // a second action is the same pill with no fill
-const SEND = "rounded-full px-4 py-2 text-[14px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default disabled:opacity-35";
-const SEND_MAIN = "bg-ink text-app hover:opacity-90";
-const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
+export const SEND = "rounded-full px-4 py-2 text-[14px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default disabled:opacity-35";
+export const SEND_MAIN = "bg-ink text-app hover:opacity-90";
+export const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
 
 /** The send of a choose-several question, a set or a form: the reference's
  * filled pill. Several actions (a checklist's buttons, #4490) sit side by side, the

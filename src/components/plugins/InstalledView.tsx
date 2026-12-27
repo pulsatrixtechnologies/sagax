@@ -9,6 +9,7 @@
 // from the bot's one resolved list (GET /api/bots/:id/capabilities): the
 // organization's Flow ("imposed by the organization") and its Perspicax
 // Roles ("held" / "not held"). Every empty section is hidden.
+import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { useRef, useState, type ReactNode } from "react";
 import { BookOpen, Building2, ChevronDown, ExternalLink, Plug, Puzzle, FileText, KeyRound, Plus, RefreshCw, Settings2, Users } from "lucide-react";
 
@@ -242,6 +243,18 @@ export function AddMenu({ actions, filled = false }: { actions: AddAction[]; /**
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   useAnchoredDismiss(open, ref, menuRef, () => setOpen(false));
+  const row = (action: AddAction) => (
+    <button key={action.id} type="button" role="menuitem" data-plugins-add-action={action.id} disabled={action.disabled}
+      onClick={() => { setOpen(false); action.onPick(); }}
+      className={MENU_ROW}>
+      {action.icon && <MenuGlyph>{action.icon}</MenuGlyph>}
+      {action.label}
+    </button>
+  );
+  const entry = (id: string) => {
+    const action = actions.find(item => item.id === id);
+    return action && row(action);
+  };
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((value) => !value)} aria-haspopup="menu" aria-expanded={open} data-plugins-add aria-label={t("connectApps.add")} title={t("connectApps.add")}
@@ -251,14 +264,10 @@ export function AddMenu({ actions, filled = false }: { actions: AddAction[]; /**
       </button>
       {open && (
         <AnchoredMenu anchor={ref} menuRef={menuRef} role="menu" className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
-          {actions.map((action) => (
-            <button key={action.id} type="button" role="menuitem" data-plugins-add-action={action.id} disabled={action.disabled}
-              onClick={() => { setOpen(false); action.onPick(); }}
-              className={MENU_ROW}>
-              {action.icon && <MenuGlyph>{action.icon}</MenuGlyph>}
-              {action.label}
-            </button>
-          ))}
+          <SettingsChoiceBlocks zoneId="appConnections" items={{
+            add: entry("connections"), mine: entry("my-connections"),
+          }} />
+          {actions.filter(action => action.id !== "connections" && action.id !== "my-connections").map(row)}
         </AnchoredMenu>
       )}
     </div>

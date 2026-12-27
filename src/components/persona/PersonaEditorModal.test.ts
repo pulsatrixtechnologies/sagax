@@ -75,6 +75,7 @@ vi.mock("../bot-settings/MemorySection", () => ({
   MemorySection: marker("memory"),
   // Instructions / MemoryFolderOptions import these from the same module.
   MemoryUpkeepCard: marker("memory-upkeep"),
+  MemorySettings: () => null,
   MemoryToggleCard: marker("memory-toggle"),
   LendingReviewNotice: () => null,
   MemoryJournalList: () => null,

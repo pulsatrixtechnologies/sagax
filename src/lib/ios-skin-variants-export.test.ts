@@ -39,20 +39,21 @@ import { skinStylesheets } from "../../scripts/skin-stylesheets.mjs";
 // @ts-expect-error a plain script module
 import { BASE_SKINS } from "../../scripts/ios-skin-base-export.mjs";
 
-// M-20261119-073: the custom colours (their tokens are derived at run time
-// from the person's colours, src/lib/custom-colours.ts) and the textures the
-// phone does not draw yet (an SVG noise, two crossing diagonals, a sheen) stay
-// on the desktop; the phone reads such a tint or texture as unknown and wears
-// the family's own look, as with any value it does not know.
+// Custom colours are computed at runtime. These textures have no native layers yet.
 const PHONE_TEXTURES = SKIN_TEXTURES.filter((texture) => !["fine", "paper", "mesh", "frost"].includes(texture));
-// A family whose colours are the accent only (Sagax) hands the phone its own look: the phone's
-// colours all have a Full intensity, which such a family lacks.
-const onPhone = (variant: { tint?: string }, family: { accentOnly?: boolean }) => !variant.tint || (!family.accentOnly && !(CUSTOM_KINDS as readonly string[]).includes(variant.tint));
 // A family the phone draws: every skin of it is a base skin of the phone's table
 // (scripts/ios-skin-base-export.mjs BASE_SKINS). A theme of the interface
 // presets (Claude, M-20261217-036) stays desktop only until the phone lot adds it there.
 const onPhoneSkins = (family: (typeof SKIN_FAMILIES)[number]) => family.variants.every((variant) => [variant.light, variant.dark].every((skin) => !skin || BASE_SKINS.includes(skin)));
-const PHONE_FAMILIES = SKIN_FAMILIES.filter(onPhoneSkins).map((family) => ({ ...family, variants: family.variants.filter((variant) => onPhone(variant, family)) }));
+const WORN_FAMILIES = SKIN_FAMILIES.filter(onPhoneSkins).map((family) => ({
+  ...family,
+  variants: family.variants.filter(({ tint }) => !tint || !(CUSTOM_KINDS as readonly string[]).includes(tint)),
+}));
+// The computer can send Sagax accents. Keep the phone's own picker unchanged.
+const PHONE_FAMILIES = WORN_FAMILIES.map((family) => ({
+  ...family,
+  variants: family.variants.filter(({ tint }) => !family.accentOnly || !tint),
+}));
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SWIFT = join(ROOT, "ios/Sources/CompanionCore/SkinVariantsData.swift");
@@ -115,7 +116,7 @@ const fullSelector = (skin: string, tint: string) => `${tintSelector(skin, tint)
 function looks(): Array<{ key: string; skin: string; tint: string; full: boolean }> {
   const out: Array<{ key: string; skin: string; tint: string; full: boolean }> = [];
   const seen = new Set<string>();
-  for (const family of PHONE_FAMILIES) {
+  for (const family of WORN_FAMILIES) {
     for (const variant of family.variants) {
       if (!variant.tint) continue;
       for (const skin of [variant.light, variant.dark]) {
@@ -211,8 +212,9 @@ function swift(): string {
     "// swiftlint:disable all",
     "",
     "/// A colour, duo-tone, mood or Windows edition laid over a base skin (`omb-skin-tint`).",
-    "public enum SkinTint: String, CaseIterable, Sendable, Codable {",
-    ...SKIN_TINT_IDS.map((tint) => `    case ${tint}`),
+    "public extension SkinTint {",
+    ...SKIN_TINT_IDS.map((tint) => `    static let ${tint} = SkinTint(preset: ${q(tint)})`),
+    `    static let allCases: [SkinTint] = [${SKIN_TINT_IDS.map((tint) => "." + tint).join(", ")}]`,
     "}",
     "",
     "/// The picker's swatch rows.",
@@ -347,6 +349,15 @@ describe("the phone's copy of the skin variants", () => {
     }
     // the seven Windows editions sit over Hibou 98
     expect(keys.filter((key) => key.startsWith("retro98+")).length).toBe(7);
+  });
+
+  it("exports the computer's Sagax accents without Full intensity", () => {
+    const keys = looks().map(({ key }) => key);
+    for (const skin of ["sagax-light", "sagax-dark"]) {
+      expect(keys.filter((key) => key.startsWith(skin + "+"))).toEqual(
+        ["red", "pink", "blue", "green"].map((colour) => skin + "+" + colour),
+      );
+    }
   });
 
   it("reads every texture's layers", () => {

@@ -137,7 +137,7 @@ private struct BotPanelContent: View {
         }
         .overlay {
             if customizing {
-                UILayoutEditor(zones: [.botPage, .botPanelSections, .botPanelButtons]) { customizing = false }
+                UILayoutEditor(zones: UILayout.Zone.panel) { customizing = false }
             }
         }
         .overlay {
@@ -167,7 +167,7 @@ private struct BotPanelContent: View {
             PrimaryBotPicker(currentId: current.id, viewerId: viewerId ?? "local-owner") { _ in }
                 .environmentObject(session)
         }
-        .confirmationDialog(Text("Archive \(current.name)?"), isPresented: $confirmingArchive, titleVisibility: .visible) {
+        .themedConfirmation(Text("Archive \(current.name)?"), isPresented: $confirmingArchive) {
             Button("Archive") {
                 let target = current
                 Task { if await session.setArchived(target, archived: true) { model.togglePanel() } }
@@ -176,7 +176,7 @@ private struct BotPanelContent: View {
         } message: {
             Text("Its conversations are kept. Archived bots in the account menu brings it back.")
         }
-        .confirmationDialog(Text("Delete \(current.name)?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation(Text("Delete \(current.name)?"), isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) {
                 let target = current
                 Task { if await session.deleteBot(target) { model.togglePanel() } }

@@ -7,7 +7,7 @@
 import Foundation
 
 public enum DesktopPaletteGroup: String, CaseIterable, Sendable {
-    case recent, conversations, bots, messages, navigation, settings, help
+    case recent, conversations, bots, messages, navigation, settings, help, files, routines
 }
 
 /// One row of the palette. The caller writes the labels (localized) and

@@ -20,6 +20,8 @@ struct QuestionSheetColors {
     /// #4490: Dynamic Type factor (a form passes its `ScaledMetric`); 1 keeps
     /// every other card exactly as it was.
     let scale: CGFloat
+    /// Duet's own card (App/Duet/DuetCards.swift): one calm surface, no letters.
+    var duet: Bool { desktop == nil && Theme.isDuet }
 
     /// `secondaryOpacity`: 0.62 keeps every other card as it was; the form passes 0.7,
     /// which holds 4.5:1 on the card and on its pills in the light theme.
@@ -47,9 +49,26 @@ struct QuestionSheet<Content: View>: View {
     var dismissId: String? = nil
     /// The title is the bot's question: draw it with the bubble's markdown (#5043).
     var markdownTitle = false
+    /// The card lists an "Other answer" row, where Duet draws the skip.
+    var hasOther = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        if colors.duet { duetCard } else { card }
+    }
+
+    private var duetCard: some View {
+        let onRow = hasOther ? onDismiss : nil
+        return DuetWaitCard {
+            VStack(alignment: .leading, spacing: 10) {
+                QuestionSheetHeader(colors: colors, title: title, markdown: markdownTitle, meta: meta, onDismiss: hasOther ? nil : onDismiss, dismissLabel: dismissLabel, dismissId: dismissId)
+                content()
+            }
+        }
+        .environment(\.duetQuestionSkip, onRow.map { DuetQuestionSkip(id: dismissId ?? "question-dismiss", action: $0) })
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             QuestionSheetHeader(colors: colors, title: title, markdown: markdownTitle, meta: meta, onDismiss: onDismiss, dismissLabel: dismissLabel, dismissId: dismissId)
             content()
@@ -74,7 +93,11 @@ struct QuestionSheetHeader: View {
 
     private var titleText: some View {
         Group {
-            if markdown {
+            if colors.duet, title.rangeOfCharacter(from: CharacterSet(charactersIn: "*`_[#\n")) == nil {
+                CardRecordText(text: title)
+                    .font(Theme.font(15, .semibold))
+                    .foregroundStyle(colors.ink)
+            } else if markdown {
                 CardMarkdown(source: title)
                     .foregroundStyle(colors.ink)
             } else {
@@ -157,6 +180,9 @@ struct QuestionSheetRow: View {
     /// #4490: a checklist row is a 44 pt target.
     var minHeight: CGFloat = 0
     var disabled = false
+    /// The "Other answer" row.
+    var other = false
+    @Environment(\.duetQuestionSkip) private var duetSkip
     let action: () -> Void
 
     static func key(_ index: Int) -> String { String(UnicodeScalar(UInt8(65 + min(index, 25)))) }
@@ -173,6 +199,33 @@ struct QuestionSheetRow: View {
     }
 
     var body: some View {
+        // Duet draws its own row, with the skip at the end of "Other answer".
+        // Every other look keeps the row it had, with no container around it:
+        // the one branch is here, at the top.
+        if colors.duet {
+            HStack(spacing: 12) {
+                answer(
+                    DuetAnswerRow(colors: colors, label: label, detail: detail, symbol: Self.systemIcon(for: icon), multi: multi, on: on, settled: settled, dimmed: disabled && !on && !quiet, other: other),
+                    inset: 0)
+                if other, let duetSkip {
+                    Button {
+                        Haptics.selection()
+                        duetSkip.action()
+                    } label: {
+                        Text("Skip").font(Theme.font(13.5)).foregroundStyle(colors.inkSecondary)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: WaitingCardWords.skip))
+                    .accessibilityIdentifier(duetSkip.id)
+                }
+            }
+        } else {
+            answer(plainWords, inset: -8)
+        }
+    }
+
+    @ViewBuilder private func answer<Words: View>(_ words: Words, inset: CGFloat) -> some View {
         // M-20261210-001: a row that names a record. A link inside a Button's
         // label cannot be tapped, so this row answers by its own tap and the
         // chip in its words keeps its own: a tap on a reference opens the
@@ -181,7 +234,7 @@ struct QuestionSheetRow: View {
         if RecordLinks.holdsLink(RecordLinks.linkedCopy(of: label, in: copies)) || RecordLinks.holdsLink(detail.map { RecordLinks.linkedCopy(of: $0, in: copies) }) {
             let row = words
                 .onTapGesture { pick() }
-                .padding(.horizontal, -8)
+                .padding(.horizontal, inset)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
             // Keep the availability check at the row root. Each modifier
             // on the keyboard path has a single result on every supported OS.
@@ -202,7 +255,7 @@ struct QuestionSheetRow: View {
             }
             .buttonStyle(QuestionSheetRowStyle(colors: colors))
             .disabled(settled || disabled)
-            .padding(.horizontal, -8)
+            .padding(.horizontal, inset)
             .accessibilityAddTraits(on ? [.isSelected] : [])
         }
     }
@@ -213,7 +266,7 @@ struct QuestionSheetRow: View {
         action()
     }
 
-    private var words: some View {
+    private var plainWords: some View {
             HStack(alignment: .center, spacing: 12) {
                 if multi { box } else { keyBadge }
                 if let symbol = Self.systemIcon(for: icon) {

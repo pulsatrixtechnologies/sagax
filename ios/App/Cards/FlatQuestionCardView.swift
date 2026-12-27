@@ -51,6 +51,14 @@ struct FlatQuestionCardView: View {
             let closed = fold != nil || (card.answered != nil && card.answeredText == nil && (card.answered == "deny" || card.answered == "unavailable"))
             let given = settled && !closed ? (card.answeredText ?? sent ?? (card.answered == "answer" || card.answered == "allow" ? "" : card.answered ?? "")) : ""
             let reading = AskQuestionAnswer.picks(in: given, labels: card.options)
+            if colors.duet, settled {
+                DuetAnsweredLine(
+                    question: card.title,
+                    answer: closed ? fold.map(WaitingCardWords.fold) ?? String(localized: "Closed without an answer")
+                        : given.isEmpty ? String(localized: "Answered") : given,
+                    closed: closed)
+                    .accessibilityIdentifier("flat-question-\(message.id)")
+            } else {
             // #3471: the one quiet × skips a waiting question or proposal
             // (never a refusal): it folds into "Skipped, no answer"
             let quiz = OptionCardRules.isOnboardingCard(message)
@@ -58,7 +66,7 @@ struct FlatQuestionCardView: View {
                 colors: colors, title: card.title,
                 onDismiss: !settled && (quiz || WaitingCardSkip.waits(card)) && !answering ? { quiz ? putAway() : skip() } : nil,
                 dismissLabel: quiz ? String(localized: "Dismiss") : WaitingCardWords.skip,
-                dismissId: quiz ? "card-dismiss-\(message.id)" : "card-skip-\(message.id)"
+                dismissId: quiz ? "card-dismiss-\(message.id)" : "card-skip-\(message.id)", hasOther: !settled && !proposal
             ) {
                 if !card.subtitle.isEmpty {
                     CardMarkdown(source: card.subtitle)
@@ -75,7 +83,7 @@ struct FlatQuestionCardView: View {
                     if !settled && !proposal {
                         QuestionSheetRow(
                             colors: colors, index: card.options.count, label: String(localized: "Other answer"),
-                            on: other, disabled: answering
+                            on: other, disabled: answering, other: true
                         ) {
                             other.toggle()
                             fieldFocused = other
@@ -98,6 +106,7 @@ struct FlatQuestionCardView: View {
                 }
             }
             .accessibilityIdentifier("flat-question-\(message.id)")
+            }
         }
     }
 

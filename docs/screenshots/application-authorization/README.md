@@ -1,0 +1,28 @@
+# Authorize an application
+
+Devices in French, with synthetic sessions and an example key. The review allows sending requests only. The error keeps the longer team name for the retry.
+
+- [before-390-light.png](before-390-light.png)
+- [devices-390-light.png](devices-390-light.png)
+- [details-390-light.png](details-390-light.png)
+- [review-390-light.png](review-390-light.png)
+- [error-390-light.png](error-390-light.png)
+- [key-390-light.png](key-390-light.png)
+- [before-1440-light.png](before-1440-light.png)
+- [devices-1440-light.png](devices-1440-light.png)
+- [details-1440-light.png](details-1440-light.png)
+- [review-1440-light.png](review-1440-light.png)
+- [error-1440-light.png](error-1440-light.png)
+- [key-1440-light.png](key-1440-light.png)
+- [before-390-dark.png](before-390-dark.png)
+- [devices-390-dark.png](devices-390-dark.png)
+- [details-390-dark.png](details-390-dark.png)
+- [review-390-dark.png](review-390-dark.png)
+- [error-390-dark.png](error-390-dark.png)
+- [key-390-dark.png](key-390-dark.png)
+- [before-1440-dark.png](before-1440-dark.png)
+- [devices-1440-dark.png](devices-1440-dark.png)
+- [details-1440-dark.png](details-1440-dark.png)
+- [review-1440-dark.png](review-1440-dark.png)
+- [error-1440-dark.png](error-1440-dark.png)
+- [key-1440-dark.png](key-1440-dark.png)

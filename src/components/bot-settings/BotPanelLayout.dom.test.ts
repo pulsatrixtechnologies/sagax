@@ -207,7 +207,7 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     click(host.querySelector('[data-ui-movable="gear"] [data-ui-movable-hide]'));
     expect(buttons()).toEqual(["Close", "Share"]);
     flushSync(() => api!.save());
-    expect(getUiLayout().zones.botPanelButtons).toEqual({ order: ["close", "share", "dotsAvatar", "dotsCall", "dotsChannels"], hidden: ["gear"] });
+    expect(getUiLayout().zones.botPanelButtons).toEqual({ order: ["close", "share", "dotsCall", "dotsAvatar", "dotsChannels", "dotsWork", "dotsName", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"], hidden: ["gear"] });
     click(host.querySelector("[data-close]"));
     expect(closed).toBe(1);
   });

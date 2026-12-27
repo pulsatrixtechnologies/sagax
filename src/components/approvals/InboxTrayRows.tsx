@@ -12,7 +12,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { InboxNotice } from "@/lib/inbox-notices";
 import type { Bot, Message } from "@/state/store";
-import { AgePill, InboxAvatar } from "./ApprovalRow";
+import { DeliveryRow } from "./InboxDelivery";
+import { AgePill, InboxAvatar, ageLabel } from "./ApprovalRow";
 import { NOTICE_ICON, NOTICE_LABEL } from "./InboxNotices";
 import { TRAY_CARD, TRAY_ICON_BUTTON, TRAY_OPEN_FOCUS, TRAY_PILL, TrayTick } from "./InboxTrayCard";
 import { bulkable, type InboxTrayList } from "./useInboxTrayList";
@@ -28,14 +29,14 @@ const NOTICE_CHIP = {
   wait: "bg-warning/14 text-warning", fix: "bg-danger/12 text-danger", new: "bg-ink/[0.07] text-ink-secondary", tip: "bg-ink/[0.07] text-ink-secondary",
 } as const;
 
-function RowWords({ name, where, marks, line, wrap }: { wrap?: boolean; name: string; where?: string; marks?: ReactNode; line: string }) {
+function RowWords({ name, where, marks, line }: { name: string; where?: string; marks?: ReactNode; line: string }) {
   return (
     <span className="min-w-0 flex-1">
       <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[17px] text-ink">
         <span className="min-w-0 truncate"><span className="font-semibold">{name}</span>{where && <span className="text-ink-secondary"> · {where}</span>}</span>
         {marks}
       </span>
-      <span className={cn("block text-[13px] leading-[18px] text-ink-secondary", wrap ? "wrap-anywhere" : "truncate")}>{line}</span>
+      <span className="block truncate text-[13px] leading-[18px] text-ink-secondary">{line}</span>
     </span>
   );
 }
@@ -43,6 +44,15 @@ function RowWords({ name, where, marks, line, wrap }: { wrap?: boolean; name: st
 export function InboxRequestRow({ entry, list }: { entry: InboxApproval; list: InboxTrayList }) {
   const site = entry.kind === "handoff" ? (entry.message as Message | undefined)?.signIn?.site : undefined;
   const title = site ? t("signIn.rowLabel", { site }) : inboxTitle(entry);
+  if (entry.kind === "handoff") {
+    return (
+      <div data-key={entry.key} data-approval-row={entry.kind}>
+        <DeliveryRow kind="handoff" heading={`${entry.botName} · ${t("inbox.tray.work")}`} age={ageLabel(entry.at, list.now)} onClick={() => list.openChat(entry)}>
+          {title}
+        </DeliveryRow>
+      </div>
+    );
+  }
   const waits = !entry.decidable
     ? entry.waitingOn === "admin" ? t("approvals.waitingAdmin") : t("approvals.waitingOn", { name: entry.waitingOnName ?? entry.ownerName ?? t("approval.someone") })
     : "";
@@ -55,7 +65,6 @@ export function InboxRequestRow({ entry, list }: { entry: InboxApproval; list: I
         <RowWords
           name={entry.botName}
           where={withoutIds(inboxWhere(entry))}
-          wrap={Boolean(site)}
           line={waits ? `${title} · ${waits}` : title}
           marks={<>
             {entry.confidential && <Lock size={11} aria-label={t("approvals.confidential")} className="shrink-0 text-ink-secondary" />}

@@ -2,6 +2,245 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Change this bot's rules?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change this bot's rules?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer les règles de ce bot ?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterar as regras deste bot?"
+          }
+        }
+      }
+    },
+    "Asked by %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked by %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandée par %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitado por %@"
+          }
+        }
+      }
+    },
+    "someone unconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "someone unconfirmed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "une personne non confirmée"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uma pessoa não confirmada"
+          }
+        }
+      }
+    },
+    "Add the rule: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the rule: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter la règle : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar a regra: %@"
+          }
+        }
+      }
+    },
+    "Remove: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover: %@"
+          }
+        }
+      }
+    },
+    "Replace:\n%@\nwith:\n%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace:\n%@\nwith:\n%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer :\n%@\npar :\n%@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Substituir:\n%@\npor:\n%@"
+          }
+        }
+      }
+    },
+    "Rule set: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule set: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste de règles : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conjunto de regras: %@"
+          }
+        }
+      }
+    },
+    "Bot and time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot and time"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot et heure"
+          }
+        }
+      }
+    },
+    "First item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premier élément"
+          }
+        }
+      }
+    },
+    "Second item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second item"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deuxième élément"
+          }
+        }
+      }
+    },
+    "Refresh error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh error"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erreur de mise à jour"
+          }
+        }
+      }
+    },
+    "Pinned widget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned widget"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget épinglé"
+          }
+        }
+      }
+    },
     "Dictation hears with Apple on this iPhone.": {
       "localizations": {
         "en": {
@@ -64,6 +303,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nenhum app de e-mail neste dispositivo"
+          }
+        }
+      }
+    },
+    "Skin accent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin accent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent du thème"
           }
         }
       }
@@ -136,20 +391,50 @@
     },
     "My plans": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "My plans" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Mes forfaits" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My plans"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes forfaits"
+          }
+        }
       }
     },
     "Show all %@ accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show all %@ accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir les %@ comptes" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %@ accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir les %@ comptes"
+          }
+        }
       }
     },
     "Show the first account only": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show the first account only" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir seulement le premier compte" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the first account only"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir seulement le premier compte"
+          }
+        }
       }
     },
     "The colours of the Pulsatrix website: warm charcoal and amber, linen and ochre by day.": {
@@ -176,38 +461,98 @@
     },
     "used": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "used" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "utilisé" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "utilisé"
+          }
+        }
       }
     },
     "%@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %"
+          }
+        }
       }
     },
     "%@-hour session": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@-hour session" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Session de %@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-hour session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session de %@ h"
+          }
+        }
       }
     },
     "Resets in %@ days": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ days" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ jours" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ days"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ jours"
+          }
+        }
       }
     },
     "Resets in %@ hours": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ hours" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ heures" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ hours"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ heures"
+          }
+        }
       }
     },
     "Resets in %@ min": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ min" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ min" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ min"
+          }
+        }
       }
     },
     "Warm charcoal lit in amber, the colours of the Pulsatrix website.": {
@@ -232,100 +577,308 @@
         }
       }
     },
+    "Your bots stop and ask when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots stop and ask when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots s'arrêtent et te demandent quand une action correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots never do what matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots never do what matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots ne font jamais ce qui correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots continue when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots continue when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots continuent quand une action correspond à ces règles."
+          }
+        }
+      }
+    },
     "Your bots' usage": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Your bots' usage" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Utilisation de tes bots" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots' usage"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisation de tes bots"
+          }
+        }
       }
     },
     "%@ billed through API keys": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ billed through API keys" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ facturés par des clés API" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ billed through API keys"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ facturés par des clés API"
+          }
+        }
       }
     },
     "By provider": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "By provider" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Par fournisseur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By provider"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par fournisseur"
+          }
+        }
       }
     },
     "wk %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "wk %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "sem. %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wk %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sem. %@ %"
+          }
+        }
       }
     },
     "%@h %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h %@ %"
+          }
+        }
       }
     },
     "Available accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Available accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Comptes disponibles" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes disponibles"
+          }
+        }
       }
     },
     "Week": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Week" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Semaine" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semaine"
+          }
+        }
       }
     },
     "%@h": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h"
+          }
+        }
       }
     },
     "Resets %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro à %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro à %@"
+          }
+        }
       }
     },
     "This engine": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "This engine" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Ce moteur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This engine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce moteur"
+          }
+        }
       }
     },
     "You have used %@% of your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have used %@% of your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint %@ % de ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have used %@% of your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint %@ % de ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "You have reached your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have reached your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have reached your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "Plan usage history": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Plan usage history" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Historique d'utilisation du forfait" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan usage history"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique d'utilisation du forfait"
+          }
+        }
       }
     },
     "Share of each plan limit used, period by period": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Share of each plan limit used, period by period" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Part de chaque limite du forfait utilisée, période par période" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share of each plan limit used, period by period"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part de chaque limite du forfait utilisée, période par période"
+          }
+        }
       }
     },
     "Time and cost of each job this month.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Time and cost of each job this month." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Temps et coût de chaque job ce mois-ci." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time and cost of each job this month."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temps et coût de chaque job ce mois-ci."
+          }
+        }
       }
     },
     "%@ to %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ to %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ au %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ au %@"
+          }
+        }
       }
     },
     "Timer": {
@@ -32319,34 +32872,82 @@
         }
       }
     },
-    "Enter it securely on this phone.": {
+    "Approval needed": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisis-le de façon sécurisée sur ce téléphone."
+            "value": "Approbation requise"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digite com segurança neste telefone."
+            "value": "Aprovação necessária"
           }
         }
       }
     },
-    "Enter securely on this phone": {
+    "Enter securely on this iPad": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisir de façon sécurisée sur ce téléphone"
+            "value": "Saisir de façon sécurisée sur cet iPad"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digitar com segurança neste telefone"
+            "value": "Digitar com segurança neste iPad"
+          }
+        }
+      }
+    },
+    "Enter it securely on this iPad.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisis-le de façon sécurisée sur cet iPad."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite com segurança neste iPad."
+          }
+        }
+      }
+    },
+    "Enter securely on this iPhone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisir de façon sécurisée sur cet iPhone"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digitar com segurança neste iPhone"
+          }
+        }
+      }
+    },
+    "Enter it securely on this iPhone.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisis-le de façon sécurisée sur cet iPhone."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite com segurança neste iPhone."
           }
         }
       }
@@ -46890,18 +47491,18 @@
         }
       }
     },
-    "Made-up data, nothing leaves this phone.": {
+    "Made-up data, nothing leaves this device.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Made-up data, nothing leaves this phone."
+            "value": "Made-up data, nothing leaves this device."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Données fictives, rien ne quitte ce téléphone."
+            "value": "Données fictives, rien ne quitte cet appareil."
           }
         }
       }
@@ -84633,18 +85234,18 @@
         }
       }
     },
-    "Switch to Secure phone access (HTTPS) or Tailscale, then try again. You can still finish this request on your computer.": {
+    "Switch to HTTPS or Tailscale, then try again. You can still finish this request on your computer.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passe à l'accès sécurisé du téléphone (HTTPS) ou à Tailscale, puis réessaie. Tu peux aussi terminer cette demande sur ton ordinateur."
+            "value": "Passe à HTTPS ou Tailscale, puis réessaie. Tu peux aussi terminer cette demande sur ton ordinateur."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mude para Acesso seguro pelo telefone (HTTPS) ou Tailscale e tente de novo. Você ainda pode concluir esta solicitação no seu computador."
+            "value": "Mude para HTTPS ou Tailscale e tente de novo. Você ainda pode concluir esta solicitação no seu computador."
           }
         }
       }
@@ -86116,9 +86717,24 @@
     },
     "Text continues below": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Text continues below" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Le texte continue plus bas" } },
-        "pt-BR": { "stringUnit": { "state": "translated", "value": "O texto continua abaixo" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text continues below"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le texte continue plus bas"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O texto continua abaixo"
+          }
+        }
       }
     },
     "Text fade threshold": {
@@ -97747,18 +98363,18 @@
         }
       }
     },
-    "Use secure phone access or Tailscale, or finish on your computer.": {
+    "Use HTTPS or Tailscale, or finish on your computer.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilise l'accès sécurisé du téléphone ou Tailscale, ou termine sur ton ordinateur."
+            "value": "Utilise HTTPS ou Tailscale, ou termine sur ton ordinateur."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use o acesso seguro pelo telefone ou o Tailscale, ou conclua no seu computador."
+            "value": "Use HTTPS ou Tailscale, ou conclua no seu computador."
           }
         }
       }
@@ -132297,6 +132913,156 @@
         }
       }
     },
+    "One thread, with your Primary Bot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un seul fil, avec ton bot principal."
+          }
+        }
+      }
+    },
+    "Its face is at the top, in Duet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son visage est en haut, dans Duet"
+          }
+        }
+      }
+    },
+    "Choose your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis ton bot principal"
+          }
+        }
+      }
+    },
+    "%@ will be your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sera ton bot principal"
+          }
+        }
+      }
+    },
+    "Who replaces %@?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qui remplace %@?"
+          }
+        }
+      }
+    },
+    "Duet starts with a bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet commence par un bot"
+          }
+        }
+      }
+    },
+    "Duet is a conversation with your Primary Bot. Create it, and Duet opens with it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duet est une conversation avec ton bot principal. Crée-le, et Duet s'ouvrira avec lui."
+          }
+        }
+      }
+    },
+    "Your former Primary Bot was deleted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ancien bot principal a été supprimé."
+          }
+        }
+      }
+    },
+    "Your former Primary Bot is in the archives.\nIts messages are kept.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ancien bot principal est aux archives.\nSes messages sont gardés."
+          }
+        }
+      }
+    },
+    "Your main thread will be with this bot,\nand its face at the top of the screen.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton fil principal sera avec ce bot,\net son visage en haut de l'écran."
+          }
+        }
+      }
+    },
+    "Your main thread will be with this bot.\nIt coordinates your other bots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton fil principal sera avec ce bot.\nIl coordonne tes autres bots."
+          }
+        }
+      }
+    },
+    "Search for a bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher un bot"
+          }
+        }
+      }
+    },
+    "Your choice was not saved, and your look did not change. Check your connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton choix n'a pas été enregistré, et ton thème n'a pas changé. Vérifie ta connexion."
+          }
+        }
+      }
+    },
+    "Your choice was not saved. Check your connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton choix n'a pas été enregistré. Vérifie ta connexion."
+          }
+        }
+      }
+    },
+    "No bot has that name.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun bot ne porte ce nom."
+          }
+        }
+      }
+    },
     "Perspicax's own look: neutral dark chrome, Geist and Pulsatrix blue.": {
       "localizations": {
         "fr": {
@@ -132749,6 +133515,955 @@
           "stringUnit": {
             "state": "translated",
             "value": "La VM locale existante a perdu son dossier durable : recrée-la."
+          }
+        }
+      }
+    },
+    "%@ is an AI and can make mistakes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est une IA et peut se tromper."
+          }
+        }
+      }
+    },
+    "Turn on Duet with %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer Duet avec %@"
+          }
+        }
+      }
+    },
+    "Choose %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir %@"
+          }
+        }
+      }
+    },
+    "Create my bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer mon bot"
+          }
+        }
+      }
+    },
+    "Unarchive %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désarchiver %@"
+          }
+        }
+      }
+    },
+    "Leave Duet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter Duet"
+          }
+        }
+      }
+    },
+    "Not right now": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas maintenant"
+          }
+        }
+      }
+    },
+    "Bots and groups": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots et salons"
+          }
+        }
+      }
+    },
+    "%@, your Primary Bot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ton bot principal"
+          }
+        }
+      }
+    },
+    "Opens the profile. Touch and hold for more.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre le profil. Garde le doigt dessus pour plus d'options."
+          }
+        }
+      }
+    },
+    "Back to the conversation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour à la conversation"
+          }
+        }
+      }
+    },
+    "needs you": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a besoin de toi"
+          }
+        }
+      }
+    },
+    "working": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "au travail"
+          }
+        }
+      }
+    },
+    "Request": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demande"
+          }
+        }
+      }
+    },
+    "Hello": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonjour"
+          }
+        }
+      }
+    },
+    "Hello, %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonjour, %@"
+          }
+        }
+      }
+    },
+    "Show me what you can do": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montre-moi ce que tu peux faire"
+          }
+        }
+      }
+    },
+    "Help me plan my day": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aide-moi à planifier ma journée"
+          }
+        }
+      }
+    },
+    "Let's start a project": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On commence un projet"
+          }
+        }
+      }
+    },
+    "I'm %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je suis %@."
+          }
+        }
+      }
+    },
+    "You can start with:": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu peux commencer par :"
+          }
+        }
+      }
+    },
+    "Sends this message": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie ce message"
+          }
+        }
+      }
+    },
+    "Another answer…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre réponse…"
+          }
+        }
+      }
+    },
+    "in %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans %@"
+          }
+        }
+      }
+    },
+    "My account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon compte"
+          }
+        }
+      }
+    },
+    "Topics button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton des sujets"
+          }
+        }
+      }
+    },
+    "Development button": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton de développement"
+          }
+        }
+      }
+    },
+    "Call microphone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro de l'appel"
+          }
+        }
+      }
+    },
+    "Bots and groups list": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste des bots et des salons"
+          }
+        }
+      }
+    },
+    "Working pill": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastille de travail"
+          }
+        }
+      }
+    },
+    "AI note": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note sur l'IA"
+          }
+        }
+      }
+    },
+    "Empty conversation card": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carte du fil vide"
+          }
+        }
+      }
+    },
+    "Call menu": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu de l'appel"
+          }
+        }
+      }
+    },
+    "Search in the drawer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche du tiroir"
+          }
+        }
+      }
+    },
+    "Settings in the drawer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages du tiroir"
+          }
+        }
+      }
+    },
+    "Shown when the conversation has some.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiché quand la conversation en a."
+          }
+        }
+      }
+    },
+    "Hidden, the call menu still hangs up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué, le menu de l'appel permet encore de raccrocher."
+          }
+        }
+      }
+    },
+    "Hidden with the call menu, opening another conversation still hangs up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué avec le menu de l'appel, ouvrir une autre conversation raccroche encore."
+          }
+        }
+      }
+    },
+    "The last way back to Customize cannot be hidden.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dernier accès à Personnaliser ne peut pas être masqué."
+          }
+        }
+      }
+    },
+    "Call buttons": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutons de l'appel"
+          }
+        }
+      }
+    },
+    "Drawer sections": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sections du tiroir"
+          }
+        }
+      }
+    },
+    "Other parts": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres éléments"
+          }
+        }
+      }
+    },
+    "Top of the screen": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En haut"
+          }
+        }
+      }
+    },
+    "Bottom bar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barre du bas"
+          }
+        }
+      }
+    },
+    "Hidden, it still opens with a pull from the left edge.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué, il s'ouvre encore en tirant depuis le bord gauche."
+          }
+        }
+      }
+    },
+    "All topics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les sujets"
+          }
+        }
+      }
+    },
+    "Create button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Créer"
+          }
+        }
+      }
+    },
+    "Apps button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Apps"
+          }
+        }
+      }
+    },
+    "Search button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Rechercher"
+          }
+        }
+      }
+    },
+    "Conversation menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation menu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu de la conversation"
+          }
+        }
+      }
+    },
+    "Search filters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search filters"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtres de recherche"
+          }
+        }
+      }
+    },
+    "Plus menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus menu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu plus"
+          }
+        }
+      }
+    },
+    "No rules yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rules yet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune règle"
+          }
+        }
+      }
+    },
+    "My rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My rules"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes règles"
+          }
+        }
+      }
+    },
+    "Light or dark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light or dark"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clair ou sombre"
+          }
+        }
+      }
+    },
+    "Choose a default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a default"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un mode par défaut"
+          }
+        }
+      }
+    },
+    "Bots without their own mode can act without asking, subject to the rules below.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode can act without asking, subject to the rules below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre peuvent agir sans te demander, selon les règles ci-dessous."
+          }
+        }
+      }
+    },
+    "Bots without their own mode ask before acting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode ask before acting."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre te demandent avant d'agir."
+          }
+        }
+      }
+    },
+    "Bot color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot color"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur du bot"
+          }
+        }
+      }
+    },
+    "Always refuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always refuse"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours refuser"
+          }
+        }
+      }
+    },
+    "Always ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always ask"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander"
+          }
+        }
+      }
+    },
+    "Allow without asking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow without asking"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permettre sans demander"
+          }
+        }
+      }
+    },
+    "Photo or video": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo or video"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo ou vidéo"
+          }
+        }
+      }
+    },
+    "Sagax reviews actions for bots without their own mode and asks when it needs your approval.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax reviews actions for bots without their own mode and asks when it needs your approval."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax vérifie les actions des bots sans mode propre et te demande quand il a besoin de ton accord."
+          }
+        }
+      }
+    },
+    "Review mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review mode"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode de révision"
+          }
+        }
+      }
+    },
+    "Scan document": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan document"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numériser un document"
+          }
+        }
+      }
+    },
+    "Quiet greys, and your messages in the bot's color.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet greys, and your messages in the bot's color."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des gris discrets, et tes messages à la couleur du bot."
+          }
+        }
+      }
+    },
+    "Apple Watch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch"
+          }
+        }
+      }
+    },
+    "Dot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dot"
+          }
+        }
+      }
+    },
+    "Dictate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictate"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dicter"
+          }
+        }
+      }
+    },
+    "Read thread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read thread"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire le fil"
+          }
+        }
+      }
+    },
+    "First conversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First conversation"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Première conversation"
+          }
+        }
+      }
+    },
+    "Dot widget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dot widget"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget du Dot"
+          }
+        }
+      }
+    },
+    "Send failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send failed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l’envoi"
+          }
+        }
+      }
+    },
+    "Open Dot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le Dot"
+          }
+        }
+      }
+    },
+    "Write, dictate or call.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write, dictate or call."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écris, dicte ou appelle."
           }
         }
       }

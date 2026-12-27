@@ -57,6 +57,8 @@ struct MarkdownText: View {
     /// (`<ChatMarkdown inert>` on the desktop).
     var inert = false
 
+    /// The reference layout: a table goes out to the bubble's edges.
+    private let tableBleed: GrokTableBleed?
     /// Spoilers this reader has revealed, by their text.
     @State private var revealed: Set<String> = []
     /// The footnote a tapped reference opened.
@@ -84,6 +86,10 @@ struct MarkdownText: View {
 
     /// The desktop's gap above block `index`: 4 between list items, 8 otherwise.
     private func desktopGap(_ blocks: [MarkdownBlock], _ index: Int) -> CGFloat {
+        // Duet: tight list items, as on the desktop shell, in its own measures
+        if desktop == nil, Theme.isDuet, index > 0 {
+            return Self.isListItem(blocks[index]) && Self.isListItem(blocks[index - 1]) ? 4 : Theme.Chat.paragraphSpacing
+        }
         guard desktop != nil, index > 0 else { return 0 }
         return Self.isListItem(blocks[index]) && Self.isListItem(blocks[index - 1])
             ? DesktopChatMetrics.listItemGap : DesktopChatMetrics.paragraphGap
@@ -101,9 +107,11 @@ struct MarkdownText: View {
         cwThreadId: String? = nil,
         cwBotId: String? = nil,
         openLink: ((URL) -> OpenURLAction.Result)? = nil,
-        inert: Bool = false
+        inert: Bool = false,
+        tableBleed: GrokTableBleed? = nil
     ) {
         self.inert = inert
+        self.tableBleed = tableBleed
         self.source = source
         self.caret = caret
         self.scrollIdentifier = scrollIdentifier
@@ -134,7 +142,7 @@ struct MarkdownText: View {
         // widgets and email cards wait for it (ChatMarkdown `pendingAt`).
         let openFence = parsed.openFence
         let lastCode = blocks.lastIndex { if case .code = $0 { return true }; return false }
-        VStack(alignment: .leading, spacing: desktop == nil ? Theme.Chat.paragraphSpacing : 0) {
+        VStack(alignment: .leading, spacing: desktop == nil && !Theme.isDuet ? Theme.Chat.paragraphSpacing : 0) {
             let firstTable = blocks.firstIndex { if case .table = $0 { return true }; return false }
             ForEach(Array(blocks.enumerated()), id: \.offset) { item in
                 let isTail = caret && item.offset == blocks.count - 1
@@ -147,7 +155,8 @@ struct MarkdownText: View {
                         tail: isTail,
                         scrollIdentifier: item.offset == firstTable ? scrollIdentifier : nil,
                         pending: caret || (openFence && item.offset == lastCode),
-                        identifier: richPrefix.map { "\($0)-\(item.offset)" }
+                        identifier: richPrefix.map { "\($0)-\(item.offset)" },
+                        ends: (item.offset == 0, item.offset == blocks.count - 1)
                     )
                     .padding(.top, gap)
                 }
@@ -194,7 +203,7 @@ struct MarkdownText: View {
     }
 
     @ViewBuilder
-    private func view(for block: MarkdownBlock, tail: Bool, scrollIdentifier: String?, pending: Bool, identifier: String?) -> some View {
+    private func view(for block: MarkdownBlock, tail: Bool, scrollIdentifier: String?, pending: Bool, identifier: String?, ends: (first: Bool, last: Bool)) -> some View {
         switch block {
         case let .paragraph(text):
             // inert (a widget's Markdown): a YouTube link stays a link
@@ -243,9 +252,10 @@ struct MarkdownText: View {
 
         case let .table(table):
             RichTableView(
-                table: table, tail: tail, scrollIdentifier: scrollIdentifier, identifier: identifier,
+                table: table, tail: tail, scrollIdentifier: scrollIdentifier, card: true, identifier: identifier,
                 inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline
             )
+            .modifier(GrokTablePlace(bleed: tableBleed, first: ends.first, last: ends.last))
 
         case let .quote(text):
             HStack(alignment: .top, spacing: desktop == nil ? 8 : 12) {
@@ -261,7 +271,7 @@ struct MarkdownText: View {
             .fixedSize(horizontal: false, vertical: true)
 
         case let .code(language, text):
-            fence(language: language, code: text, tail: tail, pending: pending, identifier: identifier)
+            fence(language: language, code: text, tail: tail, pending: pending, identifier: identifier, ends: ends)
 
         case .rule:
             Divider().padding(.vertical, 2)
@@ -290,7 +300,7 @@ struct MarkdownText: View {
     /// the diagram block, then email, artifact JSON to a page card, widget,
     /// chart and CSV fences, and everything else to the code block.
     @ViewBuilder
-    private func fence(language: String?, code: String, tail: Bool, pending: Bool, identifier: String?) -> some View {
+    private func fence(language: String?, code: String, tail: Bool, pending: Bool, identifier: String?, ends: (first: Bool, last: Bool)) -> some View {
         let lang = language ?? ""
         let kind = RichBlocks.fenceKind(lang)
         let email = kind == .email || kind == nil ? RichBlocks.parseEmailBlock(code, lang: lang) : nil
@@ -328,9 +338,10 @@ struct MarkdownText: View {
             ChartBlockView(code: code, pending: pending, identifier: identifier, inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline)
         } else if let csv, !csv.headers.isEmpty {
             RichTableView(
-                table: csv, tail: tail, literal: true, identifier: identifier,
+                table: csv, tail: tail, literal: true, card: true, identifier: identifier,
                 inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline
             )
+            .modifier(GrokTablePlace(bleed: tableBleed, first: ends.first, last: ends.last))
         } else {
             CodeBlockView(language: language, code: code, pending: pending, caret: caretText(tail), identifier: identifier)
         }
@@ -463,7 +474,7 @@ struct MarkdownText: View {
         case ambient
     }
 
-    private var tableFace: InlineFace { desktop == nil ? .ambient : .geist(12.5) }
+    private var tableFace: InlineFace { desktop == nil ? .ambient : .geist(DesktopTableGrid.textSize) }
 
     /// The face's upright font at a weight, nil where the intent is enough.
     private func emphasisFont(_ face: InlineFace, _ weight: Font.Weight) -> UIFont? {
@@ -517,6 +528,12 @@ struct MarkdownText: View {
                 // Geist has no italic face and `.italic()` does not slant a
                 // custom font: skew it, as the browser's synthesized oblique does
                 attributed[run.range].font = italic ? MarkdownParseCache.slanted(upright) : Font(upright as CTFont)
+            }
+            // Duet's variable face takes no weight from the intent either
+            if desktop == nil, Theme.isDuet {
+                for run in attributed.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+                    attributed[run.range].font = Theme.font(15, .semibold)
+                }
             }
             // Code spans: the mono face on the bubble itself, no chip; on the
             // desktop shell at 0.92 em of the text (`.ui-code-chip`).
@@ -761,6 +778,7 @@ enum MarkdownParseCache {
         style.combine(ThemeRuntime.palette.id)
         style.combine(ThemeRuntime.palette.isDark)
         style.combine(ThemeRuntime.typeface.rawValue)
+        style.combine(ThemeRuntime.palette.textScale)
         style.combine(ThemeRuntime.desktopFace)
         style.combine(mentions)
         style.combine(everyone)

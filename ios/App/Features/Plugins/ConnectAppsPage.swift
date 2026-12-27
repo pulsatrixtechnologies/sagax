@@ -1361,23 +1361,23 @@ struct ConnectAppsManage: View {
             case .discover, .bots, .pages: EmptyView()
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Remove the \(removingMarket ?? "") marketplace?"),
-            isPresented: Binding(get: { removingMarket != nil }, set: { if !$0 { removingMarket = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { removingMarket != nil }, set: { if !$0 { removingMarket = nil } })
         ) {
             Button(String(localized: "Remove"), role: .destructive) {
                 if let name = removingMarket { Task { await model.removeMarketplace(name, session: session) } }
             }
+            Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Remove \(removing?.name ?? "")? Its connectors and skills leave every bot."),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button(String(localized: "Remove"), role: .destructive) {
                 if let entry = removing { Task { await model.remove(entry, session: session) } }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -1835,10 +1835,11 @@ struct ConnectAppDetail: View {
                 }
             }
         }
-        .confirmationDialog(String(localized: "Uninstall \(item.name)?"), isPresented: $confirmingUninstall, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Uninstall \(item.name)?"), isPresented: $confirmingUninstall) {
             Button(String(localized: "Uninstall"), role: .destructive) {
                 Task { await model.uninstall(item, session: session) }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -2062,7 +2063,7 @@ struct LibrarySkillPage: View {
         .navigationTitle(String(localized: "Private skill"))
         .navigationBarTitleDisplayMode(.inline)
         .task { text = (try? await session.settingsClient?.librarySkillText(name: name)) ?? "" }
-        .confirmationDialog(String(localized: "Delete the skill \(name)? Bots it is assigned to stop using it."), isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Delete the skill \(name)? Bots it is assigned to stop using it."), isPresented: $confirmingDelete) {
             Button(String(localized: "Delete Skill"), role: .destructive) {
                 Task {
                     if let client = session.settingsClient {
@@ -2072,6 +2073,7 @@ struct LibrarySkillPage: View {
                     dismiss()
                 }
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 }

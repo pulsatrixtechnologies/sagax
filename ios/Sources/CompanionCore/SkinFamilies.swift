@@ -53,7 +53,7 @@ public struct SkinVariant: Equatable, Hashable, Identifiable, Sendable {
     public var followsSystem: Bool { light != nil && dark != nil }
 
     /// Intensity (Accent or Full) reaches the plain colours only; the moods and duo-tones colour everything already.
-    public var hasDepth: Bool { group == .color && tint != nil }
+    public var hasDepth: Bool { group == .color && tint != nil && light?.accentOnly != true }
 
     /// The variant's skin for a scheme, or the one scheme it has.
     public func skin(_ scheme: SkinScheme) -> SkinID {
@@ -68,7 +68,9 @@ public struct SkinVariant: Equatable, Hashable, Identifiable, Sendable {
 }
 
 public enum SkinFamilyID: String, CaseIterable, Identifiable, Sendable {
-    case phone, sagax, pulsatrix, studio, atelier, retro98
+    case phone, sagax, pulsatrix, studio, atelier, retro98, duet
+    /// The reference layout; the desktop's id for its theme family.
+    case grok = "reference"
     public var id: String { rawValue }
 }
 
@@ -105,7 +107,17 @@ public struct SkinFamily: Equatable, Identifiable, Sendable {
             }
             return SkinFamily(id: id, name: family.name, tagline: family.tagline, variants: variants)
         }
-        return [phone] + desktop
+        // the iPhone's own layout; the iPad and the computer never list it
+        let duet = SkinFamily(
+            id: .duet, name: "Duet", tagline: "One thread, with your Primary Bot.",
+            variants: [SkinVariant(id: "duet", name: "Duet", light: .duetLight, dark: .duetDark)]
+        )
+        // the reference layout, on the iPhone and the iPad
+        let grok = SkinFamily(
+            id: .grok, name: "Sand", tagline: "Quiet greys, and your messages in the bot's color.",
+            variants: [SkinVariant(id: "basic", name: "Sand", light: .grokLight, dark: .grokDark)]
+        )
+        return [phone] + desktop.filter { $0.id != .grok } + [grok, duet]
     }()
 
     /// The variants the picker offers for the scheme worn now: those with a
@@ -132,6 +144,14 @@ public struct SkinPlace: Equatable, Sendable {
     /// lacks is ignored.
     public static func of(_ skin: SkinID, tint: SkinTint? = nil) -> SkinPlace {
         let worn = SkinLook(skin: skin, tint: tint).normalized
+        // A paired Sagax colour follows the basic variant through a mode
+        // change without adding a colour picker or a Full intensity row.
+        if worn.skin.accentOnly, let tint = worn.tint {
+            let family = SkinFamily.of(.sagax)
+            let basic = family.variants[0]
+            let variant = SkinVariant(id: basic.id, name: basic.name, light: basic.light, dark: basic.dark, tint: tint)
+            return SkinPlace(family: family, variant: variant, scheme: worn.skin.isDark ? .dark : .light)
+        }
         for family in SkinFamily.all {
             for variant in family.variants where variant.tint == worn.tint {
                 if variant.light == worn.skin { return SkinPlace(family: family, variant: variant, scheme: .light) }

@@ -15,6 +15,22 @@ public struct OwnerApprovalRule: Decodable, Equatable, Identifiable, Sendable {
     public var botName: String?
 }
 
+/// The three default modes a person can give their bots
+/// (`PERSON_APPROVAL_MODES`, shared/approval-mode.ts), in the desktop's order.
+public enum PersonApprovalMode: String, CaseIterable, Codable, Sendable {
+    case ask, auto, full
+
+    struct Answer: Decodable {
+        var mode: PersonApprovalMode?
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: Key.self)
+            // a mode this version does not know reads as none chosen
+            mode = try box.decodeIfPresent(String.self, forKey: .mode).flatMap(PersonApprovalMode.init)
+        }
+        private enum Key: String, CodingKey { case mode }
+    }
+}
+
 /// Access the person gave themselves beyond the defaults (`GET /api/me/tool-grants`).
 public struct OwnToolGrant: Decodable, Equatable, Identifiable, Sendable {
     public var id: String
@@ -48,8 +64,14 @@ public extension CompanionClient {
         return try await send(makeRequest("GET", "/api/approval-rules"), as: Body.self).rules
     }
 
-    func deleteApprovalRule(id: String) async throws {
-        try await send(makeRequest("DELETE", "/api/approval-rules/\(id)"))
+    /// Taking back a rule that holds bots may ask for the person's key.
+    func deleteApprovalRule(id: String, stepUp: String? = nil) async throws {
+        guard let stepUp, !stepUp.isEmpty else {
+            let (data, response) = try await perform(try makeRequest("DELETE", "/api/approval-rules/\(id)"))
+            return try Self.finishGrant(response, data, recipients: false)
+        }
+        let (data, response) = try await perform(try makeRequest("DELETE", "/api/approval-rules/\(id)", body: ["stepUp": stepUp]))
+        try Self.finishGrant(response, data, recipients: false)
     }
 
     func ownToolGrants() async throws -> [OwnToolGrant] {

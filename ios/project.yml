@@ -269,6 +269,7 @@ targets:
         UIAppFonts:
           - Geist-Variable.ttf
           - GeistMono-Variable.ttf
+          - SchibstedGrotesk-Variable.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -578,6 +579,7 @@ targets:
         product: CompanionCore
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DOT_WIDGET_EXTENSION"
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.widgets
         MARKETING_VERSION: "0.8.216"
         CURRENT_PROJECT_VERSION: "251"

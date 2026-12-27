@@ -26,7 +26,7 @@ import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/p
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
-import { approvalProposalTitle, localizedMasked, maskedCard, toolApprovalView, toolLabel } from "./approval-card-display";
+import { approvalProposalTitle, localizedMasked, maskedCard, rulesChangeAction, toolApprovalView, toolLabel } from "./approval-card-display";
 import { redactSecretsInText } from "../../shared/redact";
 import { pendingApprovals } from "./pending-approvals";
 
@@ -98,7 +98,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   if (card.skipped === true) return t("approval.status.skipped");
   if (!card.answered) return undefined;
   if (card.undone === true) return t("approval.status.undone");
-  const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.teamSetupRequest);
+  const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.rulesChangeRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
   if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
@@ -360,6 +360,7 @@ function proposalTarget(card: OptionCardData): string | undefined {
   if (card.profileRequest?.targetName) return card.profileRequest.targetName;
   // #10168: a rule's settled row names what the rule covers, in the words
   // the payload carries; the server's English paragraph is not it.
+  if (card.rulesChangeRequest) return rulesChangeAction(card.rulesChangeRequest);
   if (card.ruleRequest) return redactSecretsInText(card.ruleRequest.sentence);
   return proposalSummary(card.subtitle) || undefined;
 }
@@ -413,7 +414,7 @@ export function ApprovalCard({
   const isRoutineRequest = Boolean(card.routineRequest);
   const isSkillRequest = Boolean(card.skillRequest);
   const isProfileRequest = Boolean(card.profileRequest);
-  const isRuleRequest = Boolean(card.ruleRequest);
+  const isRuleRequest = Boolean(card.ruleRequest || card.rulesChangeRequest);
   const isTeamSetup = Boolean(card.teamSetupRequest);
   const heldNote = card.heldCode === "approval.held.native" || card.heldCode === "approval.held.gate" ? undefined : tFromServer(card.heldCode, card.held);
   const outcome = approvalCardOutcome(card);
@@ -518,7 +519,7 @@ export function ApprovalCard({
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
   const request = card.skillRequest;
-  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} ariaLabel={detailsLabel} />;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} rulesChangeRequest={card.rulesChangeRequest} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}

@@ -650,7 +650,7 @@ describe("Plugins, driven like the owner does", () => {
     };
     // one menu: every kind's ways, each once, in kind order; [M-20261211-003, D-20261206-088] "From the
     // catalog" and "From a marketplace" are gone: they led to the catalog the menu sits on
-    expect(await addMenu()).toEqual(["server", "paste", "url", "marketplace", "skill"]);
+    expect(await addMenu()).toEqual(["connections", "my-connections", "server", "paste", "url", "marketplace", "skill"]);
     await click($('[data-plugins-add-action="marketplace"]'));
     expect(selected()).toBe("sources");
     await go("discover");

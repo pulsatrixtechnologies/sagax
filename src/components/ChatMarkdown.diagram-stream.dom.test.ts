@@ -71,9 +71,13 @@ describe("a diagram in a reply being written (#10178)", () => {
     await draw(fence("Tall"), true);
     await frames();
     expect(drawing()!.parentElement!.style.minHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.style.maxHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.classList.contains("overflow-y-auto")).toBe(true);
     expect(host.querySelector("button.invisible")).toBeNull();
     await act(async () => root.render(createElement(ChatMarkdown, { key: "settled", text: fence("Tall") })));
     expect(drawing()!.parentElement!.style.minHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.style.maxHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.classList.contains("overflow-y-auto")).toBe(true);
     await draw(fence("Other"));
     await frames();
     expect(drawing()!.parentElement!.style.minHeight).toBe("");

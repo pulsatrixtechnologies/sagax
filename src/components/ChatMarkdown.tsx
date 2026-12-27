@@ -386,7 +386,7 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  */
 // Where a panning drawing was left, by source: a reply that settles replaces
 // its live bubble, and the drawing must not jump back to its start (#10754).
-const pannedTo = new Map<string, { left: number; focused: boolean }>();
+const pannedTo = new Map<string, { left: number; top: number; focused: boolean }>();
 
 let drawnLook: string | null = null;
 
@@ -509,19 +509,20 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
 
   useLayoutEffect(() => {
     const drawing = canvas.current;
-    if (!pans || !drawing) return;
+    if (!scrolls || !drawing) return;
     const kept = pannedTo.get(code);
     if (kept) {
       drawing.scrollLeft = kept.left;
+      drawing.scrollTop = kept.top;
       // never taken from whatever was given the focus meanwhile
       if (kept.focused && document.activeElement === document.body) drawing.focus({ preventScroll: true });
       pannedTo.delete(code);
     }
     return () => {
       const focused = document.activeElement === drawing;
-      if (drawing.scrollLeft || focused) pannedTo.set(code, { left: drawing.scrollLeft, focused });
+      if (drawing.scrollLeft || drawing.scrollTop || focused) pannedTo.set(code, { left: drawing.scrollLeft, top: drawing.scrollTop, focused });
     };
-  }, [pans, code]);
+  }, [scrolls, code]);
 
   // read from the measured width, not a container query: a size container adds
   // no width of its own, so a bubble as wide as its content closed on it
@@ -602,8 +603,14 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
       )}
       {markup && (
         // wider than a phone's column, it moves sideways in its frame, and the page stays still
-        <div ref={canvas} style={{ minHeight }} {...(scrolls ? { "data-diagram-pan": "", role: "region", tabIndex: 0, "aria-label": t("diagram.title") } : {})}
-          className={cn("min-w-0 p-3", reserved && "grid items-center", scrolls ? "diagram-pan overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2!" : "overflow-hidden", scrolls && (reserved ? "overflow-y-auto" : "overflow-y-hidden"))}>
+        <div ref={canvas} style={{ minHeight, maxHeight: minHeight }} {...(scrolls ? { "data-diagram-pan": "", role: "region", tabIndex: 0, "aria-label": t("diagram.title") } : {})}
+          className={cn(
+            "min-w-0 p-3",
+            reserved && "grid items-center",
+            pans && "diagram-pan overscroll-x-contain",
+            scrolls ? "overflow-x-auto focus-visible:-outline-offset-2!" : "overflow-hidden",
+            scrolls && (reserved ? "overflow-y-auto" : "overflow-y-hidden"),
+          )}>
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted

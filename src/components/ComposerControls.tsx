@@ -150,7 +150,8 @@ export function ComposerPlusMenu({
   const [open, setOpen] = useState(initialOpen);
   const openChange = useRef(onOpenChange);
   openChange.current = onOpenChange;
-  useEffect(() => {
+  // Before paint: a row the owner adds as the menu opens is there in its first frame.
+  useLayoutEffect(() => {
     openChange.current?.(open);
   }, [open]);
   const motion = useMenuMotion(open);
@@ -206,6 +207,8 @@ export function ComposerPlusMenu({
         title={t("composer.plus.aria")}
         disabled={disabled}
         data-composer-plus=""
+        // where focus goes back when the draft's player closes (#9709)
+        data-read-aloud-trigger=""
         data-tour="composer-plus"
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {

@@ -151,7 +151,7 @@ describe("the Dots layout's left column", () => {
     const sidebar = list()!;
     const rows = (attribute: string) => [...sidebar.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
     if (layout === "claude") {
-      expect(places(sidebar)).toEqual(["new", "library", "search"]);
+      expect(places(sidebar)).toEqual(["new", "search", "library", "routines", "capabilities"]);
       expect(rows("data-sidebar-thread-row")).toEqual(["t-atlas-2", "t-atlas", "t-iris"]);
     } else {
       expect(rows("data-sidebar-section-id")).toEqual(["section:Ops"]);
@@ -439,4 +439,11 @@ describe("the Dots layout's left column", () => {
     expect(list()!.dataset.sidebarDensity).toBe("comfortable");
     expect(list()!.querySelector("[data-sidebar-account-row]")).not.toBeNull();
   });
+});
+
+it("never mirrors pinned unread replies on Home", async () => {
+  interfaceLayoutChoice.set("dots");
+  state.bots[1]!.tasks![0]!.pinned = true;
+  await draw();
+  expect(host.querySelector("[data-icon-rail-unread]")).toBeNull();
 });

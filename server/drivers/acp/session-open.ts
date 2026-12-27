@@ -75,6 +75,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
     env: Record<string, string | undefined>,
     cwd: string,
     contractKey: string,
+    settingsProfile?: string,
   ): AcpSession => {
 
     const commandCwd = permissionLaunchCwd(cwd);
@@ -83,7 +84,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
-    }, "bot");
+    }, "bot", settingsProfile);
     support.processStarted?.(child);
     let signInRequired: Error | undefined;
     const rejectSignIn = () => {

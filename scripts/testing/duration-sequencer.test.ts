@@ -32,7 +32,7 @@ const LINUX_CAP_MINUTES = Number(/ubuntu-latest' && (\d+)/.exec(VITEST_JOB_CONFI
 // each file at its slowest platform, a job's wall time is about 1.1x its
 // files' recorded seconds (imports, setup, transform), and checkout, install
 // and the Electron download take up to two minutes before vitest starts.
-// That predicts 15.7 minutes for the slowest of twenty shards; the slowest
+// That predicted 15.7 minutes for the slowest of the twenty shards of the time; the slowest
 // measured took 15.1 (Windows), and the slowest Linux one 11.8.
 const WALL_PER_RECORDED_SECOND = 1.1;
 const SETUP_SECONDS = 120;

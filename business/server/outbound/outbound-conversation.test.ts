@@ -122,7 +122,7 @@ class FakeVoice {
 let dir: string;
 let clock: number;
 let threads: Map<string, Message[]>;
-let wakes: Array<{ botId: string; threadId: string; prompt: string }>;
+let wakes: Array<{ botId: string; threadId: string; prompt: string; called?: string }>;
 let voice: FakeVoice;
 let wiring: ReturnType<typeof outboundWiring>;
 let messageCounter = 0;
@@ -154,7 +154,7 @@ function makeWiring() {
     voice: (turn, args) => voice.call(turn.threadId === THREAD.sam ? "sam" : "alex", args),
     principalName: (principalId) => Object.values(PEOPLE).find((person) => person.principalId === principalId)?.name,
     principalSub: (principalId) => Object.values(PEOPLE).find((person) => person.principalId === principalId)?.sub ?? null,
-    wake: (botId, threadId, _messageId, prompt) => wakes.push({ botId, threadId, prompt }),
+    wake: (botId, threadId, _messageId, prompt, called) => wakes.push({ botId, threadId, prompt, called }),
   });
   // the one-time acceptable-use consent (5e792c845) is its own gate, tested in
   // outbound-wiring.test.ts; these people accepted it already
@@ -316,7 +316,8 @@ describe("place_phone_call, mode conversation", () => {
     expect(card.result!.transcript!.filter((line) => line.speaker === "callee").map((line) => line.text)).toEqual(["Oui, je vous entends très bien.", "J'ai le temps, allez-y.", "Merci, c'est noté."]);
     // the bot gets the result to answer the person, the other party's words as data
     expect(wakes).toHaveLength(1);
-    expect(wakes[0]).toMatchObject({ botId: "bot-rocket", threadId: THREAD.alex });
+    // whose voice it was is read from the number that was called [D-20261226-008]
+    expect(wakes[0]).toMatchObject({ botId: "bot-rocket", threadId: THREAD.alex, called: NUMBER });
     expect(wakes[0]!.prompt).toContain("completed after 2:06; the objective was reached");
     expect(wakes[0]!.prompt).toContain("<<<UNTRUSTED source=\"phone call\">>>");
     expect(wakes[0]!.prompt).toContain("Other party: J'ai le temps, allez-y.");

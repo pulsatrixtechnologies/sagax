@@ -6,7 +6,7 @@
 // (who can see it and until when) puts it online. What a person does with
 // one of their pages (who can see it, its versions, Delete) is the Manage
 // window of the published pages page (src/components/PageManageDialog.tsx).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, XCircle } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -26,7 +26,7 @@ import { ACCESS_LABEL, expiryFromHours, pageErrorText, pageGone, previewSrc } fr
 import { PageFrame, PageGlyph } from "./PageViewer";
 import { intervalLabel } from "./artifacts/ArtifactsSection";
 import { useWidgetTheme } from "./WidgetFrame";
-import { encodeSkinTokens } from "@/lib/page-theme";
+import { usePageSkin } from "@/lib/page-look-sync";
 import { armPageMorph } from "@/lib/morph-transition";
 import { openPage } from "@/lib/open-page";
 import { capabilityLine, versionCapabilities } from "@/lib/page-capabilities-line";
@@ -166,7 +166,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
   const file = useInterfaceLayout().pageCard === "file";
   const look = useWidgetTheme(cardRef);
   const theme = look.scheme;
-  const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
+  const skin = usePageSkin(look);
 
   useEffect(() => {
     let live = true;

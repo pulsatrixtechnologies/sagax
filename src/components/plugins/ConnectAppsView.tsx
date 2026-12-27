@@ -24,6 +24,7 @@ import { type ConnectAppsKind } from "@/lib/capability-kinds";
 import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { BackButton } from "../Breadcrumb";
+import { usePluginsAsPage } from "./plugins-page";
 import { ConnectedMark, PluginIcon, PluginStatusLabel } from "./PluginParts";
 import { APP_NAME, APP_ROW, APP_SUB, APP_TILE, ConnectedStack, ConnectedTag, TeamBadge, onGridArrows } from "./CatalogParts";
 
@@ -241,6 +242,8 @@ const MORE_VIEWS: ReadonlyArray<{ id: Extract<ConnectAppsTab, "bots" | "pages" |
  * Sources open alone under "< Connections". A page (a plugin, a skill, a
  * custom connector) takes the whole pane under its own bar. */
 export function ConnectAppsView(props: ConnectAppsViewProps) {
+  // under the name its place has in the Claude layout's column (#10941)
+  const asPage = usePluginsAsPage();
   const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", home = "discover", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, sortControl, updateControl, connected, connectedOnly = false, onToggleConnected } = props;
   const shown = tabs.includes(tab) ? tab : tabs.includes("discover") ? "discover" : tabs[0] ?? "discover";
   const [stuck, setStuck] = useState(false);
@@ -288,7 +291,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
           <header className={cn(PLUGINS.gutter, "flex min-h-8 items-center gap-2 pr-14 pt-[58px]")} data-plugins-head="" data-plugins-title-row="">
             {onBack && <BackButton onBack={onBack} data={{ "data-apps-back": "" }} />}
             <h2 id="plugins-title" className={cn(PLUGINS.title, "min-w-0 flex-1 break-words")}>
-              {botName ? t("connectApps.titleForBot", { name: botName }) : t("connectApps.title")}
+              {botName ? t("connectApps.titleForBot", { name: botName }) : t(asPage ? "sidebar.places.plugins" : "connectApps.title")}
             </h2>
             <ConnectedStack count={connectedCount} icons={connected?.icons ?? []} onOpen={() => onTab("installed")} />
             <MoreViewsMenu views={moreViews.filter((view) => view.id !== "bots")} onPick={onTab} onRefresh={onRefresh} refreshing={refreshing} />

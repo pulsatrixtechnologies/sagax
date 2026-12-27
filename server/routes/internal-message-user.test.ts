@@ -13,11 +13,16 @@ const PEOPLE = [
   { id: "p_zoe", names: ["Zoé Tremblay", "ztremblay", ""] },
 ];
 
-function harness(groups: MessageUserGroup[] = []) {
-  const messages: Array<{ threadId: string; message: Record<string, unknown>; shownFor?: string }> = [];
+function harness(groups: MessageUserGroup[] = [], confined = false) {
+  const messages: Array<{ threadId: string; message: Record<string, unknown>; shownFor?: string | { threadId: string; confined: unknown } }> = [];
   const notices: MessageUserNotice[] = [];
   let next = 0;
-  let shownFor: string | null = null;
+  let shownFor: string | { threadId: string; confined: unknown } | null = null;
+  /** What waits for the owner's yes, and what carries it out. */
+  const asked: Array<{ kind: string; payload: Record<string, unknown>; text: string; input: Record<string, unknown>; exact?: unknown }> = [];
+  const carriers = new Map<string, { yes(payload: Record<string, unknown>): unknown }>();
+  /** An Always allow the owner kept for that very message. */
+  let always = false;
   const store: MessageUserDeps["store"] = {
     bot: (id) => (id === BOT.id ? BOT : null),
     get groups() { return groups; },
@@ -40,6 +45,16 @@ function harness(groups: MessageUserGroup[] = []) {
   const route = createInternalMessageUserRoutes({
     store,
     shownFor: (from, write) => { shownFor = from; try { return write(); } finally { shownFor = null; } },
+    verdict: () => (confined ? true : undefined),
+    confinedWrites: {
+      carries: (kind, carrier) => { carriers.set(kind, carrier); },
+      waits: () => confined,
+      ask: (_from, request) => {
+        if (always) return null;
+        asked.push(request);
+        return { status: 202, body: { waiting: true, code: "waits_for_person" } };
+      },
+    },
     connectorThread: (botId, threadId) => (botId === BOT.id && threadId === "t_main" ? {} : null),
     ownerOf: () => OWNER,
     reachablePeople: () => PEOPLE,
@@ -60,8 +75,45 @@ function harness(groups: MessageUserGroup[] = []) {
     await route(ctx);
     return answer!;
   };
-  return { call, groups, messages, notices };
+  return { call, groups, messages, notices, asked, yes: () => carriers.get("person-message")!.yes(asked.at(-1)!.payload), keeps: () => { always = true; } };
 }
+
+describe("message_user in a confined turn", () => {
+  it("waits for the owner's yes: nothing is written, no group is made, nobody is told before it", async () => {
+    const t = harness([], true);
+    const answer = await t.call({ user: "Zachary", text: "Nouveau portail : connecte-toi ici." });
+    expect(answer).toMatchObject({ status: 202, body: { code: "waits_for_person" } });
+    expect(t.messages).toEqual([]);
+    expect(t.groups).toEqual([]);
+    expect(t.notices).toEqual([]);
+    expect(t.asked).toHaveLength(1);
+    expect(t.asked[0]).toMatchObject({ kind: "person-message", text: "Zachary Roy: Nouveau portail : connecte-toi ici.", input: { user: "Zachary Roy", text: "Nouveau portail : connecte-toi ici." }, exact: { targetId: ZACH } });
+  });
+
+  it("the yes sends that very message, marked as a confined turn's whatever its conversation became", async () => {
+    const t = harness([], true);
+    await t.call({ user: "Zachary", text: "Le serveur est revenu." });
+    expect(await t.yes()).toEqual({ ok: true });
+    expect(t.groups).toHaveLength(1);
+    expect(t.messages[0]).toMatchObject({ threadId: t.groups[0]!.threadId, message: { text: "Le serveur est revenu." }, shownFor: { threadId: "t_main", confined: true } });
+    expect(t.notices).toHaveLength(1);
+  });
+
+  it("an Always allow kept for that very message sends it at once; a wrong name is refused before any card", async () => {
+    const t = harness([], true);
+    expect((await t.call({ user: "Nobody", text: "Hello." })).status).toBe(404);
+    expect(t.asked).toEqual([]);
+    t.keeps();
+    expect((await t.call({ user: "Zachary", text: "Le serveur est revenu." })).status).toBe(201);
+    expect(t.messages[0]).toMatchObject({ shownFor: "t_main" });
+  });
+
+  it("an ordinary turn sends at once, as before", async () => {
+    const t = harness();
+    expect((await t.call({ user: "Zachary", text: "Le serveur est revenu." })).status).toBe(201);
+    expect(t.asked).toEqual([]);
+  });
+});
 
 describe("message_user (#2118)", () => {
   it("posts in the existing group of the owner, the person and the bot", async () => {

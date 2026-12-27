@@ -100,6 +100,12 @@ export async function loadDesktopBridge(fetchImpl: typeof fetch = fetch): Promis
   return "offered" in body && body.offered === false ? null : body as DesktopBridgeStatus;
 }
 
+/** The status an organization server gives. A personal server answers the
+ * probe with `{ offered: true }` alone: its own Local VM is set up there. */
+export function organizationBridge(status: DesktopBridgeStatus | null): DesktopBridgeStatus | null {
+  return status && !("offered" in status) ? status : null;
+}
+
 export function readWorkplace(storage: Pick<Storage, "getItem"> = localStorage): BotWorkplace {
   try { return parseBotWorkplace(storage.getItem(BOT_WORKPLACE_PREFERENCE)); } catch { return parseBotWorkplace(null); }
 }

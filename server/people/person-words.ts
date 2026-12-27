@@ -56,6 +56,7 @@ const RESTART_KEYS: Record<NonNullable<ReturnType<typeof restartSentenceKey>>["k
   "restart.resumeFailed": "chat.restart.resumeFailed",
   "restart.outward": "chat.restart.outward",
   "restart.outwardUnknown": "chat.restart.outwardUnknown",
+  "restart.outwardUnverified": "chat.restart.outwardUnverified",
   "restart.cutTwice": "chat.restart.cutTwice",
   "restart.notResumed": "chat.restart.notResumed",
   "restart.notResumedNewer": "chat.restart.notResumedNewer",

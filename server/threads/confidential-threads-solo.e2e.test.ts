@@ -4,7 +4,7 @@
 // on-behalf by this server (a process secret header), so it never reaches
 // that thread: its listing comes back without the confidential thread.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -118,4 +118,29 @@ posixOnly("confidential thread on a solo server: the operator's bot acts", () =>
     expect(act!.text).not.toContain(SECRET);
     expect(act!.text).not.toContain(secretThread);
   }, 120_000);
+
+  it("deleting a conversation removes at once what a computer's sleep left for it (#8850)", async () => {
+    const created = await api("POST", "/api/bots", { name: "Sleeper" });
+    expect(created.status, created.text).toBe(201);
+    const botId = created.body.bot.id as string;
+    const threads: string[] = [];
+    for (const confidential of [true, false, false]) {
+      const task = await api("POST", `/api/bots/${botId}/tasks`, { title: "Asleep", confidential });
+      expect(task.status, task.text).toBe(201);
+      threads.push(task.body.task.threadId as string);
+    }
+    // What a sleep leaves: <data>/lid-handoff/<person>/<conversation>/<computer>/<turn>/
+    const folderOf = (threadId: string) => join(home, ".sagax", "lid-handoff", "p-0123456789abcdef0123456789abcdef", threadId);
+    for (const threadId of threads) {
+      mkdirSync(join(folderOf(threadId), "0123456789abcdef", "turn-1", "workspace"), { recursive: true });
+      writeFileSync(join(folderOf(threadId), "0123456789abcdef", "turn-1", "workspace", "f1"), `kept for ${threadId}`);
+    }
+    const [secretThread, ordinary, kept] = threads as [string, string, string];
+    for (const threadId of [secretThread, ordinary]) {
+      const deleted = await api("DELETE", `/api/bots/${botId}/tasks/${threadId}`);
+      expect(deleted.status, deleted.text).toBe(200);
+      expect(existsSync(folderOf(threadId)), threadId).toBe(false);
+    }
+    expect(existsSync(join(folderOf(kept), "0123456789abcdef", "turn-1", "workspace", "f1"))).toBe(true);
+  }, 60_000);
 });

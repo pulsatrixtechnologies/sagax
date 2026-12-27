@@ -288,6 +288,38 @@ posixOnly("the organization's xAI key for speech and images, per person (2026-10
     expect([bobAfter.total, bobAfter.groups]).toEqual([bobBefore.total, bobBefore.groups]);
   }, 60_000);
 
+  it("speaks a shared bot with its owner's default voice, and the voice set on the bot over it (#9673)", async () => {
+    setBob(["codex", "xaiVoice"]);
+    const bob = await signIn(BOB);
+    const choose = async (who: Auth, voice: string) => {
+      const saved = await api("PATCH", "/api/me/preferences", who, { set: { "omb.voiceMode.v1": JSON.stringify({ voice, speed: 1, language: "auto" }) } });
+      expect(saved.status, saved.text).toBe(200);
+    };
+    await choose(alice, "eve");
+    await choose(bob, "rex");
+    const bot = (await api("POST", "/api/bots", alice, { name: "Shared voice" })).body.bot;
+    const bobId = (await api("GET", "/api/auth/session", bob)).body.principalId as string;
+    const granted = await api("PUT", `/api/bots/${bot.id}/grants`, alice, { target: `user:${bobId}`, level: "use" });
+    expect(granted.status, granted.text).toBe(200);
+    // what Bob's app sends: his own default
+    const heard = async () => {
+      const spoken = await waitFor(async () => {
+        const answer = await api("POST", `/api/bots/${bot.id}/voice/speak`, bob, { text: "hello", tts: "auto", voice: "rex", voices: { xai: "rex" } });
+        return answer.status === 200 ? answer : null;
+      });
+      expect(spoken.status).toBe(200);
+      return ttsCalls().at(-1)?.json?.voice_id;
+    };
+    expect(await heard()).toBe("eve");
+
+    const patched = await api("PATCH", `/api/bots/${bot.id}`, alice, { voice: "sal" });
+    expect(patched.status, patched.text).toBe(200);
+    expect(await heard()).toBe("sal");
+    const bearer = idp.consoleAssertion({ sub: ALICE.sub, aud: BASE, role: "admin", teams: [] });
+    const page = await api("GET", `/api/org/admin/bots/${bot.id}`, { bearer });
+    expect(page.body.bot.speech, page.text).toMatchObject({ voice: "sal", xaiVoice: "sal" });
+  }, 60_000);
+
   it("lists xaiImage next to xaiVoice in the admin capabilities", async () => {
     const bearer = idp.consoleAssertion({ sub: ALICE.sub, aud: BASE, role: "admin", teams: [] });
     const caps = await api("GET", "/api/org/admin/capabilities", { bearer });

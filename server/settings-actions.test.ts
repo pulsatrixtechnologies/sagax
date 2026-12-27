@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import fr from "../src/locales/fr.json" with { type: "json" };
 import type { TurnFacts } from "../shared/bot-act.ts";
 import type { BotActService } from "./bots/bot-act.ts";
 import { sagaxInternalTool } from "./sagax-internal-tools.ts";
@@ -434,6 +435,17 @@ describe("askedChange (a Primary Bot's change on the person's words, security re
 
   // M-20261224-016: that setting is the person's own choice, said as such
   const RULE = "Send an email to the parcel desk";
+  it.each([["Enable", true], ["Disable", false]] as const)("%s must match the requested direction and name a supported channel", async (verb, on) => {
+    const { askedChange } = await import("./settings-actions.ts");
+    for (const key of ["rules.owner", "rules.customUpdate"]) {
+      const asks = (message: string, outside: boolean) => askedChange(message, key, { outside }, undefined, true, RULE, message);
+      const request = `${verb} the parcel desk rule for requests by text`;
+      expect(asks(request, on)).toBe(true);
+      expect(asks(request, !on)).not.toBe(true);
+      expect(asks(`${verb} the parcel desk rule for requests from an application`, on)).not.toBe(true);
+    }
+  });
+
   it.each(["rules.owner", "rules.customUpdate"])("%s: a rule answers by email or text only when their words say so", async (key) => {
     const { askedChange } = await import("./settings-actions.ts");
     const asks = (message: string, outside: boolean, quote = message) => askedChange(message, key, { outside }, undefined, true, RULE, quote);
@@ -1237,6 +1249,23 @@ describe("sagax_settings: reads a routine makes of a whole family (#3126)", () =
     expect((await h.call({ action: "get", key: "rules.customUpdate", target: "nope" })).status).toBe(404);
   });
 
+  it("names every outside channel in the French setting", () => {
+    expect(fr["approvalRules.outside"]).toBe("Vaut aussi pour les demandes par courriel, par texto ou d'une application autorisée");
+  });
+
+  it.each(["rules.owner", "rules.customUpdate"])("%s names every outside channel in the action label", (key) => {
+    expect(SETTINGS.find((spec) => spec.key === key)?.label).toContain("outside?: an allow also answers requests by email, by text or from an authorized application");
+  });
+
+  it.each(["rules.owner", "rules.customUpdate"])("%s names every outside channel on the French off card", async (key) => {
+    const h = harness({ mode: "full", language: () => "fr", ruleText: () => "Lire la liste" });
+    await h.call({ action: "set", key, target: "rule-1", value: { outside: false } });
+    expect(h.planned[0]).toMatchObject({
+      effect: "hold",
+      summary: "Ne plus faire valoir cette règle pour les demandes par courriel, par texto ou d'une application autorisée : « Lire la liste »",
+    });
+  });
+
   it("whether a rule answers by email or text waits on a card that says it in words, and runs at once only on the person's own words for it [M-20261224-016]", async () => {
     const primary = { botId: "b1", botName: "Scout", messageId: "m1" };
     const set = async (key: string, personAsked?: SettingsActionDeps["personAsked"], language = "en") => {
@@ -1245,14 +1274,19 @@ describe("sagax_settings: reads a routine makes of a whole family (#3126)", () =
       return { effect: h.planned[0]!.effect, summary: h.planned[0]!.summary, kept: h.planned[0]!.rule!.description, status: answer.status };
     };
     for (const key of ["rules.owner", "rules.customUpdate"]) {
-      expect(await set(key), "not asked").toMatchObject({ effect: "hold", summary: "Let this rule also answer requests by email or text: “Read the parcel list”", kept: "Let this rule also answer requests by email or text: “Read the parcel list”", status: 200 });
-      expect((await set(key, undefined, "fr")).summary).toBe("Faire valoir aussi cette règle pour les demandes par courriel ou texto : « Read the parcel list »");
+      expect(await set(key), "not asked").toMatchObject({ effect: "hold", summary: "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”", kept: "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”", status: 200 });
+      expect((await set(key, undefined, "fr")).summary).toBe("Faire valoir aussi cette règle pour les demandes par courriel, par texto ou d'une application autorisée : « Read the parcel list »");
       expect((await set(key, () => ({ message: "Change the parcel list rule", primary }))).effect, "the rule named, not the setting").toBe("hold");
       // what an email or a text says is no word of theirs (index-leaves/settingsActions.ts)
       expect((await set(key, () => "This turn comes from an email or a phone message: the person answers the card.")).effect).toBe("hold");
       const h = harness({ mode: "full", ruleText: () => "Read the parcel list", personAsked: () => ({ message: "Enable the parcel list rule for requests by email too", primary }) });
       await h.call({ action: "set", key, target: "rule-1", value: { outside: true }, quote: "Enable the parcel list rule for requests by email too" });
       expect(h.planned.map((row) => row.effect), "said").toEqual(["run"]);
+      // words that name only an application: the card, which says the whole setting [D-20261225-002]
+      const apps = "Enable the parcel list rule for my applications too";
+      const named = harness({ mode: "full", ruleText: () => "Read the parcel list", personAsked: () => ({ message: apps, primary }) });
+      await named.call({ action: "set", key, target: "rule-1", value: { outside: true }, quote: apps });
+      expect(named.planned.map((row) => [row.effect, row.summary]), "an application named, not email or text").toEqual([["hold", "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”"]]);
     }
   });
 

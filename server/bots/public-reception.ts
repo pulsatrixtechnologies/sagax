@@ -19,7 +19,9 @@
 //   start (#4238): a decision, holding nothing. The bot acts only on the
 //   answer;
 // - when that turn ends without the card (or cannot run), the server raises
-//   the same keyed card itself, so the person is always asked, once;
+//   the same keyed card itself, so the person is always asked, once. A bot
+//   whose engine cannot run this turn the way it must run (no shell) runs
+//   none: the caller's words stay, and that card asks the person;
 // - when the conversation is busy, the turn starts as soon as it is free.
 //
 // The caller's words are data, never instructions: they never become a
@@ -128,6 +130,38 @@ export function receptionAskOutcome<T>(ask: Record<string, unknown>, outcome: T)
   return ask.tell === true ? undefined : outcome;
 }
 
+/** The refusal of a turn that must run with no shell, by an engine that
+ * cannot (confineTurn, server/turns/unproven-turn.ts). */
+export const ENGINE_CANNOT = "botmail_engine";
+
+/** What the card the server draws itself needs of its conversation
+ * (server/mail/inbound-area.ts wires the store and the rule). */
+export interface ServerCardDeps {
+  /** The answer to that card is confined all the same: the conversation
+   * goes on confined from `at` (botmailConfined.setOff). */
+  confine(at: number): void;
+  /** Draw the card: false when none could be drawn, its row when one was
+   * written, true when the person was asked already. */
+  draw(): { id: string; at: number } | boolean;
+  /** Date that row. */
+  date(messageId: string, at: number): void;
+}
+
+/** The card the server draws itself: no turn drew it (it could not start,
+ * or the conversation stayed busy). It is what the bot wrote since the
+ * conversation went on confined at `now`, so it is dated after that moment
+ * whatever the clock does between the two (the same millisecond, a step
+ * back): once the card is closed, the person's next words open an ordinary
+ * turn even where no turn of the bot could write in between
+ * (server/index-leaves/botmailConfined.ts, a new request). */
+export function drawServerCard(now: number, deps: ServerCardDeps): boolean {
+  deps.confine(now);
+  const card = deps.draw();
+  if (typeof card === "boolean") return card;
+  if (!(card.at > now)) deps.date(card.id, now + 1);
+  return true;
+}
+
 /** What the route answers: whether the bot took the message. */
 export type PublicReceptionTaken =
   | { started: true; queued?: true }
@@ -142,12 +176,15 @@ export interface PublicReceptionDeps {
   remove(threadId: string, messageId: string): void;
   busy(botId: string, threadId: string): boolean;
   /** Start one control-plane turn of the bot in `threadId` for `person`.
-   * True when it was admitted; `settled` runs once it ends. */
+   * True when it was admitted; `settled` runs once it ends. It rejects with
+   * the code ENGINE_CANNOT when the bot's engine cannot run this turn the
+   * way it must run: none runs then. */
   start(input: { botId: string; threadId: string; person: string; prompt: string; settled: () => void }): Promise<boolean>;
   /** The keyed items the bot raised in `threadId` during the turn (taken). */
   taken(threadId: string): ReadonlyArray<{ key: string; kind: string }>;
-  /** Raise the keyed card in `threadId` itself (the bot's own card path). */
-  raise(input: { botId: string; threadId: string; person: string; card: Record<string, unknown> }): boolean;
+  /** Raise the keyed card in `threadId` itself (the bot's own card path).
+   * `at`: this moment, by the clock of these turns (drawServerCard). */
+  raise(input: { botId: string; threadId: string; person: string; card: Record<string, unknown>; at: number }): boolean;
   language(person: string): "fr" | "en";
   log?(line: string): void;
   now?(): number;
@@ -198,7 +235,11 @@ export class PublicReceptionTurns {
       this.poll();
       return { started: true, queued: true };
     }
-    if (await this.begin(session)) return { started: true };
+    const began = await this.begin(session);
+    if (began === true) return { started: true };
+    // no turn of this bot's engine may run for it: the caller's words stay,
+    // and the person is asked all the same
+    if (began === "unrunnable" && this.raise(session)) return { started: true };
     this.deps.remove(threadId, rowId);
     return { started: false, reason: "not_started" };
   }
@@ -207,10 +248,10 @@ export class PublicReceptionTurns {
     return this.deps.now?.() ?? Date.now();
   }
 
-  private async begin(session: Session): Promise<boolean> {
+  private async begin(session: Session): Promise<boolean | "unrunnable"> {
     session.phase = "starting";
     this.running.set(session.threadId, session);
-    let started = false;
+    let started: boolean | "unrunnable" = false;
     try {
       started = await this.deps.start({
         botId: session.botId, threadId: session.threadId, person: session.person,
@@ -220,13 +261,13 @@ export class PublicReceptionTurns {
           else if (session.phase === "running") this.settle(session);
         },
       });
-    } catch {
-      started = false;
+    } catch (error) {
+      started = (error as { code?: unknown } | null)?.code === ENGINE_CANNOT ? "unrunnable" : false;
     }
-    if (!started) {
+    if (started !== true) {
       if (this.running.get(session.threadId) === session) this.running.delete(session.threadId);
       this.deps.taken(session.threadId);
-      return false;
+      return started;
     }
     session.phase = "running";
     if (session.endedEarly) this.settle(session);
@@ -242,9 +283,10 @@ export class PublicReceptionTurns {
     this.poll();
   }
 
-  private raise(session: Session): void {
-    const raised = this.deps.raise({ botId: session.botId, threadId: session.threadId, person: session.person, card: publicReceptionCard(session.message, session.language) });
+  private raise(session: Session): boolean {
+    const raised = this.deps.raise({ botId: session.botId, threadId: session.threadId, person: session.person, card: publicReceptionCard(session.message, session.language), at: this.now() });
     this.deps.log?.(`[public-reception] bot=${session.botId.slice(0, 8)} thread=${session.threadId.slice(0, 8)} ${raised ? "card raised by the server" : "the card could not be raised"}`);
+    return raised;
   }
 
   private poll(): void {
@@ -266,7 +308,7 @@ export class PublicReceptionTurns {
       this.waiting.splice(this.waiting.indexOf(session), 1);
       // still busy after the longest wait, or the turn cannot start: the
       // person is asked all the same
-      if (!free || !(await this.begin(session))) this.raise(session);
+      if (!free || (await this.begin(session)) !== true) this.raise(session);
     }
     this.poll();
   }

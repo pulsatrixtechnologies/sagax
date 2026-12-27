@@ -2,6 +2,7 @@ import { ChevronLeft, CircleAlert, Loader2, Pause, Pencil, Play, Trash2, Target,
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { shellTopbar } from "@/lib/shell-facts";
 import { FOOTER_PILL } from "./constants";
 import { EventEditorCallForm } from "./EventEditorCallForm";
 import { EventEditorRoutineForm } from "./EventEditorRoutineForm";
@@ -53,7 +54,7 @@ export function EventEditorBody(props: EventEditorBodyProps) {
           // the same back, title, X as every pushed page of the panel.
           <>
           {panel && (macInset || browser) && <div className="content-topbar-strip" />}
-          <div data-routine-editor-header className={cn("sticky top-0 z-20 flex min-w-0 items-center gap-1.5", panel ? cn("content-topbar h-12 shrink-0 bg-panel px-3", padClass) : "border-b border-hairline/40 bg-elevated px-5 py-3")}>
+          <div ref={panel ? shellTopbar : undefined} data-routine-editor-header className={cn("sticky top-0 z-20 flex min-w-0 items-center gap-1.5", panel ? cn("content-topbar h-12 shrink-0 bg-panel px-3", padClass) : "border-b border-hairline/40 bg-elevated px-5 py-3")}>
             {panel && (
               <button type="button" data-editor-back onClick={requestClose} aria-label={t("routineRun.back")} title={t("routineRun.back")} className={cn(CIRCLE_BUTTON, "shrink-0")}>
                 <ChevronLeft size={18} strokeWidth={1.75} />

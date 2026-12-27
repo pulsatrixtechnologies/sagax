@@ -114,6 +114,9 @@ export function usePersonalMcp(active: boolean, initial?: MyConnections): Person
                 {server.kind === "remote" && server.tailnet && <>{" · "}{t("myConnections.servers.onTailnet")}</>}
                 {/* and which path one on their own computer takes */}
                 {server.kind === "remote" && server.ownComputer && <>{" · "}{t("myConnections.servers.onOwnComputer")}</>}
+                {/* the path they chose: the computer by its name, or their network */}
+                {server.kind === "remote" && server.via && <span data-personal-via={server.via.path}>{" · "}{server.via.path === "network" ? t("myConnections.servers.onNetwork")
+                  : server.computer ? t("myConnections.servers.onEnrolled", { computer: server.computer }) : t("myConnections.servers.onEnrolledUnknown")}</span>}
                 {/* what the person can do about it: the blocked state, once,
                     or the sign-in state ("connected" is the status right here) */}
                 {blocked

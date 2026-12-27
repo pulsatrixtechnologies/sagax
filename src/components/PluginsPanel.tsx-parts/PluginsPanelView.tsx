@@ -43,6 +43,7 @@ import { CATEGORY_MODAL } from "../category-modal";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { AddMenu, InstalledRow, InstalledView, type AddAction } from "../plugins/InstalledView";
 import { PLUGINS, pluginActionClass } from "../plugins/plugins-style";
+import { usePluginsAsPage } from "../plugins/plugins-page";
 import { DiscoverView } from "../plugins/DiscoverView";
 import { AccountsView } from "../plugins/AccountsView";
 import { SourcesView } from "../plugins/SourcesView";
@@ -746,6 +747,7 @@ function PluginsPanelFrame({
 }) {
   const dataCenterAnchor = useRef<HTMLElement | null>(null);
   dataCenterAnchor.current = dataCenterFor?.anchor ?? null;
+  const asPage = usePluginsAsPage();
   const dataCenter = dataCenterFor && (
     <DataCenterDialog
       name={dataCenterFor.item.name}
@@ -763,8 +765,8 @@ function PluginsPanelFrame({
 
   return (
     <div
-      className={CATEGORY_MODAL.backdrop}
-      onMouseDown={(event) => event.target === event.currentTarget && close()}
+      className={asPage ? "relative flex h-full min-w-0 flex-1 bg-app text-ink" : CATEGORY_MODAL.backdrop}
+      onMouseDown={asPage ? undefined : (event) => event.target === event.currentTarget && close()}
     >
       {/* Plugins centred modal (decided exception like Settings): same
           size and close button as Browse Bots used to share. */}
@@ -775,11 +777,13 @@ function PluginsPanelFrame({
         data-plugins-scope={scope}
         data-plugins-depth={stackDepth}
         data-gallery-frame=""
-        role="dialog"
-        aria-modal="true"
+        // a page of the left column's places in the Claude layout (#10941)
+        role={asPage ? "region" : "dialog"}
+        aria-modal={asPage ? undefined : "true"}
         aria-labelledby="plugins-title"
         tabIndex={-1}
-        className={cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame)}
+        data-plugins-as-page={asPage ? "" : undefined}
+        className={asPage ? "flex min-w-0 flex-1 overflow-hidden outline-none" : cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame)}
       >
         <div className={CATEGORY_MODAL.content}>
           <button
@@ -787,7 +791,8 @@ function PluginsPanelFrame({
             data-tour="apps-close"
             onClick={close}
             aria-label={t("common.close")}
-            className={CATEGORY_MODAL.close}
+            // the column's places leave a page; the keyboard keeps its way out
+            className={cn(CATEGORY_MODAL.close, asPage && "not-focus-visible:sr-only")}
           >
             <X size={18} />
           </button>

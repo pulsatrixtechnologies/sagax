@@ -94,8 +94,8 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016); by an
-      // application, only the first (#9826)
+      // asked by a text or by an application the person authorized, only one kept for that very request, or one that
+      // says it answers there (M-20261224-016, D-20261225-002)
       const outside: string | null = candidate.from === "unproven" ? candidate.scope[EXACT_SOURCE_KEY] ?? "unknown" : host.botmailConfined?.unprovenBy?.(threadId) ?? null;
       const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, outside);
       return rule ? { id: rule.id, ...(rule.from === "unproven" ? {} : { wider: true as const }) } : null;
@@ -112,7 +112,7 @@ function botActs() {
           after: { rule: saved.id, behavior: saved.behavior, tool: saved.tool, ...(savedBotId === null ? { personWide: true } : {}) },
           actor: host.IDENTITY.kind === "perspicax" && person ? { kind: "person", principalId: person, via: "sagax" } : { kind: "loopback" }
         });
-        return null;
+        return { saved: { id: saved.id, behavior: saved.behavior, description: saved.description } };
       } catch (error) {
         const status = (error as { status?: number }).status;
         return { status: status === 409 || status === 503 ? status : 500, error: error instanceof Error ? error.message : String(error) };
@@ -126,7 +126,7 @@ function botActs() {
     patchCard: (threadId, messageId, patch) => {
       const message = host.store.messagesFor(threadId).find((row) => row.id === messageId);
       if (!message?.card) return;
-      host.store.patchMessage(threadId, messageId, { card: { ...message.card, ...patch } });
+      host.store.patchMessage(threadId, messageId, { card: { ...message.card, ...(patch.ruleSaved && message.card.wholeText ? { ruleKept: true } : {}), ...patch } });
     },
     findCard: (threadId, requestId) => {
       const message = host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId && row.card.botActRequest);

@@ -6,6 +6,15 @@ import { DatabaseSync } from "node:sqlite";
 import { ensureContentKeySchema } from "../encryption/content-keys.ts";
 import { ensureSearchIndex } from "./cjk-search.ts";
 
+/** #9864: a sign-in or key card that may still wait on its person. A sealed
+ * row whose projection predates these flags stays a candidate: the caller
+ * checks the decoded card. */
+export const OPEN_HANDED_CARD =
+  "kind IN ('signin', 'secret', 'productKey') " +
+  ["signIn.done", "signIn.cancelled", "signIn.superseded", "signIn.answeredInChat", "signIn.stopped",
+    "secret.provided", "secret.dismissed", "secret.superseded", "secret.stopped"]
+    .map((flag) => `AND COALESCE(json_extract(json, '$.${flag}'), 0) IN (0, '')`).join(" ");
+
 /** A row holding a waiting row that may still be open (#3517): an input
  * request neither a reminder, answered nor expired; an attention card not
  * handled (when no input request); a proposal card neither answered,
@@ -81,6 +90,9 @@ export function ensureSealedSchema(db: DatabaseSync): void {
     -- transcript. A sealed row carries these flags in its projection.
     CREATE INDEX IF NOT EXISTS messages_open_waiting_rows ON messages(thread_id)
       WHERE ${OPEN_WAITING_ROW};
+    -- #9864: the sign-in and key cards still open (the inbox)
+    CREATE INDEX IF NOT EXISTS messages_open_handed_cards ON messages(thread_id)
+      WHERE ${OPEN_HANDED_CARD};
     -- Sealed rows whose projection predates its version 2 (no waiting
     -- flags), or version 3 for an option card: rewritten once by
     -- reprojectSealedRows, then this is empty. The index of the earlier

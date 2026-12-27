@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { ThreadFile } from "./chat-files";
+import { openProjectConversation } from "./project-view";
 import { projectDeliverables } from "./project-deliverables";
 import { formerArtifactPage } from "../../shared/page-catalog";
 import type { ArtifactSummary } from "../../shared/artifacts";
@@ -29,6 +30,20 @@ it("moves one file with its thread even when another bot shares the folder and t
   });
   expect(read("shared")).toEqual([entry("a", "shared", first), entry("b", "shared", second)]);
   expect(read("next")).toEqual([entry("a", "next", first), entry("b", "shared", second)]);
+});
+
+it("reopens the right conversation when two project threads produce identical file names and ids", () => {
+  const owner = bot("a");
+  owner.tasks.push({ ...owner.tasks[0]!, threadId: "second" });
+  const files = [file("a"), { ...file("a"), threadId: "second" }];
+  const rows = projectDeliverables([owner], "viewer", files, []);
+  expect(rows.map(row => row.threadId)).toEqual(["thread", "second"]);
+
+  const source = rows[1]!;
+  const dispatch = vi.fn();
+  openProjectConversation(dispatch, source.botId, source.threadId);
+  expect(dispatch).toHaveBeenCalledWith({ type: "select", id: "a" });
+  expect(dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "a", threadId: "second" });
 });
 
 it("drops cached files after access changes and never guesses a missing source", () => {

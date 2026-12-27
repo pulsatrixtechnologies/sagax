@@ -1,10 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
-import { waitForExit } from "./testing/cleanup.ts";
+import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { mintInternalCapability } from "./testing/internal-capability.ts";
@@ -29,6 +27,16 @@ async function codexModelsListed(api: (method: string, path: string) => Promise<
   }, { timeout: 20_000 }).toBe(true);
 }
 
+function recoveryFiles(dataDir: string) {
+  const failureFile = join(dataDir, "startup-failure.json");
+  const gateFile = join(dataDir, "startup-release");
+  const rpcFile = join(dataDir, "primary-rpc.jsonl");
+  const backupFile = join(dataDir, "backup-prompts.jsonl");
+  const spareFile = join(dataDir, "spare-prompts.jsonl");
+  const codexFile = join(dataDir, "codex-startup.jsonl");
+  return { failureFile, gateFile, rpcFile, backupFile, spareFile, codexFile };
+}
+
 async function withRecoveryFixture(
   options: { enabled?: boolean; method?: string; error?: unknown; afterOutput?: boolean; backupFails?: boolean; gated?: boolean; scripted?: boolean; claudeAuth?: "in" | "out"; codexBackup?: boolean; spareAccount?: "ready" | "refuses" },
   check: (fixture: {
@@ -44,17 +52,13 @@ async function withRecoveryFixture(
     dataDir: string; failureFile: string; gateFile: string; evidence: unknown[];
   }) => Promise<void>,
 ) {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined,
-    options.scripted ? { scripted: true } : undefined);
+  const fixture = await launchVerificationServer(
+    { SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, undefined, undefined, undefined, undefined,
+    options.scripted ? { scripted: true } : undefined, [], undefined, undefined, { prepareDataDir },
+  );
   const { dataDir, url, logPath } = fixture.info;
-  const failureFile = join(dataDir, "startup-failure.json");
-  const gateFile = join(dataDir, "startup-release");
-  const rpcFile = join(dataDir, "primary-rpc.jsonl");
-  const backupFile = join(dataDir, "backup-prompts.jsonl");
-  const spareFile = join(dataDir, "spare-prompts.jsonl");
-  const codexFile = join(dataDir, "codex-startup.jsonl");
+  const { failureFile, gateFile, rpcFile, backupFile, spareFile, codexFile } = recoveryFiles(dataDir);
   const evidence: unknown[] = [{ url, options }];
-  let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
     const response = await fetch(url + path, {
       method, headers: { "content-type": "application/json", origin: url },
@@ -83,8 +87,8 @@ async function withRecoveryFixture(
       return result;
     };
   };
-  try {
-    await waitForExit(fixture.child, { signal: "SIGTERM" });
+  function prepareDataDir(dataDir: string) {
+    const { failureFile, gateFile, rpcFile, backupFile, spareFile, codexFile } = recoveryFiles(dataDir);
     const configPath = join(dataDir, "config.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     const cli = fileURLToPath(new URL("./testing/fake-acp-cli.ts", import.meta.url));
@@ -122,17 +126,19 @@ async function withRecoveryFixture(
     };
     config.automaticRecovery = { enabled: options.enabled !== false, backup };
     writeFileSync(configPath, JSON.stringify(config));
-    const log = openSync(logPath, "a", 0o600);
-    server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-      cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), SAGAX_TEST_INTERNAL_CAPABILITY_KEY: fixtureCapabilityKey }, stdio: ["ignore", log, log],
-    });
-    closeSync(log);
+  }
+
+  try {
+    // Health can go green before discovery finishes. The account pool filters
+    // by model before breaking ties by preference, so a partial catalog can
+    // send history to a failing account or a failure case to healthy history.
     await expect.poll(async () => {
-      try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
-    }, { timeout: 20_000 }).toBe(true);
-    // Armed once the server is up: the failure is the turns' to meet, not the
-    // model discovery the server runs while it starts.
+      const { instances } = await api("GET", "/api/instances") as {
+        instances: Array<{ instanceId: string; models?: { options: Array<{ id: string }> } }>;
+      };
+      return instances.filter(instance => instance.models?.options?.some(option => option.id === primary.model))
+        .map(instance => instance.instanceId);
+    }, { timeout: 20_000 }).toEqual(expect.arrayContaining(["history", primary.instanceId, "secondary"]));
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
     await check({
       api, control, agentClient,
@@ -159,7 +165,6 @@ async function withRecoveryFixture(
     evidence.push({ calls: jsonLines(rpcFile), backupPrompts: jsonLines(backupFile) });
     const evidencePath = `${logPath}.automatic-recovery.json`;
     writeFileSync(evidencePath, JSON.stringify(evidence, null, 2));
-    await waitForExit(server, { signal: "SIGTERM" });
     await fixture.close();
     console.info(JSON.stringify({ logPath, evidencePath, fixtureRemoved: !existsSync(dataDir) }));
   }
@@ -175,6 +180,9 @@ it("recovers once on the same thread with its history and permissions, leaving t
     await api("PATCH", route, { modelSelection: { ...primary, instanceId: "history" }, approvalMode: "ask" });
     await send("REMEMBER_AUTOMATIC_RECOVERY_7Q");
     expect((await wait()).status).toBe("settled");
+    // The history turn must not consume the failure or recover on the backup.
+    expect(calls()).toHaveLength(0);
+    expect(backupPrompts()).toHaveLength(0);
     await api("PATCH", route, { modelSelection: primary, updateBotDefault: true });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Sibling keeps primary" });
     const state = async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
@@ -351,7 +359,11 @@ it.each([
         .toBe(options.afterOutput ? "settled" : "failed");
     }
     expect(backupPrompts()).toHaveLength(0);
-    const errors = calls().filter((call) => call.method.endsWith(".error"));
+    const attempts = calls();
+    const prompts = attempts.filter((call) => call.method === "session/prompt");
+    expect(prompts).toHaveLength(options.method ? 1 : 0);
+    const errors = attempts.filter((call) => call.method.endsWith(".error"));
+    if (options.method) expect(errors[0]).toMatchObject({ pid: prompts[0]!.pid, method: "session/prompt.error" });
     expect(errors).toHaveLength(signedOut ? 2 : 1);
     expect(new Set(errors.map((call) => call.pid)).size).toBe(errors.length);
     const state = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);

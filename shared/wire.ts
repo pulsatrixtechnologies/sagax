@@ -84,6 +84,7 @@ import type { WireVideoWidget } from "./video-widget.ts";
 import type { ArtifactsFrame } from "./artifacts.ts";
 import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
+import type { CallerRowFields } from "./caller-row.ts";
 import type { WaitCardField, WaitLineField, WaitNoticeField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
@@ -177,6 +178,8 @@ export interface TaskOpenedBy {
   threadId?: string;
   /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
   confined?: import("./confined-by.ts").ConfinedBy;
+  /** Trigger kinds attached to this work, in canonical order. */
+  source?: string;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";
@@ -984,7 +987,7 @@ export function commPreview(message: string): string {
   return points.length > COMM_PREVIEW_MAX ? `${points.slice(0, COMM_PREVIEW_MAX - 1).join("").trimEnd()}…` : line;
 }
 
-export interface WireMessage extends WaitLineField {
+export interface WireMessage extends WaitLineField, CallerRowFields {
   roomRequest?: { id: string; phase: "request" | "result" };
   /** A bot's own progress line that summarises what its teammates answered
    * (server/runtime-coordinator.ts peerReport), shown to the person in chat.
@@ -1218,12 +1221,6 @@ export interface WireMessage extends WaitLineField {
    * its words. On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
-  /** #4236: a bot row of a phone call (a hand-over, a handed bot's call
-   * summary) whose text, after its first line and a blank line, is the
-   * caller's words. Every client shows `text` as is; the model reads those
-   * words inside the untrusted markers (server/bots/bot-inbound-telephony.ts
-   * callRowContext). */
-  callerData?: boolean;
   /** user messages sent INTO a running turn (capabilities.queueing). */
   steered?: boolean;
   /** user messages a peer bot handed to this thread's RUNNING turn through
@@ -1285,10 +1282,10 @@ export interface WireMessage extends WaitLineField {
   /** On a conversational bot's user line: the picker label of the quick model
    * its reply ran on. Cleared when a saved-steps replay answers instead. */
   quickModel?: string;
-  /** screen and video messages: the person's message of that turn asked
-   * for this view (shared/requested-views.ts). A client draws a screen or a
-   * video row only with it; rows from before 2026-10-20 have none. */
+  /** screen and video: asked for in that turn (shared/requested-views.ts). */
   requested?: boolean;
+  /** screen: a finished session's last frame, drawn as one row (#9883). */
+  finalCapture?: boolean;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;
   mime?: string;
@@ -1380,7 +1377,10 @@ export interface WireMessage extends WaitLineField {
     expired?: boolean; defaulted?: boolean;
     /** #3471: the person skipped it (`expired` is set too, so it reads
      * closed everywhere): the waiting work was told there is no answer. */
-    skipped?: boolean };
+    skipped?: boolean;
+    /** #9817: the person marked it handled (`answered` is set too): nothing
+     * was sent in words. */
+    handled?: boolean };
   /** A bot's page proposal (shared/published-pages.ts): the card the person
    * reviews and publishes it from. `text` is the fallback line. */
   pagePublish?: { pageId: string; version: number; title: string };
@@ -1608,7 +1608,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** A person undid that change. */
   undone?: boolean;
   /** A durable chat-created routine proposal. */
-  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number;
+  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number; /** on such a card, answered with Always allow: whether a rule was kept (D-20261226-002) */ ruleKept?: boolean;
   /** A durable profile-change proposal (propose_profile). */
   profileRequest?: ProfileRequestCardData;
   /** A durable default-model proposal (propose_model). */
@@ -1904,9 +1904,9 @@ export interface RoomHeldMessage {
  * words start as soon as the server is back). */
 export type SteerQueueReason = "capacity" | "group-turn" | "restart";
 
-/** Pending steer-queue chips, as `queuedSteerSnapshot` emits them and the
- * `bot.queued` frame carries them: threadId → queued items. */
-export type BotQueuedMessages = Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>>;
+/** Public waiting rows from `queuedSteerSnapshot`, grouped by thread in `bot.queued`. */
+export type BotQueuedMessage = { queueId: string; text: string; reason?: SteerQueueReason; application?: string };
+export type BotQueuedMessages = Record<string, BotQueuedMessage[]>;
 
 /** Skills library (features.skillsLibrary) browse surface: one row per
  * library entry, with the bots currently assigned to it. Version comes

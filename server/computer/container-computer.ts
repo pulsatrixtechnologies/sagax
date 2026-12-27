@@ -49,12 +49,12 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import type { DesktopFolder } from "./local-vm-target.ts";
 import { appleMountsAreSafe, dockerMountsAreSafe, VM_WORKSPACE_GUEST } from "./desktop-mounts.ts";
 import {
   appleFolderNeedsQuoting,
   assertSharedFolderAvailable,
   desktopFolders,
-  type DesktopFolder,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
   sharedFolderMountArgs,

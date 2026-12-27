@@ -10,7 +10,7 @@ import { personalSecretPaths } from "../../electron/personal-secret-paths.mjs";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { insideFolderRoots } from "../people/member-folders.ts";
-import type { ContainerComputerStatus, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
+import type { ContainerComputerStatus, DesktopFolder, FolderAccess, LifecycleAction, LocalVmTarget, Runtime } from "./local-vm-target.ts";
 
 /** Where the folder is in the desktop, outside the home its programs write. */
 export const SHARED_FOLDER_GUEST = "/mnt/shared";
@@ -21,9 +21,7 @@ const file = () => join(DATA_DIR, SHARED_FOLDERS_FILE);
 
 const refusal = (code: string, message: string) => Object.assign(new Error(message), { status: 409, code });
 
-export type FolderAccess = "read" | "edit";
 export type FolderChange = FolderAccess | "remove";
-export type DesktopFolder = { folder: string; access: FolderAccess; guest: string };
 
 function choices(): Record<string, DesktopFolder[]> {
   try {

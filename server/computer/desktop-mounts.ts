@@ -4,8 +4,7 @@
 // the desktop's persistence.
 import { resolve } from "node:path";
 
-import type { Runtime } from "./local-vm-target.ts";
-import type { DesktopFolder } from "./desktop-shared-folder.ts";
+import type { DesktopFolder, Runtime } from "./local-vm-target.ts";
 
 /** The durable folder in the desktop. */
 export const VM_WORKSPACE_GUEST = "/home/cua/workspace";

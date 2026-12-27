@@ -835,6 +835,7 @@ describe("agents-proxy MCP surface", () => {
       "message_user",
       "message_person",
       "list_org_members",
+      "org_usage",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1021,6 +1022,7 @@ describe("agents-proxy MCP surface", () => {
       "sagax_help",
       "list_waits",
       "list_org_members",
+      "org_usage",
       "list_team_setup",
       // #3377: connectors only lists; call_connector acts and stays unannotated.
       "connectors",

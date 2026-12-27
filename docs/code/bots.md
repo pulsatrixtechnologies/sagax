@@ -100,9 +100,11 @@ GitHub, SKILL.md or skills.sh link) imports a skill onto the speaking bot or
 another of the person's bots by Persona > Skills' own route
 (`POST /api/bots/:id/skills`), with the person's own GitHub connection for a
 private repository (#1558, #1624); `bot.skill` {name, enabled} turns it on or
-off. `owner/repo/<folder>` is now a source of its own (server/skills/skill-fetch.ts,
+off. With a teammate as target it changes that bot alone: a skill of the
+library or of the person's own goes on or off by that bot's link
+(`setSharedSkillForBot`), and one that is not approved is refused (#9759). `owner/repo/<folder>` is now a source of its own (server/skills/skill-fetch.ts,
 the default branch). The level decides. Tests: `server/skills/skill-fetch.test.ts`,
-`server/settings-actions.test.ts`.
+`server/settings-actions.test.ts`, `server/skills/teammate-skill.e2e.test.ts`.
 
 ## A bot writes the memory's topic files (2026-10-29)
 

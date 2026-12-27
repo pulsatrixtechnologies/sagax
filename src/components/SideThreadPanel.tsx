@@ -21,6 +21,7 @@ import {
 } from "@/lib/side-thread";
 import { useSideTranscript } from "@/lib/use-side-transcript";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { shellTopbar } from "@/lib/shell-facts";
 import { BotAvatar } from "./Avatar";
 import { ChatView } from "./ChatView";
 import { DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
@@ -75,7 +76,7 @@ function SideThreadColumn({ bot, threadId }: { bot: Bot; threadId: string }) {
     dispatch({ type: "switchTask", botId: bot.id, threadId });
   };
   const header = (
-    <div data-side-thread-header className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center gap-2 px-3 py-2.5">
+    <div ref={shellTopbar} data-side-thread-header className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center gap-2 px-3 py-2.5">
       <BotAvatar bot={bot} state="idle" size={24} animated={false} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span dir="auto" className="truncate text-[13.5px] font-medium leading-5 text-ink">{title}</span>

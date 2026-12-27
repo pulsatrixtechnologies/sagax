@@ -136,6 +136,15 @@ describe("closePersonRequest (a question in words)", () => {
     expect(noteWork).toHaveBeenCalledWith("run-1", waitingCardSkipNote("en"));
   });
 
+  it("says handled, never answered, on a request the person marked handled (#9817)", () => {
+    const row = requestDeps(true);
+    closePersonRequest(row.deps, "conv", inputRequest(), { kind: "handled" });
+    expect(row.patches[0]![2]).toEqual({ inputRequest: expect.objectContaining({ answered: true, handled: true }) });
+    const report = requestDeps(false);
+    closePersonRequest(report.deps, "conv", routineQuestion(), { kind: "handled" });
+    expect(report.patches[0]![2]).toEqual({ attention: expect.objectContaining({ handledAt: NOW, closed: "handled" }) });
+  });
+
   it("does nothing on a closed one", () => {
     const { deps, answerWork } = requestDeps(true);
     const closed = { ...inputRequest(), inputRequest: { ...inputRequest().inputRequest!, answered: true } } as Message;

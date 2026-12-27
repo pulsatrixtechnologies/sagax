@@ -12,6 +12,7 @@ export const READ_ONLY_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read_coding_session_reply",
   "list_rooms",
   "list_org_members",
+  "org_usage",
   "list_threads",
   "check_delegation",
   "wait_delegation",

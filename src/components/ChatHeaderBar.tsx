@@ -10,6 +10,7 @@
 import type { CSSProperties, HTMLAttributes, MouseEventHandler, ReactNode, Ref } from "react";
 
 import { cn } from "@/lib/cn";
+import { shellCall, shellTopbar, useMarkedRef } from "@/lib/shell-facts";
 import { ChatEdgeFade } from "./ChatEdgeFade";
 
 /** Height the transcript keeps free at its top for the floating bar. */
@@ -57,10 +58,12 @@ export function ChatHeaderBar({
   onClick?: MouseEventHandler<HTMLDivElement>;
   ref?: Ref<HTMLDivElement>;
 } & DataAttributes & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "style" | "onClick">) {
+  const bar = useMarkedRef(ref, shellTopbar);
+  const callPlace = rest["data-call-bar-place"];
   return (
     <div
       {...rest}
-      ref={ref}
+      ref={bar}
       data-chat-header-bar=""
       onClick={onClick}
       style={style}
@@ -86,6 +89,8 @@ export function ChatHeaderBar({
           right and below it and the window drag ate clicks on its left half.
           align start keeps the title in the bar's flow, at the left. */}
       <div
+        // the row learns of a live call from inside the bar, whose own ref carries the top band
+        ref={callPlace === "header" || callPlace === "flow" ? shellCall[callPlace] : undefined}
         data-chat-header-center=""
         data-chat-header-align={align}
         className={cn(

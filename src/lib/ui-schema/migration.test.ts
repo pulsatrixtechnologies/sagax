@@ -6,7 +6,7 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
-  routineNotice: "chat.routineNotice",
+  routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",

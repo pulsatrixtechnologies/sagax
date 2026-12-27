@@ -203,6 +203,12 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  // one place, on the pinned card's top row: it hides, it does not move
+  waitingActions: {
+    id: "waitingActions",
+    labelKey: "task.sheet.waiting",
+    components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",

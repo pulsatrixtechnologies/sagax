@@ -7,6 +7,23 @@ import WidgetKit
 struct PinnedWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "PinnedWidget", intent: SelectPin.self, provider: PinProvider()) { entry in
+            PinnedWidgetContentView(entry: entry)
+        }
+        .configurationDisplayName("Pinned widget")
+        .description("Compare items from a pinned list.")
+        .supportedFamilies([.systemMedium, .accessoryRectangular])
+    }
+}
+
+@available(iOS 17.0, *)
+private struct PinnedWidgetContentView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: PinProvider.Entry
+
+    var body: some View {
+        if family == .accessoryRectangular {
+            accessory.widgetAccessoryBackground()
+        } else {
             Group {
                 if let pin = entry.pin {
                     PinnedListView(pin: pin, failed: entry.failed, order: entry.order)
@@ -16,9 +33,26 @@ struct PinnedWidget: Widget {
             }
             .widgetContainerBackground(card: true)
         }
-        .configurationDisplayName("Pinned widget")
-        .description("Compare items from a pinned list.")
-        .supportedFamilies([.systemMedium])
+    }
+
+    private var accessory: some View {
+        Group {
+            if let pin = entry.pin {
+                VStack(alignment: .leading) {
+                    Label(pin.name, systemImage: "pin")
+                    if entry.failed {
+                        Text("Update failed")
+                    } else if let first = pin.items.first {
+                        Text(verbatim: first.label + " " + first.value).font(.caption)
+                    }
+                }
+                .lineLimit(1)
+                .privacySensitive()
+                .widgetURL(WidgetChatLink.url(threadId: pin.threadID))
+            } else {
+                Text("No pinned widget")
+            }
+        }
     }
 }
 

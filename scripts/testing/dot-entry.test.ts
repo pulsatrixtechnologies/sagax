@@ -40,3 +40,15 @@ it("keeps dictation and retry prominent and the Dot identity visible on failure"
   expect(actions.match(/\.buttonStyle\(dotPrimary\)/g)).toHaveLength(2);
   expect(actions.slice(actions.indexOf("if let unsent"), actions.indexOf("else if sending"))).toContain("dotIdentity");
 });
+
+it.each([
+  ["DotWidget", "systemMedium"],
+  ["BotWidget", "systemSmall"],
+  ["PinnedWidget", "systemMedium"],
+])("offers %s on the lock screen and keeps its home screen size", (name, home) => {
+  const widget = source(`Widgets/${name}.swift`);
+  const families = widget.match(/\.supportedFamilies\(\[([^\]]+)\]/)?.[1];
+  expect(families).toContain("." + home);
+  expect(families).toContain(".accessoryRectangular");
+  expect(widget).toContain(".widgetAccessoryBackground()");
+});

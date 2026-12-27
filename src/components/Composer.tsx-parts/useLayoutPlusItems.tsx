@@ -1,6 +1,6 @@
 // The + menu's list as the layout says (src/lib/interface-layout.ts,
 // `composer.plus`): the composer's whole add list, or the list of the
-// Claude layout's reference (#8701): files, this bot's connections (its connectors and their tools,
+// Claude layout's reference (#8701): files (and pointing at the screen, #9689), this bot's connections (its connectors and their tools,
 // the panel Capabilities opens for it), research and the conversation's memory as a
 // switch, offered before the first message. That switch is the existing
 // confidential conversation (src/lib/confidential-thread.ts): off, nothing
@@ -17,9 +17,10 @@ import { useStoreDispatch } from "@/state/store-selector";
 import { AppsGridIcon } from "../AppsGridIcon";
 import { ConfirmDialog } from "../ConfirmDialog";
 import type { PlusMenuItem } from "../ComposerControls";
+import { POINT_ROW } from "./usePlusPointing";
 
-/** The ways to add a file: kept by every list that is not the whole one. */
-const FILE_ROWS = new Set(["attach", "attach-page"]);
+/** The ways to add a file or a piece of the screen: kept by every list that is not the whole one. */
+const FILE_ROWS = new Set(["attach", "attach-page", POINT_ROW]);
 
 /** Nothing was ever sent in the conversation open on this bot. */
 function nothingSentYet(bot: Bot): boolean {

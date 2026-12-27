@@ -119,14 +119,25 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       win.focus();
     });
     win.webContents.once("did-finish-load", () => {
-      if (panel === win && source === page()) source.send("quick:action", { kind: "start" });
+      if (panel === win && source === page()) source.send("quick:action", { kind: "start", ...held?.botId && { botId: held.botId } });
     });
     void win.loadURL(url()).catch(reset);
   }
+  const fromPage = event => {
+    const source = page();
+    return Boolean(source) && source === event.sender && source.mainFrame === event.senderFrame;
+  };
   function current(event, sender) {
     return panel && owner === page() && event.sender === sender && event.senderFrame === sender.mainFrame;
   }
   if (mac) {
+    // The composer's + menu: the key to show (null where pointing cannot start), then the start itself.
+    ipcMain.on("quick:pointing", event => {
+      event.returnValue = fromPage(event) && canPoint() ? { shortcut: pointKey() ?? null } : null;
+    });
+    ipcMain.on("quick:point", (event, botId) => {
+      if (fromPage(event) && typeof botId === "string" && roster?.bots.some(bot => bot.id === botId)) point(botId);
+    });
     ipcMain.on("quick:permissions", event => {
       const source = page();
       if (!permissions || !source || source !== event.sender || source.mainFrame !== event.senderFrame) return;
@@ -179,14 +190,23 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   const pointKey = () => (roster?.quickEntry ? undefined : key.accelerator || undefined);
   function pickHeld() {
     if (!held || !view) return;
+    // The composer can ask after the bar loads but before its first snapshot.
+    if (held.botId && view.selected !== held.botId) {
+      if (!held.requested) {
+        held.requested = true;
+        owner.send("quick:action", { kind: "start", botId: held.botId });
+      }
+      return;
+    }
     held = undefined;
     card?.act("pick");
   }
-  // Starting to point from outside the bar (the app menu): the bar opens first if it is closed, and picks
-  // once its page has published the conversation. A second ask while one is under way does nothing.
-  function point() {
+  // Starting to point from outside the bar (the app menu, or the composer for its own bot): the bar opens
+  // first if it is closed, and picks once its page has published that conversation. A second ask while one
+  // is under way does nothing.
+  function point(botId) {
     if (!canPoint() || !page() || held || permissions.pick?.active?.()) return;
-    held = {};
+    held = { botId };
     if (!panel) return toggle();
     fold(false);
     panel.focus();

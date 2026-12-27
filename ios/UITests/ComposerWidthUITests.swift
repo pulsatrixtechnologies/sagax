@@ -35,7 +35,7 @@ final class ComposerWidthUITests: XCTestCase {
             if keyboard { openKeyboard(in: app) }
             let state = keyboard ? "keyboard open" : "keyboard closed"
             XCTAssertFalse(app.scrollViews["composer-chips"].exists)
-            recordScreenshot("bar " + state, in: app)
+            recordScreenshot("bar " + state)
             app.buttons["composer-plus"].tap()
             let first = app.buttons[french ? "Photothèque" : "Photo Library"].firstMatch
             XCTAssertTrue(first.waitForExistence(timeout: 5))
@@ -43,7 +43,7 @@ final class ComposerWidthUITests: XCTestCase {
             let status = app.statusBars.firstMatch
             let top = status.exists ? status.frame.maxY : screen.minY + 20
             XCTAssertGreaterThanOrEqual(first.frame.minY, top)
-            recordScreenshot("menu top " + state, in: app)
+            recordScreenshot("menu top " + state)
 
             // Long system menus scroll on a small phone. Check the final
             // action once it is reachable, including its bottom padding.
@@ -56,7 +56,7 @@ final class ComposerWidthUITests: XCTestCase {
             }
             XCTAssertTrue(last.isHittable)
             XCTAssertLessThan(last.frame.maxY, screen.maxY)
-            recordScreenshot("menu bottom " + state, in: app)
+            recordScreenshot("menu bottom " + state)
             app.terminate()
         }
     }
@@ -114,7 +114,7 @@ final class ComposerWidthUITests: XCTestCase {
         let voice = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["composer-voice", "composer-send"])).firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 5), label)
         XCTAssertTrue(voice.waitForExistence(timeout: 5), label)
-        recordScreenshot("composer \(label)", in: app)
+        recordScreenshot("composer \(label)")
         let window = app.windows.firstMatch.frame
         let leading = plus.frame.minX - plusInset - window.minX
         let fieldEnd = voice.frame.maxX + capsuleInset
@@ -161,7 +161,7 @@ final class ComposerWidthUITests: XCTestCase {
         row.swipeLeft()
         Thread.sleep(forTimeInterval: 0.8)
         let last = chips.element(boundBy: chips.count - 1)
-        recordScreenshot("chips \(label), scrolled to the end", in: app)
+        recordScreenshot("chips \(label), scrolled to the end")
         XCTAssertLessThanOrEqual(last.frame.maxX, row.frame.maxX - margin + tolerance, "\(label): last chip whole")
         XCTAssertGreaterThanOrEqual(last.frame.minX, row.frame.minX, "\(label): last chip on screen")
     }
@@ -215,8 +215,8 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     @MainActor
-    private func recordScreenshot(_ name: String, in app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    private func recordScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

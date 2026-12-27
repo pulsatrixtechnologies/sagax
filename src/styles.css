@@ -7487,6 +7487,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       display: table-row;
       height: 38px;
     }
+    /* A long table scrolls under its sticky titles: the same room hangs
+       from them, so no row ever passes under the tools. */
+    &:not(:has(.ui-movable))[data-tools-pinned],
+    &[data-filtered] {
+      & thead th::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        inset-inline: 0;
+        height: 38px;
+        background: var(--color-panel);
+      }
+      /* A focused link scrolls to below that room, not under it. */
+      & [data-table-scroll] { scroll-padding-top: calc(var(--block-tools-top) + 38px); }
+    }
     &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
       /* Copy stays available in the corner of the code. */
       & > [data-block-part],

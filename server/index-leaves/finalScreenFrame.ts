@@ -21,9 +21,9 @@ async function finalScreenFrame(_botId: string, threadId: string, asked = false)
   if (!frame) return null;
   // An asked screenshot of the screen a compact row already shows takes that
   // row's place (#9883): the person gets it whole, and only once.
-  const row = asked ? host.store.activePath(threadId).findLast((m) => m.kind === "screen" && Boolean(m.png)) : undefined;
-  const replaces = row?.finalCapture && screenFrameHash(row.png) === screenFrameHash(frame.png) ? row.id : undefined;
-  if (!replaces && !settledFrameIsNews(host.shownScreenHash(threadId), frame.png)) return null;
+  const row = host.store.activePath(threadId).findLast((m) => m.kind === "screen" && m.png === frame.png);
+  const replaces = asked && row?.finalCapture ? row.id : undefined;
+  if (!replaces && (row || !settledFrameIsNews(host.shownScreenHash(threadId), frame.png))) return null;
   host.settledScreenHashes.set(threadId, screenFrameHash(frame.png));
   return { ...frame, replaces };
 

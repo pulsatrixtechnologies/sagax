@@ -124,6 +124,26 @@ describe("the final capture of a finished session", () => {
     expect(rows.map((row) => row.png)).toEqual(["Zmlyc3Q=", "c2Vjb25k"]);
   });
 
+  it("keeps both original rows when a session returns to an earlier screen", async () => {
+    const { rows, finish } = thread();
+    await finish("Zmlyc3Q=");
+    await finish("c2Vjb25k");
+    const originals = [...rows];
+    await finish("Zmlyc3Q=");
+    expect(rows).toEqual(originals);
+  });
+
+  it("replaces only the matching earlier row when asked after another screen", async () => {
+    const { rows, finish } = thread();
+    await finish("Zmlyc3Q=");
+    await finish("c2Vjb25k");
+    await finish("Zmlyc3Q=", { text: "Take a screenshot when you are done." });
+    expect(rows).toEqual([
+      expect.objectContaining({ finalCapture: true, png: "c2Vjb25k" }),
+      expect.objectContaining({ requested: true, png: "Zmlyc3Q=" }),
+    ]);
+  });
+
   it("draws an asked screenshot of the screen a row already shows, in the row's place", async () => {
     const { rows, finish } = thread();
     await finish("Zmlyc3Q=");

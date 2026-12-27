@@ -107,7 +107,7 @@ struct QuickRepliesEditor: View {
                 write(replies + [created])
             }
         }
-        .confirmationDialog("Reset quick replies?", isPresented: $confirmingReset, titleVisibility: .visible) {
+        .themedConfirmation("Reset quick replies?", isPresented: $confirmingReset) {
             Button("Reset to Defaults", role: .destructive) { write(QuickReply.defaults) }
             Button("Cancel", role: .cancel) {}
         } message: {

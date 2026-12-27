@@ -710,3 +710,24 @@ describe("Reach me on the phone (#1187)", () => {
     ] as const) expect(allowed(method, path), `${method} ${path}`).toBe(false);
   });
 });
+
+describe("paired remote sessions", () => {
+  const base = "/api/bots/demo/remote-sessions";
+  const session = base + "/123456abcdef";
+  const hosts = "/api/bots/demo/remote-hosts";
+  const host = hosts + "/h_" + "a".repeat(32);
+  it.each([
+    ["GET", base], ["GET", session], ["POST", session + "/focus"],
+    ["POST", session + "/close"], ["POST", session + "/resume"],
+    ["GET", hosts], ["POST", hosts], ["DELETE", host], ["POST", host + "/open"],
+  ])("requires pairing and computer access for %s %s", (method, path) => {
+    expect(allowed(method, path)).toBe(true);
+    expect(isCloudDesktopAccess(method, path)).toBe(true);
+    expect(ask(method, path, false)?.status).toBe(401);
+  });
+  it("does not expose shell, file transfer or malformed ids", () => {
+    for (const path of [session + "/shell", session + "/upload", base + "/bad/focus"]) {
+      expect(allowed("POST", path)).toBe(false);
+    }
+  });
+});

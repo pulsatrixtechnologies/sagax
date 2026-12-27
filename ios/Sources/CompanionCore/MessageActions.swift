@@ -295,7 +295,12 @@ public enum MessageActionRules {
         !busy && message.id == lastBotTextId(in: messages) && regenerateSource(in: messages, pendingId: pendingId) != nil
     }
 
-    /// Reply and pin take text lines, as on the desktop (both sides).
+    /// Only a bot-authored list can populate a pinned comparison.
+    public static func canPinList(_ message: Message) -> Bool {
+        message.kind == .widget && message.role == .bot && message.widget?.root?.type == "ListView"
+    }
+
+    /// Reply takes text lines on both sides.
     public static func canQuote(_ message: Message) -> Bool { message.kind == .text }
 
     /// Speak reads a bot's own text, never a peer's relayed line.
@@ -318,11 +323,11 @@ public struct PinnedPreview: Equatable, Sendable {
     public var text: String
 
     /// The pin resolved against the loaded transcript. A pin that no longer
-    /// resolves (edited away, deleted, not loaded) or names a non-text line
+    /// resolves (edited away, deleted, not loaded) or names an unsupported line
     /// draws nothing.
     public static func resolve(_ pinnedId: String?, in messages: [Message], fallbackName: String?) -> PinnedPreview? {
         guard let pinnedId, !pinnedId.isEmpty,
-              let pinned = messages.first(where: { $0.id == pinnedId }), pinned.kind == .text
+              let pinned = messages.first(where: { $0.id == pinnedId }), pinned.kind == .text || MessageActionRules.canPinList(pinned)
         else { return nil }
         let text = PlainText.from(markdown: Citations.previewText(ReplyPreview.source(of: pinned)))
         guard !text.isEmpty else { return nil }

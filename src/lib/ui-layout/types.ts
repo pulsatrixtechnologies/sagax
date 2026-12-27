@@ -9,7 +9,13 @@ export const ZONE_IDS = [
   "tableTools", "codeTools", "widgetTools",
   // the tools of a message and of what it holds (#10177)
   "messageActions", "messageExtras", "videoTools", "diagramTools",
+  "keptParts",
+  "keptTools",
+  "keptBulk",
+  "keptRow",
   "composerBar",
+  // a layout's own chips under the box and its new conversation's home (Claude, #10941)
+  "composerContext", "home", "library",
   "sidebar",
   "conversationHeader",
   "botPage",
@@ -17,12 +23,15 @@ export const ZONE_IDS = [
   "botPanelButtons",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
-  "waitingActions",
+  "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
   "reviewChoices",
-  "accountEmail", "usageBreakdown",
+  "drawing",
+  "projectTabs", "creationTools", "creationFilters", "creationRow",
+  "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
@@ -61,7 +70,10 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "library",
   "accountUsage",
   "placesInbox",
-  "threadOwner",
+  "create-project",
+  "create-markdown",
+  "create-presentation",
+  "create-design",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 
@@ -75,11 +87,21 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "exportMenu",
   "liveCall",
   "tasks",
+  "pinRail",
+  "threadReturn",
+  "focusPins",
 ] as const;
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const SKILL_BLOCK_IDS = ["skills:recovery", "skills:list"] as const;
+export const SKILL_ACTION_IDS = ["skills:reimport", "skills:archive"] as const;
+export const MEMORY_SETTINGS_IDS = ["memory:toggle", "memory:choice", "memory:team"] as const;
+export const MEMORY_SOURCE_IDS = ["memory:builtin", "memory:external", "memory:retry"] as const;
 export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
+export const TEAM_NOTE_FIELDS = ["note:kind", "note:name", "note:text"] as const;
+export const TEAM_NOTE_SECTIONS = ["note:draft", "note:version"] as const;
+export const TEAM_NOTE_ACTIONS = ["note:cancel", "note:save"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
   "tab:outcomes",
@@ -93,7 +115,14 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...SKILL_BLOCK_IDS,
+  ...SKILL_ACTION_IDS,
+  ...MEMORY_SETTINGS_IDS,
+  ...MEMORY_SOURCE_IDS,
   ...MEMORY_GAUGE_IDS,
+  ...TEAM_NOTE_FIELDS,
+  ...TEAM_NOTE_SECTIONS,
+  ...TEAM_NOTE_ACTIONS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 
@@ -110,6 +139,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "computer",
   "voiceChat",
   "taskList",
+  "unfinishedWork",
   "coding",
   "remoteSessions",
   "permissions",
@@ -127,7 +157,7 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 /** composerBar: what the person saw of the context's ring and the plan's that

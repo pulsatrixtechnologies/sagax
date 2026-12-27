@@ -10,6 +10,7 @@
 // app's transcript at every window width (#4093, the table "Shell by window
 // width" in docs/design/ux-reference-grokbot-cursor.md).
 import { useChatWidth, type ChatWidth } from "./chat-width-preference";
+import { useInterfaceLayout } from "./interface-layout";
 
 /** The transcript column of a conversation: a 1:1 (ChatView), a room
  * (GroupView) and an open bot-to-bot conversation (BotExchangeChip) share it,
@@ -157,8 +158,14 @@ export function chatBubbleWidth({ terminal, wide }: { terminal: boolean; wide: b
   return wide ? "wide" : "fit";
 }
 
+/** A layout with its own reading column (Claude, 750px): only the reading
+ * width follows it, Wide and Full stay the person's. */
+const NARROW_COLUMN = "mx-auto flex w-full max-w-[750px] flex-col gap-3";
+const NARROW_SHELL = "pointer-events-none relative overflow-x-clip px-[max(16px,calc((100%-750px)/2))] pb-[var(--composer-bottom-space,39px)]";
+
 export function useChatColumnClass(): string {
-  return chatColumnClass(useChatWidth());
+  const width = useChatWidth();
+  return useInterfaceLayout().readingPx && width === "reading" ? NARROW_COLUMN : chatColumnClass(width);
 }
 
 export function useChatBubbleWidthClasses(): Record<ChatBubbleWidth, string> {
@@ -166,7 +173,8 @@ export function useChatBubbleWidthClasses(): Record<ChatBubbleWidth, string> {
 }
 
 export function useChatComposerShellClass(): string {
-  return chatComposerShellClass(useChatWidth());
+  const width = useChatWidth();
+  return useInterfaceLayout().readingPx && width === "reading" ? NARROW_SHELL : chatComposerShellClass(width);
 }
 
 export function useChatRoomFitClass(): string {

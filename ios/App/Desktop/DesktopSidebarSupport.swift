@@ -154,13 +154,12 @@ struct DesktopSidebarPrompts: ViewModifier {
                 Button("Save") { commitRename() }
                     .accessibilityIdentifier("desktop-rename-save")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 Text("Archive \(model.archivingBot?.name ?? "")?"),
                 isPresented: Binding(
                     get: { model.archivingBot != nil },
                     set: { if !$0 { model.archivingBot = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Archive") { confirmArchive() }
                     .accessibilityIdentifier("desktop-archive-confirm")
@@ -189,13 +188,12 @@ struct DesktopSidebarPrompts: ViewModifier {
                 PrimaryBotPicker(currentId: bot.id, viewerId: DesktopSidebarFlags.shared.viewerId) { _ in }
                     .environmentObject(session)
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 Text("Delete \(model.deletingBot?.name ?? "")?"),
                 isPresented: Binding(
                     get: { model.deletingBot != nil },
                     set: { if !$0 { model.deletingBot = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Delete", role: .destructive) { confirmDelete() }
                     .accessibilityIdentifier("desktop-delete-confirm")

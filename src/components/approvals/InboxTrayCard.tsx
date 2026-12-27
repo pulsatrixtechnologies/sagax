@@ -21,9 +21,13 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api, type Bot, type Message } from "@/state/store";
+import { NoRuleKeptNote, withRuleKept } from "../ApprovalCard.tsx-parts/RuleReceipt";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "../AskCard";
 import { ageLabel, InboxAvatar } from "./ApprovalRow";
 import { bulkable, inboxSkipAction, type InboxDecision, type InboxOutcome, type InboxTrayList } from "./useInboxTrayList";
+import { TrayTick } from "./TrayTick";
+
+export { TrayTick };
 
 /** The tray's card: the inset fill of the menu surface, 14px corners inside the tray's 20. */
 export const TRAY_CARD = "rounded-[14px] bg-inset";
@@ -43,23 +47,6 @@ export const TRAY_PILL_PRIMARY = ASK_PRIMARY_BUTTON;
 const DESTINATION_ICON: Record<InboxDestination, typeof Laptop> = {
   computer: Laptop, vm: MonitorSmartphone, sandbox: HardDrive, server: Server, cloud: Cloud, browser: Globe,
 };
-
-export function TrayTick({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      data-inbox-tick=""
-      onClick={(event) => { event.stopPropagation(); onToggle(); }}
-      className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-        checked ? "border-accent bg-accent text-accent-ink" : "border-ink-tertiary bg-transparent")}
-    >
-      {checked && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-    </button>
-  );
-}
 
 /** Who asks, where, since when; the card's controls at the end of the row. */
 function WhoRow({ entry, bot, when, tick, children }: { entry: InboxApproval; bot?: Bot; when: string; tick?: ReactNode; children?: ReactNode }) {
@@ -196,7 +183,7 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
           bot={bot}
           variant="inline"
           onCancelTurn={() => list.cancelTurn(entry)}
-          onDecided={decided}
+          onDecided={(behavior, ruleKept) => list.onDecided(entry, behavior, undefined, ruleKept)}
           onDecideFailed={failed}
         />
       </div>
@@ -237,10 +224,11 @@ export function InboxOutcomeCard({ outcome, list }: { outcome: InboxOutcome; lis
       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-5 text-ink-secondary">
         <Icon size={14} strokeWidth={2.4} aria-hidden="true" className={cn("shrink-0", decision === "deny" ? "text-danger" : decision === "skip" ? "text-ink-tertiary" : "text-success")} />
         <span className="min-w-0 truncate">
-          {t(OUTCOME_LABEL[decision])}
+          {withRuleKept(t(OUTCOME_LABEL[decision]), outcome.ruleKept)}
           {detail && <>{t("pinned.foldedSeparator")}<span className={preview?.code && !outcome.detail ? "font-mono text-[12px]" : undefined}>{detail}</span></>}
         </span>
       </div>
+      <NoRuleKeptNote card={{ answered: decision, ruleKept: outcome.ruleKept }} className="text-[12.5px] leading-[18px] text-ink-secondary" />
       {decision !== "skip" && (
         <div className="text-[12.5px] leading-[18px] text-ink-tertiary">
           {t(decision === "deny" ? "approvals.outcome.deniedNext" : "approvals.outcome.resumes", { bot: entry.botName })}

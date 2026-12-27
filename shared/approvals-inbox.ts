@@ -98,7 +98,18 @@ export interface InboxHistoryEntry {
   requestId?: string;
 }
 
+export interface InboxRoomMessage {
+  groupId: string;
+  threadId: string;
+  messageId: string;
+  at: number;
+  name: string;
+  text: string;
+  file?: { path: string; name: string };
+}
+
 export interface InboxPayload {
+  messages?: InboxRoomMessage[];
   pending: InboxApproval[];
   count?: number;
   ignored?: InboxApproval[];

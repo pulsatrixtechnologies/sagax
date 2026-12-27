@@ -118,8 +118,8 @@ struct SettingsTreeRow: View {
             SettingsRow(title: "About", accessory: .chevron, identifier: "settings-about") { navigator.push(.about) }
         case .signOut:
             SettingsRow(title: "Sign Out", style: .destructive, identifier: "settings-sign-out") { confirmingSignOut = true }
-                .confirmationDialog("Sign out of this computer?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-                    Button("Sign Out", role: .destructive) {
+                .themedConfirmation("Sign out of this computer?", isPresented: $confirmingSignOut) {
+                    Button("Sign Out", role: Theme.undoableRole) {
                         closeSheet?()
                         session.signOut()
                     }

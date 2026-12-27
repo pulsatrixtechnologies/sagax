@@ -151,11 +151,11 @@ describe("a table in a reply", () => {
   });
 
   it("keeps a filtered table's rows clear of the tools that stay shown (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-filtered\][^{]*thead::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/\[data-filtered\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   it("keeps the first row clickable when an empty filter or keyboard tool holds focus (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-tools-pinned\][^{]*thead::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/\[data-tools-pinned\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   it("shrinks the filter, not the row count, in a narrow table (#10175)", () => {

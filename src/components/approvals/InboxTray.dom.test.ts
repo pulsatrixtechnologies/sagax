@@ -36,7 +36,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return {
     ...original,
     useStore: () => ({
-      state: { ...original.initialState, bots: [{ id: "b1", name: "Nova", color: "green", tasks: [] }, { id: "b2", name: "Pixel", color: "orange", tasks: [] }], groups: [] },
+      state: { ...original.initialState, bots: [{ id: "b1", name: "Nova", color: "green", tasks: [] }, { id: "b2", name: "Pixel", color: "orange", tasks: [] }], groups: [{ id: "room", threadId: "thread" }] },
       dispatch: (action: unknown) => { fixture.dispatch.push(action); },
     }),
     api: async (path: string, init?: RequestInit) => {
@@ -269,6 +269,34 @@ describe("the Inbox tray", () => {
     expect([badge(), tabCount()]).toEqual(["3", "Waiting3"]);
   });
 
+  // D-20261226-002: the line left after "Always allow" on a card whose yes covers its words says what became of the rule
+  it.each([
+    ["a routine", { tool: "schedule_routine", routineRequest: { version: 1, requestId: "req-w", botId: "b1", threadId: "t-w", createdAt: 1, operation: { action: "create", routine: {} } } }],
+    ["what a bot would do", { tool: "agents__sagax_act", botActRequest: { id: "req-w" } }],
+  ])("the answered line says that no rule was kept, and why: %s", async (_which, card) => {
+    const words = "Read the reports and say what changed.";
+    const base = permission("w", "b1", "Nova", 1, words);
+    const message = { ...base.message!, card: { ...(base.message as { card: object }).card, wholeText: words.length, ownerRule: { tool: "sagax:routine", scope: {}, description: "Create routines" }, ...card } };
+    fixture.payload = { pending: [{ ...base, message } as InboxApproval], history: [], scopes: { org: false, team: false } } as unknown as InboxPayload;
+    await open();
+    await click(q("[data-always-allow]"));
+    // no layout here, so no line was ever in sight; a request read whole is in scripts/testing/approval-shown-ui.e2e.test.ts
+    expect(decided().at(-1)!.settle).toMatchObject({ ruleKept: false });
+    const outcome = q("[data-outcome=allow]")!;
+    expect(outcome.textContent).toContain("Approved · no rule kept");
+    expect(outcome.textContent).toContain("No rule was kept: part of the request had not been on screen.");
+  });
+
+  it("the answered line says nothing of a rule after Allow once", async () => {
+    const words = "Read the reports and say what changed.";
+    const base = permission("w", "b1", "Nova", 1, words);
+    const message = { ...base.message!, card: { ...(base.message as { card: object }).card, wholeText: words.length } };
+    fixture.payload = { pending: [{ ...base, message } as InboxApproval], history: [], scopes: { org: false, team: false } } as unknown as InboxPayload;
+    await open();
+    await click(q("[data-decision=allow]"));
+    expect(q("[data-outcome=allow]")!.textContent).not.toContain("rule kept");
+  });
+
   it("answers Deny with a decline, and says the bot goes on without that step", async () => {
     await open();
     await click(opened()!.querySelector("[data-decision=deny]"));
@@ -369,11 +397,11 @@ describe("the Inbox tray", () => {
     await open();
     const empty = q("[data-approvals-empty=calm]");
     expect(empty?.textContent).toContain("Nothing is waiting.");
-    // D-20261206-088: the calm empty is the shared illustration, with one way to the history.
-    expect(empty?.querySelector(".empty-art")).not.toBeNull();
+    expect(empty?.textContent).toContain("All caught up");
+    expect(empty?.getAttribute("title")).toBe("See the history");
     expect(opened()).toBeNull();
     expect(tabCount()).toBe("Waiting");
-    await click([...empty!.querySelectorAll("button")].find((button) => button.textContent === "See the history"));
+    await click(empty);
     expect(tray()!.getAttribute("data-inbox-tray")).toBe("history");
   });
 
@@ -676,6 +704,76 @@ it("shows the site without repeating the bot in a folded sign-in row", async () 
   const row = q('[data-approval-row="handoff"]')!;
   expect(row.textContent).toContain("Sign in to example.com");
   expect(row.textContent!.split(botName)).toHaveLength(2);
-  await click(row);
-  expect(tray()?.textContent).toContain(`${botName} needs you to sign in to example.com`);
+  await click(row.querySelector("button"));
+  expect(fixture.dispatch).toContainEqual(expect.objectContaining({ type: "focusMessage", threadId: "t-h", messageId: "m-h" }));
+});
+
+it("opens the first approval once above room messages and handed work, then goes to the message", async () => {
+  const ask = question("q");
+  const work: InboxApproval = { ...ask, key: "t-h:handoff:m-h", threadId: "t-h", requestId: "handoff:m-h",
+    kind: "handoff", messageId: "m-h", at: 1, bulk: "special", message: { id: "m-h", kind: "signin", signIn: { site: "example.com" } } };
+  fixture.payload = { ...fixture.payload, pending: [work, ask, ask],
+    messages: [{ groupId: "room", threadId: "thread", messageId: "line", name: "Ada", text: "Which room?", at: Date.now() }] };
+  await open();
+  expect(opened()?.getAttribute("data-key")).toBe(ask.key);
+  expect(all("[data-key='t-q:req-q']")).toHaveLength(1);
+  expect(tabCount()).toBe("Waiting3");
+  expect(all("[data-inbox-item]").map(row => row.dataset.inboxItem)).toEqual(["message", "handoff"]);
+  expect(tray()?.textContent).toContain("Message and handed-over work");
+  await click(q("[data-inbox-item=message]"));
+  expect(fixture.dispatch).toContainEqual({ type: "select", id: "room" });
+  expect(fixture.dispatch).toContainEqual(expect.objectContaining({ type: "focusMessage", messageId: "line" }));
+});
+
+it("retries the failed file from its own message and keeps the text readable", async () => {
+  const fetchFile = vi.fn(async () => new Response("{}", { status: 503 }));
+  vi.stubGlobal("fetch", fetchFile);
+  try {
+    const text = "A long message ".repeat(14).trim();
+    fixture.payload = { ...fixture.payload, pending: [], messages: [
+      { groupId: "room", threadId: "thread", messageId: "text", name: "Ada", text, at: Date.now() },
+      { groupId: "room", threadId: "thread", messageId: "plan", name: "Ada", text: "", at: Date.now(), file: { path: "plan.pdf", name: "Plan.pdf" } },
+    ] };
+    await open();
+    expect(q("[data-inbox-item=message]")?.textContent).toContain(text);
+    expect(q("[data-inbox-item=message]")?.textContent).toContain("Reply");
+    const file = q("[data-inbox-item=handoff]");
+    await click(file);
+    expect(file?.textContent).toContain("Retry");
+    const first = fetchFile.mock.calls.length;
+    expect(first).toBeGreaterThan(0);
+    await click(file);
+    expect(fetchFile.mock.calls.length).toBeGreaterThan(first);
+    expect(q("[data-approvals-empty]")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("follows the saved inbox order and drops hidden approvals from the keyboard targets", async () => {
+  const { getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+  const layout = getUiLayout();
+  try {
+    fixture.payload.messages = [{ groupId: "room", threadId: "thread", messageId: "line", name: "Ada", text: "North", at: Date.now() }];
+    await open();
+    await act(async () => setUiLayout({ ...layout, zones: { ...layout.zones, inbox: { order: ["messages", "requests"], hidden: [] } } }));
+    expect(tray()!.textContent!.indexOf("North")).toBeLessThan(tray()!.textContent!.indexOf("Your approval"));
+    await act(async () => setUiLayout({ ...layout, zones: { ...layout.zones, inbox: { order: ["messages"], hidden: ["requests"] } } }));
+    expect(opened()).toBeNull();
+    expect(q("[data-inbox-item=message]")).not.toBeNull();
+  } finally {
+    await act(async () => setUiLayout(layout));
+  }
+});
+
+it("keeps the conversation reachable when a team message also carries a file", async () => {
+  fixture.payload = { ...fixture.payload, pending: [], messages: [
+    { groupId: "room", threadId: "thread", messageId: "line", name: "Ada", text: "Can you check the plan?", at: Date.now(), file: { path: "plan.pdf", name: "Plan.pdf" } },
+  ] };
+  await open();
+  expect(tabCount()).toBe("Waiting1");
+  expect(tray()?.textContent).toContain("Can you check the plan?");
+  expect(tray()?.textContent).toContain("Plan.pdf");
+  await click(q("[data-inbox-item=message]"));
+  expect(fixture.dispatch).toContainEqual(expect.objectContaining({ type: "focusMessage", messageId: "line" }));
 });

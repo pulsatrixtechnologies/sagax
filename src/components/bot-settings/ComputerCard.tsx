@@ -246,7 +246,8 @@ export function computerWindowKind(input: { request: ComputerWindowRequest | nul
   return "screen";
 }
 
-export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = null, onWindowClose, onOpenVmWorkspace }: {
+export function ComputerCard({ dots, bot, onPatch, readOnly = false, windowRequest = null, onWindowClose, onOpenVmWorkspace }: {
+  dots?: boolean;
   bot: Bot;
   onPatch?: (patch: ComputerPatch) => void;
   readOnly?: boolean;
@@ -379,22 +380,23 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
     if (focusTrigger) trigger?.focus();
   };
 
+  const cloudRow = dots && cardSource === "cloud" && canOpenLive;
   return (
-    <section data-bot-settings-section="computer" aria-labelledby={`bot-computer-${bot.id}`} className="flex flex-col gap-2">
+    <section data-bot-settings-section="computer" aria-labelledby={`bot-computer-${bot.id}`} className={dots ? "flex items-center gap-1 border-b border-hairline" : "flex flex-col gap-2"}>
       {/* JC 2026-11-06: no dropdown beside the section title; the Works on
           choices are the row's right-click menu, like the other rows. */}
-      <div className="flex items-center gap-2">
-        <h3 id={`bot-computer-${bot.id}`} className={cn(PANEL_LABEL, "min-w-0 flex-1 truncate")}>{t("botPanel.tab.computer")}</h3>
+      <div className={cn("flex items-center gap-2", dots && "order-last")}>
+        <h3 id={`bot-computer-${bot.id}`} className={cn(PANEL_LABEL, "min-w-0 flex-1 truncate", dots && "sr-only")}>{t("botPanel.tab.computer")}</h3>
         {/* JC 2026-11-06: the same bare "..." as Upcoming, on the section header row, always visible. */}
         {/* Only for whoever may change the Works on choice: nothing else is in the menu. */}
         {menuEnabled && <button type="button" data-computer-card-more="" aria-haspopup="menu" aria-label={moreLabel} title={moreLabel}
           onClick={(event) => openMenu(event.currentTarget, undefined, event.detail === 0)}
           className="ui-icon-button"><MoreHorizontal size={15} /></button>}
       </div>
-      <div className={PANEL_CARD}>
+      <div className={dots ? "min-w-0 flex-1" : PANEL_CARD}>
         {/* JC 2026-11-06: same row as Upcoming (RoutineList): the thumbnail card
             plus a "..." at its right that opens the right-click menu. */}
-        <div className={`group/routine flex items-center gap-2.5 hover:bg-hover ${PANEL_ROW}`}>
+        <div className={dots ? "flex min-h-11 items-center gap-2 hover:bg-hover" : `group/routine flex items-center gap-2.5 hover:bg-hover ${PANEL_ROW}`}>
         <button
           type="button"
           data-computer-card=""
@@ -407,16 +409,19 @@ export function ComputerCard({ bot, onPatch, readOnly = false, windowRequest = n
           aria-haspopup={menuEnabled ? "menu" : undefined}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 aria-disabled:cursor-default"
         >
-          <span className="flex min-w-0 flex-1 flex-col">
+          {cloudRow ? <span className="flex w-full items-center justify-between gap-2 text-sm">
+            <Cloud size={17} aria-hidden="true" />{t("webhookEditor.cloud")}<strong className="ml-auto font-medium">{t("dots.handoff")}</strong>
+          </span> : <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-[14px] font-normal leading-5 text-ink">{title}</span>
             <span data-computer-status={view.status} data-computer-problem={view.problem ?? undefined} title={reason} className="truncate text-[13px] leading-[18px] text-ink-tertiary">
               {status}
             </span>
-          </span>
+          </span>}
         </button>
         {/* The thumbnail is its own button: a capture opens larger in the
             viewer, the other looks open the live window. */}
         <button
+          hidden={dots && view.thumb !== "screen"}
           ref={thumbButton}
           type="button"
           data-computer-thumb={view.thumb}

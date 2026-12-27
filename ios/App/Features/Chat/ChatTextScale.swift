@@ -11,6 +11,8 @@ enum ChatTextScale {
     /// The body style's growth at `size`, held where a bubble still holds a
     /// few words per line.
     static func of(_ size: DynamicTypeSize, most: CGFloat = 2.4) -> CGFloat {
+        // Duet's own face already follows the text size (`SkinPalette.textScale`): one scale, not both
+        if Theme.isDuet { return 1 }
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits) / 17
         return min(max(scaled, 0.85), most)

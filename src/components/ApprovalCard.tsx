@@ -15,6 +15,7 @@ import { ProposalBody, proposalSummary } from "@/components/ProposalBody";
 import { ApprovalHeading, TechnicalDetails } from "@/components/ApprovalParts";
 import { StepRow } from "@/components/StepRow";
 import { CustomRuleNoticeLine, CustomRuleSavedInset } from "@/components/CustomRuleNotice";
+import { NoRuleKeptNote, OwnerRuleInset, RoutineRuleReceipt, withRule } from "./ApprovalCard.tsx-parts/RuleReceipt";
 import { readStep } from "@/lib/step-label";
 import { describeAllowRule } from "@/lib/approval-describe";
 import { outboundSummary } from "@/lib/approval-summary";
@@ -25,7 +26,7 @@ import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/p
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
-import { approvalProposalTitle, localizedMasked, maskedCard, toolApprovalView, toolLabel } from "./approval-card-display";
+import { approvalProposalTitle, localizedMasked, maskedCard, rulesChangeAction, toolApprovalView, toolLabel } from "./approval-card-display";
 import { redactSecretsInText } from "../../shared/redact";
 import { pendingApprovals } from "./pending-approvals";
 
@@ -97,7 +98,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   if (card.skipped === true) return t("approval.status.skipped");
   if (!card.answered) return undefined;
   if (card.undone === true) return t("approval.status.undone");
-  const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.teamSetupRequest);
+  const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.rulesChangeRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
   if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
@@ -182,26 +183,6 @@ function AllowRuleInset({ rule }: { rule: string }) {
         type="button"
         className="mt-1 text-accent-text hover:underline"
         onClick={() => dispatch({ type: "toggleSettings", open: true, section: "access" })}
-      >
-        {t("approval.rule.edit")}
-      </button>
-    </div>
-  );
-}
-
-/** 2026-10-14: the owner's rule saved with this answer, in its words, with
- * a way to the rules page. */
-function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"]> }) {
-  const dispatch = useStoreDispatch();
-  return (
-    <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
-      <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>
-      {/* #10714: the saved rule's mask reads in the app's language, display only */}
-      <div className="mt-0.5">« {localizedMasked(redactSecretsInText(rule.description))} »</div>
-      <button
-        type="button"
-        className="mt-1 text-accent-text hover:underline"
-        onClick={() => dispatch({ type: "toggleSettings", open: true, section: "permissions" })}
       >
         {t("approval.rule.edit")}
       </button>
@@ -379,6 +360,7 @@ function proposalTarget(card: OptionCardData): string | undefined {
   if (card.profileRequest?.targetName) return card.profileRequest.targetName;
   // #10168: a rule's settled row names what the rule covers, in the words
   // the payload carries; the server's English paragraph is not it.
+  if (card.rulesChangeRequest) return rulesChangeAction(card.rulesChangeRequest);
   if (card.ruleRequest) return redactSecretsInText(card.ruleRequest.sentence);
   return proposalSummary(card.subtitle) || undefined;
 }
@@ -406,7 +388,7 @@ export function ApprovalCard({
   const schedule = message.widget?.routineScheduleId;
   if (schedule && card.answered === "allow" && !card.undone) {
     return <RoutineScheduleWidget key={schedule} routineId={schedule} fallbackText={message.text ?? card.subtitle ?? ""}
-      receipt={applied && <AppliedChangeLine compact card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />} />;
+      receipt={applied ? <AppliedChangeLine compact card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} /> : <RoutineRuleReceipt card={card} />} />;
   }
   if (applied) return <AppliedChangeLine card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />;
   const pending = pendingApprovals([message])[0];
@@ -432,7 +414,7 @@ export function ApprovalCard({
   const isRoutineRequest = Boolean(card.routineRequest);
   const isSkillRequest = Boolean(card.skillRequest);
   const isProfileRequest = Boolean(card.profileRequest);
-  const isRuleRequest = Boolean(card.ruleRequest);
+  const isRuleRequest = Boolean(card.ruleRequest || card.rulesChangeRequest);
   const isTeamSetup = Boolean(card.teamSetupRequest);
   const heldNote = card.heldCode === "approval.held.native" || card.heldCode === "approval.held.gate" ? undefined : tFromServer(card.heldCode, card.held);
   const outcome = approvalCardOutcome(card);
@@ -440,6 +422,8 @@ export function ApprovalCard({
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
   // the settled line writes the call with the same mask as the waiting card
   const shown = maskedCard(card);
+  const receiptAction = () => card.confinedRequest?.kind === "page-source" && view?.action
+    ? view.action : toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
   const proposalTitle = approvalProposalTitle(card, bot?.name);
   const batch = card.skillRequest?.batch;
   const batchMany = Boolean(batch && batch.length > 1);
@@ -454,13 +438,13 @@ export function ApprovalCard({
     // names what was allowed and never says it ran; a command reads whole under
     // it (the step's own target is only its program and first argument).
     const granted = card.ruleSaved?.behavior === "allow" || Boolean(card.alwaysAllowed);
-    const action = toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
+    const action = receiptAction();
     // #10607: the mask's words follow the app's language, and the command
     // breaks between words where it can (break-all split mid-word at 390 px)
     const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
     return (
       <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
-        label={granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label}
+        label={withRule(granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label, card)}
         target={granted && step.title ? undefined : step.target}
         below={shownCommand ? <div data-approval-command="" title={shownCommand} className="line-clamp-4 w-full min-w-0 break-words font-mono text-[12px] leading-[18px] text-ink-tertiary">{shownCommand}</div> : undefined}>
         {() => (
@@ -488,7 +472,7 @@ export function ApprovalCard({
     const pill = approvalPill(card);
     // what was asked, as an action: "Send to Linear", "View accounts in Twilio"
     const outbound = outboundSummary(shown);
-    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
+    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : receiptAction();
     return (
       <StepRow
         testId="approval-receipt"
@@ -497,7 +481,7 @@ export function ApprovalCard({
           {pill?.tone === "success" ? <Check size={13} aria-hidden="true" className="text-success" />
             : <X size={13} aria-hidden="true" className={pill?.tone === "danger" ? "text-danger" : "text-ink-tertiary"} />}
         </span>}
-        label={pill?.label ?? outcome ?? ""}
+        label={withRule(pill?.label ?? outcome ?? "", card)}
         keepLabel
         target={action ? action[0]!.toLocaleUpperCase() + action.slice(1) : undefined}
         extra={byVoice}
@@ -513,6 +497,7 @@ export function ApprovalCard({
               </pre>
             )}
             {heldNote && <div className="text-ink-secondary">{heldNote}</div>}
+            <NoRuleKeptNote card={card} />
             {card.answered === "allow" && card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
             {card.answered && card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
             {card.customRule && <CustomRuleNoticeLine notice={card.customRule} />}
@@ -534,10 +519,11 @@ export function ApprovalCard({
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
   const request = card.skillRequest;
-  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} ariaLabel={detailsLabel} />;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} rulesChangeRequest={card.rulesChangeRequest} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}
+      <NoRuleKeptNote card={card} className="mt-2 text-[12.5px] text-ink-secondary" />
       {card.answered === "allow" && card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
       {card.answered && card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
     </>
@@ -553,7 +539,7 @@ export function ApprovalCard({
         testId="proposal-receipt"
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}
-        label={outcome ?? ""}
+        label={withRule(outcome ?? "", card)}
         keepLabel
         target={proposalTarget(card)}
         extra={byVoice}

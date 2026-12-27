@@ -284,10 +284,9 @@ struct DesktopMcpServersPage: View {
             }
             .padding(.top, 20)
         }
-        .confirmationDialog(
+        .themedConfirmation(
             Text("Remove the “\(removing?.name ?? "")” MCP server?"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button("Remove", role: .destructive) {
                 if let server = removing { Task { await remove(server) } }

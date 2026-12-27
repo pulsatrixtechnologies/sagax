@@ -73,6 +73,7 @@ import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-ope
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { PersonAvatar } from "@/components/MessageAuthor";
+import { TypedSearch, openTyped } from "./CommandPalette.tsx-parts/TypedSearch";
 import { GroupAvatarStack } from "@/components/GroupPanel";
 import { groupPictureUrl } from "../../shared/bot-avatar";
 
@@ -84,6 +85,9 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   message: MessageSquare,
   olderMessages: History,
   artifact: AppWindow,
+  conversation: MessageSquare,
+  page: AppWindow,
+  project: Folder,
   newConversation: SquarePen,
   newBot: UserPlus,
   routines: CalendarClock,
@@ -221,6 +225,15 @@ function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<type
   return <IconChip icon={Icon} />;
 }
 
+/** The day a row of the split search shows. */
+function rowDate(action: PaletteAction, artifacts: ReturnType<typeof useAllArtifacts>["artifacts"]): number | undefined {
+  if (action.kind === "message") return action.hit.at;
+  if (action.kind === "bot") return action.bot.messages.at(-1)?.at;
+  if (action.kind === "room") return action.group.messages.at(-1)?.at;
+  if (action.kind === "artifact") return artifacts?.find(file => file.id === action.artifactId)?.updatedAt;
+  return action.kind === "routines" ? action.at : undefined;
+}
+
 export function CommandPalette({
   onOpenChange,
   onNewConversation,
@@ -258,7 +271,7 @@ export function CommandPalette({
   const dialogRef = useRef<HTMLDivElement>(null);
   // the split search keeps Tab inside and hears Escape from anywhere in it;
   // the other layouts hand the hook nothing and keep their keyboard
-  useModalDialog(open && split ? dialogRef : NO_DIALOG, () => setOpen(false));
+  useModalDialog(open && layout.search !== "one" ? dialogRef : NO_DIALOG, () => setOpen(false));
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -276,7 +289,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
-      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-list] [data-sidebar-place="search"]') ?? null;
       setScope(requestedScope(event));
       setOpen(true);
     };
@@ -391,6 +404,9 @@ export function CommandPalette({
       case "room":
         navigate(() => dispatch({ type: "select", id: action.group.id }));
         return;
+      case "conversation": case "page": case "project":
+        openTyped(action, dispatch, state.bots);
+        return;
       case "newConversation":
         onNewConversation?.();
         return;
@@ -457,7 +473,7 @@ export function CommandPalette({
       void run(item.action);
       return;
     }
-    if (!item.id.startsWith("file:") && !item.id.startsWith("routine:")) setRecents(rememberPaletteRecent(item.id));
+    if (!/^(file|routine|thread|page|project):/.test(item.id)) setRecents(rememberPaletteRecent(item.id));
     setOpen(false);
     void run(item.action);
   };
@@ -485,12 +501,7 @@ export function CommandPalette({
 
   const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
-    const action = item.action;
-    const at = !split || dates === "hidden" ? undefined : action.kind === "message" ? action.hit.at
-      : action.kind === "bot" ? action.bot.messages.at(-1)?.at
-      : action.kind === "room" ? action.group.messages.at(-1)?.at
-      : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
-      : action.kind === "routines" ? action.at : undefined;
+    const at = !split || dates === "hidden" ? undefined : rowDate(item.action, artifacts);
     const label = recent ? paletteCategoryLabel(item) : item.label;
     // A message hit of the split search: the mascot alone fills the tile's
     // slot and a sent message names the bot's role (reference).
@@ -558,6 +569,8 @@ export function CommandPalette({
       </button>
     );
   };
+
+  if (layout.search === "typed" && scope === "all") return <TypedSearch dialogRef={dialogRef} query={query} onQuery={setQuery} base={baseSections} searching={searching} state={state} projects={projects} viewerId={viewerId} onActivate={activate} onClose={() => setOpen(false)} />;
 
   let index = 0;
   return (

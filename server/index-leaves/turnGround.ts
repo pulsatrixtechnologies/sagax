@@ -14,6 +14,10 @@ const PARENTS_MAX = 32;
 /** The folder this conversation works in when the person gave it one, then those above it up to its repository's. */
 function projectsOf(host: Host, bot: any, threadId: string): string[] {
   const folder = host.store?.taskByThread?.(bot.id, threadId)?.cwd ?? bot.cwd;
+  return projectFolders(folder);
+}
+
+export function projectFolders(folder: unknown): string[] {
   if (typeof folder !== "string" || !folder || `${resolve(folder)}/`.startsWith(`${resolve(DATA_DIR)}/`)) return [];
   const folders = [resolve(folder)];
   while (folders.length < PARENTS_MAX && !existsSync(join(folders.at(-1)!, ".git")) && dirname(folders.at(-1)!) !== folders.at(-1)) folders.push(dirname(folders.at(-1)!));

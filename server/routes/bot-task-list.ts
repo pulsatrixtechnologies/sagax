@@ -13,6 +13,8 @@
 // It names a task by task_id, or by its exact title. It cannot resume,
 // reopen or remove: those are the person's. The bot id is the turn's,
 // never the body's.
+import type { UnfinishedRun } from "../../shared/unfinished-work.ts";
+import { reportWorkStep, skillRunsDir } from "../skills/skill-resume.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotTaskStore } from "../bots/bot-task-list.ts";
 import { BOT_TOOL_TASK_ACTIONS, findBotTask, isBotTaskId, sameBotTaskOwner, type BotTask, type BotTaskAction } from "../../shared/bot-task-list.ts";
@@ -20,6 +22,7 @@ import type { InternalRouteHandler } from "./internal-route.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotTaskRouteDeps {
+  visibleWork?(auth: RequestAuth, botId: string): UnfinishedRun[];
   visibleWaits?(auth: RequestAuth, botId: string): { id: string; label: string }[];
   tasks: () => BotTaskStore;
   mayUseBot(auth: RequestAuth, botId: string): boolean;
@@ -33,7 +36,7 @@ const MOVE = /^\/api\/bots\/([\w-]+)\/task-list\/(task_[A-Za-z0-9_-]+)\/(advance
 const ONE = /^\/api\/bots\/([\w-]+)\/task-list\/(task_[A-Za-z0-9_-]+)$/;
 
 export function createBotTaskRoutes(deps: BotTaskRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const list = (method === "GET" || method === "POST") ? LIST.exec(path) : null;
     const move = method === "POST" ? MOVE.exec(path) : null;
     const one = method === "DELETE" ? ONE.exec(path) : null;
@@ -45,6 +48,7 @@ export function createBotTaskRoutes(deps: BotTaskRouteDeps): RouteHandler {
     const store = deps.tasks();
     const owner = deps.owner(auth);
     if (list && method === "GET") {
+      if (url?.searchParams.has("work") && deps.visibleWork) return json(res, 200, { work: deps.visibleWork(auth, botId) });
       const tasks = store.list(botId).filter((task) => deps.mayView(auth, task));
       // Keep the probe, follow-up instructions and chat identifiers on the server.
       const waits = deps.visibleWaits?.(auth, botId).map(({ id, label }) => ({ id, label }));
@@ -70,6 +74,8 @@ export function createBotTaskRoutes(deps: BotTaskRouteDeps): RouteHandler {
 
 export function createBotTaskInternalRoutes(deps: {
   tasks: () => BotTaskStore;
+  dataDir?: string;
+  changed?(botId: string, threadId: string, ownerId?: string): void;
   ownsThread(botId: string, threadId: string): boolean;
   speaker?(threadId: string): string | undefined;
 }): InternalRouteHandler {
@@ -84,6 +90,13 @@ export function createBotTaskInternalRoutes(deps: {
     const store = deps.tasks();
     const botId = capability.botId;
     const owner = deps.speaker?.(capability.threadId);
+    if (action === "step" && body && deps.dataDir) {
+      if (!reportWorkStep(skillRunsDir(deps.dataDir, botId), owner, capability.threadId, body)) {
+        return json(res, 409, { error: "Check the skill, title and next step. Only the person resumes interrupted work." });
+      }
+      deps.changed?.(botId, capability.threadId, owner);
+      return json(res, 200, { recorded: true });
+    }
     const mine = () => store.list(botId).filter((task) => sameBotTaskOwner(task.ownerId, owner));
     if (action === "list") return json(res, 200, { tasks: mine() });
     if (action === "add") {

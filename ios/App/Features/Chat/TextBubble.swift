@@ -75,12 +75,15 @@ struct TextBubble: View {
     var body: some View {
         let mine = message.role == .user
         let customCard = parsedDiff != nil
+        // Duet's own measures (App/Duet/DuetThread.swift); nil in every other look
+        let duet = desktop == nil && !customCard
+            ? DuetBubble.of(mine: mine, text: message.text ?? "", attached: !message.generatedImages.isEmpty || !message.voiceNotes.isEmpty) : nil
         // rooms attribute each line to the member who said it
         let speaker = message.from
         // No face beside the bubble: the bot's face is in the header, and in
         // a room the name line says who spoke. The bubble sits at the edge.
         HStack(alignment: .bottom, spacing: 0) {
-            if mine { Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
+            if mine { Spacer(minLength: duet != nil ? DuetThread.mineLead : desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
 
             VStack(alignment: .leading, spacing: desktop == nil ? 4 : 0) {
                 if let speaker, !mine {
@@ -218,7 +221,8 @@ struct TextBubble: View {
                         .background { latencyProbe(.settled(message.id)) }
                         .accessibilityIdentifier("raw-markdown-\(message.id)")
                 } else {
-                    let markdown = RecordLinks.chipText(text: message.text, recordText: message.recordText) ?? ""
+                    let receipt = message.artifactCard == nil ? nil : message.text.flatMap(ServerText.savedPage)
+                    let markdown = RecordLinks.chipText(text: receipt ?? message.text, recordText: message.recordText) ?? ""
                     MarkdownText(
                         // #4572: a bot's record links draw as chips from `recordText`;
                         // everything else (copy, quote, speech) reads `text`
@@ -229,10 +233,10 @@ struct TextBubble: View {
                         attachmentScope: (chat.threadId, message.id),
                         cwAsk: cwAsk,
                         cwThreadId: chat.threadId,
-                        cwBotId: message.from?.botId
-                    ) { url in
-                        openLink(url, message)
-                    }
+                        cwBotId: message.from?.botId,
+                        openLink: { url in openLink(url, message) },
+                        tableBleed: tableBleed
+                    )
                         .modifier(CardZoomSource(
                             sourceID: markdown.localizedCaseInsensitiveContains(RecordLinks.prefix) ? message.id : nil,
                             namespace: recordZoom
@@ -244,17 +248,6 @@ struct TextBubble: View {
                         // Chrome measures Geist a hair wider than Core Text: a
                         // line within 1.5 pt of the edge wraps there, not here
                         .padding(.trailing, desktop != nil && desktopFills(mine: false) ? 1.5 : 0)
-                }
-                // The files a bot attached, under its words (the iPad's
-                // gallery below holds them with the pictures).
-                if desktop == nil, !mine {
-                    ForEach(message.fileAttachments, id: \.path) { file in
-                        TranscriptAttachmentView(
-                            attachment: file, threadId: chat.threadId,
-                            messageId: message.id, foreground: BubbleColor.theirsText
-                        )
-                        .padding(.top, 6)
-                    }
                 }
                 if desktop != nil, !mine, !message.generatedImages.isEmpty || !message.fileAttachments.isEmpty {
                     DesktopAttachmentGallery(images: message.generatedImages, files: message.fileAttachments,
@@ -275,19 +268,17 @@ struct TextBubble: View {
             .background {
                 if mine, let sendID = message.sendId { latencyProbe(.outgoing(sendID)) }
             }
-            .frame(maxWidth: desktopFills(mine: mine) ? .infinity : nil, alignment: .leading)
+            .frame(maxWidth: desktopFills(mine: mine) || duet?.fills == true ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, customCard || (!mine && !bubblePrefs.botReplyBubbles) ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.leading : Theme.Chat.bubblePaddingH))
-            .padding(.vertical, customCard ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.top : Theme.Chat.bubblePaddingV))
+            .padding(.vertical, customCard ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.top : duet?.vertical ?? Theme.Chat.bubblePaddingV))
             // No tail (reference 02): your message is a bubble in the accent,
             // the bot's reply one in a quiet grey (2026-10-28).
-            .background(
-                Group {
-                    if !customCard {
-                        RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : Theme.Metric.bubbleRadius, style: .continuous)
-                            .fill(bubbleFill(mine: mine))
-                    }
+            .backgroundPreferenceValue(GrokTableFrames.self) { tables in
+                if !customCard {
+                    GrokBubbleGround(tables: tables, radius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius,
+                                     fill: bubbleFill(mine: mine))
                 }
-            )
+            }
 
             // the landed find hit: `ring-2 ring-accent/70 rounded-2xl`
             // outside the bubble, and its words highlighted in the text
@@ -326,9 +317,17 @@ struct TextBubble: View {
             // shorter bubble sits centred in that height
             .frame(minHeight: desktop != nil && hoverActions != nil ? Self.desktopBarHeight : nil)
 
-            if !mine { Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
+            if !mine { Spacer(minLength: desktop == nil && duet?.fills != true ? Theme.Chat.bubbleTrailingGap : 0) }
         }
         .onHover { hovering = $0 }
+    }
+
+    /// The reference layout's tables reach the bubble's edges (`GrokBlocks`).
+    private var tableBleed: GrokTableBleed? {
+        guard Theme.isGrok, desktop == nil, bubblePrefs.botReplyBubbles else { return nil }
+        let above = message.from != nil || message.replyToId != nil || !message.voiceNotes.isEmpty || !message.generatedImages.isEmpty
+        return GrokTableBleed(side: Theme.Chat.bubblePaddingH, top: above ? nil : Theme.Chat.bubblePaddingV,
+                              bottom: message.fileAttachments.isEmpty ? Theme.Chat.bubblePaddingV : nil)
     }
 
     private func findHighlighted(_ text: AttributedString) -> AttributedString {

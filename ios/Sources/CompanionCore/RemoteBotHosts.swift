@@ -47,6 +47,7 @@ public struct RemoteSessionView: Codable, Equatable, Sendable, Identifiable {
     public var code: String
     public var state: String
     public var os: String?
+    public var screenReadOnly: Bool?
     public var endAt: String?
     public var hostname: String?
     public var user: String?

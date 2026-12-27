@@ -8,11 +8,13 @@ import { cn } from "@/lib/cn";
 import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
+import { PLACES, type PlaceId } from "@/lib/places";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
+  if (zoneId === "appForm" && /^field[0-9]+$/.test(id)) return t("teach.field.field") + " " + id.slice(5);
   const spec = zoneComponent(zoneId, id);
   if (spec) {
     if (spec.labelKey === "ui.customize.item.section") {
@@ -59,20 +61,24 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
-      if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
+      if (zoneId === "reviewChoices" && layout.settingsChoices !== "tiles") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
+        // The preset grid and classic colours are available even without choice tiles.
+        if (zoneId === "appearanceChoices" && layout.settingsChoices !== "tiles"
+          && id !== "interfacePresets" && id !== "classicPalette") continue;
         if (zoneId === "composerBar" && !composerBarIds(composer).includes(id)) continue;
+        const place = zoneId === "places" ? PLACES[id as PlaceId]?.as?.[layout.left] : undefined;
         rows.push({
           zoneId,
           id,
-          label: labelFor(zoneId, id),
+          label: place ? t(place.label) : labelFor(zoneId, id),
           zoneLabel: t(ZONE_REGISTRY[zoneId].labelKey as LocaleKey),
         });
       }
     }
     return rows;
-  }, [api.draft, composer, layout.settingsChoices]);
+  }, [api.draft, composer, layout.left, layout.settingsChoices]);
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.

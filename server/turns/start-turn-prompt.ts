@@ -1,6 +1,8 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
+import { notebook } from "../memory/notebook-wiring.ts";
+import { RECALL_MAX_CHARS, recallQuery, renderRecall } from "../recall/recall.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { misuseTurnTriage } from "../safety/misuse-guardrails.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
@@ -10,7 +12,7 @@ import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFo
 import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../context/compact-prompt.ts";
+import { compactBotLast, compactBotLastWanted, isLocalTurnModel, localModelPrompt } from "../context/compact-prompt.ts";
 import { compactListedSchemaBytes } from "../context/context-buckets.ts";
 import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
@@ -53,19 +55,23 @@ function fillToolPurposes(state: TurnState): void {
 
 // What limit failover remembers of a dispatched turn: who pays, on which
 // engine, and what a retry needs.
-function createNoteTurnDispatch(host: StartTurnHost) {
+export function createNoteTurnDispatch(host: StartTurnHost) {
   const { autoPayerKey, isLocalModelId, limitFailover, limitScopeFor, ownerPaysForMember } = host;
 
-  return function noteTurnDispatch(state: TurnState): void {
+  return function noteTurnDispatch(state: TurnState, localModel: boolean): void {
     const payer = autoPayerKey(state.bot, state.speaker);
     const scope = limitScopeFor(payer, state.instance.instanceId);
+    // Successful turns release the limit dispatch before answer checks run.
+    const local = isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true;
+    const request = host.directRequestOwners.get(state.threadId);
+    if (request) request.localModel = isLocalTurnModel({ driverKind: state.instance.driverKind, model: state.model, localModel });
     limitFailover.noteDispatch(state.threadId, {
       botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
       payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
       // A `host::model` row, or an engine pointed at a server on this network
       // ("Another server"): neither has a usage limit, so its 429 is a busy
       // queue and the failover must never put the person's message off (#5933).
-      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+      ...(local ? { local: true } : {}),
       ...(state.fastDetour ? { detour: true as const } : {}),
       ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
       ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
@@ -210,7 +216,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // for the person whose servers the turn's pi home names (piTurnPerson)
     const organization = IDENTITY.kind === "perspicax";
     const localModel = engineOnLocalModel(state.instance, state.model, organization, organization ? piTurnPerson(state.bot, state.speaker) : null);
-    const wantsCompact = usesCompactPrompt({ ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel });
+    const promptChoice = { ...promptMode, driverKind: state.instance.driverKind, model: state.model, localModel };
+    const wantsCompact = usesCompactPrompt(promptChoice);
     // #2037: Claude with localPrompt full still needs the bot's agents use
     // so native tool search can defer everything outside the core and pins.
     const needsAgentsUse = wantsCompact || state.instance.driverKind === "claudeAgent";
@@ -231,6 +238,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
     const carrier = followUpCarrier(summaryModelFor?.(state.liveBot ?? state.bot) ?? null, !state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
       (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
       followUpPreference?.enabled(state.speaker.principalId) === true);
+    const query = !state.warmOnly && !state.opts?.compactOnly && !state.opts?.automationSource && !state.opts?.unattended
+      && state.commsDepth === 0 && !state.coordinationNode && state.bot.memoryEnabled !== false && notebook && host.autoRecallEnabled(cfg)
+      ? recallQuery(state.resolvedImages.text) : null;
+    const external = query && notebook ? await notebook.recall(state.bot.id, state.threadId, query) : null;
     state.promptParts = [
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
@@ -312,7 +323,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
       { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
-      { id: "memory", label: "Memory", text: memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
+      { id: "memory", label: "Memory", text: external !== null
+        ? "Personal notebook in use. Save new durable notes with memory_update (append)."
+        : memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
@@ -336,7 +349,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       state.promptParts = hidden.sections;
     }
     if (!state.warmOnly) turnTrace(state.threadId, "prompt-sections");
-    const localRoutes = localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model });
+    const localRoutes = localModelPrompt(promptChoice);
     const promptRefs = promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope);
     const publishPrompt = () => {
       state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"
@@ -413,7 +426,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Automatic recall rides in front of THIS turn's message, never in the
     // system prompt: the volatile half is re-sent whole whenever any part of
     // it changes, and recall changes nearly every turn.
-    state.recalled = autoRecallPrompt(state.bot, state.threadId, state.resolvedImages.text, {
+    const budget = wantsCompact ? LOCAL_RECALL_BUDGET.chars : RECALL_MAX_CHARS;
+    state.recalled = external !== null
+      ? (external ? renderRecall([{ source: "memory", label: "Notebook", snippet: external.slice(0, budget - 500) }], budget)?.text ?? "" : "")
+      : autoRecallPrompt(state.bot, state.threadId, state.resolvedImages.text, {
       // a routine run starts fresh by design, and a webhook is untrusted:
       // neither pulls earlier conversations in.
       conversations: state.commsDepth === 0 && !state.coordinationNode && !state.opts?.automationSource && !state.opts?.unattended,
@@ -438,7 +454,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) noteTurnDispatch(state);
+    if (!state.warmOnly) noteTurnDispatch(state, localModel);
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

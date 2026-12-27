@@ -1,10 +1,12 @@
 import { customRuleNoticeLine } from "@/components/CustomRuleNotice";
-import { approvalPlain, describeApproval, isTechnicalText, parseToolId, type ApprovalRisk, type ToolHints } from "@/lib/approval-describe";
+import { confinedWords } from "./approval-confined-words";
+import { approvalAction, approvalPlain, describeApproval, isTechnicalText, parseToolId, type ApprovalRisk, type ToolHints } from "@/lib/approval-describe";
 import { outboundSummary } from "@/lib/approval-summary";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
 import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
+import type { RulesChangeRequestCardData } from "../../shared/rules-change-request";
 import { ruleRequestParts, type RuleRequestCardData } from "../../shared/rule-request";
 import { redactSecretsInText } from "../../shared/redact";
 import { humanizeToolIds } from "../../shared/tool-display-name";
@@ -52,6 +54,7 @@ export function heldByRuleLine(card: Pick<OptionCardData, "customRule" | "heldRu
  * writes. */
 export function toolLabel(tool?: string, input?: string, hints?: ToolHints): string {
   if (!tool) return t("approval.tool.takeAction");
+  if (tool === "message_user" || tool === "update_artifact" || tool === "delete_page") return approvalAction(tool, input, hints);
   const nice: ToolLabels = {
     Bash: "approval.tool.runCommand",
     Read: "approval.tool.readFile",
@@ -113,6 +116,7 @@ export interface ToolApprovalView {
   title: string;
   action?: string;
   summary?: string;
+  messageStart?: number;
   risk?: ApprovalRisk;
   /** a command, URL or question: readable as is, shown under the title */
   plain?: string;
@@ -150,6 +154,7 @@ function maskedInput(input: string): string {
 export function maskedCard(card: OptionCardData): OptionCardData {
   return {
     ...card,
+    ...(card.confinedRequest?.effective && { confinedRequest: { ...card.confinedRequest, effective: maskedInput(card.confinedRequest.effective) } }),
     ...(typeof card.subtitle === "string" ? { subtitle: maskedInput(card.subtitle) } : {}),
     ...(card.toolInput === undefined ? {} : { toolInput: maskedInput(card.toolInput) }),
   };
@@ -176,6 +181,8 @@ export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApp
   // line: the same generator the server uses for the push
   // (shared/approval-describe.ts), in this app's language.
   const words = approvalPlain({ botName, tool, toolInput: input, detail: card.subtitle, hints: card.toolHints });
+  const confined = confinedWords(card, botName);
+  const action = confined?.action ?? words.action;
   const technical = isTechnicalText(card.subtitle);
   // the subtitle that only repeats the tool's id (a Grok gateway id,
   // `cursor__user-…___23`) is no command to show (#1931)
@@ -193,10 +200,11 @@ export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApp
     // 2026-10-20 (after the reference design): one plain line, "Ottoline wants to
     // run a command on your cloud computer", never a question to parse
     title: outbound ? outbound.headline : botName?.trim()
-      ? t("approval.card.namedWantsTo", { name: botName.trim(), action: words.action })
-      : t("approval.card.wantsTo", { action: words.action }),
-    action: outbound?.headline || (words.action !== tool ? words.action : undefined),
-    summary: outbound?.summary || humanSubtitle || described.summary || (words.line !== shown ? words.line : undefined),
+      ? t("approval.card.namedWantsTo", { name: botName.trim(), action })
+      : t("approval.card.wantsTo", { action }),
+    action: outbound?.headline || (action !== tool ? action : undefined),
+    messageStart: outbound?.summary ? undefined : confined?.messageStart,
+    summary: outbound?.summary || confined?.summary || humanSubtitle || described.summary || (words.line !== shown ? words.line : undefined),
     risk: described.risk,
     plain: humanSubtitle ? undefined : shown,
     server: described.server,
@@ -238,7 +246,20 @@ export function ruleRequestLines(rule: RuleRequestCardData): string[] {
   return lines.map(redactSecretsInText);
 }
 
+export function rulesChangeAction(request: RulesChangeRequestCardData): string {
+  const words = t(`memberRules.card.${request.action}`, { old: request.oldText ?? "", text: request.text ?? "" });
+  return redactSecretsInText(words);
+}
+
+export function rulesChangeLines(request: RulesChangeRequestCardData): string[] {
+  const name = request.requestedBy === "" || !request.requestedByName ? t("memberRules.card.askerUnknown") : request.requestedByName;
+  const lines = [redactSecretsInText(t("approval.askedByBot", { name })), rulesChangeAction(request)];
+  if (request.set) lines.push(redactSecretsInText(t("memberRules.card.set", { set: request.set })));
+  return lines;
+}
+
 export function approvalProposalTitle(card: OptionCardData, name?: string) {
+  if (card.rulesChangeRequest) return t("memberRules.card.title");
   if (card.teamSetupRequest) return card.title;
   if (card.ruleRequest) return ruleRequestTitle(card.ruleRequest);
   const profile = card.profileRequest;

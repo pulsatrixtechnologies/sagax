@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { createQuickBar, workMark } from "./quick-bar.mjs";
 
-function setup(platform = "darwin", conflict = false, enabled = true, permissions) {
+function setup(platform = "darwin", conflict = false, enabled = true, permissions, Tray) {
   const logs = [];
   const keys = new Map();
   const ipcMain = new EventEmitter();
@@ -40,7 +40,7 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
   }
   const bar = createQuickBar({
     log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
-    permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
+    Tray, permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
     quit: () => calls.push("quit"),
     screen: {
@@ -493,4 +493,52 @@ test("the menu keeps work, approval and unread signs and opens usage from its fi
   assert.deepEqual(calls, ["usage"]);
   bar.click(tray);
   assert.ok(items.some(item => item.label === "Usage"));
+});
+
+test("the hidden Dot icon leaves the assigned key live and a close folds the call", async () => {
+  const { keys, bar, roster, windows, calls, emit, source } = setup();
+  const dot = { botId: "a", visible: false, chord: "meta+." };
+  bar.sync({ ...roster, dot }, true);
+  keys.get("Command+.")();
+  await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ["quick:action", { kind: "start", dot: true, botId: "a" }]);
+  const win = windows.at(-1);
+  emit("quick:snapshot", source, { selected: "a", voice: { call: { phase: "listening" } } });
+  emit("quick:input", win.webContents, { kind: "close" });
+  assert.equal(win.closed, undefined);
+  assert.equal(calls.at(-1)[1].voice.folded, true);
+  bar.sync({ ...roster, dot: { ...dot, chord: "meta+shift+d" } }, true);
+  assert.equal(keys.has("Command+."), false);
+  assert.equal(keys.has("Command+shift+d"), true);
+  bar.sync(roster, true);
+  assert.equal(keys.has("Command+shift+d"), false);
+  bar.dispose();
+});
+
+test("the profile tray opens beneath the icon, and changing layouts retires the panel", () => {
+  const trays = [];
+  class Icon extends EventEmitter {
+    constructor(image) { super(); this.image = image; trays.push(this); }
+    setImage(image) { this.image = image; }
+    setToolTip(name) { this.name = name; }
+    getBounds() { return { x: 770, y: 0, width: 20, height: 20 }; }
+    destroy() { this.closed = true; }
+  }
+  const { bar, roster, windows, emit, keys } = setup("darwin", false, true, undefined, Icon);
+  const dot = { botId: "a", visible: true, chord: "meta+." };
+  const data = { ...roster, bots: [{ ...roster.bots[0], icon: "data:image/png;base64,AA==" }], dot };
+  bar.sync(data, true);
+  bar.sync(data, true);
+  assert.equal(trays.length, 1);
+  assert.equal(trays[0].name, "Wren");
+  trays[0].emit("click");
+  const win = windows[0];
+  emit("quick:input", win.webContents, { kind: "size", height: 200 });
+  assert.equal(win.bounds.x + win.bounds.width / 2, 780);
+  assert.equal(win.bounds.y, 0);
+  bar.sync(roster, true);
+  assert.equal(trays[0].closed, true);
+  assert.equal(win.closed, true);
+  assert.equal(keys.has("Command+."), false);
+  bar.dispose();
 });

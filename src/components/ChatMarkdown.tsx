@@ -384,6 +384,10 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * @param props - Component props containing the mermaid source.
  * @returns Rendered diagram, or the source with the parse error.
  */
+// Where a panning drawing was left, by source: a reply that settles replaces
+// its live bubble, and the drawing must not jump back to its start (#10754).
+const pannedTo = new Map<string, { left: number; focused: boolean }>();
+
 let drawnLook: string | null = null;
 
 function cachedDiagram(code: string): string | null {
@@ -425,7 +429,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const measured = box !== null;
   const narrow = box !== null && box.width > 0 && box.width < NARROW_DIAGRAM_PX;
   const sideways = narrow && movesSideways(code);
-  const readable = narrow ? NARROW_TEXT_PX / ((sideways && svg && svgTextPx(svg)) || mermaidFontPx(frame.current)) : 0;
+  const readable = narrow ? NARROW_TEXT_PX / ((svg && svgTextPx(svg)) || mermaidFontPx(frame.current)) : 0;
   const fitted = natural && box && box.width > 0
     ? inlineDiagramSize(natural, box.width - CANVAS_PADDING_PX, inlineDiagramMaxHeight(box.viewport), readable, sideways)
     : null;
@@ -493,6 +497,22 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const failed = Boolean(error) && !held;
   const waiting = !markup && !failed && (pending || typeof window !== "undefined");
   useDiagramReveal({ canvas, code, waiting, width: box?.width, height: fitted?.height });
+
+  useLayoutEffect(() => {
+    const drawing = canvas.current;
+    if (!pans || !drawing) return;
+    const kept = pannedTo.get(code);
+    if (kept) {
+      drawing.scrollLeft = kept.left;
+      // never taken from whatever was given the focus meanwhile
+      if (kept.focused && document.activeElement === document.body) drawing.focus({ preventScroll: true });
+      pannedTo.delete(code);
+    }
+    return () => {
+      const focused = document.activeElement === drawing;
+      if (drawing.scrollLeft || focused) pannedTo.set(code, { left: drawing.scrollLeft, focused });
+    };
+  }, [pans, code]);
 
   // read from the measured width, not a container query: a size container adds
   // no width of its own, so a bubble as wide as its content closed on it
@@ -584,13 +604,13 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
           >
             {full ? <OutsideDrawing svg={full} className={fitted ? "size-full" : "aspect-[4/3] w-full"} /> : <div className="size-full" dangerouslySetInnerHTML={markup} />}
-            {fitted?.cramped && (
+            {(fitted?.cramped || pans) && (
               <button
                 type="button"
                 onClick={openViewer}
                 className="absolute inset-0 rounded bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                aria-label={t("diagram.tooSmall")}
-                title={t("diagram.tooSmall")}
+                aria-label={t(pans ? "diagram.fullscreen" : "diagram.tooSmall")}
+                title={t(pans ? "diagram.fullscreen" : "diagram.tooSmall")}
               />
             )}
           </div>
@@ -598,7 +618,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
       )}
       {/* under the drawing, never over it: the words hid the shapes on a phone (#10173) */}
       {markup && fitted?.cramped && (
-        <div className="flex justify-end px-3 pb-2">
+        <div data-diagram-expand-under="" className="flex justify-end px-3 pb-2">
           <button type="button" onClick={openViewer} aria-label={t("diagram.tooSmall")} title={t("diagram.tooSmall")}
             className="inline-flex min-h-6 items-center gap-1 rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[11px] font-medium text-ink shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
             <Maximize2 size={12} aria-hidden="true" />

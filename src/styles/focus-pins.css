@@ -1,0 +1,42 @@
+/* Leave both columns mounted, including their scroll and disclosure state. The row wears data-focus-mode
+   while the rail is over it (FocusPins.tsx), and data-focus-covered while a page panel or a library stage
+   covers it: no :has() on the row (#11045). */
+.app-shell-row[data-focus-mode] {
+  & [data-library-background] > [data-sidebar-follower] ~ *,
+  & [data-frame-main] [data-chat-header-bar]:not([data-call-bar-place]),
+  & [data-split-handle],
+  & [data-split-branch] > [data-split-slot]:not([data-split-main]) {
+    display: none;
+  }
+  & [data-split-branch] > [data-split-slot][data-split-main] {
+    flex: 1 1 100% !important;
+  }
+  & [data-chat-column] { padding-top: 3.75rem; }
+  @media (width >= 480px) {
+    & [data-chat-column] { padding-inline-start: 5.25rem; }
+  }
+  &[data-focus-covered] > [data-focus-rail] {
+    display: none;
+  }
+}
+
+[data-focus-rail="end"] {
+  & > nav { left: auto; right: .75rem; }
+  & > div { right: auto; left: .75rem; }
+}
+@media (width >= 480px) {
+  .app-shell-row[data-focus-mode="end"] [data-chat-column] {
+    padding-inline: 0 5.25rem;
+  }
+  .app-shell-row[data-focus-mode="hidden"] [data-chat-column] {
+    padding-inline-start: 0;
+  }
+}
+
+/* On a phone the pill already opens the panel. Give its name the space
+   occupied by the second trigger, except while arranging the controls. */
+@container chathead (width < 30rem) {
+  html:not([data-ui-customize="1"]) [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
+    display: none;
+  }
+}

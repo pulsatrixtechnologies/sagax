@@ -18,8 +18,10 @@ import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
+import { addLocalVmSettings } from "./local-vm-settings.ts";
 import { addPersonalizeSettings } from "./personalize-settings.ts";
 import { addInterfacePresetSettings } from "./interface-preset-settings.ts";
+import { addReachMeSettings } from "./reach-me-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -755,44 +757,7 @@ add({
   read: (ids) => ({ path: "/api/me/bot-overrides", field: `overrides.${ids.target!}` }),
   write: (ids, v) => ({ method: "PUT", path: `/api/me/bot-overrides/${enc(ids.target!)}`, body: v }),
 });
-// 2026-10-26 "Me joindre": how this bot reaches the person speaking outside
-// the app (push, sms with their own number, teams, telegram, whatsapp) and
-// when (hours in a time zone). The person's own setting: no admin. The
-// Telegram token and the WhatsApp access token and app secret are secrets:
-// the policy's secret class asks on a card.
-add({
-  key: "notifications.reachMe", family: "notifications", target: "bot", value: "object",
-  label: "Reach me: how this bot reaches you outside the app when a card waits on you ({ channels: push|sms|teams|telegram|whatsapp, smsNumber?: your own E.164 number, hours: { always: true } or { always: false, timeZone, ranges: [{ days: 0-6, start: HH:MM, end: HH:MM }] } })",
-  where: "Bot panel > Overview > Reach me",
-  read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/reach-me`, field: "settings" }),
-  write: (ids, v) => ({ method: "PUT", path: `/api/bots/${enc(ids.target!)}/reach-me`, body: v }),
-});
-add({
-  key: "notifications.reachMeTelegram", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), link a Telegram group to one team with { team: room id } (the answer gives the t.me link that adds your bot to the group) or { team, unlink: true }, or { disconnect: true }",
-  where: "Bot panel > Overview > Reach me > Telegram",
-  write: (ids, v) => (v && typeof v === "object" && (v as { disconnect?: unknown }).disconnect === true)
-    ? { method: "DELETE", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram` }
-    : { method: "POST", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram`, body: v },
-  classes: (value, ctx) => carriesSecret(value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
-});
-add({
-  key: "notifications.reachMeWhatsApp", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by WhatsApp: connect your own WhatsApp Business number ({ accessToken, phoneNumberId, appSecret?, templateName?, templateLanguage?, businessAccountId? } from your Meta app; the template is checked with Meta), change { templateName?, templateLanguage?, appSecret?, businessAccountId? } or check the template again with { update: true }, prove your number with { link: {} } (a wa.me code), { link: { number } } (the code by your template) then { link: { code } }, or { disconnect: true }",
-  where: "Bot panel > Overview > Reach me > WhatsApp",
-  write: (ids, v) => {
-    const value = (v && typeof v === "object" ? v : {}) as { disconnect?: unknown; update?: unknown; link?: unknown };
-    const path = `/api/bots/${enc(ids.target!)}/reach-me/whatsapp`;
-    if (value.disconnect === true) return { method: "DELETE", path };
-    if (value.link !== undefined) return { method: "POST", path: `${path}/link`, body: value.link && typeof value.link === "object" ? value.link : {} };
-    if (value.update === true) {
-      const { update: _update, ...rest } = value as Record<string, unknown>;
-      return { method: "PUT", path, body: rest };
-    }
-    return { method: "POST", path, body: v };
-  },
-  classes: (value, ctx) => carriesSecret(value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
-});
+addReachMeSettings(add, carriesSecret);
 add({
   key: "account.timeZone", family: "account", target: "none", value: "string", label: "Your time zone (an IANA zone such as America/Toronto; turns automatic detection off)", where: "Settings > General > Appearance > Time zone",
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZone" }),
@@ -1545,17 +1510,7 @@ add({
   key: "computer.power", family: "computer", target: "none", value: "enum:start|stop", label: "Start or stop your server computer (organization server)", where: "Settings > Computer > Server environment",
   write: (_ids, v) => ({ method: "POST", path: "/api/me/server-environment/power", body: { action: v, ...(v === "stop" ? { confirm: true } : {}) } }),
 });
-// this computer's Local VM (personal server)
-add({
-  key: "computer.localVm", family: "computer", target: "none", value: "object", label: "This computer's Local VMs (read only: status and instances)", where: "Settings > Computer > Bot's computer",
-  read: () => ({ path: "/api/local-computer" }),
-  write: () => "computer.localVm is read only: computer.localVmAction changes it.",
-});
-add({
-  key: "computer.localVmAction", family: "computer", target: "none", value: "enum:pull|run|start|stop|remove|ensure", label: "A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up)", where: "Settings > Computer > Bot's computer",
-  write: (_ids, v) => ({ method: "POST", path: `/api/local-computer/${String(v)}`, body: v === "ensure" ? { reason: "person" } : {} }),
-  classes: (v, ctx) => v === "remove" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
-});
+addLocalVmSettings(add, serverWide, selfReach);
 action("bot.localVmRemove", "bot", "bot", (ids) => `/api/bots/${enc(ids.target!)}/local-computer/remove`, "Delete this bot's own Local VM", "Bot panel > Computer > Delete", always("delete"));
 // computer care (admin, host.shell)
 add({

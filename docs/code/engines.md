@@ -770,6 +770,10 @@ is the saved effort of the turn, so it stands in for the defaults above. A
 continuation keeps the level of the turn it continues, a live call keeps the
 call's level, and a model of the person's own that announces no level gets
 none. A pinned level and the levels of Fast, Expert and Heavy are unchanged.
+A live Claude Code process takes the new level without a relaunch
+(`apply_flag_settings`, beside `set_model`; `liveChange` in
+`server/drivers/spawn-contract.ts`). Max, Ultracode, a CLI that refuses and
+Grok Build, whose level is a launch argument, start a new process.
 Tests: `server/turns/turn-effort.test.ts`, `server/drivers/grok.test.ts`.
 
 ## A refused run goes on elsewhere, and says who refused (2026-11-02)

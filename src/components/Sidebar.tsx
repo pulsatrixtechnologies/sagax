@@ -281,7 +281,6 @@ export function GroupListItem({
   const expanded = !group.dm && threadsOpen && density !== "icons" && hasThreadList;
   // quiet rows keep the line only while the room reports work in progress
   const groupStatus = Boolean(group.busyBotId) || Boolean(group.working);
-  const roomBusy = groupStatus;
   const members = groupMemberBots(group, state.bots);
   const last = group.messages.at(-1);
   // A direct conversation with a person reads as that person.
@@ -358,7 +357,7 @@ export function GroupListItem({
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
     </button>}
     {/* one conversation: no thread is made or opened from the row */}
-    {canCreateThread && <button type="button" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
+    {canCreateThread && <button type="button" disabled={groupStatus} aria-label={t("task.newShort")} title={t(groupStatus ? "task.newBusy" : "task.newShort")}
       onClick={() => { setThreadsOpen(true); dispatch({ type: "newGroupTask", groupId: group.id }); }}
       className="pointer-events-none absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-drawer:pointer-events-auto max-drawer:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></button>}
     </div>
@@ -501,10 +500,8 @@ export function BotListItem({
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
   const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
-  // Grok Bot marks an unread bot with a blue dot at the row's end, the name
-  // keeps its weight.
   const showRowActions = !renaming && !deleting && !iconOnly && !selection?.active;
-  const trailingDot = !iconOnly && unread && !renaming && !deleting && !selection?.active;
+  const trailingDot = showRowActions && unread;
   const body = (
     <>
       {/* flex, not inline: an inline wrapper adds a baseline gap under the

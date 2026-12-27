@@ -6,6 +6,20 @@ import XCTest
 final class DemoModeTests: XCTestCase {
     private let clock = Date(timeIntervalSince1970: 1_790_000_000)
 
+    func testPastWatchThreadsHaveTheirOwnLocalizedReplies() async throws {
+        let server = DemoServer(now: clock, language: .french)
+        defer { server.stop() }
+        let client = server.makeClient()
+        for (suffix, word) in [("icons", "icônes"), ("welcome", "accueil")] {
+            let page = try await client.messages(threadId: "demo-thread-pixel-" + suffix)
+            let reply = try XCTUnwrap(page.messages.last)
+            XCTAssertEqual(page.activeLeafId, reply.id)
+            XCTAssertTrue(reply.text?.contains(word) == true)
+        }
+        let unknown = try await client.messages(threadId: "unknown")
+        XCTAssertTrue(unknown.messages.isEmpty)
+    }
+
     func testTheFixtureIsDeterministicAndGeneric() {
         let a = DemoServer(now: clock, chunkDelay: 0).fleet
         let b = DemoServer(now: clock, chunkDelay: 0).fleet

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct WatchQuestionChoices: View {
     let card: OptionCard
+    let choiceInk: Color
     let send: (String) -> Void
     @State private var drafts: [Int: FormDraft] = [:]
     private var questions: [AskQuestion] { card.questions }
@@ -28,14 +29,16 @@ struct WatchQuestionChoices: View {
                     } label: {
                         HStack {
                             Text(drafts[index]?.picked.contains(key) == true ? "✓" : "\(position + 1)")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.caption.monospacedDigit()).foregroundStyle(WatchCardTokens.ink)
                             VStack(alignment: .leading) {
                                 // M-20261210-001: the watch opens no record: a record link reads as its label
                                 Text(RecordLinks.withoutLinks(option.label))
-                                if let detail = option.detail, !detail.isEmpty { Text(RecordLinks.withoutLinks(detail)).font(.caption2).foregroundStyle(.secondary) }
+                                if let detail = option.detail, !detail.isEmpty { Text(RecordLinks.withoutLinks(detail)).font(.caption2).foregroundStyle(WatchCardTokens.ink) }
                             }
                         }
-                    }.disabled(option.disabled == true)
+                    }
+                    .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface, ink: choiceInk))
+                    .disabled(option.disabled == true)
                 }
                 if question.kind == .duration {
                     TextField("Hours", text: field(index, \.hours))

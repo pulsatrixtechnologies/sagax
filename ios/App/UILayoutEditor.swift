@@ -46,6 +46,10 @@ struct UILayoutEditor: View {
         return layout
     }
 
+    private var actionInk: Color {
+        Theme.palette.accentText.readable(on: Theme.palette.card, minimum: 5).color
+    }
+
     var body: some View {
         let snapshot = layout
         VStack(spacing: 0) {
@@ -55,7 +59,7 @@ struct UILayoutEditor: View {
                     section(zone, layout: snapshot)
                 }
                 Button("Reset to defaults", action: reset)
-                    .foregroundStyle(Theme.accentText)
+                    .foregroundStyle(actionInk)
                     .listRowBackground(Theme.card)
             }
             .listStyle(.insetGrouped)
@@ -63,7 +67,7 @@ struct UILayoutEditor: View {
             .environment(\.editMode, .constant(.active))
         }
         .background(Theme.bg)
-        .tint(Theme.accentText)
+        .tint(actionInk)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(finish == nil ? .visible : .hidden, for: .navigationBar)
@@ -169,7 +173,7 @@ struct UILayoutEditor: View {
         // the last way back to Customize on screen: its switch is off, and one line says why
         let lastWay = keepsDuetWay && !hidden && layout.isLastDuetWay(zone, id)
         let labels = VStack(alignment: .leading, spacing: 2) {
-            Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
+            Text(label).foregroundStyle(hidden ? Theme.palette.textSecondary.readable(on: Theme.palette.card).color : Theme.textPrimary)
             if zone != .grokSearch, let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
@@ -225,7 +229,7 @@ struct UILayoutEditor: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(enabled ? Theme.accentText : Theme.textTertiary)
+        .foregroundStyle(enabled ? actionInk : Theme.textTertiary)
         .accessibilityLabel(label)
         .disabled(!enabled)
     }

@@ -33,7 +33,7 @@ function NoteBlocks({ ids, children }: { ids: readonly string[]; children: Recor
   const list = orderedOf((ui.active ? ui.draft : saved).zones.botPage, ids);
   return list.map(id => (
     <UiMovableBlock key={id} id={id} list={list} zoneId="botPage" nestedControls={id === "note:draft"}
-      label={t(`ui.customize.item.${id.replace(":", ".")}` as LocaleKey)}>
+      label={t(`ui.customize.item.note.${id.slice("note:".length)}` as LocaleKey)}>
       {children[id]}
     </UiMovableBlock>
   ));

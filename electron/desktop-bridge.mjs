@@ -24,6 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
+import { writeDesktopFile } from "./desktop-bridge-write.mjs";
 import { bridgePower } from "./desktop-bridge-power.mjs";
 import { capabilityOffers, computerIdentity, registerComputer } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
@@ -42,7 +43,6 @@ const SYSTEM_REFRESH_MS = 30_000;
 
 const READ_DEFAULT = 256_000;
 const READ_MAX = 1_000_000;
-const WRITE_MAX = 1024 * 1024;
 const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
@@ -515,21 +515,8 @@ export async function executeBridgeOperation(operation, deps, signal) {
     }
     case "write_file": {
       const target = localPath(operation.path, home);
-      await assertOutsideProtected(protectedRoots, target);
-      const data = Buffer.from(operation.content ?? "", operation.encoding === "base64" ? "base64" : "utf8");
-      if (data.length > WRITE_MAX) throw new Error("Files are limited to 1 MiB per write");
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await assertOutsideProtected(protectedRoots, target);
-      try {
-        await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
-      } catch (error) {
-        // An exclusive open reports EEXIST for folders too. Only files and links get siblings.
-        if (operation.exclusive && error.code === "EEXIST" && (await fs.lstat(target)).isDirectory()) {
-          return failure("The destination is a folder.");
-        }
-        throw error;
-      }
-      return text(`wrote ${data.length} bytes to ${target}`);
+      const written = await writeDesktopFile(target, operation, protectedRoots);
+      return text(`wrote ${written} bytes to ${target}`);
     }
     case "list_files": {
       const target = operation.path ? localPath(operation.path, home) : home;

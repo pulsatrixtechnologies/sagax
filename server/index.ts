@@ -208,7 +208,7 @@ import { createWorkingFolderRule } from "./people/working-folder.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
-import { answererIdentity, isRoom, isRoomAskCard, roomAskAnswer, roomMayPost, roomAskAudience, roomPeople, routineRoomThread, type AnswererIdentity, type RoomPerson } from "./rooms/room-ask-cards.ts";
+import { answererIdentity, createRoomCardAccess, isRoom, roomMayPost, roomPeople, routineRoomThread, type RoomPerson } from "./rooms/room-ask-cards.ts";
 import * as boat from "./computer/boat.ts";
 import { cloudComputerRpc } from "./computer/cloud-computer-tools.ts";
 import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./data/deps.ts";
@@ -16808,31 +16808,16 @@ function routineRunRoom(threadId: string, botId: string): string | null {
   return routineRoomThread(routines?.runForThread(threadId), botId, (id) => store.groupByThread(id));
 }
 
-/** #4219: who may answer the room card `requestId` (server/rooms/room-ask-cards.ts):
- * whoever the room's verdict lets post there, and an addressed card's
- * addressee alone. */
-function roomAskAnswerFor(auth: RequestAuth, threadId: string, requestId: string): ReturnType<typeof roomAskAnswer> {
-  const card = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card;
-  const group = store.groupByThread(threadId);
-  if (!group) return { kind: "other" };
-  return roomAskAnswer(card, group, { mayPost: roomViewerMayPost(group, channelViewerId(auth)), answererId: groupReaderId(auth) });
-}
-
-/** #4219: who hears the keyed room card: its addressee, else the room's people. */
-function roomAskAudienceFor(threadId: string, card: { askKey?: string; askTo?: import("../shared/wire.ts").AskAddressee } | null | undefined): string[] | undefined {
-  const group = store.groupByThread(threadId);
-  if (!group || !isRoomAskCard(card, group)) return undefined;
-  return roomAskAudience(card, group, card?.askTo ? [] : roomPeopleOf(group));
-}
-
-/** #4219: the person answering a keyed room card, as the bot hears them. */
-function roomAskAnswerer(auth: RequestAuth, threadId: string, requestId: string): AnswererIdentity | null {
-  if (roomAskAnswerFor(auth, threadId, requestId).kind !== "allowed") return null;
-  const id = groupReaderId(auth);
-  if (!id) return null;
-  const person = principals.byId(id);
-  return answererIdentity(id, personDisplayName(person) || messageSender(auth)?.name || "", person);
-}
+const { roomAskAnswerFor, roomAskAudienceFor, roomAskAnswerer } = createRoomCardAccess({
+  cardFor: (threadId, requestId) => store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card,
+  groupByThread: (threadId) => store.groupByThread(threadId),
+  mayPost: (group, auth) => roomViewerMayPost(group, channelViewerId(auth)),
+  readerId: groupReaderId, peopleOf: roomPeopleOf,
+  identity: (id, auth) => {
+    const person = principals.byId(id);
+    return answererIdentity(id, personDisplayName(person) || messageSender(auth)?.name || "", person);
+  },
+});
 
 /** #4219: a pending room card re-addressed to another person: they get its
  * notification, even with the room closed; nobody else does. */

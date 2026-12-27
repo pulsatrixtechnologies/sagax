@@ -199,3 +199,40 @@ export function answererText(answeredBy: CardAnswerer | null | undefined): strin
   }
   return JSON.stringify(picked);
 }
+
+/** Notifications and answers use the same live room and membership checks. */
+export function createRoomCardAccess<Auth>(deps: {
+  cardFor(threadId: string, requestId: string): CardLike | null | undefined;
+  groupByThread(threadId: string): (RoomLike & { threadId: string }) | null | undefined;
+  mayPost(group: RoomLike & { threadId: string }, auth: Auth): boolean;
+  readerId(auth: Auth): string | undefined;
+  peopleOf(group: RoomLike & { threadId: string }): RoomPerson[];
+  identity(id: string, auth: Auth): AnswererIdentity;
+}) {
+  /** #4219: who may answer the room card `requestId` (server/rooms/room-ask-cards.ts):
+   * whoever the room's verdict lets post there, and an addressed card's
+   * addressee alone. */
+  function roomAskAnswerFor(auth: Auth, threadId: string, requestId: string): ReturnType<typeof roomAskAnswer> {
+    const card = deps.cardFor(threadId, requestId);
+    const group = deps.groupByThread(threadId);
+    if (!group) return { kind: "other" };
+    return roomAskAnswer(card, group, { mayPost: deps.mayPost(group, auth), answererId: deps.readerId(auth) });
+  }
+
+  /** #4219: who hears the keyed room card: its addressee, else the room's people. */
+  function roomAskAudienceFor(threadId: string, card: CardLike | null | undefined): string[] | undefined {
+    const group = deps.groupByThread(threadId);
+    if (!group || !isRoomAskCard(card, group)) return undefined;
+    return roomAskAudience(card, group, card?.askTo ? [] : deps.peopleOf(group));
+  }
+
+  /** #4219: the person answering a keyed room card, as the bot hears them. */
+  function roomAskAnswerer(auth: Auth, threadId: string, requestId: string): AnswererIdentity | null {
+    if (roomAskAnswerFor(auth, threadId, requestId).kind !== "allowed") return null;
+    const id = deps.readerId(auth);
+    if (!id) return null;
+    return deps.identity(id, auth);
+  }
+
+  return { roomAskAnswerFor, roomAskAudienceFor, roomAskAnswerer };
+}

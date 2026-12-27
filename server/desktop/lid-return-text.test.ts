@@ -129,7 +129,7 @@ it("says nothing in a conversation that is gone or no longer this person's", () 
 });
 
 it.each(["en", "fr"])("states a grouped refusal once and counts omitted files in %s", language => {
-  const ruled = Array.from({ length: 20 }, (_, i) => ({ path: `/work/${i}.txt`, id: "r1", rule: "reports", asked: true }));
+  const ruled = Array.from({ length: 20 }, (_, i) => ({ path: `/work/${i}.txt`, id: "r1", rule: "reports", asked: true as const }));
   const text = lidReturnLines(report({ ruled }), language)[0]!.text;
   expect(text.match(/reports/g)).toHaveLength(1);
   expect(text).toContain("/work/9.txt");

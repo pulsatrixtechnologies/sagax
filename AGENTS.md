@@ -130,8 +130,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - Refusal holds only that model unless the plan is spent (2026-11-02).
 - Auto skips disabled providers and disabled or refused models. Refusals climb to stronger models. Pins win (2026-10-29, 2026-10-30).
-- Re-ask once after a local announcement without action. Only Auto sends failed checks to a backup. Never retry questions (2026-12-26, #9185).
-- On local models, shorten guides independently of the tool list. Keep them inline without reference access or when full prompts are requested (2026-12-27, #9185).
+- Local models use short guides when retrievable unless set to full. Retry idle announcements once, never questions. Only Auto escalates failed checks (2026-12-27, #9185).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
 - Hiding a provider blocks new choices only. Hiding or restoring it never moves bots or changes their models (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.

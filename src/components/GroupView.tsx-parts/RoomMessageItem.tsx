@@ -5,7 +5,7 @@ import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import type { ReactNode } from "react";
 import { formatTime, openRoutineRun, useStore, type Bot, type Group, type Message } from "@/state/store";
 import type { RoomRetryRequest } from "@/lib/room-retry";
-import { ClusterLabel } from "../ClusterLabel";
+import { RoomSpeaker } from "./RoomSpeaker";
 import { RoomPersonLabel } from "../MessageAuthor";
 import { SeenByRow, type SeenFace } from "../SeenBy";
 import { TranscriptDate } from "../BotExchangeChip";
@@ -263,19 +263,23 @@ export function RoomMessageItem({
       )
     ) : null;
   if (!row) return divider && <div key={m.sendId ?? m.id} className="contents">{divider}</div>;
+  const body = (
+    <>
+      {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
+      <RowMessage value={m.id}>{row}</RowMessage>
+      {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
+      {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={m.from?.botId} /> : null}
+      {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}
+    </>
+  );
   return (
     <div key={m.sendId ?? m.id} className="contents">
       {newDay && <TranscriptDate at={m.at} />}
       {divider}
       <div className="contents" data-mid={m.id}>
-        {!user && m.from && newCluster && !(m.kind === "activity" && m.comm) && (
-          <ClusterLabel bot={memberOf(m.from.botId)} name={m.from.name} color={m.from.color} />
-        )}
-        {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
-        <RowMessage value={m.id}>{row}</RowMessage>
-        {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
-        {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={m.from?.botId} /> : null}
-        {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}
+        {!user && m.from && !(m.kind === "activity" && m.comm) ? (
+          <RoomSpeaker bot={memberOf(m.from.botId)} name={m.from.name} color={m.from.color} cluster={newCluster}>{body}</RoomSpeaker>
+        ) : body}
       </div>
     </div>
   );

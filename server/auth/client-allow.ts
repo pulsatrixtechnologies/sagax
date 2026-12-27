@@ -233,9 +233,9 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // Connect apps > Tailscale: the person's bot computer joins their tailnet.
   { methods: ["GET", "DELETE"], path: /^\/api\/me\/tailscale$/ },
   { methods: ["POST"], path: /^\/api\/me\/tailscale\/(setup|join|refresh|disconnect)$/ },
-  // The person's own OpenAPI document (server/routes/openapi-connector.ts).
-  // Their bots only. No admin right. Header values are never answered.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/openapi$/ },
+  // The person's own OpenAPI document and iCloud calendar (server/host/person-own-routes.ts).
+  // Their bots only. No admin right. Header values and the password are never answered.
+  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/(?:openapi|icloud-calendar(?:\/credentials)?)$/ },
   // The person's YAML workflows (server/routes/workflows.ts). No admin right.
   // Steps do not start a model turn. An approval waits for their answer.
   { methods: ["GET", "PUT"], path: /^\/api\/me\/workflows$/ },
@@ -914,7 +914,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume)$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume|link)$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

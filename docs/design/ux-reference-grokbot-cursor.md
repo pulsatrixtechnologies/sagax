@@ -149,6 +149,12 @@ code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur ba
   Un fond léger suit la phrase, un fond plus marqué suit le mot. Un clic sur un mot
   y saute. Au clavier, les flèches déplacent le focus entre les mots et Entrée active
   le mot. Le mouvement réduit garde les deux surlignages et enlève leur transition.
+- Écouter son brouillon (#9709). Quand la boîte contient du texte et qu'une voix peut
+  le lire, le menu + offre « Lire le brouillon à voix haute » en première rangée ; pendant
+  la lecture, la même rangée l'arrête. Aucun bouton de plus dans la barre. Le mini-lecteur
+  des messages paraît au-dessus de la boîte, sans la déplacer ; un échec se dit dans la
+  bande d'avis du compositeur, et l'avis part dès que le brouillon change ou part. La
+  lecture ne modifie pas le brouillon et n'envoie rien, et quitter la conversation l'arrête.
 - Encre de la bulle de la personne (#4096) : la référence écrit toute bulle en couleur
   d'accent en blanc (son jeton « texte sur primaire », blanc en clair et presque blanc en
   sombre), jamais en foncé, et elle garde pour chaque teinte sa propre nuance de bulle,
@@ -1186,6 +1192,11 @@ d'abord » en tête puis cartes et portefeuilles dans une liste.
   la carte épinglée passe à la suivante. Toutes ces cartes expirent selon le même
   délai (#1940 : celui de la personne, sinon celui de l'organisation, sinon 7 jours),
   repliées en « Expiré, sans réponse ». « Toujours permettre » reste sur l'approbation.
+- **La seule demande ouverte** (#9817) : quand la conversation n'attend qu'une chose et
+  que c'est une demande en mots, la carte épinglée offre « Marquer comme traité » avant
+  le × (l'icône seule sur un écran étroit). Elle ferme la demande et retire son attente.
+  Un compte rendu de routine montre alors ce bouton sans ×. Dès que deux choses
+  attendent, aucune carte ne l'offre et chacune garde son ×.
 - **Carte de choix d'un domaine de veilles** (#3457) : la carte compacte de l'approbation
   (#3414), avec une cloche au lieu du bouclier : le titre (« Recevoir les alertes de
   répartition ? »), une ou deux lignes simples, « Pas maintenant » en pilule neutre et

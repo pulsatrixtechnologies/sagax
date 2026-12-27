@@ -16,7 +16,7 @@ import { GOAL_SUBCOMMANDS, type GoalSubcommand } from "./composer-goal";
 
 export { GOAL_SUBCOMMANDS, goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "./composer-goal";
 
-export type ComposerSlashCommandId = "goal" | `goal-${GoalSubcommand}` | "loop" | `loop-${LoopSubcommand}` | "learn" | "setup" | "feedback";
+export type ComposerSlashCommandId = "goal" | `goal-${GoalSubcommand}` | "loop" | `loop-${LoopSubcommand}` | "learn" | "setup" | "swarm" | "feedback";
 
 /** Sagax's own commands sit under two headings: the room's goal (/goal and
  * its subcommands, Objective) and the rest (Sagax). */

@@ -50,5 +50,5 @@ export function usePromptPins(draftId: string, edit: (text: string) => void, fai
       onSelect: () => edit([currentDraftText(draftId), pin].filter(Boolean).join("\n")),
     });
   });
-  return { items, setOpen };
+  return { items, open, setOpen };
 }

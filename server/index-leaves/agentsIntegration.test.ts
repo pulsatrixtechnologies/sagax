@@ -97,3 +97,27 @@ describe("the tools a turn is offered", () => {
     }
   });
 });
+
+describe("voice notes on a server several people use (#9673)", () => {
+  it("are offered when only the owner's default names a voice", () => {
+    const offered = (preference: unknown) => {
+      const minted: Capability[] = [];
+      const base = host(minted) as Record<string, unknown>;
+      const speaking = { id: "bot-1", threadId: "thread-1", memoryEnabled: true };
+      const extra: Record<string, unknown> = {
+        botForThread: () => speaking,
+        IDENTITY: { kind: "perspicax" },
+        cfg: { tts: { provider: "elevenlabs", key: "demo-key" } },
+        orgXaiMediaGiven: () => false,
+        turnMediaPrincipal: () => "pr_ada",
+        providerAccountOwner: () => null,
+        voiceModeDeps: { preference: () => preference },
+      };
+      const server = new Proxy(extra, { get: (target, name: string) => (name in target ? target[name] : base[name]) });
+      const integration = createAgentsIntegration(() => server)("bot-1", "thread-1", 0, false, "generation-1");
+      return (integration.env as Record<string, string>).SAGAX_VOICE_NOTES;
+    };
+    expect(offered({ voices: { elevenlabs: "abcdefghij0123456789" } })).toBe("1");
+    expect(offered(undefined)).toBe("0");
+  });
+});

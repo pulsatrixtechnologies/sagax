@@ -28,6 +28,7 @@ import { RunLog } from "./RunLog";
 import { timelineEvents } from "@/lib/taskTimeline";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
+import { shellTopbar } from "@/lib/shell-facts";
 
 type Lens = "run" | "events" | "raw";
 
@@ -244,7 +245,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   return (
     <aside aria-label={t("chat.inspector")} className="app-docked-panel animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l-[0.5px] border-pane-edge bg-app lg:static lg:z-auto lg:w-[min(460px,45vw)] lg:shrink-0">
       {(macInset || browser) && <div className="content-topbar-strip" />}
-      <div {...dragProps} className={cn("content-topbar flex items-center justify-between px-4 py-3", padClass)}>
+      <div ref={shellTopbar} {...dragProps} className={cn("content-topbar flex items-center justify-between px-4 py-3", padClass)}>
         <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-ink">
           <Bug size={16} className="text-ink-secondary" /> {t("chat.inspector")}
         </span>

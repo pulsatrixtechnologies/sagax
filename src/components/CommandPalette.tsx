@@ -124,6 +124,11 @@ function Keys({ keys }: { keys: string[] }) {
   );
 }
 
+function requestedScope(event: Event): PaletteScope {
+  const asked = (event as CustomEvent<PaletteScope>).detail;
+  return asked === "bots" || asked === "chats" ? asked : "all";
+}
+
 /** The dialog's name and its field's words, by what it lists. */
 const PALETTE_NAMES = {
   all: { aria: "palette.aria", placeholder: "palette.placeholder" },
@@ -272,8 +277,7 @@ export function CommandPalette({
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
       searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
-      const asked = (event as CustomEvent<PaletteScope>).detail;
-      setScope(asked === "bots" || asked === "chats" ? asked : "all");
+      setScope(requestedScope(event));
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);

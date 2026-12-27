@@ -342,6 +342,8 @@ export function autoVerdict(
      * person's own rules, never for a send, a sandbox widening or a call a
      * security key protects. */
     perspicaxSelf?: "read" | "lease";
+    /** A call this server places and asks the person about itself, on one card (request-pipeline/unproven-action.ts callAsksItself). */
+    callAsksItself?: boolean;
     /** The engine's own `<server>__<tool>` name when `tool` is a kind (ACP
      * "other") or a bare name: what the outbound guard reads for Sagax's own
      * tools and the owner's environment. */
@@ -447,6 +449,7 @@ export function autoVerdict(
   // keeps the card even under Full access or a saved command.
   if (context?.customRule?.behavior === "deny") return { approve: null, source: "custom-rule-deny" };
   if (context?.customRule?.behavior === "ask") return { approve: null, source: "custom-rule-ask" };
+  if (context?.callAsksItself && !context.requiresExplicitApproval) return { approve: `approved ${tool} (its call asks on its own card)`, source: "sagax-internal" };
   const peerSend = context?.sagaxInternal === true && (isSagaxPeerSend(tool) || isSagaxPeerSend(context.toolName));
   const outward = !peerSend && (isOutboundTool(tool) || context?.outbound === true || (context?.toolName !== undefined && isOutboundTool(context.toolName)));
   if (context?.safetyAllow && !outward) return { approve: `approved ${tool} (read-only)`, source: "safety-read" };

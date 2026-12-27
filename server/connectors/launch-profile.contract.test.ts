@@ -61,8 +61,8 @@ const codexSchema = (name: string): Known => ({ since: "0.160.0", source: `${nam
 export const CONNECTOR_HOST_CONTRACTS: Readonly<Record<"claude" | "grok" | "codex", HostContract>> = {
   claude: {
     engine: "claude",
-    checkedPin: "2.1.355",
-    measuredOn: "2.1.355",
+    checkedPin: "2.1.358",
+    measuredOn: "2.1.358",
     flags: {
       "-p": claudeTurn("2.1.0", "server/drivers/claude/instance-api.ts"),
       "--model": claudeTurn("2.1.0", "server/drivers/claude/turn-prepare-args.ts"),
@@ -107,8 +107,8 @@ export const CONNECTOR_HOST_CONTRACTS: Readonly<Record<"claude" | "grok" | "code
   },
   codex: {
     engine: "codex",
-    checkedPin: "0.174.0",
-    measuredOn: "0.174.0",
+    checkedPin: "0.180.0",
+    measuredOn: "0.180.0",
     flags: {
       "app-server": { since: "0.160.0", source: "the app-server the Codex catalog and identity reads start (server/drivers/codex-catalog.ts)" },
     },

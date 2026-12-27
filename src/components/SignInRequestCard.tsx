@@ -136,7 +136,8 @@ export function SignInRequestCard({
       <div dir="ltr" className="break-all text-[20px] font-semibold leading-7 text-ink" data-testid="sign-in-site">{card.site}</div>
       {card.reason && (
         <blockquote className="mt-1.5 border-s-2 border-hairline ps-2.5 text-[13px] leading-snug text-ink-secondary">
-          <bdi dir="auto">“{card.reason}”</bdi> <span className="text-ink-tertiary">— {botName}</span>
+          <bdi dir="auto">{card.reason}</bdi>
+          <footer className="text-[12px] text-ink-tertiary">{botName}</footer>
         </blockquote>
       )}
       <p className="mt-2 text-[12.5px] leading-snug text-ink-secondary">{t(where, { name: botName })}</p>

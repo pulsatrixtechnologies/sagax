@@ -127,9 +127,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 ### 2.2 Conversation et compositeur
 
 Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
-du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
-ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
-code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+du texte du message. Comme le bloc de code sans nom de fichier, il ne garde aucune bande
+libre au-dessus. À la souris, seuls la copie du code et un petit bouton d'outils se
+montrent au survol, à un endroit sans texte ; les autres outils s'ouvrent par-dessus le
+contenu quand le pointeur est sur ce bouton, ou au focus clavier sur un outil. Au
+toucher et en mode Personnaliser, les outils gardent leur rangée. Le tableau agrandi et
+le code avec nom de fichier gardent leur barre.
 
 **Bureau.**
 

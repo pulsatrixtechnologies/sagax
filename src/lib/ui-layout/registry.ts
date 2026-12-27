@@ -43,6 +43,10 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "create-markdown" ? "botPanel.library.kind.document"
     : id === "create-presentation" ? "pages.kind.presentation"
     : id === "create-design" ? "pages.kind.design"
+    : id === "placesPinned" ? "sidebar.section.pinned"
+    : id === "placesMore" ? "sidebar.places.more"
+    : id === "placesAll" ? "sidebar.places.showAll"
+    : id === "placesRecents" ? "sidebar.recents.title"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
@@ -532,7 +536,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",
-    components: Object.freeze(placeComponents),
+    components: Object.freeze([...placeComponents, { id: "more", labelKey: "chat.more" as const, hideable: true, fixed: false }]),
   },
 };
 
@@ -578,6 +582,5 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
-  if (zoneId === "places") return [...LISTED_PLACE_IDS];
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

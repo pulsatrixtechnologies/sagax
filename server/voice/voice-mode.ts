@@ -1068,7 +1068,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   if (!keys.length) {
     if (action === "voices" && isUnkeyedVoice(picked)) return json(res, 404, { voices: [], provider: picked, ...unreachable() });
     if (localCall && !speaker.disabled && refusedCause !== "payer_disabled") return json(res, 503, unreachable());
-    return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
+    const refusal = refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra);
+    return json(res, 403, action === "voices" ? { ...refusal, voices: [] } : refusal);
   }
   /** Report the provider refusal without exposing credentials. */
   const failed = (what: string, error: unknown) => {

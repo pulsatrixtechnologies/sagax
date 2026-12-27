@@ -418,7 +418,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
       await waitForExit(child, { signal: "SIGTERM" });
       await startServer();
     }
-  });
+  }, 45_000); // it restarts the server, as the two beside it do
 
   it("executes and attaches only for the current VM owner, respecting takeover and expiry", async () => {
     const { bots, group } = await room();

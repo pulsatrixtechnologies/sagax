@@ -4,6 +4,7 @@
 // mounts are not exactly its own choice is never started or used.
 import { randomBytes } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -61,15 +62,18 @@ function choices(): Record<string, SavedRow[]> {
 
 export function desktopFolders(key: string): DesktopFolder[] {
   const rows = (choices()[key] ?? []).filter(row => row.access !== "withdrawn");
-  if (!rows.some(row => row.access === "read" && !row.identity)) return rows;
   // A read share saved before identities were kept: record its directory on
   // first use. An edit share is never completed here, the person chooses it again.
+  return recordReadFolders(key, rows, row => !row.identity);
+}
+
+function recordReadFolders(key: string, rows: DesktopFolder[], due: (row: DesktopFolder) => boolean): DesktopFolder[] {
   let recorded = false;
   const next = rows.map(row => {
-    if (row.access !== "read" || row.identity) return row;
+    if (row.access !== "read" || !due(row)) return row;
     try {
       const identity = folderIdentity(row.folder);
-      recorded = true;
+      recorded ||= identity !== row.identity;
       return { ...row, identity };
     } catch {
       return row; // unavailable now: statusProblem names it
@@ -77,6 +81,13 @@ export function desktopFolders(key: string): DesktopFolder[] {
   });
   if (recorded) save(key, next);
   return next;
+}
+
+/** At each launch or change, take the directories shared to read as they are
+ * now: a volume gets another device number each time it is mounted. An edit
+ * share is allowed again by the person instead (sharedFolderRetry). */
+export function renewReadFolders(key: string, rows: DesktopFolder[]): DesktopFolder[] {
+  return stillSaved(key, rows) ? recordReadFolders(key, rows, () => true) : rows;
 }
 
 export function desktopSharedFolder(key: string): string | null {
@@ -117,25 +128,25 @@ export function settleWithdrawals(key: string): void {
 }
 
 const changedFolder = () => refusal("shared_folder_changed", "The shared folder changed. Choose it again.");
+const CHOOSE_AGAIN = "Choose the shared folder again to let this desktop edit it";
 
-/** An edit share saved without its directory's identity. */
-const unchosen = (rows: DesktopFolder[]) => rows.find(row => row.access === "edit" && !row.identity);
+/** An edit share whose directory is not the saved one, or was saved without it. */
+const editToAllow = (rows: DesktopFolder[]) => rows.find(row => row.access === "edit" && staleFolder([row]));
 
 export function chooseAgainProblem(rows: DesktopFolder[]): string | null {
-  return unchosen(rows) ? "Choose the shared folder again to let this desktop edit it" : null;
+  const row = editToAllow(rows);
+  return row ? sharedFolderProblem(row.folder) ?? CHOOSE_AGAIN : null;
 }
 
-const staleRefusal = (rows: DesktopFolder[]) => {
-  const problem = chooseAgainProblem(rows);
-  return problem ? refusal("shared_folder_choose_again", problem) : changedFolder();
-};
+const staleRefusal = (rows: DesktopFolder[]) =>
+  rows.some(row => row.access === "edit" && !row.identity) ? refusal("shared_folder_choose_again", CHOOSE_AGAIN) : changedFolder();
 
 /** The folder change the person can send again to put this desktop right. */
 export function sharedFolderRetry(key: string): { folder: string; change: FolderChange } | null {
   const rows = desktopFolders(key);
   const [folder] = withdrawals(key);
   if (folder) return { folder, change: rows.some(item => item.folder === folder) ? "read" : "remove" };
-  const row = unchosen(rows);
+  const row = editToAllow(rows);
   return row ? { folder: row.folder, change: "edit" } : null;
 }
 
@@ -150,7 +161,13 @@ function folderIdentity(folder: string): string {
   throw changedFolder();
 }
 
+/** Whether a desktop may no longer be used with these folders. A folder to read
+ * counts by its path: its identity is only compared within one launch. */
 export function staleFolder(rows: DesktopFolder[]): boolean {
+  return rows.some(row => row.access === "read" ? sharedFolderProblem(row.folder) !== null : movedFolder([row]));
+}
+
+function movedFolder(rows: DesktopFolder[]): boolean {
   try {
     return rows.some(row => folderIdentity(row.folder) !== row.identity);
   } catch {
@@ -164,7 +181,7 @@ function stillSaved(key: string, rows: DesktopFolder[]) {
 
 export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
   for (const row of rows) if (row.access === "read") assertSharedFolderAvailable(row.folder);
-  if (!stillSaved(key, rows) || staleFolder(rows)) throw staleRefusal(rows);
+  if (!stillSaved(key, rows) || movedFolder(rows)) throw staleRefusal(rows);
 }
 
 function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange, pending: string[] = []): DesktopFolder[] {
@@ -250,48 +267,85 @@ export function sharedFolderMountArgs(runtime: Runtime, folder: string | null | 
  * the desktop is the machine's own, never the folder's. */
 const VM_FILE_SHARING = "fuse*|virtiofs|fakeowner|9p";
 
-/** Run inside the mount namespace before the desktop starts, including on
- * restart. An engine on this computer's own kernel shows the folder's device
- * and inode; elsewhere markFolders proves the mount. Never interpolate host
- * paths into this command. */
+/** An engine on this computer's own kernel shows the folder's device and inode. */
+const sameInode = ({ guest, identity }: DesktopFolder) => `case "$(awk -v root=${guest} '$5 == root { for (i = 7; i < NF; i++) if ($i == "-") { print $(i + 1); exit } }' /proc/self/mountinfo)" in ${VM_FILE_SHARING}) ;; *) [ "$(stat -c '%d:%i' ${guest})" = '${identity}' ] || exit 1 ;; esac`;
+
+/** Run inside the mount namespace before a desktop that may edit starts,
+ * including on restart. Never interpolate host paths into this command. A folder
+ * to read is compared by markFolders at each launch instead: this command is
+ * fixed when the desktop is created, and its device number is not. */
 export function editMountChecks(rows: DesktopFolder[], platform: NodeJS.Platform): string[] {
-  return rows.flatMap(({ guest, identity, access }) => {
+  return rows.flatMap(row => {
+    const { guest, identity, access } = row;
     if (!identity || !/^\d+:\d+$/.test(identity) || !/^\/mnt\/shared(?:-\d+)?$/.test(guest)) throw changedFolder();
-    const same = `case "$(awk -v root=${guest} '$5 == root { for (i = 7; i < NF; i++) if ($i == "-") { print $(i + 1); exit } }' /proc/self/mountinfo)" in ${VM_FILE_SHARING}) ;; *) [ "$(stat -c '%d:%i' ${guest})" = '${identity}' ] || exit 1 ;; esac`;
+    if (access === "read") return [];
     const alone = `awk -v root=${guest} '$5 == root && $6 ~ /(^|,)rw(,|$)/ { ok++ } index($5, root "/") == 1 { nested++ } END { exit !(ok == 1 && !nested) }' /proc/self/mountinfo || exit 1`;
-    return [...platform === "linux" ? [same] : [], ...access === "edit" ? [alone] : []];
+    return [...platform === "linux" ? [sameInode(row)] : [], alone];
   });
 }
 
-/** On macOS and Windows every engine runs in a virtual machine, so the proof
- * that a desktop holds the chosen folder is a file: written in the folder under
- * a name nobody knows before the mount, looked for from inside, then removed. A
- * folder shared for reading that this app cannot write in goes without it. */
+/** The marker files of the starts in progress. */
+const marking = new Set<string>();
+const unmark = (path: string) => {
+  try { rmSync(path, { force: true }); } catch { /* the folder went away */ }
+  marking.delete(path);
+};
+
+/** The proof that a desktop holds the folder it may edit is a file: written in
+ * the folder under a name nobody knows before the mount, looked for from inside,
+ * then removed. It holds where the inode seen in the desktop proves nothing (an
+ * engine in a virtual machine). Nothing is ever written in a folder shared to
+ * read: its inode is compared where it can be, on Linux. */
 export function markFolders(rows: DesktopFolder[], platform: NodeJS.Platform) {
   const marked: { path: string; guest: string }[] = [];
-  const remove = () => { for (const { path } of marked) try { rmSync(path, { force: true }); } catch { /* the folder went away */ } };
-  if (platform !== "linux") for (const { folder, guest, access } of rows) {
+  const remove = () => { for (const { path } of marked) unmark(path); };
+  for (const { folder, guest, access } of rows) if (access === "edit") {
     const name = `.sagax-check-${randomBytes(16).toString("hex")}`;
+    const path = join(folder, name);
+    marked.push({ path, guest: `${guest}/${name}` });
+    marking.add(path);
     try {
-      writeFileSync(join(folder, name), "", { flag: "wx", mode: 0o600 });
-      marked.push({ path: join(folder, name), guest: `${guest}/${name}` });
+      writeFileSync(path, "", { flag: "wx", mode: 0o600 });
     } catch {
-      if (access === "read") continue;
       remove();
-      throw mountsUnconfirmed();
+      throw refusal("shared_folder_not_writable",
+        "Sagax could not write in this folder, so the desktop cannot edit it. Check that you can change it, or share it to read only");
     }
   }
+  const compared = platform === "linux" ? rows.filter(row => row.access === "read") : [];
   return {
     remove,
     /** `exec` runs a shell command in the desktop, as its programs' user. A
      * folder that user cannot open gives it nothing to read or write. */
     async confirm(exec: (script: string) => Promise<{ stdout: string }>): Promise<void> {
-      if (!marked.length) return;
-      const looks = marked.map(({ guest }) => `[ ! -x ${guest.slice(0, guest.lastIndexOf("/"))} ] || [ -e ${guest} ] || exit 0`);
-      const seen = await exec([...looks, "echo confirmed"].join("\n")).catch(() => { throw mountsUnconfirmed(); });
-      if (seen.stdout.trim() !== "confirmed") throw changedFolder();
+      if (!marked.length && !compared.length) return;
+      const looks = [
+        ...compared.map(row => `( ${sameInode(row)} ) || { echo changed; exit 0; }`),
+        ...marked.map(({ guest }) => `[ ! -x ${guest.slice(0, guest.lastIndexOf("/"))} ] || [ -e ${guest} ] || exit 0`),
+      ];
+      const seen = await exec([...looks, "echo confirmed"].join("\n"))
+        .catch(() => { throw marked.length ? sharedFolderNotSeen() : mountsUnconfirmed(); });
+      const reply = seen.stdout.trim();
+      if (reply !== "confirmed") throw marked.length && reply !== "changed" ? sharedFolderNotSeen() : changedFolder();
     },
   };
+}
+
+/** At the app's start, remove the marker files that a crash left in the shared
+ * folders: that exact name, empty, and not of a start in progress. */
+export async function sweepFolderMarks(): Promise<void> {
+  const folders = new Set(Object.values(choices()).flat().map(row => row.folder));
+  for (const folder of folders) {
+    if (sharedFolderProblem(folder)) continue;
+    for (const name of await readdir(folder).catch(() => [])) {
+      const path = join(folder, name);
+      if (!/^\.sagax-check-[0-9a-f]{32}$/.test(name) || marking.has(path)) continue;
+      try {
+        const file = lstatSync(path);
+        if (file.isFile() && file.size === 0) unmark(path);
+      } catch { /* gone meanwhile */ }
+    }
+  }
 }
 
 /** Whether every mount at or under the folder is read-only, as the desktop
@@ -303,6 +357,9 @@ export function sharedFolderIsSealed(mountinfo: string, { guest, access }: Deskt
   if (access === "edit") return mounts.length === 1 && mounts[0]?.[4] === guest && mounts[0]?.[5]?.split(",").includes("rw") === true;
   return mounts.some(fields => fields[4] === guest) && mounts.every((fields) => fields[5]?.split(",").includes("ro"));
 }
+
+export const sharedFolderNotSeen = () => refusal("shared_folder_not_seen",
+  "The desktop does not see this folder, so it cannot edit it. Check that the container engine is allowed to share this folder, then try again");
 
 const mountsUnconfirmed = () => refusal("shared_folder_unverified", "The desktop did not confirm its mounts");
 
@@ -324,7 +381,7 @@ export async function changeSharedFolder(
   },
   change?: FolderChange,
 ): Promise<ContainerComputerStatus> {
-  const previous = desktopFolders(target.key);
+  const previous = renewReadFolders(target.key, desktopFolders(target.key));
   if (change === "read" && !previous.some(row => row.folder === folder)) {
     const checked = checkSharedFolder(folder);
     if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400, code: checked.code });
@@ -347,7 +404,7 @@ export async function changeSharedFolder(
     const added = JSON.stringify(next) !== JSON.stringify(kept);
     const add = (runtime: Runtime | null) => {
       if (!stillSaved(target.key, kept)) throw changedFolder();
-      if (staleFolder(next)) throw staleRefusal(next);
+      if (movedFolder(next)) throw staleRefusal(next);
       if (runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
       save(target.key, next);
     };
@@ -385,11 +442,13 @@ export async function changeSharedFolder(
   const exists = before.container !== "missing";
   if (JSON.stringify(previous) === JSON.stringify(next) && (!exists || before.persistence === "durable")) return before;
   if (before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
-  if (chooseAgainProblem(next)) throw staleRefusal(next);
+  // Another edit share to allow again: this change is saved, and the desktop
+  // waits for that one (sharedFolderRetry).
+  const waiting = next.filter(row => row.folder !== folder && editToAllow([row]));
   if (change && exists) await deps.act("remove");
-  if (!stillSaved(target.key, previous) || staleFolder(next)) throw changedFolder();
+  if (!stillSaved(target.key, previous) || movedFolder(next.filter(row => !waiting.includes(row)))) throw changedFolder();
   save(target.key, next);
-  const running = before.container === "running" && before.image;
+  const running = before.container === "running" && before.image && !waiting.length;
   try {
     if (!exists) return await deps.status();
     const removed = change ? await deps.status() : await deps.act("remove");

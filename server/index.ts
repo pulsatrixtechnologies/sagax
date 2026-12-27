@@ -1901,6 +1901,7 @@ import { createHoldBootEngineSlot } from "./index-leaves/holdBootEngineSlot.ts";
 import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabilityIsActive.ts";
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
 import { createLocalVmActions } from "./index-leaves/localVmActions.ts";
+import { sweepFolderMarks } from "./computer/desktop-shared-folder.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
 import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
@@ -30619,6 +30620,7 @@ ROUTES.push(createTemporaryAgentRoutes({
   }
 }));
 setTimeout(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, 30_000).unref?.();
+void sweepFolderMarks().catch(reportBackgroundError);
 setInterval(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, TEMP_AGENT_SWEEP_MS).unref?.();
 const agentApiCallerBot = (caller: AgentCaller) => (caller.kind === "bot" ? store.bot(caller.id) ?? null : null);
 /** #4632: the files the server staged for this conversation's sends

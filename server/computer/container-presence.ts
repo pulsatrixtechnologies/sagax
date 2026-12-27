@@ -88,13 +88,13 @@ export const enginesToConfirm = (key: string, installed: Runtime[]): Runtime[] =
   makersOf(key).filter(engine => installed.includes(engine));
 
 /** Look for one desktop in every engine, its makers first. `absent` only when
- * each gave a definite answer. A stopped engine runs no desktop, unless it may
+ * each gave a definite answer, `unanswered` those that did not. A stopped engine runs no desktop, unless it may
  * have made this one: that one is asked, so it has to answer. */
 export async function findDesktop(
   runner: CommandRunner,
   target: { key: string; containerName: string },
   engines: { preferred: Runtime; up: Runtime[]; installed: Runtime[] },
-): Promise<{ engine: Runtime; absent: boolean }> {
+): Promise<{ engine: Runtime; absent: boolean; unanswered: Runtime[] }> {
   const makers = makersOf(target.key);
   const first = makers.includes(engines.preferred) ? engines.preferred
     : makers.find(engine => engines.up.includes(engine)) ?? engines.preferred;
@@ -104,17 +104,17 @@ export async function findDesktop(
     // Not saved: these engines are only asked again.
     try { save({ ...records(), [target.key]: makers.filter(engine => !gone.includes(engine)) }); } catch { /* see above */ }
   };
-  let absent = true;
+  let holder: Runtime | undefined;
+  const unanswered: Runtime[] = [];
   for (const engine of new Set([first, engines.preferred, ...engines.installed])) {
     try {
       await inspectContainer(runner, engine, target.containerName);
-      confirmGone();
-      return { engine, absent: false };
+      holder ??= engine;
     } catch (error) {
       if (containerAbsent(error, engine, target.containerName)) gone.push(engine);
-      else if (!engineStopped(error) || makers.includes(engine)) absent = false;
+      else if (!engineStopped(error) || makers.includes(engine)) unanswered.push(engine);
     }
   }
   confirmGone();
-  return { engine: first, absent };
+  return { engine: holder ?? first, absent: !holder && !unanswered.length, unanswered };
 }

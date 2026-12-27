@@ -135,7 +135,7 @@ it("lets the person choose an edit folder of an earlier version again", async ()
   const host = document.createElement("div");
   const root = createRoot(host);
   await act(async () => root.render(createElement(DesktopFolders, { bot: { id: "one", name: "Ada" } })));
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("earlier version");
+  expect(host.querySelector("[role=alert]")?.textContent).toMatch(/connected again.*earlier version/);
   await act(async () => host.querySelector<HTMLButtonElement>("[data-share-folder]")!.click());
   expect(chosen).toBe(true);
   expect(host.querySelector("[role=alert]")).toBeNull();
@@ -171,5 +171,25 @@ it("names the engine a withdrawal waits for, and still shares another folder", a
   expect(sent).toEqual([{ folder, change: "remove" }, { folder: second, change: "read" }]);
   expect(host.textContent).toContain("Notes");
   expect(alert()).toContain("Plans");
+  await act(async () => root.unmount());
+});
+
+it("says why a folder could not be shared to edit", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const folder = "/Documents/Stage/Plans";
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/instances")) return Response.json({ instances: [] });
+    if (init?.method === "POST") return Response.json({ error: "x", code: "shared_folder_not_writable" }, { status: 409 });
+    return Response.json({ mode: "per-bot", daemonUp: true, container: "running", persistence: "durable", shared_folders: [{ folder, access: "read" }] });
+  }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(DesktopFolders, { bot: { id: "one", name: "Ada" } })));
+  await act(async () => {
+    const select = host.querySelectorAll("select")[1]!;
+    select.value = "edit";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("could not write in this folder");
   await act(async () => root.unmount());
 });

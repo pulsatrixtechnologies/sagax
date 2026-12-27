@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Folder, FolderPlus, Monitor } from "lucide-react";
 import { PANEL_CARD, PANEL_LABEL } from "@/lib/grouped-card";
 import { t } from "@/lib/i18n";
+import { containerEngineNames } from "@/lib/server-error-text";
 import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { PILL, PLAIN_FIELD, PRIMARY_PILL } from "../SettingsPrimitives";
 import { computerInventoryRequest, jsonPostRequest, requestSharedFolder } from "../LocalComputerSection.tsx-parts/inventoryApi";
@@ -10,7 +11,6 @@ import type { LocalVmInventoryPayload, Status } from "../LocalComputerSection.ts
 
 type Desktop = { id: string; name: string };
 type Share = { folder: string; access: "read" | "edit" };
-const ENGINES: Record<string, string> = { docker: "Docker", podman: "Podman", container: "Apple container" };
 type Change = { folder: string; change: Share["access"] | "remove" };
 const selectClass = "min-h-11 min-w-0 max-w-full appearance-none rounded-lg border border-hairline bg-transparent pl-2 pr-6 text-[13px] text-ink";
 const arrow = <ChevronDown aria-hidden size={12} className="pointer-events-none absolute right-2 text-ink-secondary" />;
@@ -139,11 +139,11 @@ function FolderList({ desktop, busy, setBusy }: { desktop: Desktop; busy: boolea
   const visible: Share[] = pending ? [...rows, { folder: pending.folder, access: pending.change === "edit" ? "edit" : "read" }] : rows;
   // A withdrawal still to confirm: retried beside whatever else the person shares.
   const withdrawing = waiting && failed && failed.change !== "edit" ? failed : undefined;
-  const cause = refused ?? (engines.length ? t("desktopFolders.waitingEngines", { engines: engines.map(engine => ENGINES[engine] ?? engine).join(", ") }) : t("desktopFolders.retryEnds"));
+  const cause = refused ?? (engines.length ? t("desktopFolders.waitingEngines", { engines: containerEngineNames(engines) }) : t("desktopFolders.retryEnds"));
   const message = !failed ? null
     : withdrawing ? `${t("desktopFolders.withdrawing", { folder: withdrawing.folder })} ${cause}`
     : waiting ? t("desktopFolders.chooseAgain", { folder: failed.folder })
-    : t(pending ? "desktopFolders.failed" : "vm.sharedFolder.error");
+    : refused ?? t(pending ? "desktopFolders.failed" : "vm.sharedFolder.error");
   return <>
     {!rows.length && <p className="text-[14px] text-ink-secondary">{t("desktopFolders.empty", { name: desktop.name })}</p>}
     <div className={PANEL_CARD + " gap-3 p-3 text-[13px] empty:hidden"}>

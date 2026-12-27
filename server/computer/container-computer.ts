@@ -61,9 +61,11 @@ import {
   editMountChecks,
   markFolders,
   desktopFolders,
+  renewReadFolders,
   SHARED_FOLDER_GUEST,
   sharedFolderIsSealed,
   sharedFolderMountArgs,
+  sharedFolderNotSeen,
   sharedFolderProblem,
   sharedFolderRetry,
   settleWithdrawals,
@@ -635,6 +637,7 @@ export async function containerComputerStatus(
     : null;
   if (found) {
     status.runtime = found.engine;
+    status.unanswered = found.unanswered;
     status.create_supported = createSupported();
   }
 
@@ -984,7 +987,7 @@ export async function containerComputerAction(
   if (folderRefusal) throw Object.assign(new Error(folderRefusal), { status: 409 });
 
   const launching = action === "run" || action === "start";
-  const folders = before.shared_folders ?? [];
+  const folders = launching ? renewReadFolders(target.key, before.shared_folders ?? []) : [];
   if (launching) assertCurrentFolders(target.key, folders);
 
   if (action === "pull") {
@@ -999,28 +1002,29 @@ export async function containerComputerAction(
       assertCurrentFolders(target.key, folders);
       rememberEngine(target.key, runtime, first);
     }
-    const marks = markFolders(launching ? folders : [], platform);
     const args =
       action === "run"
         ? containerRunArgs(runtime, randomBytes(6).toString("base64url"), target, {
           platform,
           resources,
           hostUser: currentHostUser(platform),
-          sharedFolders: before.shared_folders,
+          sharedFolders: folders,
         })
         : action === "remove"
           ? ["rm", runtime === "container" ? "--force" : "-f", target.containerName]
           : [action, target.containerName];
+    const marks = markFolders(folders, platform); // nothing may fail between this and its removal
     try {
       await runner(runtime, args, 2 * 60_000);
-      if (before.shared_folder && runtime !== "container" && launching) {
+      if (folders.length && runtime !== "container") {
         const seen = await runner(runtime, ["exec", target.containerName, "cat", "/proc/self/mountinfo"]).catch(() => null);
-        if (!seen || !before.shared_folders?.every(row => sharedFolderIsSealed(seen.stdout, row))) {
+        const open = folders.filter(row => !seen || !sharedFolderIsSealed(seen.stdout, row));
+        if (open.length) {
           await runner(runtime, ["rm", "-f", target.containerName], 2 * 60_000);
-          throw sharedFolderWritable();
+          throw open.some(row => row.access === "edit") ? sharedFolderNotSeen() : sharedFolderWritable();
         }
       }
-      if (launching && folders.length) {
+      if (folders.length) {
         try {
           await marks.confirm(script => runner(runtime, ["exec", "-u", "cua", target.containerName, "sh", "-c", script]));
           assertCurrentFolders(target.key, folders);

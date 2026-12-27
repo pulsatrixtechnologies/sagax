@@ -60,6 +60,9 @@ export interface ContainerComputerStatus {
    * the person must choose again. `engines`: those that still have to say this
    * desktop is gone, when none of them shows it. */
   shared_folder_retry?: { folder: string; change: FolderAccess | "remove"; engines?: Runtime[] } | null;
+  /** After a look in every engine: those that may still hold the desktop and
+   * did not say, even when another one shows it. */
+  unanswered?: Runtime[];
   shared_folder: string | null;
   shared_folder_guest_path: string;
   viewer_port: number | null;

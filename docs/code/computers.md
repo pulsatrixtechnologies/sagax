@@ -614,14 +614,23 @@ The desktop finds them at `/mnt/shared`, `/mnt/shared-2` and so on.
 - Mounts are fixed at creation: a change creates a running desktop again and
   keeps its workspace. A stopped one is removed and created at its next use.
   A share that fails goes back to the earlier choice.
-- The folder is compared with the saved directory before and after the mount.
-  From inside, on Linux the start command compares its device and inode. On macOS
-  and Windows the engine runs in a virtual machine and shows inodes of its own
-  (Docker Desktop: always other numbers), so `markFolders` writes an empty
-  `.sagax-check-<random>` file in the folder before the mount, looks for it in the
-  desktop, and removes it. A mismatch removes the desktop. Two cases keep only the
-  comparison on the computer: a folder to read that the app cannot write in, and
-  an engine in a virtual machine on Linux.
+- The folder is compared with the saved directory before and after the mount. A
+  volume gets another device number each time it is mounted, so a folder to read
+  is recorded again at each launch while its path is still the chosen one. A
+  folder to edit is not: `shared_folder_retry` asks the person to allow editing
+  again, one folder at a time, and the desktop does not run meanwhile.
+- A folder to edit is also proved from inside, on every platform: `markFolders`
+  writes an empty `.sagax-check-<random>` file in it before the mount, looks for
+  it in the desktop, and removes it. A mismatch removes the desktop. The refusal
+  says why: `shared_folder_not_writable` or `shared_folder_not_seen`. A file that
+  a crash left is removed at the app's next start (`sweepFolderMarks`). On Linux
+  the start command compares the device and inode too.
+- Nothing is ever written in a folder to read: it would change the folder's date
+  and make a synced folder upload and delete a file at every start. On Linux its
+  device and inode are compared from inside after the start. An engine in a
+  virtual machine (macOS, Windows, Docker Desktop on Linux) shows inodes of its
+  own, so there the comparison on the computer, before and after the mount, and
+  the check that every mount is read-only remain. Apple `container` has the first.
 - After Docker or Podman starts it, every mount under a folder to read must be
   read-only, or the desktop is removed (`shared_folder_writable`). A folder to
   edit is mounted alone, without the drives mounted inside it.
@@ -631,6 +640,9 @@ The desktop finds them at `/mnt/shared`, `/mnt/shared-2` and so on.
   still hold each desktop. Each of those has to answer; without a readable record,
   every installed engine has to. An engine that is no longer installed is not
   asked. The entry is forgotten with the bot.
+- Deleting a bot whose desktop may edit asks every engine first (`unanswered` in
+  the status). While one does not answer, nothing is removed, cloud computers
+  included, and the refusal names it (`local_vm_unconfirmed`).
 - `container: "unknown"` means that no engine showed whether the desktop exists.
   Test `desktopExists`, never `!== "missing"`.
 - A folder that holds Sagax's data or saved sign-ins, or is inside one, is

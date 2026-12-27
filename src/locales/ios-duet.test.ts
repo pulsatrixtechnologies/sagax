@@ -16,10 +16,13 @@ it("translates Duet setup, conversation and Customize in Brazilian Portuguese", 
     "Hidden with the call menu, opening another conversation still hangs up.",
     "The last way back to Customize cannot be hidden.",
     "All topics",
+    "New session",
+    "Everything, your main thread",
+    "%lld active",
   ]) {
     const unit = strings[key].localizations["pt-BR"]?.stringUnit;
     expect.soft(unit?.state, key).toBe("translated");
     expect.soft(unit?.value, key).toMatch(/\S/);
-    expect.soft(unit?.value?.match(/%@/g), key).toEqual(key.match(/%@/g));
+    expect.soft(unit?.value?.match(/%(?:@|lld)/g), key).toEqual(key.match(/%(?:@|lld)/g));
   }
 });

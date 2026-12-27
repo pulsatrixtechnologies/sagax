@@ -665,7 +665,13 @@ describe("endsWithAnnouncement", () => {
 
 describe("announcements across local engines", () => {
   const local = { ...person, localModel: true };
+  it.each(["Opening hours are 9 to 5.", "Checking the logs showed no errors.", "Loading failed."])(
+    "leaves a complete local answer alone: %s", line => {
+      expect(decideUnfinishedTurn([text(line)], local)).toBeNull();
+    },
+  );
   it("re-asks for the same short action as the chat driver", () => {
+    expect(decideUnfinishedTurn([text("Checking why it failed.")], local)).toBe("announced");
     const rows = [text("Opening the report now.")];
     expect(decideUnfinishedTurn(rows, local)).toBe("announced");
     expect(decideUnfinishedTurn(rows, { ...local, actionNudged: true })).toBeNull();

@@ -90,8 +90,12 @@ export function endsWithAnnouncement(text: string, localModel = false): boolean 
   // "I'll find the draft and open it." and "Opening it now..." both read as
   // an action under way; anything longer than a short line is an answer.
   if (sentence.length > 240) return false;
-  return ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence) ||
-    (localModel && /^(?:now )?(?:checking|opening|pulling|looking|searching|navigating|reading|fetching|loading)\b/i.test(sentence));
+  if (ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence)) return true;
+  if (!localModel || !/^(?:now )?(?:checking|opening|pulling|looking|searching|navigating|reading|fetching|loading)\b/i.test(sentence)) return false;
+  // A gerund can be the subject of a result ("Checking the logs showed
+  // no errors"). Keep explicit work in progress ("Checking why it failed").
+  const subject = sentence.split(/\b(?:why|whether|if|how|what|where|when|which|that)\b/i, 1)[0]!;
+  return !/\b(?:is|are|was|were|showed|shows|found|returned|failed|succeeded|completed|revealed)\b/i.test(subject);
 }
 
 // A give-up opens the last sentence too: the bot says it cannot or will not

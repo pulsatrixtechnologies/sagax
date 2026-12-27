@@ -28,7 +28,7 @@ final class ComposerWidthUITests: XCTestCase {
     func testPlusMenuKeepsItsEdgesInsideTheScreen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone menu")
         for keyboard in [false, true] {
-            let app = openChat(chips: false)
+            let app = openChat(chips: false, row: "chat-row.preview-scout")
             continueAfterFailure = false
             if keyboard { openKeyboard(in: app) }
             let state = keyboard ? "keyboard open" : "keyboard closed"
@@ -50,7 +50,7 @@ final class ComposerWidthUITests: XCTestCase {
                 .withOffset(CGVector(dx: 0, dy: 150))
             for _ in 0..<5 {
                 if last.exists && last.isHittable && last.frame.maxY < screen.maxY { break }
-                scroll.swipeUp()
+                scroll.press(forDuration: 0.05, thenDragTo: scroll.withOffset(CGVector(dx: 0, dy: -145)))
             }
             XCTAssertTrue(last.isHittable)
             XCTAssertLessThan(last.frame.maxY, screen.maxY)
@@ -176,7 +176,7 @@ final class ComposerWidthUITests: XCTestCase {
     }
 
     @MainActor
-    private func openChat(extra: [String] = [], chips: Bool = true) -> XCUIApplication {
+    private func openChat(extra: [String] = [], chips: Bool = true, row: String = "chat-row.preview-general-channel") -> XCUIApplication {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -190,16 +190,16 @@ final class ComposerWidthUITests: XCTestCase {
         app.launch()
         // General: nobody working and no approval waiting, so the quick
         // replies show (a bot row can sit under the approval island)
-        let general = app.buttons["chat-row.preview-general-channel"]
-        if !general.waitForExistence(timeout: 10) {
+        let conversation = app.buttons[row]
+        if !conversation.waitForExistence(timeout: 10) {
             // a prewarmed scene restored without the preview arguments
             app.terminate()
             app.launch()
         }
-        XCTAssertTrue(general.waitForExistence(timeout: 10))
+        XCTAssertTrue(conversation.waitForExistence(timeout: 10))
         // the first tap may only put away the "needs you" island
-        general.tap()
-        if !app.buttons["composer-plus"].waitForExistence(timeout: 3) { general.tap() }
+        conversation.tap()
+        if !app.buttons["composer-plus"].waitForExistence(timeout: 3) { conversation.tap() }
         XCTAssertTrue(app.buttons["composer-plus"].waitForExistence(timeout: 10))
         return app
     }

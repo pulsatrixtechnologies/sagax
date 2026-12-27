@@ -1,4 +1,4 @@
-import { CalendarDays, Pause, Play, RotateCw } from "lucide-react";
+import { CalendarDays, Pause, Play, RotateCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cachedDateFormat, scheduleLabel } from "@/lib/schedule-label";
@@ -6,6 +6,7 @@ import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { api, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { UnfinishedRun, WorkStep } from "../../shared/unfinished-work";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLayout";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { useUnfinishedWork } from "./bot-settings/UnfinishedWork";
@@ -55,6 +56,8 @@ function Schedule({ bot }: { bot: Bot }) {
 
 function MainTask({ bot }: { bot: Bot }) {
   const { items, pending, failed, send, load, unavailable } = useUnfinishedWork(bot.id);
+  const dispatch = useStoreDispatch();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [picked, pick] = useState<string>();
   const [saving, save] = useState(false);
   const [error, setError] = useState(false);
@@ -69,17 +72,25 @@ function MainTask({ bot }: { bot: Bot }) {
   const active = running || (direct && paused);
   const review = active ? current : selected;
   const title = active ? threadTitleForDisplay(task.title) || review?.title || t("task.newShort") : review?.title;
-  const control = async (resume: boolean) => {
+  const canDelete = direct && (active || review?.threadId === task.threadId);
+  const control = async (mode: "pause" | "resume" | "delete") => {
+    const resume = mode === "resume";
     save(true);
     setError(false);
     try {
       const path = "/api/bots/" + encodeURIComponent(bot.id);
-      await api(path + (resume ? "/messages" : "/interrupt"), { method: "POST", body: JSON.stringify({
+      if (mode !== "delete" || running) await api(path + (resume ? "/messages" : "/interrupt"), { method: "POST", body: JSON.stringify({
         threadId: bot.threadId, ...(resume ? { text: t("dots.continue"), typed: false, busyMode: "after" } : { mainOnly: true }),
       }) });
-      if (resume) sessionStorage.removeItem(pauseKey);
-      else sessionStorage.setItem(pauseKey, "1");
-      setPaused(!resume);
+      if (mode === "delete") {
+        const deleted = await new Promise<boolean>(onSettled => {
+          dispatch({ type: "deleteTask", botId: bot.id, threadId: bot.threadId, onSettled });
+        });
+        if (!deleted) return;
+      }
+      if (mode === "pause") sessionStorage.setItem(pauseKey, "1");
+      else sessionStorage.removeItem(pauseKey);
+      setPaused(mode === "pause");
       void load();
     } catch { setError(true); }
     finally { save(false); }
@@ -97,10 +108,15 @@ function MainTask({ bot }: { bot: Bot }) {
           dotsRetry: review && !review.paused ? <button type="button" data-work-action="retry" disabled={pending || saving}
             className={action + " bg-raised shadow-sm"} onClick={() => retry(review)}><RotateCw size={16} />{t("botProfile.retry")}</button> : null,
           dotsPause: running ? <button type="button" data-work-action="pause" className={action} disabled={saving || pending}
-            onClick={() => void control(false)}><Pause size={16} />{t("botPanel.routines.pause")}</button> : null,
+            onClick={() => void control("pause")}><Pause size={16} />{t("botPanel.routines.pause")}</button> : null,
           dotsResume: !running && (paused || review?.paused) ? <button type="button" data-work-action="resume" className={action} disabled={saving || pending}
-            onClick={() => review ? retry(review) : void control(true)}><Play size={16} />{t("botPanel.routines.resume")}</button> : null,
+            onClick={() => review ? retry(review) : void control("resume")}><Play size={16} />{t("botPanel.routines.resume")}</button> : null,
+          dotsDeleteTask: canDelete ? <button type="button" data-work-action="delete" className={action + " text-danger"} disabled={saving || pending}
+            onClick={() => setConfirmDelete(true)}><Trash2 size={16} />{t("common.delete")}</button> : null,
         }} />
+        <ConfirmDialog open={confirmDelete && !!canDelete} title={t("task.deleteConfirm")} body={t("task.deleteBody", { title })}
+          confirmLabel={t("task.deleteAria")} onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { setConfirmDelete(false); void control("delete"); }} />
       </div>
     </div> : unavailable ? <button type="button" className={action} onClick={() => void load()}>{t("botProfile.retry")}</button>
       : items && <p className="text-sm text-ink-secondary">{t("botWork.empty")}</p>}
@@ -112,7 +128,7 @@ function MainTask({ bot }: { bot: Bot }) {
 
 export function DotsWorkCard({ bot }: { bot: Bot }) {
   return <BotPanelSections workReview className="gap-2 px-0 pb-0 sm:gap-5 max-lg:px-0" offered={{
-    unfinishedWork: <MainTask key={bot.threadId} bot={bot} />,
+    unfinishedWork: <MainTask key={JSON.stringify([bot.id, bot.threadId])} bot={bot} />,
     routines: <Schedule bot={bot} />,
     taskList: <BotTaskSection botId={bot.id} dots />,
   }} />;

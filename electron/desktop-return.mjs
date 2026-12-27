@@ -57,10 +57,14 @@ export async function writeDesktopFile(target, operation, checkParents) {
     if (operation.transfer) return await receiveReturn(target, operation, data);
     await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
   } catch (error) {
-    // Exclusive opens and links can report EEXIST for a directory too.
-    // Only occupied file names and links should trigger a sibling write.
-    if (operation.exclusive && error.code === "EEXIST" && (await fs.lstat(target)).isDirectory()) {
-      throw new Error("The destination is a folder.", { cause: error });
+    // Windows can report the missing target of a dangling link instead
+    // of EEXIST. Inspect the name itself without following the link.
+    if (operation.exclusive) {
+      const entry = await fs.lstat(target).catch(() => undefined);
+      if (entry?.isDirectory()) throw new Error("The destination is a folder.", { cause: error });
+      if (entry?.isSymbolicLink() && error.code !== "EEXIST") {
+        throw Object.assign(new Error("EEXIST: destination is a symbolic link", { cause: error }), { code: "EEXIST" });
+      }
     }
     throw error;
   }

@@ -57,3 +57,16 @@ test("a directory never triggers a sibling write, including on the last chunk", 
     assert.match(result.content[0].text, /destination is a folder/);
   }
 });
+
+test("a Windows exclusive open that cannot resolve a dangling link reports an occupied name", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const link = path.join(home, "work", "link.txt");
+  fs.symlinkSync(path.join(home, "missing", "target.txt"), link);
+  t.mock.method(fs.promises, "writeFile", async () => {
+    throw Object.assign(new Error("ENOENT: missing target"), { code: "ENOENT" });
+  });
+  const result = await executeBridgeOperation({ action: "write_file", path: link, content: "x", exclusive: true }, deps(home), signal()).catch(bridgeOperationError);
+  assert.match(result.content[0].text, /^EEXIST\b/);
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+});

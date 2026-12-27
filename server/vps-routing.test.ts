@@ -10,8 +10,8 @@
 // SAGAX_EXTRA_PATH: the server runs in its own process, so injection happens
 // where defaultRunner actually looks — argv in, canned inspect JSON out,
 // every invocation appended to a log the assertions read. The agent is the
-// fake ACP CLI in echo-gated mode (see steer-queue.test.ts), whose echo
-// reply carries the FULL prompt and whose gate file gives a deterministic
+// fake ACP CLI in echo-gated mode (see steer-queue.test.ts), whose dump
+// records the full prompt and whose gate file gives a deterministic
 // busy window. The slow-preview regression additionally crosses the old
 // five-second lock deadline before releasing its explicit gate.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -173,6 +173,11 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
   let home: string;
   let stderr = "";
   let gateFile: string;
+  // A model reply that repeats the system instructions can itself claim
+  // an approval. Read the actual input independently of the gated reply.
+  const turnReply = "VPS check finished.";
+  const receivedPrompt = () => (JSON.parse(readFileSync(`${acpDump}.prompt.json`, "utf8")) as Array<{ text?: string }>)
+    .map(block => block.text ?? "").join("\n");
   let acpDump: string;
   let routineReplyFile: string;
   // A second engine with its own gate: a teammate that stays mid-turn
@@ -213,6 +218,7 @@ posixOnly("VPS turn routing e2e (fake ACP fleet + fake docker over SSH)", () => 
     gateFile = join(home, "turn.gate");
     acpDump = join(home, "acp.dump.json");
     routineReplyFile = join(home, "routine.reply.txt");
+    writeFileSync(routineReplyFile, turnReply);
     askerGate = join(home, "asker.gate");
     askerDump = join(home, "asker.dump.json");
     dockerLog = join(fakeBin, "docker.log");
@@ -353,7 +359,7 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Use the existing VPS desktop" })).status).toBe(202);
       await until(async () => {
         const saved = await botById(bot.id);
-        return !saved.busy && saved.messages.some((message: any) => message.text?.startsWith("echo: "));
+        return !saved.busy && saved.messages.some((message: any) => message.text === turnReply);
       }, "the turn on the customized VPS");
       const mounted = mounts(`${acpDump}.mcp.json`);
       expect(mounted.find((tool: any) => tool.name === "computer")?.args).toContain(CONTAINER_ID);
@@ -457,7 +463,7 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       expect((await preview).status).toBe(200);
       await until(async () => {
         const saved = await botById(bot.id);
-        return !saved.busy && saved.messages.some((message: any) => message.text?.startsWith("echo: "));
+        return !saved.busy && saved.messages.some((message: any) => message.text === turnReply);
       }, "the recovered VPS turn");
       const mounted = mounts(`${acpDump}.mcp.json`);
       expect(mounted.find((tool: any) => tool.name === "computer")?.args).toContain(CONTAINER_ID);
@@ -570,18 +576,18 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       // ...and neither can the bot's cloud backend
       expect((await api("PATCH", `/api/bots/${bot.id}`, { cloudBackend: "box" })).status).toBe(409);
 
-      // open the gate: the echo settles carrying the FULL prompt
+      // open the gate: the reply settles after the CLI recorded the full prompt
       writeFileSync(gateFile, "open");
       let snapshot: any;
       await until(async () => {
         snapshot = await botById(bot.id);
         return (
           snapshot?.busy === false &&
-          snapshot.messages.some((m: any) => m.kind === "text" && m.text?.startsWith("echo: "))
+          snapshot.messages.some((m: any) => m.kind === "text" && m.text === turnReply)
         );
-      }, "the echoed turn");
+      }, "the gated turn");
 
-      const echo = snapshot.messages.find((m: any) => m.kind === "text" && m.text?.startsWith("echo: ")).text;
+      const echo = receivedPrompt();
       // the VPS clause, including the disposable-filesystem warning
       expect(echo).toContain("self-hosted remote Linux computer");
       expect(echo).toContain("This is the user's own VPS");
@@ -668,7 +674,7 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
         const routineMessages = (await api("GET", `/api/threads/${completed.threadId}/messages?limit=100`)).body.messages;
         expect(routineMessages.some((message: any) => message.text === routineReply)).toBe(true);
       } finally {
-        rmSync(routineReplyFile, { force: true });
+        writeFileSync(routineReplyFile, turnReply);
       }
 
       // The turn claim is gone, but its durable container remains on the old
@@ -826,12 +832,13 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       expect(sent.status, JSON.stringify(queued)).toBe(200);
       const workThread = queued.receipts?.[0]?.threadId ?? "";
       const replies = async () => ((await api("GET", `/api/threads/${workThread}/messages?limit=100`)).body.messages as any[]) ?? [];
-      // Its turn either runs (and echoes its prompt) or fails at dispatch.
+      // Its turn either runs (and records its prompt) or fails at dispatch.
       await until(async () => (await replies()).some((message) =>
-        message.text?.startsWith("echo: ") || String(message.tool?.name ?? "").startsWith("error:")), "the teammate's turn");
+        message.text === turnReply || String(message.tool?.name ?? "").startsWith("error:")), "the teammate's turn");
       const thread = await replies();
       expect(thread.filter((message) => String(message.tool?.name ?? "").startsWith("error:"))).toEqual([]);
-      const echo = thread.find((message) => message.text?.startsWith("echo: ")).text as string;
+      expect(thread.some(message => message.text === turnReply)).toBe(true);
+      const echo = receivedPrompt();
       expect(echo).toContain("This bot's VPS computer is unavailable this turn (The Sagax VPS container is stopped)");
       expect(echo).toContain("Open Computer and enable Start VPS automatically");
     } finally {

@@ -93,12 +93,14 @@ describe("px-cache-gc", () => {
 
   it("empties the other environments' targets, least recently used first, before the current one", () => {
     const cache = scratch();
+    // Leave room for directory blocks in du on Linux. After one eviction
+    // the payload is 7000 KiB, below 60% of 12000 even with metadata.
     for (const [env, age] of [["envold", 3], ["envmid", 2], ["envnow", 0]] as const) {
-      file(join(cache, `target/${env}/debug/deps/lib.rlib`), 300);
+      file(join(cache, `target/${env}/debug/deps/lib.rlib`), 3000);
       file(join(cache, `target/${env}/.px-used`), 0, age);
     }
-    file(join(cache, "sccache/blob"), 100);
-    gc(cache, 1200, join(cache, "target/envnow"));
+    file(join(cache, "sccache/blob"), 1000);
+    gc(cache, 12000, join(cache, "target/envnow"));
     expect(existsSync(join(cache, "target/envold"))).toBe(false);
     expect(existsSync(join(cache, "target/envmid/debug/deps/lib.rlib"))).toBe(true);
     expect(existsSync(join(cache, "target/envnow/debug/deps/lib.rlib"))).toBe(true);

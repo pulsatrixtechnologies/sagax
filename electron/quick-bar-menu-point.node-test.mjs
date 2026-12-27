@@ -89,7 +89,7 @@ function setup(t, { conflict = false, enabled = true, permissions = true, truste
     emit("quick:snapshot", source, snapshot(botId));
     if (order !== "show-first") panel.emit("ready-to-show");
   };
-  return { bar, keys, changes, windows, overlays, panels, load, emit, source };
+  return { bar, keys, changes, windows, overlays, panels, load, emit, source, ipcMain };
 }
 
 test("the menu entry reads the key the bar really holds, shown and never registered again", t => {
@@ -281,4 +281,41 @@ test("the composer row is given no key where it only opens the bar", t => {
   assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: null });
   bar.sync(roster, true);
   assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: "Alt+Space" });
+});
+
+// The page's side of the two methods, loaded as written and wired to the real Quick bar.
+const preload = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
+function bridge(ipcMain, source, { mas = false } = {}) {
+  let api;
+  const event = () => ({ sender: source, senderFrame: source.mainFrame });
+  vm.runInNewContext(preload, {
+    process: { platform: "darwin", mas, argv: ["--omb-local-origin=http://127.0.0.1:1"] },
+    location: { origin: "http://127.0.0.1:1" }, navigator: {},
+    require: () => ({
+      ipcRenderer: {
+        on() {}, removeListener() {}, invoke: async () => {},
+        send: (channel, data) => { ipcMain.emit(channel, event(), data); },
+        sendSync: channel => { const sent = event(); ipcMain.emit(channel, sent); return sent.returnValue; },
+      },
+      contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+      webUtils: { getPathForFile: () => "" },
+    }),
+  });
+  return api.quickBar;
+}
+
+test("the page's bridge reads the pointing key and starts pointing for its bot", t => {
+  const { ipcMain, source, overlays, load } = setup(t);
+  const page = bridge(ipcMain, source);
+  assert.equal(page.pointing()?.shortcut, "Alt+Space");
+  page.point("wren");
+  load();
+  assert.equal(overlays().length, 1);
+});
+
+test("the Mac App Store build's bridge offers neither", t => {
+  const { ipcMain, source } = setup(t);
+  const page = bridge(ipcMain, source, { mas: true });
+  assert.equal(page.pointing, undefined);
+  assert.equal(page.point, undefined);
 });

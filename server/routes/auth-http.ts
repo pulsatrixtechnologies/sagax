@@ -55,6 +55,7 @@ export interface AuthPublicRouteDeps {
       fallbackLabel?: string;
       attemptId?: string;
       browser?: boolean;
+      remoteSession?: boolean;
     }): { ok: true; token: string; session: PublicSession } | { ok: false; status: number; error: string; code?: string; retryAt?: number };
     previewBrowserSignIn(code: string): unknown | null;
     previewSignInPrincipal(code: string): { expiresAt: number; principalId: string } | null;
@@ -164,6 +165,8 @@ export function createAuthPublicRoutes(deps: AuthPublicRouteDeps): PreAuthRouteH
       const label = typeof body?.label === "string" ? body.label : "";
       const attemptId = typeof body?.attemptId === "string" ? body.attemptId : undefined;
       const browser = body?.browser === true;
+      // #9646: a one-time link to a remote session, for a script: never this browser's cookie
+      const remoteSession = body?.remoteSession === true;
       if (body?.preview === true) {
         if (browser) {
           const preview = deps.sessions.previewBrowserSignIn(code);
@@ -174,11 +177,13 @@ export function createAuthPublicRoutes(deps: AuthPublicRouteDeps): PreAuthRouteH
         return json(res, 200, { expiresAt: peek.expiresAt, ...deps.sessionPersonFields(peek.principalId) });
       }
       if (browser && !wantsCookie) return json(res, 400, { error: "a browser sign-in sets this browser's cookie; send cookie: true" });
+      if (remoteSession && (browser || wantsCookie)) return json(res, 400, { error: "a remote session link gives a bearer token; send neither browser nor cookie" });
       const result = deps.sessions.exchange({
         code,
         label,
         attemptId,
         browser,
+        remoteSession,
         source: requestSource(req),
         fallbackLabel: labelFromUserAgent(req.headers["user-agent"]),
       });

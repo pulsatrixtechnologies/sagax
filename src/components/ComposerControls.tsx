@@ -207,6 +207,8 @@ export function ComposerPlusMenu({
         title={t("composer.plus.aria")}
         disabled={disabled}
         data-composer-plus=""
+        // where focus goes back when the draft's player closes (#9709)
+        data-read-aloud-trigger=""
         data-tour="composer-plus"
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {

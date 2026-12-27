@@ -18,6 +18,7 @@ import type { InternalRouteHandler } from "./internal-route.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PublishRemoteSession, RemoteSessionService } from "../remote-support/remote-sessions.ts";
 import { remoteCallerIsAgent } from "./remote-session-files.ts";
+import { answerRemoteSessionLink, type RemoteSessionLinkDeps } from "./remote-session-link.ts";
 import { consumeRemoteExecApproval, remoteCommandReadOnly } from "../remote-support/remote-session-exec.ts";
 
 const LIST = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions$/;
@@ -25,6 +26,7 @@ const ONE = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})(?:\/(c
 // Each POST has its own policy row, separate from the session GETs.
 const RESUME = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/resume$/;
 const LATENCY = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/latency$/;
+const LINK = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/link$/;
 const UPLOAD_JSON_MAX = 12_000_000;
 
 const publishBody = z.object({
@@ -97,6 +99,8 @@ export function createRemoteSessionRoutes(deps: {
   renew?(principalId: string, botId: string, options: { origin?: import("../remote-support/remote-support-local.ts").HostOrigin; hostId?: string; scope: string; rights: string }): Promise<{ session: string; botId: string; code?: string } | null>;
   sessions: RemoteSessionService;
   principalId(auth: RequestAuth): string | undefined;
+  /** #9646: how a one-time link to a session is made. */
+  links?: RemoteSessionLinkDeps;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody: readJson }) => {
     const resume = method === "POST" ? RESUME.exec(path) : null;
@@ -108,6 +112,14 @@ export function createRemoteSessionRoutes(deps: {
       const measured = await deps.sessions.measureLatency(latencyPrincipal, latency[1]!, latency[2]!);
       if (!measured) return json(res, 404, { error: "That remote session is not open." });
       return json(res, 200, { session: measured });
+    }
+
+    const link = method === "POST" ? LINK.exec(path) : null;
+    if (link && deps.links) {
+      const owner = deps.principalId(auth);
+      if (!owner) return json(res, 401, { error: "Sign in to use a remote session." });
+      const view = deps.sessions.list(owner, link[1]!).find((row) => row.id === link[2]!);
+      return answerRemoteSessionLink(deps.links, { req, res, auth, json }, owner, link[1]!, view);
     }
 
     const list = LIST.exec(path);

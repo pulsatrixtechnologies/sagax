@@ -63,7 +63,7 @@ type Kind =
   | "whosAround" | "rooms" | "postRoom" | "startThread" | "closeThread" | "listThreads"
   | "renameThread" | "messagePerson" | "createRoom"
   | "memory" | "memorySearch" | "readConversations" | "routine" | "skill"
-  | "attachFile" | "react" | "card" | "voiceNote" | "readResult" | "phone";
+  | "attachFile" | "react" | "card" | "voiceNote" | "readResult" | "phone" | "usage";
 
 /** Claude and ACP built-ins, by their exact name. */
 const BUILTIN: Record<string, Kind> = {
@@ -103,6 +103,7 @@ const BARE: Record<string, Kind> = {
   check_delegation: "checkDelegation", wait_delegation: "checkDelegation", await_turn: "checkDelegation", send_status: "checkDelegation",
   list_bots: "whosAround", list_room_targets: "whosAround", list_agents: "whosAround", find_agents: "whosAround", list_team_setup: "whosAround", list_org_members: "whosAround",
   list_rooms: "rooms",
+  org_usage: "usage",
   post_to_room: "postRoom",
   // #2118: a message to a person lands in their group with the owner
   message_user: "postRoom",

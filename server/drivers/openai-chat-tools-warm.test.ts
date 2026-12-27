@@ -17,6 +17,11 @@ describe("openai-chat tools warm cache", () => {
   const fixtureSession = () => ({ definitions: [], skipped: [], validate() {}, view() { return { title: "Fixture", input: {}, ask: false }; },
     async execute() { return { text: "ok", ok: true }; }, async close() {} });
 
+  it("keeps the settings profile in the fingerprint of a warm tool process", () => {
+    const opts = { computerUse: false, toolLimit: 10 };
+    expect(chatToolsFingerprint({}, opts)).not.toBe(chatToolsFingerprint({}, { ...opts, settingsProfile: "confined" }));
+  });
+
   it("uses the shared LRU and never evicts mounts claimed by an active turn", async () => {
     const budget = new WarmResourceBudget({ intervalMs: 0, limits: { count: 1, bytes: 1000 * MiB, personCount: 10, personBytes: 1000 * MiB, followUpMs: 0 } });
     const cache = createWarmToolSessions({ budget });

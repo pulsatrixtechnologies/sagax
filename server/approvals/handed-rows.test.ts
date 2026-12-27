@@ -18,7 +18,7 @@ function deps(path: HandedMessage[], over: Partial<HandedDeps> = {}, viewer = "a
     path: () => path,
     confidential: () => false,
     ownerId: () => "ada",
-    starterId: () => undefined,
+    conversationPerson: () => undefined,
     shared: () => true,
     isViewer: (person) => person === viewer,
     mayAnswer: () => true,
@@ -70,7 +70,7 @@ describe("work handed to a person", () => {
   it("reads past a bot's line to the person, else the conversation's starter, else the owner", () => {
     const peer = { id: "peer", at: 15, role: "user", peerAsk: { name: "Echo" } } as HandedMessage;
     expect(handedRows(deps([asked("grace"), peer, signIn()], {}, "grace"), [])).toHaveLength(1);
-    expect(handedRows(deps([signIn()], { starterId: () => "grace" }, "grace"), [])).toHaveLength(1);
+    expect(handedRows(deps([signIn()], { conversationPerson: () => "grace" }, "grace"), [])).toHaveLength(1);
     expect(handedRows(deps([signIn()], {}, "ada"), [])).toHaveLength(1);
     expect(handedRows(deps([signIn()], {}, "grace"), [])).toEqual([]);
   });
@@ -78,7 +78,7 @@ describe("work handed to a person", () => {
   it("passes over a saved person and an asker who cannot answer in the run", () => {
     const path = [asked("eve"), key({ savedFor: "ada" }), signIn()];
     const access: Partial<HandedDeps> = {
-      starterId: () => "grace",
+      conversationPerson: () => "grace",
       mayAnswer: (_threadId, person) => !person || person === "grace",
     };
     expect(handedRows(deps(path, access, "grace"), []).map((row) => row.messageId)).toEqual(["key", "card"]);

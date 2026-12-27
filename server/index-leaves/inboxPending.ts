@@ -65,12 +65,14 @@ function handedDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer): Hand
     path: (threadId) => host.store.activePath(threadId),
     confidential: (threadId) => host.store.isConfidentialThread(threadId),
     ownerId: (bot, threadId) => host.approvalOwnerId(bot, threadId),
-    starterId: (threadId) => host.threadStarters.get(threadId),
+    conversationPerson: (bot, threadId) => host.store.groupByThread(threadId)
+      ? host.threadStarters.get(threadId)
+      : host.attentionPerson(bot, threadId) ?? host.threadStarters.get(threadId),
     // an organization server keeps no sign-in list: sharedMembership is false there
     shared: () => host.teamMemoryShared(),
     isViewer: (person) => person.toLowerCase() === viewer.principalId.toLowerCase()
       || (auth.kind === "session" && (person === host.personKey(auth.session) || person === host.legacyPersonKey(auth.session))),
-    mayAnswer: (threadId) => host.viewerMayAnswerOnThread(threadId, viewerId),
+    mayAnswer: (threadId, person = viewerId) => host.viewerMayAnswerOnThread(threadId, person),
     place: (bot, threadId) => {
       const group = host.store.groupByThread(threadId);
       const title = task(bot.id, threadId)?.title;

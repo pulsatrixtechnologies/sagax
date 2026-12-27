@@ -27,12 +27,12 @@ export interface HandedDeps {
   path(threadId: string): readonly HandedMessage[];
   confidential(threadId: string): boolean;
   ownerId(bot: HandedBot, threadId: string): string;
-  starterId(threadId: string): string | undefined;
+  conversationPerson(bot: HandedBot, threadId: string): string | undefined;
   /** More than one person uses this server. */
   shared(): boolean;
   isViewer(person: string): boolean;
-  /** The viewer may answer a card of that conversation. */
-  mayAnswer(threadId: string): boolean;
+  /** Check a candidate, or the current viewer when omitted. */
+  mayAnswer(threadId: string, person?: string): boolean;
   place(bot: HandedBot, threadId: string): { roomName?: string; threadTitle?: string; routineName?: string };
   project(threadId: string, message: HandedMessage): unknown;
 }
@@ -47,10 +47,12 @@ function recipient(deps: HandedDeps, bot: HandedBot, threadId: string, before: r
   if (deps.confidential(threadId)) return deps.ownerId(bot, threadId);
   // whose vault answers a saved-login card, or who a saved key is for
   const saved = card.secret?.vault?.principalId || card.secret?.product?.for || card.secret?.savedFor;
-  if (saved) return saved;
+  if (saved && deps.mayAnswer(threadId, saved)) return saved;
   // a bot's line, a routine or a webhook names nobody
   const asker = before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;
-  return asker ?? deps.starterId(threadId) ?? deps.ownerId(bot, threadId);
+  if (asker && deps.mayAnswer(threadId, asker)) return asker;
+  const person = deps.conversationPerson(bot, threadId);
+  return person && deps.mayAnswer(threadId, person) ? person : deps.ownerId(bot, threadId);
 }
 
 /** A row already in the box that is this card told another way. */

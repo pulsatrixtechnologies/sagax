@@ -7,6 +7,7 @@ import { mcpIdentityEnv, mcpPolicyEnv } from "../mcp/mcp-permissions.ts";
 import { personDisplayName } from "../people/viewer-identity.ts";
 import { phoneToolTurn } from "../phone/phone-tools.ts";
 import * as tts from "../tts/index.ts";
+import { botNoteVoice } from "./voiceFor.ts";
 import { join } from "node:path";
 export type Host = Record<string, any>;
 
@@ -103,7 +104,8 @@ function agentsIntegration(
         const owner = host.providerAccountOwner(host.turnMediaPrincipal(threadId) ?? host.effectiveBotOwner(speaking ?? {}));
         const held = owner ? host.perspicaxDirectory?.providerKeys(owner.sub) ?? [] : [];
         const ownVoice = ["elevenlabs", "fish", "xai"].some((provider) => held.includes(provider));
-        return (ownVoice || tts.voiceReady(host.cfg, speaking?.voice, { xaiKeyGiven: given })) && speaking?.voiceNotes !== false ? "1" : "0";
+        const voice = speaking ? botNoteVoice(host, speaking, host.effectiveBotOwner(speaking)) : undefined;
+        return (ownVoice || tts.voiceReady(host.cfg, voice, { xaiKeyGiven: given })) && speaking?.voiceNotes !== false ? "1" : "0";
       })(),
       // end_call is offered only while this thread is on a live phone call.
       // The route re-checks; a turn that is not a call never sees the tool.

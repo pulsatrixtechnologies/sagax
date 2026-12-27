@@ -139,14 +139,14 @@ export const CODEX_HOST_TOOLS: readonly string[] = [
   "exec_command", "write_stdin", "shell", "local_shell", "view_image", "apply_patch",
 ];
 
-/** What a withheld Codex 0.160.0 turn offers the model besides apply_patch:
+/** What a withheld Codex turn offers the model besides apply_patch:
  * MCP resources and tool search (Sagax's MCP servers only), a question to
- * the person, the goal, and OpenAI's hosted web search. Codex takes no tool
+ * the person, the goal, available agent models and hosted web search. Codex takes no tool
  * allowlist, so the pinned inventory test (engine-tools.test.ts) catches a
  * tool a new release adds. */
 export const CODEX_ORG_TOOLS: readonly string[] = [
   "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "tool_search",
-  "request_user_input", "get_goal", "create_goal", "update_goal", "web_search",
+  "list_agent_models", "request_user_input", "get_goal", "create_goal", "update_goal", "web_search",
 ];
 
 /** Codex server requests that would act on this machine. Declined outright

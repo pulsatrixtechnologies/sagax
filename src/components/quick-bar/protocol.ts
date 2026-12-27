@@ -28,8 +28,10 @@ export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">
 /** What the menu of the menu bar item shows: each own bot's row ("Name · Role" in `label`) and the menu's texts. */
 export type QuickMenu = {
   scope: string;
+  /** The person's layout opens the bar on a quick entry: its key does not start pointing there. */
+  quickEntry?: true;
   bots: { id: string; name: string; label: string; unread: boolean; busy?: boolean; waiting?: boolean; icon?: string }[];
-  labels: { unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
+  labels: { unavailable: string; bar: string; point: string; app: string; usage: string; settings: string; quit: string };
 };
 export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" | "relaunch" | "accessibility" | "screen";
 export type PermissionView = {

@@ -32,6 +32,8 @@ export interface ServerSession {
   expiresAt: number;
   /** An application the person authorized (#9826): the team and the actions it was given. */
   application?: { space: { name: string }; actions: string[] };
+  /** Opened by a one-time link: this remote session and nothing else (#9646). */
+  remoteSession?: { id: string };
 }
 
 /** The key of the row a session gets when no listed device answers for it. */
@@ -50,8 +52,9 @@ const APPLICATION_ACTION: Record<string, LocaleKey> = {
 };
 
 /** What a session may do here, under its name: an application's team and
- * actions, else the scope of a signed-in device. */
-function sessionGrant({ application, scopes }: ServerSession): string {
+ * actions, the one remote session of a link, else the scope of a signed-in device. */
+function sessionGrant({ application, remoteSession, scopes }: ServerSession): string {
+  if (remoteSession) return t("remoteSession.terminal");
   if (!application) return t(scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client");
   const actions = application.actions.flatMap((action) => APPLICATION_ACTION[action] ? [t(APPLICATION_ACTION[action])] : []);
   return [t("myDevices.application.team", { team: application.space.name }), ...actions].join(" · ");
@@ -60,7 +63,7 @@ function sessionGrant({ application, scopes }: ServerSession): string {
 /** The row of each session: this window's own session is this device's row
  * when the list has one; a session labelled as a listed device is that
  * device's; any other gets a row of the same list. One session per row. An
- * application is never a device, whatever its name. */
+ * application or a remote session link is never a device, whatever its name. */
 function rowOfSession(devices: readonly DeviceListRow[], sessions: readonly ServerSession[], current: string | null): Map<string, string> {
   const rows = new Map<string, string>();
   const taken = new Set<string>();
@@ -71,7 +74,7 @@ function rowOfSession(devices: readonly DeviceListRow[], sessions: readonly Serv
   }
   for (const session of sessions) {
     if (rows.has(session.id)) continue;
-    const match = session.application ? undefined : devices.find((device) => !taken.has(device.key) && sessionIdentity(device.name) === sessionIdentity(session.label));
+    const match = session.application || session.remoteSession ? undefined : devices.find((device) => !taken.has(device.key) && sessionIdentity(device.name) === sessionIdentity(session.label));
     if (match) taken.add(match.key);
     rows.set(session.id, match?.key ?? sessionRowKey(session.id));
   }

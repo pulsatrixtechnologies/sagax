@@ -23,6 +23,24 @@ export function shouldResumeBottomFollow({
   return !following && scrollTop > previousScrollTop && distanceFromBottom < BOTTOM_FOLLOW_THRESHOLD;
 }
 
+const READER_OPENS = "sagax:reader-opens";
+
+/** The reader opens something inside a row: the pane stops following its end,
+ * which would carry what they just opened out of view (#10173). */
+export function readerOpens(element: Element | null): void {
+  element?.dispatchEvent(new CustomEvent(READER_OPENS, { bubbles: true }));
+}
+
+/** Calls `leave` when something is opened in the pane by {@link readerOpens}. */
+export function useReaderOpens(scrollRef: RefObject<HTMLElement | null>, leave: () => void): void {
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    scroller.addEventListener(READER_OPENS, leave);
+    return () => scroller.removeEventListener(READER_OPENS, leave);
+  });
+}
+
 interface BottomFollowScroller {
   scrollHeight: number;
   scrollTop?: number;

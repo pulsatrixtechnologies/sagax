@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { shellPanelCard, useMarkedRef } from "@/lib/shell-facts";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
@@ -48,6 +49,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const cardRef = useMarkedRef(ref, shellPanelCard);
   const dispatch = useStoreDispatch();
   const bridge = useDesktopBridgeStatus();
   const [library, setLibrary] = useState(false);
@@ -72,7 +74,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
     return () => document.removeEventListener("mousedown", away);
   }, [onClose, confirmDelete, channel, customizing]);
   return (
-    <div ref={ref} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id}
+    <div ref={cardRef} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id}
       onKeyDown={(event) => {
         // Portalled dialogs and the computer's menu handle Escape on window. Keep the panel behind them open.
         if (event.key === "Escape" && (confirmDelete || channel || document.querySelector('[role="menu"]'))) event.preventDefault();

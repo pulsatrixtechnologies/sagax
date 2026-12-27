@@ -30,6 +30,8 @@ import type { SeenFace } from "../SeenBy";
 import { useChatRows, type ListedItem } from "./types";
 import { DRAWN_TAIL_ROWS, TranscriptRow, TRANSCRIPT_ROW_ESTIMATE, transcriptRowKey } from "./MessagesListItem";
 import { listedItemMessages, transcriptRowNeighbours } from "./transcript-row-neighbours";
+import { packRunStamps } from "./run-stamp";
+import { runStamps } from "@/lib/run-stamps";
 import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { foldsLiveTurn } from "@/lib/tool-liveness";
@@ -214,6 +216,7 @@ export const MessagesList = memo(function MessagesList({
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as ListedItem[];
     return joinReplyToolRun(rows, lastBotTextId, unreadDividerId);
   }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces, appleMobileWeb, liveTurns, lastBotTextId, unreadDividerId]);
+  const stamps = useMemo(() => runStamps(transcript, liveTurns), [transcript, liveTurns]);
   const windowKey = messages.map((message) => message.id).join("\0");
   const windowIds = useMemo(() => new Set(windowKey ? windowKey.split("\0") : []), [windowKey]);
   const newestMessageId = messages.at(-1)?.id;
@@ -311,6 +314,7 @@ export const MessagesList = memo(function MessagesList({
               {...neighbours[i]!}
               dateReference={neighbours[i]!.dayAt === undefined ? undefined : dateReference}
               item={item}
+              runStamps={packRunStamps(rowMessages.map((row) => row.id), stamps)}
               accessPlace={id ? accessPlaces.get(id) : undefined}
               pinnedHistory={id !== undefined && held.has(id)}
               drawnTail={i >= items.length - DRAWN_TAIL_ROWS}

@@ -281,7 +281,11 @@ it("in the thread, a last line in the fade over the composer is not read", () =>
   });
   show(createElement("div", { "data-approval-column": "" }, inline(card()),
     createElement("div", { "data-composer-dock": "" }, createElement("div", { "data-chat-edge-fade": "bottom" }))) as never);
+  // the conversation is told while the request is open: its jump button makes room (styles.css, #10180)
+  const told = () => host.querySelector("[data-approval-column]")!.hasAttribute("data-request-open");
+  expect(told()).toBe(false);
   press("review");
+  expect(told()).toBe(true);
   expect(button("allow")).toBeNull();
   fade = 120;
   flushSync(() => host.dispatchEvent(new Event("scroll")));

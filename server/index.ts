@@ -352,6 +352,7 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
+import { botOwnVoice, botVoiceChat } from "./voice/shared-bot-speech.ts";
 import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
 import { phoneLineVoice } from "./voice/phone-line-voice.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
@@ -366,7 +367,6 @@ import { createTelemetryRoutes } from "./routes/telemetry.ts";
 import { createTracer } from "./telemetry/otel.ts";
 import { createAgentSpans } from "./telemetry/agent-spans.ts";
 import { createTelemetrySettingsStore } from "./telemetry/settings-store.ts";
-import { createWebBotAuthRoutes } from "./routes/web-bot-auth.ts";
 import { createGrokBridgeRoutes } from "./routes/grok-bridge.ts";
 import { createGrokBridgeInboundRoutes } from "./routes/grok-bridge-inbound.ts";
 import { askInputDetail } from "./tools/tool-summary.ts";
@@ -378,7 +378,7 @@ import { createBotTailscaleRoutes, botTailscaleScopeFor } from "./routes/bot-tai
 import { BotTailscaleService } from "./bots/bot-tailscale.ts";
 import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
-import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
+import { createPersonOwnRoutes } from "./host/person-own-routes.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
 import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
@@ -1450,7 +1450,7 @@ import { parseHideList, planHiddenAgentThreads, planHiddenBotThreads } from "./t
 import { backgroundIdleMs, planBackgroundSweep, RESERVED_RUN_PREFIX } from "./threads/background-sweep.ts";
 import { MemberLiveText } from "./people/member-live-text.ts";
 import { computersRoutes, type ComputersDeps } from "./org/org-admin-computers.ts";
-import { createOrgAdminRoutes, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
+import { createOrgAdminRoutes, teamPeopleOf, wireAuditRow, type AdminPerson } from "./org/org-admin-routes.ts";
 import { RevocationQueue } from "./auth/idp-revocations.ts";
 import { IDP_SWEEP_INTERVAL_MS, IdpGrantVault, IdpSessionManager, refreshAfterMs, resolveIdpVaultKey, settledWithin } from "./auth/idp-session.ts";
 import { acceptOpenInvitesForEmail, createPublicInviteRoutes, createSoloOrgRoutes, inviteMailMessage, type OrgState } from "./org/org-routes.ts";
@@ -1642,7 +1642,7 @@ import { createCodexConnectorHost, type CodexConnectorLaunch } from "./connector
 import { installMainRuntimeEventSubscriber } from "./runtime-events/dispatcher.ts";
 import { createApplyConfigHttpPatch } from "./routes/config-http-patch.ts";
 import { createAuthenticate } from "./request-pipeline/authenticate.ts";
-import { createRunInternal } from "./request-pipeline/run-internal.ts";
+import { callAnswer } from "./request-pipeline/unproven-action.ts"; import { createRunInternal } from "./request-pipeline/run-internal.ts";
 import { createStartGroupTurn } from "./index-leaves/startGroupTurn.ts";
 import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperation.ts";
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
@@ -4343,7 +4343,6 @@ bindLeafHost({
   get createOpenAiStt() { return createOpenAiStt; },
   get createOpenAiVoice() { return createOpenAiVoice; },
   get createOpenApiInternalRoutes() { return createOpenApiInternalRoutes; },
-  get createOpenApiRoutes() { return createOpenApiRoutes; },
   get createOpenApiToolsEnv() { return createOpenApiToolsEnv; },
   get createOpenMeetingBrowser() { return createOpenMeetingBrowser; },
   get createOpenPersonCard() { return createOpenPersonCard; },
@@ -4899,7 +4898,6 @@ bindLeafHost({
   get createWakeDelegationSource() { return createWakeDelegationSource; },
   get createWakeFromCloudAgentCompletion() { return createWakeFromCloudAgentCompletion; },
   get createWarmPayerAccountModels() { return createWarmPayerAccountModels; },
-  get createWebBotAuthRoutes() { return createWebBotAuthRoutes; },
   get createWebSearchAddressRefusal() { return createWebSearchAddressRefusal; },
   get createWebSearchInternalRoutes() { return createWebSearchInternalRoutes; },
   get createWebSearchRoutes() { return createWebSearchRoutes; },
@@ -15269,7 +15267,7 @@ const remoteSessions = createRemoteSessionService({
   supportDir: () => REMOTE_SUPPORT_DIR,
   store,
   registry: terminalFeature.registry,
-  sessions: terminalFeature.sessions,
+  sessions: terminalFeature.sessions, onEnded: (id) => sessions.endRemoteSession(id),
   actionsAudit: remoteSessionActionsAudit,
   access: terminalAccessFor,
   owner: (botId, threadId) => {
@@ -27116,10 +27114,6 @@ ROUTES.push(createMemesRoutes({
   scope: (auth) => memeScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
   owner: (auth) => IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : localPrincipalId(),
 }));
-ROUTES.push(createWebBotAuthRoutes({
-  store: webBotAuthStore,
-  scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
-}));
 // The person's own research runs (server/routes/research.ts): theirs, no admin right.
 ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
@@ -27148,9 +27142,9 @@ ROUTES.push(createBotTailscaleRoutes({
   scope: (auth) => botTailscaleScopeFor(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
   ownIntegrationsRefusal,
 }));
-ROUTES.push(createOpenApiRoutes({
-  store: openApiStore,
-  scope: (auth) => openApiScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
+ROUTES.push(...createPersonOwnRoutes({
+  organization: IDENTITY.kind === "perspicax", webBotAuthStore, openApiStore, personConnections, person: cloudAgentPrincipal,
+  active: (principalId) => principals.byId(principalId)?.erasedAt === undefined,
 }));
 ROUTES.push(createWorkflowRoutes({
   store: workflowStore,
@@ -27886,13 +27880,6 @@ const videoGenerations = new VideoGenerations({
 // else the server's xAI key (Settings > Models and voice, xai.key; since
 // 2026-10-14 Grok voice has no key of its own). The key never leaves the
 // server; the spoken turn itself goes through the normal send route.
-// #2125: the bot's voice chat speed and language (bot panel), applied to its speech.
-function botVoiceChat(bot: { voiceSpeed?: number; voiceLanguage?: string }): { speed?: number; language?: string } {
-  return {
-    ...(bot.voiceSpeed !== undefined ? { speed: bot.voiceSpeed } : {}),
-    ...(bot.voiceLanguage !== undefined ? { language: bot.voiceLanguage } : {}),
-  };
-}
 /** The person voice mode serves as `principalId` (#4231: also a bot's owner,
  * whose Auto a bot's console page resolves). */
 function voiceSpeakerOf(principalId: string): VoiceSpeaker {
@@ -27981,9 +27968,9 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       // a call named no thread: the person's one conversation (the rule the
       // desktop and the phone read), where its turns show up as they happen
-      return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot, viewerId) ?? viewerThreadOf(bot, viewerId) ?? bot.threadId, ownerPrincipalId: effectiveBotOwner(bot), ...botVoiceChat(bot) };
+      return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot, viewerId) ?? viewerThreadOf(bot, viewerId) ?? bot.threadId, ownerPrincipalId: effectiveBotOwner(bot), ...botVoiceChat(bot, cfg) };
     }
-    return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot) ?? bot.threadId, ...botVoiceChat(bot) };
+    return { botId: bot.id, botName: bot.name, threadId: threadId ?? conversationOrStart(bot) ?? bot.threadId, ...botVoiceChat(bot, cfg) };
   },
   serverKey: () => IDENTITY.kind === "perspicax" ? cfg.xai?.key : providerAccounts.key(undefined, "xai"),
   hasOwnKey: () => IDENTITY.kind === "perspicax",
@@ -29445,6 +29432,7 @@ const orgBotsDeps: BotsDeps = {
     language: (botId) => store.bot(botId)?.voiceLanguage,
     // #4231: the bot's speed and persona, and the provider its owner's Auto speaks with
     speed: (botId) => store.bot(botId)?.voiceSpeed,
+    ownVoice: (botId) => botOwnVoice(store.bot(botId) ?? {}, cfg),
     persona: (botId) => store.bot(botId)?.soul,
     autoProvider: (principalId) => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(principalId)),
   },
@@ -30354,10 +30342,7 @@ const orgAdmin = createOrgAdminRoutes({
     return person ? { id: person.id, name: adminPerson(person.id).name, disabled: person.disabledAt !== undefined || Boolean(person.consoleDisabled) } : null;
   },
   person: adminPerson,
-  teamPeople: (teamIds) => {
-    const wanted = new Set(teamIds);
-    return principals.list().filter((person) => (person.teams ?? []).some((team) => wanted.has(team.id))).map((person) => person.id);
-  },
+  teamPeople: (teamIds) => teamPeopleOf(principals.list(), teamIds),
   bots: orgAdminBots,
   usageRows: (range) => surfaceLedger(readUsage(DATA_DIR, range), range, null, (months) => readUsage(DATA_DIR, months)),
   approvalsFor: (viewer) => pendingApprovalsFor(viewer),
@@ -30890,7 +30875,7 @@ terminalFeature.wire(ROUTES, {
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
 ROUTES.push(createRemoteSessionRoutes({
-  sessions: remoteSessions,
+  sessions: remoteSessions, links: { openPairing: (input) => sessions.openPairing(input), isLive: (id) => sessions.isLive(id), publicUrl },
   principalId: terminalPrincipalId,
   resumeStatus: unattendedHosts.resumeStatus,
   renew: async (principalId, botId, options) => {
@@ -33748,7 +33733,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
     return bot ? approvalModeForTurn(bot, false, threadId) : undefined;
-  },
+  }, asksCall: (turn, call, unasked) => callAnswer(getLeafHost(), turn, call, unasked),
   // phone_call_owner (#2194): late-bound after reachMeSettings exists
   ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
   voiceLine: (turn) => ownerCallLookup.voiceLine

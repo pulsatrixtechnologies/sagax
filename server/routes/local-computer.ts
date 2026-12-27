@@ -18,7 +18,7 @@
 import { z } from "zod";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { checkSharedFolder, type FolderChange } from "../computer/desktop-shared-folder.ts";
+import { checkSharedFolder, desktopBusy, type DesktopBusy, type FolderChange } from "../computer/desktop-shared-folder.ts";
 import { localVmMemberView } from "../desktop/desktop-viewer-targets.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -70,7 +70,7 @@ export interface LocalComputerRouteDeps {
     auth: RequestAuth,
   ): Promise<LocalComputerActionResult>;
   /** Shares a folder with a bot's own desktop, or with the shared one. */
-  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange): Promise<LocalComputerActionResult>;
+  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange, busy?: DesktopBusy): Promise<LocalComputerActionResult>;
   sharedScreenshot(): Promise<unknown>;
   touchSharedIdle(): void;
   cancelSharedIdle(): void;
@@ -126,9 +126,14 @@ function folderRequest(input: unknown) {
   if (change !== undefined && (typeof body?.folder !== "string" || (change !== "read" && change !== "edit" && change !== "remove"))) {
     return { ok: false, error: "Invalid folder permission", code: "invalid_permission" } as const;
   }
-  // Removal must work even if the original path no longer exists.
-  if (change === "remove" && typeof body?.folder === "string") return { ok: true, folder: body.folder, change } as const;
-  return { ...checkSharedFolder(body?.folder), change } as const;
+  // Match withdrawals by saved name even after a move. New read grants
+  // are resolved by changeSharedFolder after the desktop is known.
+  if ((change === "remove" || change === "read") && typeof body?.folder === "string") return { ok: true, folder: body.folder, change } as const;
+  const checked = checkSharedFolder(body?.folder);
+  if (change === "edit" && checked.ok && checked.folder !== body?.folder) {
+    return { ok: false, code: "shared_folder_missing", error: "Choose the folder by its full, direct path" } as const;
+  }
+  return { ...checked, change } as const;
 }
 
 export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHandler {
@@ -136,9 +141,14 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
   // signed-in member reaches a bot's Local VM only while that mode isolates it.
   const ownBotVm = (who: RequestAuth) => who.kind === "loopback" || who.scopes.includes("admin") || deps.mode() === "per-bot";
   // the refusal keeps its code: the app says it in the person's language
-  const shareOrRefuse = async (...args: Parameters<LocalComputerRouteDeps["shareFolder"]>): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
+  const shareOrRefuse = async (bot: string | null, folder: string | null, auth: RequestAuth, change: FolderChange | undefined, busy: DesktopBusy | undefined): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
     try {
-      return { status: await deps.shareFolder(...args) };
+      if (busy) {
+        // Only "edit" never ends a right. Any other change saves that part now.
+        if (change !== "edit") await deps.shareFolder(bot, folder, auth, change, busy);
+        throw desktopBusy(busy);
+      }
+      return { status: await deps.shareFolder(bot, folder, auth, ...change ? [change] as const : []) };
     } catch (error) {
       const { status, code } = error as { status?: unknown; code?: unknown };
       if (!(error instanceof Error) || typeof status !== "number" || typeof code !== "string") throw error;
@@ -219,13 +229,9 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      if (deps.setupBusy() || deps.sharedLifecycleBusy()) {
-        return json(res, 409, { error: "another Local VM setup action is still running" });
-      }
-      if (deps.sharedInUse() || deps.sharedActiveThread()) {
-        return json(res, 409, { error: "the Local VM is being used by a bot. Stop that turn first", code: "in_use" });
-      }
-      const shared = await shareOrRefuse(null, checked.folder, auth, ...checked.change ? [checked.change] as const : []);
+      const busy = deps.sharedInUse() || deps.sharedActiveThread() ? "turn"
+        : deps.setupBusy() || deps.sharedLifecycleBusy() ? "setup" : undefined;
+      const shared = await shareOrRefuse(null, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, {
         ...withoutViewerUrl(shared.status),
@@ -316,13 +322,9 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      if (deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy()) {
-        return json(res, 409, { error: "this bot's Local VM setup action is still running" });
-      }
-      if (deps.botInUse(bot.id) || deps.botActiveThread(bot.id)) {
-        return json(res, 409, { error: "this bot is using its Local VM. Stop the turn first", code: "in_use" });
-      }
-      const shared = await shareOrRefuse(bot.id, checked.folder, auth, ...checked.change ? [checked.change] as const : []);
+      const busy = deps.botInUse(bot.id) || deps.botActiveThread(bot.id) ? "turn"
+        : deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy() ? "setup" : undefined;
+      const shared = await shareOrRefuse(bot.id, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, localVmMemberView({
         ...withoutViewerUrl(shared.status),

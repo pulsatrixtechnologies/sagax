@@ -22,7 +22,7 @@ export interface Status {
   image: boolean;
   imageMatches: boolean;
   managed: boolean;
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   network: "loopback" | "unsafe" | "unknown";
   security: "hardened" | "unsafe" | "unknown";
   persistence: "durable" | "unsafe" | "unknown";
@@ -37,6 +37,9 @@ export interface Status {
   workspace_guest_path: string;
   /** The folder of this computer this desktop reads, or null. */
   shared_folders?: { folder: string; access: "read" | "edit"; guest: string }[];
+  /** A folder change to send again: a withdrawal not confirmed yet, or an edit share to choose again.
+   * `engines`: the container engines that still have to say the desktop is gone. */
+  shared_folder_retry?: { folder: string; change: "read" | "edit" | "remove"; engines?: string[] } | null;
   shared_folder?: string | null;
   shared_folder_guest_path?: string;
   idle_timeout_ms: number;
@@ -64,7 +67,7 @@ export interface LocalVmInventoryInstance {
   name: string;
   destination: "auto" | "cloud" | "vm" | "local" | "browser" | "off";
   /** missing: only its saved shared folder remains. */
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   ready: boolean;
   managed: boolean;
   problem: string | null;

@@ -17,6 +17,11 @@ const CASES: Array<[code: string, en: string, fr: string]> = [
   ["body_too_large", "This request is too large.", "Cette requête est trop volumineuse."],
   // the person's own line beside a card of a turn an email or a phone message started, on an engine that cannot run one
   ["confined_card_engine", "A card that came from an email, a phone message or an event this bot received waits here, and this bot's engine can't work from it. Skip that card without answering to write here again, or use Claude or Codex for this bot.", "Une carte venue d'un courriel, d'un message téléphonique ou d'un événement reçu par ce bot attend ici, et le moteur de ce bot ne peut pas la traiter. Passe cette carte sans répondre pour écrire ici de nouveau, ou utilise Claude ou Codex pour ce bot."],
+  // the folder shared with a private desktop
+  ["shared_folder_changed", "The shared folder changed, or its drive was connected again. Choose it again.", "Le dossier partagé a changé, ou son disque a été rebranché. Choisis-le de nouveau."],
+  ["shared_folder_not_writable", "Sagax could not write in this folder, so the desktop cannot edit it. Check that you can change it, or share it to read only.", "Sagax n'a pas pu écrire dans ce dossier, donc le bureau ne peut pas le modifier. Vérifie que tu peux le modifier, ou partage-le en lecture seule."],
+  ["shared_folder_not_seen", "The desktop does not see this folder, so it cannot edit it. Check that Docker, Podman or Apple container is allowed to share this folder, then try again.", "Le bureau ne voit pas ce dossier, donc il ne peut pas le modifier. Vérifie que Docker, Podman ou Apple container a le droit de partager ce dossier, puis réessaie."],
+  ["local_vm_unconfirmed", "This bot's Local VM may still exist. Start every container engine installed on this computer, then delete the bot again.", "La VM locale de ce bot existe peut-être encore. Démarre chaque moteur de conteneurs installé sur cet ordinateur, puis supprime le bot de nouveau."],
 ];
 
 describe("server refusals, in the app's language", () => {
@@ -25,6 +30,14 @@ describe("server refusals, in the app's language", () => {
     expect(serverErrorMessage({ error: "Cette phrase du serveur", code })).toBe(en);
     setLocale("fr");
     expect(serverErrorMessage({ error: "a server sentence", code })).toBe(fr);
+  });
+
+  it("names the engine to start before a bot can be deleted", () => {
+    const body = { error: "x", code: "local_vm_unconfirmed", engines: ["podman", "container"] };
+    setLocale("en");
+    expect(serverErrorMessage(body)).toBe("This bot's Local VM may still exist. Start Podman, Apple container, then delete the bot again.");
+    setLocale("fr");
+    expect(serverErrorMessage(body)).toBe("La VM locale de ce bot existe peut-être encore. Démarre Podman, Apple container, puis supprime le bot de nouveau.");
   });
 
   it("shows the French-only security refusals in English in the English app", () => {

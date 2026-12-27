@@ -24,6 +24,7 @@ describe("per-bot Local VM screen", () => {
       viewer_url: "/desktop-viewer#target=local/bot-abc",
       workspace_path: "/var/bot/home",
       workspace_guest_path: "/home/desktop",
+      shared_folder_retry: { folder: "/var/bot/home/plans", change: "remove" },
       viewer_port: 6080,
       container_name: "vm-ada",
       commands: { run: "podman run /var/bot/home" },

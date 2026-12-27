@@ -1861,6 +1861,7 @@ import { createPhoneIntegration } from "./index-leaves/phoneIntegration.ts";
 import { createMountPluginMcp } from "./index-leaves/mountPluginMcp.ts";
 import { createLocalVmInventoryPayload } from "./index-leaves/localVmInventoryPayload.ts";
 import { createLocalComputerLifecycle } from "./index-leaves/localComputerLifecycle.ts";
+import { localVmImageIsOlder, localVmTerminalPlace } from "./index-leaves/localVmPresence.ts";
 import { createAccountConnectorInput } from "./index-leaves/accountConnectorInput.ts";
 import { createAddPersonalMcpServer } from "./index-leaves/addPersonalMcpServer.ts";
 import { createAdminAnswersPendingApproval } from "./index-leaves/adminAnswersPendingApproval.ts";
@@ -1900,6 +1901,7 @@ import { createHoldBootEngineSlot } from "./index-leaves/holdBootEngineSlot.ts";
 import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabilityIsActive.ts";
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
 import { createLocalVmActions } from "./index-leaves/localVmActions.ts";
+import { sweepFolderMarks } from "./computer/desktop-shared-folder.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
 import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
@@ -15227,10 +15229,7 @@ const terminalFeature = installTerminalFeature({
         if (!ctx.botId) return null;
         const target = localVmTargetForStatus(ctx.botId, ctx.threadId);
         const status = await containerComputerStatus(undefined, undefined, target, { probeDesktop: false }).catch(() => null);
-        if (!status?.runtime || status.container === "missing") return null;
-        return status.container === "running"
-          ? { hostLabel: target.containerName, status: "online" }
-          : { hostLabel: target.containerName, status: "offline", statusNote: "La VM locale est arrêtée; démarre-la avant d'ouvrir le terminal." };
+        return status && localVmTerminalPlace(status, target.containerName);
       },
       async open(ctx) {
         if (IDENTITY.kind === "perspicax") return bridgeTerminal(ctx, "vm");
@@ -23737,7 +23736,7 @@ async function scheduledLocalVmUpdate(): Promise<void> {
   await localComputerLifecycle("update");
   if (localVmMode(cfg) !== "shared") return;
   const status = await containerComputerStatus(undefined, undefined, SHARED_LOCAL_VM_TARGET);
-  if (status.container !== "missing" && !status.imageMatches) await localComputerLifecycle("reset");
+  if (localVmImageIsOlder(status)) await localComputerLifecycle("reset");
 }
 const SANDBOX_RECENT_USE_MS = 10 * 60_000;
 const computerCareScheduler = new MaintenanceScheduler({ store: computerCare, computer: maintainedComputer, log: (line) => console.warn(line) });
@@ -30621,6 +30620,7 @@ ROUTES.push(createTemporaryAgentRoutes({
   }
 }));
 setTimeout(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, 30_000).unref?.();
+void sweepFolderMarks().catch(reportBackgroundError);
 setInterval(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, TEMP_AGENT_SWEEP_MS).unref?.();
 const agentApiCallerBot = (caller: AgentCaller) => (caller.kind === "bot" ? store.bot(caller.id) ?? null : null);
 /** #4632: the files the server staged for this conversation's sends

@@ -36,18 +36,19 @@ final class ProfileUITests: XCTestCase {
     // MARK: Launch
 
     @MainActor
-    private func launch(screen: String) -> XCUIApplication {
+    private func launch(screen: String, chatName: String? = nil, language: String = "en", skin: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.terminate()
         var arguments = [
             "-parityEndpoint", endpoint, "-parityToken", token, "-parityScreen", screen,
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
         ]
+        if let chatName { arguments += ["-parityChat", chatName] }
         if let environment { arguments += ["-parityEnvironment", environment] }
         // PARITY_SKIN=system follows the simulator's light or dark appearance
-        if let skin = ProcessInfo.processInfo.environment["PARITY_SKIN"], !skin.isEmpty { arguments += ["-paritySkin", skin] }
+        if let skin = skin ?? ProcessInfo.processInfo.environment["PARITY_SKIN"], !skin.isEmpty { arguments += ["-paritySkin", skin] }
         app.launchArguments = arguments
         app.launch()
         return app
@@ -688,12 +689,11 @@ final class ProfileUITests: XCTestCase {
     func testDeleteBotFromTheMenuRemovesItAndGoesHome() throws {
         let name = "Delete UI \(Int(Date().timeIntervalSince1970) % 100_000)"
         try api("POST", "/api/bots", ["name": name, "title": "Temporary"])
-        let app = launch(screen: "01-home")
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-row.' AND label CONTAINS %@", name)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
-        row.tap()
+        // Open the fixture by name even when its roster section is folded
+        // or the new row is outside the lazy list's visible range.
+        let app = launch(screen: "02-chat", chatName: name)
         let capsule = element("chat-name", in: app)
-        XCTAssertTrue(capsule.waitForExistence(timeout: 10))
+        XCTAssertTrue(capsule.waitForExistence(timeout: 60))
         capsule.tap()
         XCTAssertTrue(element("profile-name", in: app).waitForExistence(timeout: 10))
 
@@ -707,6 +707,26 @@ final class ProfileUITests: XCTestCase {
 
         try eventually("the bot is gone from the server") { try bot(named: name) == nil }
         XCTAssertTrue(app.buttons["home-plus"].waitForExistence(timeout: 10))
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-row.' AND label CONTAINS %@", name)).firstMatch
         XCTAssertFalse(row.exists)
+    }
+
+    @MainActor
+    func testProfileMenuInBothLanguagesAndAppearances() {
+        for language in ["en", "fr"] {
+            for skin in ["sagax-light", "black"] {
+                let app = launch(screen: "03-profile-info", language: language, skin: skin)
+                XCTAssertTrue(element("profile-name", in: app).waitForExistence(timeout: 60))
+                openBotMenu(in: app)
+                let rename = element("profile-menu.rename", in: app)
+                XCTAssertTrue(rename.waitForExistence(timeout: 10))
+                XCTAssertTrue(rename.isHittable)
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "profile-menu-\(language)-\(skin)"
+                shot.lifetime = .keepAlways
+                add(shot)
+                app.terminate()
+            }
+        }
     }
 }

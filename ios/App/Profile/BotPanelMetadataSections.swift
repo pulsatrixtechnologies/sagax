@@ -5,8 +5,8 @@ struct PhonePanelRemoteSessions: View {
     @EnvironmentObject private var session: Session
     @StateObject private var model: BotRemoteSessionsModel
 
-    init(botId: String) {
-        _model = StateObject(wrappedValue: BotRemoteSessionsModel(botId: botId))
+    init(bot: Bot) {
+        _model = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
     }
 
     var body: some View {

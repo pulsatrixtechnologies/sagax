@@ -33,6 +33,9 @@ struct ComputerView: View {
     @State private var confirmingDesktop = false
     @State private var openingDesktop = false
     @State private var desktopURL: URL?
+    @StateObject private var remoteHosts: BotRemoteSessionsModel
+    @Environment(\.scenePhase) private var scenePhase
+    private var remote: Bool { controller.remoteSession != nil }
     @StateObject private var choices = ComputerChoicesModel()
     /// The screen the person picked (`ComputerChoice.key`, or browser
     /// mode's key); nil is the one the bot works on.
@@ -48,11 +51,12 @@ struct ComputerView: View {
     /// Embedded: open the full screen view.
     var onFullScreen: (() -> Void)?
 
-    init(bot: Bot, embeddedWidth: CGFloat? = nil, onFullScreen: (() -> Void)? = nil) {
+    init(bot: Bot, remoteSession: RemoteSessionView? = nil, embeddedWidth: CGFloat? = nil, onFullScreen: (() -> Void)? = nil) {
         self.bot = bot
         self.embeddedWidth = embeddedWidth
         self.onFullScreen = onFullScreen
-        _controller = StateObject(wrappedValue: ComputerController(botId: bot.id, client: { nil }))
+        _remoteHosts = StateObject(wrappedValue: BotRemoteSessionsModel(bot: bot))
+        _controller = StateObject(wrappedValue: ComputerController(botId: bot.id, remoteSession: remoteSession, client: { nil }))
         _screen = ObservedObject(wrappedValue: ScreenStore.shared.screen(bot.id))
     }
 
@@ -74,6 +78,7 @@ struct ComputerView: View {
     /// The bot as the stream last described it.
     private var current: Bot { session.state.bot(bot.id) ?? bot }
     private var offline: Bool {
+        if remote { return false }
         if case .live = session.status { return false }
         return true
     }
@@ -113,16 +118,24 @@ struct ComputerView: View {
 
     var body: some View {
         Group { screens }
+            .modifier(RemoteViewerPresentation(model: remoteHosts))
+            .onValueChange(of: scenePhase) { phase in
+                if remote, phase != .active { Task { await controller.releaseControl() } }
+            }
             .onAppear {
+                guard !remote else { return }
+                remoteHosts.start(client: session.computerClient)
                 if session.surfaceGate.organization { choices.start { [weak session] in session?.computerClient } }
             }
-            .onDisappear { choices.stop() }
-            .task { config = await session.configStatus() }
+            .onDisappear { choices.stop(); remoteHosts.stop() }
+            .task { if !remote { config = await session.configStatus() } }
     }
 
     @ViewBuilder
     private var screens: some View {
-        if showsBrowser {
+        if remote {
+            AnyView(lifecycle(AnyView(fullScreen)))
+        } else if showsBrowser {
             browserScreen
         } else if showsLocal {
             localVmScreen
@@ -243,7 +256,7 @@ struct ComputerView: View {
     @ViewBuilder
     private func chooser(dark: Bool) -> some View {
         let items = ComputerChooser.items(bridge: choices.bridge, organization: session.surfaceGate.organization,
-                                          worksOnLocal: showsLocalVm, browser: browserOffered)
+                                          worksOnLocal: showsLocalVm, browser: browserOffered, remoteHosts: remoteHosts.places)
         if items.count > 1 {
             VStack(alignment: dark ? .center : .leading, spacing: 6) {
                 ComputerChooser(
@@ -253,8 +266,17 @@ struct ComputerView: View {
                         ? .init(ink: Theme.Computer.ink, secondary: Theme.Computer.ink.opacity(0.6), track: Theme.Computer.glassFill,
                                 selected: Theme.Computer.ink.opacity(0.18), dot: Theme.accent)
                         : .init(ink: Theme.textPrimary, secondary: Theme.textSecondary, track: Theme.card,
-                                selected: Theme.cardRaised, dot: Theme.accent)
-                ) { picked = ComputerChooser.resolvePick($0, bridge: choices.bridge, current: chosen) }
+                                selected: Theme.cardRaised, dot: Theme.accent),
+                    onAttachHost: { id in Task { await remoteHosts.attach(hostId: id) } },
+                    onDetachHost: { id in Task { await remoteHosts.detach(hostId: id) } }
+                ) { key in
+                    if let id = RemoteBotHostsLogic.parsePlaceKey(key) {
+                        let attached = remoteHosts.places.first { $0.hostId == id }?.attached == true
+                        Task { await remoteHosts.open(hostId: id, attach: !attached) }
+                    } else {
+                        picked = ComputerChooser.resolvePick(key, bridge: choices.bridge, current: chosen)
+                    }
+                }
                 ComputerChooser.provenance(
                     bridge: choices.bridge, chosen: showsBrowser ? nil : chosen,
                     pick: { picked = $0 },
@@ -327,7 +349,8 @@ struct ComputerView: View {
                 onInsert: { controller.type($0) },
                 onDelete: { controller.deleteBackward() },
                 onSpecial: { controller.special($0) },
-                onModifier: { controller.toggle($0) }
+                onModifier: { controller.toggle($0) },
+                onShortcut: remote ? { controller.shortcut($0, modifiers: $1) } : nil
             )
             .frame(width: 1, height: 1)
             .opacity(0.01)
@@ -343,7 +366,13 @@ struct ComputerView: View {
 
     private var fullScreen: some View {
         ComputerImmersiveShell(
-            top: { topBar },
+            top: {
+                VStack(spacing: 0) {
+                    topBar
+                    if !remote { chooser(dark: true) }
+                    else if !controller.monitors.isEmpty { monitorPicker }
+                }
+            },
             bottom: {
                 VStack(spacing: 0) {
                     statusLine
@@ -374,7 +403,8 @@ struct ComputerView: View {
                 onInsert: { controller.type($0) },
                 onDelete: { controller.deleteBackward() },
                 onSpecial: { controller.special($0) },
-                onModifier: { controller.toggle($0) }
+                onModifier: { controller.toggle($0) },
+                onShortcut: remote ? { controller.shortcut($0, modifiers: $1) } : nil
             )
             .frame(width: 1, height: 1)
             .opacity(0.01)
@@ -415,14 +445,16 @@ struct ComputerView: View {
         }
         .onAppear {
             controller.attach { [weak session] in session?.computerClient }
-            session.watchScreen(of: bot.id)
-            controller.streamFrame(streamFrame?.data)
+            if !remote {
+                session.watchScreen(of: bot.id)
+                controller.streamFrame(streamFrame?.data)
+            }
             controller.appear()
         }
         .onDisappear {
             keyboardUp = false
             controller.disappear()
-            session.stopWatchingScreen(of: bot.id)
+            if !remote { session.stopWatchingScreen(of: bot.id) }
         }
         .onValueChange(of: streamFrame) { controller.streamFrame($0?.data) }
         .onValueChange(of: controller.phase) { phase in
@@ -432,7 +464,7 @@ struct ComputerView: View {
 #if DEBUG
             // Parity 13 and 11: in control with the keyboard up; 11 keeps
             // the trackpad toast for its screenshot.
-            if let screen = ParityLaunch.current?.screen, screen.opensComputer {
+            if !remote, let screen = ParityLaunch.current?.screen, screen.opensComputer {
                 controller.pinsToast = screen == .computerTrackpadToast
                 await controller.takeControl()
                 keyboardUp = true
@@ -454,7 +486,7 @@ struct ComputerView: View {
                 .frame(width: Theme.Computer.mascot, height: Theme.Computer.mascot)
                 .padding(.leading, Theme.Computer.mascotLeading)
                 .accessibilityHidden(true)
-            Text(current.name)
+            Text(controller.remoteSession.map(RemoteBotHostsLogic.sessionTitle) ?? current.name)
                 .font(Theme.Font.bodyMedium)
                 .foregroundStyle(Theme.Computer.ink)
                 .lineLimit(1)
@@ -473,6 +505,32 @@ struct ComputerView: View {
         .clearsWindowControls()
     }
 
+    private var monitorPicker: some View {
+        let monitors = controller.monitors
+        let index = monitors.firstIndex { $0.id == controller.selectedMonitor } ?? 0
+        return HStack {
+            Button {
+                controller.selectMonitor(monitors[(index + monitors.count - 1) % monitors.count].id)
+            } label: { Label("Previous", systemImage: "chevron.left") }
+            .labelStyle(.iconOnly)
+            Menu {
+                Picker("Screen", selection: Binding(get: { controller.selectedMonitor }, set: controller.selectMonitor)) {
+                    ForEach(monitors) { monitor in Text(verbatim: monitor.name).tag(monitor.id) }
+                }
+            } label: {
+                Label(monitors[index].name, systemImage: "display").lineLimit(1)
+            }
+            Button {
+                controller.selectMonitor(monitors[(index + 1) % monitors.count].id)
+            } label: { Label("Next", systemImage: "chevron.right") }
+            .labelStyle(.iconOnly)
+        }
+        .foregroundStyle(Theme.Computer.ink)
+        .padding(.horizontal, 16)
+        .frame(height: Theme.Metric.glassSmall)
+        .themeGlass(Capsule(), fill: glassFill)
+    }
+
     private var moreMenu: some View {
         Menu {
             Section {
@@ -484,7 +542,7 @@ struct ComputerView: View {
                     Button { Task { await controller.takeControl() } } label: {
                         Label("Take control", systemImage: "cursorarrow.rays")
                     }
-                    .disabled(controller.noComputer || offline)
+                    .disabled(controller.noComputer || offline || !controller.canDrive)
                 }
             }
             Section {
@@ -503,7 +561,7 @@ struct ComputerView: View {
                 }
                 .toggleStyle(.automatic)
             }
-            if canOpenLiveDesktop {
+            if !remote && canOpenLiveDesktop {
                 Section {
                     Button { confirmingDesktop = true } label: {
                         Label("Open live desktop", systemImage: "display")
@@ -610,11 +668,16 @@ struct ComputerView: View {
     private var bottomButtons: some View {
         HStack {
             Menu {
-                Button { Task { await controller.sendClipboard() } } label: {
-                    Label("Send clipboard to computer", systemImage: "arrow.up.doc.on.clipboard")
-                }
-                Button { Task { await controller.copyComputerClipboard() } } label: {
-                    Label("Copy computer clipboard", systemImage: "doc.on.clipboard")
+                if remote {
+                    Button("Paste") { Task { await controller.sendClipboard() } }
+                        .disabled(!controller.isHeld)
+                } else {
+                    Button { Task { await controller.sendClipboard() } } label: {
+                        Label("Send clipboard to computer", systemImage: "arrow.up.doc.on.clipboard")
+                    }
+                    Button { Task { await controller.copyComputerClipboard() } } label: {
+                        Label("Copy computer clipboard", systemImage: "doc.on.clipboard")
+                    }
                 }
             } label: {
                 ClipboardGlyph()
@@ -627,7 +690,7 @@ struct ComputerView: View {
             .themeGlass(Circle(), fill: glassFill)
             .accessibilityLabel(Text("Clipboard"))
             .accessibilityIdentifier("computer-clipboard")
-            .disabled(controller.noComputer)
+            .disabled(controller.noComputer || !controller.canDrive)
 
             Spacer()
 
@@ -645,7 +708,7 @@ struct ComputerView: View {
             .themeGlass(Circle(), fill: glassFill)
             .accessibilityLabel(Text(keyboardUp ? "Hide keyboard" : "Keyboard"))
             .accessibilityIdentifier("computer-keyboard")
-            .disabled(controller.noComputer)
+            .disabled(controller.noComputer || !controller.canDrive)
             .onLongPressGesture { specialKeys.toggle() }
         }
         // no edge of its own: the full-screen shell sets the page margin, the

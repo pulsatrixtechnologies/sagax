@@ -14,22 +14,9 @@ import { DetailPanel } from "./DetailPanel";
 import { CompactRow, ConfirmPill, FIELD, FieldRow, FoldRow, HelpTip, PillSelect, PILL, PRIMARY_PILL, SettingsGroup } from "./SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
 
-type Kind = "person" | "place" | "decision" | "term";
+import { TeamNoteEditor, KINDS, kindOne, type Entry, type Kind } from "./TeamNoteEditor";
 
-interface Entry {
-  id: string;
-  kind: Kind;
-  name: string;
-  detail: string;
-  aliases: string[];
-  status: "accepted" | "proposed";
-  source: { botId: string; botName: string; threadId: string; at: number };
-  updatedAt: number;
-}
-
-const KINDS: readonly Kind[] = ["person", "place", "decision", "term"];
 const kindTitle = (kind: Kind) => t(`teamMemory.kind.${kind}` as LocaleKey);
-const kindOne = (kind: Kind) => t(`teamMemory.kindOne.${kind}` as LocaleKey);
 const kindHint = (kind: Kind) => t(`teamMemory.hint.${kind}` as LocaleKey);
 
 export function TeamMemoryDialog({ section, label, onClose }: { section: string; label: string; onClose: () => void }) {
@@ -39,6 +26,7 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
   const [busyId, setBusyId] = useState<string | null>(null);
   const busy = useRef(false);
   const generation = useRef(0);
+  const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<{ kind: Kind; name: string; detail: string }>({ kind: "term", name: "", detail: "" });
   const query = `section=${encodeURIComponent(section)}`;
@@ -87,10 +75,6 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
   const accept = (entry: Entry) =>
     run(entry.id, () => api(`/api/team-memory/${entry.id}?${query}`, { method: "PATCH", body: JSON.stringify({ accept: true }) }));
   const remove = (entry: Entry) => run(entry.id, () => api(`/api/team-memory/${entry.id}?${query}`, { method: "DELETE" }));
-  const editDetail = (entry: Entry, detail: string) => {
-    if (detail.trim() === entry.detail) return;
-    void run(entry.id, () => api(`/api/team-memory/${entry.id}?${query}`, { method: "PATCH", body: JSON.stringify({ detail }) }));
-  };
   const add = () => {
     if (!draft.name.trim() || !draft.detail.trim()) return;
     void run(null, () => api(`/api/team-memory?${query}`, { method: "POST", body: JSON.stringify(draft) })).then((saved) => {
@@ -103,6 +87,17 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
   const proposed = (entries ?? []).filter((entry) => entry.status === "proposed");
 
   const title = t("teamMemory.title", { label });
+  if (editing) return (
+    <TeamNoteEditor
+      entry={editing}
+      title={title}
+      query={query}
+      onCancel={() => setEditing(null)}
+      onClose={onClose}
+      onConflict={current => setEntries(rows => rows?.map(row => row.id === current.id ? current : row) ?? null)}
+      onSaved={rows => { setEntries(rows); setEditing(null); }}
+    />
+  );
   return (
     <DetailPanel
       label={title}
@@ -181,24 +176,15 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
                     <ul className="flex flex-col gap-0.5">
                       {rows.map((entry) => (
                         <li key={entry.id} className="flex items-start gap-3 rounded-lg px-1 py-1.5 text-[13px]">
-                          <span className="min-w-0 flex-1">
+                          <button type="button" disabled={busyId !== null} className="min-w-0 flex-1 text-left [overflow-wrap:anywhere]"
+                            onClick={() => { setError(null); setEditing(entry); }}>
                             <span className="text-ink">{entry.name}</span>
                             {entry.aliases.length > 0 && <span className="text-ink-secondary"> ({t("teamMemory.also", { names: entry.aliases.join(", ") })})</span>}
-                            <input
-                              key={entry.updatedAt}
-                              defaultValue={entry.detail}
-                              disabled={busyId !== null}
-                              onBlur={(event) => editDetail(entry, event.target.value)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-                              }}
-                              aria-label={t("teamMemory.detailAria", { name: entry.name })}
-                              className={`${FIELD} mt-1`}
-                            />
+                            <span className="mt-1 line-clamp-2 whitespace-pre-wrap">{entry.detail}</span>
                             <span className="mt-0.5 block text-[12px] text-ink-secondary">
                               {entry.source.botName || t("teamMemory.you")} · {new Date(entry.updatedAt).toLocaleDateString(activeLocale())}
                             </span>
-                          </span>
+                          </button>
                           <ConfirmPill
                             disabled={busyId !== null}
                             onConfirm={() => void remove(entry)}

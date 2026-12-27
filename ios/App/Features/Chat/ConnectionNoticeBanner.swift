@@ -90,7 +90,7 @@ final class ConnectionNoticeCenter: ObservableObject {
 
     private func update() {
         guard preview == nil else { return }
-        let next = machine.evaluate(now: Self.now)
+        let next = machine.evaluate(now: Self.now, hasOfflineLine: false)
         if next != notice {
             withAnimation(.snappy(duration: 0.25)) { notice = next }
         }

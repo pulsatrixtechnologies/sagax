@@ -202,10 +202,9 @@ struct RoutineDetailView: View {
         .themedSheet(isPresented: $duplicating) {
             RoutineEditorView(routine: nil, copyOf: routine) { await onChange() }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete \(routine.name)?"),
-            isPresented: $confirmingDelete,
-            titleVisibility: .visible
+            isPresented: $confirmingDelete
         ) {
             Button(String(localized: "Delete routine"), role: .destructive) {
                 Task {
@@ -214,6 +213,7 @@ struct RoutineDetailView: View {
                     dismissScreen()
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }

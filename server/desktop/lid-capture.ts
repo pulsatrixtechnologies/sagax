@@ -150,7 +150,8 @@ export function captureSleepWork(input: {
     turn.jobs.push(job);
     turns.set(key, turn);
   }
-  const now = input.now ?? (() => new Date());
+  // All bot bundles from this sleep share a timestamp, even if the sequence later restarts.
+  const captured = input.now?.() ?? new Date();
   for (const [key, turn] of turns) {
     const { files, returns } = heldWrites(turn.jobs);
     if (files.length === 0 || !isLidId(turn.threadId) || !isLidId(input.computerId)) continue;
@@ -173,7 +174,7 @@ export function captureSleepWork(input: {
           workspaceFiles: files,
           jobQueue: turn.jobs.map((job) => ({ id: job.id, kind: job.operation.action, summary: job.operation.action })),
         },
-        now,
+        now: () => captured,
         person: input.person,
         botId: turn.botId,
         sequence: input.sequence,

@@ -11,6 +11,7 @@ import { pageOpenWindowAction } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
 import { keepReadPlace } from "@/lib/kept-read-place";
+import { focusCover } from "@/lib/shell-facts";
 import type { PageContextRef } from "../../../shared/data-context";
 import type { PageChatSurface } from "@/lib/page-chat-layout";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -155,6 +156,7 @@ export function ChatViewPagePanel({
   ) : undefined;
   const surface = (
     <div
+      ref={focusCover}
       data-approval-layer={pageCover ? "" : undefined}
       data-page-panel={openPage.pageId}
       data-page-surface-mode={pageChatSurface}

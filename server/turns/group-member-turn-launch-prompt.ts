@@ -269,8 +269,9 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   // #6571: pi on the person's own server of this network, read for the
   // person whose servers this room turn's pi home names (piTurnPerson)
   const roomLocalModel = engineOnLocalModel(instance, roomModel, IDENTITY.kind === "perspicax", IDENTITY.kind === "perspicax" ? piTurnPerson(readyBot, ctx.roomAccessSpeaker) : null);
-  const roomWantsCompact = usesCompactPrompt({ ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel });
-  const roomLocalRoutes = localModelPrompt({ compact: roomWantsCompact, driverKind: instance.driverKind, model: roomModel });
+  const roomPromptChoice = { ...roomPromptMode, driverKind: instance.driverKind, model: roomModel, localModel: roomLocalModel };
+  const roomWantsCompact = usesCompactPrompt(roomPromptChoice);
+  const roomLocalRoutes = localModelPrompt(roomPromptChoice);
   // #2037: Claude with localPrompt full still needs agents use for deferral.
   const roomNeedsAgentsUse = roomWantsCompact || instance.driverKind === "claudeAgent";
   const roomPromptLevel = roomTurnApprovalMode(readyBot, threadId, orchestration);

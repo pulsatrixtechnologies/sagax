@@ -1,19 +1,21 @@
-/* Leave both columns mounted, including their scroll and disclosure state. */
-.app-shell-row:has(> [data-focus-rail]) {
+/* Leave both columns mounted, including their scroll and disclosure state. The row wears data-focus-mode
+   while the rail is over it (FocusPins.tsx), and data-focus-covered while a page panel or a library stage
+   covers it: no :has() on the row (#11045). */
+.app-shell-row[data-focus-mode] {
   & [data-library-background] > [data-sidebar-follower] ~ *,
   & [data-frame-main] [data-chat-header-bar]:not([data-call-bar-place]),
   & [data-split-handle],
-  & [data-split-branch] > div:not(:has([data-split-leaf="main"])) {
+  & [data-split-branch] > [data-split-slot]:not([data-split-main]) {
     display: none;
   }
-  & [data-split-branch] > div:has([data-split-leaf="main"]) {
+  & [data-split-branch] > [data-split-slot][data-split-main] {
     flex: 1 1 100% !important;
   }
   & [data-chat-column] { padding-top: 3.75rem; }
   @media (width >= 480px) {
     & [data-chat-column] { padding-inline-start: 5.25rem; }
   }
-  &:has([data-page-panel], [data-library-stage]) > [data-focus-rail] {
+  &[data-focus-covered] > [data-focus-rail] {
     display: none;
   }
 }
@@ -23,10 +25,10 @@
   & > div { right: auto; left: .75rem; }
 }
 @media (width >= 480px) {
-  .app-shell-row:has(> [data-focus-rail="end"]) [data-chat-column] {
+  .app-shell-row[data-focus-mode="end"] [data-chat-column] {
     padding-inline: 0 5.25rem;
   }
-  .app-shell-row:has(> [data-focus-rail="hidden"]) [data-chat-column] {
+  .app-shell-row[data-focus-mode="hidden"] [data-chat-column] {
     padding-inline-start: 0;
   }
 }

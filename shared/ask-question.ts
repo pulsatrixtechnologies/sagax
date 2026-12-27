@@ -87,6 +87,8 @@ export interface AskQuestion {
   /** #4490: the row's control in a form (ask_choice questions or items).
    * Absent: an engine's own question, drawn as before. */
   kind?: AnswerKind;
+  /** An example supplied by the app, never a prefilled answer. */
+  example?: string;
   /** #4490: a form row the person may leave empty. */
   optional?: true;
   /** #4490: a checklist's rows the bot proposes checked (option ids or labels). */

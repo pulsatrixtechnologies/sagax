@@ -10,6 +10,8 @@ export type HeldPick = PickContent & { id: string; pass?: number };
 
 export interface Session {
   viewer: string;
+  dot?: boolean;
+  reading?: boolean;
   botId: string;
   threadId: string;
   entryTitle?: string;

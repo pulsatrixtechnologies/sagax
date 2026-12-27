@@ -7,6 +7,16 @@ import XCTest
 @testable import CompanionCore
 
 final class SelfRefreshingPageCardTests: XCTestCase {
+    func testReopeningTheCardDiscardsCancelledLoadsAndClearsAnEarlierFailure() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let card = try String(contentsOf: root.appendingPathComponent("App/Cards/PagePublishCardView.swift"), encoding: .utf8)
+        let version = try XCTUnwrap(card.components(separatedBy: "await client.pageVersionPreview").last)
+        let commit = try XCTUnwrap(version.range(of: "previewPath ="))
+        XCTAssertTrue(version[..<commit.lowerBound].contains("guard !Task.isCancelled"))
+        XCTAssertTrue(version[commit.upperBound...].contains("previewUnavailable = previewPath.flatMap(PagePreview.src) == nil"))
+    }
+
     private func page(_ versions: [Int]) throws -> PublishedPageSummary {
         let list = versions.map { #"{"n":\#($0),"title":"Board","state":"proposed"}"# }.joined(separator: ",")
         return try JSONDecoder().decode(PublishedPageSummary.self, from: Data(#"""

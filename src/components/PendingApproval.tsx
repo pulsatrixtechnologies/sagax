@@ -27,7 +27,7 @@ import {
   toolApprovalView,
   toolLabel,
 } from "./approval-card-display";
-import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
+import { ApprovalFacts, approvalFacts, ReturnPaths, returnPathsOf } from "./ApprovalFacts";
 import { ExpandableText } from "./ExpandableText";
 import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
@@ -68,7 +68,7 @@ export function isProfileApproval(pending: Pending): boolean {
 }
 
 export function isRuleApproval(pending: Pending): boolean {
-  return Boolean(pending.message.card?.ruleRequest);
+  return Boolean(pending.message.card?.ruleRequest || pending.message.card?.rulesChangeRequest);
 }
 
 /** Routine cards can carry every instruction the user asked for (up to
@@ -130,6 +130,7 @@ export function spokenApprovalPrompt(pending: Pending, requester: string): strin
 }
 
 function label(pending: Pending): string {
+  if (pending.message.card?.rulesChangeRequest) return approvalProposalTitle(pending.message.card);
   if (pending.message.card?.teamSetupRequest) return pending.message.card.title;
   if (isSkillApproval(pending)) {
     return pending.message.card?.skillRequest?.action === "update"
@@ -166,7 +167,7 @@ export function readOnlyApprovals(approvals: Pending[]): Pending[] {
   return approvals.filter((pending) => {
     const card = pending.message.card;
     if (!card || card.adminApproval) return false;
-    if (card.routineRequest || card.skillRequest || card.profileRequest || card.ruleRequest || card.teamSetupRequest || card.questionRequest || card.terminalRequest || card.meetingRequest || card.phoneCallConsent) return false;
+    if (card.routineRequest || card.skillRequest || card.profileRequest || isRuleApproval(pending) || card.teamSetupRequest || card.questionRequest || card.terminalRequest || card.meetingRequest || card.phoneCallConsent) return false;
     return describeApproval(card.mcpTool ?? pending.tool, card.toolInput ?? card.subtitle, card.toolHints).risk === "read";
   });
 }
@@ -220,6 +221,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  floating = false,
   messageFold,
   hostNamesAsker = false,
   line,
@@ -230,6 +232,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** who asks, for the "Name wants to" title */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   inline?: boolean;
+  floating?: boolean;
   messageFold?: { expanded: boolean; onToggle: (open: boolean) => void; lines: 2 | 4 };
   onPrevious?: () => void;
   onNext?: () => void;
@@ -269,6 +272,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     ? t("chat.relayVia.botForPerson", { bot: relayAsk.by.trim(), person: relayAsk.for.trim() })
     : relayAsk?.by?.trim() || bot?.name;
   const view = !proposal && card ? toolApprovalView(card, inline && !card.confinedRequest ? undefined : titleName ?? askerName) : undefined;
+  const paths = card?.tool === "mcp__sagax-desktop__write_file" ? returnPathsOf(view) : undefined;
+  const files = paths && <ReturnPaths paths={paths} floating={floating} />;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an
@@ -317,6 +322,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       reviewPrint={reviewPrintOf(card)}
       startsOpen={card?.wholeText !== undefined}
       ruleRequest={card?.ruleRequest}
+      rulesChangeRequest={card?.rulesChangeRequest}
       ariaLabel={
         isSkillApproval(pending)
           ? t("approval.aria.reviewSkill")
@@ -325,7 +331,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             : isProfileApproval(pending)
               ? t("approval.aria.reviewProfile")
               : isRuleApproval(pending)
-                ? t("approval.aria.reviewRule")
+                ? t(card?.rulesChangeRequest ? "memberRules.card.title" : "approval.aria.reviewRule")
               : t("approval.aria.reviewDetails")
       }
     />
@@ -341,10 +347,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             risk={view?.risk}
             command={commandLine}
             tool={view ? view.tool ?? pending.tool : undefined}
-            facts={view ? approvalFacts(view, commandLine) : []}
+            facts={view && !paths ? approvalFacts(view, commandLine) : []}
             aside={controls}
             onJump={line.onJump}
             notes={<>
+              {files}
               {skillName}
               {proposalBody}
               {whoLine && <div>{whoLine}</div>}
@@ -374,7 +381,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             : isProfileApproval(pending)
               ? t("approval.aria.pendingProfile")
               : isRuleApproval(pending)
-                ? t("approval.aria.pendingRule")
+                ? t(card?.rulesChangeRequest ? "memberRules.card.title" : "approval.aria.pendingRule")
               : t("approval.aria.pending")
       }
       className="px-4 pt-3"
@@ -434,7 +441,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           </>
         ) : undefined}
       />
-      {inline && view && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
+      {files}
+      {inline && view && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
       {!inline && !proposal && (visibleText || view?.args || pending.tool) && (
         // #3414: the raw detail (the command, the arguments) stays behind
         // one quiet, folded "Details", the way the chat's step rows open
@@ -556,11 +564,11 @@ export function PendingApprovalActions({
   const ownerRule = pending.message.card?.ownerRule;
   // M-20261224-016: a request that came by email has three answers: once, always
   // for this very request (ownerRule), always for this tool by email
-  const mailTool = pending.message.card?.ownerRuleTool;
-  const savedRule = (ruleScope?: "folder" | "tool") => (ruleScope === "tool" ? mailTool : ownerRule);
+  const toolRule = pending.message.card?.ownerRuleTool;
+  const savedRule = (ruleScope?: "folder" | "tool") => (ruleScope === "tool" ? toolRule : ownerRule);
   // 2026-10-20 : the card offers Deny, Always allow and Allow once
   // only; Always deny and the detailed editor live in Settings > Security.
-  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !mailTool && !pending.allowKey && Boolean(pending.commandAllowlist);
+  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !toolRule && !pending.allowKey && Boolean(pending.commandAllowlist);
   // [D-20261221-130] a routine that will use the bot's saved logins is
   // confirmed only once its whole request was on screen
   const reviewPrint = reviewPrintOf(pending.message.card);
@@ -679,7 +687,7 @@ export function PendingApprovalActions({
   // A send card's Always allow adds the recipient to this bot's list
   // (shared/allowed-recipients.ts), instead of a wider rule.
   // Not on what a text or an email asked: that list answers no such turn.
-  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot && ownerRule?.from !== "unproven" && !mailTool
+  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot && ownerRule?.from !== "unproven" && !toolRule
     ? recipientKeysForSendCard(pending.message.card)
     : null;
   const ruleHint = (rule: string) => t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule });
@@ -694,7 +702,7 @@ export function PendingApprovalActions({
   const ownerRuleFolder = ownerRule && !durableRequest ? pending.message.card?.ownerRuleFolder : undefined;
   const widening = !canRemember || unread ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
     <OrgAlwaysAllowOff />
-  ) : mailTool ? (
+  ) : toolRule ? (
     <>
       {ownerRule && (
         <button
@@ -713,12 +721,12 @@ export function PendingApprovalActions({
         type="button"
         onClick={() => decide("allow", false, false, "allow", "tool")}
         disabled={isSkillRequest && !reviewedSha256}
-        title={ruleHint(mailTool.description)}
+        title={ruleHint(toolRule.description)}
         className={cn(secondary, WRAPS, "disabled:cursor-not-allowed disabled:opacity-40")}
         data-always-allow-tool=""
         data-owner-rule="allow"
       >
-        {t("approval.action.alwaysAllowMailTool")}
+        {toolRule.scope.providerTool ? toolRule.description : t("approval.action.alwaysAllowMailTool")}
       </button>
     </>
   ) : recipientKeys && bot ? (
@@ -804,13 +812,13 @@ export function PendingApprovalActions({
     </span>
   ) : null;
   // M-20261224-016: what the widest of the three answers covers, in words, before it is chosen
-  const mailToolCovers = widening && mailTool && orgPolicy.alwaysAllow ? (
+  const toolRuleCovers = widening && toolRule && !toolRule.scope.providerTool && orgPolicy.alwaysAllow ? (
     <span className="basis-full min-w-0 text-[12.5px] leading-5 text-ink-secondary" data-mail-tool-covers="">
       {t("approval.action.alwaysAllowMailToolCovers")}
     </span>
   ) : null;
   // D-20261226-002: the rule comes with the answer, and is kept only from a card whose words were all on screen
-  const ruleComesWithAnswer = widening && (orgPolicy.alwaysAllow || durableRequest) && (mailTool || (ownerRule && !(recipientKeys && bot)));
+  const ruleComesWithAnswer = widening && (orgPolicy.alwaysAllow || durableRequest) && (toolRule || (ownerRule && !(recipientKeys && bot)));
   const keepsNoRule = ruleComesWithAnswer && pending.message.card?.wholeText !== undefined ? <KeepsNoRule messageId={pending.message.id} /> : null;
   const ruleSaveError = pending.message.card?.ruleSaveError;
   const ruleError = ruleSaveError && (
@@ -820,7 +828,7 @@ export function PendingApprovalActions({
     <div ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
-      {mailToolCovers}
+      {toolRuleCovers}
       {keepsNoRule}
       {/* #10228: a phone-width floating card lists the answers one per row,
       Allow once on top; the DOM order never changes, only the column does. */}

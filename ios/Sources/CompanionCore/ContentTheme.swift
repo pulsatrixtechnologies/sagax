@@ -115,7 +115,9 @@ public extension SkinPalette {
             .merging(own) { _, mine in mine }
         switch typeface {
         case .system: tokens["--font-sans"] = "\"Geist Variable\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+        case .native: tokens["--font-sans"] = "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
         case .serif: tokens["--font-sans"] = "ui-serif, \"New York\", Georgia, serif"
+        case .duet: tokens["--font-sans"] = "\"Schibsted Grotesk\", -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
         case .retro: tokens["--font-sans"] = "Verdana, Tahoma, sans-serif"
         }
         return tokens

@@ -1128,38 +1128,42 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    // The ground over the rows alone until they are in place
-                    // (`revealTranscript`): the header, the message bar and
-                    // the empty conversation are there from the first frame.
-                    if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
-                    // Beside the scroll, in the layer that already holds the
-                    // fade: no layout level more above a row (#5169).
-                    // (Duet's bot speaks first instead, in the transcript: `DuetGreeting`)
-                    if !duetGreetsFirst, emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
-                        EmptyConversationView(chat: current)
-                    } else if desktopChat == nil, Theme.isDuet {
-                        // Duet: the thread is gone behind the header and comes back under it
-                        DuetStatusFade(header: barHeight)
-                    } else if desktopChat == nil {
-                        ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
-                    } else if let desktop = desktopChatText, desktopRoom == nil {
-                        // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
-                        // the header's 56 pt band is the chat's own ground, so
-                        // what scrolls under the pill is hidden, then 24 pt
-                        // fade it out over the transcript. [M-20261209-044]
-                        DesktopChatTopFade(ground: desktop.app)
+                    // Several views in one overlay are centred on each other, whatever the overlay's
+                    // alignment: beside a full height fade the header stood in the middle of the iPad.
+                    ZStack(alignment: .top) {
+                        // The ground over the rows alone until they are in place
+                        // (`revealTranscript`): the header, the message bar and
+                        // the empty conversation are there from the first frame.
+                        if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
+                        // Beside the scroll, in the layer that already holds the
+                        // fade: no layout level more above a row (#5169).
+                        // (Duet's bot speaks first instead, in the transcript: `DuetGreeting`)
+                        if !duetGreetsFirst, emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
+                            EmptyConversationView(chat: current)
+                        } else if desktopChat == nil, Theme.isDuet {
+                            // Duet: the thread is gone behind the header and comes back under it
+                            DuetStatusFade(header: barHeight)
+                        } else if desktopChat == nil {
+                            ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
+                        } else if let desktop = desktopChatText, desktopRoom == nil {
+                            // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
+                            // the header's 56 pt band is the chat's own ground, so
+                            // what scrolls under the pill is hidden, then 24 pt
+                            // fade it out over the transcript. [M-20261209-044]
+                            DesktopChatTopFade(ground: desktop.app)
+                        }
+                        // One top layer keeps the same drawing order without
+                        // sizing the transcript through three more overlays.
+                        pinnedBanner
+                        chatHeaderSlot
+                        VStack(spacing: 6) {
+                            // #2013: server updating or unreachable, Perspicax
+                            // unreachable, Reconnected; at the top, never over the composer
+                            ConnectionNoticeBanner()
+                            TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
+                        }
+                        .padding(.top, barHeight + 6)
                     }
-                    // One top layer keeps the same drawing order without
-                    // sizing the transcript through three more overlays.
-                    pinnedBanner
-                    chatHeaderSlot
-                    VStack(spacing: 6) {
-                        // #2013: server updating or unreachable, Perspicax
-                        // unreachable, Reconnected; at the top, never over the composer
-                        ConnectionNoticeBanner()
-                        TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
-                    }
-                    .padding(.top, barHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
                     let showsJump = !follow.following && !follow.held && !transcript.isEmpty
@@ -1167,32 +1171,34 @@ struct ChatView: View {
                         follow.resume()
                         withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
-                    if Theme.isDuet, desktopChat == nil {
-                        // Duet's fade and its own way back to the end, in the
-                        // layer the other layouts' button already has: not one
-                        // more level above a row (#5159)
-                        DuetBottomFade()
-                        // with the places on screen it stands over the message bar
-                        // itself, which moves (`DuetFoldMove`)
-                        if !showsDuetPlaces, showsJump {
-                            DuetJumpButton { jumpToEnd += 1 }
-                                .padding(.trailing, Duet.edge - 3)
-                                .padding(.bottom, 6)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                    ZStack(alignment: .bottom) {
+                        if Theme.isDuet, desktopChat == nil {
+                            // Duet's fade and its own way back to the end, in the
+                            // layer the other layouts' button already has: not one
+                            // more level above a row (#5159)
+                            DuetBottomFade()
+                            // with the places on screen it stands over the message bar
+                            // itself, which moves (`DuetFoldMove`)
+                            if !showsDuetPlaces, showsJump {
+                                DuetJumpButton { jumpToEnd += 1 }
+                                    .padding(.trailing, Duet.edge - 3)
+                                    .padding(.bottom, 6)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                        } else if desktopChat == nil {
+                            ChatBottomEdge(showsJump: showsJump, jump: jump)
+                        } else if showsJump {
+                            // JumpToLatestPill.tsx: 16 above the composer
+                            DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
+                                .padding(.bottom, 16)
                         }
-                    } else if desktopChat == nil {
-                        ChatBottomEdge(showsJump: showsJump, jump: jump)
-                    } else if showsJump {
-                        // JumpToLatestPill.tsx: 16 above the composer
-                        DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
-                            .padding(.bottom, 16)
-                    }
-                    // The reminder follows inline visibility. Keep it out of
-                    // the composer so it cannot resize the viewport that
-                    // determines that visibility during bottom anchoring.
-                    if session.account?.canWrite(in: threadId) != false {
-                        approvalReminder
-                            .padding(.bottom, showsJump ? 64 : 8)
+                        // The reminder follows inline visibility. Keep it out of
+                        // the composer so it cannot resize the viewport that
+                        // determines that visibility during bottom anchoring.
+                        if session.account?.canWrite(in: threadId) != false {
+                            approvalReminder
+                                .padding(.bottom, showsJump ? 64 : 8)
+                        }
                     }
                 }
                 .animation(.snappy(duration: 0.2), value: follow.following)

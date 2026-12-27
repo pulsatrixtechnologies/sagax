@@ -41,7 +41,7 @@ extension ChatView {
                     .font(.system(size: 12))
             }
             .buttonStyle(.bordered)
-            .background(.regularMaterial, in: Capsule())
+            .background(Theme.card, in: Capsule())
             .accessibilityIdentifier("approval-reminder")
         }
     }

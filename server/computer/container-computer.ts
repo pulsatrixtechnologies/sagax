@@ -333,12 +333,14 @@ async function installed(
   cmd: string,
   runner: CommandRunner,
   platform: NodeJS.Platform,
-): Promise<boolean> {
+): Promise<boolean | "unknown"> {
   try {
     await runner(platform === "win32" ? "where.exe" : "/usr/bin/which", [cmd], 4000);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // Both programs exit with 1 when there is none. A timeout says nothing.
+    const { code, killed } = error as { code?: unknown; killed?: boolean };
+    return code === 1 && !killed ? false : "unknown";
   }
 }
 
@@ -358,8 +360,8 @@ export async function containerRuntimeStatus(
   return { runtime, available, daemonUp };
 }
 
-/** `up`: the engines that answered. */
-async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): Promise<ContainerRuntimeStatus & { up: Runtime[] }> {
+/** `up`: the engines that answered. `unsure`: those that may be installed. */
+async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): Promise<ContainerRuntimeStatus & { up: Runtime[]; unsure: Runtime[] }> {
   // Podman is the supported Windows VM lane and owns the pinned managed image.
   // Docker may also be installed and healthy on the same host, so the generic
   // Docker-first order would silently select an empty, unrelated image store.
@@ -367,7 +369,7 @@ async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): P
     ? ["podman", "docker"]
     : RUNTIMES.filter((runtime) => runtime !== "container" || platform === "darwin");
   const present = await Promise.all(candidates.map((runtime) => installed(runtime, runner, platform)));
-  const available = candidates.filter((_, index) => present[index]);
+  const available = candidates.filter((_, index) => present[index] === true);
   const healthy = await Promise.all(
     available.map(async (candidate) => {
       try {
@@ -393,6 +395,7 @@ async function probeEngines(runner: CommandRunner, platform: NodeJS.Platform): P
     available,
     daemonUp: healthyIndex >= 0,
     up: available.filter((_, index) => healthy[index]),
+    unsure: candidates.filter((_, index) => present[index] === "unknown"),
   };
 }
 
@@ -627,7 +630,7 @@ export async function containerComputerStatus(
   // The preferred engine can change between probes, so a removal or a
   // withdrawal looks in every engine, the one that made the desktop first.
   const found = options.verifyAbsence
-    ? await findDesktop(runner, target, { preferred: status.runtime, up: runtimeStatus.up, installed: status.available })
+    ? await findDesktop(runner, target, { preferred: status.runtime, up: runtimeStatus.up, installed: [...status.available, ...runtimeStatus.unsure] })
     : null;
   if (found) {
     status.runtime = found.engine;

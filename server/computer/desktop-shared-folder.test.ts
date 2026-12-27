@@ -649,4 +649,16 @@ describe("computers with more than one engine", () => {
     await expect(changeSharedFolder(chosen, folder, engines({ docker: editable(), podman: error }), "remove"))
       .rejects.toMatchObject({ code: "shared_folder_unverified" });
   });
+
+  it.each([
+    ["timeout", Object.assign(new Error("Command failed"), { killed: true, signal: "SIGTERM", code: null })],
+    ["error", new Error("spawn EAGAIN")],
+  ])("does not take a failed look for an engine for its absence (%s)", async (_case, error) => {
+    await grant();
+    const hidden = engines({ docker: { mounts: null }, podman: new Error("spawn EAGAIN") }, { podman: error });
+    await expect(changeSharedFolder(chosen, folder, hidden, "remove")).rejects.toMatchObject({ code: "shared_folder_unverified" });
+    // asked directly, it can still give the definite answer
+    const answers = engines({ docker: { mounts: null }, podman: { mounts: null } }, { podman: error });
+    await expect(changeSharedFolder(chosen, folder, answers, "remove")).resolves.toMatchObject({ container: "missing" });
+  });
 });

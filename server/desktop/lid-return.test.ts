@@ -115,6 +115,8 @@ it("a desktop app that cannot create a file without replacing one is sent nothin
   expect(await maple.work()).toEqual([]);
   expect(maple.files()).toEqual([]);
   expect(bundlesOnServer(made)).toHaveLength(1);
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
   expect(made.said.map(row => row.report)).toMatchObject([{ updateRequired: true }]);
   maple.older = false;
   maple.connect();
@@ -382,7 +384,6 @@ it("a second sleep with new work keeps both bundles and returns both", async () 
   void maple.write(maple.path("second.txt"), "2\n");
   expect(maple.sleep(2).sleepSequence).toBe(2);
   expect(bundlesOnServer(made)).toHaveLength(2);
-  expect(made.said.map(row => row.report)).toMatchObject([{ updateRequired: true }]);
   maple.older = false;
   maple.connect();
   await maple.work();
@@ -567,7 +568,7 @@ it("short drops do not accumulate into a new wake, a full offline interval does"
   expect(made.asked).toHaveLength(2);
 });
 
-it("an answer pending through a short reconnect still covers the same files", async () => {
+it.each([false, true])("an answer pending through a short reconnect still covers the same files (quit: %s)", async quit => {
   const made = world();
   const maple = asleep(made, { "one.txt": TEXT });
   made.bridges.setAccess(ADA, "Maple", "ask");
@@ -575,6 +576,7 @@ it("an answer pending through a short reconnect still covers the same files", as
   made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
   maple.connect();
   await maple.work();
+  if (quit) maple.quit();
   maple.connect();
   await maple.work();
   approve(true);

@@ -189,7 +189,15 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   // The key shown for pointing: none where the Quick bar's key only opens the bar on its quick entry.
   const pointKey = () => (roster?.quickEntry ? undefined : key.accelerator || undefined);
   function pickHeld() {
-    if (!held || !view || held.botId && view.selected !== held.botId) return;
+    if (!held || !view) return;
+    // The composer can ask after the bar loads but before its first snapshot.
+    if (held.botId && view.selected !== held.botId) {
+      if (!held.requested) {
+        held.requested = true;
+        owner.send("quick:action", { kind: "start", botId: held.botId });
+      }
+      return;
+    }
     held = undefined;
     card?.act("pick");
   }
@@ -202,7 +210,6 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     if (!panel) return toggle();
     fold(false);
     panel.focus();
-    if (botId && view && view.selected !== botId) owner.send("quick:action", { kind: "start", botId });
     pickHeld();
   }
   let commandLabel, shown;

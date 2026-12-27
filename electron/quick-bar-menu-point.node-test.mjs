@@ -204,6 +204,19 @@ test("asked for a bot, the closed bar opens on it and the selector picks for it"
   assert.equal(overlays().length, 1);
 });
 
+test("a composer request between bar load and its first snapshot still selects the requested bot", t => {
+  const { bar, keys, panels, overlays, emit, source } = setup(t);
+  bar.sync(two, true);
+  keys.get("Alt+Space")();
+  panels()[0].webContents.emit("did-finish-load");
+  emit("quick:point", source, "finch");
+  emit("quick:snapshot", source, snapshot("wren"));
+  assert.equal(overlays().length, 0);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  emit("quick:snapshot", source, snapshot("finch"));
+  assert.equal(overlays().length, 1);
+});
+
 test("asked for another bot than the open bar's, the pick waits for the bar to turn to it", t => {
   const { bar, keys, overlays, load, emit, source } = setup(t);
   bar.sync(two, true);

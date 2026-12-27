@@ -459,6 +459,15 @@ struct SearchSheet: View {
         // a new query reads from its first result, never from where the
         // last one was scrolled
         .onValueChange(of: trimmed) { _ in reader.scrollTo(Self.listTopID, anchor: .top) }
+        // a keyboard that rises late moved the reference layout's first row
+        // under the filters
+        .onValueChange(of: keyboardHeight) { height in
+            guard grok, height > 0, trimmed.isEmpty else { return }
+            Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                reader.scrollTo(Self.listTopID, anchor: .top)
+            }
+        }
         // and the sheet opens on its first row once the keyboard has risen
         // (its height arrives as the list's end padding while it slides in)
         .task {

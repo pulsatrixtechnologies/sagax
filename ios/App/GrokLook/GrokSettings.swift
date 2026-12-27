@@ -161,6 +161,7 @@ struct GrokReviewSections: View {
                 }
                 .font(Theme.Font.label)
                 .textCase(nil)
+                .padding(.top, 12)
             }
         }
     }

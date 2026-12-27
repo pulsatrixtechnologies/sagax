@@ -877,18 +877,8 @@ struct TasksRoutinesView: View {
 
     @ViewBuilder
     private var routinesContent: some View {
-        if !desktop {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
-                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.textPrimary)
-        } footer: {
-            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
-        }
-        }
+        // the reference layout opens on the routines, the words come after them
+        if !desktop, !Theme.isGrok { routinesExplained }
 
         // 2026-10-28: routines in no folder stay in "Routines" (every bot
         // mixed, as before); each folder follows as its own section, the
@@ -934,6 +924,20 @@ struct TasksRoutinesView: View {
             RoutineTriggersSection(hooks: triggers, baseURL: triggerBaseURL, busyId: triggerBusy) { hook in
                 Task { await toggleTrigger(hook) }
             }
+            if Theme.isGrok { routinesExplained }
+        }
+    }
+
+    private var routinesExplained: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
+                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.textPrimary)
+        } footer: {
+            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
         }
     }
 

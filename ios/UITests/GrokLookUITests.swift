@@ -37,13 +37,13 @@ final class GrokLookUITests: XCTestCase {
         openThread(app)
         let field = element("message-input", app), mic = element("composer-mic", app)
         XCTAssertTrue(mic.waitForExistence(timeout: 20))
-        customize(app) { app.buttons["Reset to defaults"].tap() }
+        customize(app) { reset(app) }
         XCTAssertGreaterThan(mic.frame.minX, field.frame.maxX - 1, "right of the field at first")
         customize(app) { app.buttons["Move Dictation up"].tap(); app.buttons["Move Dictation up"].tap() }
         XCTAssertLessThan(mic.frame.maxX, field.frame.minX + 1, "left of the field once moved")
         customize(app) { app.buttons["Hide Dictation"].tap() }
         XCTAssertFalse(mic.exists, "hidden")
-        customize(app) { app.buttons["Reset to defaults"].tap() }
+        customize(app) { reset(app) }
         XCTAssertTrue(mic.waitForExistence(timeout: 10), "back")
     }
 
@@ -60,6 +60,14 @@ final class GrokLookUITests: XCTestCase {
         edit()
         app.buttons["Save"].tap()
         pause(1.5)
+    }
+
+    /// Reset is the editor's last row, under every zone.
+    @MainActor
+    private func reset(_ app: XCUIApplication) {
+        let button = app.buttons["Reset to defaults"]
+        for _ in 0..<8 where !(button.exists && button.isHittable) { app.swipeUp(velocity: .fast) }
+        button.tap()
     }
 
     @MainActor

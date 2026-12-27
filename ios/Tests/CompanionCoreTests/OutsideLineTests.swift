@@ -108,6 +108,7 @@ final class OutsideLineTests: XCTestCase {
     func testLegacyWebhookProvenance() throws {
         var row: [String: Any] = ["id": "m", "kind": "text", "role": "bot", "at": 1, "text": "Done", "webhookPost": true]
         XCTAssertEqual(try read(row).provenanceMark, "webhook")
+        XCTAssertFalse(IncomingLines.answersPhoneLine(try read(row), line: "sms"))
         row["relayVia"] = "routine"
         XCTAssertEqual(try read(row).provenanceMark, "routine")
         row["relayVia"] = nil

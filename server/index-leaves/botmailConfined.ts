@@ -45,7 +45,6 @@ import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { eventSource, fromEvent, MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
-import { sourceConfinesRuns } from "../../shared/trigger-sources.ts";
 import { mailTagTriggerId, ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
@@ -331,12 +330,13 @@ function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
   return false;
 }
 
+const triggerKind = (host: Host, run: any): string => String(run.webhookId).startsWith(MAIL_TAG_TRIGGER) ? "botmail" : host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "unknown";
+
 /** The kinds of what woke the work of that conversation: of the runs at work there, or of the one that handed it its work;
  * else of every such run since the last ordinary turn opened (an answer to a card goes on after its run); else of what the
  * conversation was opened from. "unknown": something did, and nothing says what. */
 function kindsBehind(host: Host, threadId: string, steps = 0): string[] {
-  const kind = (run: any): string => String(run.webhookId).startsWith(MAIL_TAG_TRIGGER) ? "botmail" : host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "unknown";
-  const woken = (runs: any[]): string[] => runs.filter((run) => run.webhookId && (host.botmailConfined.ran(run) || byTrigger(host, run))).map(kind);
+  const woken = (runs: any[]): string[] => runs.filter((run) => run.webhookId && (host.botmailConfined.ran(run) || byTrigger(host, run))).map((run) => triggerKind(host, run));
   const speaker = host.turnSpeakers?.get(threadId)?.routineOwnerAuthorization?.runId;
   const handed = speaker ? listedRun(host.routines, speaker) : undefined;
   const now = [...woken(host.routines.activeRunsForThread(threadId)), ...(handed ? woken([handed]) : [])];
@@ -350,11 +350,7 @@ function kindsBehind(host: Host, threadId: string, steps = 0): string[] {
   const owner = host.store.botByThread(threadId), task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
   if (task?.parallelOf?.confined && steps < 8) return kindsBehind(host, task.parallelOf.threadId, steps + 1);
   const opened = task?.openedBy;
-  const then = opened?.confined ? woken(every.filter((run) => run.botId === opened.botId && (run.startedAt ?? run.scheduledFor) <= opened.at && (run.finishedAt ?? Infinity) >= opened.at)) : [];
-  if (then.length) return then;
-  // nothing but emails and phone messages can wake a bot here: it is one of them
-  const others = [...woken(every), ...host.webhooks.list().filter((hook: any) => hook.source && sourceConfinesRuns(hook.source.type)).map((hook: any) => hook.source.type)];
-  return others.every((type) => MAIL_KINDS.has(type)) ? ["botmail"] : ["unknown"];
+  return opened?.confined && opened.source ? opened.source.split("+") : ["unknown"];
 }
 
 /** What the trigger of a routine's email tag is named with. */
@@ -517,6 +513,15 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
 };
 
 botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
+botmailConfined.openingSource = (by: SetOffBy): string | undefined => {
+  try {
+    const host = getHost();
+    const kinds = by.runs?.length ? by.runs.map((run) => triggerKind(host, run))
+      : by.threadId ? kindsBehind(host, by.threadId) : ["unknown"];
+    return kinds.includes("unknown") ? undefined : [...new Set(kinds)].sort().join("+");
+  } catch { return undefined; }
+};
+
 /** Where that is asked from, as "Always allow" keeps it: a run its owner's grant lifts says it as any other does. */
 botmailConfined.reachSource = (threadId: string): string => botmailConfined.askedBy(threadId) ?? channelOf(getHost, threadId);
 

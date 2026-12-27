@@ -178,6 +178,8 @@ export interface TaskOpenedBy {
   threadId?: string;
   /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
   confined?: import("./confined-by.ts").ConfinedBy;
+  /** Trigger kinds attached to this work, in canonical order. */
+  source?: string;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";

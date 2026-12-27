@@ -2480,7 +2480,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     expect(task(own).hidden, "the person sees it").toBeUndefined();
     expect(h.confined(own)).toBe(true);
     expect(ask(mail, { named: main }), "never the one it names").toBe(own);
-    expect(ask(chat(), { confined: true }), "the verdict the sender had when it asked is enough").toBe(own);
+    expect(ask(chat(), { confined: true })).not.toBe(own);
     expect(ask(chat()), "ordinary requests go on where they went").toBe(main);
     expect(h.confined(main)).toBe(false);
 
@@ -3099,7 +3099,7 @@ describe("the kind of event that work is attributed to [D-20261226-006]", () => 
     expect(h.confined.reachSource(teammate)).toBe("event:github");
   });
 
-  it("a conversation opened from a confined one is of the kind that was at work there; a parallel task, of its conversation's", async () => {
+  it("a new conversation and a parallel task keep their source", async () => {
     const h = harness();
     h.hooks.push({ id: "hook-1", source: { type: "calendar" } });
     const event = h.wake("hook-1", "event-1");
@@ -3107,20 +3107,34 @@ describe("the kind of event that work is attributed to [D-20261226-006]", () => 
     const { threadId, startedAt } = h.listed(event);
     const opened = store.createTask(bot.id, "Look into it", false, undefined, { botId: bot.id, name: "Nimbus", at: startedAt!, confined: true })!.threadId;
     expect(h.confined(opened)).toBe(true);
-    expect(h.confined.askedBy(opened)).toBe("event:calendar");
+    expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
     const parallel = store.createTask(bot.id, "Beside", false)!;
     store.setTaskParallelOf(bot.id, parallel.threadId, { threadId: threadId!, messageId: "m", at: startedAt!, confined: true });
     expect(h.confined.askedBy(parallel.threadId)).toBe("event:calendar");
+    const target = store.createBot({ name: "Atlas" });
+    const ask = createBotRequestConversation(() => ({ ...h.host, openedThreadOwner: () => undefined }));
+    const send = (sourceThreadId: string) => ask({ sourceThreadId, confined: true } as never, bot, target)!;
+    const first = send(threadId!);
+    expect(h.confined.askedBy(first)).toBe("event:calendar");
+    expect(send(threadId!)).toBe(first);
+    h.ends(threadId!);
+    h.later();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const next = send(h.listed(mail).threadId!);
+    expect(next).not.toBe(first);
+    expect(h.confined.askedBy(next)).toBe("email");
+    expect(h.confined.askedBy(first)).toBe("event:calendar");
     // opened when nothing of that bot was at work: it cannot be told
     const lost = store.createTask(bot.id, "Lost", false, undefined, { botId: bot.id, name: "Nimbus", at: startedAt! - HALF_HOUR, confined: true })!.threadId;
     expect(h.confined.askedBy(lost)).toBe(UNKNOWN(lost));
   });
 
-  it("where only email and phone messages can wake a bot, work that cannot be told is theirs", async () => {
+  it("an older conversation keeps its own scope", async () => {
     const h = harness();
     h.hooks.push({ id: "hook-1", source: { type: "botmail" } });
     const opened = store.createTask(bot.id, "Look into it", false, undefined, { botId: bot.id, name: "Nimbus", at: 1, confined: true })!.threadId;
-    expect(h.confined.askedBy(opened)).toBe("email");
+    expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
     h.hooks.push({ id: "hook-2", source: { type: "slack" } });
     expect(h.confined.askedBy(opened)).toBe(UNKNOWN(opened));
   });

@@ -293,11 +293,18 @@ export function openLiveEvents(
     const exponent = Math.min(retryAttempt, 20);
     const delay = Math.min(retryMaxMs, retryMinMs * 2 ** exponent);
     retryAttempt += 1;
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      if (!platform.isVisible()) return;
-      connect();
-    }, delay);
+    const retry = () => {
+      if (stopped || retryTimer !== timer) return;
+      clearRetry();
+      if (platform.isVisible()) connect();
+    };
+    const timer = setTimeout(retry, delay);
+    retryTimer = timer;
+    // Desktop stays eligible while hidden, but Chromium can suspend the page timer.
+    if (globalThis.document?.visibilityState === "hidden" &&
+        delay >= LIVE_EVENTS_RETRY_MIN_MS && delay <= LIVE_EVENTS_RETRY_MAX_MS) {
+      void globalThis.window?.ogb?.retryDelay?.(delay).then(retry, () => {});
+    }
   };
 
   const connectionLost = (current: LiveEventSourceLike) => {

@@ -105,6 +105,34 @@ describe("live events URL", () => {
 });
 
 describe("live events supervisor", () => {
+  it.each([false, true])("wakes a hidden desktop stream with page timers paused (stop=%s)", async (stopped) => {
+    const { sources, platform } = harness();
+    let wake!: () => void;
+    const retryDelay = vi.fn(() => new Promise<void>((resolve) => { wake = resolve; }));
+    const ogb = { platform: "linux", retryDelay };
+    vi.stubGlobal("ogb", ogb);
+    vi.stubGlobal("window", { ogb });
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true },
+      { ...platform, isVisible: undefined },
+    );
+    try {
+      sources[0].open();
+      sources[0].error();
+      expect(retryDelay).toHaveBeenCalledWith(500);
+      if (stopped) stop();
+      wake();
+      await Promise.resolve();
+      expect(sources).toHaveLength(stopped ? 1 : 2);
+      vi.advanceTimersByTime(500);
+      expect(sources).toHaveLength(stopped ? 1 : 2);
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses data pings as liveness without forwarding them", () => {
     const test = harness();
     const onFrame = vi.fn();

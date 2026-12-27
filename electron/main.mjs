@@ -2330,6 +2330,14 @@ function fromMainWindowTop(event) {
   return !(frame && mainFrame && frame !== mainFrame);
 }
 
+// Hidden accounts on saved servers also need to reconnect for notifications.
+ipcMain.handle("desktop:retry-delay", (event, ms) => {
+  if (!fromMainWindowTop(event) || !Number.isInteger(ms) || ms < 500 || ms > 10_000) {
+    throw new Error("Invalid desktop retry request");
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+});
+
 /** Which account's page asked for each notification still on screen, so a
  * click opens that account and tells its page (bounded, oldest first). */
 const notificationAccounts = new Map();

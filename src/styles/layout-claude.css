@@ -846,14 +846,38 @@
   & [data-dialog-frame] [data-dialog-footer] {
     padding: 8px 24px 22px;
   }
-  & [data-dialog-frame] [data-dialog-footer] .ui-button:not(.ui-button-primary) {
+  & [data-dialog-frame] [data-dialog-footer] .ui-button:not(.ui-button-primary, [class*="danger"]) {
     border: 0;
     background: color-mix(in srgb, var(--color-ink) 16%, transparent);
   }
 }
 
-/* ── Dark ground: the reference's own steps ─────────────────────────── */
+/* ── The layout's own greys and face, over its theme ─────────────────
+   They stand here and not in skins/claude.css: any other layout can wear that
+   theme, and it stays as it was there. */
+:root[data-interface-layout="claude"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+}
 :root[data-interface-layout="claude"][data-skin="claude-dark"] {
+  --color-app: #181818;
+  --color-panel: #141414;
+  --color-raised: #2a2a2a;
+  --color-raised-hover: #353535;
+  --circle-fill: #2a2a2a;
+  --color-composer: #2a2a2a;
+  --color-card: #1f1f1f;
+  --color-menu: #2a2a2a;
+  --color-control: #3a3a3a;
+  --color-sidebar: #262524;
+  --color-sidebar-hover: #ffffff13;
+  --color-sidebar-selected: #ffffff2a;
+  --color-sidebar-hairline: #454443;
+  --color-bubble-user: #242424;
+  /* 4.5:1 on the row that is open: the column's quiet ink is 3.5:1 there */
+  & [data-sidebar] .bg-sidebar-selected {
+    --color-sidebar-ink-secondary: #bababa;
+  }
+
   --layout-user-bubble: #242424;
   --composer-edge: #3b3b3b;
   --home-card: var(--color-composer);
@@ -878,4 +902,3 @@
     --make-ink: #bcaef8;
   }
 }
-

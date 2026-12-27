@@ -9,7 +9,6 @@ import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactEl
 import { ArrowUpDown, ArrowUpRight, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import {
@@ -25,6 +24,7 @@ import { type ConnectAppsKind } from "@/lib/capability-kinds";
 import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { BackButton } from "../Breadcrumb";
+import { usePluginsAsPage } from "./plugins-page";
 import { ConnectedMark, PluginIcon, PluginStatusLabel } from "./PluginParts";
 import { APP_NAME, APP_ROW, APP_SUB, APP_TILE, ConnectedStack, ConnectedTag, TeamBadge, onGridArrows } from "./CatalogParts";
 
@@ -243,7 +243,7 @@ const MORE_VIEWS: ReadonlyArray<{ id: Extract<ConnectAppsTab, "bots" | "pages" |
  * custom connector) takes the whole pane under its own bar. */
 export function ConnectAppsView(props: ConnectAppsViewProps) {
   // under the name its place has in the Claude layout's column (#10941)
-  const asPage = useInterfaceLayout().toolPages === true;
+  const asPage = usePluginsAsPage();
   const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", home = "discover", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, sortControl, updateControl, connected, connectedOnly = false, onToggleConnected } = props;
   const shown = tabs.includes(tab) ? tab : tabs.includes("discover") ? "discover" : tabs[0] ?? "discover";
   const [stuck, setStuck] = useState(false);

@@ -74,7 +74,7 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
 
 /** A conversation New opened that nothing was ever written in: New comes back
  * to it instead of leaving one behind at each click, and the lists skip it. */
-const isBlank = (task: AttentionThread["task"] | NonNullable<Bot["tasks"]>[number]) => task.updatedAt === task.createdAt && !task.busy && !task.unread
+const isBlank = (task: AttentionThread["task"] | NonNullable<Bot["tasks"]>[number]) => task.updatedAt === task.createdAt && task.archivedAt === undefined && !task.busy && !task.unread
   && !task.pinned && !task.projectId && !task.openedBy && !task.confidential && threadTitleForDisplay(task.title) === t("task.newShort");
 
 /** New, as Claude's: a new conversation with the bot on screen (else the

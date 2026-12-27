@@ -109,7 +109,7 @@ describe("Connect GitHub (#2109)", () => {
     render(createElement(PersonalServerForm, { data: none, onDone: async () => {}, onCancel: () => {} }));
     const preset = [...host.querySelectorAll<HTMLButtonElement>("[data-add-personal-server] button")].find((button) => /GitHub/.test(button.textContent ?? ""))!;
     flushSync(() => preset.click());
-    const pill = $<HTMLButtonElement>("[data-add-personal-server] [data-pill-select]")!;
+    const pill = $<HTMLButtonElement>(`[data-add-personal-server] [data-pill-select][aria-label^="${t("myConnections.add.auth")}"]`)!;
     expect(pill.textContent).toBe("My GitHub account");
     flushSync(() => pill.click());
     const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes("My GitHub account"))!;

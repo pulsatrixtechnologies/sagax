@@ -283,3 +283,13 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/\uE004(\d+)\uE005/g, (_, index: string) => markers[Number(index)] ?? "");
   return out.replace(/\s+/g, " ").trim();
 }
+
+/** Read document links even in older titles clipped mid-address. Leave
+ * unrelated text alone: a numbered title or an API path can be intentional. */
+export function plainTopicTitle(title: string): string {
+  return title
+    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
+      (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
+    .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")
+    .trim();
+}

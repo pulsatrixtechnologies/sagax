@@ -16,6 +16,7 @@ import {
 import { cancelLocalSend, sendLeftMessageBox } from "@/lib/send-cancel";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { MessageBar, MessageMenuItem } from "../MessageBar";
+import { useRunStamp } from "./run-stamp";
 import { ChatBusyContext, IdleOnly } from "../MessageActions";
 import { HOVER_ICON } from "../MessageHoverActions";
 import { useHoverDwell } from "@/hooks/use-hover-dwell";
@@ -161,6 +162,8 @@ export const Bubble = memo(function Bubble({
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
   const layout = useInterfaceLayout();
   const lastBeneath = layout.lastReplyBar === "beneath" && onRegenerate !== undefined;
+  // a finished run carries one time, on its last message (#9862)
+  const stamp = useRunStamp(fileGroup?.map((row) => row.id) ?? [message.id]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
   // Emoji reactions (src/components/Reactions.tsx): the smiley of the hover
@@ -435,12 +438,12 @@ export const Bubble = memo(function Bubble({
                 </span>
               )}
               {collapsible && (
-                <button onClick={() => setExpanded(true)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button onClick={() => setExpanded(true)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showFull")}
                 </button>
               )}
               {expanded && (
-                <button onClick={() => setExpanded(false)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button onClick={() => setExpanded(false)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showLess")}
                 </button>
               )}
@@ -486,7 +489,8 @@ export const Bubble = memo(function Bubble({
         {!user && (
           <MessageBar
             side="bot"
-            time={formatTime(message.at)}
+            time={formatTime(stamp ?? message.at)}
+            blankTime={stamp === null} timeAtRest={typeof stamp === "number" && layout.runEnd === "rest"}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}
@@ -531,7 +535,7 @@ function VersionArrows({ index, count, onPick }: { index: number; count: number;
       <button
         onClick={() => pick(-1)}
         disabled={index <= 0 || busy}
-        className="rounded p-0.5 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+        className="inline-flex items-center justify-center rounded p-0.5 touch:size-11 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
         title={t("chat.previousVersion")}
       >
         <ChevronLeft size={14} />
@@ -542,7 +546,7 @@ function VersionArrows({ index, count, onPick }: { index: number; count: number;
       <button
         onClick={() => pick(1)}
         disabled={index >= count - 1 || busy}
-        className="rounded p-0.5 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+        className="inline-flex items-center justify-center rounded p-0.5 touch:size-11 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
         title={t("chat.nextVersion")}
       >
         <ChevronRight size={14} />

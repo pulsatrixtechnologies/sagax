@@ -11,7 +11,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { deviceSignInPrompt, type DeviceSignInProvider } from "../../shared/device-sign-in.ts";
+import { deviceSignInPrompt, type DeviceCodeProvider } from "../../shared/device-sign-in.ts";
 import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "../contracts.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -39,7 +39,7 @@ export type DeviceSignInState = "signed-in" | "signed-out" | "other" | "unknown"
 /** Everything that differs between CLIs that sign in with a device code. */
 export interface DeviceSignIn {
   /** Whose page and code format the CLI prints (shared/device-sign-in.ts). */
-  provider: DeviceSignInProvider;
+  provider: DeviceCodeProvider;
   /** The CLI, as messages name it: "Codex". */
   product: string;
   /** What the person signs in to, as messages name it: "ChatGPT". */

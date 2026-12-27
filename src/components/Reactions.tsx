@@ -218,7 +218,7 @@ function Chip({ chip, selfIds, onToggle, end, bots }: { chip: ReactionChip; self
         aria-label={label}
         onClick={() => onToggle(chip.emoji)}
         className={cn(
-          "inline-flex h-6 items-center gap-1 rounded-full border-[0.5px] px-1.5 text-[12px] leading-none tabular-nums transition-colors",
+          "inline-flex h-6 touch:h-11 touch:min-w-11 items-center justify-center gap-1 rounded-full border-[0.5px] px-1.5 text-[12px] leading-none tabular-nums transition-colors",
           chip.mine
             ? "border-accent/60 bg-accent/15 text-ink"
             : "border-border bg-card text-ink-secondary hover:border-hairline hover:text-ink",

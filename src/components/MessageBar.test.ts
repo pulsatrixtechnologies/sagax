@@ -53,7 +53,7 @@ afterEach(async () => {
 describe("MessageBar", () => {
   it("shows react, reply, … and the time under them, with no menu open", async () => {
     await render("bot", vi.fn(), true);
-    const buttons = [...bar().querySelectorAll("[data-hover-actions] > button")].map((button) => button.getAttribute("aria-label"));
+    const buttons = [...bar().querySelectorAll("[data-hover-actions] button")].map((button) => button.getAttribute("aria-label"));
     expect(buttons).toEqual(["Add reaction", "Reply to message", "Message actions"]);
     const time = bar().querySelector("[data-message-time]")!;
     expect(time.textContent).toBe("");

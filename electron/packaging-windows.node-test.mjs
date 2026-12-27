@@ -46,6 +46,26 @@ test("the installer include never deletes or recreates a shortcut", () => {
   }
 });
 
+test("the installer waits a bounded time for this app to close, not for any window", () => {
+  // electron-builder's own check names a process by executable name alone:
+  // another build's Sagax.exe, or a folder this install never used, would hold
+  // the update. Ours matches the running process to a real file, by volume and
+  // file index, in the install and the registered folders.
+  assert.match(include, /!macro customCheckAppRunning[\s\S]*!macroend/);
+  const wait = /!macro customCheckAppRunning([\s\S]*?)!macroend/.exec(include)?.[1] ?? "";
+  // Bounded: 30 s from the first look, then the person is asked, never a hang.
+  assert.match(wait, /GetTickCount\(\) i\.r6/);
+  assert.match(wait, /IntCmpU \$5 30000 omb_free omb_snapshot omb_free/);
+  assert.match(wait, /WaitForSingleObject\(p r7, i r5\)/);
+  // By file identity, not by name: two paths, one executable.
+  assert.match(wait, /!insertmacro ombFileId/);
+  assert.match(include, /!macro ombFileId[\s\S]*GetFileInformationByHandle[\s\S]*!macroend/);
+  assert.match(wait, /!insertmacro ombCheckDirectory \$INSTDIR/);
+  // Retry, and a silent install cancels instead of asking.
+  assert.match(wait, /MessageBox MB_RETRYCANCEL[\s\S]*IDRETRY omb_check/);
+  assert.match(wait, /IfSilent omb_cancel/);
+});
+
 test("a Windows uninstall cleans the coding hooks and an update leaves them in place", () => {
   const cleanup = /!macro customUnInstall\n([\s\S]*?)!macroend/.exec(include)?.[1] ?? "";
   assert.match(cleanup, /\$\{ifNot\} \$\{isUpdated\}[\s\S]*ExecWait[^\n]+uninstall-cli\.mjs[\s\S]*\$\{endIf\}/);

@@ -1,5 +1,7 @@
+import { createPortal } from "react-dom";
+import { useFullPage } from "@/lib/focus-pins";
 import { useApprovalLayer } from "@/lib/approval-visibility";
-import type { Dispatch, RefObject } from "react";
+import { useLayoutEffect, type Dispatch, type RefObject } from "react";
 import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
@@ -94,6 +96,14 @@ export function ChatViewPagePanel({
   /** The bot panel, drawn at the pane's top right where the layout's page head is a tab (lot D3c). */
   panel?: PagePanelToggle;
 }) {
+  const full = useFullPage();
+  useLayoutEffect(() => {
+    const root = document.getElementById("root");
+    if (!full || !root) return;
+    const previous = root.inert;
+    root.inert = true;
+    return () => { root.inert = previous; };
+  }, [full]);
   const pageOpens = useInterfaceLayout().page.opens;
   const waitingOverlay = useComposerWaitingOverlay();
   const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
@@ -143,7 +153,7 @@ export function ChatViewPagePanel({
       )}
     </div>
   ) : undefined;
-  return (
+  const surface = (
     <div
       data-approval-layer={pageCover ? "" : undefined}
       data-page-panel={openPage.pageId}
@@ -152,7 +162,7 @@ export function ChatViewPagePanel({
         "flex min-h-0 min-w-0 flex-col bg-app",
         // Stage (default): cover the mounted chat (exact scroll on close).
         // Optional beside: fill the main frame; chat stays in the side column.
-        pageCover ? "absolute inset-0 z-[6]" : "relative z-auto order-1 flex-1",
+        full ? "fixed inset-0 z-[41]" : pageCover ? "absolute inset-0 z-[6]" : "relative z-auto order-1 flex-1",
       )}
     >
       {/* every page, one that refreshes itself included, in the one reader (D-20261211-001) */}
@@ -163,7 +173,8 @@ export function ChatViewPagePanel({
         initialTitle={openPage.title}
         {...(latestPageVersion !== undefined ? { latestVersion: latestPageVersion } : {})}
         onClose={onClose}
-        focusClose={Boolean(openPage.onReturn)}
+        backToThread={full}
+        focusClose={full || Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0 [container-type:size]"
         scrollEndInset={waitingOverlay.height}
@@ -172,7 +183,7 @@ export function ChatViewPagePanel({
         // the conversation toggle in Options; the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the
         // toggle is not drawn there (PageSurface hides it while disabled).
-        chat={{
+        chat={full ? undefined : {
           open: pageChatSurface !== "stage",
           disabled: !pageChatWide,
           onToggle: () => setPageChatSurface(pageChatSurface === "stage" ? "beside" : "stage"),
@@ -197,4 +208,5 @@ export function ChatViewPagePanel({
       />
     </div>
   );
+  return full ? createPortal(surface, document.body) : surface;
 }

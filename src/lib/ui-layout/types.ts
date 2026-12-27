@@ -6,18 +6,26 @@ import type { InterfaceLayout } from "../interface-layout";
 export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
-  "tableTools", "codeTools",
+  "tableTools", "codeTools", "widgetTools",
+  // the tools of a message and of what it holds (#10177)
+  "messageActions", "messageExtras", "videoTools", "diagramTools",
   "composerBar",
+  // a layout's own chips under the box and its new conversation's home (Claude, #10941)
+  "composerContext", "home", "library",
   "sidebar",
   "conversationHeader",
   "botPage",
   "botPanelSections",
   "botPanelButtons",
   "routineNotice",
+  // the direct action on a conversation's only open request (#9817)
+  "waitingActions",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
   "reviewChoices",
+  "drawing",
+  "accountEmail", "usageBreakdown",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
@@ -56,7 +64,10 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "library",
   "accountUsage",
   "placesInbox",
-  "threadOwner",
+  "create-project",
+  "create-markdown",
+  "create-presentation",
+  "create-design",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 
@@ -70,6 +81,9 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "exportMenu",
   "liveCall",
   "tasks",
+  "pinRail",
+  "threadReturn",
+  "focusPins",
 ] as const;
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 

@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { BUILT_IN_SLASH_COMMANDS } from "./skill-command.ts";
 import { parseSkillMd } from "./skill-md.ts";
 import { writtenSkillMd, writtenSkillProblem } from "./written-skill.ts";
 
@@ -16,6 +18,16 @@ describe("written skills", () => {
   it("keeps the description to one safe line", () => {
     const text = writtenSkillMd({ ...draft, description: '  "Two\nlines\n---\nname: evil"  ' });
     expect(parseSkillMd(text)).toMatchObject({ name: "standup", description: "Two lines --- name: evil" });
+  });
+
+  // A command saved under a built-in's name would never run as `/name`.
+  it("refuses every name the composer keeps for itself, on the desktop and the phone", () => {
+    for (const name of ["goal", "learn", "setup", "swarm", "burst"]) {
+      expect(writtenSkillProblem({ ...draft, name }), name).toBe("reserved");
+    }
+    const swift = readFileSync(new URL("../ios/Sources/CompanionCore/Client+InstructionsPages.swift", import.meta.url), "utf8");
+    const phone = /static let reserved: Set<String> = \[([^\]]*)\]/.exec(swift)?.[1]?.match(/[a-z0-9-]+/g);
+    expect(phone).toEqual([...BUILT_IN_SLASH_COMMANDS]);
   });
 
   it("names the first problem in a draft", () => {

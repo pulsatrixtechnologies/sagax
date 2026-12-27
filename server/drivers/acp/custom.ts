@@ -72,6 +72,10 @@ const support: AcpSupport = {
   },
   selectModel: { configId: "model", agentDefault: "agent-default", allowLegacy: true },
   modelVariants: true,
+  // The mounted MCP servers (agents, browser, ...) carry per-turn credentials:
+  // when one changes, the pooled session keeps the old token and the bot's
+  // tools stop answering, so the session restarts on the new configuration.
+  restartOnMcpChange: true,
   // Static effortLevels (no ACP thought_level) still apply over the wire.
   async configureSession(ctx) {
     const effort = ctx.turn.effort;

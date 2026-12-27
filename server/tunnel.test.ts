@@ -332,7 +332,9 @@ describe("a fleet's credential in the environment", () => {
 });
 
 describe("#3655 cloudflared staged check in ensureCloudflared", () => {
-  it("keeps the found staged binary when --version matches the pin", async () => {
+  // The staged file is a real .exe on Windows, and nothing the test can write
+  // runs as one, so no fake there can answer --version.
+  it.skipIf(!posix)("keeps the found staged binary when --version matches the pin", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-ensure-cloudflared-ok-"));
     try {
       const distNative = stagedCloudflaredDir(dir);

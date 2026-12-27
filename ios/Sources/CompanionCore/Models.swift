@@ -812,6 +812,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// for this view (shared/requested-views.ts). Drawn only with it; rows
     /// from before 2026-10-20 have none and stay hidden.
     public var requested: Bool? = nil
+    /// Screen messages: a finished session's last frame (#9883), the desktop
+    /// and web row. Never a preview here.
+    public var finalCapture: Bool? = nil
     /// Screen messages in the full shape: base64 pixels, inline.
     public var png: String?
     public var mime: String?
@@ -1298,7 +1301,14 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
     /// parses and is shown as a plain queued line.
     public var reason: String?
 
+    public var application: String?
+
     public var id: String { queueId }
+
+    public var displayText: String {
+        guard let application, !application.isEmpty else { return text }
+        return "\(application) · \(text)"
+    }
 
     public init(queueId: String, text: String, reason: String? = nil) {
         self.queueId = queueId

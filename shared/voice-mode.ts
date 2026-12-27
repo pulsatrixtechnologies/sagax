@@ -198,6 +198,39 @@ export function installedVoiceSettings(tts: { provider?: string; voice?: string 
   });
 }
 
+/** The voice set on a bot's record (Bot > Voice), with the provider whose
+ * catalogue it belongs to: the installation's (changing it clears them). */
+export interface BotOwnVoice {
+  provider: VoiceTtsProvider;
+  voice: string;
+}
+
+/** The preference a bot speaks by for someone who hears it (#9673): the
+ * listener's, with the bot's voice in place of the listener's default. In
+ * order: what the listener picked for this bot, what its owner picked for
+ * it, the voice on the bot, the owner's default. Which provider speaks
+ * stays the listener's: their keys pay for it. Both preferences are raw or
+ * parsed, and the answer is what `effectiveVoiceChoice` reads. */
+export function inheritedVoicePreference(listener: unknown, owner: unknown, botId: string, botVoice?: BotOwnVoice): VoiceModeSettings {
+  const mine = cleanVoiceModeSettings(parsedPreference(listener));
+  const theirs = cleanVoiceModeSettings(parsedPreference(owner));
+  const voices: ProviderVoices = {
+    ...effectiveVoiceChoice(theirs).voices,
+    ...(botVoice && isProviderVoiceId(botVoice.provider, botVoice.voice) ? { [botVoice.provider]: botVoice.voice } : {}),
+    ...theirs.bots?.[botId]?.voices,
+    ...mine.bots?.[botId]?.voices,
+  };
+  const { voices: _default, bots, ...rest } = mine;
+  const { [botId]: own, ...others } = bots ?? {};
+  // this bot first: a full list of per-bot choices drops its last entries
+  return { ...rest, voice: "", bots: { [botId]: { ...own, voices }, ...others } };
+}
+
+function parsedPreference(preference: unknown): unknown {
+  if (typeof preference !== "string") return preference;
+  try { return JSON.parse(preference) as unknown; } catch { return null; }
+}
+
 /** A voice id as xAI lists them (GET /v1/tts/voices): short and plain. */
 export const VOICE_ID = /^[\w.-]{1,64}$/;
 

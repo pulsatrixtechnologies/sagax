@@ -1,4 +1,5 @@
 /** Prepare env, MCP mounts and spawn the Codex app-server (issue #1383). */
+import { settingsSandbox } from "../../workspace/engine-settings-sandbox.ts";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import type { McpServerSpec, StdioMcpSpec } from "../../contracts.ts";
@@ -338,7 +339,9 @@ export async function prepareCodexLaunch(deps: PrepareLaunchDeps, attempt: numbe
   ) } };
 
   const commandCwd = permissionLaunchCwd(turn.cwd ?? homedir()) ?? (turn.cwd ?? homedir());
+  const settingsProfile = settingsSandbox(turn, env);
   const key = codexContractKey({
+    settingsProfile,
     cli: config.cli, args: appServerArgs, env: Object.fromEntries(baseEnv),
     files: codexFileContract(codexAccountFiles(env, turn.cwd ?? homedir())),
     integrations: { ...turn.integrations, ...withoutTurnTokens({
@@ -370,7 +373,7 @@ export async function prepareCodexLaunch(deps: PrepareLaunchDeps, attempt: numbe
     cwd: turn.cwd ?? homedir(),
     env,
     stdio: ["pipe", "pipe", "pipe"],
-  }, "bot"));
+  }, "bot", settingsProfile));
 
   return {
     env,

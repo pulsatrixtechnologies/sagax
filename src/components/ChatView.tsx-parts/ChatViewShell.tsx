@@ -75,9 +75,7 @@ export function ChatViewShell(m: Record<string, any>) {
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
   const waitingOverlay = useComposerWaitingOverlay();
-  // One verdict for the conversation and its message box (M-20261216-012):
-  // the chips under the reply and the suggestion in the empty box read the
-  // same "suggestions cannot apply here".
+  // Reply chips and the empty composer share the same follow-up policy (M-20261216-012).
   const followUpBlocked = followUpUnavailable({
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
@@ -139,6 +137,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={exchangeColumnRef}
         data-chat-column=""
+        style={greetingHost ? { "--home-dock-pad": composerDock.pad } as React.CSSProperties : undefined}
         inert={pageCover ? true : undefined}
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.

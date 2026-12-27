@@ -14,17 +14,24 @@ final class DotEntryUITests: XCTestCase {
                 ]
                 app.launch()
                 let prefix = "dot-\(language)-\(theme)"
-                let pixel = app.buttons["chat-row.demo-pixel"].firstMatch
+                func first(_ identifiers: [String]) -> XCUIElement {
+                    app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", identifiers)).firstMatch
+                }
+                let pixel = first(["chat-row.demo-pixel", "desktop-row.demo-pixel", "desktop-pinned.demo-pixel"])
+                if !pixel.waitForExistence(timeout: 10) {
+                    ParityShots.save(prefix + "-home", app)
+                    let expand = app.buttons["desktop-sidebar-expand"].firstMatch
+                    if expand.exists { expand.tap() }
+                }
                 XCTAssertTrue(pixel.waitForExistence(timeout: 25))
                 pixel.tap()
-                let name = app.buttons["chat-name"].firstMatch
+                let name = first(["chat-name", "desktop-chat-pill"])
                 if !name.waitForExistence(timeout: 4) { pixel.tap() }
                 XCTAssertTrue(name.waitForExistence(timeout: 12))
                 ParityShots.save(prefix + "-chat", app)
                 name.tap()
                 let elements = app.descendants(matching: .any)
-                let avatar = elements.matching(NSPredicate(format: "identifier IN %@",
-                    ["profile-mascot", "desktop-panel-avatar"])).firstMatch
+                let avatar = first(["profile-mascot", "desktop-panel-avatar"])
                 XCTAssertTrue(avatar.waitForExistence(timeout: 10))
                 ParityShots.save(prefix + "-panel", app)
                 avatar.press(forDuration: 1)
@@ -33,7 +40,7 @@ final class DotEntryUITests: XCTestCase {
                 customize.tap()
                 let watch = elements["layout.dotWatch.dotCall"].firstMatch
                 let widget = elements["layout.dotWidget.dotWrite"].firstMatch
-                let list = app.collectionViews.firstMatch
+                let list = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH 'layout.'")).firstMatch
                 XCTAssertTrue(list.waitForExistence(timeout: 5))
                 for _ in 0..<20 {
                     if watch.exists && watch.isHittable { break }

@@ -633,3 +633,37 @@ it("waits for a bridge slot when ordinary jobs fill the queue on wake", async ()
   expect(maple.has("saved.txt")).toBe(true);
   expect(bundlesOnServer(made)).toEqual([]);
 });
+
+it("returns five MiB through bounded exclusive writes and leaves no partial destination", async () => {
+  const made = world();
+  const big = "é".repeat(5 * 512 * 1024);
+  const maple = asleep(made, { "large.txt": big });
+  maple.connect();
+  const sent = await maple.work(op => {
+    if (op.action === "write_file") {
+      expect(maple.has("large.txt")).toBe(false);
+      expect(op.content!.length).toBeLessThan(1_500_000);
+    }
+  });
+  expect(sent.filter(op => op.action === "write_file").length).toBeGreaterThan(1);
+  expect(maple.text("large.txt") === big).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("only the owner can recover a refusal and a download survives until removal", async () => {
+  const made = world();
+  const maple = asleep(made, { "notes.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const [file] = made.bridges.keptFiles(ADA, THREAD);
+  expect(file!.name).toBe("notes.txt");
+  expect(made.bridges.keptFiles("other", THREAD)).toEqual([]);
+  expect(made.bridges.keptFiles(ADA, "other")).toEqual([]);
+  expect(made.bridges.changeKept("other", THREAD, [file!.id], "remove")).toBe(false);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "saved")).toBe(true);
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.saved).toBe(true);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "remove")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});

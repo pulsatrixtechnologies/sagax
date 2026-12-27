@@ -87,7 +87,7 @@ function withOwnerPhotoRow(host: Host, bot: Host, engines: Host[]): Host[] {
     const row = instance ? host.instanceModelsForViewer(instance, pictureOwner(host, bot))?.options?.find((option) => option.id === wanted.model) : undefined;
     if (!row || !modelOn(host.modelSwitchesFor?.(host.effectiveBotOwner?.(bot)), engine.instanceId, row.id)) return engine;
     if (host.hostedModels && !host.hostedModels.allows({ instanceId: engine.instanceId, model: row.id })) return engine;
-    const kept = { id: row.id, label: row.label || row.id, ...(row.local ? { local: true as const } : {}), ...(row.images === true || row.images === false ? { images: row.images } : {}) };
+    const kept = { id: row.id, label: row.label || row.id, ...(row.local ? { local: true as const } : {}), ...(row.images === true || row.images === false ? { images: row.images } : {}), ...(row.effortLevels ? { effortLevels: row.effortLevels } : {}) };
     return { ...engine, unranked: [...(engine.unranked ?? []), kept] };
   });
 }
@@ -174,10 +174,10 @@ function autoPickForTurn(input: {
     return chosen ? { ...pick, selection: { ...pick.selection, effort: chosen } } : pick;
   };
   /** The level for this turn's words, on the model the pick took. */
-  const ownEffort = (pick: AutoPick): EffortLevel | undefined => {
+  const ownEffort = (pick: AutoPick, pool: typeof engines = engines): EffortLevel | undefined => {
     // no words (a warm, the menu's preview): no work to read, so no level
     if (!input.text.trim()) return undefined;
-    const engine = engines.find((candidate) => candidate.instanceId === pick.selection.instanceId);
+    const engine = pool.find((candidate) => candidate.instanceId === pick.selection.instanceId);
     return engine && effortForWork(pick.taskClass ?? "general", engine, pick.selection.model);
   };
   if (input.role === "continue") {
@@ -205,8 +205,10 @@ function autoPickForTurn(input: {
   // owner's own choice: before a mode, Heavy or the words decide. Auto's
   // effort still holds when that engine accepts it.
   if (input.photos && bot.imageModelSelection) {
-    const photo = pickPhotoModel({ ...request, engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
-    if (photo) return { payer, pick: held(photo) };
+    const pool = withOwnerPhotoRow(host, bot, engines);
+    const photo = pickPhotoModel({ ...request, engines: pool, photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
+    // the level is read on the same rows, the owner's own one among them
+    if (photo) return { payer, pick: held(photo, () => ownEffort(photo, pool)) };
   }
   if (worker) {
     return { payer, pick: held(onAccount(pickWorkerModel({ ...request, task: { ...turnTask(host, bot, input.text, true), ...decided } }))) };

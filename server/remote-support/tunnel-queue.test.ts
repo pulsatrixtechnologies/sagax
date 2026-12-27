@@ -60,4 +60,30 @@ describe("tunnel queue", () => {
     expect(TUNNEL_PROBE_WAIT_MAX_MS).toBeLessThanOrEqual(10_000);
     expect(TUNNEL_PROBE_WAIT_MAX_MS).toBeLessThan(TUNNEL_QUEUE_WAIT_MAX_MS / 10);
   });
+
+  // #9928: a byte stream keeps its turn for as long as it is open, like a
+  // command that runs: the calls behind it wait, and a closed session stops it.
+  it("holds the tunnel for a stream until it is released", async () => {
+    const ran: string[] = [];
+    const queue = createTunnelQueue({ run: async (argv) => { ran.push(argv[0]!); return { code: 0, stdout: "", stderr: "" }; } });
+    const held = await queue.hold("k");
+    if ("notSent" in held) throw new Error("refused");
+    const next = queue.submit("k", ["next"], 1_000);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ran).toEqual([]);
+    held.release();
+    held.release();
+    await next;
+    expect(ran).toEqual(["next"]);
+  });
+
+  it("a closing session stops the held stream and waits for its slot", async () => {
+    const queue = createTunnelQueue({ run: async () => ({ code: 0, stdout: "", stderr: "" }) });
+    const held = await queue.hold("k");
+    if ("notSent" in held) throw new Error("refused");
+    held.signal.addEventListener("abort", () => held.release());
+    await queue.end("k");
+    expect(held.signal.aborted).toBe(true);
+    expect(await queue.hold("k", () => false)).toEqual({ notSent: "closed" });
+  });
 });

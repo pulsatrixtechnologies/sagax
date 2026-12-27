@@ -103,32 +103,36 @@ struct BotPanelRemoteSessions: View {
     @ObservedObject var model: BotRemoteSessionsModel
 
     var body: some View {
-        if !model.temporary.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 16))
-                        .foregroundStyle(theme.inkSecondary)
-                    Text("Remote sessions")
-                        .font(theme.font(13))
-                        .foregroundStyle(theme.inkSecondary)
-                }
-                .accessibilityIdentifier("desktop-panel-remote-sessions-header")
+        // Keep the polling task and the cover mounted even when a refresh has no rows.
+        VStack(spacing: 0) {
+            if !model.temporary.isEmpty { sessionList }
+        }
+        .modifier(RemoteViewerPresentation(model: model))
+    }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(model.temporary.enumerated()), id: \.element.id) { index, row in
-                        remoteRow(row)
-                        if index < model.temporary.count - 1 {
-                            Divider().overlay(theme.hairline50)
-                        }
+    private var sessionList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 16))
+                    .foregroundStyle(theme.inkSecondary)
+                Text("Remote sessions")
+                    .font(theme.font(13))
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .accessibilityIdentifier("desktop-panel-remote-sessions-header")
+            VStack(spacing: 0) {
+                ForEach(Array(model.temporary.enumerated()), id: \.element.id) { index, row in
+                    remoteRow(row)
+                    if index < model.temporary.count - 1 {
+                        Divider().overlay(theme.hairline50)
                     }
                 }
-                .background(theme.card, in: RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous).strokeBorder(theme.hairline50, lineWidth: 1))
             }
-            .accessibilityIdentifier("desktop-panel-remote-sessions")
-            .modifier(RemoteViewerPresentation(model: model))
+            .background(theme.card, in: RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous).strokeBorder(theme.hairline50, lineWidth: 1))
         }
+        .accessibilityIdentifier("desktop-panel-remote-sessions")
     }
 
     private func remoteRow(_ view: RemoteSessionView) -> some View {

@@ -31,20 +31,45 @@ export function contractChanges(before: unknown, after: unknown, limit = 8, path
   return out;
 }
 
-/** The model a live process can be moved to in place of a relaunch: the next
- * turn's model, when the model is all that differs between the two contracts
- * (the `model` field and the value that follows `--model`). Null for any
- * other difference, and when a side names no model. */
-export function modelOnlyChange(live: unknown, next: unknown): string | null {
-  const before = live as { args?: unknown; model?: unknown } | null | undefined;
-  const after = next as { args?: unknown; model?: unknown } | null | undefined;
-  if (!before || !after || typeof before.model !== "string" || typeof after.model !== "string" || !after.model) return null;
-  if (!Array.isArray(before.args) || !Array.isArray(after.args)) return null;
-  const changed = contractChanges(live, next, 3);
-  if (changed.length !== 2 || !changed.includes("model")) return null;
-  const at = Number(/^args\.(\d+)$/.exec(changed.find((path) => path !== "model") ?? "")?.[1] ?? Number.NaN);
-  if (!Number.isInteger(at) || at < 1) return null;
-  return before.args[at - 1] === "--model" && after.args[at - 1] === "--model" && after.args[at] === after.model ? after.model : null;
+/** Levels a running Claude process takes (apply_flag_settings). Any other
+ * one is a launch of its own. */
+const LIVE_EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh"]);
+
+/** What a live process is told so that it can take the next turn: `model`
+ * when that changes, `effort` when that does (null: back to the model's own
+ * level). */
+export interface LiveChange {
+  model?: string;
+  effort?: string | null;
+}
+
+/** The change a live process takes without a relaunch, when the model (the
+ * `model` field and the value after `--model`) and the effort (`--effort` and
+ * its value) are all that differ between the two contracts. Null for any
+ * other difference, for none, and when a changed model has no name. */
+export function liveChange(live: unknown, next: unknown): LiveChange | null {
+  type Launch = { args?: unknown; model?: unknown };
+  const before = live as Launch | null | undefined;
+  const after = next as Launch | null | undefined;
+  if (!before || !after || !Array.isArray(before.args) || !Array.isArray(after.args)) return null;
+  const named = typeof before.model === "string" && typeof after.model === "string" && after.model !== "";
+  const effortOf = (args: unknown[]) => (args.includes("--effort") ? String(args[args.indexOf("--effort") + 1]) : null);
+  const rest = (launch: Launch) => {
+    const args = [...(launch.args as unknown[])];
+    const at = args.indexOf("--effort");
+    if (at >= 0) args.splice(at, 2);
+    if (named && args.includes("--model")) args[args.indexOf("--model") + 1] = "";
+    return { ...launch, args, ...(named ? { model: "" } : {}) };
+  };
+  if (contractChanges(rest(before), rest(after), 1).length) return null;
+  const change: LiveChange = {};
+  if (before.model !== after.model) change.model = after.model as string;
+  const effort = effortOf(after.args);
+  if (effortOf(before.args) !== effort) {
+    if (effort !== null && !LIVE_EFFORTS.has(effort)) return null;
+    change.effort = effort;
+  }
+  return Object.keys(change).length ? change : null;
 }
 
 /** Environment entries of an MCP server that hold a per-turn credential:

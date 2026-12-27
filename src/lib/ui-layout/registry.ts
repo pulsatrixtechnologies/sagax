@@ -250,6 +250,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "time", labelKey: "ui.customize.item.messageTime" },
       { id: "caption", labelKey: "ui.customize.item.caption" },
+      { id: "finalCapture", labelKey: "chat.finalScreen" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   videoTools: {

@@ -2148,6 +2148,17 @@ describe("Store change stream", () => {
     ]);
   });
 
+  it("never lets final-capture rows take an asked screenshot's pixels", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    const asked = store.appendMessage(bot.threadId, { role: "bot", kind: "screen", requested: true, png: "asked" });
+    const rows = [1, 2, 3, 4, 5].map((i) => store.appendMessage(bot.threadId, { role: "bot", kind: "screen", finalCapture: true, png: `final-${i}` }));
+    const kept = new Map(new Store(selection).messagesFor(bot.threadId).map((m) => [m.id, m.png]));
+    expect(kept.get(asked.id)).toBe("asked");
+    // the rows still have a limit of their own
+    expect(rows.map((row) => kept.get(row.id))).toEqual([undefined, "final-2", "final-3", "final-4", "final-5"]);
+  });
+
   it("createTask records which bot opened a thread, and the record survives a reload", () => {
     const store = new Store(selection);
     const bot = store.createBot();

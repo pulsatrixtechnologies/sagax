@@ -343,6 +343,12 @@ function reachAsks(getHost: () => Host, threadId: string, confined: (threadId: s
   } catch { return true; }
 }
 
+function withSummaryNote<T extends Record<string, any>>(message: T): T {
+  if (message.card?.heldCode !== "approval.held.confined" || !heardSource(message.unprovenBy)) return message;
+  const heldCode = "approval.held.heard";
+  return { ...message, card: { ...message.card, heldCode, held: HELD_NOTE[heldCode] } };
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -647,7 +653,7 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
   // what "Always allow" keeps there, whatever wrote the card and however wide its rule is on any other turn (D-20261222-102)
   const narrowed = offersWider(message) ? exactCard(message, keptBy(threadId, before), words) : message;
   // an email's card offers its whole tool too, said apart (M-20261224-016)
-  return marked(threadId, withMailTool(narrowed, words), before);
+  return withSummaryNote(marked(threadId, withMailTool(narrowed, words), before));
 };
 /** The source of the card written there. An ordinary turn's card already drawn stays as it was offered while an email's
  * work goes on beside it. What a turn that is not confined shows elsewhere is read by the conversation it is written in. */
@@ -656,7 +662,7 @@ function keptBy(threadId: string, before?: any): string | null | undefined {
   return source === MAIL_SOURCE && before && !before.confinedTurn ? null : source;
 }
 function marked<T extends Record<string, any>>(threadId: string, written: T, before?: any): T {
-  let message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
+  const message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
   const redrawn = !before || REDRAWN.some((field) => before[field] !== message[field]);
   const kept = before?.confinedTurn ?? message.confinedTurn;
   const shown = Boolean(showing?.confined && showing.from !== threadId);
@@ -664,10 +670,6 @@ function marked<T extends Record<string, any>>(threadId: string, written: T, bef
   if (!mark) return message;
   // which of them drew it, taken once with the mark
   const source = before?.confinedTurn ? before.unprovenBy : message.confinedTurn === mark ? message.unprovenBy : (shown ? showing!.unprovenBy : drawnBy(threadId)) ?? undefined;
-  if (heardSource(source) && message.card?.heldCode === "approval.held.confined") {
-    const heldCode = "approval.held.heard";
-    message = { ...message, card: { ...message.card, heldCode, held: HELD_NOTE[heldCode] } };
-  }
   const asks = message.kind === "options" || message.kind === "signin";
   // the server carries out that card's yes by itself (server/approvals/confined-writes.ts): no turn answers it
   if (asks && message.card?.confinedRequest) return message.confinedTurn === mark ? message : { ...message, confinedTurn: mark };

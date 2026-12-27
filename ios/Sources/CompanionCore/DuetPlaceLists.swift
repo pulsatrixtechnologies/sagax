@@ -108,15 +108,18 @@ public struct DuetComputer: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A piece of work that stopped for the person's answer.
+/// A piece of work that waits on the person: it stopped for an answer, or
+/// it is finished and nobody read it yet.
 public struct DuetComputerAsk: Identifiable, Equatable, Sendable {
     public var id: String { "\(threadId)|\(words)" }
     public var botId: String
     public var botName: String
     public var threadId: String
     public var words: String
+    public var finished: Bool
 
-    public init(botId: String, botName: String, threadId: String, words: String) {
+    public init(botId: String, botName: String, threadId: String, words: String, finished: Bool = false) {
+        self.finished = finished
         self.botId = botId
         self.botName = botName
         self.threadId = threadId
@@ -176,8 +179,20 @@ public enum DuetComputerList {
     public static func asks(_ updates: [ChatUpdate], aside: Set<String> = []) -> [DuetComputerAsk] {
         updates.compactMap { update in
             guard update.kind == .needsYou, case let .bot(bot) = update.chat else { return nil }
-            let ask = DuetComputerAsk(botId: bot.id, botName: bot.name, threadId: bot.threadId, words: update.line)
+            let ask = DuetComputerAsk(botId: bot.id, botName: bot.name, threadId: bot.threadId,
+                                       // without a card the line is the app's own "Waiting on you", said by the place already
+                                       words: update.card == nil ? "" : update.line)
             return aside.contains(ask.id) ? nil : ask
+        }
+    }
+
+    /// The person's turn: the answers they set aside, then what is finished
+    /// and not read yet. A question set aside never leaves the page.
+    public static func turns(_ updates: [ChatUpdate], aside: Set<String> = []) -> [DuetComputerAsk] {
+        let later = asks(updates).filter { aside.contains($0.id) }
+        return later + updates.compactMap { update in
+            guard update.kind == .toReview, case let .bot(bot) = update.chat else { return nil }
+            return DuetComputerAsk(botId: bot.id, botName: bot.name, threadId: bot.threadId, words: update.line, finished: true)
         }
     }
 

@@ -106,14 +106,14 @@ struct DuetPageItem<Actions: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 Text(verbatim: name)
-                    .font(palette.duetFont(16, .medium))
+                    .font(palette.duetFont(14.5, .medium))
                     .foregroundStyle(palette.textPrimary.color)
                     .lineLimit(1)
                 if entry.pinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(palette.textSecondary.color) }
                 if entry.needsAttention { Circle().fill(palette.warning.color).frame(width: 7, height: 7) }
             }
             (Text(DuetPageKind.of(entry).word) + Text(verbatim: " · \(DuetWords.ago(entry.at))"))
-                .font(palette.duetFont(13.5))
+                .font(palette.duetFont(12.5))
                 .foregroundStyle(palette.textSecondary.color)
                 .lineLimit(1)
         }
@@ -305,61 +305,81 @@ enum DuetPageAsk {
         default: String(localized: "Make a web page and deliver it here: \(words)")
         }
     }
+
+    @MainActor
+    static func send(_ kind: DuetPageKind, _ words: String, to chat: Chat, _ session: Session) async -> Bool {
+        await session.send(text: message(kind, words.trimmingCharacters(in: .whitespacesAndNewlines)), attachments: [], to: chat, options: SendOptions(typed: true))
+    }
 }
 
-/// The card on top: one tap opens the request.
+/// The card on top: the person writes in it and sends from it. It goes to the
+/// conversation as their own message.
 struct DuetCreateCard: View {
     @Environment(\.themePalette) private var palette
-    let open: () -> Void
+    @EnvironmentObject private var session: Session
+    let chat: Chat
+    /// True while the person writes here.
+    @Binding var writing: Bool
+    let sent: () -> Void
     let close: () -> Void
+    @State private var kind = DuetPageKind.page
+    @State private var words = ""
+    @State private var sending = false
+    @FocusState private var focused: Bool
+
+    private var ready: Bool { !sending && !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         let clay = palette.unreadDot.color
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        Button {
-            Haptics.selection()
-            open()
-        } label: {
-            VStack(spacing: 8) {
-                DuetPageArt(clay: true)
-                HStack(spacing: 5) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "globe").font(.system(size: 11.5))
-                        Text("Web page").font(palette.duetFont(12.5, .semibold))
-                    }
-                    .foregroundStyle(clay)
-                    .padding(.horizontal, 7)
-                    .frame(minHeight: 17)
-                    .background(clay.opacity(0.18), in: Capsule())
-                    Text("A booking page for my shop")
-                        .font(palette.duetFont(12.5))
-                        .foregroundStyle(palette.textSecondary.color)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 15, height: 15)
-                        .background(clay, in: Circle())
+        VStack(spacing: 10) {
+            DuetPageArt(clay: true)
+            HStack(alignment: .bottom, spacing: 4) {
+                kinds(clay)
+                TextField(text: $words, axis: .vertical) {
+                    Text("A booking page for my shop").foregroundColor(palette.placeholder.color)
                 }
-                .padding(.horizontal, 4)
-                .frame(minHeight: 23)
-                .background(palette.bg.color.opacity(0.75), in: Capsule())
-                .overlay { Capsule().strokeBorder(palette.hairline.color, lineWidth: 0.6) }
+                .font(palette.duetFont(14))
+                .foregroundStyle(palette.textPrimary.color)
+                .tint(clay)
+                .lineLimit(1...5)
+                .focused($focused)
+                .padding(.vertical, 8)
+                .frame(minHeight: 36)
+                .accessibilityLabel(Text("What should it show?"))
+                .accessibilityIdentifier("duet-pages-words")
+                Button(action: send) {
+                    ZStack {
+                        if sending { ProgressView().controlSize(.small).tint(Color.white) } else { Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)) }
+                    }
+                    .foregroundStyle(Color.white)
+                    .frame(width: 24, height: 24)
+                    .background(clay.opacity(ready || sending || !writing ? 1 : 0.4), in: Circle())
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(DuetPress())
+                .disabled(!ready)
+                .accessibilityLabel(Text("Send"))
+                .accessibilityIdentifier("duet-pages-send")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 9)
-            .frame(maxWidth: .infinity)
-            .background(clay.opacity(palette.isDark ? 0.15 : 0.10), in: shape)
-            .overlay { shape.strokeBorder(clay.opacity(0.22), lineWidth: 0.7) }
-            .contentShape(shape)
+            .padding(.leading, 5)
+            .background(palette.bg.color.opacity(0.75), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(writing ? clay.opacity(0.55) : palette.hairline.color, lineWidth: 0.6) }
         }
-        .buttonStyle(DuetPress())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Ask for a page"))
-        .accessibilityAddTraits(.isButton)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity)
+        .background {
+            shape.fill(clay.opacity(palette.isDark ? 0.15 : 0.10))
+                .overlay { shape.strokeBorder(clay.opacity(0.22), lineWidth: 0.7) }
+                .contentShape(shape)
+                .onTapGesture { focused = true }
+        }
+        .onValueChange(of: focused) { on in withAnimation(.easeOut(duration: 0.18)) { writing = on } }
+        .onDisappear { writing = false }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duet-pages-create")
         .overlay(alignment: .topTrailing) {
             Button {
@@ -375,6 +395,41 @@ struct DuetCreateCard: View {
             .buttonStyle(DuetPress())
             .accessibilityLabel(Text("Hide this card"))
             .accessibilityIdentifier("duet-pages-create-close")
+        }
+    }
+
+    /// The kind it asks for, in a pill at the head of the field.
+    private func kinds(_ clay: Color) -> some View {
+        Menu {
+            Picker("Types", selection: $kind) {
+                ForEach(DuetPageAsk.kinds, id: \.self) { Label($0.word, systemImage: $0.symbol).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: kind.symbol).font(.system(size: 12))
+                Text(kind.word).font(palette.duetFont(13, .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(clay)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 24)
+            .background(clay.opacity(0.18), in: Capsule())
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .fixedSize()
+        .accessibilityIdentifier("duet-pages-kind")
+    }
+
+    private func send() {
+        sending = true
+        Task {
+            let went = await DuetPageAsk.send(kind, words, to: chat, session)
+            sending = false
+            // a refusal is said by the app, and the words stay here
+            guard went else { return }
+            words = ""
+            focused = false
+            sent()
         }
     }
 }
@@ -414,7 +469,7 @@ struct DuetTemplateCard: View {
             .foregroundStyle(palette.textTertiary.color)
             .padding(.horizontal, 3)
             .padding(.bottom, 12)
-            Text(template.title).font(palette.duetFont(14.5, .semibold)).foregroundStyle(palette.textPrimary.color).lineLimit(1)
+            Text(template.title).font(palette.duetFont(13.5, .semibold)).foregroundStyle(palette.textPrimary.color).lineLimit(1)
             Text(template.words)
                 .font(palette.duetFont(12.5))
                 .foregroundStyle(palette.textSecondary.color)
@@ -524,9 +579,8 @@ struct DuetPageRequestSheet: View {
 
     private func send() {
         sending = true
-        let text = DuetPageAsk.message(kind, words.trimmingCharacters(in: .whitespacesAndNewlines))
         Task {
-            let went = await session.send(text: text, attachments: [], to: chat, options: SendOptions(typed: true))
+            let went = await DuetPageAsk.send(kind, words, to: chat, session)
             sending = false
             // a refusal is said by the app, and the words stay here
             guard went else { return }

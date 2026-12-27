@@ -16,12 +16,12 @@ final class DuetComputersModel: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var bridge: PersonDesktopBridge?
     /// Fixed rows, for previews and screen passes.
-    let fixed: (rows: [DuetComputer], asks: [DuetComputerAsk])?
+    let fixed: (rows: [DuetComputer], asks: [DuetComputerAsk], turns: [DuetComputerAsk])?
 
     init() { fixed = nil }
 
-    init(rows: [DuetComputer], asks: [DuetComputerAsk] = [], phase: Phase = .loaded) {
-        fixed = (rows, asks)
+    init(rows: [DuetComputer], asks: [DuetComputerAsk] = [], turns: [DuetComputerAsk] = [], phase: Phase = .loaded) {
+        fixed = (rows, asks, turns)
         self.phase = phase
     }
 
@@ -106,17 +106,22 @@ struct DuetComputerPage: View {
         return DuetComputerList.asks(session.state.updates, aside: aside)
     }
 
+    private var turns: [DuetComputerAsk] {
+        if let fixed = model.fixed { return fixed.asks.filter { aside.contains($0.id) } + fixed.turns }
+        return DuetComputerList.turns(session.state.updates, aside: aside)
+    }
+
     var body: some View {
-        let rows = computers, waiting = asks
+        let rows = computers, waiting = asks, later = turns
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if model.fixed == nil, !session.reachesServer { offline }
                 switch model.phase {
                 case .loading: loading
-                case .failed: failed
                 default:
-                    ForEach(layout.visible(.duetComputer), id: \.self) { id in section(id, rows, waiting) }
-                    if rows.isEmpty, waiting.isEmpty { empty }
+                    // what waits on the person shows even when the computers did not answer
+                    ForEach(layout.visible(.duetComputer), id: \.self) { id in section(id, rows, waiting, later) }
+                    if model.phase == .failed { failed } else if rows.isEmpty, waiting.isEmpty, later.isEmpty { empty }
                 }
             }
             .padding(.horizontal, Duet.edge)
@@ -163,12 +168,12 @@ struct DuetComputerPage: View {
 
     // MARK: Sections
 
-    @ViewBuilder private func section(_ id: String, _ rows: [DuetComputer], _ waiting: [DuetComputerAsk]) -> some View {
+    @ViewBuilder private func section(_ id: String, _ rows: [DuetComputer], _ waiting: [DuetComputerAsk], _ later: [DuetComputerAsk]) -> some View {
         switch id {
         case "sessionsNew": startRow.padding(.bottom, 30)
         case "sessionsNeedsYou":
             if !waiting.isEmpty {
-                title("Needs you")
+                title("Needs your answer")
                 VStack(spacing: 12) {
                     ForEach(waiting) { ask in
                         DuetAskCard(ask: ask) { openConversation(ask.botId, ask.threadId) } later: {
@@ -179,12 +184,30 @@ struct DuetComputerPage: View {
                 }
                 .padding(.bottom, 36)
             }
+        case "sessionsYourTurn":
+            if !later.isEmpty {
+                title("Your turn")
+                VStack(spacing: 0) {
+                    ForEach(Array(later.enumerated()), id: \.element.id) { index, turn in
+                        if index > 0 { rule }
+                        DuetTurnRow(turn: turn) {
+                            Haptics.selection()
+                            openConversation(turn.botId, turn.threadId)
+                        }
+                    }
+                }
+                .background(palette.attentionSurface.color, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .padding(.bottom, 32)
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
         case "sessionsWorking": group("Working", rows, .working)
         case "sessionsReady": group("Ready", rows, .ready)
         case "sessionsPaused": group("Paused until it reconnects", rows, .paused)
         default: EmptyView()
         }
     }
+
+    private var rule: some View { palette.hairline.color.opacity(0.7).frame(height: 0.6).padding(.leading, 66).padding(.trailing, 20) }
 
     private func title(_ words: LocalizedStringKey) -> some View {
         Text(words)
@@ -201,7 +224,7 @@ struct DuetComputerPage: View {
             title(words)
             VStack(spacing: 0) {
                 ForEach(Array(listed.enumerated()), id: \.element.id) { index, row in
-                    if index > 0 { palette.hairline.color.opacity(0.7).frame(height: 0.6).padding(.leading, 66).padding(.trailing, 20) }
+                    if index > 0 { rule }
                     DuetComputerRow(computer: row, busy: reaching == row.id) { open(row) }
                 }
             }

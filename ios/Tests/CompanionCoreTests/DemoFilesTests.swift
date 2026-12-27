@@ -23,7 +23,7 @@ final class DemoFilesTests: XCTestCase {
         ])
         XCTAssertEqual(files.first?["name"] as? String, "weekly-plan.md")
         XCTAssertEqual(files.first?["pinned"] as? Bool, true)
-        XCTAssertEqual(files.first?["source"] as? String, "written")
+        XCTAssertEqual(files.first?["source"] as? String, "attachment", "Atlas delivered it: Duet's Pages list it")
 
         let plan = try await http(base, "GET", "/api/threads/demo-thread-atlas/files/\(DemoServer.DemoFileID.plan)")
         XCTAssertEqual(plan.status, 200)

@@ -246,15 +246,18 @@ struct PageSurfaceView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 13, weight: .semibold))
-                    Text(String(localized: "Share")).font(.system(size: 14, weight: .medium))
+                    // Duet's reader names its actions by their icon alone
+                    if !Theme.isDuet { Text(String(localized: "Share")).font(.system(size: 14, weight: .medium)).lineLimit(1).fixedSize() }
                 }
                 .foregroundStyle(Theme.textPrimary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Theme.isDuet ? 0 : 12)
+                .frame(minWidth: 40)
                 .frame(height: 40)
                 .themeGlass(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(page == nil || version == nil)
+            .accessibilityLabel(Text(String(localized: "Share")))
             .accessibilityIdentifier("page-share")
         }
         .padding(.horizontal, 12)

@@ -61266,6 +61266,12 @@
             "state": "translated",
             "value": "Ouvrir la conversation"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir a conversa"
+          }
         }
       }
     },
@@ -135011,6 +135017,12 @@
             "state": "translated",
             "value": "Plus récent"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais recente"
+          }
         }
       }
     },
@@ -135026,6 +135038,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ordre de tri"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordem"
           }
         }
       }
@@ -135043,6 +135061,12 @@
             "state": "translated",
             "value": "Types"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipos"
+          }
         }
       }
     },
@@ -135058,6 +135082,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fermer la recherche"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar busca"
           }
         }
       }
@@ -135075,6 +135105,12 @@
             "state": "translated",
             "value": "Afficher en liste"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar em lista"
+          }
         }
       }
     },
@@ -135090,6 +135126,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher en grille"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar em grade"
           }
         }
       }
@@ -135107,6 +135149,12 @@
             "state": "translated",
             "value": "Chercher dans le travail fini"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar nos trabalhos concluídos"
+          }
         }
       }
     },
@@ -135122,6 +135170,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hors ligne. Voici ce qui a été lu en dernier."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem conexão. Isto é o que foi lido por último."
           }
         }
       }
@@ -135139,6 +135193,12 @@
             "state": "translated",
             "value": "Certaines conversations n'ont pas répondu."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algumas conversas não responderam."
+          }
         }
       }
     },
@@ -135154,6 +135214,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tout voir (%lld)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo (%lld)"
           }
         }
       }
@@ -135171,6 +135237,12 @@
             "state": "translated",
             "value": "Rien de livré pour l'instant"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada entregue ainda"
+          }
         }
       }
     },
@@ -135186,6 +135258,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce que tes bots terminent dans cette conversation est gardé ici."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que seus bots concluem nesta conversa fica guardado aqui."
           }
         }
       }
@@ -135203,6 +135281,12 @@
             "state": "translated",
             "value": "Demander une page"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedir uma página"
+          }
         }
       }
     },
@@ -135218,6 +135302,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette liste n'a pas pu être lue"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler esta lista"
           }
         }
       }
@@ -135235,6 +135325,12 @@
             "state": "translated",
             "value": "Vérifie la connexion, puis réessaie."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifique a conexão e tente de novo."
+          }
         }
       }
     },
@@ -135250,6 +135346,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu es hors ligne"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está sem conexão"
           }
         }
       }
@@ -135267,6 +135369,12 @@
             "state": "translated",
             "value": "Le travail fini revient avec la connexion."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os trabalhos concluídos voltam com a conexão."
+          }
         }
       }
     },
@@ -135282,6 +135390,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Page Web"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página web"
           }
         }
       }
@@ -135299,6 +135413,12 @@
             "state": "translated",
             "value": "Pages Web"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas web"
+          }
         }
       }
     },
@@ -135314,6 +135434,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enregistrements"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravações"
           }
         }
       }
@@ -135331,6 +135457,12 @@
             "state": "translated",
             "value": "Écris un document et livre-le ici : %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escreva um documento e entregue aqui: %@"
+          }
         }
       }
     },
@@ -135346,6 +135478,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fais une image et livre-la ici : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crie uma imagem e entregue aqui: %@"
           }
         }
       }
@@ -135363,6 +135501,12 @@
             "state": "translated",
             "value": "Fais une page Web et livre-la ici : %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crie uma página web e entregue aqui: %@"
+          }
         }
       }
     },
@@ -135378,6 +135522,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une page de réservation"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma página de reservas"
           }
         }
       }
@@ -135395,6 +135545,12 @@
             "state": "translated",
             "value": "Masquer cette carte"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar este cartão"
+          }
         }
       }
     },
@@ -135410,6 +135566,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ma journée"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de hoje"
           }
         }
       }
@@ -135427,6 +135589,12 @@
             "state": "translated",
             "value": "Ce qu'il reste à faire, à jour chaque matin"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que falta fazer, atualizado toda manhã"
+          }
         }
       }
     },
@@ -135442,6 +135610,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ma liste du jour, avec ce qu'il reste à faire, mise à jour chaque matin"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minha lista de hoje, com o que falta fazer, atualizada toda manhã"
           }
         }
       }
@@ -135459,6 +135633,12 @@
             "state": "translated",
             "value": "Courriels à répondre"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mails a responder"
+          }
         }
       }
     },
@@ -135474,6 +135654,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qui attend une réponse, le plus urgent d'abord"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem espera resposta, os mais urgentes primeiro"
           }
         }
       }
@@ -135491,6 +135677,12 @@
             "state": "translated",
             "value": "Les courriels qui attendent ma réponse, les plus urgents d'abord"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os e-mails que esperam minha resposta, os mais urgentes primeiro"
+          }
         }
       }
     },
@@ -135506,6 +135698,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mes disponibilités"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horários livres"
           }
         }
       }
@@ -135523,6 +135721,12 @@
             "state": "translated",
             "value": "Mes plages libres cette semaine, prêtes à offrir"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meus horários livres da semana, prontos para oferecer"
+          }
         }
       }
     },
@@ -135538,6 +135742,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mes plages libres cette semaine, prêtes à offrir à quelqu'un"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meus horários livres desta semana, prontos para oferecer a alguém"
           }
         }
       }
@@ -135555,6 +135765,12 @@
             "state": "translated",
             "value": "État d'un projet"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Situação do projeto"
+          }
         }
       }
     },
@@ -135570,6 +135786,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce qui avance, ce qui bloque et la suite"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que avançou, o que travou e o que vem depois"
           }
         }
       }
@@ -135587,6 +135809,12 @@
             "state": "translated",
             "value": "L'état d'un projet : ce qui avance, ce qui bloque et la suite"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A situação de um projeto: o que avançou, o que travou e o que vem depois"
+          }
         }
       }
     },
@@ -135602,6 +135830,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qu'est-ce qu'on doit y voir ?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que deve aparecer?"
           }
         }
       }
@@ -135619,6 +135853,12 @@
             "state": "translated",
             "value": "Exporter une copie"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar uma cópia"
+          }
         }
       }
     },
@@ -135634,6 +135874,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce fichier n'a pas pu être lu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler este arquivo"
           }
         }
       }
@@ -135651,6 +135897,12 @@
             "state": "translated",
             "value": "Sessions"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessões"
+          }
         }
       }
     },
@@ -135666,6 +135918,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "En pause jusqu'à la reconnexion"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em pausa até reconectar"
           }
         }
       }
@@ -135683,6 +135941,12 @@
             "state": "translated",
             "value": "Lecture de tes ordinateurs…"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lendo seus computadores…"
+          }
         }
       }
     },
@@ -135698,6 +135962,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tes ordinateurs n'ont pas pu être lus"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler seus computadores"
           }
         }
       }
@@ -135715,6 +135985,12 @@
             "state": "translated",
             "value": "Aucun ordinateur pour l'instant"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum computador ainda"
+          }
         }
       }
     },
@@ -135730,6 +136006,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvre l'app Sagax sur un ordinateur et il s'affiche ici."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra o app Sagax em um computador e ele aparece aqui."
           }
         }
       }
@@ -135747,6 +136029,12 @@
             "state": "translated",
             "value": "Tu es hors ligne. Tes ordinateurs reviennent avec la connexion."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está sem conexão. Seus computadores voltam com a conexão."
+          }
         }
       }
     },
@@ -135762,6 +136050,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Session d'assistance ouverte en ce moment"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessão de suporte aberta agora"
           }
         }
       }
@@ -135779,6 +136073,12 @@
             "state": "translated",
             "value": "%lld bots au travail"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bots trabalhando"
+          }
         }
       }
     },
@@ -135795,53 +136095,11 @@
             "state": "translated",
             "value": "%@ au travail"
           }
-        }
-      }
-    },
-    "Connected, nothing running": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected, nothing running"
-          }
         },
-        "fr": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connecté, rien en cours"
-          }
-        }
-      }
-    },
-    "Connected, no screen to show": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected, no screen to show"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecté, aucun écran à montrer"
-          }
-        }
-      }
-    },
-    "Last seen %@, not connected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last seen %@, not connected"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vu %@, non connecté"
+            "value": "%@ trabalhando"
           }
         }
       }
@@ -135859,6 +136117,12 @@
             "state": "translated",
             "value": "Le travail est arrêté jusqu'à ta réponse dans la conversation."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O trabalho está parado até você responder na conversa."
+          }
         }
       }
     },
@@ -135874,6 +136138,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rien sur cet écran pour l'instant"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada nesta tela ainda"
           }
         }
       }
@@ -135891,6 +136161,12 @@
             "state": "translated",
             "value": "L'image revient avec la connexion."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A imagem volta com a conexão."
+          }
         }
       }
     },
@@ -135906,6 +136182,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "L'image apparaît dès que %@ se sert de cet ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A imagem aparece assim que %@ usar este computador."
           }
         }
       }
@@ -135923,6 +136205,12 @@
             "state": "translated",
             "value": "Cet ordinateur n'est pas connecté."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este computador não está conectado."
+          }
         }
       }
     },
@@ -135938,6 +136226,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cet ordinateur n'a pas d'écran à montrer ici."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este computador não tem tela para mostrar aqui."
           }
         }
       }
@@ -135955,6 +136249,12 @@
             "state": "translated",
             "value": "Vérifie qu'il est allumé et en ligne, avec l'app Sagax ouverte."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifique se ele está ligado e online, com o app Sagax aberto."
+          }
         }
       }
     },
@@ -135970,6 +136270,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Active la VM locale dans l'app Sagax de cet ordinateur pour le voir ici."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ative a VM local no app Sagax desse computador para vê-lo aqui."
           }
         }
       }
@@ -135987,6 +136293,12 @@
             "state": "translated",
             "value": "Pages, sections"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas, seções"
+          }
         }
       }
     },
@@ -136002,6 +136314,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pages, filtres"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas, filtros"
           }
         }
       }
@@ -136019,6 +136337,12 @@
             "state": "translated",
             "value": "Ordinateur, sections"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computador, seções"
+          }
         }
       }
     },
@@ -136034,6 +136358,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pages et Ordinateur, autres éléments"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas e Computador, outros elementos"
           }
         }
       }
@@ -136051,6 +136381,12 @@
             "state": "translated",
             "value": "Carte de création"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartão de criação"
+          }
         }
       }
     },
@@ -136066,6 +136402,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Travail fini"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalhos concluídos"
           }
         }
       }
@@ -136083,6 +136425,12 @@
             "state": "translated",
             "value": "Liste ou grille"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista ou grade"
+          }
         }
       }
     },
@@ -136098,6 +136446,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Le bot à côté du titre"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O bot ao lado do título"
           }
         }
       }
@@ -136115,6 +136469,12 @@
             "state": "translated",
             "value": "Menu de la ligne"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu da linha"
+          }
         }
       }
     },
@@ -136130,6 +136490,188 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bouton Actualiser"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botão Atualizar"
+          }
+        }
+      }
+    },
+    "Your turn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À ton tour"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua vez"
+          }
+        }
+      }
+    },
+    "Needs your answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs your answer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attend ta réponse"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguarda sua resposta"
+          }
+        }
+      }
+    },
+    "Finished, to review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished, to review"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé, à consulter"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concluído, para revisar"
+          }
+        }
+      }
+    },
+    "Nothing running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing running"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien en cours"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada em execução"
+          }
+        }
+      }
+    },
+    "No screen to show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No screen to show"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun écran à montrer"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma tela para mostrar"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ »"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        }
+      }
+    },
+    "Seen %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seen %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vu %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visto %@"
+          }
+        }
+      }
+    },
+    "%lld words · %lld characters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld words · %lld characters"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld mots · %lld caractères"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld palavras · %lld caracteres"
           }
         }
       }

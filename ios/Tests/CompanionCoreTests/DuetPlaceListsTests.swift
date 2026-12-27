@@ -86,7 +86,12 @@ final class DuetPlaceListsTests: XCTestCase {
         let updates = [ChatUpdate(chat: scout, kind: .needsYou, line: "Publish?", card: nil), ChatUpdate(chat: forge, kind: .toReview, line: "Done", card: nil)]
         let asks = DuetComputerList.asks(updates)
         XCTAssertEqual(asks.map(\.botId), ["scout"])
-        XCTAssertEqual(DuetComputerList.asks(updates, aside: Set(asks.map(\.id))), [])
+        let aside = Set(asks.map(\.id))
+        XCTAssertEqual(DuetComputerList.asks(updates, aside: aside), [])
+        XCTAssertEqual(DuetComputerList.turns(updates).map(\.botId), ["forge"], "finished work waits to be read")
+        let turns = DuetComputerList.turns(updates, aside: aside)
+        XCTAssertEqual(turns.map(\.botId), ["scout", "forge"], "a question set aside stays on the page")
+        XCTAssertEqual(turns.map(\.finished), [false, true])
     }
 
     // MARK: Customize

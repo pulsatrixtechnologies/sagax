@@ -55,7 +55,7 @@ public struct UILayout {
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
             case .duetPages: ["pagesCreate", "pagesTools", "pagesList", "pagesTemplates"]
             case .duetPagesTools: ["pagesSort", "pagesTypes", "pagesSearch", "pagesLayout"]
-            case .duetComputer: ["sessionsNew", "sessionsNeedsYou", "sessionsWorking", "sessionsReady", "sessionsPaused"]
+            case .duetComputer: ["sessionsNew", "sessionsNeedsYou", "sessionsYourTurn", "sessionsWorking", "sessionsReady", "sessionsPaused"]
             case .duetPlaceParts: ["placeBot", "pagesThumbs", "pagesMore", "pagesAdd", "sessionsRefresh"]
             case .grokBar: ["plus", "usage", "dictation", "voice"]
             case .grokCard: ["photos", "camera", "scan", "files"]

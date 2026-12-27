@@ -160,6 +160,8 @@ struct DuetPagesPage: View {
     @State private var search = ""
     @State private var all = false
     @State private var customizing = false
+    /// The person writes in the card on top: the round button steps aside.
+    @State private var writing = false
     @State private var request: DuetPageRequest?
     @State private var opened: DuetOpenedPage?
     @State private var sharingPage: PublishedPageSummary?
@@ -187,13 +189,13 @@ struct DuetPagesPage: View {
             .padding(.bottom, bottomInset + 84)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.load(session, threads: ids) }
         .safeAreaInset(edge: .top, spacing: 0) {
             if showsTop { AnyView(top) } else { Color.clear.frame(height: topInset) }
         }
         .overlay(alignment: .bottomTrailing) {
-            if layout.shows("pagesAdd", in: .duetPlaceParts) { AnyView(addButton) }
+            if layout.shows("pagesAdd", in: .duetPlaceParts), !writing, !searchFocused { AnyView(addButton.transition(.opacity.combined(with: .scale(scale: 0.8)))) }
         }
         .background(palette.bg.color.ignoresSafeArea())
         .accessibilityElement(children: .contain)
@@ -220,8 +222,15 @@ struct DuetPagesPage: View {
 
     // MARK: Top
 
+    /// The Primary Bot; until the role is known, the conversation's own bot.
+    private var topBot: Bot? {
+        if let primary = DuetGate.shared.primary(session).bot { return primary }
+        if case let .bot(bot) = chat { return bot }
+        return nil
+    }
+
     private var top: some View {
-        DuetPlaceTop(title: "Pages", bot: DuetGate.shared.primary(session).bot, identifier: "duet-pages-title", customize: { customizing = true }) {
+        DuetPlaceTop(title: "Pages", bot: topBot, identifier: "duet-pages-title", customize: { customizing = true }) {
             if let home {
                 Button {
                     Haptics.selection()
@@ -286,7 +295,7 @@ struct DuetPagesPage: View {
     @ViewBuilder private func section(_ id: String) -> some View {
         switch id {
         case "pagesCreate":
-            DuetCreateCard { request = DuetPageRequest(kind: .page) } close: {
+            DuetCreateCard(chat: chat, writing: $writing, sent: openConversation) {
                 withAnimation(.snappy(duration: 0.28)) { prefs.changeUILayout(session) { $0.toggle(.duetPages, "pagesCreate") } }
             }
             .padding(.bottom, 12)
@@ -345,7 +354,7 @@ struct DuetPagesPage: View {
 
     private func menuWord(_ title: LocalizedStringKey) -> some View {
         HStack(spacing: 7) {
-            Text(title).font(palette.duetFont(16, .semibold)).foregroundStyle(palette.textPrimary.color).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(palette.duetFont(15, .semibold)).foregroundStyle(palette.textPrimary.color).lineLimit(1).minimumScaleFactor(0.8)
             Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.textSecondary.color)
         }
         .frame(minHeight: 44)

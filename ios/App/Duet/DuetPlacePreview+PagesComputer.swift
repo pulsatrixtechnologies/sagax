@@ -95,6 +95,11 @@ enum DuetPlaceSample {
                          words: t("Publish version 2.4 to the store?", "Publier la version 2.4 dans la boutique ?"))]
     }
 
+    static var turns: [DuetComputerAsk] {
+        [DuetComputerAsk(botId: "sample-forge", botName: "Forge", threadId: "sample-forge-thread",
+                         words: t("The shop's home page is ready", "La page d'accueil de la boutique est prête"), finished: true)]
+    }
+
     @MainActor
     static func pages(_ state: String?) -> DuetPagesModel {
         switch state {
@@ -110,7 +115,7 @@ enum DuetPlaceSample {
     @MainActor
     static func computer(_ state: String?) -> DuetComputersModel {
         switch state {
-        case "list": DuetComputersModel(rows: computers(), asks: asks)
+        case "list": DuetComputersModel(rows: computers(), asks: asks, turns: turns)
         case "empty": DuetComputersModel(rows: [])
         case "loading": DuetComputersModel(rows: [], phase: .loading)
         case "failed": DuetComputersModel(rows: [], phase: .failed)

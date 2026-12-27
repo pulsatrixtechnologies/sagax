@@ -11,18 +11,24 @@ extension DuetComputer {
         return place == .cloud ? String(localized: "Cloud computer") : String(localized: "Computer")
     }
 
-    /// Who works there, or since when it is silent.
+    /// Who works there or since when it is silent, then where it is.
     var line: String {
-        switch state {
+        let parts: [String] = switch state {
         case .working:
-            if case .support = place { return String(localized: "Support session, open now") }
-            return workers.count > 2
-                ? String(localized: "\(workers.count) bots at work")
-                : String(localized: "\(workers.formatted(.list(type: .and))) at work")
-        case .ready: return hasScreen ? String(localized: "Connected, nothing running") : String(localized: "Connected, no screen to show")
-        case .paused:
-            guard let lastSeenAt else { return String(localized: "Not connected") }
-            return String(localized: "Last seen \(DuetWords.ago(lastSeenAt)), not connected")
+            if case .support = place { [String(localized: "Support session, open now")] }
+            else if workers.count > 2 { [String(localized: "\(workers.count) bots at work")] }
+            else { [String(localized: "\(workers.formatted(.list(type: .and))) at work")] }
+        case .ready: [String(localized: "Connected"), hasScreen ? String(localized: "Nothing running") : String(localized: "No screen to show")]
+        case .paused: (lastSeenAt.map { [String(localized: "Seen \(DuetWords.ago($0))")] } ?? []) + [String(localized: "Not connected")]
+        }
+        return (parts + (mine ? [String(localized: "Your computer")] : [])).joined(separator: " · ")
+    }
+
+    private var mine: Bool {
+        switch place {
+        case .bot: owner == nil
+        case .desktop: true
+        case .cloud, .host, .support: false
         }
     }
 
@@ -45,22 +51,55 @@ struct DuetComputerRow: View {
 
     var body: some View {
         let on = computer.state != .paused
+        DuetSessionRow(symbol: computer.symbol, ink: (on ? palette.accentText : palette.textTertiary).color,
+                       dot: computer.state == .working ? palette.success.color : nil,
+                       title: computer.title, line: computer.line, busy: busy, identifier: "duet-computer-row.\(computer.id)", open: open)
+    }
+}
+
+/// Work that waits on the person: an answer set aside, or a result to read.
+struct DuetTurnRow: View {
+    @Environment(\.themePalette) private var palette
+    let turn: DuetComputerAsk
+    let open: () -> Void
+
+    var body: some View {
+        let state = turn.finished ? String(localized: "Finished, to review") : String(localized: "Needs your answer")
+        DuetSessionRow(symbol: "chevron.left.forwardslash.chevron.right", ink: palette.accentText.color, dot: palette.unreadDot.color,
+                       title: turn.botName, line: turn.words.isEmpty ? state : "\(state) · \(turn.words)",
+                       identifier: "duet-turn.\(turn.botId)", open: open)
+    }
+}
+
+/// A row of the place: a tinted mark and its dot, a name, one line, a chevron.
+struct DuetSessionRow: View {
+    @Environment(\.themePalette) private var palette
+    let symbol: String
+    let ink: Color
+    var dot: Color?
+    let title: String
+    let line: String
+    var busy = false
+    let identifier: String
+    let open: () -> Void
+
+    var body: some View {
         Button(action: open) {
             HStack(spacing: 10) {
-                Image(systemName: computer.symbol)
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle((on ? palette.accentText : palette.textTertiary).color)
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(ink)
                     .frame(width: 36, height: 36)
-                    .background((on ? palette.accentText : palette.textTertiary).color.opacity(0.17), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(ink.opacity(0.17), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(alignment: .topTrailing) {
-                        if computer.state == .working { Circle().fill(palette.success.color).frame(width: 8, height: 8).offset(x: 3, y: -3) }
+                        if let dot { Circle().fill(dot).frame(width: 8, height: 8).offset(x: 3, y: -3) }
                     }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: computer.title)
+                    Text(verbatim: title)
                         .font(palette.duetFont(16, .semibold))
                         .foregroundStyle(palette.textPrimary.color)
                         .lineLimit(2)
-                    Text(verbatim: computer.line)
+                    Text(verbatim: line)
                         .font(palette.duetFont(13))
                         .foregroundStyle(palette.textSecondary.color)
                         .lineLimit(2)
@@ -80,7 +119,7 @@ struct DuetComputerRow: View {
         .buttonStyle(DuetPress())
         .disabled(busy)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("duet-computer-row.\(computer.id)")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -104,7 +143,7 @@ struct DuetAskCard: View {
                 .font(palette.duetFont(16, .semibold))
                 .foregroundStyle(palette.textPrimary.color)
             if !ask.words.isEmpty {
-                Text(verbatim: ask.words)
+                Text("“\(ask.words)”")
                     .font(palette.duetFont(13.5))
                     .foregroundStyle(palette.textSecondary.color)
                     .lineLimit(3)
@@ -251,15 +290,7 @@ struct DuetComputerRest: View {
                         .font(palette.duetFont(13))
                         .foregroundStyle(palette.textSecondary.color)
                         .padding(.top, 3)
-                    DuetButton(title: Text("Check again"), height: 41, wide: false, busy: checking) {
-                        checking = true
-                        Task {
-                            await check()
-                            checking = false
-                            // the list says what was found
-                            dismiss()
-                        }
-                    }
+                    DuetButton(title: Text("Check again"), height: 41, wide: false, busy: checking) { again() }
                     .padding(.top, 13)
                     .accessibilityIdentifier("duet-rest-check")
                 }
@@ -278,10 +309,21 @@ struct DuetComputerRest: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             DuetPlaceTop(title: "Details", bot: bot, identifier: "duet-rest-title") {
                 DuetRoundButton(symbol: "chevron.left", label: "Back", identifier: "duet-rest-back") { dismiss() }
-            } trailing: { EmptyView() }
+            } trailing: { DuetRoundButton(symbol: "arrow.clockwise", label: "Refresh", identifier: "duet-rest-refresh", turning: true) { again() } }
         }
         .background(palette.bg.color.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duet-rest")
+    }
+
+    private func again() {
+        guard !checking else { return }
+        checking = true
+        Task {
+            await check()
+            checking = false
+            // the list says what was found
+            dismiss()
+        }
     }
 }

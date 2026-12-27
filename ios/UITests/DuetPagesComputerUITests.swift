@@ -17,7 +17,7 @@ final class DuetPagesComputerUITests: XCTestCase {
             "-paritySkin", dark ? "duet-dark" : "duet-light",
             "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
             "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
-            "-companion.duet.pagesGrid", "NO", "-duetPlace", place,
+            "-duetPlace", place,
         ] + (state.map { ["-duetPlaceState", $0] } ?? []) + extra
         app.launch()
         return app
@@ -95,19 +95,30 @@ final class DuetPagesComputerUITests: XCTestCase {
         expect("duet-reader-close", app).tap()
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         page.tap()
-        ParityShots.save("pages-page-dark", app, ready: expect("page-surface-web", app))
+        let web = expect("page-surface-web", app)
+        Thread.sleep(forTimeInterval: 5)
+        ParityShots.save("pages-page-dark", app, ready: web)
     }
 
+    /// The card takes the words in place; the round button and the templates
+    /// open the same request in a sheet.
     @MainActor
-    func testAskingForAPageGoesToTheConversation() {
+    func testAskingForAPage() {
         let app = open("pages", state: "list")
-        expect("duet-pages-create", app, 60).tap()
-        let words = expect("duet-request-words", app)
-        ParityShots.save("pages-request-dark", app, ready: words)
-        expect("duet-request-close", app).tap()
-        expect("duet-pages-add", app).tap()
-        XCTAssertTrue(expect("duet-request-send", app).exists)
+        let words = expect("duet-pages-words", app, 60)
+        XCTAssertFalse(element("duet-pages-send", app).isEnabled, "nothing to send yet")
+        words.tap()
+        words.typeText("Un menu pour la fin de semaine, avec les prix et une photo par plat")
+        XCTAssertTrue(element("duet-pages-send", app).isEnabled)
+        XCTAssertFalse(element("duet-pages-add", app).exists, "the round button steps aside while the person writes")
+        ParityShots.save("pages-writing-dark", app, ready: words)
+        app.swipeUp()
+        app.swipeUp()
+        let add = expect("duet-pages-add", app)
+        add.tap()
+        ParityShots.save("pages-request-dark", app, ready: expect("duet-request-words", app))
         XCTAssertFalse(element("duet-request-send", app).isEnabled, "nothing to send yet")
+        expect("duet-request-close", app).tap()
     }
 
     @MainActor
@@ -122,6 +133,7 @@ final class DuetPagesComputerUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             ParityShots.save("computer-rows-\(look)", app, ready: title)
             XCTAssertFalse(element("duet-ask.sample-scout", app).exists, "set aside")
+            XCTAssertTrue(element("duet-turn.sample-scout", app).exists, "it waits under Your turn")
             away.tap()
             ParityShots.save("computer-rest-\(look)", app, ready: expect("duet-rest", app))
             expect("duet-rest-back", app).tap()
@@ -141,11 +153,13 @@ final class DuetPagesComputerUITests: XCTestCase {
     @MainActor
     func testComputerReadsWhatRunsAndOpensItsScreen() {
         let app = open("computer")
-        let row = expect("duet-computer-row.server", app, 60)
+        let row = expect("duet-computer-row.cloud", app, 60)
         XCTAssertTrue(element("duet-ask.demo-scout", app).exists, "what stopped for an answer")
         ParityShots.save("computer-demo-dark", app, ready: row)
         row.tap()
-        ParityShots.save("computer-screen-dark", app, ready: expect("computer-back", app))
+        let back = expect("computer-back", app)
+        Thread.sleep(forTimeInterval: 3)
+        ParityShots.save("computer-screen-dark", app, ready: back)
         expect("computer-back", app).tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
     }

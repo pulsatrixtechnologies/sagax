@@ -44,6 +44,28 @@ final class BottomFollowSettleTests: XCTestCase {
         XCTAssertFalse(follow.following)
     }
 
+    func testPullBeyondAFittingThreadDoesNotFoldTheBars() {
+        let follow = BottomFollow()
+        follow.endAnchored = true
+        follow.settlesAtEnd = true
+        let scroll = transcript()
+        scroll.contentSize.height = 600
+        scroll.contentInset.top = 200
+        follow.attach(scroll)
+
+        // A pull has paused follow. The extra 100 points are all bounce:
+        // the top inset already aligns this short thread with the bottom.
+        follow.pause()
+        scroll.contentOffset.y = -300
+        XCTAssertFalse(follow.reading.away)
+
+        // The same distance inside a longer thread is real reading room.
+        scroll.contentSize.height = 1000
+        follow.pause()
+        scroll.contentOffset.y = 100
+        XCTAssertTrue(follow.reading.away)
+    }
+
     func testTheOtherLayoutsAreLeftAsTheyWere() {
         let follow = BottomFollow()
         follow.endAnchored = true

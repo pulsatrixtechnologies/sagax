@@ -56,7 +56,7 @@ it("omits View all while the Pages tab is hidden and keeps the cards", async () 
 });
 
 it("selects Pages even when the last library visit ended on Chats", async () => {
-  const { libraryTab } = await import("../LibraryView");
+  const { libraryTab } = await import("../library-tabs");
   libraryTab.set("chats");
   fixture.pages = [page("one", 1)];
   await draw();

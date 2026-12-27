@@ -8,7 +8,7 @@ import { encodeSkinTokens } from "@/lib/page-theme";
 import { setLibraryPage } from "@/lib/library-page";
 import { useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../../shared/published-pages";
-import { libraryTab, useLibraryTabs } from "../LibraryView";
+import { libraryTab, useLibraryTabs } from "../library-tabs";
 import { PageFrame } from "../PageFrame";
 import { shownVersion } from "../PageManageDialog";
 import { pageFrameAppearance, previewSrc } from "../page-controls";

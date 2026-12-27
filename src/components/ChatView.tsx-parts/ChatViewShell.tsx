@@ -75,9 +75,7 @@ export function ChatViewShell(m: Record<string, any>) {
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
   const waitingOverlay = useComposerWaitingOverlay();
-  // One verdict for the conversation and its message box (M-20261216-012):
-  // the chips under the reply and the suggestion in the empty box read the
-  // same "suggestions cannot apply here".
+  // Reply chips and the empty composer share the same follow-up policy (M-20261216-012).
   const followUpBlocked = followUpUnavailable({
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });

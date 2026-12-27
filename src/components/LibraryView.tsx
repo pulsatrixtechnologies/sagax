@@ -10,7 +10,6 @@ import { localChoice } from "@/lib/local-choice";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { scheduleLabelCompact } from "@/lib/schedule-label";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
-import { useUiLayout } from "@/lib/ui-layout/preference";
 import { zoneComponent } from "@/lib/ui-layout/registry";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import type { LocaleKey } from "@/locales";
@@ -21,37 +20,23 @@ import { useRecentDays, OwnerThreadRow } from "./RecentThreads";
 import { attentionOwnerName, conversationJump } from "./SidebarBotActivity";
 import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
 import { threadRecency, useRelativeNow } from "./SidebarThreadRow";
-import { UiMovable, useUiCustomize } from "./ui-customize";
+import { UiMovable } from "./ui-customize";
+import { libraryTab, useLibraryTabs, useLibraryZone, type LibraryTab } from "./library-tabs";
 import { VirtualRow } from "./VirtualRow";
 
-const TABS = ["recents", "pages", "chats", "scheduled"] as const;
-export type LibraryTab = (typeof TABS)[number];
+export { libraryTab, useLibraryTabs, type LibraryTab };
+
 const TAB_LABELS: Record<LibraryTab, LocaleKey> = {
   recents: "library.tab.recents", pages: "palette.typed.pages", chats: "sidebar.places.conversations", scheduled: "sidebar.places.scheduled",
 };
-/** The tab and the drawing last chosen, kept on this computer. */
-export const libraryTab = localChoice<LibraryTab>("sagax.libraryTab.v1", TABS, "pages");
+/** The drawing last chosen, kept on this computer. */
 export const libraryLook = localChoice("sagax.libraryLook.v1", ["grid", "list"] as const, "grid");
 
 const day = (at: number) => new Date(at).toLocaleDateString(activeLocale(), { month: "short", day: "numeric" });
 export const libraryMatch = (query: string, ...texts: (string | undefined)[]) => !query.trim() || texts.some((text) => text?.toLowerCase().includes(query.trim().toLowerCase()));
 
-/** The library's own zone of Customize, as the person laid it out. */
-function useLibraryZone() {
-  const layout = useUiLayout();
-  const customize = useUiCustomize();
-  return (customize.active ? customize.draft : layout).zones.library;
-}
 const TOOLS = ["search", "view", "create"];
 const name = (id: string) => t(zoneComponent("library", id)!.labelKey as LocaleKey);
-
-/** The tabs in the person's order, and the one on screen: a tab they hid
- * leaves its place to the first one shown, and the pages stay when none is. */
-export function useLibraryTabs(): { tabs: LibraryTab[]; tab: LibraryTab } {
-  const tabs = orderedOf(useLibraryZone(), TABS) as LibraryTab[];
-  const chosen = libraryTab.use();
-  return { tabs, tab: tabs.includes(chosen) ? chosen : tabs[0] ?? "pages" };
-}
 
 export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQuery: (next: string) => void; dragProps: object }) {
   const { tabs, tab } = useLibraryTabs();

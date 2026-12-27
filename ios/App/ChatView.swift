@@ -162,6 +162,8 @@ struct ChatView: View {
     @State var showingPhotoPicker = false
     /// The composer's "+" > Take Photo: the system camera.
     @State var showingCamera = false
+    /// The reference layout's + > Scan document.
+    @State var showingScanner = false
     @State var showingFileImporter = false
     @State var selectedPhotos: [PhotosPickerItem] = []
     @State var attachments: [PendingMessageAttachment] = []
@@ -435,6 +437,7 @@ struct ChatView: View {
             // Duet's + card, in the layer the screen already has: not one
             // more level above a row (#5159)
             duetPlusSheet
+            grokPlusSheet
         }
         // Stays on the screen: the record opens out of its card in the transcript.
         .themedSheet(item: $recordSheet) { item in
@@ -446,10 +449,9 @@ struct ChatView: View {
                 .presentationDragIndicator(.visible)
         }
         // Stays on the screen: on the iPad the dialog points at it.
-        .confirmationDialog(
+        .themedConfirmation(
             Text(deleteBotConfirmTitle),
-            isPresented: $confirmingDeleteBot,
-            titleVisibility: .visible
+            isPresented: $confirmingDeleteBot
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 Task { await deleteBotFromChat() }
@@ -1044,7 +1046,7 @@ struct ChatView: View {
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
-                    // Duet: the thread is at least as tall as the room it has, its
+                    // Duet and the reference layout: the thread is at least as tall as the room it has, its
                     // rows at the foot of it (`duetThreadRoom`). The same modifier
                     // as before for every other layout (no height asked there): not
                     // one more level above a row (#5159).
@@ -1057,7 +1059,7 @@ struct ChatView: View {
                     .environment(\.openPagePanel, openPagePanelAction)
                     .environment(\.desktopFindHit, desktopFindHit)
                     .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge,
-                                                  settlesAtEnd: Theme.isDuet && desktopChat == nil))
+                                                  settlesAtEnd: (Theme.isDuet || Theme.isGrok) && desktopChat == nil))
 #if DEBUG && !STACK_MEASURE
                     // A Debug-only probe is one more layout level between the
                     // window and every transcript row, and a phone (Release)

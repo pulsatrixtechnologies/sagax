@@ -185,7 +185,7 @@ extension Theme {
         case .serif: return .system(style, design: .serif)
         // Duet's face is set by its own screens (`DuetFont`); what the system
         // draws by itself keeps the system's face there, at its full text size.
-        case .duet: face = .system(style)
+        case .duet, .native: face = .system(style)
         case .retro: face = .custom("Verdana", size: size * 0.9, relativeTo: style)
         case .system:
             guard DesktopFonts.available else { return .system(style) }
@@ -199,7 +199,7 @@ extension Theme {
     static func fixedStyle(_ size: CGFloat, _ weight: SwiftUI.Font.Weight) -> SwiftUI.Font {
         switch ThemeRuntime.typeface {
         case .serif: return .system(size: size, weight: weight, design: .serif)
-        case .duet: return .system(size: size, weight: weight, design: .default)
+        case .duet, .native: return .system(size: size, weight: weight, design: .default)
         case .retro: return .custom("Verdana", fixedSize: size * 0.9).weight(weight)
         case .system:
             guard DesktopFonts.available else { return .system(size: size, weight: weight, design: .default) }
@@ -216,7 +216,7 @@ extension Theme {
         switch ThemeRuntime.typeface {
         case .serif: face = system.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? system
         case .retro: face = UIFont(name: heavy ? "Verdana-Bold" : "Verdana", size: size * 0.9) ?? system
-        case .duet: face = system
+        case .duet, .native: face = system
         case .system: face = DesktopFonts.available ? DesktopFonts.uiGeist(size, weight) : system
         }
         return UIFontMetrics(forTextStyle: style).scaledFont(for: face)

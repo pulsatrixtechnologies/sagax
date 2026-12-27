@@ -18,6 +18,18 @@ public struct UILayout {
         /// call, the drawer's sections, and the parts that stand alone and
         /// are only shown or hidden. Kept as stored by the other clients too.
         case duetCall, duetDrawer, duetParts
+        /// The reference layout's message bar: the microphone is a button like
+        /// the others there. Until it is edited it follows `composerBar`.
+        case grokBar
+        /// The rest of that layout: the rows of the + card, the filters over
+        /// the search results, and the parts that stand in a place of their own.
+        case grokCard, grokSearch, grokParts
+        /// The desktop's own zones for the choices its settings open on: the
+        /// reference layout draws them the same way.
+        case appearanceChoices, reviewChoices
+
+        /// The buttons stand on the two sides of the message field.
+        public var hasField: Bool { self == .composerBar || self == .grokBar }
 
         public var items: [String] {
             switch self {
@@ -36,13 +48,19 @@ public struct UILayout {
             case .duetCall: ["callMute", "callEnd"]
             case .duetDrawer: ["topics", "bots"]
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
+            case .grokBar: ["plus", "usage", "dictation", "voice"]
+            case .grokCard: ["photos", "camera", "scan", "files"]
+            case .grokSearch: SearchScope.allCases.map(\.rawValue)
+            case .grokParts: ["homeCreate", "homeApps", "homeSearch", "chatMenu", "searchFilters"]
+            case .appearanceChoices: ["skinMode", "botAccent"]
+            case .reviewChoices: ["reviewMode", "exceptions"]
             }
         }
 
         /// Whether the order of this zone's items is drawn. The parts of
-        /// `duetParts` each stand in a place of their own: they are shown or
-        /// hidden, never moved.
-        public var ordered: Bool { self != .duetParts }
+        /// `duetParts` and of `grokParts` each stand in a place of their own:
+        /// they are shown or hidden, never moved.
+        public var ordered: Bool { self != .duetParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }
@@ -141,8 +159,8 @@ public struct UILayout {
     /// person decides what stands on their call page [M-20261220-058].
     public var duetCallButtons: [String] { visible(.duetCall) }
 
-    public func composerItems(beforeField: Bool) -> [String] {
-        let composer = state(.composerBar)
+    public func composerItems(beforeField: Bool, in zone: Zone = .composerBar) -> [String] {
+        let composer = state(zone)
         let left = composer.left ?? 0
         return beforeField ? Array(composer.order.prefix(left)) : Array(composer.order.dropFirst(left))
     }
@@ -213,9 +231,12 @@ public struct UILayout {
     public mutating func move(_ zone: Zone, _ id: String, beside neighbour: String) {
         var current = state(zone)
         guard zone.items.contains(id), let from = current.order.firstIndex(of: id) else { return }
-        if zone == .composerBar, neighbour == "field", let left = current.left {
-            if from == left { current.left = left + 1 }
-            if from == left - 1 { current.left = left - 1 }
+        if zone.hasField, neighbour == "field", let left = current.left {
+            // past a button this device does not list (the usage pill on a
+            // phone), too: it lands on the other side, against the field
+            current.order.remove(at: from)
+            current.order.insert(id, at: from >= left ? left : left - 1)
+            current.left = from >= left ? left + 1 : left - 1
         } else {
             guard let to = current.order.firstIndex(of: neighbour), from != to else { return }
             current.order.remove(at: from)
@@ -233,7 +254,7 @@ public struct UILayout {
         current.hidden.removeAll(where: zone.items.contains)
         current.order.removeAll(where: zone.items.contains)
         current.order = Self.filled(current.order, hidden: current.hidden, defaults: zone.defaults)
-        if zone == .composerBar { current.left = 1 }
+        if zone.hasField { current.left = 1 }
         store(zone, current)
     }
 
@@ -245,10 +266,10 @@ public struct UILayout {
     }
 
     private func state(_ zone: Zone) -> State {
-        let fields = zones[zone.rawValue] as? [String: Any] ?? [:]
+        let fields = zones[zone.rawValue] as? [String: Any] ?? (zone == .grokBar ? grokBarSeed : [:])
         var hidden = Self.ids(fields["hidden"])
         var order = Self.ids(fields["order"]).filter { !hidden.contains($0) }
-        guard zone == .composerBar else {
+        guard zone.hasField else {
             return State(fields: fields, order: Self.filled(order, hidden: hidden, defaults: zone.defaults), hidden: hidden)
         }
         hidden = hidden.filter(zone.items.contains)
@@ -276,11 +297,20 @@ public struct UILayout {
         return State(fields: fields, order: filled, hidden: hidden, left: left)
     }
 
+    /// The reference layout's bar before it is edited: the shared bar's order
+    /// and hidden buttons, the microphone where that bar has it by default.
+    private var grokBarSeed: [String: Any] {
+        let bar = state(.composerBar)
+        let known = Zone.grokBar.items
+        let left = bar.order.prefix(bar.left ?? 0).filter(known.contains).count
+        return ["order": bar.order.filter(known.contains), "hidden": bar.hidden.filter(known.contains), "left": left]
+    }
+
     private mutating func store(_ zone: Zone, _ state: State) {
         var record = state.fields
         record["order"] = state.order
         record["hidden"] = state.hidden
-        if zone == .composerBar { record["left"] = state.left }
+        if zone.hasField { record["left"] = state.left }
         zones[zone.rawValue] = record
     }
 

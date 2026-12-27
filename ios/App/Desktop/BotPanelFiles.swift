@@ -71,10 +71,9 @@ struct BotPanelFiles: View {
                     .environmentObject(session)
             }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Delete this page and all its versions?"),
-            isPresented: Binding(get: { deletingPage != nil }, set: { if !$0 { deletingPage = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deletingPage != nil }, set: { if !$0 { deletingPage = nil } })
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 if let page = deletingPage { Task { await deletePage(page) } }

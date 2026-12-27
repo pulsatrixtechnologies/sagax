@@ -167,3 +167,33 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   `ios/UITests/DuetCustomizeUITests.swift` (every part asked to hide, saved,
   read back after the app starts again: one way to Customize is left). The
   rule of the last way: `ios/Tests/CompanionCoreTests/UILayoutDuetWayTests.swift`.
+
+## The reference layout on the iPhone and the iPad (2026-12-26, #9671)
+
+- The native app wears it as a skin family (`SkinFamilyID.grok`), like Duet,
+  with the desktop's own ids (`reference-dark`, `reference-light`): "Same as my
+  computer" wears it too. `Theme.isGrok` gives a view its measures
+  (`ios/App/GrokLook`); no component is copied and the other looks keep theirs.
+- A bot is "name · role" on one line in the list, the title and the field.
+- The message bar is one row: +, field, microphone, then the call or Send, in
+  the bot's colour. The + opens a card of four rows (photo, camera, scan,
+  file); its last, quiet row holds every other action, the model included.
+- The iPad's pill holds the same buttons and opens the same card; its model
+  chip is in that card's last row.
+- Customize moves and hides every button of the bar, the microphone included
+  (`UILayout.Zone.grokBar`). Until it is edited, that bar follows the shared
+  `composerBar`.
+- Customize also moves and hides the rows of the + card (`grokCard`) and the
+  search filters (`grokSearch`), and hides the round buttons of the home, the
+  conversation's menu and the iPad's search filters (`grokParts`). The account
+  button always stays: Settings, then Appearance, leads back to Customize.
+- A table is a card of the thread between the reply's bubbles; a table or a
+  block with no name has no toolbar: a long press opens its tools, and a
+  pointer shows them over the block on the iPad (`GrokBlocks.swift`).
+- Approvals open on the review mode as rows, Appearance on tiles, and a
+  confirmation is an alert with two equal buttons, red only for a deletion
+  (`GrokSettings.swift`). Routine rows each have their switch.
+- A thread shorter than its room is laid out as tall as it (`duetThreadRoom`,
+  as in Duet): the scroll view no longer moves it when the screen redraws.
+- Tests: `ios/Tests/CompanionCoreTests/GrokLookTests.swift`,
+  `ios/UITests/GrokLookUITests.swift`.

@@ -47,7 +47,7 @@ extension ChatView {
                     threadsButton(count: threads)
                         .padding(.trailing, 8)
                 }
-                chatMoreButton
+                if sidebarPrefs.uiLayout.grokShows("chatMenu") { chatMoreButton }
             }
             ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
                 // narrower beside the dev pods or threads button, so they never meet
@@ -74,7 +74,7 @@ extension ChatView {
                 .accessibilityIdentifier("chat-name")
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
-        .padding(.top, 6)
+        .padding(.top, Theme.isGrok ? GrokLook.headerTop : 6)
         .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)

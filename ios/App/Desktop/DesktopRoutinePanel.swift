@@ -67,23 +67,25 @@ struct DesktopRoutinePanel: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .onAppear(perform: seed)
         .onValueChange(of: routine.id) { _ in editing = false; seed() }
-        .confirmationDialog(String(localized: "Delete \(routine.name)?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Delete \(routine.name)?"), isPresented: $confirmingDelete) {
             Button("Delete routine", role: .destructive) {
                 Task {
                     if await session.deleteRoutine(routine) { close(); await changed() }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
         // RoutineLogs.tsx: Clear logs, confirmed, for this routine only
-        .confirmationDialog(String(localized: "Clear the run logs of “\(routine.name)”?"), isPresented: $confirmingClear, titleVisibility: .visible) {
+        .themedConfirmation(String(localized: "Clear the run logs of “\(routine.name)”?"), isPresented: $confirmingClear) {
             Button(String(localized: "Clear run logs"), role: .destructive) {
                 Task {
                     if let client = session.settingsClient { _ = try? await client.clearRoutineRuns(routineId: routine.id) }
                     await changed()
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your saved runs of this routine are deleted for good. Runs in progress are kept.")
         }

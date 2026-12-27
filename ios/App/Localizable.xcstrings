@@ -307,6 +307,22 @@
         }
       }
     },
+    "Skin accent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin accent"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent du thème"
+          }
+        }
+      }
+    },
     "Write to %@ from any email account.": {
       "localizations": {
         "en": {
@@ -375,20 +391,50 @@
     },
     "My plans": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "My plans" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Mes forfaits" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My plans"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes forfaits"
+          }
+        }
       }
     },
     "Show all %@ accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show all %@ accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir les %@ comptes" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %@ accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir les %@ comptes"
+          }
+        }
       }
     },
     "Show the first account only": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Show the first account only" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Voir seulement le premier compte" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the first account only"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir seulement le premier compte"
+          }
+        }
       }
     },
     "The colours of the Pulsatrix website: warm charcoal and amber, linen and ochre by day.": {
@@ -415,38 +461,98 @@
     },
     "used": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "used" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "utilisé" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "utilisé"
+          }
+        }
       }
     },
     "%@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %"
+          }
+        }
       }
     },
     "%@-hour session": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@-hour session" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Session de %@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-hour session"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session de %@ h"
+          }
+        }
       }
     },
     "Resets in %@ days": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ days" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ jours" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ days"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ jours"
+          }
+        }
       }
     },
     "Resets in %@ hours": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ hours" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ heures" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ hours"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ heures"
+          }
+        }
       }
     },
     "Resets in %@ min": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ min" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ min" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %@ min"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro dans %@ min"
+          }
+        }
       }
     },
     "Warm charcoal lit in amber, the colours of the Pulsatrix website.": {
@@ -471,100 +577,308 @@
         }
       }
     },
+    "Your bots stop and ask when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots stop and ask when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots s'arrêtent et te demandent quand une action correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots never do what matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots never do what matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots ne font jamais ce qui correspond à ces règles."
+          }
+        }
+      }
+    },
+    "Your bots continue when an action matches these rules.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots continue when an action matches these rules."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes bots continuent quand une action correspond à ces règles."
+          }
+        }
+      }
+    },
     "Your bots' usage": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Your bots' usage" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Utilisation de tes bots" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bots' usage"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisation de tes bots"
+          }
+        }
       }
     },
     "%@ billed through API keys": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ billed through API keys" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ facturés par des clés API" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ billed through API keys"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ facturés par des clés API"
+          }
+        }
       }
     },
     "By provider": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "By provider" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Par fournisseur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By provider"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par fournisseur"
+          }
+        }
       }
     },
     "wk %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "wk %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "sem. %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wk %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sem. %@ %"
+          }
+        }
       }
     },
     "%@h %@%": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h %@%" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h %@ %" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h %@%"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h %@ %"
+          }
+        }
       }
     },
     "Available accounts": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Available accounts" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Comptes disponibles" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes disponibles"
+          }
+        }
       }
     },
     "Week": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Week" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Semaine" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semaine"
+          }
+        }
       }
     },
     "%@h": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@h" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ h" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@h"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ h"
+          }
+        }
       }
     },
     "Resets %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Resets %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro à %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remise à zéro à %@"
+          }
+        }
       }
     },
     "This engine": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "This engine" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Ce moteur" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This engine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce moteur"
+          }
+        }
       }
     },
     "You have used %@% of your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have used %@% of your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint %@ % de ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have used %@% of your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint %@ % de ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "You have reached your weekly %@ limit.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "You have reached your weekly %@ limit." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint ta limite hebdomadaire %@." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have reached your weekly %@ limit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as atteint ta limite hebdomadaire %@."
+          }
+        }
       }
     },
     "Plan usage history": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Plan usage history" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Historique d'utilisation du forfait" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan usage history"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique d'utilisation du forfait"
+          }
+        }
       }
     },
     "Share of each plan limit used, period by period": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Share of each plan limit used, period by period" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Part de chaque limite du forfait utilisée, période par période" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share of each plan limit used, period by period"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part de chaque limite du forfait utilisée, période par période"
+          }
+        }
       }
     },
     "Time and cost of each job this month.": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Time and cost of each job this month." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Temps et coût de chaque job ce mois-ci." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time and cost of each job this month."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temps et coût de chaque job ce mois-ci."
+          }
+        }
       }
     },
     "%@ to %@": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "%@ to %@" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ au %@" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ au %@"
+          }
+        }
       }
     },
     "Timer": {
@@ -86355,9 +86669,24 @@
     },
     "Text continues below": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Text continues below" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Le texte continue plus bas" } },
-        "pt-BR": { "stringUnit": { "state": "translated", "value": "O texto continua abaixo" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text continues below"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le texte continue plus bas"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O texto continua abaixo"
+          }
+        }
       }
     },
     "Text fade threshold": {
@@ -133372,54 +133701,6 @@
         }
       }
     },
-    "waitingGroup.showOne": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 similar question"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 question semblable"
-          }
-        }
-      }
-    },
-    "waitingGroup.showMany": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld similar questions"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld questions semblables"
-          }
-        }
-      }
-    },
-    "waitingGroup.hide": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide the similar questions"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masquer les questions semblables"
-          }
-        }
-      }
-    },
     "in %@": {
       "localizations": {
         "fr": {
@@ -133466,16 +133747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micro de l'appel"
-          }
-        }
-      }
-    },
-    "Topics": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sujets"
           }
         }
       }
@@ -133656,6 +133927,342 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tous les sujets"
+          }
+        }
+      }
+    },
+    "Create button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Créer"
+          }
+        }
+      }
+    },
+    "Apps button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Apps"
+          }
+        }
+      }
+    },
+    "Search button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search button"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bouton Rechercher"
+          }
+        }
+      }
+    },
+    "Conversation menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation menu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu de la conversation"
+          }
+        }
+      }
+    },
+    "Search filters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search filters"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtres de recherche"
+          }
+        }
+      }
+    },
+    "Plus menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus menu"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu plus"
+          }
+        }
+      }
+    },
+    "No rules yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rules yet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune règle"
+          }
+        }
+      }
+    },
+    "My rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My rules"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes règles"
+          }
+        }
+      }
+    },
+    "Light or dark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light or dark"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clair ou sombre"
+          }
+        }
+      }
+    },
+    "Choose a default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a default"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un mode par défaut"
+          }
+        }
+      }
+    },
+    "Bots without their own mode can act without asking, subject to the rules below.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode can act without asking, subject to the rules below."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre peuvent agir sans te demander, selon les règles ci-dessous."
+          }
+        }
+      }
+    },
+    "Bots without their own mode ask before acting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots without their own mode ask before acting."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots sans mode propre te demandent avant d'agir."
+          }
+        }
+      }
+    },
+    "Bot color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot color"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur du bot"
+          }
+        }
+      }
+    },
+    "Always refuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always refuse"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours refuser"
+          }
+        }
+      }
+    },
+    "Always ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always ask"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander"
+          }
+        }
+      }
+    },
+    "Allow without asking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow without asking"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permettre sans demander"
+          }
+        }
+      }
+    },
+    "Photo or video": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo or video"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo ou vidéo"
+          }
+        }
+      }
+    },
+    "Sagax reviews actions for bots without their own mode and asks when it needs your approval.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax reviews actions for bots without their own mode and asks when it needs your approval."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sagax vérifie les actions des bots sans mode propre et te demande quand il a besoin de ton accord."
+          }
+        }
+      }
+    },
+    "Review mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review mode"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode de révision"
+          }
+        }
+      }
+    },
+    "Scan document": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan document"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numériser un document"
+          }
+        }
+      }
+    },
+    "Quiet greys, and your messages in the bot's color.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet greys, and your messages in the bot's color."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des gris discrets, et tes messages à la couleur du bot."
           }
         }
       }

@@ -13,6 +13,7 @@ import SwiftUI
 // or a day Calendar (Features/Automations), and New > Scheduled task.
 struct TasksRoutinesView: View {
     enum Page { case settings, automations }
+    @Environment(\.dynamicTypeSize) private var routineTypeSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @State private var routines: [Routine] = []
@@ -610,7 +611,7 @@ struct TasksRoutinesView: View {
             .frame(maxWidth: .infinity)
         }
         .background(dtheme.app)
-        .confirmationDialog("Clear run logs?", isPresented: $confirmClearLogs, titleVisibility: .visible) {
+        .themedConfirmation("Clear run logs?", isPresented: $confirmClearLogs) {
             Button("Clear logs", role: .destructive) { Task { await clearAllLogs() } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -821,10 +822,9 @@ struct TasksRoutinesView: View {
         .themedSheet(item: $rescheduling) { item in
             AutomationsRescheduleSheet(item: item) { await reload() }
         }
-        .confirmationDialog(
+        .themedConfirmation(
             "Delete \(deleting?.name ?? "this routine")?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button("Delete routine", role: .destructive) {
                 guard let routine = deleting else { return }
@@ -833,6 +833,7 @@ struct TasksRoutinesView: View {
                     deleting = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Past run receipts remain available.")
         }
@@ -877,18 +878,8 @@ struct TasksRoutinesView: View {
 
     @ViewBuilder
     private var routinesContent: some View {
-        if !desktop {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
-                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.textPrimary)
-        } footer: {
-            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
-        }
-        }
+        // the reference layout opens on the routines, the words come after them
+        if !desktop, !Theme.isGrok { routinesExplained }
 
         // 2026-10-28: routines in no folder stay in "Routines" (every bot
         // mixed, as before); each folder follows as its own section, the
@@ -934,6 +925,20 @@ struct TasksRoutinesView: View {
             RoutineTriggersSection(hooks: triggers, baseURL: triggerBaseURL, busyId: triggerBusy) { hook in
                 Task { await toggleTrigger(hook) }
             }
+            if Theme.isGrok { routinesExplained }
+        }
+    }
+
+    private var routinesExplained: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Thread = one conversation and result", systemImage: "bubble.left.and.text.bubble.right")
+                Label("Routine = scheduled work with one results thread", systemImage: "calendar.badge.clock")
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.textPrimary)
+        } footer: {
+            Text("Every run uses the agent's existing model, tools, permissions, computer, and connected apps. Times follow the paired computer's local timezone.")
         }
     }
 
@@ -1109,6 +1114,7 @@ struct TasksRoutinesView: View {
     /// zone · Next: …", Paused under it, the switch at the right in the
     /// bot's colour, or the skin's amber on Sagax.
     private func desktopRoutineRow(_ routine: Routine) -> some View {
+        let expanded = Theme.isGrok && routineTypeSize.isAccessibilitySize
         let canToggle = routine.mayEdit && routine.canToggle()
         var parts = [RoutineWording.desktop(routine.schedule)]
         if let zone = routine.schedule.timeZone, !zone.isEmpty { parts.append(zone) }
@@ -1125,8 +1131,8 @@ struct TasksRoutinesView: View {
         let tint = own ?? DesktopSwitchColors.of(skin).on
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(routine.name).font(Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                Text(verbatim: parts.joined(separator: " · ")).font(Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(routine.name).font(expanded ? .headline : Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
+                Text(verbatim: parts.joined(separator: " · ")).font(expanded ? .caption : Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 if !routine.enabled { Text("Paused").font(Theme.font(11.5)).foregroundStyle(Theme.textTertiary) }
             }
             Spacer(minLength: 0)
@@ -1165,7 +1171,8 @@ struct TasksRoutinesView: View {
                 routineFilter = routine.id
                 statusFilter = .status("running")
                 section = .logs
-            }
+            },
+            toggle: Theme.isGrok ? { Task { await toggle(routine) } } : nil
         )
         .contentShape(Rectangle())
         .onTapGesture { if routine.mayEdit { editor = .edit(routine) } else { showLogs(of: routine) } }
@@ -1256,8 +1263,8 @@ struct TasksRoutinesView: View {
             onPauseAll: { confirmPauseAll = true },
             onResumeAll: { Task { await setAll(enabled: true) } }
         )
-        .confirmationDialog("Pause all", isPresented: $confirmPauseAll, titleVisibility: .visible) {
-            Button("Pause all", role: .destructive) { Task { await setAll(enabled: false) } }
+        .themedConfirmation("Pause all", isPresented: $confirmPauseAll) {
+            Button("Pause all", role: Theme.undoableRole) { Task { await setAll(enabled: false) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every routine you can change stops until you resume it.")
@@ -1538,6 +1545,8 @@ private enum RoutineEditorTarget: Identifiable {
 }
 
 private struct RoutineRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     @Environment(\.themePalette) var themePalette
     let routine: Routine
     let bot: Bot?
@@ -1545,19 +1554,23 @@ private struct RoutineRow: View {
     /// 2026-10-28: a run of this routine is in flight; the quiet "Running" word opens it in the run logs.
     var running = false
     var onOpenRunning: () -> Void = {}
+    /// The reference layout: each row has its own switch.
+    var toggle: (() -> Void)?
 
     var body: some View {
         let canToggle = routine.canToggle()
-        HStack(spacing: 12) {
+        let layout = expanded ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if let bot { BotMascotView(bot: bot, size: 34, state: routine.enabled ? .idle : .sleeping, animated: false) }
             else { Image(systemName: "calendar.badge.exclamationmark").frame(width: 34, height: 34) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(routine.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
                 // the short schedule; the agent and where it runs stay in the
                 // accessibility label and the editor
-                Text(verbatim: RoutineWording.compact(routine.schedule))
+                (Text(verbatim: RoutineWording.compact(routine.schedule))
+                    + (toggle != nil && canToggle && !routine.enabled ? Text(verbatim: " · ") + Text("Paused") : Text(verbatim: "")))
                     .accessibilityLabel(Text(verbatim: "\(bot?.name ?? routine.bot?.name ?? String(localized: "Deleted agent")) · \(RoutineWording.schedule(routine.schedule))"))
-                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 // AU20: someone else's routine names its owner
                 if let owner = routine.foreignOwnerName {
                     Text(String(localized: "Owned by \(owner)"))
@@ -1602,7 +1615,7 @@ private struct RoutineRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Running"))
                 .accessibilityIdentifier("routines-row-running.\(routine.name)")
-            } else if !routine.enabled {
+            } else if toggle == nil, !routine.enabled {
                 if !RoutineAutoPause.isAutoPaused(routine) {
                     Text("Paused").font(.caption).foregroundStyle(Theme.textSecondary)
                         .accessibilityIdentifier("routines-row-paused.\(routine.name)")
@@ -1610,6 +1623,19 @@ private struct RoutineRow: View {
                 Image(systemName: canToggle ? "pause.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(canToggle ? Theme.accentText : Theme.textSecondary)
                     .accessibilityLabel(canToggle ? "Paused" : "Completed")
+            }
+            if let toggle {
+                if canToggle {
+                    Toggle("", isOn: Binding(get: { routine.enabled }, set: { _ in toggle() }))
+                        .labelsHidden()
+                        .toggleStyle(.switchOnly)
+                        .tint(Theme.toggleOn)
+                        .disabled(!routine.mayEdit)
+                        .accessibilityLabel(Text(verbatim: routine.name))
+                        .accessibilityIdentifier("routines-row-switch.\(routine.name)")
+                } else {
+                    Text("Completed").font(.caption).foregroundStyle(Theme.textSecondary)
+                }
             }
         }
     }

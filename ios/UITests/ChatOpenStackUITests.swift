@@ -81,6 +81,18 @@ final class ChatOpenStackUITests: XCTestCase {
         XCTAssertLessThan(report.rowBodyDepthBytes, Self.rowBodyBudget, report.summary)
     }
 
+    @MainActor
+    func testReferenceChatsStayWithinTheStackBudget() throws {
+        for rich in [false, true] {
+            let report = try openChat(rich: rich ? 600 : nil, long: rich ? nil : 2000, reference: true)
+            if rich { XCTAssertGreaterThan(report.rowKinds.count, 1, report.summary) }
+            XCTAssertGreaterThan(report.chatOpenPeak, 0, report.summary)
+            XCTAssertGreaterThan(report.rowBodyDepthBytes, 0, report.summary)
+            XCTAssertLessThan(report.chatOpenPeak, Self.budget, report.summary)
+            XCTAssertLessThan(report.rowBodyDepthBytes, Self.rowBodyBudget, report.summary)
+        }
+    }
+
     struct Report: Decodable {
         let stackSize: Int
         let peakBytes: Int
@@ -115,7 +127,7 @@ final class ChatOpenStackUITests: XCTestCase {
     }
 
     @MainActor
-    private func openChat(rich: Int? = nil, long: Int? = nil, duet: Bool = false) throws -> Report {
+    private func openChat(rich: Int? = nil, long: Int? = nil, duet: Bool = false, reference: Bool = false) throws -> Report {
         continueAfterFailure = false
         let out = "/tmp/sagax-stack-\(UUID().uuidString).json"
         let app = XCUIApplication()
@@ -131,6 +143,7 @@ final class ChatOpenStackUITests: XCTestCase {
         if let long { args += ["-long-transcript-preview", String(long)] }
         // Scout holds the Primary Bot role in the fixture: Duet opens on its conversation
         if duet { args += ["-paritySkin", "duet-dark"] }
+        if reference { args += ["-paritySkin", "reference-dark"] }
         app.launchArguments = args
         let launchedAt = Date().timeIntervalSince1970
         app.launch()

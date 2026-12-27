@@ -89,7 +89,7 @@ struct AccountOwnPhotoRows: View {
                 Task { await upload(cropped) }
             }
         }
-        .confirmationDialog("Remove your photo?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+        .themedConfirmation("Remove your photo?", isPresented: $confirmingRemove) {
             Button("Remove Photo", role: .destructive) { Task { await remove() } }
             Button("Cancel", role: .cancel) {}
         } message: {

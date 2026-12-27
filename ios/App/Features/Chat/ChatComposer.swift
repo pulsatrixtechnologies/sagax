@@ -197,9 +197,10 @@ extension ChatView {
                         .lineLimit(1...5)
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.leading, Theme.isDuet ? 0 : 4)
-                        .padding(.top, Theme.isDuet ? 14.5 : 12.35)
-                        .padding(.bottom, Theme.isDuet ? 15 : 13.65)
+                        .padding(.leading, Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4)
+                        .padding(.trailing, Theme.isGrok ? 6 : 0)
+                        .padding(.top, Theme.isDuet ? 14.5 : Theme.isGrok ? 15.5 : 12.35)
+                        .padding(.bottom, Theme.isDuet ? 15 : Theme.isGrok ? 16.5 : 13.65)
                         .focused($composerFocused)
                         // an engine at its limit or out of credit: nothing to type (SendState.swift)
                         .disabled(activeSendBlock?.locksComposer == true)
@@ -226,39 +227,10 @@ extension ChatView {
 
                     composerButtons(beforeField: false)
 
-                    // Tap: dictation, as before. Hold: a voice note that a
-                    // release sends (slide left to cancel). Kept in place
-                    // while recording so the press that started it can end it.
-                    // a call holds the microphone: Duet draws its own round for it
-                    // and Duet lets a person hide it (Customize)
-                    if !(voiceNote.isActive && voiceNote.mode == .toggle), !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") {
-                        let recording = voiceNote.isActive
-                        Group {
-                            if Theme.isDuet {
-                                Image(systemName: "mic").font(.system(size: 19)).foregroundStyle(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
-                            } else {
-                                MicGlyph()
-                                    .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
-                                    .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
-                            }
-                        }
-                            .scaleEffect(recording ? 1.25 : 1)
-                            .frame(width: Theme.isDuet ? 40 : 32, height: composerRow)
-                            .contentShape(Rectangle())
-                            .pulseCompat(isActive: dictation.isListening || recording)
-                            .gesture(micPress, including: micDisabled ? .subviews : .all)
-                            .opacity(micDisabled ? 0.45 : 1)
-                            .padding(.trailing, Theme.isDuet ? 0 : 6.3)
-                            .accessibilityElement()
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
-                            .accessibilityHint(Text("Touch and hold to record a voice note."))
-                            .accessibilityAction { if !micDisabled { tapMic() } }
-                            .accessibilityAction(named: Text("Record a voice note")) {
-                                if !micDisabled { startVoiceNote(mode: .toggle) }
-                            }
-                            .accessibilityIdentifier("composer-mic")
-                    }
+                    // Duet draws its own round for a call and lets a person
+                    // hide the microphone; the reference layout has it among
+                    // the bar's movable buttons
+                    if !Theme.isGrok, !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") { composerMic }
 
                     if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice) && !showsDuetCall) {
                         composerVoiceSendButton
@@ -295,8 +267,12 @@ extension ChatView {
         .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
     }
 
+    private func barItems(beforeField: Bool) -> [String] {
+        sidebarPrefs.uiLayout.composerItems(beforeField: beforeField, in: UILayout.composerZone)
+    }
+
     private var trailingVoice: Bool {
-        sidebarPrefs.uiLayout.composerItems(beforeField: false).last == "voice"
+        barItems(beforeField: false).last == "voice"
     }
 
     private var composerVoiceSendButton: some View {
@@ -306,16 +282,53 @@ extension ChatView {
             onCall: call.isOnCall(current),
             blocked: activeSendBlock?.blocksSend == true,
             stop: duetStop,
+            botColor: Theme.isGrok && current.isBot ? current.color : nil,
             send: { submit() },
             voice: startVoiceMode
         )
         .padding(.leading, Theme.isDuet ? 7 : 0)
-        .padding(.trailing, Theme.isDuet ? 7 : 9.3)
-        .padding(.bottom, Theme.isDuet ? 7 : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+        .padding(.trailing, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : 9.3)
+        .padding(.bottom, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
     }
 
     /// The message row's height at one line.
-    private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.Metric.glassLarge }
+    private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.isGrok ? GrokLook.field : Theme.Metric.glassLarge }
+
+    /// Tap: dictation. Hold: a voice note that a release sends (slide left to
+    /// cancel). Kept in place while recording so the press that started it can
+    /// end it.
+    @ViewBuilder
+    private var composerMic: some View {
+        if !(voiceNote.isActive && voiceNote.mode == .toggle) {
+            let recording = voiceNote.isActive
+            Group {
+                if Theme.isDuet {
+                    Image(systemName: "mic").font(.system(size: 19)).foregroundStyle(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                } else {
+                    MicGlyph()
+                        .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                        .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
+                }
+            }
+                .scaleEffect(recording ? 1.25 : 1)
+                .modifier(GrokRound(on: Theme.isGrok))
+                .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
+                .contentShape(Rectangle())
+                .pulseCompat(isActive: dictation.isListening || recording)
+                .gesture(micPress, including: micDisabled ? .subviews : .all)
+                .opacity(micDisabled ? 0.45 : 1)
+                .padding(.trailing, Theme.isDuet ? 0 : Theme.isGrok ? GrokLook.gap : 6.3)
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
+                .accessibilityHint(Text("Touch and hold to record a voice note."))
+                .accessibilityAction { if !micDisabled { tapMic() } }
+                .accessibilityAction(named: Text("Record a voice note")) {
+                    if !micDisabled { startVoiceNote(mode: .toggle) }
+                }
+                .accessibilityIdentifier("composer-mic")
+        }
+    }
 
     /// Duet's round is the Stop while the bot works and nothing is typed.
     var duetStop: (() -> Void)? {
@@ -324,14 +337,17 @@ extension ChatView {
     }
 
     private func composerButtons(beforeField: Bool) -> some View {
-        ForEach(sidebarPrefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
+        ForEach(barItems(beforeField: beforeField), id: \.self) { id in
             switch id {
             case "plus":
                 composerPlusButton
-                    .padding(.leading, Theme.isDuet ? 4 : 6)
+                    .padding(.leading, Theme.isDuet ? 4 : Theme.isGrok ? GrokLook.inset : 6)
             case "model":
                 // centred in Duet's taller row
                 composerModelButton.frame(height: composerRow)
+            case "dictation":
+                // the reference layout alone: a button like the others
+                composerMic.padding(.leading, beforeField ? GrokLook.inset : 0)
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton
@@ -372,7 +388,7 @@ extension ChatView {
 
     var composerLayoutEditor: some View {
         NavigationStack {
-            UILayoutEditor(zones: desktopChat == nil ? UILayout.Zone.conversation : [.composerBar]) { customizingComposer = false }
+            UILayoutEditor(zones: desktopChat == nil || Theme.isGrok ? UILayout.Zone.conversation : [.composerBar]) { customizingComposer = false }
         }
     }
 
@@ -403,6 +419,8 @@ extension ChatView {
         Group {
             if Theme.isDuet {
                 duetPlusButton
+            } else if Theme.isGrok {
+                grokPlusButton
             } else {
                 Menu {
                     plusActionList
@@ -554,6 +572,7 @@ extension ChatView {
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
         if Theme.isDuet { return String(localized: "Write to \(current.name)") }
+        if Theme.isGrok { return String(localized: "Ask \(GrokLook.title(current, name: current.name))") }
         return String(localized: "Message \(current.name)")
     }
 }

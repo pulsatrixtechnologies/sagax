@@ -186,7 +186,7 @@ describe("remote session service", () => {
 
   it("copies files with the tailcat shipped beside the app when PATH is only the system directories", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "sagax-tailcat-bin-"));
-    const bundled = path.join(root, "tailcat", "tailcat");
+    const bundled = path.join(root, "tailcat", process.platform === "win32" ? "tailcat.exe" : "tailcat");
     mkdirSync(path.dirname(bundled));
     writeFileSync(bundled, "fixture");
     const saved = {

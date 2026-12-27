@@ -117,6 +117,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
+      questionBubble: true,
       runEnd: "hover",
       pinnedAs: "rows",
       settingsChoices: "tiles",

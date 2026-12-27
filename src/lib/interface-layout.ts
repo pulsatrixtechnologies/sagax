@@ -124,6 +124,8 @@ export interface InterfaceLayout {
   regionNotes: boolean;
   /** Show the conversation picker in the desktop Quick bar. */
   quickEntry?: true;
+  /** Conversation questions use the bubble measure and fold to the answer. */
+  questionBubble?: true;
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
   chords: "sagax" | "grok" | "dots";
 }
@@ -175,6 +177,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   grok: {
     ...SAGAX,
     id: "grok",
+    questionBubble: true,
     runEnd: "hover",
     pinnedAs: "rows",
     settingsChoices: "tiles",

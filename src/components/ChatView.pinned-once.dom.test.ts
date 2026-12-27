@@ -134,6 +134,22 @@ afterEach(async () => {
 });
 
 describe("an ask that waits is drawn once (#3681)", () => {
+  it("sizes only the pinned question as a bubble and keeps the full approval command (#9892)", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");
+    interfaceLayoutChoice.set("grok");
+    try {
+      const command = "echo " + "report ".repeat(36) + "final";
+      await render([person, words, question(), approval({ subtitle: command, toolInput: JSON.stringify({ command }) }), after]);
+      expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
+      expect(transcript().querySelector("[data-inline-approval]")?.textContent).toContain(command);
+      expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+      expect(pinned()?.className).toContain(chatBubbleWidthClasses().fit);
+    } finally {
+      act(() => interfaceLayoutChoice.set("sagax"));
+    }
+  });
+
   it("keeps the question pinned and the approval actionable only in the conversation", async () => {
     await render([person, words, question(), approval(), after]);
     expect(pinned()).not.toBeNull();

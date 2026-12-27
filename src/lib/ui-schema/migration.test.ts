@@ -7,6 +7,7 @@ import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
+  inbox: "shell.inbox",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",

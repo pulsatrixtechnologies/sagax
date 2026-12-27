@@ -170,6 +170,16 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
   },
+  inbox: {
+    id: "inbox",
+    labelKey: "sidebar.account.inbox",
+    components: [
+      { id: "requests", labelKey: "inbox.tray.agreement", hideable: true, fixed: false },
+      { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
+      { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
+      { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",

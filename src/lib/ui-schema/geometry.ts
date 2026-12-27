@@ -5,6 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  inbox: { requests: [8, 0, 404, 312], messages: [8, 318, 404, 88], work: [8, 412, 404, 64], empty: [8, 0, 404, 64] },
   waitingActions: { done: [0, 0, 112, 28] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],

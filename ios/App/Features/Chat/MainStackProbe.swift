@@ -46,7 +46,7 @@ enum MainStackProbe {
               args.indices.contains(index + 1),
               let run = UUID(uuidString: args[index + 1]) else { return }
         let report = URL(fileURLWithPath: "/tmp/sagax-idle-\(run.uuidString)")
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             while !Task.isCancelled {
                 let start = ProcessInfo.processInfo.systemUptime
                 var waiting = 0

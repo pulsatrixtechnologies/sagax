@@ -16,7 +16,14 @@ final class PadDemoLaunchUITests: XCTestCase {
         let app = XCUIApplication()
         let run = UUID().uuidString
         let report = URL(fileURLWithPath: "/tmp/sagax-idle-\(run)")
-        app.launchArguments = ["-demo", "-demo-skip-terms", "-main-idle-probe", run]
+        // The reported hang opens Scout and its approval card. The public
+        // demo opens Atlas and exercises a different set of rows.
+        app.launchArguments = [
+            "-store-preview", "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
+            "-companion.onboarding.welcomeSeen", "YES",
+            "-companion.onboarding.notificationsSeen", "YES",
+            "-main-idle-probe", run,
+        ]
         defer {
             app.terminate()
             try? FileManager.default.removeItem(at: report)
@@ -47,7 +54,7 @@ final class PadDemoLaunchUITests: XCTestCase {
         }
         let resized = XCTNSPredicateExpectation(predicate: shape, object: window)
         XCTAssertEqual(XCTWaiter.wait(for: [resized], timeout: 10), .completed, phase)
-        let reply = app.descendants(matching: .any)["message-atlas-4"].firstMatch
+        let reply = app.descendants(matching: .any)["message-scout-reply"].firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 15), phase)
         XCTAssertTrue(window.frame.intersects(reply.frame) && !reply.frame.isEmpty, phase)
         // Only accept a complete observation window after this reply appeared.

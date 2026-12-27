@@ -241,3 +241,38 @@ describe("changing it", () => {
     expect(act).toHaveBeenCalledWith("remove");
   });
 });
+
+it("changes only the selected mount and rejects a stale writable desktop after removal", async () => {
+  const deps = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  const second = join(root, "Notes");
+  mkdirSync(second);
+  await changeSharedFolder(chosen, folder, deps, "read");
+  await changeSharedFolder(chosen, second, deps, "edit");
+  const mounts = [workspaceMount(chosen), folderMount(folder), { ...folderMount(second, true), Destination: SHARED_FOLDER_GUEST + "-2" }];
+  const inspect = () => containerComputerStatus(docker(chosen, { mounts }).run, "linux", chosen);
+  expect((await inspect()).persistence).toBe("durable");
+  await changeSharedFolder(chosen, second, deps, "read");
+  expect((await inspect()).persistence).toBe("unsafe");
+  await changeSharedFolder(chosen, second, deps, "remove");
+  expect(desktopSharedFolder(chosen.key)).toBe(folder);
+  expect((await inspect()).persistence).toBe("unsafe");
+});
+
+it("emits a non-recursive writable bind only while edit is granted", async () => {
+  const deps = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  await changeSharedFolder(chosen, folder, deps, "read");
+  const command = () => setupCommands("docker", "linux", chosen).run;
+  expect(command()).toContain(`target=${SHARED_FOLDER_GUEST},readonly`);
+  await changeSharedFolder(chosen, folder, deps, "edit");
+  expect(command()).toContain(`target=${SHARED_FOLDER_GUEST},bind-recursive=disabled`);
+  expect(setupCommands("docker", "linux", other).run).not.toContain(folder);
+  await changeSharedFolder(chosen, folder, deps, "remove");
+  expect(command()).not.toContain(folder);
+});
+
+it("rolls back a share when a recreated desktop does not confirm its mounts", async () => {
+  const status = async () => ({ container: "running", daemonUp: true, image: true, persistence: "unsafe" } as ContainerComputerStatus);
+  await expect(changeSharedFolder(chosen, folder, { status, act: status }, "edit"))
+    .rejects.toMatchObject({ code: "shared_folder_unverified" });
+  expect(desktopSharedFolder(chosen.key)).toBeNull();
+});

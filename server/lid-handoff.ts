@@ -23,6 +23,7 @@
 // bridge that loads it, cannot import the sealing module itself: its own
 // imports reach the desktop bridge.
 
+import { isTurnStart, type TurnStart } from "../shared/custom-rules.ts";
 import {
   lstatSync,
   mkdirSync,
@@ -122,6 +123,7 @@ export interface LidFileReturn {
   encoding?: "base64";
   /** The computer had taken the write before it slept: it may be on its disk. */
   sent?: true;
+  startedBy?: TurnStart;
 }
 
 export interface LidHandoffBundle {
@@ -659,7 +661,8 @@ function cleanReturns(value: readonly unknown[], paths: readonly string[]): LidF
     if (!entry || typeof entry.path !== "string" || !left.delete(entry.path) || !cleanDestination(entry.to)) return null;
     if (entry.encoding !== undefined && entry.encoding !== "base64") return null;
     if (entry.sent !== undefined && entry.sent !== true) return null;
-    out.push({ path: entry.path, to: entry.to, ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
+    if (entry.startedBy !== undefined && !isTurnStart(entry.startedBy)) return null;
+    out.push({ path: entry.path, to: entry.to, ...(entry.startedBy ? { startedBy: entry.startedBy } : {}), ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
   }
   return left.size === 0 ? out : null;
 }

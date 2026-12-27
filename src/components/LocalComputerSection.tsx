@@ -588,7 +588,7 @@ export function LocalVmInventoryCard({
                 )}
                 {managed && onShareFolder && (
                   <div className="mt-2 flex flex-col gap-1.5 text-[11.5px] text-ink-secondary">
-                    <div><SharedFolderText folder={instance.sharedFolder ?? null} guestPath={sharedFolderPath} /></div>
+                    <div><SharedFolderText folder={instance.sharedFolder ?? null} editable={instance.sharedMount?.access === "edit"} guestPath={instance.sharedMount?.guest ?? sharedFolderPath} /></div>
                     <SharedFolderControl
                       folder={instance.sharedFolder ?? null}
                       busy={sharingBotId === instance.botId}
@@ -1312,7 +1312,7 @@ function LocalComputerSectionView({
             )}
           </DescribedRow>
           {status?.mode === "shared" && (
-            <SharedFolderRow folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
+            <SharedFolderRow editable={status.shared_folders?.[0]?.access === "edit"} folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
           )}
         </div>
         {cloudCard}

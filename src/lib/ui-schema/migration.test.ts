@@ -17,6 +17,7 @@ const prefixes = {
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   inbox: "shell.inbox",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",
+  desktopFolderControls: "bot.folders",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",

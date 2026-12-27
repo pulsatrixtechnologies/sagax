@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { reachMeFrom } from "@/lib/reach-me";
 import { BotReachMeCard, type ReachMeActions } from "./BotReachMe";
 
-const actions: ReachMeActions = { onSave: async () => ({ ok: true }), onTelegramConnect: async () => ({ ok: true }), onTelegramDisconnect: async () => {} };
+const actions: ReachMeActions = { onSave: async () => ({ ok: true }), onTelegramConnect: async () => ({ ok: true }), onTelegramDisconnect: async () => {}, onTeamsChannelConnect: async () => ({ ok: true }), onTeamsChannelDisconnect: async () => {} };
 const render = (response: unknown) => renderToStaticMarkup(createElement(BotReachMeCard, { view: reachMeFrom(response), actions }));
 
 describe("Reach me card", () => {

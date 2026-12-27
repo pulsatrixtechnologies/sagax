@@ -557,6 +557,7 @@ describe("resolveRequestAuth", () => {
       });
     expect(gate("GET", "/api/usage")).toMatchObject({ auth: null, status: 403, error: "forbidden", permission: "usage.view" });
     held.add("usage.view");
+    expect(gate("GET", "/api/insights")).toMatchObject({ auth: null, status: 403, code: "admin_route" });
     expect(gate("GET", "/api/usage").auth?.kind).toBe("session");
     expect(gate("GET", "/api/usage.csv").auth?.kind).toBe("session");
     // a solo server (no orgDirectory) never opens it

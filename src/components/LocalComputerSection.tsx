@@ -25,11 +25,13 @@ import { cn } from "@/lib/cn";
 import type { AppState } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { boatComputerEnabled, vpsComputerEnabled } from "@/lib/feature-flags";
-import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
+import { organizationBridge, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
 import { ComputerBrowserSettings } from "./settings/ComputerBrowserSettings";
+import { SharedFolderControl, SharedFolderRow, SharedFolderText } from "./LocalComputerSection.tsx-parts/SharedFolderControl";
+import { LocalVmResourcesSetting } from "./LocalComputerSection.tsx-parts/LocalVmResourcesSetting";
 import { LocalVmAutoStatus } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
 import { SubPageEntry } from "./settings/sub-page-entry";
 import { YourComputerCard } from "./settings/YourComputerCard";
@@ -42,6 +44,8 @@ import {
   confirmComputerAction,
   localVmEnsurePlan,
   localVmResetPlan,
+  requestSharedFolder,
+  sharedFolderPlan,
 } from "./LocalComputerSection.tsx-parts/inventoryApi";
 import type {
   Action,
@@ -93,6 +97,7 @@ const destinationLabelKeys: Record<LocalVmInventoryInstance["destination"], Loca
 const stateLabelKeys: Record<ComputerStateKind, LocaleKey> = {
   unmanaged: "vm.state.notManaged",
   "in-use": "vm.state.inUse",
+  "not-created": "vm.state.notCreated",
   stopped: "vm.state.stopped",
   running: "vm.state.running",
   attention: "vm.state.attention",
@@ -111,6 +116,7 @@ export function computerStateLabel(kind: ComputerStateKind): string {
 export function localVmInventoryStateKind(instance: LocalVmInventoryInstance): ComputerStateKind {
   if (!instance.managed) return "unmanaged";
   if (instance.inUse) return "in-use";
+  if (instance.container === "missing") return "not-created";
   if (instance.container === "stopped") return "stopped";
   if (instance.ready) return "running";
   return "attention";
@@ -457,20 +463,30 @@ export function LocalVmInventoryCard({
   maxInstances,
   loading,
   deletingBotId,
+  sharingBotId = null,
+  sharedFolderPath = "",
   error,
   unavailableReason,
   onRefresh,
   onDelete,
+  onShareFolder,
 }: {
   instances: LocalVmInventoryInstance[];
   maxInstances: number;
   loading: boolean;
   deletingBotId: string | null;
+  /** The bot whose desktop is being created again with its shared folder. */
+  sharingBotId?: string | null;
+  /** Where a shared folder is in each desktop. */
+  sharedFolderPath?: string;
   error: string | null;
   unavailableReason: string | null;
   onRefresh: () => void;
   onDelete: (instance: LocalVmInventoryInstance) => void;
+  onShareFolder?: (instance: LocalVmInventoryInstance, folder: string | null) => void;
 }) {
+  // a saved folder keeps its row while its desktop does not exist: it is no desktop
+  const created = instances.filter((instance) => instance.container !== "missing").length;
   return (
     <Card
       collapsible
@@ -478,11 +494,11 @@ export function LocalVmInventoryCard({
       title={t("vm.perBot.title")}
       summary={unavailableReason
         ? t("vm.perBot.inventoryUnavailable")
-        : t("vm.perBot.created", { count: instances.length, max: maxInstances })}
+        : t("vm.perBot.created", { count: created, max: maxInstances })}
       subtitle={t("vm.perBot.subtitle", {
         count: unavailableReason
           ? t("vm.perBot.inventoryUnavailable")
-          : t("vm.perBot.created", { count: instances.length, max: maxInstances }),
+          : t("vm.perBot.created", { count: created, max: maxInstances }),
       })}
     >
       <div className="flex items-center justify-between gap-3">
@@ -507,9 +523,9 @@ export function LocalVmInventoryCard({
           ? t("vm.perBot.checking")
           : unavailableReason
             ? t("vm.perBot.unavailable", { reason: unavailableReason })
-            : instances.length === 1
+            : created === 1
               ? t("vm.perBot.foundOne")
-              : t("vm.perBot.foundMany", { count: instances.length })}
+              : t("vm.perBot.foundMany", { count: created })}
       </p>
 
       <div
@@ -548,7 +564,7 @@ export function LocalVmInventoryCard({
                         ? "bg-warning/15 text-warning"
                         : instance.inUse || instance.ready
                           ? "bg-success/15 text-success"
-                          : instance.container === "stopped"
+                          : instance.container !== "running"
                             ? "bg-control text-ink-secondary"
                             : "bg-warning/15 text-warning",
                     )}
@@ -570,11 +586,23 @@ export function LocalVmInventoryCard({
                 {managed && instance.inUse && (
                   <div className="mt-1 text-[11.5px] text-ink-secondary">{t("vm.perBot.stopFirst")}</div>
                 )}
+                {managed && onShareFolder && (
+                  <div className="mt-2 flex flex-col gap-1.5 text-[11.5px] text-ink-secondary">
+                    <div><SharedFolderText folder={instance.sharedFolder ?? null} guestPath={sharedFolderPath} /></div>
+                    <SharedFolderControl
+                      folder={instance.sharedFolder ?? null}
+                      busy={sharingBotId === instance.botId}
+                      disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
+                      desktop={instance.name}
+                      onSave={(folder) => onShareFolder(instance, folder)}
+                    />
+                  </div>
+                )}
               </div>
-              {managed && <button
+              {managed && instance.container !== "missing" && <button
                 type="button"
                 onClick={() => onDelete(instance)}
-                disabled={loading || instance.inUse || deletingBotId !== null}
+                disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
                 aria-busy={deleting || undefined}
                 title={
                   instance.inUse
@@ -655,11 +683,7 @@ function ActionButton({
 const MIN_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 5;
 const MAX_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 1_440;
 const DEFAULT_LOCAL_VM_IDLE_TIMEOUT_MINUTES = 10;
-const MIN_LOCAL_VM_MEMORY_GB = 2;
-const MAX_LOCAL_VM_MEMORY_GB = 128;
 const DEFAULT_LOCAL_VM_MEMORY_GB = 4;
-const MIN_LOCAL_VM_CPUS = 1;
-const MAX_LOCAL_VM_CPUS = 64;
 const DEFAULT_LOCAL_VM_CPUS = 2;
 
 /** A whole number of minutes within the server's bounds, or null. */
@@ -757,115 +781,7 @@ export function LocalVmIdleTimeoutSetting({
   );
 }
 
-function parseWholeInRange(value: string, min: number, max: number): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const n = Number(trimmed);
-  return n >= min && n <= max ? n : null;
-}
-
-/** Memory and CPU for each Local VM desktop (localVm.memoryGb / localVm.cpus). */
-export function LocalVmResourcesSetting({
-  memoryGb,
-  cpus,
-  disabled,
-  onSave,
-}: {
-  memoryGb: number;
-  cpus: number;
-  disabled: boolean;
-  onSave: (next: { memoryGb: number; cpus: number }) => Promise<void>;
-}) {
-  const [memory, setMemory] = useState(String(memoryGb));
-  const [cpu, setCpu] = useState(String(cpus));
-  const [dirty, setDirty] = useState(false);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!dirty) {
-      setMemory(String(memoryGb));
-      setCpu(String(cpus));
-    }
-  }, [memoryGb, cpus, dirty]);
-
-  const save = async () => {
-    if (!dirty || saving) return;
-    const nextMemory = parseWholeInRange(memory, MIN_LOCAL_VM_MEMORY_GB, MAX_LOCAL_VM_MEMORY_GB);
-    const nextCpus = parseWholeInRange(cpu, MIN_LOCAL_VM_CPUS, MAX_LOCAL_VM_CPUS);
-    if (nextMemory === null || nextCpus === null) {
-      setError(t("vm.resources.range"));
-      return;
-    }
-    setSaving(true);
-    try {
-      await onSave({ memoryGb: nextMemory, cpus: nextCpus });
-      setMemory(String(nextMemory));
-      setCpu(String(nextCpus));
-      setDirty(false);
-      setError("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("vm.resources.error"));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const field = (
-    id: string,
-    label: string,
-    value: string,
-    setValue: (next: string) => void,
-    min: number,
-    max: number,
-    unit: string,
-  ) => (
-    <div className="flex items-center justify-between gap-3">
-      <label htmlFor={id} className="text-[13px] text-ink">{label}</label>
-      <div
-        className={cn(
-          "flex w-[120px] shrink-0 items-center rounded-lg border bg-control",
-          error ? "border-danger/60" : "border-hairline/40 focus-within:border-focus",
-        )}
-      >
-        <input
-          id={id}
-          type="number"
-          min={min}
-          max={max}
-          step={1}
-          inputMode="numeric"
-          value={value}
-          disabled={disabled || saving}
-          aria-invalid={Boolean(error)}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setDirty(true);
-            setError("");
-          }}
-          onBlur={() => void save()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-          className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50"
-        />
-        <span className="pr-2.5 text-[12.5px] text-ink-secondary">{unit}</span>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="mt-3 flex flex-col gap-2" data-local-vm-resources="">
-      <div className="text-[11.5px] text-ink-secondary">{t("vm.resources.detail")}</div>
-      {field("local-vm-memory", t("vm.resources.memory"), memory, setMemory, MIN_LOCAL_VM_MEMORY_GB, MAX_LOCAL_VM_MEMORY_GB, t("vm.resources.gb"))}
-      {field("local-vm-cpus", t("vm.resources.cpus"), cpu, setCpu, MIN_LOCAL_VM_CPUS, MAX_LOCAL_VM_CPUS, t("vm.resources.cores"))}
-      {error ? (
-        <p role="alert" className="text-[12px] text-danger">{error}</p>
-      ) : null}
-    </div>
-  );
-}
-
+export { LocalVmResourcesSetting } from "./LocalComputerSection.tsx-parts/LocalVmResourcesSetting";
 export { LocalVmAutoStatus, localVmAutoAction, localVmAutoLabel } from "./LocalComputerSection.tsx-parts/LocalVmAutoStatus";
 
 export function LocalComputerSection({ part = "main" }: {
@@ -889,7 +805,8 @@ export function LocalComputerSection({ part = "main" }: {
   // An organization server (a desktop bridge status exists): the Local VM is
   // the one on the person's own computer, set up through their desktop app,
   // and their server environment sits beside it (OrgComputerSettings).
-  const orgBridge = useDesktopBridgeStatus();
+  const bridge = useDesktopBridgeStatus();
+  const orgBridge = part === "advanced" ? organizationBridge(bridge) : bridge;
   const [status, setStatus] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<Action | null>(null);
@@ -897,6 +814,7 @@ export function LocalComputerSection({ part = "main" }: {
   useEffect(() => () => actionController.current?.abort(), []);
   const [error, setError] = useState<string | null>(null);
   const [policyPending, setPolicyPending] = useState(false);
+  const [sharingFolder, setSharingFolder] = useState(false);
   const [autoPending, setAutoPending] = useState<"ensure" | "reset" | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [announcement, setAnnouncement] = useState("");
@@ -1055,7 +973,27 @@ export function LocalComputerSection({ part = "main" }: {
     }
   };
 
-  const autoBusy = pending !== null || autoPending !== null || policyPending;
+  const autoBusy = pending !== null || autoPending !== null || policyPending || sharingFolder;
+
+  const shareFolder = async (folder: string | null) => {
+    if (autoBusy) return;
+    const request = await confirmComputerAction(
+      sharedFolderPlan(null, folder, { exists: status?.container !== "missing", folder: status?.shared_folder ?? null }),
+      confirmDanger,
+    );
+    if (!request) return;
+    setSharingFolder(true);
+    setError(null);
+    try {
+      await requestSharedFolder(request);
+      setAnnouncement(t("vm.sharedFolder.announce"));
+      await refresh();
+    } catch (e) {
+      setError(readableError(e));
+    } finally {
+      setSharingFolder(false);
+    }
+  };
 
   // The person's own Start or Retry: a fresh budget for the automatic care.
   // The answer says where the care is right now; the poll brings the rest.
@@ -1163,6 +1101,8 @@ export function LocalComputerSection({ part = "main" }: {
       onWatch={() => void openLocalVmViewer(() => fetch(localVmViewerPath()), reserveConnectionPage()).then((opened) => { if (!opened) setError(t("notice.openFailed")); })}
       onEnsure={() => void ensureVm()}
       onReset={() => void resetVm()}
+      sharingFolder={sharingFolder}
+      onShareFolder={(folder) => void shareFolder(folder)}
       onSavePolicy={(mode, max) => void savePolicy(mode, max)}
       onSaveIdleTimeout={saveIdleTimeout}
       resources={{
@@ -1204,6 +1144,8 @@ function LocalComputerSectionView({
   onAct,
   onEnsure,
   onReset,
+  sharingFolder,
+  onShareFolder,
   onSavePolicy,
   onSaveIdleTimeout,
   resources,
@@ -1237,6 +1179,8 @@ function LocalComputerSectionView({
   onAct: (action: Action) => void;
   onEnsure: () => void;
   onReset: () => void;
+  sharingFolder: boolean;
+  onShareFolder: (folder: string | null) => void;
   onSavePolicy: (mode: Status["mode"], maxInstances: number) => void;
   onSaveIdleTimeout: (minutes: number) => Promise<void>;
   resources: { memoryGb: number; cpus: number };
@@ -1262,6 +1206,8 @@ function LocalComputerSectionView({
     inventoryError,
     inventoryUnavailableReason,
     deletingBotId,
+    sharingBotId,
+    shareBotFolder,
     bumpInventoryRefresh,
     cloudInventory,
     cloudConfigured,
@@ -1365,6 +1311,9 @@ function LocalComputerSectionView({
               </button>
             )}
           </DescribedRow>
+          {status?.mode === "shared" && (
+            <SharedFolderRow folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
+          )}
         </div>
         {cloudCard}
         {vpsCard}
@@ -1520,6 +1469,9 @@ function LocalComputerSectionView({
           maxInstances={inventoryMax || status?.max_instances || 2}
           loading={inventoryLoading}
           deletingBotId={deletingBotId}
+          sharingBotId={sharingBotId}
+          sharedFolderPath={status?.shared_folder_guest_path}
+          onShareFolder={(instance, folder) => void shareBotFolder(instance, folder)}
           error={inventoryError}
           unavailableReason={inventoryUnavailableReason}
           onRefresh={() => bumpInventoryRefresh()}

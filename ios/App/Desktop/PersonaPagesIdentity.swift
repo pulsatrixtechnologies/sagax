@@ -414,10 +414,9 @@ struct PersonaChangesPage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: bot.id) { await load() }
-        .confirmationDialog(
+        .themedConfirmation(
             AppStrings.localized("Restore this version?"),
-            isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } })
         ) {
             Button(AppStrings.localized("Restore this version")) {
                 if let target { Task { await restore(target.row) } }

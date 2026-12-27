@@ -236,3 +236,17 @@ it.each(INTERFACE_LAYOUT_IDS)("lists every sleep return path before the answer i
   show(message);
   expect([...host.querySelectorAll("[data-return-paths] li")].map(row => row.textContent)).toEqual(returnPaths);
 });
+
+it.each(INTERFACE_LAYOUT_IDS)("leaves scrolling to the dock for grouped returns in %s", layout => {
+  interfaceLayoutChoice.set(layout);
+  const message = held(Date.now() + 60000);
+  const returnPaths = Array.from({ length: 20 }, (_, i) => `/work/reports/report-${i}.txt`);
+  Object.assign(message.card!, { tool: "mcp__sagax-desktop__write_file", subtitle: "Return 20 files", toolInput: JSON.stringify({ returnPaths }) });
+  const pending = pendingApprovals([message])[0]!;
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(InlineApproval, { pending, threadId: "report-thread", bot, fallback: { cancel: () => {}, source: host } })));
+  const list = host.querySelector("[data-return-paths]")!;
+  expect(list.lastElementChild?.textContent).toBe(returnPaths[19]);
+  expect(list.className).not.toMatch(/overflow-y-auto|max-h-|overscroll-contain/);
+});

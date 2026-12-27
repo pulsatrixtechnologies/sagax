@@ -310,7 +310,7 @@ describe("WebhookManager with a telephony trigger", () => {
     const run = { triggerSource: "webhook", webhookId: "w1" };
     expect(botmailRunConfined(run, () => ({ source: { type: "telephony", events: [], filters: {} } }))).toBe(true);
     expect(botmailRunConfined(run, () => ({ source: { type: "telephony", events: [], filters: {}, allowFullTools: true } }))).toBe(false);
-    expect(botmailRunConfined(run, () => ({ source: { type: "github", events: [], filters: {} } }))).toBe(false);
+    expect(botmailRunConfined(run, () => ({ source: { type: "github", events: [], filters: {} } })), "as every source from outside [D-20261226-006]").toBe(true);
   });
 });
 

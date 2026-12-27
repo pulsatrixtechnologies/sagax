@@ -48,11 +48,31 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
   const labels = returnLabels(language);
   const french = language.toLowerCase().startsWith("fr");
   const computer = clean(report.computer);
-  const list = (items: readonly string[], separator: string) => {
+  const list = (items: readonly string[], separator: string, total = items.length) => {
     const shown = items.slice(0, SHOWN).join(separator);
-    const more = items.length - SHOWN;
+    const more = total - SHOWN;
     return more > 0 ? `${shown}${separator}${labels ? `${more} ${labels.more}` : french ? `et ${more} de plus` : `and ${more} more`}` : shown;
   };
+  const ruled = report.ruled ?? [];
+  const total = report.refused.length + ruled.length;
+  const keptFiles = () => {
+    // Count files before grouping so the activity row still names at most ten.
+    const kept = report.refused.slice(0, SHOWN).map(entry => `${clean(entry.path)} (${clean(entry.reason)})`);
+    const groups = new Map<string, string[]>();
+    for (const entry of ruled.slice(0, SHOWN - kept.length)) {
+      const reason = labels
+        ? `${entry.asked ? labels.no : labels.refused}, ${entry.org ? labels.org : labels.rule}: ${clean(entry.rule).slice(0, RULE_WORDS)}`
+        : ruleReason(entry, french);
+      const paths = groups.get(reason) ?? [];
+      paths.push(clean(entry.path));
+      groups.set(reason, paths);
+    }
+    for (const [reason, paths] of groups) {
+      kept.push(paths.length === 1 ? `${paths[0]} (${reason})` : `${reason}${french ? " :" : ":"} ${paths.join(", ")}`);
+    }
+    return list(kept, "; ", total);
+  };
+
   const lines: Array<{ text: string; ok: boolean }> = [];
   if (labels) {
     const add = (label: string, ok: boolean, items: string[]) => {
@@ -61,11 +81,7 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
     if (report.updateRequired) add(labels.update, false, []);
     if (report.returned.length) add(labels.back, true, report.returned.map(clean));
     if (report.keptBoth.length) add(labels.both, true, report.keptBoth.map(pair => `${clean(pair.existing)} → ${clean(pair.returned)}`));
-    const held = [
-      ...report.refused.map(entry => `${clean(entry.path)} (${clean(entry.reason)})`),
-      ...(report.ruled ?? []).map(entry => `${clean(entry.path)} (${entry.asked ? labels.no : labels.refused}, ${entry.org ? labels.org : labels.rule}: ${clean(entry.rule).slice(0, RULE_WORDS)})`),
-    ];
-    if (held.length) add(labels.kept, false, held);
+    if (total) lines.push({ ok: false, text: `${labels.kept} ${computer}: ${keptFiles()}` });
     if (report.denied) add(labels.denied, false, [String(report.denied)]);
     return lines;
   }
@@ -84,12 +100,8 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
       : `${clean(pair.existing)} was already there and is untouched, the returned file is ${clean(pair.returned)}`)), "; ");
     lines.push({ ok: true, text: french ? `De retour sur ${computer}, sans rien remplacer : ${pairs}.` : `Back on ${computer}, replacing nothing: ${pairs}.` });
   }
-  const kept = [
-    ...report.refused.map((entry) => `${clean(entry.path)} (${clean(entry.reason)})`),
-    ...(report.ruled ?? []).map((entry) => `${clean(entry.path)} (${ruleReason(entry, french)})`),
-  ];
-  if (kept.length) {
-    const files = list(kept, "; ");
+  if (total) {
+    const files = keptFiles();
     lines.push({ ok: false, text: french ? `Pas revenu sur ${computer}, gardé sur le serveur : ${files}.` : `Not returned to ${computer}, kept on the server: ${files}.` });
   }
   if (report.denied) {

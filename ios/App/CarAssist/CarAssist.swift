@@ -34,6 +34,10 @@ enum CarRoute {
 /// the moment "call Scout with Sagax" makes sense.
 enum SiriAccess {
     static func askOnce() {
+        #if DEBUG
+        // a call fed with recordings runs in builds without the Siri entitlement
+        if ProcessInfo.processInfo.arguments.contains("-callInjectAudio") { return }
+        #endif
         guard INPreferences.siriAuthorizationStatus() == .notDetermined else { return }
         INPreferences.requestSiriAuthorization { _ in }
     }

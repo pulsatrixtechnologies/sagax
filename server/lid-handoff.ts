@@ -135,7 +135,7 @@ export interface LidHandoffBundle {
   writtenAt: string;
   partialResult: string;
   jobQueue: LidJob[];
-  workspaceFiles: Array<{ path: string; bytes: number }>;
+  workspaceFiles: Array<{ path: string; bytes: number; parts?: number }>;
   /** The signed-in person this work belongs to. Absent on a bundle written
    * before the sleep path recorded it. */
   person?: string;
@@ -295,7 +295,20 @@ export function writeLidHandoff(input: {
     for (const file of files) {
       const target = workspaceTarget(dir, file.path);
       mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-      writeFileAtomic(target, file.text, { mode: 0o600 });
+      if (!returns || file.text.length <= PART) {
+        writeFileAtomic(target, file.text, { mode: 0o600 });
+        continue;
+      }
+      const meta = bundle.workspaceFiles.find(item => item.path === file.path)!;
+      mkdirSync(target, { mode: 0o700 });
+      let parts = 0;
+      for (let start = 0; start < file.text.length;) {
+        let end = Math.min(start + PART, file.text.length);
+        if (end < file.text.length && /[\uD800-\uDBFF]/.test(file.text[end - 1]!)) end--;
+        writeFileAtomic(join(target, String(parts++)), file.text.slice(start, end), { mode: 0o600 });
+        start = end;
+      }
+      meta.parts = parts;
     }
     writeFileAtomic(join(dir, LID_BUNDLE_FILE), json(bundle), { mode: 0o600 });
     writeFileAtomic(join(dir, LID_MARKER_FILE), json(marker), { mode: 0o600 });
@@ -310,14 +323,36 @@ export function writeLidHandoff(input: {
 /** What the always-on place reads. Null when the marker or the bundle is
  * absent. `read`: the server's at-rest reader, for files it has sealed. */
 export function readLidHandoff(directory: string, read: ReadText = plainText): ReadLidHandoff | null {
+  const header = readLidHeader(directory, read);
+  if (!header) return null;
+  return { ...header, workspace: header.bundle.workspaceFiles.map(file => ({ path: file.path, text: [...lidParts(directory, file, read)].join("") })) };
+}
+
+// A multiple of four so base64 pieces decode independently.
+const PART = 240_000;
+export function* lidParts(directory: string, file: LidHandoffBundle["workspaceFiles"][number], read: ReadText = plainText) {
+  if (!file.parts) { yield readWorkspaceFile(directory, file, read).text; return; }
+  const dir = workspaceTarget(directory, file.path);
+  if (!lstatSync(dir).isDirectory()) throw new LidHandoffError("incomplete");
+  let bytes = 0;
+  for (let i = 0; i < file.parts; i++) {
+    const path = join(dir, String(i));
+    if (!lstatSync(path).isFile()) throw new LidHandoffError("incomplete");
+    const value = read(path);
+    bytes += Buffer.byteLength(value);
+    if (bytes > file.bytes || (i + 1 === file.parts && bytes !== file.bytes)) throw new LidHandoffError("incomplete");
+    yield value;
+  }
+}
+
+export function readLidHeader(directory: string, read: ReadText = plainText) {
   const markerRaw = readJsonFile(join(directory, LID_MARKER_FILE), read);
   const bundleRaw = readJsonFile(join(directory, LID_BUNDLE_FILE), read);
   if (markerRaw === undefined || bundleRaw === undefined) return null;
   const marker = parseMarker(markerRaw);
   const bundle = parseBundle(bundleRaw);
   if (!marker || !bundle || !sameHandoff(marker, bundle)) throw new LidHandoffError("incomplete");
-  const workspace = bundle.workspaceFiles.map((file) => readWorkspaceFile(directory, file, read));
-  return { bundle, marker, workspace };
+  return { bundle, marker };
 }
 
 /** Keep only these files of a bundle: the record first, in one step, then
@@ -327,7 +362,7 @@ export function keepLidFiles(directory: string, bundle: LidHandoffBundle, keep: 
   const kept = (file: { path: string }) => keep.has(file.path);
   const next: LidHandoffBundle = { ...bundle, workspaceFiles: bundle.workspaceFiles.filter(kept), ...(bundle.returns ? { returns: bundle.returns.filter(kept) } : {}) };
   writeFileAtomic(join(directory, LID_BUNDLE_FILE), json(next), { mode: 0o600 });
-  for (const file of bundle.workspaceFiles) if (!kept(file)) rmSync(workspaceTarget(directory, file.path), { force: true });
+  for (const file of bundle.workspaceFiles) if (!kept(file)) rmSync(workspaceTarget(directory, file.path), { force: true, recursive: Boolean(file.parts) });
 }
 
 /** Directories whose resume marker is pending, for the always-on place. */
@@ -547,7 +582,7 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     if (!job || !id || !kind || typeof job.summary !== "string") return null;
     jobQueue.push({ id, kind, summary: job.summary });
   }
-  const workspaceFiles: Array<{ path: string; bytes: number }> = [];
+  const workspaceFiles: Array<{ path: string; bytes: number; parts?: number }> = [];
   for (const item of record.workspaceFiles) {
     const file = asRecord(item);
     if (!file || typeof file.path !== "string" || typeof file.bytes !== "number") return null;
@@ -559,7 +594,9 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
       return null;
     }
     if (path !== file.path) return null;
-    workspaceFiles.push({ path, bytes: file.bytes });
+    const parts = file.parts;
+    if (parts !== undefined && (typeof parts !== "number" || !Number.isSafeInteger(parts) || parts < 1 || parts > file.bytes)) return null;
+    workspaceFiles.push({ path, bytes: file.bytes, ...(parts ? { parts } : {}) });
   }
   const person = optionalParsedId(record.person);
   const botId = optionalParsedId(record.botId);

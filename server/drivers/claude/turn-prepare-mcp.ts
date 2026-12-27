@@ -1,4 +1,5 @@
 /** Claude turn prepare: MCP mounts, env, spawn contract (#1383). */
+import { settingsSandbox } from "../../workspace/engine-settings-sandbox.ts";
 import { agentsListingEnv, canSearchAgents } from "../agents-listing.ts";
 import { warmResourceTokenThread } from "../../resources/warm-resources.ts";
 import { createHash } from "node:crypto";
@@ -439,7 +440,9 @@ const commandCwd = permissionLaunchCwd(cwd);
 // paths. Their contents are represented directly in the key instead.
 const privateFileFlags = new Set(["--mcp-config", "--settings"]);
 const keyArgs = args.filter((a, i) => !privateFileFlags.has(a) && !privateFileFlags.has(args[i - 1] ?? ""));
+const settingsProfile = settingsSandbox(turn, env);
 const contract = {
+  settingsProfile,
   args: keyArgs,
   // the volatile half is deliberately absent: it must not respawn a
   // healthy session (see Session.volatile)
@@ -489,7 +492,7 @@ const argsKey = JSON.stringify(contract);
   Object.assign(ctx, {
     systemPromptPath, mcpServers, allowed, searchedMounts, socketPath,
     permissionEnv, mcpConfigPath, env, authSettingsPath, settings, cwd, commandCwd,
-    contract, argsKey, switches: turnSwitches(mcpServers),
+    settingsProfile, contract, argsKey, switches: turnSwitches(mcpServers),
   });
   return null;
 }

@@ -9,6 +9,12 @@ enum DemoLaunch {
     /// `-demo` opens the demo at launch (screenshots, UI tests).
     static var opensAtLaunch: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
 
+    #if DEBUG
+    static var skipsTerms: Bool {
+        opensAtLaunch && ProcessInfo.processInfo.arguments.contains("-demo-skip-terms")
+    }
+    #endif
+
     /// `-demo-clock <epoch seconds>` pins the demo's clock so every capture
     /// shows the same times.
     static var clock: Date? {
@@ -86,33 +92,22 @@ struct DemoBanner: View {
     @EnvironmentObject private var session: Session
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Demo")
-                .font(Theme.Font.roleChip)
-                .foregroundStyle(Theme.primaryInk)
-                .padding(.horizontal, 8)
-                .frame(height: Theme.Metric.chipHeight)
-                .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: Theme.Metric.chipRadius, style: .continuous))
-                .accessibilityIdentifier("demo-badge")
-            Text("Made-up data, nothing leaves this phone.")
-                .font(Theme.Font.label)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 6)
-            Button {
-                Haptics.selection()
-                session.exitDemo()
-            } label: {
-                Text("Exit demo")
-                    .font(Theme.Font.buttonLabel)
-                    .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .themeGlass(Capsule())
+        // The iPad's sidebar is too narrow for one line: the sentence goes under, the button keeps its words.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                badge
+                sentence.lineLimit(1)
+                Spacer(minLength: 6)
+                exit
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("demo-exit")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    badge
+                    Spacer(minLength: 6)
+                    exit
+                }
+                sentence.fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
@@ -122,5 +117,38 @@ struct DemoBanner: View {
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("demo-banner")
+    }
+
+    private var badge: some View {
+        Text("Demo")
+            .font(Theme.Font.roleChip)
+            .foregroundStyle(Theme.primaryInk)
+            .padding(.horizontal, 8)
+            .frame(height: Theme.Metric.chipHeight)
+            .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: Theme.Metric.chipRadius, style: .continuous))
+            .accessibilityIdentifier("demo-badge")
+    }
+
+    private var sentence: some View {
+        Text("Made-up data, nothing leaves this device.")
+            .font(Theme.Font.label)
+            .foregroundStyle(Theme.textSecondary)
+    }
+
+    private var exit: some View {
+        Button {
+            Haptics.selection()
+            session.exitDemo()
+        } label: {
+            Text("Exit demo")
+                .font(Theme.Font.buttonLabel)
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .themeGlass(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("demo-exit")
     }
 }

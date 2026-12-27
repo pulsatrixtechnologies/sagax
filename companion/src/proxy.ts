@@ -28,6 +28,7 @@ import {
   isCloudDesktopAccess,
   isMessageFileDownload,
   isSandboxViewerAccess,
+  REMOTE_CONTROL_SOCKET,
 } from "./routes.ts";
 import { proxyHeadersTimeoutMs } from "./proxy-timeout.ts";
 import { attachRelayErrorHandlers } from "./relay-sockets.ts";
@@ -305,6 +306,7 @@ const forwardHeaders = (req: IncomingMessage, authenticatedDeviceId?: string, mu
   }
   // Last-Event-ID is how a reconnecting client asks for the gap. Dropping it
   // would turn every resume into a full re-hydration, silently.
+  if (req.headers["x-remote-resume"] === "1") out["x-remote-resume"] = "1";
   const lastEventId = req.headers["last-event-id"];
   if (lastEventId) out["last-event-id"] = String(lastEventId);
   // Range is how a player seeks inside a voice note; dropping it would turn
@@ -837,7 +839,7 @@ export function createProxyHandler(options: ProxyOptions) {
     const token = bearerToken(req.headers.authorization);
     const device = options.authenticate(token);
     const path = (req.url ?? "/").split("?")[0];
-    if (isSandboxViewerAccess("GET", path)) {
+    if (isSandboxViewerAccess("GET", path) || REMOTE_CONTROL_SOCKET.test(path)) {
       if (!device) {
         socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
         return;

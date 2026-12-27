@@ -135,7 +135,9 @@ const MANAGE_API: Record<string, unknown> = {
     // &bundle=off: a vendor (Beacon Security) the person has not turned on, for the bundle card of Discover
     { id: "bot-a", name: "Rocket", instanceId: "claude-main", model: "default", ownerUserId: "p-1", threads: [], messages: [], ...(params.get("bundle") === "off" ? { products: { "prod-edr": false, "prod-more-1": false } } : {}) },
     { id: "bot-b", name: "Atlas", instanceId: "grok-main", model: "default", ownerUserId: "p-1", mcpServers: ["twilio-docs"], threads: [], messages: [], ...(params.get("bundle") === "off" ? { products: { "prod-edr": false, "prod-more-1": false } } : {}) },
-  ], groups: [], sections: [] },
+  ], groups: params.has("connections") ? [
+    { id: "team", threadId: "team-chat", name: "Luciole", memberIds: ["bot-a"], messages: [], createdAt: 1 },
+  ] : [], sections: [] },
   "/api/org": ORG,
   // &addplugins=1 (#4647): the owner on this machine, so Connect apps opens on the installation's own scope
   ...(params.has("addplugins") ? { "/api/auth/session": { kind: "loopback" } } : {}),
@@ -534,11 +536,36 @@ const GALLERY_SKILL_FILES: Record<string, string> = {
 };
 
 if (["manage", "org-settings", "settings-subpage"].includes(params.get("view") ?? "manage")) {
+  // ?connections=full|empty|failed. Only the public status is kept.
+  let appleId = "";
+  let linked: number | undefined;
+  const titles = ["Comité des ateliers de quartier et des activités de la semaine de relâche", "Café des bénévoles", "Sorties du dimanche", "Matériel et transport"];
   const realFetch = window.fetch.bind(window);
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
     if (!url.pathname.startsWith("/api/")) return realFetch(input, init);
     const method = (init?.method ?? "GET").toUpperCase();
+    if (params.has("connections")) {
+      const mode = params.get("connections");
+      if (url.pathname === "/api/me/icloud-calendar/credentials") {
+        if (mode === "failed") return json({}, 401);
+        appleId = JSON.parse(String(init?.body)).appleId;
+        return json({ connected: true, appleId });
+      }
+      if (url.pathname === "/api/me/icloud-calendar") {
+        if (method === "DELETE") appleId = "";
+        return json(appleId ? { connected: true, appleId } : { connected: false });
+      }
+      if (url.pathname === "/api/me/telegram-groups") {
+        const { action, chatId } = JSON.parse(String(init?.body));
+        if (mode === "failed" && action === "refresh") return json({}, 502);
+        if (action === "link") linked = chatId;
+        if (action === "unlink") linked = undefined;
+        return json({ groups: mode === "empty" ? [] : titles.map((title, index) => ({
+          title, chatId: -index - 1, botId: "bot-a", linked: linked === -index - 1,
+        })).filter(group => action === "refresh" || group.linked) });
+      }
+    }
     if (superseded && url.pathname === "/api/bots/bot-a/plugins/pulsatrix-flow-osprey%40osprey" && method === "DELETE") {
       flowInventory = { ...flowInventory, items: flowInventory.items.filter((item) => item.scope !== "bot") };
       MANAGE_API["/api/bots/bot-a/capabilities"] = flowInventory;
@@ -682,6 +709,7 @@ function Manage() {
   const { state, dispatch } = useStore();
   const ready = state.bots.some((bot) => bot.id === "bot-a");
   useEffect(() => {
+    if (params.has("connections") && ready) dispatch({ type: "select", id: "team" });
     if (superseded && ready) dispatch({ type: "togglePlugins", open: true, surface: "apps", botId: "bot-a" });
     // ?bot=1 (#2759): Plugins opened for Rocket, its own plugins in the "This bot" scope
     // ?bot=1&add=mcp (#3910): the same bot's Add > MCP servers, on Manage where a server is added

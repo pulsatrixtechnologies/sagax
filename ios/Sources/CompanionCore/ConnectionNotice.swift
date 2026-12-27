@@ -16,7 +16,7 @@ import Foundation
 ///   of the disconnect, or the health probe says the server drains or is in
 ///   maintenance; after `updatingMaxMs` of updating with no return, it is
 ///   "unreachable";
-/// - the device offline adds nothing (the app has its own offline line);
+/// - a surface with its own offline line suppresses duplicate notices;
 /// - when a shown notice clears, "Reconnected" for `reconnectedMs`; a blip
 ///   that showed nothing clears silently;
 /// - an X dismisses that occurrence (kind + since); a new one shows again.
@@ -185,11 +185,11 @@ public struct ConnectionNoticeMachine: Equatable, Sendable {
 
     /// What to show now. Mutating: it remembers whether a notice was on
     /// screen, which is what turns its clearing into "Reconnected".
-    public mutating func evaluate(now: Double) -> Notice? {
+    public mutating func evaluate(now: Double, hasOfflineLine: Bool = true) -> Notice? {
         guard enabled else { return nil }
-        // the device's own offline line says it; nothing new here, and
-        // nothing is cleared either
-        if networkOffline { return nil }
+        // Chat has no separate offline line. Keep its stream grace period,
+        // dismissal and recovery behavior even when the network is down.
+        if networkOffline && hasOfflineLine { return nil }
         if let current = condition(now: now) {
             reconnectedUntil = nil
             if dismissed.contains(current.occurrence) {

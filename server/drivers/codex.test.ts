@@ -3268,7 +3268,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
     expect(opened).toMatchObject({ type: "request.opened", requestType: "question", summary: "Enter a city",
       questions: [{ question: "city", kind: "text" }] });
-    expect(opened).toMatchObject({ personOnly: true });
+    expect(opened).toMatchObject({ personOnly: true, askTitle: "example" });
     await instance.adapter.respondToRequest("t-mcp-form", opened.requestId!, { behavior: "answer", message: "Paris", byPerson: true });
     await recorder.until((event) => event.type === "turn.completed");
     expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: { city: "Paris" } });

@@ -212,6 +212,7 @@ it("a file the computer refuses is said once and stays on the server, and the ne
   const made = world();
   const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
   const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
+  maple.chunked = false; // legacy desktop
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["small.txt"]);
@@ -252,6 +253,7 @@ it("a folder the computer cannot write in: the file stays on the server", async 
 it("a refusal is remembered when the return is cut and resumes", async () => {
   const made = world();
   const maple = asleep(made, { "big.txt": "x".repeat(1_200_000), "small.txt": "small\n" });
+  maple.chunked = false;
   maple.connect();
   await maple.work((operation) => (operation.path === maple.path("small.txt") ? "drop" : undefined));
   maple.quit();
@@ -636,6 +638,80 @@ it("waits for a bridge slot when ordinary jobs fill the queue on wake", async ()
   await Promise.all(jobs);
   expect(maple.has("saved.txt")).toBe(true);
   expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("returns five MiB through bounded exclusive writes and leaves no partial destination", async () => {
+  const made = world();
+  const big = "é".repeat(5 * 512 * 1024);
+  const maple = asleep(made, { "large.txt": big });
+  maple.connect();
+  const sent = await maple.work(op => {
+    if (op.action === "write_file") {
+      expect(maple.has("large.txt")).toBe(false);
+      expect(op.content!.length).toBeLessThan(1_500_000);
+    }
+  });
+  expect(sent.filter(op => op.action === "write_file").length).toBeGreaterThan(1);
+  expect(maple.text("large.txt") === big).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("only the owner can recover a refusal and a download survives until removal", async () => {
+  const made = world();
+  const maple = asleep(made, { "notes.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const [file] = made.bridges.keptFiles(ADA, THREAD);
+  expect(file!.name).toBe("notes.txt");
+  expect(made.bridges.keptFiles("other", THREAD)).toEqual([]);
+  expect(made.bridges.keptFiles(ADA, "other")).toEqual([]);
+  expect(made.bridges.changeKept("other", THREAD, [file!.id], "remove")).toBe(false);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "saved")).toBe(true);
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.saved).toBe(true);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "remove")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("retrying one refusal keeps the other visible and stops sending on another no", async () => {
+  const made = world();
+  const maple = asleep(made, { "first.txt": TEXT, "second.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const files = () => made.bridges.keptFiles(ADA, THREAD);
+  const first = files()[0]!.id;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(files()).toHaveLength(2);
+  expect(files()[0]).toMatchObject({ queued: false, again: true });
+  made.state.answer = true;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(maple.files()).toEqual(["first.txt"]);
+  expect(files().map(file => file.name)).toEqual(["second.txt"]);
+});
+
+it("an updated app can recover a file refused by an older app", async () => {
+  const made = world();
+  const maple = asleep(made, { "large.txt": "a".repeat(1_200_000) });
+  maple.chunked = false;
+  maple.connect();
+  await maple.work();
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.reason).toBe("legacy");
+  maple.chunked = true;
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["large.txt"]);
+});
+
+it("keeps verification offsets above one GiB valid without changing attachment staging", async () => {
+  const { desktopBridgeOperation } = await import("./desktop-bridge-operation.ts");
+  const read = { action: "read_file", path: "report", encoding: "base64", offset: 2 ** 31 };
+  expect(desktopBridgeOperation.safeParse(read).success).toBe(true);
+  expect(desktopBridgeOperation.safeParse({ ...read, action: "stage_file" }).success).toBe(false);
 });
 
 it("never invents a file for a folder destination or trailing separator", async () => {

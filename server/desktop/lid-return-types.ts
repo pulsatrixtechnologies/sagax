@@ -26,7 +26,7 @@ export type LidReturnReport = {
 export type LidRule = { id: string; behavior: "deny" | "ask"; words: string; org?: true; own?: true };
 
 /** One write a return is about to make, as a rule reads it. */
-export type LidWrite = { startedBy?: TurnStart; person: string; botId: string; threadId: string; path: string; content: string; encoding?: "base64" };
+export type LidWrite = { startedBy?: TurnStart; person: string; botId: string; threadId: string; path: string; content: string; parts?: () => Iterable<string>; encoding?: "base64" };
 
 /** The conversation side of a return, given by the server (lid-return-host.ts). */
 export type LidReturnHost = {
@@ -50,6 +50,8 @@ export type LidReturnHost = {
 export type Context = { botId: string; threadId: string; answers: Map<string, Promise<boolean>> };
 
 export type LidReturnInput = {
+  chunked?: boolean;
+  selected?: Set<string>;
   wakeId: string;
   updateRequired?: boolean;
   person: string;

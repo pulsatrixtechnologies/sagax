@@ -183,7 +183,10 @@ fun isActivityReceipt(message: Message): Boolean = when (message.kind) {
  * Fold a transcript to the selected activity detail. Failed steps are never folded in reduced
  * mode; hidden mode intentionally removes all activity, including failures.
  */
-fun transcriptRows(messages: List<Message>, detail: ActivityDetail): List<TranscriptRow> {
+fun transcriptRows(all: List<Message>, detail: ActivityDetail): List<TranscriptRow> {
+    // A finished session's final capture (#9883) is the desktop and web row;
+    // this app draws a screen as the whole picture, so it leaves the row out.
+    val messages = all.filter { it.finalCapture != true }
     // Only a server completion marker makes narration foldable. Legacy and
     // unfinished turns stay visible, matching desktop and iOS.
     // #3990: the first run a stored count names leaves with the count.

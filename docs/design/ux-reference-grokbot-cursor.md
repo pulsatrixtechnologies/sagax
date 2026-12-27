@@ -127,9 +127,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 ### 2.2 Conversation et compositeur
 
 Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
-du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
-ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
-code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+du texte du message. Comme le bloc de code sans nom de fichier, il ne garde aucune bande
+libre au-dessus. À la souris, seuls la copie du code et un petit bouton d'outils se
+montrent au survol, à un endroit sans texte ; les autres outils s'ouvrent par-dessus le
+contenu quand le pointeur est sur ce bouton, ou au focus clavier sur un outil. Au
+toucher et en mode Personnaliser, les outils gardent leur rangée. Le tableau agrandi et
+le code avec nom de fichier gardent leur barre.
 
 **Bureau.**
 
@@ -326,9 +329,13 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
   `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
+- **Travail à reprendre (#9821)** suit Tâches par défaut. Une seule fiche dépliée
+  montre les étapes réussies, celle qui s’est arrêtée et le motif. Ouvrir mène à
+  la conversation. Recommencer repart du début. Reprendre poursuit à l’étape
+  arrêtée. Sans fiche, le panneau affiche « Tout est à jour ».
 - **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
   déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
-  Clavardage vocal, Tâches, Tâche, Sessions à distance, Permissions, provenance du
+  Clavardage vocal, Tâches, Travail à reprendre, Tâche, Sessions à distance, Permissions, provenance du
   paquet) et les boutons ronds du haut (engrenage, partager, fermer). La barre de
   message n'a plus de bouton Arrêter (D-20261204-015) : la ligne d'activité au-dessus
   le porte. Une seule préférence, la disposition de toute
@@ -1192,6 +1199,11 @@ d'abord » en tête puis cartes et portefeuilles dans une liste.
   la carte épinglée passe à la suivante. Toutes ces cartes expirent selon le même
   délai (#1940 : celui de la personne, sinon celui de l'organisation, sinon 7 jours),
   repliées en « Expiré, sans réponse ». « Toujours permettre » reste sur l'approbation.
+- **La seule demande ouverte** (#9817) : quand la conversation n'attend qu'une chose et
+  que c'est une demande en mots, la carte épinglée offre « Marquer comme traité » avant
+  le × (l'icône seule sur un écran étroit). Elle ferme la demande et retire son attente.
+  Un compte rendu de routine montre alors ce bouton sans ×. Dès que deux choses
+  attendent, aucune carte ne l'offre et chacune garde son ×.
 - **Carte de choix d'un domaine de veilles** (#3457) : la carte compacte de l'approbation
   (#3414), avec une cloche au lieu du bouclier : le titre (« Recevoir les alertes de
   répartition ? »), une ou deux lignes simples, « Pas maintenant » en pilule neutre et
@@ -2081,6 +2093,20 @@ barre. Un point qui ne s'applique pas se dit, il ne se saute pas.
 - Retirer « à vérifier » seulement après une observation directe, datée dans le texte.
 
 ## 8. Règles d'apparence par surface
+
+### Joindre le Dot (#8716)
+
+Sur Mac, le profil du bot offre « Afficher dans la barre de menus ». Le
+raccourci du panneau reste actif quand l’icône est masquée. Les raccourcis
+clavier du groupe Dots permettent de changer ⌘ . Le panneau montre le bot
+et Appeler, le champ pour écrire, puis Lire le fil et Dicter. Le fil prend
+la place des actions sur demande. En appel, fermer le panneau réduit
+l’appel et le bouton rouge le termine.
+
+Le widget iPhone et iPad montre le portrait et le nom, puis Écrire, Dicter
+et Appeler. Il ne montre aucun message. Le raccourci ouvre le champ par
+défaut. Sur la montre, Lire le fil précède la dictée et le téléphone. Une
+réponse non envoyée reste disponible avec Réessayer.
 
 ### Voix dans la Barre rapide sur Mac
 
@@ -3323,6 +3349,15 @@ reste en tête quand l’application peut ouvrir le fichier. Échap ramène le
 focus au nom du fichier. Le dialogue du système choisit la destination.
 Une annulation reste silencieuse. Un fichier disparu ou un dossier ne propose
 pas de copie. [Captures en clair et en sombre](../mockups/save-copy/).
+
+#### Dernière capture d'une session (#9883)
+
+- Un tour qui a agi sur un ordinateur ou un navigateur laisse une seule rangée
+  compacte : vignette de taille fixe, « Écran final », loupe. Un clic ouvre l'image
+  dans la visionneuse habituelle. La capture que la personne a demandée reste
+  affichée en entier, sans rangée en double.
+- La rangée ne devient jamais la ligne d'aperçu dans la barre latérale et se masque
+  avec Personnaliser (Détails du message). iPhone et Android ne l'affichent pas.
 
 ### 8.5 Réglages
 
@@ -5088,3 +5123,11 @@ requests the person can answer; the Organization, Team and bot filters and
 the Ignored view are in its Filters menu. Ignore is the eye-off control of
 the open card and Restore the pill of an ignored row. Ignored requests stay
 available in their view and leave the Waiting and bell counts.
+
+### Créations du projet (#9670)
+
+Sous le champ de départ, les onglets Conversations et Créations partagent la colonne principale.
+Créations remplace la carte Livrables. La recherche par titre ou bot précède les filtres Tout,
+Documents, Fichiers et Pages. Chaque titre reste entier et ouvre la création. Le lien vers
+la conversation se place à droite ou, dans une colonne étroite, sous le titre et les détails.
+Personnaliser règle les onglets, les blocs de la liste, les filtres et les deux actions de chaque ligne.

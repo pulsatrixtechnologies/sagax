@@ -66,6 +66,8 @@ export interface RemoteSessionLatency {
 }
 
 export interface RemoteSessionView {
+  /** The app provides its own control stream, including on enrolled computers. */
+  client?: RemoteSessionClient;
   id: string;
   code: string;
   state: RemoteSessionState;

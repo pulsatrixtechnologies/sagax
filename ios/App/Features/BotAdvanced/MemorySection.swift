@@ -350,10 +350,9 @@ struct BotMemorySection: View {
         } footer: {
             Text(String(localized: "Every change to these files, whoever made it. Undo puts a file back the way it was before that change."))
         }
-        .confirmationDialog(
+        .themedConfirmation(
             deleting.map { String(localized: "Delete \($0.name)? The journal below can bring it back.") } ?? "",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible,
             presenting: deleting
         ) { file in
             Button(String(localized: "Delete"), role: .destructive) {

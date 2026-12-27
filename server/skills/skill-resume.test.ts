@@ -106,3 +106,44 @@ describe("resuming a skill run", () => {
     expect("error" in resumed).toBe(false);
   });
 });
+
+it("keeps labels private to the speaker, restores a refused send and expires the card", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "skill-card-"));
+  try {
+    const run = resume.startSkillRun(dir, "sort", { at: T0, ownerId: "ada", threadId: "chat", title: "Sort" });
+    if ("error" in run) throw new Error(run.error);
+    resume.recordSkillStep(dir, run.id, { step: 1, label: "Read", status: "done", at: T0 });
+    resume.recordSkillStep(dir, run.id, { step: 2, label: "File", status: "failed", at: T0, note: "Full" });
+    expect(resume.unfinishedRuns(dir, "bob", T0)).toEqual([]);
+    expect(resume.unfinishedRuns(dir, "ada", T0 + 8 * DAY)).toEqual([]);
+    const claim = resume.claimRun(dir, "ada", "chat", { id: run.id, action: "resume", failedAt: T0 }, T0);
+    expect(claim?.step).toBe(2);
+    expect(resume.unfinishedRuns(dir, "ada", T0)).toEqual([]);
+    claim?.restore();
+    expect(resume.unfinishedRuns(dir, "ada", T0)).toMatchObject([{ title: "Sort", note: "Full", steps: [{ label: "Read" }, { label: "File" }] }]);
+  } finally {
+    await removeTempDir(dir);
+  }
+});
+
+it("accepts only the current checkpoint and the next reported step of this run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "skill-report-"));
+  try {
+    const report = (step: number, status: string) => resume.reportWorkStep(dir, "ada", "chat", {
+      skill: "sort", title: "Sort cards", step, label: "File", status,
+    });
+    expect(report(1, "done")).toBe(true);
+    expect(report(2, "paused")).toBe(true);
+    const [item] = resume.unfinishedRuns(dir, "ada", Date.now());
+    expect(item?.paused).toBe(true);
+    const request = { id: item!.id, action: "resume", failedAt: item!.failedAt };
+    expect(resume.claimRun(dir, "ada", "chat", { ...request, failedAt: 0 }, Date.now())).toBeUndefined();
+    expect(resume.claimRun(dir, "ada", "other", request, Date.now())).toBeUndefined();
+    expect(resume.claimRun(dir, "ada", "chat", request, Date.now())?.step).toBe(2);
+    expect(report(1, "done")).toBeFalsy();
+    expect(report(2, "done")).toBe(true);
+    expect(resume.unfinishedRuns(dir, "ada", Date.now())).toEqual([]);
+  } finally {
+    await removeTempDir(dir);
+  }
+});

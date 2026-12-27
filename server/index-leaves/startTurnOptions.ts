@@ -51,9 +51,6 @@ export type StartTurnOptions = {
    * The prompt is control-plane context: it reaches the provider without
    * masquerading as another message authored by the user. */
   cardContinuation?: boolean;
-  /** Harness-only: the turn that tells the person about a message left at a
-   * phone line's public reception (server/bots/public-reception.ts). */
-  publicReception?: true;
   /** #4238: the server's own outcome ask in an exchange it already
    * answered: a closed thread stays closed (nobody picked it back up). */
   keepClosed?: boolean;
@@ -113,6 +110,8 @@ export type StartTurnOptions = {
   autoWorker?: boolean;
   /** Auto: models a refusal took out of this turn's pick. */
   autoSkip?: AutoChainEntry[];
+  /** One continuation on a checked backup, leaving Auto on the thread. */
+  qualityBackup?: AutoChainEntry;
   /** Auto: this turn already climbed the fallback chain once. */
   autoRetried?: boolean;
   /** #2632: restarted once after a reload revoked its tools mid-setup. */

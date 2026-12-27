@@ -67,6 +67,15 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return Boolean(store.taskByThread(botId, threadId)) && botThreadReadable(bot, threadId, person);
   };
   const rule = (write: LidWrite): LidRule | null => {
+    if (write.parts) {
+      let ask: LidRule | null = null;
+      for (const content of write.parts()) {
+        const held = rule({ ...write, parts: undefined, content });
+        if (held?.behavior === "deny") return held;
+        if (held) ask = held;
+      }
+      return ask;
+    }
     const { store, customRules, ownerApprovals, ruleProductsOf, effectiveBotOwner } = host();
     const bot = store.bot(write.botId);
     if (!bot) return null;
@@ -105,7 +114,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const { store, languageOfPerson, appendDecision, DATA_DIR } = host();
       const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
       const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
-      for (const line of lidReturnLines(input.report, languageOfPerson(input.person))) {
+      for (const line of bot && !input.report.updateRequired ? [] : lidReturnLines(input.report, languageOfPerson(input.person))) {
         // The person needs to act even with tool calls hidden. Technical
         // notices are filtered out of the chat (shared/chat-notices.ts).
         if (input.report.updateRequired) {

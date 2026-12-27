@@ -163,13 +163,13 @@ struct AutomationsRescheduleSheet: View {
                     .accessibilityIdentifier("automations-reschedule-save")
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 String(localized: "Move this entire recurring series?"),
-                isPresented: $confirmingSeries,
-                titleVisibility: .visible
+                isPresented: $confirmingSeries
             ) {
                 Button(String(localized: "Move series")) { Task { await save() } }
                     .accessibilityIdentifier("automations-reschedule-series")
+                Button("Cancel", role: .cancel) {}
             }
         }
     }

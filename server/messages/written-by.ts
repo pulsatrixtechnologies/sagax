@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { agentCallerLabel } from "../../shared/agent-conversation.ts";
 import { BOT_ACT_HANDED, BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import { wrapUntrusted } from "../../shared/safety-review.ts";
-import type { ConfinedBy } from "../../shared/confined-by.ts";
+import { HEARD_SOURCE, heardSource, type ConfinedBy } from "../../shared/confined-by.ts";
 import type { WorkSource } from "../../shared/line-provenance.ts";
 import type { Message } from "../store.ts";
 
@@ -91,19 +91,19 @@ const APPLICATION_SOURCE = "a9910118";
  * itself, so whatever holds only the source (a rule lookup, work handed on, a queue, after a restart) still knows it. */
 export const applicationSource = (source: string | null | undefined): boolean => typeof source === "string" && source.startsWith(APPLICATION_SOURCE);
 
-/** That digest as the source of an application's line, or as one that never reads as such. */
-const sourceDigest = (digest: string, application: boolean): string => application ? `${APPLICATION_SOURCE}${digest.slice(APPLICATION_SOURCE.length)}`
-  // a digest that would read as an application's takes another first letter
-  : applicationSource(digest) ? `f${digest.slice(1)}` : digest;
+/** That digest as the source of an application's line or of what was heard, or as one that never reads as such. */
+const sourceDigest = (digest: string, mark?: string): string => mark ? `${mark}${digest.slice(mark.length)}`
+  // a digest that would read as one of them takes another first letter
+  : applicationSource(digest) || heardSource(digest) ? `f${digest.slice(1)}` : digest;
 
 /** Where a line nothing proves the sender of came from: the number it shows (the application's id) and the way it came. A
  * digest, so no number is written on the line or in a rule. */
-export const unprovenSourceOf = (from: string, via: "sms" | "call" | "application"): string =>
-  sourceDigest(createHash("sha256").update(`${via}\0${from.trim()}`).digest("hex").slice(0, 32), via === "application");
+export const unprovenSourceOf = (from: string, via: "sms" | "call" | "application" | "heard"): string =>
+  sourceDigest(createHash("sha256").update(`${via}\0${from.trim()}`).digest("hex").slice(0, 32), via === "application" ? APPLICATION_SOURCE : via === "heard" ? HEARD_SOURCE : undefined);
 /** Several sources are one of their own: what was kept for one of them does not answer for all. It is an application's as
  * soon as one of them is. */
 export const sourcesAsOne = (sources: ReadonlySet<string>): string | null => sources.size < 2 ? [...sources][0] ?? null
-  : sourceDigest(createHash("sha256").update([...sources].sort().join("\0")).digest("hex").slice(0, 32), [...sources].some(applicationSource));
+  : sourceDigest(createHash("sha256").update([...sources].sort().join("\0")).digest("hex").slice(0, 32), [...sources].some(applicationSource) ? APPLICATION_SOURCE : undefined);
 /** The same, as a send says it: anything else is a source of its own, which no kept rule names. */
 export const unprovenSourceIn = (body: Record<string, unknown>): string => (typeof body.unprovenBy === "string" && /^[0-9a-f]{32}$/.test(body.unprovenBy) ? body.unprovenBy : "unknown");
 

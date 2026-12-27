@@ -125,7 +125,18 @@ it("says nothing in a conversation that is gone or no longer this person's", () 
   const room = server({ room: true, task: false });
   expect(room.host.threadOpen(input)).toBe(true);
   room.host.announce(input);
-  expect(room.rows).toHaveLength(1);
+  // The person can recover files privately. Paths never become group activity.
+  expect(room.rows).toEqual([]);
+  room.host.announce({ ...input, report: report({ refused: [{ path: "/work/private.txt", reason: "ENOSPC" }] }) });
+  expect(room.rows).toEqual([]);
+});
+
+it.each(["en", "fr"])("states a grouped refusal once and counts omitted files in %s", language => {
+  const ruled = Array.from({ length: 20 }, (_, i) => ({ path: `/work/${i}.txt`, id: "r1", rule: "reports", asked: true as const }));
+  const text = lidReturnLines(report({ ruled }), language)[0]!.text;
+  expect(text.match(/reports/g)).toHaveLength(1);
+  expect(text).toContain("/work/9.txt");
+  expect(text).toContain(language === "fr" ? "et 10 de plus" : "and 10 more");
 });
 
 it("names the bot in room activity and explains why an update is required", () => {
@@ -143,4 +154,11 @@ it.each(["de", "es", "hi", "ja", "pt-BR", "uk", "zh", "zh-TW"])("uses the app la
   });
   const ask = { path: "a", rule: "R", computer: "Maple" };
   expect(lidReturnAskSummary(ask, language)).not.toBe(lidReturnAskSummary(ask, "en"));
+});
+
+it("groups translated refusals and counts files instead of reasons", () => {
+  const ruled = Array.from({ length: 20 }, (_, i) => ({ path: "/work/" + i, id: "r", rule: "reports" }));
+  const text = lidReturnLines(report({ ruled }), "de")[0]!.text;
+  expect(text.match(/reports/g)).toHaveLength(1);
+  expect(text).toContain("10 weitere");
 });

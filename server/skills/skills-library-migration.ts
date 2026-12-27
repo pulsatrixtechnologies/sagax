@@ -7,6 +7,7 @@
 // sweep is idempotent through state, not markers: a migrated skill has no
 // manifest entry left to re-read, and an existing archive short-circuits
 // the move.
+import { restoreInterruptedSkillRecoveries } from "./skill-orphans.ts";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -307,6 +308,7 @@ export function runSkillsLibraryRollbackSweep(options: {
 }
 
 export function startSkillsLibraryMigration(cfg: AppConfig, store: Pick<Store, "bots" | "patchBot">, installation: InstallationCapabilityStore) {
+  for (const bot of store.bots) restoreInterruptedSkillRecoveries(bot.id);
   const marker = "skills-library-bot-sweep";
   const restore = () => {
     if (installationCapabilityBridge()) runSkillsLibraryRollbackSweep({ bots: store.bots });

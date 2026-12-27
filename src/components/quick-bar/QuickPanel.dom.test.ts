@@ -373,3 +373,39 @@ it("navigates recent conversations without losing the bot, draft or Escape targe
     host.remove();
   }
 });
+
+it("keeps Dot actions ordered, sends typed words through a live call and never offers dictation on it", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    dot: ["dotsDictate", "dotsRead", "dotsCall", "dotsWrite"],
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
+    selected: "a", locale: "en", app: "Sagax",
+    voice: { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } },
+  };
+  const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  try {
+    draw();
+    const buttons = () => Array.from(host.querySelectorAll("button"), node => node.textContent);
+    expect(buttons().slice(-2)).toEqual(["Dictate", "Read thread"]);
+    expect(host.querySelector("strong")).toBeNull();
+    expect(host.querySelector("button")!.style.backgroundColor).not.toBe("");
+    host.querySelectorAll("button")[2]!.click();
+    expect(input).toHaveBeenCalledWith({ kind: "read", botId: "a" });
+    view.voice = { ...view.voice!, call: { startedAt: Date.now() } as NonNullable<QuickView["voice"]>["call"] };
+    draw();
+    expect(buttons()).not.toContain("Dictate");
+    const field = host.querySelector("input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(input).toHaveBeenCalledWith({ kind: "callText", botId: "a", text: "Hello" });
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

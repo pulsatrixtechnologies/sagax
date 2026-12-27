@@ -379,7 +379,7 @@ it.each(["allow", "deny"] as const)("one %s covers all twenty listed files and n
   expect(bundlesOnServer(made)).toHaveLength(answer === "allow" ? 0 : 1);
 });
 
-it("another conversation can finish while a card waits, with independent groups for two rules", async () => {
+it("another conversation waits for both rule groups on the same computer", async () => {
   const { made, leaf, cards, ownerApprovals } = world();
   const maple = desk(made);
   maple.connect();
@@ -396,8 +396,8 @@ it("another conversation can finish while a card waits, with independent groups 
   };
   maple.connect();
   await maple.work();
-  expect(maple.files()).toEqual(["one/c.txt", "one/d.txt"]);
-  expect(cards).toHaveLength(3);
+  expect(maple.files()).toEqual([]);
+  expect(cards).toHaveLength(2);
   release();
   await maple.work();
   expect(maple.files()).toEqual(["one/a.txt", "one/b.txt", "one/c.txt", "one/d.txt"]);
@@ -475,7 +475,7 @@ it("one yes covers twenty taken names under the same rule", async () => {
   }
 });
 
-it.each(["allow", "deny"] as const)("two bots share one %s per rule in the same conversation and sleep", async answer => {
+it.each(["allow", "deny", "reconnect"] as const)("two bots share one card per rule in the same conversation and sleep (%s)", async answer => {
   const { made, leaf, cards, answers, ownerApprovals } = world();
   const maple = desk(made);
   maple.connect();
@@ -489,8 +489,22 @@ it.each(["allow", "deny"] as const)("two bots share one %s per rule in the same 
     })),
   });
   folderRule(ownerApprovals, ADA, maple.path(files[0]!), "ask");
-  answers.push(answer, answer);
-  maple.connect();
+  if (answer === "reconnect") {
+    let expire!: () => void;
+    const pending = new Promise<"timeout">(resolve => { expire = () => resolve("timeout"); });
+    const confirm = leaf.confirmHeldCard;
+    leaf.confirmHeldCard = async request => { cards.push(request); return pending; };
+    maple.connect();
+    await maple.work();
+    expect(cards).toHaveLength(1);
+    cards.length = 0;
+    leaf.confirmHeldCard = confirm;
+    maple.connect();
+    expire();
+  } else {
+    answers.push(answer, answer);
+    maple.connect();
+  }
   await maple.work();
   expect(cards).toHaveLength(1);
   expect(cards[0]!.summary).toContain("Scribe");
@@ -513,6 +527,29 @@ it.each(["ask", "deny"] as const)("a different %s rule still guards the sibling 
   expect(cards).toHaveLength(behavior === "ask" ? 2 : 1);
   if (behavior === "ask") expect(JSON.parse(cards[1]!.toolInput)).toEqual({ path: beside });
   expect(maple.files()).toEqual(["guarded/plan.txt"]);
+});
+
+it("two sleeps targeting the same path never open concurrent rule cards", async () => {
+  const { made, customRules, leaf, cards } = world();
+  const maple = asleep(made);
+  captureSleepWork({
+    handoffRoot: made.root, person: ADA, computerId: maple.tag, sequence: 2,
+    jobs: [{ id: "second", botId: BOT, threadId: THREAD, sent: false,
+      operation: { action: "write_file", path: maple.path("guarded/plan.txt"), content: "updated", encoding: "utf8" } }],
+  });
+  expect(bundlesOnServer(made)).toHaveLength(2);
+  customRules.addOrgRule({ when: `writing files in ${maple.path("guarded")}`, behavior: "ask" });
+  let decline!: () => void;
+  const pending = new Promise<"deny">(resolve => { decline = () => resolve("deny"); });
+  leaf.confirmHeldCard = async request => { cards.push(request); return pending; };
+  maple.connect();
+  await maple.work();
+  const simultaneous = cards.length;
+  decline();
+  await maple.work();
+  expect(simultaneous).toBe(1);
+  expect(cards).toHaveLength(2);
+  expect(maple.files()).toEqual([]);
 });
 
 it("applies the original turn's rule even after the conversation moves on", async () => {

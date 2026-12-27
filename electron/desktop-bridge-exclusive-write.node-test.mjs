@@ -45,3 +45,15 @@ test("write_file with exclusive creates a file and never replaces one, a link in
   await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test("a directory never triggers a sibling write, including on the last chunk", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const target = path.join(home, "work");
+  for (const extra of [{}, { transfer: "a".repeat(36), position: 0, final: true }]) {
+    const operation = { action: "write_file", path: target, content: "data", exclusive: true, ...extra };
+    const result = await executeBridgeOperation(operation, deps(home), signal()).catch(bridgeOperationError);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /destination is a folder/);
+  }
+});

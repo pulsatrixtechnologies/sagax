@@ -42,7 +42,7 @@ import { SoulField } from "../../SoulField";
 import { MarkdownEditor } from "../../markdown/MarkdownEditor";
 import { discardConfirmRequest, useConfirm } from "../../ConfirmProvider";
 import { ConfirmDialog } from "../../ConfirmDialog";
-import { PLAIN_CARD, Switch, SwitchRow, useSettingsSurface } from "../../SettingsPrimitives";
+import { PLAIN_CARD, Switch, useSettingsSurface } from "../../SettingsPrimitives";
 import { PaneSection } from "../../bot-settings/PaneSection";
 import { inputCls } from "../../bot-settings/field";
 import { InstructionSkills } from "./InstructionSkills";
@@ -52,7 +52,7 @@ import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/Workspace
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
 import type { useManagedSkills } from "../../bot-settings/SkillsSection";
-import { topicTemplate } from "../../bot-settings/MemorySection";
+import { MemorySettings, topicTemplate } from "../../bot-settings/MemorySection";
 import { MemoryGauge, useMemoryGaugeIds } from "../../bot-settings/MemorySectionParts";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
 
@@ -146,8 +146,7 @@ export function InstructionsPage({
     <FolderMenu items={[...folderMenu]} buttonClass={cn(iconButtonCls, plain ? "rounded-full p-1.5" : "p-1.5")} />
   ) : null;
 
-  const body = (
-    <div className="flex flex-col gap-3" data-instructions-page="">
+  const tabs = (
       <div role="tablist" aria-label={t("persona.group.instructions")} className="flex flex-wrap items-center gap-1" data-instructions-pills="">
         {PILLS.filter((id) => id !== "skills" || skillsShown).map((id) => (
           <button
@@ -167,7 +166,10 @@ export function InstructionsPage({
         ))}
         {toolbar && <span className="ml-auto">{toolbar}</span>}
       </div>
-
+  );
+  const body = (
+    <div className="flex flex-col gap-3" data-instructions-page="">
+      {plain && pill === "memory" ? <div className={cn(PLAIN_CARD, "px-4 py-3")}>{tabs}</div> : tabs}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
 
       {pill === "soul" && (
@@ -185,7 +187,7 @@ export function InstructionsPage({
         </InstructionSkills>
       )}
       {pill === "memory" && (
-        <MemoryPane key={bot.id} bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
+        <MemoryPane active={active} key={bot.id} bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
       )}
     </div>
   );
@@ -193,9 +195,9 @@ export function InstructionsPage({
   if (plain) {
     return (
       <PaneSection title={t("persona.group.instructions")} help={t("botProfile.instructions.help")} plain data-files-folder="" data-instructions-folder="">
-        <div className={PLAIN_CARD} data-settings-surface="">
+        {pill === "memory" ? body : <div className={PLAIN_CARD} data-settings-surface="">
           <div className="flex flex-col gap-3 px-4 py-3">{body}</div>
-        </div>
+        </div>}
       </PaneSection>
     );
   }
@@ -711,7 +713,8 @@ function dailyMemoryDate(path: string) {
   return /^memory\/(?:log|dreams)\/(\d{4}-\d{2}-\d{2})\.md$/.exec(path)?.[1] ?? "";
 }
 
-function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
+function MemoryPane({ bot, active, listing, memoryEditable, memory, onReload }: {
+  active: boolean;
   bot: Bot;
   listing: WorkspaceListing | null;
   memoryEditable: boolean;
@@ -783,23 +786,15 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   // The meters already give these numbers, unless the editor holds an unsaved text.
   const counted = !gauge || !metersShown || open?.dirty;
 
+  const plain = useSettingsSurface();
   const entry = listing?.entries.find((item) => item.path === path);
   const budget = path === "MEMORY.md" ? entry?.budget ?? listing?.budgets.memory : undefined;
   const lines = open && budget ? rulesCount(open.text, budget.maxLines ?? 200, budget.maxBytes) : null;
 
   return (
     <div className="flex flex-col gap-3" data-instructions-memory="">
-      {/* Switch row only: MemoryToggleCard's PaneSection would nest a card (#2175). */}
-      {memory && (
-        <SwitchRow
-          label={t("botPanel.memory.let")}
-          help={t("botPanel.memory.off")}
-          description={memory.busy ? t("botPanel.memory.busy").trim() : undefined}
-          checked={memory.enabled}
-          disabled={memory.busy}
-          onChange={memory.onToggle}
-        />
-      )}
+      {memory && <MemorySettings bot={bot} active={active} onToggle={memory.onToggle} />}
+      <div className={cn("flex flex-col gap-3", plain === "plain" && [PLAIN_CARD, "px-4 py-3"])}>
       <FileHeader
         file={path}
         load={entry?.load}
@@ -965,6 +960,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           </div>
         </>
       ))}
+      </div>
     </div>
   );
 }

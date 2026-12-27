@@ -180,7 +180,9 @@ public func rosterPreview(_ messages: [Message], detail: ActivityDetail, words: 
     // words, or the "Worked for" of a stretch of work.
     // A settled ask's receipt is not the line either (it stays in the chat
     // since issue #426; the roster said what came before it, as it did).
-    let messages = messages.filter { $0.kind != .digest && !isToolActivityRow($0) && !isSettledPermission($0) }
+    // A finished session's final capture (#9883) is not drawn on the phone.
+    let messages = messages.filter { $0.kind != .digest && !isToolActivityRow($0) && !isSettledPermission($0)
+        && $0.finalCapture != true }
     guard let last = transcriptRows(messages, detail: detail).last else { return "" }
     switch last {
     case let .message(message):
@@ -276,7 +278,7 @@ func previewText(of message: Message) -> String {
     // says "waiting on you" beside it
     case .options:
         guard let card = message.card else { return "" }
-        return PlainText.from(markdown: card.isPending && !card.subtitle.isEmpty ? card.subtitle : card.title)
+        return PlainText.from(markdown: card.isPending && !card.subtitle.isEmpty ? card.subtitle : card.displayTitle)
     case .secret:
         return message.secret?.label ?? message.text ?? String(localized: "Credential required")
     case .activity:

@@ -41,6 +41,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but the grok layout
   composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
+  runEnd: "rest",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
@@ -84,18 +85,27 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.sagax).toEqual({ id: "sagax", ...SAGAX });
   });
 
-  it("claude: places on the left, the title over the conversation, the one-line box with its note and the model under it, the page in the right pane", () => {
+  it("claude: places on the left, the title over the conversation, replies on the page, the one-line box with who answers and the model under it, the page in the right pane", () => {
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      runEnd: "hover",
       quickEntry: true,
       left: "places",
       top: "breadcrumb",
       // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
       // spoken conversation, a model control that lists models and opens a new conversation once a
       // message was sent, and a + menu of files, connections and the conversation's memory switch
-      composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+      composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", hideZeroContext: true, note: false, context: true, placeholder: "composer.placeholder.reply", plus: "connections" },
       lastReplyBar: "beneath",
+      // #10941: measured on the reference app's window; each conversation of its list opens on its own
+      repliesOnPage: true,
+      readingPx: 750,
+      leftPx: 320,
+      homePages: true,
+      ownConversations: true,
+      search: "typed",
+      toolPages: true,
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
       empty: "greeting",
@@ -107,6 +117,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
+      runEnd: "hover",
       pinnedAs: "rows",
       settingsChoices: "tiles",
       confirmActions: "equal",
@@ -114,6 +125,11 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       floatingApproval: "line",
       // #9901: a neutral round button brings the latest message back
       jumpToLatest: "round",
+      // #9901: name and date rows, repeated calls counted, a room's mascot beside the bubble, no trophy in the footer
+      conversationRows: "nameDate",
+      repeatedCalls: "counted",
+      roomSpeaker: "beside",
+      footerPoints: "words",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
@@ -124,8 +140,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });
-    // every other layout keeps the one palette
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
+    // Claude lists the kinds of things as tabs (#10941); the others keep the one palette
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : id === "claude" ? "typed" : "one");
   });
 
   it("only grok keeps the voice conversation's button out of a box that holds a draft (#8694)", () => {
@@ -141,6 +157,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.dots).toEqual({
       ...SAGAX,
       id: "dots",
+      runEnd: "hover",
       left: "rail",
       top: "threadHead",
       // lot D5b (#8353): Dots calls from its top bar, so its box keeps the mic alone (the call drawn once)
@@ -153,12 +170,13 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     });
   });
 
-  it("the model is drawn in one place per layout, and only Claude writes the note under the box (D-20261217-024)", () => {
+  it("the model is drawn in one place per layout, and only Claude names who answers under the box, the note its tooltip (D-20261217-024, #10941)", () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
-      const { model, note } = INTERFACE_LAYOUTS[id].composer;
+      const { model, note, context } = INTERFACE_LAYOUTS[id].composer;
       // #8693, #8710: "none" joined the places, for the layout whose reference app has no model control in the box
       expect(["bar", "under", "plus", "none"]).toContain(model);
-      expect(note).toBe(id === "claude");
+      expect(note).toBe(false);
+      expect(context === true).toBe(id === "claude");
       expect(model === "under").toBe(id === "claude");
     }
   });

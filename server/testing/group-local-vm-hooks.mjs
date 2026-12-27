@@ -36,6 +36,8 @@ registerHooks({
         return { runtime: 'podman', daemonUp: true, image: true, create_supported: true, managed: !missing,
           container: missing ? 'missing' : stopped ? 'stopped' : 'running', ready,
           imageMatches: true, network: 'loopback', security: 'hardened', persistence: 'durable', resumable: Boolean(stopped),
+          // A desktop without a shared folder reports null so the real resume check can distinguish it from an unavailable folder.
+          shared_folder: null, shared_folder_guest_path: "/mnt/shared",
           stopped_at: stopped ? read().stoppedAt : null, problem: ready ? null : 'fixture desktop unavailable',
           // a fixture that names its boots (state.boots) reports the running desktop's, as a runtime does
           started_at: !missing && !stopped ? read().boots?.[target.key] ?? null : null,

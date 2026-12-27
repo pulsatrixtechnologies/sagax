@@ -13,6 +13,7 @@ export type BotsMutateEnv = BotsMutateRouteDeps & RouteContext;
 export type BotPatchState = {
   m: RegExpMatchArray;
   body: any;
+  copyStillValid?: () => boolean;
   patchStepUp: any;
   existingBot: any;
   selectedTask: any;

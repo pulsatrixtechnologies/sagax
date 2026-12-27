@@ -2,10 +2,10 @@
 // and Envoyer un fichier open a browser of the remote computer). A folder is
 // listed only for the session's owner, the path travels as data, and the
 // listing never carries the tunnel address.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -170,7 +170,7 @@ function fakeStore(messages: Message[]): Store {
   } as unknown as Store;
 }
 
-async function connected(run: RunCommand, os: "windows" | "linux" = "windows") {
+async function connected(run: RunCommand, os: "windows" | "linux" = "windows", extra: Partial<Parameters<typeof createRemoteSessionService>[0]> = {}) {
   const dir = temp("sagax-support-");
   await rememberSession(dir, CODE, ID, { rights: "standard", end_at: END, principalId: A, botId: BOT });
   writeFileSync(path.join(dir, "sessions", CODE, "technician.private.json"), "{}\n", { mode: 0o600 });
@@ -185,6 +185,7 @@ async function connected(run: RunCommand, os: "windows" | "linux" = "windows") {
     owner: () => A,
     run,
     home: () => temp("sagax-flow-"),
+    ...extra,
   });
   await svc.publish({ id: ID, code: CODE, botId: BOT, threadId: THREAD, principalId: A, os, elevated: false, endAt: END });
   return svc;
@@ -426,4 +427,40 @@ describe("POST /api/bots/:id/remote-sessions/:sid/ls", () => {
     // answered by the session routes, not by the listing route
     expect(await res.json()).toEqual({ error: "That path cannot be downloaded." });
   });
+});
+
+// A port of the computer for its own person's MCP server (#9928).
+describe.skipIf(process.platform === "win32")("connectPort", () => {
+  const quiet: RunCommand = async () => ({ code: 0, stdout: "", stderr: "" });
+
+  it("opens one port of that computer's loopback over the tunnel, audited by port, for its owner and bot only", async () => {
+    const echo = createTcpServer((socket) => socket.once("data", (chunk) => socket.end(`got ${String(chunk)}`)));
+    await new Promise<void>((done) => echo.listen(0, "127.0.0.1", done));
+    const port = (echo.address() as AddressInfo).port;
+    const spawned: string[][] = [];
+    const audit: Array<Record<string, unknown>> = [];
+    const svc = await connected(quiet, "linux", {
+      actionsAudit: { write: (event) => { audit.push(event as never); } },
+      // the tunnel's binary is played by a local shell that runs its last word
+      systemSsh: () => "/usr/bin/ssh",
+      portSpawn: (argv) => { spawned.push(argv); return spawn("/bin/sh", ["-c", argv.at(-1)!], { stdio: ["pipe", "pipe", "ignore"] }); },
+    });
+    try {
+      for (const caller of [{ principalId: B, botId: BOT }, { principalId: A, botId: "bot-2" }]) {
+        expect(await svc.connectPort({ ...caller, id: ID, port })).toHaveProperty("error");
+      }
+      expect(spawned).toEqual([]);
+      const opened = await svc.connectPort({ principalId: A, botId: BOT, id: ID, port });
+      if ("error" in opened) throw new Error(opened.error);
+      opened.write("hello");
+      let text = "";
+      for await (const part of opened) text += String(part);
+      expect(text).toBe("got hello");
+      expect(spawned).toHaveLength(1);
+      expect(spawned[0]!.at(-1)).toContain(String(port));
+      expect(audit).toHaveLength(1);
+      expect(JSON.stringify(audit)).toContain(`127.0.0.1:${port}`);
+      expect(JSON.stringify(audit)).not.toContain(ADDRESS);
+    } finally { echo.close(); }
+  }, 20_000);
 });

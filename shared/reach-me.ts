@@ -8,7 +8,8 @@
 //   registered), sms (Perspicax Voice, to the person's own proven number),
 //   teams (the person's own Teams chat through their engine connector),
 //   telegram (the person's own bot from BotFather), whatsapp (the person's
-//   own WhatsApp Business number, WhatsApp Cloud API).
+//   own WhatsApp Business number, WhatsApp Cloud API), teamschannel (a Teams
+//   channel of their choice, by its Workflows webhook: one way).
 // - Hours (#4250 S2): the person's ONE quiet-hours setting rules every bot
 //   and channel (Settings > Notifications, shared/attention-policy.ts); a bot
 //   keeps only its channels. The per-bot `hours` a previous version saved
@@ -16,11 +17,11 @@
 //   but nothing reads them any more.
 // - No setting saved for a bot: push only (the behavior before this setting).
 
-export const REACH_CHANNELS = ["push", "sms", "teams", "telegram", "whatsapp"] as const;
+export const REACH_CHANNELS = ["push", "sms", "teams", "teamschannel", "telegram", "whatsapp"] as const;
 export type ReachChannelId = (typeof REACH_CHANNELS)[number];
 
 /** The channels that are wired. */
-export const REACH_WIRED: readonly ReachChannelId[] = ["push", "sms", "teams", "telegram", "whatsapp"];
+export const REACH_WIRED: readonly ReachChannelId[] = ["push", "sms", "teams", "teamschannel", "telegram", "whatsapp"];
 
 /** One range: days of the week (0 Sunday to 6 Saturday) and a start and an
  * end time, HH:MM, in the settings' time zone. An end before its start runs
@@ -86,11 +87,11 @@ export function parseReachMe(value: unknown): ReachMeParse {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "Send an object { channels, smsNumber?, hours }.", field: "body" };
   const input = value as Record<string, unknown>;
   const rawChannels = input.channels;
-  if (!Array.isArray(rawChannels)) return { ok: false, error: "channels is a list: push, sms, teams, telegram, whatsapp.", field: "channels" };
+  if (!Array.isArray(rawChannels)) return { ok: false, error: "channels is a list: push, sms, teams, teamschannel, telegram, whatsapp.", field: "channels" };
   const channels: ReachChannelId[] = [];
   for (const entry of rawChannels) {
     if (typeof entry !== "string" || !(REACH_CHANNELS as readonly string[]).includes(entry)) {
-      return { ok: false, error: `Unknown channel. Use push, sms, teams, telegram or whatsapp.`, field: "channels" };
+      return { ok: false, error: `Unknown channel. Use push, sms, teams, teamschannel, telegram or whatsapp.`, field: "channels" };
     }
     if (!channels.includes(entry as ReachChannelId)) channels.push(entry as ReachChannelId);
   }

@@ -144,7 +144,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
             <BoardItems items={{draw:<button className="ui-button" onClick={()=>choose("draw")}><Pencil size={16}/>{t("screenMarks.tool.pen")}</button>, image:add}}/>
           </div>
         </section> : board.revision >= 0 && <>
-          <BoardItems items={{tools:<div inert={locked} className="flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-pane-edge bg-raised p-1 shadow-md max-sm:max-w-[282px] sm:absolute sm:top-5">
+          <BoardItems items={{tools:<div inert={locked} className="flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-pane-edge bg-raised p-1 shadow-md max-sm:max-w-[282px] max-sm:[scrollbar-width:none] sm:absolute sm:top-5">
             <BoardItems items={{
               select:icon(Scan,t("sidebar.select.start"),()=>choose("select"),tool==="select"),
               draw:icon(Pencil,t("screenMarks.tool.pen"),()=>choose("draw"),tool==="draw"),
@@ -171,7 +171,7 @@ export function PageBoard({ pageId, title, close }: { pageId: string; title: str
           </section>
           {ids.length>0 && !proposal && bot && <div className="flex w-full max-w-[704px] flex-wrap justify-center gap-2">
             <BoardItems items={{
-              request:<textarea className="w-full rounded-xl border border-pane-edge bg-raised p-2" aria-label={t("pages.board.request")} placeholder={t("pages.board.request")} value={request} disabled={waiting} onChange={e=>setRequest(e.target.value)}/>,
+              request:<textarea className="field-sizing-content min-h-14 max-h-36 w-full rounded-xl border border-pane-edge bg-raised p-2" aria-label={t("pages.board.request")} placeholder={t("pages.board.request")} value={request} disabled={waiting} onChange={e=>setRequest(e.target.value)}/>,
               ask:<button disabled={waiting||!request.trim()} className="ui-button ui-button-primary" onClick={ask}><Bot size={16}/>{t("pages.board.ask",{name:bot})}</button>,
             }}/>
           </div>}

@@ -271,8 +271,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `surfaces.page.boardempty` | `drawing.boardempty` | `pages.board.empty` | no | yes | 240, 280, 580, 40 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.boardhint` | `drawing.boardhint` | `pages.board.hint` | no | yes | 240, 320, 580, 40 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.boardask` | `drawing.boardask` | `pages.board.ask` | no | yes | 440, 680, 180, 44 | 28 x 28 | 1440 x 900 |
-| `surfaces.page.boardagain` | `drawing.boardagain` | `pages.board.again` | no | yes | 440, 640, 180, 44 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.boarderror` | `drawing.boarderror` | `pages.board.error` | no | yes | 300, 580, 460, 56 | 28 x 28 | 1440 x 900 |
+| `surfaces.page.boardagain` | `drawing.boardagain` | `pages.board.again` | no | yes | 440, 640, 180, 44 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.boardretry` | `drawing.boardretry` | `pages.panel.retry` | no | yes | 440, 640, 180, 44 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.title` | - | `recordCard.title.label` | no | yes | 642, 10, 156, 36 | 28 x 28 | 1440 x 900 |
 | `surfaces.page.more` | - | `pages.more` | no | yes | 1348, 10, 36, 36 | 28 x 28 | 1440 x 900 |

@@ -59,6 +59,7 @@ describe("a chord another row already uses", () => {
 
   it("names commands that also accept Control on macOS", () => {
     expect(used("ctrl+k", true)).toBe("command-palette");
+    expect(used("ctrl+f", true)).toBe("find-conversation");
     expect(used("ctrl+meta+k", true)).toBe("command-palette");
     expect(used("ctrl+/", true)).toBe("shortcuts-cheat-sheet");
     expect(used("ctrl+n", true)).toBe("new-bot");

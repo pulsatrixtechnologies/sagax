@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { expect, it } from "vitest";
+import { contrastRatio, toHex } from "../../src/lib/color-contrast.ts";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
-const out = process.env.OUT;
+const out = process.env.SAGAX_PINNED_HEADER_OUT;
 const fold = "[data-pinned-fold]";
 const sidebar = "[data-sidebar-compact-toggle]";
 const compose = "[data-sidebar-new]";
@@ -17,8 +18,8 @@ async function toggle(page: Page, selector: string, key: string) {
   const button = page.locator(selector).first();
   const expanded = await button.getAttribute("aria-expanded");
   await button.press(key);
-  await page.waitForSelector(selector + '[aria-expanded="' + (expanded === "false") + '"]');
-  await capture(page, selector.slice(1,-1) + key);
+  await page.waitForSelector(`${selector}[aria-expanded="${expanded === "false"}"]`);
+  await capture(page, selector.slice(1, -1) + key);
   expect.soft(await button.evaluate(el => el === document.activeElement), selector + key).toBe(true);
 }
 
@@ -57,6 +58,7 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
     await page.goto(ui.previewUrl + "?lang=en", { timeout: 90000 });
     await page.waitForSelector(fold, { timeout: 60000 });
     await page.waitForSelector("[data-desktop-strip]");
+    await page.evaluate(() => document.fonts.ready);
     await capture(page, "ready");
     for (const selector of [fold, sidebar]) {
       for (const key of ["Enter", "Space"]) await toggle(page, selector, key);
@@ -74,29 +76,34 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
     await page.setViewportSize({ width: 768, height: 900 });
     await capture(page, "panel");
     expect.soft(await page.locator("[data-pinned-waiting]").evaluate(el => el.clientWidth), "card width").toBeGreaterThan(280);
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator("[data-call-target][data-voice-mode=xai]").first().click();
     const note = page.locator("[data-voice-card] [role=alert]");
     await note.waitFor().catch(async error => { await capture(page, "failure"); throw error; });
     await capture(page, "call");
     expect(await note.innerText()).toContain("No call was placed");
-    const ratio = await note.evaluate(el => {
+    // Composite the translucent warning over the actual card surface before
+    // measuring it. On a wide light page the card inherits a dark header.
+    const { ink, bg } = await note.evaluate(el => {
       const ctx = document.createElement("canvas").getContext("2d")!;
       const paint = (color: string) => {
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, byte => {
-          const n = byte / 255;
-          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        const pixel = ctx.getImageData(0, 0, 1, 1).data;
+        return { r: pixel[0]!, g: pixel[1]!, b: pixel[2]! };
       };
       paint(getComputedStyle(el.closest("[data-voice-card]")!).backgroundColor);
       const bg = paint(getComputedStyle(el).backgroundColor);
-      const ink = paint(getComputedStyle(el).color);
-      return (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
+      return { bg, ink: paint(getComputedStyle(el).color) };
     });
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+    const ratio = contrastRatio(toHex(ink), toHex(bg));
+    if (out) console.log("Call contrast", ratio);
+    expect.soft(ratio).toBeGreaterThanOrEqual(4.5);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.locator("[data-bot-panel-close]").click();
+    await page.waitForSelector("[data-panel-bot]", { state: "detached" });
+    await page.locator(fold).click({ trial: true });
   } finally {
     await browser?.close();
     await ui?.close();

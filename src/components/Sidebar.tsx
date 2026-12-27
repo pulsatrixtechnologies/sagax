@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -771,6 +772,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
+  const focusToggle = useRef(false);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
   // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
@@ -778,6 +780,15 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const railList = railLayout && viewport !== "phone";
   const workBot = railList && viewport === "wide" ? state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden) : undefined;
   const density = railList ? "tight" : ownDensity;
+  const toggleFromButton = (collapsed: boolean) => {
+    focusToggle.current = document.activeElement?.matches("[data-sidebar-compact-toggle], [data-places-collapse]") ?? false;
+    setSidebarCollapsed(collapsed);
+  };
+  useLayoutEffect(() => {
+    if (!focusToggle.current) return;
+    focusToggle.current = false;
+    sidebarRef.current?.querySelector<HTMLButtonElement>("[data-sidebar-compact-toggle], [data-places-collapse]")?.focus({ preventScroll: true });
+  }, [density]);
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
   const actions = useSidebarBotActions({ state, dispatch, showThreads, open, onClose, remoteClient });
@@ -873,7 +884,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       type="button"
       data-sidebar-compact-toggle
       aria-expanded="true"
-      onClick={() => setSidebarCollapsed(true)}
+      onClick={() => toggleFromButton(true)}
       aria-label={t("sidebar.collapse")}
       title={t("sidebar.collapse")}
       className={SIDEBAR_HEAD_BUTTON}
@@ -984,7 +995,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           (Settings > Appearance, off by default) or no title bar, the brand
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
-      {places ? <PlacesSidebar rail={density === "icons"} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
+      {places ? <PlacesSidebar rail={density === "icons"} onCollapse={collapseButton ? () => toggleFromButton(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
         renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
       <div data-sidebar-head className="window-drag shrink-0">
         {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
@@ -1146,7 +1157,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             data-sidebar-compact-toggle
             data-sidebar-rail-bare=""
             aria-expanded="false"
-            onClick={() => setSidebarCollapsed(false)}
+            onClick={() => toggleFromButton(false)}
             aria-label={t("sidebar.expand")}
             title={t("sidebar.expand")}
             className={cn(SIDEBAR_RAIL_BARE_HEAD_BUTTON, "mx-auto my-1")}

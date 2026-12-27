@@ -219,6 +219,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
           return;
         }
         onCloseRef.current();
+        document.querySelector<HTMLButtonElement>('[data-sidebar-new][aria-expanded="true"]')?.focus({ preventScroll: true });
         return;
       }
       if (!inside) return;

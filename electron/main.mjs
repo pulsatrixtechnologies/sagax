@@ -2859,6 +2859,7 @@ function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
       quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
+      pointItem: quickBar.pointItem(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -4802,7 +4803,7 @@ const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: 
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
-  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  nativeImage, menuChanged: () => refreshApplicationMenu(),
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });

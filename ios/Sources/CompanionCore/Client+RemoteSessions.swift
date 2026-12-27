@@ -66,3 +66,54 @@ public extension CompanionClient {
         try await send(makeRequest("POST", "/api/bots/\(botId)/remote-sessions/\(sessionId)/focus", body: [:]))
     }
 }
+
+public extension CompanionClient {
+    func controlSocket(botId: String, sessionId: String) throws -> URLSessionWebSocketTask {
+        guard Self.validRouteID(botId), Self.validRouteID(sessionId) else { throw APIError.badURL }
+        var request = try makeRequest("GET", "/api/bots/\(botId)/remote-sessions/\(sessionId)/control")
+        guard let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw APIError.badURL
+        }
+        parts.scheme = parts.scheme == "https" ? "wss" : "ws"
+        guard let socketURL = parts.url else { throw APIError.badURL }
+        request.url = socketURL
+        let socket = session.webSocketTask(with: request)
+        socket.maximumMessageSize = 8 * 1024 * 1024 + 1
+        return socket
+    }
+
+    /// A lost response to a renewal must never trigger another POST.
+    func recoverControl(botId: String, sessionId: String) async throws -> RemoteSessionView? {
+        struct Status: Decodable {
+            var session: RemoteSessionView?
+            var closed, expired, renewable: Bool?
+        }
+        struct Replacement: Decodable { var session, botId: String }
+        guard Self.validRouteID(botId), Self.validRouteID(sessionId) else { throw APIError.badURL }
+        var id = sessionId
+        let deadline = Date().addingTimeInterval(130)
+        var delay = 250
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+            delay = min(5000, delay * 2)
+            let path = "/api/bots/\(botId)/remote-sessions/\(id)"
+            var request = try makeRequest("GET", path)
+            request.setValue("1", forHTTPHeaderField: "x-remote-resume")
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 8
+            let status: Status
+            do { status = try await send(request, as: Status.self) }
+            catch APIError.status(let code, _) where [401, 403, 404, 410].contains(code) { return nil }
+            catch { continue }
+            try Task.checkCancellation()
+            guard status.closed != true, status.expired != true else { return nil }
+            if let row = status.session { return row.id == id && row.state == "connected" ? row : nil }
+            guard status.renewable == true else { return nil }
+            if id != sessionId { continue }
+            let next = try await send(makeRequest("POST", path + "/resume", body: [:]), as: Replacement.self)
+            guard next.botId == botId, next.session != id, Self.validRouteID(next.session) else { return nil }
+            id = next.session
+        }
+        return nil
+    }
+}

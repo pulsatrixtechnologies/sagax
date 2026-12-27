@@ -13,6 +13,7 @@
 import "./shiba-mascot.css";
 import "./skin-fx/skin-fx.css";
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useStillShadow } from "./mascot-still-shadow";
 import { MAUS_COLORS, mascotHex } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { SHIBA_SKIN_TIER, type ShibaSkin } from "../../shared/mascot-look";
@@ -353,6 +354,7 @@ export function ShibaMascot({ skin = "plain", color, size = 44, mood = "idle", e
   const shown = (running && live ? discrete : null) ?? stillFace ?? heldFace;
   const face = shown?.expression ?? expression ?? shibaExpressionForMood(mood);
   const palette = fxPalette(paint.fx, hex);
+  useStillShadow(root, ".shiba-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

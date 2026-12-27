@@ -183,7 +183,11 @@ describe("composer panel and stepper", () => {
 
   it("never counts an admin-only or proposal card as read-only", () => {
     const admin = ask("d", TOOL, ARGS, { adminApproval: true });
-    expect(readOnlyApprovals(pendingApprovals([admin]))).toEqual([]);
+    const proposal = ask("e", "rules_update", ARGS, {
+      mcpTool: TOOL,
+      rulesChangeRequest: { action: "append", text: "Send a summary", requestedByName: "Ada" },
+    });
+    expect(readOnlyApprovals(pendingApprovals([admin, proposal]))).toEqual([]);
   });
 
   it("follows the picked request by id and falls back to the oldest", () => {
@@ -233,4 +237,10 @@ describe("a Grok gateway connector call (#1931)", () => {
     expect(html).not.toContain(ID);
     expect(spokenApprovalPrompt(pending!, "Quasar")).not.toMatch(/\b23\b|cursor/);
   });
+});
+
+it("what reaches out of a turn woken from outside is named in the reader's language, on the card and once answered", () => {
+  setLocale("fr");
+  for (const [tool, said] of [["message_person", "écrire à une personne de ton organisation"], ["message_user", "écrire à une personne de ton organisation"], ["post_to_room", "écrire à une personne de ton organisation"],
+    ["attach_file", "joindre un fichier qui est hors de son dossier"], ["place_phone_call", "lancer un appel téléphonique"], ["phone_call_owner", "lancer un appel téléphonique"]] as const) expect(toolLabel(tool), tool).toBe(said);
 });

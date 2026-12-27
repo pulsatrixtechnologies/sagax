@@ -336,7 +336,7 @@ struct ChatWidgetCard: View {
                 } else if suggestions {
                     ChatWidgetSuggestions(root: root, compact: form.compact)
                 } else {
-                    ChatWidgetBody(root: root, headed: headed)
+                    ChatWidgetBody(root: root, headed: headed, highlighted: session.pinnedFocus?.message == messageId ? session.pinnedFocus?.index : nil)
                 }
                 if let problemText = form.problem?.text ?? bookingProblem(settled: settled) {
                     HStack(alignment: .top, spacing: 8) {

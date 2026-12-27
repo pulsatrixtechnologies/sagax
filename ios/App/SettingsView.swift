@@ -513,12 +513,11 @@ struct ConnectionSecurityView: View {
         } message: {
             Text("Use the address shown in Phone settings on your computer. Your pairing is kept.")
         }
-        .confirmationDialog(
+        .themedConfirmation(
             "Remove this connection?",
-            isPresented: $confirmingSignOut,
-            titleVisibility: .visible
+            isPresented: $confirmingSignOut
         ) {
-            Button("Remove from this device", role: .destructive) {
+            Button("Remove from this device", role: Theme.undoableRole) {
                 session.signOut()
                 dismiss()
             }

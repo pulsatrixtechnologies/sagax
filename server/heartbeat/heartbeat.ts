@@ -250,7 +250,7 @@ export function heartbeatNote(fresh: readonly HeartbeatGap[], notes: readonly st
 }
 
 /** What the bot reads after it wrote the checklist, while it holds lines a confined turn wrote. */
-export const HEARTBEAT_CONFINED_NOTE = "The lines a turn that came from an email or a phone message added run without saved secrets, shell or hand-off. Tell the person, and that a line they write themselves in the file runs as usual.";
+export const HEARTBEAT_CONFINED_NOTE = "The lines a turn that came from an email, a phone message or a trigger added run without saved secrets, shell or hand-off. Tell the person, and that a line they write themselves in the file runs as usual.";
 
 /** What the bot reads after a write, while the checklist holds lines someone other than its owner had it add. */
 export const HEARTBEAT_OTHERS_NOTE = "This checklist runs as this bot's owner, so the lines someone else had you add are kept but not checked, until the owner writes them. Tell the person, and offer them a routine of their own instead (propose_routine): it runs as them.";

@@ -1,3 +1,4 @@
+import { useFullPage } from "@/lib/focus-pins";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useShowInspectorButton } from "@/lib/inspector-preferences";
@@ -131,8 +132,9 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   useLayoutEffect(() => {
     if (libraryOpenedAt !== undefined) setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
   }, [libraryOpenedAt]);
-  const pageBeside = pageBesideChat(Boolean(openPage), pageChatWide, pageChatSurface);
-  const pageCover = pageCoversChat(Boolean(openPage), pageChatWide, pageChatSurface);
+  const full = useFullPage();
+  const pageBeside = !full && pageBesideChat(Boolean(openPage), pageChatWide, pageChatSurface);
+  const pageCover = !full && pageCoversChat(Boolean(openPage), pageChatWide, pageChatSurface);
   // Closing the page gives focus back to what opened it (its card in the
   // transcript, a Library row). Captured at open, before the cover makes the
   // chat inert; given back from this (parent) effect, whose frame runs after

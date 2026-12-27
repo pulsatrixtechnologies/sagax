@@ -307,14 +307,26 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   useEffect(() => {
     if (phase !== "active" || !granted) return;
     const owns = () => surfaceRef.current && document.activeElement === surfaceRef.current;
+    const tapped = new Set<string>();
     const onKeyDown = (event: KeyboardEvent) => {
       if (!owns()) return;
+      if (!event.repeat) tapped.delete(event.code);
       // The one interception point (Ctrl+V for the clipboard lot takes it).
       if (interceptKeys?.(event)) { event.preventDefault(); return; }
       const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
       if (isForwardedKey(event.code, mods)) {
         event.preventDefault();
         const vk = keyToVk(event.code) ?? charVk(event.key);
+        // macOS can omit letter keyup while Command is held. Complete
+        // select-all and copy here so the host cannot auto-repeat them.
+        if (mods.meta && !mods.ctrl && !mods.alt && !event.shiftKey && (vk === 0x41 || vk === 0x43)) {
+          if (!event.repeat) {
+            tapped.add(event.code);
+            queue({ t: "k", k: vk, d: 1 });
+            queue({ t: "k", k: vk, d: 0 });
+          }
+          return;
+        }
         if (vk !== null) queue({ t: "k", k: vk, d: 1 });
         return;
       }
@@ -328,6 +340,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     const onKeyUp = (event: KeyboardEvent) => {
       if (!owns()) return;
       const mods = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
+      if (tapped.delete(event.code)) { event.preventDefault(); return; }
       if (!isForwardedKey(event.code, mods)) return;
       event.preventDefault();
       const vk = keyToVk(event.code) ?? charVk(event.key);

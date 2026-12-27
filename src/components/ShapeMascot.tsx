@@ -31,6 +31,8 @@
 //   eyes follow), where off a stage it is the still image.
 import "./shape-mascot.css";
 import { paintBitmap } from "./shape-bitmap";
+import { SHADOW_REACH } from "./mascot-shadow";
+import { paintShadow, type Rim, type ShadowBox } from "./shape-shadow";
 import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { avatarFrame, createAnimator, pointerGaze, type AvatarDefinition, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import { requestFrame, subscribeFrames, trackPointer } from "open-bot-avatar/dom";
@@ -134,7 +136,7 @@ const matrixAttr = (m: Matrix) => `matrix(${roundMatrix(m).join(" ")})`;
  * outline and `union` all of them as one path, so a skin outlines the whole
  * shape once (#4585). Null when the body is turned side on.
  */
-export function skinFace(frame: StillFrame): { d: string; transform: string; parts: string[]; union: string } | null {
+export function skinFace(frame: StillFrame): { d: string; matrix: Matrix; transform: string; parts: string[]; union: string } | null {
   const area = new Map<string, StillPath>(frame.paths.map((path) => [path[0], path]));
   let best: { path: StillPath; matrix: Matrix } | null = null;
   for (const shape of frame.shapes) {
@@ -152,7 +154,8 @@ export function skinFace(frame: StillFrame): { d: string; transform: string; par
     if (path && !parts.includes(path[1])) parts.push(path[1]);
   }
   if (!parts.includes(best.path[1])) parts.push(best.path[1]);
-  return { d: best.path[1], transform: matrixAttr(mul(frame.root, front)), parts, union: parts.join("") };
+  const matrix = mul(frame.root, front);
+  return { d: best.path[1], matrix, transform: matrixAttr(matrix), parts, union: parts.join("") };
 }
 
 /** A layer with every stroke widened: the outline drawn under the fills shows only its outer half, so it is drawn twice as wide. */
@@ -164,6 +167,21 @@ function widenStrokes(node: ReactNode, factor: number): ReactNode {
   if (typeof strokeWidth === "number") next.strokeWidth = strokeWidth * factor;
   if (children !== undefined) next.children = widenStrokes(children, factor);
   return cloneElement(node, next);
+}
+
+/** The lines a small skin draws along the face's outline (SkinFace): what it shows past the body, and so what casts a
+ * shadow with it. */
+export function skinRims(layers: ShapeSkinLayers, paint: ShapeSkinBase): Rim[] {
+  const rims: Rim[] = !layers.ownEdge && paint.stroke ? [{ width: paint.strokeWidth, opacity: 1 }] : [];
+  const walk = (node: ReactNode): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!isValidElement<{ strokeWidth?: number; strokeOpacity?: number; opacity?: number; children?: ReactNode }>(node)) return;
+    const { strokeWidth, strokeOpacity = 1, opacity = 1, children } = node.props;
+    if (strokeWidth) rims.push({ width: strokeWidth, opacity: strokeOpacity * opacity });
+    walk(children);
+  };
+  walk(layers.edge);
+  return rims;
 }
 
 /** The eyes of a frame alone, over a skin (each in its own plane, the root motion applied). */
@@ -216,6 +234,8 @@ function SkinFace({ uid, d, parts, layers, paint }: { uid: string; d: string; pa
  */
 interface DrawRefs {
   bitmap: React.RefObject<HTMLCanvasElement | null>;
+  /** The body's shadow, on a wider bitmap under the drawing. */
+  shadow: React.RefObject<HTMLCanvasElement | null>;
   paths: React.RefObject<SVGDefsElement | null>;
   move: React.RefObject<SVGGElement | null>;
   back: React.RefObject<SVGGElement | null>;
@@ -361,6 +381,8 @@ const smallCadence = createSmallCadence(SMALL_FRAME_S, 0.002, {
 interface LiveInput {
   definition: AvatarDefinition;
   still: BakedStill | undefined;
+  /** Draws a frame's shadow under it, for a mascot that draws its own. */
+  shade: (frame: StillFrame) => void;
   color: string;
   ink: string;
   pose: EnginePose;
@@ -499,6 +521,7 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           if (move && playing) move.setAttribute("transform", playing.transform);
           else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         }
+        input.shade(frame);
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
         if (input.size >= SMALL_LIVE || playing) return true;
@@ -629,6 +652,7 @@ export function ShapeMascot({
   useReplayMove(root, burst && moveBody ? burst.key : null);
   const refs: DrawRefs = {
     bitmap: useRef<HTMLCanvasElement>(null),
+    shadow: useRef<HTMLCanvasElement>(null),
     paths: useRef<SVGDefsElement>(null),
     move: useRef<SVGGElement>(null),
     back: useRef<SVGGElement>(null),
@@ -640,16 +664,38 @@ export function ShapeMascot({
   };
   // Paint the initial still before the first clock tick and after resizing.
   const bitmap = refs.bitmap;
-  const initial = useRef({ frame, body, ink });
-  initial.current = { frame, body, ink };
+  const stillName = `${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}`;
+  const ratio = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  const box: ShadowBox = { size: Math.ceil((drawSize ?? size) * 1.26 * ratio), edge: Math.ceil(SHADOW_REACH * ratio) };
+  // Custom IDs can repeat across bots. Use the validated outline for the shared shadow.
+  const shadowName = avatarDef && !bakedId ? `custom:${definition.body.path}|${stillName}` : stillName;
+  const shade = (now: StillFrame) => {
+    if (!refs.shadow.current) return;
+    // a premium skin draws past the body: its lines along the face cast with it
+    const outline = flatSkin || !layers ? undefined : () => {
+      const face = skinFace(now);
+      // a body of several parts is outlined outside their union only (SkinFace), so twice as wide
+      return face && { d: face.union, matrix: face.matrix, rims: skinRims(layers, paint).map((rim) => ({ ...rim, width: rim.width * (face.parts.length > 1 ? 2 : 1) })) };
+    };
+    paintShadow(refs.shadow.current, flatSkin ? shadowName : `${shadowName}|${knownSkin}`, now, box, ratio, outline);
+  };
+  const initial = useRef({ frame, body, ink, shade });
+  initial.current = { frame, body, ink, shade };
   const mountBitmap = useMemo(() => (node: HTMLCanvasElement | null) => {
     bitmap.current = node;
     const first = initial.current;
     if (node && first.frame) paintBitmap(node, first.frame, first.body, first.ink);
   }, [bitmap]);
+  const shadow = refs.shadow;
+  const mountShadow = useMemo(() => (node: HTMLCanvasElement | null) => {
+    shadow.current = node;
+    const first = initial.current;
+    if (node && first.frame) first.shade(first.frame);
+  }, [shadow]);
   useLiveShape(root, refs, uid, looping && frame !== null && !material, {
     definition,
     still,
+    shade,
     color: body,
     ink,
     pose,
@@ -665,6 +711,12 @@ export function ShapeMascot({
   });
 
   const palette = fxPalette(paint.fx, hex);
+  // a shape that lives in the sidebar, at rest or waiting; `full` is a premium skin's large look, whose glow and
+  // particles move on their own
+  const resting = frame !== null && seated && !material && !onStage && !playing && detail !== "full"
+    && (pose.state === "idle" || pose.state === "waiting") && typeof Path2D !== "undefined";
+  // it draws its own shadow (#10188), in place of the skin's filter around the mascot
+  const ownShadow = resting && (flatSkin || !full);
   let drawing: ReactNode = null;
   if (material) {
     // at rest: a painted still image; canvas only while live or moving (#5414)
@@ -672,16 +724,16 @@ export function ShapeMascot({
     drawing = looping
       ? <ShapeCanvas definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} followPointer={followPointer && settings.followPointer} live reduced={reduced} view={view} holdGaze={onStage && stage.holdGaze} />
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
-  } else if (frame && seated && flatSkin && !onStage && !playing && detail !== "full"
-    && (pose.state === "idle" || pose.state === "waiting") && typeof Path2D !== "undefined") {
+  } else if (resting && flatSkin) {
     // Keep the engine clock, gaze and depth order. Only the paint target changes.
-    const pixels = Math.ceil((drawSize ?? size) * 1.26 * (window.devicePixelRatio || 1));
-    drawing = <canvas key={pixels} ref={mountBitmap} width={pixels} height={pixels} data-shape-live="" className="pointer-events-none absolute h-[126%] w-[126%] max-w-none" />;
+    drawing = <canvas key={box.size} ref={mountBitmap} width={box.size} height={box.size} data-shape-live="" className="pointer-events-none absolute h-[126%] w-[126%] max-w-none" />;
   } else if (frame) {
     drawing = looping || !flatSkin
       ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
-      : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
+      : <img src={stillUrl(`${stillName}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
+  const shadowSide = box.size + 2 * box.edge;
+  const shadowWidth = `calc(126% + ${(2 * box.edge) / ratio}px)`;
   return (
     <span
       ref={root}
@@ -701,12 +753,19 @@ export function ShapeMascot({
       data-shape-material={settings.material}
       data-fx={full ? "full" : "static"}
       data-shape-drawn={frame ? "" : undefined}
+      data-own-shadow={ownShadow ? "" : undefined}
       data-shape-view={view ? `${Math.round(view.yaw * 1000) / 1000} ${Math.round(view.pitch * 1000) / 1000}` : undefined}
       {...(playing ? { "data-shape-move": playing.clip } : {})}
       role={label ? "img" : undefined}
       aria-label={label ?? undefined}
       aria-hidden={label ? undefined : true}
     >
+      {/* under everything the mascot draws; wider than it, and never a reason for a list to scroll (contain-layout) */}
+      {ownShadow && (
+        <span className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center contain-layout">
+          <canvas key={shadowSide} ref={mountShadow} width={shadowSide} height={shadowSide} data-shape-shadow="" className="absolute max-w-none" style={{ width: shadowWidth, height: shadowWidth }} />
+        </span>
+      )}
       {drawing}
       {equip && <EquipFx key={equip} palette={palette} uid={`${uid}-eq`} />}
       {burst && <MoveFx key={burst.key} move={burst.move} palette={palette} uid={`${uid}-mv`} path={definition.body.path} />}

@@ -18,6 +18,7 @@ import { ExternalLink, Hand, Maximize2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { CIRCLE_BUTTON, CIRCLE_ICON, CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
+import { shellTopbar } from "@/lib/shell-facts";
 
 /** The panel's top row: the frame's `.content-topbar` (navy band on Pulsatrix Light),
  * the chat header's height, 12px gutters, a hairline under it (#5486). */
@@ -206,7 +207,7 @@ export function ScreenPanelBar({ leading, control, places, tools }: ScreenPanelB
 }) {
   return (
     <ScreenBar data-screen-panel-bar="" min={120} className={SCREEN_PANEL_TOP_ROW}>
-      <div data-screen-bar-leading="" className="flex min-w-0 flex-1 items-center gap-2">{leading}</div>
+      <div ref={shellTopbar} data-screen-bar-leading="" className="flex min-w-0 flex-1 items-center gap-2">{leading}</div>
       {control && <ControlSwitch {...control} />}
       {places}
       {tools}

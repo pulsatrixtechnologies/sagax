@@ -4,6 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import type { PageBoards } from "../pages/page-board.ts";
 import type { PageLive } from "../pages/page-live.ts";
 import type { PageSessions } from "../pages/page-session.ts";
 import type { ThumbnailCapture } from "../pages/page-thumbnails.ts";
@@ -72,6 +73,7 @@ export interface PublicPageOptions {
 }
 
 export interface PublishedPageRouteDeps {
+  sync?: import("../pages/page-sync-job.ts").PageSyncJob;
   pages: PublishedPages;
   /** The person's principal id on an organization server; undefined for the
    * owner of a one-person server (who manages every page). */
@@ -114,6 +116,9 @@ export interface PublishedPageRouteDeps {
   live?: PageLive;
   /** The live document several people write. Absent: POST /versions is unchanged. */
   sessions?: PageSessions;
+  /** The drawing people share on a page. Absent: no such route. */
+  boards?: PageBoards;
+  boardBot?(viewer: NonNullable<PageViewer>): { name: string; ask(prompt: string): Promise<string> } | undefined;
   /** Someone other than the page's person commented or replied: tell its
    * person (a notification). */
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;

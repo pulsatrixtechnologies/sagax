@@ -81,7 +81,7 @@ struct SuggestionStrip: View {
                 Image(systemName: "number")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Theme.textSecondary)
-                Text(verbatim: thread.title.trimmingCharacters(in: .whitespaces))
+                Text(verbatim: ThreadTitle.shown(thread.title.trimmingCharacters(in: .whitespaces)))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.textPrimary)
                 if showsBot {

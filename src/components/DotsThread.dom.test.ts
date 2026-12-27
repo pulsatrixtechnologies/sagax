@@ -43,8 +43,9 @@ let host: HTMLDivElement;
 const togglePanel = vi.fn();
 const $ = (selector: string) => host.querySelector<HTMLElement>(selector);
 
+const sent = vi.fn();
 function draw(node: ReturnType<typeof createElement>) {
-  const dispatch = (() => {}) as Dispatch<Action>;
+  const dispatch = sent as Dispatch<Action>;
   const value = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   act(() => root.render(createElement(BotEditorStore, { value: value as never, children: node })));
 }
@@ -75,17 +76,52 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
-  it.each(["button", "span"])("lets the name shrink inside the %s and reserves control space only once", (tag) => {
+  it("can move and hide the portrait without removing profile access", () => {
     interfaceLayoutChoice.set("dots");
-    if (tag === "span") {
+    const layout = getUiLayout();
+    const zone = layout.zones.botPanelButtons;
+    setUiLayout({ ...layout, zones: { ...layout.zones, botPanelButtons: { ...zone, order: ["dotsName", ...zone.order.filter(id => id !== "dotsName")] } } });
+    header();
+    expect($("[data-dots-thread-head] button")?.hasAttribute("data-dots-open-profile")).toBe(true);
+    act(() => setUiLayout(hideInZone(getUiLayout(), "botPanelButtons", "dotsWork")));
+    expect($("[data-dots-open-work]")).toBeNull();
+    expect($("[data-dots-open-profile]")).not.toBeNull();
+  });
+
+  it("keeps the pins pill out of the space needed for the two Dots buttons", () => {
+    interfaceLayoutChoice.set("dots");
+    header();
+    expect($("[data-dots-bar] [data-pin-toggle]")).toBeNull();
+    expect($("[data-dots-bar] [data-conversation-menu]")).not.toBeNull();
+  });
+
+  it("opens work from the portrait and the profile from the name", () => {
+    interfaceLayoutChoice.set("dots");
+    header();
+    act(() => $("[data-dots-open-work]")!.click());
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleSettings", dotsWork: true, open: true }));
+    act(() => $("[data-dots-open-profile]")!.click());
+    expect(togglePanel).toHaveBeenCalled();
+    togglePanel.mockClear();
+  });
+
+  it.each(["sagax", "grok", "claude"] as const)("keeps %s free of Dots entry points", (layout) => {
+    interfaceLayoutChoice.set(layout);
+    header();
+    expect($("[data-dots-open-work], [data-dots-open-profile]")).toBeNull();
+  });
+
+  it.each([false, true])("lets the name shrink and reserves control space only once (passive %s)", (passive) => {
+    interfaceLayoutChoice.set("dots");
+    if (passive) {
       desktopStrip = true;
       setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "botPanel"));
     }
     header();
-    const head = $(`[data-ui-movable="title"] > ${tag}`)!;
+    const head = $(`[data-ui-movable="title"] > span`)!;
     expect(head.classList.contains("max-w-[200px]")).toBe(true);
     expect(head.classList.contains("min-w-0")).toBe(true);
-    expect(head.lastElementChild?.classList.contains("max-w-full")).toBe(true);
+    expect((passive ? head.lastElementChild : head.querySelector("[data-dots-open-profile]"))?.classList.contains("max-w-full")).toBe(true);
     expect(head.closest("[data-chat-header-center]")?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);
   });
 
@@ -208,6 +244,7 @@ describe("the Dots layout's conversation", () => {
     const projects = [{ id: "other", name: "Other project" }, { id: bot.threadId, name: "Launch" }];
     draw(createElement(EmptyChat, { bot: { ...empty, tasks, projects } }));
     expect(host.textContent).toContain("Launch");
+    expect(host.querySelectorAll("[data-dots-suggestion]")).toHaveLength(2);
     expect(host.textContent).not.toContain("Other project");
     expect(empty.messages).toEqual([]);
   });

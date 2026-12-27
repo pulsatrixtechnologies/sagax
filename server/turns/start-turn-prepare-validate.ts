@@ -240,7 +240,9 @@ export function createPrepareValidateStartTurn(
     && !state.opts.accountRetry && !state.opts.autoSkip?.length
     ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId, state.opts, state.text))
     : null;
-  if (callPick) {
+  if (state.opts?.qualityBackup && state.opts.cardContinuation && state.autoBaseSelection.auto === true) {
+    state.bot = { ...state.bot, modelSelection: state.opts.qualityBackup };
+  } else if (callPick) {
     state.bot = { ...state.bot, modelSelection: callPick.selection };
   } else if (state.bot.modelSelection.auto === true) {
     const autoPeerAsk = state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk);
@@ -274,6 +276,7 @@ export function createPrepareValidateStartTurn(
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
       ...(held ? { held } : {}),
       ...(state.turnPhotos ? { photos: state.turnPhotos } : {}),
+      ...(voiceCalls.active(state.threadId) ? { onCall: true } : {}),
       ...(taskClass ? { taskClass } : {})
     });
     state.autoTurn = autoPick(firstRole);
@@ -327,7 +330,7 @@ export function createPrepareValidateStartTurn(
   // model, which takes over when a limit refuses the photo model (the same
   // detour as a wake's fast model). A call's fast pick is left as it is.
   state.photoPick = null;
-  if (!callPick && !state.autoTurn && !wakePick && state.turnPhotos > 0 && !state.limitTakeover && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
+  if (!callPick && !state.opts?.qualityBackup && !state.autoTurn && !wakePick && state.turnPhotos > 0 && !state.limitTakeover && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
     state.photoPick = autoPickForTurn.photoDetour?.(state.bot, state.autoBaseSelection, resolveTurnSpeaker({
       speaker: state.opts?.speaker,
       sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),

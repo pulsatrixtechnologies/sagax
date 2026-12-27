@@ -31,6 +31,9 @@ struct HomeRoot: View {
             }
         }
         .botWizardHost()
+        // Duet's page that asks for a Primary Bot, over either home (the iPad
+        // never asks: Duet is the iPhone's)
+        .overlay { DuetPrimaryLayer() }
     }
 
     private var padHome: some View {
@@ -772,6 +775,7 @@ struct DesktopShell: View {
     /// The parity harness shows the terms only on the welcome reference.
     private var parityAllowsTerms: Bool {
         #if DEBUG
+        if DemoLaunch.skipsTerms { return false }
         if ParityLaunch.current != nil { return onboarding.parityTerms }
         #endif
         return true

@@ -322,6 +322,7 @@
 //                      (the real `auth status` can take a second).
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
+import { probeSettingsWrite } from "./settings-probe.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1101,6 +1102,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
   if (process.env.FAKE_CLAUDE_PROMPTS) appendFileSync(process.env.FAKE_CLAUDE_PROMPTS, `${JSON.stringify(prompt)}\n`);
   volatileNote = volatileNoteIn(prompt) ?? volatileNote;
   if (!late && (process.env.FAKE_CLAUDE_DUMP || process.env.FAKE_CLAUDE_DUMP_LOG)) {
+    probeSettingsWrite();
     launchFiles ??= readLaunchFiles();
     // systemPrompt: what the model is instructed with, the prompt file plus
     // the volatile half a user message carried (claude.ts keeps the file
@@ -1924,6 +1926,14 @@ process.stdin.on("data", (c) => {
         if (process.env.FAKE_CLAUDE_MODEL_LOG) appendFileSync(process.env.FAKE_CLAUDE_MODEL_LOG, `${model}\n`);
         out({ type: "control_response", response: { subtype: "success", request_id: control.request_id, response: { model } } });
       }
+      continue;
+    }
+    // A change of effort on the running process (2.1.358 answers success).
+    // FAKE_CLAUDE_REFUSE_FLAG_SETTINGS=1: answer as a CLI that does not know it.
+    if (control?.type === "control_request" && control.request?.subtype === "apply_flag_settings") {
+      out(process.env.FAKE_CLAUDE_REFUSE_FLAG_SETTINGS === "1"
+        ? { type: "control_response", response: { subtype: "error", request_id: control.request_id, error: "Unsupported control request subtype: apply_flag_settings", error_code: "unsupported_request" } }
+        : { type: "control_response", response: { subtype: "success", request_id: control.request_id } });
       continue;
     }
     if (turnRunning || lateTurnWaiting) {

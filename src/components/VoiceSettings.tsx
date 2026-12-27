@@ -11,7 +11,7 @@ import {
   remoteVoiceProvider, setRemoteSystemVoice, setRemoteVoiceProvider, type RemoteVoiceProvider,
 } from "@/lib/local-voice";
 import { t } from "@/lib/i18n";
-import { VoiceProviderSettings } from "./settings/VoiceProviderSettings";
+import { VOICE_NAME, VoiceAndTest, VoiceProviderSettings } from "./settings/VoiceProviderSettings";
 import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface } from "./SettingsPrimitives";
 
 export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = false, providers = true }: {
@@ -24,7 +24,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
   const localMacClient = workspaceConfigurationLocked && localSystemVoicesAvailable();
   const [deviceProvider, setDeviceProvider] = useState<RemoteVoiceProvider>(() => remoteVoiceProvider());
   const [deviceVoice, setDeviceVoice] = useState(() => remoteSystemVoice(bot.id));
-  const [voices, setVoices] = useState<Array<{ id: string; label: string }>>([]);
+  const [voices, setVoices] = useState<Array<{ id: string; label: string; locale?: string }>>([]);
   const usesLocalSystem = localMacClient && deviceProvider === "system";
   // The bot's profile page (#2313): the voice rows sit in one plain card
   // under the rail's own label ("Voice"), like every other card there.
@@ -50,19 +50,22 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
         )}
         {usesLocalSystem && (
           <CompactRow label={t("botPanel.voice.voice")}>
-            <span data-voice-picker="" className="inline-flex min-w-0">
-              <PillSelect value={deviceVoice} ariaLabel={t("botPanel.voice.whose", { name: bot.name })}
-                onChange={(voice) => { setRemoteSystemVoice(bot.id, voice); setDeviceVoice(voice); }}
-                options={[
-                  { value: "", label: t("botPanel.voice.macDefault") },
-                  ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
-                  ...voices.map((voice) => ({ value: voice.id, label: voice.label })),
-                ]} />
-            </span>
-            <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}
-              aria-label={t("botPanel.voice.hear")} className={`${PILL} gap-1.5`}>
-              <Volume2 size={13} aria-hidden="true" /> {t("botPanel.voice.try")}
-            </button>
+            <VoiceAndTest>
+              <span data-voice-picker="" className={VOICE_NAME}>
+                <PillSelect value={deviceVoice} ariaLabel={t("botPanel.voice.whose", { name: bot.name })}
+                  onChange={(voice) => { setRemoteSystemVoice(bot.id, voice); setDeviceVoice(voice); }}
+                  options={[
+                    { value: "", label: t("botPanel.voice.macDefault") },
+                    ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
+                    // the language on its own line: a long name is cut, never the language
+                    ...voices.map((voice) => ({ value: voice.id, label: voice.label, ...(voice.locale ? { hint: voice.locale, triggerSuffix: voice.locale } : {}) })),
+                  ]} />
+              </span>
+              <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}
+                aria-label={t("botPanel.voice.hear")} className={`${PILL} shrink-0 gap-1.5 whitespace-nowrap`}>
+                <Volume2 size={13} aria-hidden="true" /> {t("botPanel.voice.try")}
+              </button>
+            </VoiceAndTest>
           </CompactRow>
         )}
         <DescribedRow label={t("botPanel.voice.read")} help={t("botPanel.voice.readHelp")}>

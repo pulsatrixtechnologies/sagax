@@ -21,6 +21,8 @@ struct SagaxWidgets: WidgetBundle {
         WorkingMonitorWidget()
         if #available(iOS 17.0, *) {
             BotWidget()
+            PinnedWidget()
+            DotWidget()
         }
     }
 }

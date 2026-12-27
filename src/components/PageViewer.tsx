@@ -1,3 +1,4 @@
+import { PanelRetry } from "./page-mode-panels/PageModePanel";
 // A published page, open (2026-10-28, the reference design's page view):
 // over its conversation as a full panel (ChatView), or in a system window of
 // its own (ArtifactStandaloneWindow). Where it opens is decided in one place,
@@ -33,6 +34,7 @@ import { Download, Highlighter, History, Loader2, Maximize2, MessageSquare, Mini
 import { cn } from "@/lib/cn";
 import { fadeOwnWindow } from "@/lib/morph-transition";
 import { t } from "@/lib/i18n";
+import { formatTimeOfDay } from "@/lib/time-of-day";
 import { relativeTime } from "@/lib/memory";
 import { PageArtifactFrame } from "./PageArtifactFrame";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
@@ -71,11 +73,12 @@ import { PageSharePopover } from "./PageShare";
 import { PageModeSide } from "./page-mode-panels/PageModeSide";
 import { designSwatches, MAX_ANNOTATIONS, republishBody, type Annotation, type DesignSystemEntry } from "./page-mode-panels/page-mode-data";
 import { useWidgetTheme } from "./WidgetFrame";
-import { encodeSkinTokens } from "@/lib/page-theme";
+import { usePageSkin } from "@/lib/page-look-sync";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
 import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
+import { shellCover, useMarkedRef } from "@/lib/shell-facts";
 import { PageSourceLine, usePageSource } from "./PageSource";
 import type { PageContextRef } from "../../shared/data-context";
 
@@ -129,7 +132,7 @@ export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
-export function PageTitlePill({ title, busy, onRename, glyph }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean; glyph?: ReactNode }) {
+export function PageTitlePill({ title, busy, onRename, glyph, conversation }: { conversation?: string; title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean; glyph?: ReactNode }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
@@ -137,7 +140,7 @@ export function PageTitlePill({ title, busy, onRename, glyph }: { title: string;
     if (await onRename?.(next)) setDraft(null);
   };
   const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
-  const label = <>{glyph ?? <PageGlyph size={18} />}<span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  const label = <>{glyph ?? <PageGlyph size={18} />}<span data-morph-title="" className="min-w-0 truncate">{conversation || title || t("pages.untitled")}</span></>;
   if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
@@ -190,6 +193,7 @@ export interface PageSurfaceProps {
   onClose(): void;
   /** The X's name: where it goes back to (Back to chat unless said). */
   closeLabel?: string;
+  backToThread?: boolean;
   focusClose?: boolean;
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
@@ -243,7 +247,7 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, install, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape, panel: botPanel }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, backToThread, focusClose, onChange, extraAction, install, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape, panel: botPanel }: PageSurfaceProps) {
   const dispatch = useStoreDispatch();
   const layoutPage = useInterfaceLayout().page;
   const policy = usePagesPolicy();
@@ -251,7 +255,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
   const [mode, setMode] = useState<PageMode | null>(null);
   const panel = pageModePanel(mode);
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ path: string; version: number } | null>(null);
+  const previewPath = preview?.path;
+  const copy = page && preview ? new Date(page.versions.find(entry => entry.n === preview.version)?.createdAt ?? page.updatedAt) : null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -264,6 +270,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const coverRef = useMarkedRef(rootRef, shellCover);
   const selectionRef = useRef<PageReadingPlace["selection"]>(null);
   useLayoutEffect(() => { fadeOwnWindow(rootRef.current); }, []);
   const look = useWidgetTheme(rootRef);
@@ -272,7 +279,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // Fullscreen API; the label follows enter/leave-full-screen.
   const { fullscreen, set: setFullscreen } = useOsFullscreen();
   // the person's skin goes with the theme: the page's default theme takes it
-  const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
+  const skin = usePageSkin(look);
 
   // own desktop window only: always-on-top via the narrow preload (#2046)
   const windowSelf = typeof window !== "undefined" ? window.artifactWindowSelf : undefined;
@@ -303,6 +310,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     onChangeRef.current?.(next);
   }, []);
 
+  const [retry, setRetry] = useState(0);
   const load = useCallback((asked?: number | null) => {
     let live = true;
     api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(pageId)}`)
@@ -318,7 +326,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       });
     return () => { live = false; };
   }, [pageId, update]);
-  useEffect(() => load(initialVersion ?? null), [load, initialVersion]);
+  useEffect(() => load(initialVersion ?? null), [load, initialVersion, retry]);
 
   // a new version of this page, as the app's live stream says (D-20261210-026):
   // the newest one this person is given, asked with their own rights
@@ -377,7 +385,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       .then((answer) => {
         if (!live) return;
         // only the page's own preview address is ever framed (previewSrc)
-        if (previewSrc(answer.version.previewPath)) { setPreviewPath(answer.version.previewPath); setFailed(false); }
+        if (previewSrc(answer.version.previewPath)) { setPreview({ path: answer.version.previewPath, version }); setFailed(false); }
         else setFailed(true);
       })
       .catch((cause) => {
@@ -385,7 +393,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         if (live) { setError(errorText(cause)); setFailed(true); }
       });
     return () => { live = false; };
-  }, [pageId, version, reloads, artifactPreview]);
+  }, [pageId, version, reloads, artifactPreview, retry]);
 
   const annotating = panel === "annotate";
   const ownWindow = follow && Boolean(windowSelf);
@@ -517,12 +525,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
-    <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+    <div ref={coverRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
-      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel} lead={lead}
+      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel} backToThread={backToThread} lead={lead}
         closeAfterActions focusClose={focusClose} variant={layoutPage.header}
         trailing={pane ? <PageTabTrailing panel={botPanel} fullscreen={<PageFullscreenButton fullscreen={inFullscreen} toggle={() => (inFullscreen ? leaveMode() : applyMode("fullscreen"))} />} /> : undefined}
-        title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
+        title={<PageTitlePill title={title} {...(backToThread && ask ? { glyph: ask.avatar, conversation: ask.botName } : {})} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
           {mode && (
             <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
@@ -576,7 +584,10 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           {(error || capsShown) && !gone && !(failed && !src) && (
             <div>
               <PageCapabilityStrip broker={broker} />
-              {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
+              {failed && src && copy ? <div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-ink">
+                {t("page.savedCopy", { time: formatTimeOfDay(copy.getHours() * 60 + copy.getMinutes()) })}
+                <PanelRetry onRetry={() => { setError(""); setFailed(false); setRetry(n => n + 1); }} />
+              </div> : error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
             </div>
           )}
           {!gone && <PageSourceLine source={source} />}

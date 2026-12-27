@@ -146,7 +146,12 @@ export const VIDEO_FRAME_MAX = 1024 * 1024;
  * bound an incomplete frame. */
 export const CODEC_LINE_MAX = 256;
 
+export const SCREEN_ID_MAX = 128;
+export const SCREEN_ID = new RegExp("^[!-~]{1," + SCREEN_ID_MAX + "}$");
+
 export interface HelperMeta {
+  screens?: { id: string; name: string }[];
+  screen?: string;
   /** Remote virtual screen size in pixels, for the viewer's aspect ratio. */
   w: number;
   h: number;
@@ -292,7 +297,19 @@ function parseMeta(payload: Uint8Array): HelperMeta | null {
     if (typeof w !== "number" || typeof h !== "number" || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 || w > 1_000_000 || h > 1_000_000) {
       return null;
     }
-    return { w: Math.round(w), h: Math.round(h) };
+    const meta: HelperMeta = { w: Math.round(w), h: Math.round(h) };
+    if (Array.isArray(record.screens)) {
+      const seen = new Set(["all"]);
+      meta.screens = [];
+      for (const item of record.screens) {
+        if (typeof item?.id !== "string" || !SCREEN_ID.test(item.id) || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const name = typeof item.name === "string" ? item.name.trim().slice(0, SCREEN_ID_MAX) : "";
+        meta.screens.push({ id: item.id, name: name || item.id });
+      }
+      meta.screen = typeof record.screen === "string" && seen.has(record.screen) ? record.screen : "all";
+    }
+    return meta;
   } catch {
     return null;
   }

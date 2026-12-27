@@ -10,24 +10,18 @@
 // - the reader's bar (server/pages/published-pages-render.ts readerBar): a small
 //   stylesheet of `--sb-*` variables, light, and dark by the reader's
 //   system, the same rule #1551 gives a reading link's frame;
-// - the page's frame (pageThemeCss `schemes`), so a reader always sees the
-//   page in its author's colors.
+// - the page's frame (pageThemeCss `schemes`): a reader with a look of their
+//   own sees the page in it, anyone else in its author's.
 //
 // Pure: no DOM, read by the server, the app and the reader's script.
 import { botAccentVars, normalizeHex } from "./bot-accent-colors.ts";
-import { WIDGET_THEME_TOKENS, fallbackWidgetTokens, safeTokenValue, type WidgetThemeTokens } from "./widget-kit.ts";
+import { WIDGET_THEME_TOKENS, fallbackWidgetTokens, safeTokenValue, type WidgetThemeToken, type WidgetThemeTokens } from "./widget-kit.ts";
 
-/** The app tokens a page look carries: the content theme's (#1551) plus
- * what the bar draws its buttons and corners with. */
-export const PAGE_LOOK_TOKENS = [
-  ...WIDGET_THEME_TOKENS,
-  "--color-app",
-  "--color-control",
-  "--color-popover-border",
-  "--color-accent-border",
-] as const;
+/** The app tokens a page look carries: the content theme's, whose colors
+ * hold what the bar draws its buttons with too. */
+export const PAGE_LOOK_TOKENS = WIDGET_THEME_TOKENS;
 
-export type PageLookToken = (typeof PAGE_LOOK_TOKENS)[number];
+export type PageLookToken = WidgetThemeToken;
 export type PageLookTokens = Partial<Record<PageLookToken, string>>;
 export type PageLookScheme = "light" | "dark";
 
@@ -43,8 +37,8 @@ export interface PageLook {
   botAccent?: boolean;
 }
 
-/** At most this many characters of a stored look (JSON). */
-export const PAGE_LOOK_MAX = 8 * 1024;
+/** At most this many characters of a look the app sends (JSON). */
+export const PAGE_LOOK_MAX = 48 * 1024;
 
 const SKIN_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
@@ -84,8 +78,8 @@ export function sanitizePageLook(value: unknown): PageLook | null {
 }
 
 const FALLBACK_EXTRA: Record<PageLookScheme, Partial<Record<PageLookToken, string>>> = {
-  light: { "--color-app": "#f6f6f6", "--color-control": "#f2f2f2", "--color-popover-border": "#c4c4c4", "--color-accent-border": "#2a78d6", "--radius-lg": "0.5rem", "--radius-xl": "0.75rem" },
-  dark: { "--color-app": "#121212", "--color-control": "#1f1f1f", "--color-popover-border": "#4a4a4a", "--color-accent-border": "#f5f5f5", "--radius-lg": "0.5rem", "--radius-xl": "0.75rem" },
+  light: { "--color-app": "#f6f6f6", "--color-control": "#f2f2f2", "--color-popover-border": "#c4c4c4", "--color-accent-border": "#2a78d6" },
+  dark: { "--color-app": "#121212", "--color-control": "#1f1f1f", "--color-popover-border": "#4a4a4a", "--color-accent-border": "#f5f5f5" },
 };
 
 /** The person's tokens for one scheme, complete: theirs over the fallback
@@ -95,7 +89,7 @@ const FALLBACK_EXTRA: Record<PageLookScheme, Partial<Record<PageLookToken, strin
  * both. Pure. */
 export function lookTokens(look: PageLook | null | undefined, scheme: PageLookScheme, botColor?: string | null): PageLookTokens {
   const own = look?.[scheme] ?? look?.[scheme === "light" ? "dark" : "light"];
-  const base: PageLookTokens = { ...FALLBACK_EXTRA[scheme], ...fallbackWidgetTokens(scheme) };
+  const base: PageLookTokens = { ...fallbackWidgetTokens(scheme), ...FALLBACK_EXTRA[scheme] };
   const merged: PageLookTokens = { ...base, ...(own ? sanitizeLookTokens(own) : {}) };
   if (look?.botAccent && botColor) {
     const panel = normalizeHex(merged["--color-panel"]);

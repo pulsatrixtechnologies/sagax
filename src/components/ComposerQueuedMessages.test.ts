@@ -14,6 +14,12 @@ import { citationAttachment, createCitationTextSelector, serializeCitation } fro
 
 const oneItem = [{ queueId: "q1", text: "actually stop at 10\nand use the smaller model" }];
 
+it("names the application on its waiting message", () => {
+  const items = [{ queueId: "q1", text: "Review logs", application: "Nimbus" }];
+  const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, { items, onCancel: () => {} }));
+  expect(markup).toContain(">Nimbus · Review logs</span>");
+});
+
 describe("composerCanSteerQueuedMessages", () => {
   it("offers Steer only while this unlocked conversation is live and waiting", () => {
     expect(composerCanSteerQueuedMessages(true, false, 1)).toBe(true);

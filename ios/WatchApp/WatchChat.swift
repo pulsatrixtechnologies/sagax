@@ -10,6 +10,10 @@ struct WatchChat: View {
     var presence: WatchBotRow?
     var waitingCount = 0
     var flight = WatchFlight(elapsed: WatchRise.duration, returning: false)
+    var dotAction: DotAction? = nil
+    var dotOrder = UILayout.Zone.dotWatch.items
+    @State private var readingDot = false
+    @State private var beganDictation = false
     var navigate: ((WatchMore) -> Void)?
     @State private var more = false
     @State private var pending: WatchMore?
@@ -67,7 +71,7 @@ struct WatchChat: View {
         return String(localized: "Thanks!")
     }
 
-    var body: some View {
+    private var conversation: some View {
         VStack(spacing: WatchCardTokens.compactSpace) {
             if presence != nil {
                 VStack(spacing: 1) {
@@ -105,7 +109,7 @@ struct WatchChat: View {
                 WatchTalkStatus(talk: talk)
             }
 
-            if presence == nil {
+            if presence == nil && (dotAction == nil || !call.isActive) {
                 HStack(spacing: WatchCardTokens.smallSpace) {
                     Button("Reply") { compose() }
                         .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
@@ -127,6 +131,85 @@ struct WatchChat: View {
                 .offset(y: 60 * (1 - flight.travel))
             }
         }
+    }
+
+    private var dotIdentity: some View {
+        Button { readingDot = false } label: {
+            HStack(spacing: 4) {
+                MascotCharacterView(bot: bot, size: 22)
+                Text(verbatim: bot.name).font(.caption.bold()).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }.buttonStyle(.plain)
+    }
+
+    private var dotPrimary: WatchCardControlStyle {
+        WatchCardControlStyle(fill: Color(palette.accent), ink: Color(palette.accentInk))
+    }
+
+    private var dotActions: some View {
+        VStack(spacing: 8) {
+            if let unsent {
+                if dotOrder.contains("dotIdentity") { dotIdentity }
+                ScrollView { Text(verbatim: unsent.text).frame(maxWidth: .infinity) }
+                Text("Send failed").foregroundStyle(.red).font(.caption)
+                Button("Retry", systemImage: "arrow.clockwise") { Task { await send(unsent) } }
+                    .buttonStyle(dotPrimary)
+            } else if sending {
+                ProgressView()
+            } else {
+                let rows = DotAction.rows(dotOrder)
+                ForEach(rows, id: \.self) { row in
+                    if row == ["dotIdentity"] {
+                        dotIdentity
+                    } else if row == ["dotRead"] {
+                        Button("Read thread", systemImage: "message") { readingDot = true }
+                            .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
+                    } else {
+                        HStack {
+                            ForEach(row, id: \.self) { item in
+                                if item == "dotDictate" && !call.isActive {
+                                    Button("Dictate", systemImage: "mic") { compose() }
+                                        .buttonStyle(dotPrimary)
+                                } else if item == "dotCall" && (call.offered || call.isActive) {
+                                    Button("Call", systemImage: "phone") { navigate?(.call) }
+                                        .labelStyle(.iconOnly)
+                                        .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
+                                        .frame(width: WatchCardTokens.controlTarget)
+                                }
+                            }
+                        }
+                    }
+                    if row != rows.last { Spacer(minLength: 0) }
+                }
+            }
+        }
+        .font(.caption.bold())
+        .task {
+            #if DEBUG
+            if WatchDemo.screen == "dot-failed", unsent == nil {
+                unsent = Draft(text: String(localized: "I’ll take care of it."), threadId: activeThreadId, typed: true)
+            }
+            #endif
+            if dotAction == .dictate && !beganDictation && !call.isActive {
+                beganDictation = true
+                compose()
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if dotAction != nil {
+                VStack(spacing: 4) {
+                    if readingDot {
+                        if dotOrder.contains("dotIdentity") { dotIdentity }
+                        conversation
+                    } else { dotActions }
+                }
+            } else { conversation }
+        }
+
         .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
         .sheet(isPresented: $more, onDismiss: {
             if let pending { navigate?(pending) }
@@ -161,7 +244,7 @@ struct WatchChat: View {
                 TextFieldLink("Reply") { text in submitInput(text) }
             }
         }
-        .navigationTitle(presence == nil ? bot.name : "")
+        .navigationTitle(presence == nil && dotAction == nil ? bot.name : "")
         .tint(presence == nil ? Color(palette.accentText) : .white)
         .task(id: session.identity) {
             await talk.check(bot: bot, client: session.client)
@@ -255,7 +338,7 @@ struct WatchChat: View {
                         WatchTypingIndicator(accent: Color(palette.accent))
                     }
                     Color.clear.frame(height: 0).id("latest")
-                    if presence == nil || meeting.isLive(botId: bot.id) {
+                    if dotAction == nil && (presence == nil || meeting.isLive(botId: bot.id)) {
                         conversationLinks.padding(.top, WatchCardTokens.inset)
                     }
                 }
@@ -412,6 +495,7 @@ struct WatchChat: View {
             _ = try await client.send(text: draft.text, to: .bot(id: bot.id, threadId: draft.threadId), sendId: draft.sendId, options: SendOptions(typed: draft.typed))
             guard session.identity == identity else { return }
             unsent = nil
+            if dotAction != nil { readingDot = true }
             await refresh()
         } catch {
             guard session.identity == identity else { return }

@@ -4,7 +4,6 @@
 // environments, sessions, requests, rooms, integrations, messages...). The
 // factory takes the server's singletons as deps (server/host/README.md,
 // rule 1); index.ts keeps the two later pushes and the leaf host getter.
-import * as tts from "../tts/index.ts";
 import { runMacAppCall } from "../../electron/mac-apps.mjs";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured } from "../../shared/credential-request.ts";
@@ -39,7 +38,7 @@ import { bindImessageMessage } from "../imessage/imessage-cards.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { readMessagesSettings } from "../imessage/imessage-settings.ts";
 import { idempotencyKeyOf } from "../index-leaves/delegateOnRuntime.ts";
-import { createOrgMembersRoutes } from "../index-leaves/orgMembersRoutes.ts";
+import { createOrgReadRoutes } from "../index-leaves/orgUsageRoutes.ts";
 import { validatePageActions } from "../index-leaves/pageActionsHost.ts";
 import { addDisabledMcpServer } from "../mcp/mcp-registry.ts";
 import { updateGroupMemory } from "../memory/group-memory.ts";
@@ -99,7 +98,7 @@ import { createRoutineCitedPathWarnings } from "../routines/routine-cited-paths-
 import { createRoutineTurnRule, createRoutineTurnSubmit } from "../routines/routine-turn-submit.ts";
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { misusePathRefusal, misuseRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
-import { safetyArm, safetyPermissionEffect, safetyToolHold } from "../safety/safety-review.ts";
+import { callAsksItself } from "../request-pipeline/unproven-action.ts"; import { safetyArm, safetyPermissionEffect, safetyToolHold } from "../safety/safety-review.ts";
 import { workspaceDiskWarning } from "../sandbox/sandbox-bot-folder.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
 import { bundledKnowledgeIndex } from "../self-knowledge/self-knowledge.ts";
@@ -245,7 +244,7 @@ import type { createTurnOrigin } from "../index-leaves/turnOrigin.ts";
 import type { createTurnPluginFolders } from "../index-leaves/turnPluginFolders.ts";
 import type { createUpdateChannel } from "../index-leaves/updateChannel.ts";
 import type { createUserComputerSpeaking } from "../index-leaves/userComputerSpeaking.ts";
-import type { createVoiceFor } from "../index-leaves/voiceFor.ts";
+import { botNoteVoice, createSpeakVoiceNote, type createVoiceFor } from "../index-leaves/voiceFor.ts";
 import type { InternalCapability } from "../index-types.ts";
 import type { createMailInboundArea } from "../mail/inbound-area.ts";
 import type { ManagedDesktopPolicy } from "../managed-policy.ts";
@@ -850,7 +849,7 @@ const INTERNAL_ROUTES = [
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
   // sagax_web_search and start_research: one search step, the person's own
   // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
-  ...personSearchRoutes.internal, createOrgMembersRoutes(getLeafHost, connectorsTurnPrincipal), // #9743: list_org_members
+  ...personSearchRoutes.internal, ...createOrgReadRoutes(getLeafHost, connectorsTurnPrincipal, turnPersonAt), // #9743: list_org_members, #9762: org_usage
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -1086,6 +1085,8 @@ const INTERNAL_ROUTES = [
     },
   }),
   createBotTaskInternalRoutes({
+    dataDir: DATA_DIR,
+    changed: (botId, threadId, audience) => broadcast({ kind: "bot.tasks", botId, threadId, audience }),
     tasks: () => botTaskStore,
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId
@@ -1903,21 +1904,8 @@ const INTERNAL_ROUTES = [
     orgXaiMediaGiven,
     turnMediaPrincipal,
     botOwner: (bot) => effectiveBotOwner(bot),
-    speakVoiceNote: async ({ text, voice, principalId, organizationXaiGiven }) => {
-      try {
-        const resolved = await voiceFor(cfg, principalId, organizationXaiGiven);
-        const audio = await tts.speak(resolved.cfg, text, voice, undefined, resolved.access);
-        return { bytes: Buffer.from(audio.bytes), mime: audio.mime };
-      } catch (error) {
-        if (error instanceof tts.NoVoiceConfigured) return { error: { status: 409, message: error.message } };
-        if (error instanceof tts.XaiVoiceNotGiven) return { error: { status: 403, message: error.message, cause: error.code } };
-        const status = (error as { status?: number }).status;
-        if (typeof status === "number" && status >= 400 && status < 500) {
-          return { error: { status, message: error instanceof Error ? error.message : "voice note failed" } };
-        }
-        throw error;
-      }
-    },
+    noteVoice: (bot, owner) => botNoteVoice(getLeafHost(), bot, owner),
+    speakVoiceNote: createSpeakVoiceNote(() => cfg, voiceFor),
     requireActive: (capability) => {
       const live = [...internalCapabilities.values()].find((current) =>
         current.botId === capability.botId && current.threadId === capability.threadId && current.generation === capability.generation);
@@ -1940,7 +1928,7 @@ const INTERNAL_ROUTES = [
     safetyPrincipal,
     misuseActor,
     safetyReviewer,
-    safetyToolHold,
+    safetyToolHold, callAsksItself: (threadId, tool, args) => callAsksItself(getLeafHost(), threadId, tool, args),
     perspicaxMounted: (capability) => Boolean(deps.perspicaxMcp()?.hasMounted(capability.threadId, capability.generation, capability.botId)),
     perspicaxRelay: (input) => deps.perspicaxMcp()!.relay(input),
     // #5138: a file a connector returns lands in the person's own place

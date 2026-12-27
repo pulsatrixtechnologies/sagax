@@ -15,15 +15,24 @@ struct DesktopSkinFamilies: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     @ObservedObject private var themes = ThemeStore.shared
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     /// The iPad's own light or dark (Auto follows it).
     @Environment(\.colorScheme) private var colorScheme
 
     private var selection: ThemeSelection { themes.effective }
     private var client: CompanionClient? { session.settingsClient }
 
+    /// The reference layout's page opens on these tiles alone.
+    var tilesOnly = false
+
     var body: some View {
         let state = current
-        VStack(alignment: .leading, spacing: 4) {
+        let tiles = Theme.isGrok ? prefs.uiLayout.visible(.appearanceChoices) : []
+        if tilesOnly {
+            GrokAppearanceTiles(mode: state.mode, offers: { offers($0, state.place.variant) }) { wear(state.place.variant, mode: $0) }
+                .frame(maxWidth: 480)
+                .padding(.top, 10)
+        } else { VStack(alignment: .leading, spacing: 4) {
             DesktopSkinFamilyGrid(families: families, state: state, depth: depth, texture: texture) { family, variant in
                 wear(variant, mode: ThemeSelection.carry(state.mode, to: variant, worn: state.place.scheme))
             }
@@ -63,21 +72,26 @@ struct DesktopSkinFamilies: View {
                         ) { themes.chooseTexture($0, client: client) }
                     }
                 }
-                row(title: Text("Mode"), pill: true) {
+                if !tiles.contains("skinMode") { row(title: Text("Mode"), pill: true) {
                     let variant = state.place.variant
                     let modes: [SkinModeChoice] = selection.mode == .computer ? [.light, .dark] : SkinModeChoice.allCases
                     DesktopPillSelect(
                         options: modes.filter { mode in
-                            mode == state.mode || (mode == .auto ? variant.followsSystem : variant.schemes.contains(mode == .light ? .light : .dark))
+                            mode == state.mode || offers(mode, variant)
                         }.map { ($0, AppStrings.localized(modeTitle($0))) },
                         selection: state.mode,
                         label: Text("Mode"),
                         identifier: "desktop-settings.skin-mode"
                     ) { wear(variant, mode: $0) }
-                }
+                } }
             }
         }
-        .accessibilityIdentifier("desktop-settings.skin-families")
+        .accessibilityIdentifier("desktop-settings.skin-families") }
+    }
+
+    private func offers(_ mode: SkinModeChoice, _ variant: SkinVariant) -> Bool {
+        if mode == .auto { return selection.mode != .computer && variant.followsSystem }
+        return variant.schemes.contains(mode == .light ? .light : .dark)
     }
 
     private func modeTitle(_ mode: SkinModeChoice) -> String {
@@ -147,6 +161,8 @@ struct DesktopSkinFamilies: View {
         let scheme = current.place.scheme
         return SkinFamily.all.filter { family in
             if family.id == .phone { return worn == .phone }
+            // the iPhone's own layout
+            if family.id == .duet { return false }
             if family.id != worn && family.variants(for: scheme).isEmpty { return false }
             return family.id != .retro98 || worn == .retro98 || themes.retroUnlocked
         }

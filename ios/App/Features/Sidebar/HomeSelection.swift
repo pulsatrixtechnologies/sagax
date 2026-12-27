@@ -95,11 +95,11 @@ struct HomeSelectionBar: View {
         .themedSheet(isPresented: $model.editing) {
             BulkEditBotsSheet(botIds: selected.map(\.id))
         }
-        .confirmationDialog(
+        .themedConfirmation(
             String(localized: "Archive \(archivable.count) selected bots?"),
-            isPresented: $model.confirmingArchive, titleVisibility: .visible
+            isPresented: $model.confirmingArchive
         ) {
-            Button(String(localized: "Archive"), role: .destructive) { archive(archivable) }
+            Button(String(localized: "Archive"), role: Theme.undoableRole) { archive(archivable) }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text("They leave the sidebar and keep everything. Restore them any time from Archived bots.")

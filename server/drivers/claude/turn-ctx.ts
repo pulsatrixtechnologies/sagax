@@ -50,6 +50,7 @@ export type ClaudeTurnCtx = SendTurnDeps & {
   settings: Record<string, unknown>;
   cwd: string;
   commandCwd: string | undefined;
+  settingsProfile?: string;
   contract: unknown;
   argsKey: string;
   turnModel: string | null | undefined;

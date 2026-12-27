@@ -115,6 +115,11 @@ describe("shared/human-id", () => {
 describe("no UUID on screen", () => {
   setLocale("en");
 
+  it("Apps never shows the team id as the Telegram team name", async () => {
+    const { AppConnections } = await import("@/components/plugins/AppConnections");
+    expectNoUuid(visibleText(createElement(AppConnections, { team: { id: THREAD_ID, name: THREAD_ID }, back: () => {} })));
+  });
+
   it("My computers names a session even when its host, bot and account are opaque ids", () => {
     const { session } = computersFixture();
     const text = visibleText(createElement(RemoteSessionRowView, {
@@ -295,7 +300,7 @@ describe("no UUID on screen", () => {
 
   it("Reach me names channels and the Telegram bot by its @username, never an id (2026-10-26)", () => {
     const view = reachMeFrom({ saved: true, settings: { channels: ["telegram", "sms"], smsNumber: "+15145550123", hours: { always: true } }, channels: { telegram: { ready: true, connected: true, username: "my_sagax_bot" }, sms: { ready: false, reason: `bot ${BOT_ID}` } } });
-    const actions = { onSave: async () => ({ ok: true as const }), onTelegramConnect: async () => ({ ok: true as const }), onTelegramDisconnect: async () => {} };
+    const actions = { onSave: async () => ({ ok: true as const }), onTelegramConnect: async () => ({ ok: true as const }), onTelegramDisconnect: async () => {}, onTeamsChannelConnect: async () => ({ ok: true as const }), onTeamsChannelDisconnect: async () => {} };
     const text = visibleText(createElement(BotReachMeCard, { view, actions }));
     expectNoUuid(text);
     expect(text).toContain("@my_sagax_bot");

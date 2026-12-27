@@ -26,6 +26,9 @@ final class ServerTextTests: XCTestCase {
             XCTAssertNotEqual(value, sentence, "a catalog-known sentence is looked up under its catalog key")
             XCTAssertFalse(value.contains("\u{2014}"))
         }
+        for key in ["Approval needed", "Bot's computer", "New thread", "Page saved: %@"] + QuickReply.defaults.map(\.title) {
+            XCTAssertNotEqual(lookup(key), key, key)
+        }
         let unknown = "disk is 100% full"
         XCTAssertNil(strings[unknown])
         XCTAssertEqual(ServerText.localized(unknown, lookup: lookup), unknown)
@@ -47,6 +50,11 @@ final class ServerTextTests: XCTestCase {
         XCTAssertEqual(ServerText.stoppedTurn("no activity for 20 minutes, so the turn was stopped"), "No activity for 20 minutes, so the turn was stopped.")
         XCTAssertNotNil(ServerText.stoppedTurn("the command `npm test` ran for 12 minutes without finishing and looks stuck, so the turn was stopped"))
         XCTAssertNil(ServerText.stoppedTurn("the engine stopped"))
+    }
+
+    func testOnlyPageReceiptsMatch() {
+        XCTAssertEqual(ServerText.savedPage("Page saved: Board"), "Page saved: Board")
+        XCTAssertNil(ServerText.savedPage("Please confirm Page saved: Board"))
     }
 
     func testTeamNoteCounts() {

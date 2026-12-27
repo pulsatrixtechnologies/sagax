@@ -303,7 +303,7 @@ interface MarkdownLinkSpan {
   /** exact source text of the run */
   raw: string;
   /** a markdown link to a thread: label plus parsed address when valid */
-  link?: { label: string; address: ThreadRefAddress | null };
+  link?: { label: string; destination: string; address: ThreadRefAddress | null };
   /** inline or fenced code: quoted text, never rewritten */
   code?: boolean;
 }
@@ -399,7 +399,7 @@ function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
     if (open && tail) {
       flush();
       const raw = rest.slice(0, open[0].length + tail.tail);
-      spans.push({ raw, link: { label: open[1], address: parseThreadRefUrl(tail.destination) } });
+      spans.push({ raw, link: { label: open[1], destination: tail.destination, address: parseThreadRefUrl(tail.destination) } });
       at += raw.length;
       continue;
     }
@@ -426,6 +426,7 @@ export function serializeThreadRefs(text: string, threads: ThreadRefCandidate[],
  * message holds: a canonical markdown link (label shown, dead link kept as
  * raw text) and a #Title mention (the person's own spelling). */
 export interface ThreadRefDisplaySpan {
+  documentUrl?: string;
   text: string;
   ref?: ResolvedThreadRef;
 }
@@ -434,6 +435,11 @@ export function splitThreadRefsForDisplay(text: string, threads: ThreadRefCandid
   const spans: ThreadRefDisplaySpan[] = [];
   for (const span of splitThreadLinkMarkdown(text)) {
     if (span.link) {
+      const { destination, label } = span.link;
+      if (/^\/api\/threads\/[\w%!.~*'()-]+\/files\/[\w%!.~*'()-]+$/.test(destination)) {
+        spans.push({ text: unescapeThreadLabel(label), documentUrl: destination });
+        continue;
+      }
       const ref = span.link.address ? resolveThreadRefAddress(threads, span.link.address, currentBotId) : null;
       spans.push(ref ? { text: unescapeThreadLabel(span.link.label), ref } : { text: span.raw });
     } else if (span.code) {

@@ -169,7 +169,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // "Me joindre": the person's own channels and hours for this bot (each
   // person chooses for themself, no admin); Telegram's token is write only
   { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/reach-me$/ },
-  { methods: ["POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/telegram$/ },
+  { methods: ["POST", "DELETE"], path: /^\/api\/(?:bots\/[\w-]+\/reach-me\/(?:telegram|teams-channel)|me\/telegram-groups)$/ },
   { methods: ["POST", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/reach-me\/whatsapp\/link$/ },
   // Watch and take over the bot's saved browser. The handler checks the
@@ -232,9 +232,9 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // Connect apps > Tailscale: the person's bot computer joins their tailnet.
   { methods: ["GET", "DELETE"], path: /^\/api\/me\/tailscale$/ },
   { methods: ["POST"], path: /^\/api\/me\/tailscale\/(setup|join|refresh|disconnect)$/ },
-  // The person's own OpenAPI document (server/routes/openapi-connector.ts).
-  // Their bots only. No admin right. Header values are never answered.
-  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/openapi$/ },
+  // The person's own OpenAPI document and iCloud calendar (server/host/person-own-routes.ts).
+  // Their bots only. No admin right. Header values and the password are never answered.
+  { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/(?:openapi|icloud-calendar(?:\/credentials)?)$/ },
   // The person's YAML workflows (server/routes/workflows.ts). No admin right.
   // Steps do not start a model turn. An approval waits for their answer.
   { methods: ["GET", "PUT"], path: /^\/api\/me\/workflows$/ },
@@ -356,7 +356,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // MEMORY.md, memory/ topics, the journal and its revert, upkeep and tidy.
   // Same gate as the Soul edit, checked in the handler: a member keeps the
   // memory of their own bots without an admin.
-  { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/memory$/ },
+  { methods: ["GET", "PUT"], path: /^\/api\/bots\/[\w-]+\/memory(?:\/source)?$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal|upkeep|semantic)$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal\/[\w-]+\/revert|tidy|rename|import)$/ },
@@ -428,12 +428,15 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-posts\/[\w-]{1,80}\/[\w-]{1,64}$/ },
   // #4894: the X account a draft card shows the bot posting as
   { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/x-account$/ },
-  // published pages: a person's own pages only (server/routes/published-pages.ts
-  // checks the owner on every call; a bot's shell never publishes)
+  // published-pages.ts checks page ownership. A bot's shell never publishes.
   { methods: ["GET"], path: /^\/api\/pages$/ },
   // page-session checks edit access on upgrade and ownership on reset.
   { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
+  { methods: ["GET", "POST"], path: /^\/api\/pages\/[\w-]+\/board$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
+  { methods: ["PUT"], path: /^\/api\/pages\/(?:look|sync)$/, feature: "orgDirectory" },
+  { methods: ["PATCH"], path: /^\/api\/pages\/sync\/[\w-]+$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/pages\/sync\/(?:all|[\w-]+\/resolve)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft
@@ -444,8 +447,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/(?:capabilities|viewer|data\/[\w-]+)$/ },
   // #6378: Refresh now on the person's own app (the handler: its person only, never a bot's act copy)
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-refresh$/ },
-  // the reader's own answer to an Ask first card of a data read (never a
-  // bot's act copy: the handler refuses it)
+  // Only the reader may answer a data read card. The handler refuses a bot's act copy.
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/data-approvals\/[\w-]+$/ },
   // "Always allow this site" on a page's link card: the reader's own (the
   // handler refuses a bot's act copy), read, kept or forgotten
@@ -715,7 +717,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/skills\/[a-z0-9-]+$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/skills\/[a-z0-9-]+\/(?:share|unshare|review)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/skills\/[a-z0-9-]+\/files$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/skills\/orphans\/[a-z0-9-]+\/recover$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/skills\/orphans\/[a-zA-Z0-9-]+\/recover$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/skill-template$/, feature: "orgDirectory" },
   // Skills > Upload (server/routes/bot-skill-upload.ts): same rights as the
   // skills routes, checked in the handler.
@@ -794,9 +796,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/instances$/, feature: "orgDirectory" },
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/reset$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/update$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/me\/server-environment\/power$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/me\/server-environment\/(?:reset|update|power)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
   // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },
@@ -913,7 +913,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume)$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume|link)$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

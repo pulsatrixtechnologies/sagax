@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, type DesktopBridgeOperation, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
@@ -109,6 +109,25 @@ describe("the person's devices", () => {
     await expect(bridges.request(BOB, shell, () => true, undefined, undefined, context)).rejects.toMatchObject({ code: "not_connected" });
     await expect(bridges.request(BOB, shell, () => true, undefined, mac.id, context)).rejects.toMatchObject({ code: "not_connected" });
     expect(await bridges.poll(mac.id, "ada-now", secret, 0)).toBeNull();
+  });
+
+  it("a path to the person's private network follows the same rule and card, for them only (#9928)", async () => {
+    const { bridges, mini } = setup();
+    const turn = { botId: "b1", threadId: "t1" };
+    const asked = vi.fn(async () => true);
+    bridges.setAskHook(asked);
+    expect(await bridges.allows(ADA, mini.id, turn)).toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+    bridges.setAccess(ADA, mini.id, "ask");
+    expect(await bridges.allows(ADA, mini.id, turn)).toBe(true);
+    asked.mockResolvedValueOnce(false);
+    expect(await bridges.allows(ADA, mini.id, turn)).toBe(false);
+    bridges.setAccess(ADA, mini.id, "never");
+    expect(await bridges.allows(ADA, mini.id, turn)).toBe(false);
+    expect(asked).toHaveBeenCalledTimes(2);
+    bridges.setAccess(ADA, mini.id, "always");
+    expect(await bridges.allows("pr_99999999-9999-4999-8999-999999999999", mini.id, turn)).toBe(false);
+    expect(await bridges.allows(null, mini.id, turn)).toBe(false);
   });
 
   it("honors a device revocation while a bot approval is pending", async () => {

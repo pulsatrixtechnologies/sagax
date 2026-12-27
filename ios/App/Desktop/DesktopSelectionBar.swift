@@ -198,10 +198,9 @@ struct DesktopSelectionPrompts: ViewModifier {
         let take = DesktopSelectionActions.archivable(model.selection.chosen(in: session.state.bots), session: session)
         let countText = String(take.count)
         return content
-            .confirmationDialog(
+            .themedConfirmation(
                 Text("Archive \(countText) selected bots?"),
-                isPresented: $model.archivingSelection,
-                titleVisibility: .visible
+                isPresented: $model.archivingSelection
             ) {
                 Button("Archive") {
                     model.archivingSelection = false

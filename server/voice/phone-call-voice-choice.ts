@@ -9,6 +9,7 @@ import { effectiveVoiceChoice, isCatalogVoiceProvider, voiceProviderLabel, type 
 import { personLanguageCode } from "../people/person-words.ts";
 import { catalogVoiceIn } from "../tts/catalog-voice-words.ts";
 import type { LocalVoiceEngine } from "./local-realtime-socket.ts";
+import { botListenerPreference } from "./shared-bot-speech.ts";
 import { candidateProvider, type VoiceKeyCandidate } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker, VoiceTarget } from "./voice-mode-types.ts";
 import { onThisKey, resolveVoiceKeys, usageModel } from "./voice-mode.ts";
@@ -40,7 +41,7 @@ export function slowCallVoice(deps: CallVoiceDeps, speaker: VoiceSpeaker, target
 /** The bot's own speech and hearing, from the app's voice routing: its
  * primary voice, then the backup its settings name (D-20261215-007). */
 export async function callVoiceFor(deps: CallVoiceDeps, speaker: VoiceSpeaker, target: VoiceTarget, language: string | undefined): Promise<CallVoice> {
-  const settings = cleanVoiceModeSettings(parsed(deps.voice.preference?.(speaker)));
+  const settings = cleanVoiceModeSettings(parsed(botListenerPreference(deps.voice, deps.voice.preference?.(speaker), target)));
   const choice = effectiveVoiceChoice(settings, target.botId);
   const spoken = language ?? target.language ?? (settings.language !== "auto" ? settings.language : undefined);
   const made = await voiceOf(deps, speaker, target, choice, spoken, choice.tts);

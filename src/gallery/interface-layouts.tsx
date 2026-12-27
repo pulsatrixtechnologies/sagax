@@ -10,12 +10,17 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
- * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window; it closes as in the app)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=reach|reach-call|reach-file (what an email's run asks at Full access)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
+ * &words=1 (with &card=routine or &card=approval: the card's yes covers its words, wire.ts `wholeText`, &routine= steps
+ * long; every answer is kept on window.__answers; &facts=<n> gives the approval card n more lines of detail between its
+ * words and its answers; &rule=1 lets the routine card offer "Always allow", and once allowed it is drawn as its schedule)
+ * &late=1 (with &card=approval: the card is left out at first and comes when a test calls window.__bringCard(), as a
+ * card that comes while something lies over the page)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
@@ -89,6 +94,11 @@ window.fetch = async (input, init) => {
   if (version) return reply({ version: { n: Number(version[1]), kind: "html", title: pageTitle, state: "published", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
   if (/^\/api\/pages\/[^/]+$/.test(url.pathname)) return reply({ page: pageSummary() });
   if (url.pathname.includes("/annotations") || url.pathname.includes("/comments")) return reply({ annotations: [], comments: [] });
+  // &rule=1: the routine its card made, as its schedule reads it
+  if (url.pathname === "/api/routines/routine-invoices") return reply({
+    routine: { id: "routine-invoices", botId: "atlas", name: fr ? "Factures" : "Invoices", prompt: "", enabled: true, target: "bot", runOn: "maus", durationMinutes: 5, schedule: { type: "daily", time: "09:00", weekdays: [1, 4] }, nextRunAt: at, updatedAt: 1, createdAt: 1, canEdit: true, canRun: true },
+    summary: fr ? "Tous les lundis et jeudis à 9 h." : "Every Monday and Thursday at 9:00 AM.", dates: [Date.UTC(2027, 0, 4, 14), Date.UTC(2027, 0, 7, 14)], timeZone: "America/Toronto",
+  });
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -180,6 +190,11 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+/** A card whose yes covers its words (wire.ts `wholeText`), for the tests that read what its answer says it showed. */
+const words = params.get("words") === "1";
+const stepCount = params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24;
+const facts = Number(params.get("facts")) || 0;
+const scheduled = params.get("rule") === "1";
 // &card=reach|reach-call|reach-file: an email's run at Full access asks before it writes to a colleague, calls or attaches
 // a file of the machine (server/request-pipeline/unproven-action.ts)
 const reach = {
@@ -197,6 +212,9 @@ if (reach) {
   } } as unknown as Message);
 }
 if (params.get("card") === "approval") {
+  // what a bot would do in the person's name, said whole on one line
+  const said = Array.from({ length: stepCount }, (_, i) => fr ? `Lis le message ${i + 1}, puis classe-le.` : `Read message ${i + 1}, then file it.`).join(" ");
+  const act = fr ? `Atlas · Chaque jour à 9 h · ${said}` : `Atlas · Every day at 9:00 AM · ${said}`;
   // an open tool approval (a pending floating card over the composer) with
   // enough messages behind it to scroll the conversation
   conversation.push(
@@ -209,6 +227,7 @@ if (params.get("card") === "approval") {
       card: {
         title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
         tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
+        ...(words ? { subtitle: act, wholeText: act.length, tool: "agents__sagax_act", toolInput: JSON.stringify({ enabled: true, ...(facts ? { instructions: Array.from({ length: facts }, (_, i) => `${i + 1}. ${fr ? "Ouvre le dossier" : "Open folder"} ${i + 1}.`).join("\n") } : {}), target: { routine: fr ? "Factures" : "Invoices", does: "create" } }), botActRequest: { id: "req-write" } } : {}),
         options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
         // the owner's own rule a real card carries: it is what offers
         // "Always allow", so the gallery card shows the same row
@@ -217,22 +236,24 @@ if (params.get("card") === "approval") {
   );
 }
 if (params.get("card") === "routine") {
-  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+  const steps = Array.from({ length: stepCount }, (_, i) => fr
     ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
     : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
   const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  const subtitle = `${[
+    field("Action", fr ? "Créer la routine" : "Create routine"),
+    field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+    field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+  ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`;
   conversation.push(
     line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
     { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
       card: {
         title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
-        subtitle: `${[
-          field("Action", fr ? "Créer la routine" : "Create routine"),
-          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
-          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
-        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        subtitle, ...(words ? { wholeText: subtitle.length } : {}),
+        ...(scheduled ? { ownerRule: { tool: "sagax:routine", scope: { action: "create" }, description: fr ? "Créer des routines" : "Create routines" } } : {}),
         options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
-        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, ...(words ? {} : { reviewFirst: true, shown: "a1".repeat(32) }) },
       } } as unknown as Message,
   );
 }
@@ -252,6 +273,8 @@ if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !=
 // welcome is drawn only when the conversation holds none (ChatViewShell).
 // Its thread was never written to either (updatedAt is createdAt), as a
 // conversation nothing was sent in is on the server.
+/** &late=1: the approval card, kept out of the conversation until a test brings it. */
+const lateCard = params.get("late") === "1" && params.get("card") === "approval" ? conversation.pop() : undefined;
 const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
@@ -299,6 +322,15 @@ if (nameParam) {
 }
 
 function galleryReducer(state: AppState, action: Action): AppState {
+  // &late=1: the card that was left out comes now
+  if ((action as { type: string }).type === "galleryBringCard") {
+    return lateCard ? { ...state, bots: state.bots.map((each) => (each.id === "atlas" ? { ...each, messages: [...(each.messages ?? []), lateCard], activeLeafId: lateCard.id } : each)) } : state;
+  }
+  if ((action as { type: string }).type === "galleryScheduled") {
+    const name = fr ? "Factures" : "Invoices";
+    return { ...state, bots: state.bots.map((each) => ({ ...each, messages: each.messages?.map((message) => (message.id === "r-card"
+      ? { ...message, text: name, widget: { v: 1, root: { type: "Card", id: "n0", title: name }, routineScheduleId: "routine-invoices" } } as unknown as Message : message)) })) };
+  }
   try {
     return reducer(state, action);
   } catch {
@@ -312,6 +344,7 @@ const commands = { flushBotPatches: async () => null, refreshInstances: async ()
  * frame around the real conversation. */
 function ShellRow() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(params.get("sheet") === "shortcuts");
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
     document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
@@ -327,15 +360,21 @@ function ShellRow() {
           </LayoutFrame>
         </div>
       </div>
-      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
+      {sheetOpen && <KeyboardShortcutsModal open onClose={() => setSheetOpen(false)} />}
     </div>
   );
 }
 
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
-  const dispatch = useMemo(() => (action: Action) => apply(action), []);
+  const dispatch = useMemo(() => (action: Action) => {
+    if (action.type === "decideRequest") ((window as { __answers?: unknown[] }).__answers ??= []).push({ behavior: action.behavior, shown: action.shown, rule: action.rule });
+    apply(action);
+    // as the server settles it: the routine's schedule comes on the answered card
+    if (scheduled && action.type === "decideRequest" && action.behavior === "allow") apply({ type: "galleryScheduled" } as unknown as Action);
+  }, []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  useEffect(() => { Object.assign(window, { __bringCard: () => apply({ type: "galleryBringCard" } as unknown as Action) }); }, []);
   const children: ReactNode = <ShellRow />;
   return (
     <BotEditorStore value={value as never}>

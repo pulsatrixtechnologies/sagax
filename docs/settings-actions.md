@@ -406,6 +406,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
 | Interface layout (the window's arrangement alone: sagax, claude, grok, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
 | Apply an interface preset by its id (sagax: today's window, claude, grok, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Shortcut to search past chats in the Dots layout (meta+shift+f on macOS, ctrl+shift+f elsewhere; empty removes it) | Keyboard shortcuts | `sagax_settings` get, set `appearance.pastChatsChord` | simple |
 
 ### Notifications et confidentialité
 

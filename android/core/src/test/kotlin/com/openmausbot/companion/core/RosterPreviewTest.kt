@@ -157,6 +157,16 @@ class RosterPreviewTest {
     }
 
     @Test
+    fun aFinalCaptureIsNeitherARowNorThePreview() {
+        val capture = Message(id = "f", role = Message.Role.BOT, kind = Message.Kind.SCREEN, finalCapture = true, at = 2.0)
+        for (detail in ActivityDetail.entries) {
+            val messages = listOf(text("a", "plain words"), capture)
+            assertEquals(1, transcriptRows(messages, detail).size)
+            assertEquals("plain words", rosterPreview(messages, detail))
+        }
+    }
+
+    @Test
     fun emptyThreadPreviewsAsEmptyAtEveryLevel() {
         for (detail in ActivityDetail.entries) {
             assertEquals("", rosterPreview(emptyList(), detail))

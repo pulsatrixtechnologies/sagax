@@ -14,6 +14,8 @@ import {
   SIDEBAR_MAX_WIDTH,
 } from "./helpers";
 
+const COLLAPSE_CONTROL = "[data-sidebar-compact-toggle], [data-places-collapse]";
+
 /** Chosen in Settings > Appearance or by dragging the edge; one store.
  * Between the phone drawer and 768px the window draws the rail instead
  * (Grok Bot's narrow window), without touching the person's choice. */
@@ -27,6 +29,7 @@ export function useSidebarWidth({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
   // later, and a second crossing in that beat must not toggle twice.
   const sidebarResize = useRef<{ x: number; width: number; current: number; collapsed: boolean } | null>(null);
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  const restoreToggleFocus = useRef(false);
   // The person's density as of the last toggle, ahead of the store's re-render.
   const densityNow = useRef(savedDensity);
   densityNow.current = savedDensity;
@@ -34,6 +37,8 @@ export function useSidebarWidth({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
     // the automatic rail is the window's, not a choice to save
     if (autoRail) return;
     if ((densityNow.current === "icons") === collapsed) return;
+    // The expanded and collapsed headers render different buttons.
+    restoreToggleFocus.current = document.activeElement?.matches(COLLAPSE_CONTROL) ?? false;
     densityNow.current = toggleSidebarCollapsed();
   };
   // Rail in or out (the edge, its double-click, ⌘B, Settings): the width
@@ -49,6 +54,10 @@ export function useSidebarWidth({ sidebarRef }: { sidebarRef: RefObject<HTMLElem
     const viewportChanged = wasViewport.current !== viewport;
     wasViewport.current = viewport;
     const aside = sidebarRef.current;
+    if (restoreToggleFocus.current) {
+      restoreToggleFocus.current = false;
+      aside?.querySelector<HTMLButtonElement>(COLLAPSE_CONTROL)?.focus({ preventScroll: true });
+    }
     if (was === railed || !aside || viewportChanged || viewport !== "wide") return;
     const follower = aside.parentElement?.querySelector<HTMLElement>(":scope > [data-sidebar-follower]") ?? null;
     return animateSidebarSnap(aside, follower, was ? SIDEBAR_RAIL_WIDTH : sidebarWidth, railed ? SIDEBAR_RAIL_WIDTH : sidebarWidth);

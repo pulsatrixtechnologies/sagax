@@ -59,6 +59,6 @@ final class ContentThemeTests: XCTestCase {
         var tokens = ["--code-color-scheme": "dark", "--color-ink": "#eef2fb"]
         for name in WidgetKitGenerated.tokenNames where tokens[name] == nil { tokens[name] = String(repeating: "a", count: 200) }
         let skin = try XCTUnwrap(ContentTheme.skinParam(tokens))
-        XCTAssertLessThanOrEqual(skin.count, 4096)
+        XCTAssertLessThanOrEqual(skin.count + 512, 4096, "Reserve space for the frame path, ticket and options")
     }
 }

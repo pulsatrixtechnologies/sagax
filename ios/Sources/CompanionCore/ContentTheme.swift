@@ -57,7 +57,8 @@ public enum ContentTheme {
                 .replacingOccurrences(of: "+", with: "-")
                 .replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: "=", with: "")
-            if value.count <= 4096 { return value }
+            // Match the web budget for the origin, frame path, ticket and options.
+            if value.count <= 4096 - 512 { return value }
             kept.removeLast()
         }
         return nil

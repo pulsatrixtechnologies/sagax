@@ -129,6 +129,23 @@ describe("placePhoneCall", () => {
     expect(calls.pending(CTX.principalId).map((row) => row.request.purpose)).toEqual(["Encore"]);
   });
 
+  it("asks first where the turn says to: a call that would leave with no card, a number always allowed included; nothing is even checked before the yes [D-20261226-003]", async () => {
+    const asked: Array<[string, boolean]> = [];
+    const asks = (answer: Awaited<ReturnType<NonNullable<PlaceCallDeps["asksFirst"]>>>, more: Partial<PlaceCallDeps> = {}): PlaceCallDeps => ({ ...deps(), ...more, asksFirst: async (call, unasked) => { asked.push([call.to, unasked]); return answer; } });
+    const no = { status: 403, body: { error: "The person said no.", code: "unproven_not_allowed" } };
+    expect(await placePhoneCall(asks(no, { autoPlace: true }), CTX, ARGS)).toEqual({ text: "The person said no.", isError: true, refused: no });
+    expect(voice).not.toHaveBeenCalled();
+    expect(calls.pending(CTX.principalId)).toHaveLength(0);
+    expect((await placePhoneCall(asks("allowed"), CTX, ARGS)).text, "her yes is the only one").toContain("Conversation call placed");
+    expect(real()).toHaveLength(1);
+    // null: nothing is asked there, so the call has its own card
+    expect((await placePhoneCall(asks(null), CTX, { ...ARGS, objective: "Encore" })).text).toContain("Sagax showed the person a card");
+    calls.answer(CTX.principalId, calls.pending(CTX.principalId)[0]!.id, "always", undefined, "+15145550142", true);
+    await placePhoneCall(asks(no), CTX, { ...ARGS, objective: "Une autre fois" });
+    expect(asked.map(([, unasked]) => unasked)).toEqual([true, false, false, true]);
+    expect(real()).toHaveLength(1);
+  });
+
   it("a refused dry run or no Perspicax opens no card", async () => {
     voice.mockResolvedValueOnce({ ok: false, code: "profile_not_mounted", error: "no Perspicax profile is mounted in this turn" });
     expect((await placePhoneCall(deps(), CTX, ARGS)).isError).toBe(true);

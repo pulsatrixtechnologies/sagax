@@ -20,6 +20,7 @@ import { applyBoardOperations, type BoardOperation, type BoardState } from "../.
 import { PAGE_STORE_DOC_ID } from "../../shared/page-capabilities.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
+import type { PageLive } from "./page-live.ts";
 import type { PageError, PageRecord } from "./page-record-types.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
@@ -67,8 +68,11 @@ export class PageBoards {
   private readonly root: string;
   private readonly pages: Pick<PublishedPages, "get" | "room">;
 
+  private readonly live: PageLive | undefined;
+
   /** `root`: the folder of the Pages' contents (published-pages). */
-  constructor(root: string, pages: Pick<PublishedPages, "get" | "room">) {
+  constructor(root: string, pages: Pick<PublishedPages, "get" | "room">, live?: PageLive) {
+    this.live = live;
     this.root = root;
     this.pages = pages;
   }
@@ -93,20 +97,25 @@ export class PageBoards {
   }
 
   /** A person's edits, in order. The right to edit is the caller's check. */
-  edit(pageId: string, operations: readonly BoardOperation[]): BoardEdit | PageError {
+  edit(pageId: string, operations: readonly BoardOperation[], actor?: string): BoardEdit | PageError {
     const page = this.pages.get(pageId);
     const current = this.read(pageId);
     if (!page || !current.ok) return current.ok ? MISSING : current;
     const { board, statuses } = applyBoardOperations(current.board, operations);
     const changed = board !== current.board;
     const refused = changed ? this.save(page, board) : null;
-    return refused ?? { ok: true, board, statuses, changed };
+    if (refused) return refused;
+    if (changed && this.live) {
+      const ids = operations.filter((op, i) => op.kind === "move" && statuses[i] === "applied").map(op => op.shapeId);
+      this.live.boardChanged(page, actor && ids.length ? { movedBy: actor, ids } : undefined);
+    }
+    return { ok: true, board, statuses, changed };
   }
 
   /** A bot's edits, held to the shapes the person selected when they asked:
    * any other shape, a new one included, stays as it is. `selection` comes
    * from the person's request, never from the bot. */
-  editSelection(pageId: string, selection: readonly string[], operations: readonly BoardOperation[]): BoardEdit | PageError {
+  editSelection(pageId: string, selection: readonly string[], operations: readonly BoardOperation[], actor?: string): BoardEdit | PageError {
     const selected = new Set(selection);
     const insideOps = operations.filter(operation => selected.has(operation.shapeId));
     const current = this.read(pageId);
@@ -115,7 +124,7 @@ export class PageBoards {
     if (applyBoardOperations(current.board, insideOps).statuses.includes("conflict")) {
       return { ...current, changed: false, statuses: operations.map(op => selected.has(op.shapeId) ? "conflict" : "outside") };
     }
-    const result = this.edit(pageId, insideOps);
+    const result = this.edit(pageId, insideOps, actor);
     if (!result.ok) return result;
     const inside = result.statuses.values();
     return { ...result, statuses: operations.map((operation) => selected.has(operation.shapeId) ? inside.next().value! : "outside") };

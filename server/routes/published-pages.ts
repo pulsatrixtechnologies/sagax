@@ -114,6 +114,7 @@ import { servePageThumbnail } from "./published-page-thumbnail.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { handlePageSession, isPageSessionPath } from "./page-session.ts";
+import { handlePageSync } from "./page-sync.ts";
 import { handlePageBoard } from "./page-board.ts";
 import { APP_MANIFEST_ROUTE, appManifestFor } from "./app-manifest.ts";
 import { randomBytes } from "node:crypto";
@@ -136,7 +137,7 @@ import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capab
 import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, STATE_PREFIX, stateLevelFor, stateMayWrite, stateRoleFor, validStateKey, type PageStateEntry, type PageStateView, type StateAccess, type StateRole } from "../../shared/page-state.ts";
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
 import { geistFace } from "../geist-face.ts";
-import { decodeSkinTokens, encodeSkinTokens } from "../../src/lib/page-theme.ts";
+import { decodeSkinTokens, encodeSkinTokens, skinRevision } from "../../src/lib/page-theme.ts";
 import { previewLook, query, type PreviewLook } from "./published-page-preview-look.ts";
 export { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
 import { lookContentTokens } from "../../src/lib/page-look.ts";
@@ -179,10 +180,11 @@ export function botColorHex(color: string | null | undefined): string | null {
   return known.startsWith("#") ? known : MASCOT_COLOR_HEX[known as MascotColorName] ?? null;
 }
 
-/** What a reading link is drawn in: its person's look (PUT /api/pages/look)
- * and its bot, as checked values. */
-function readerLook(options: PublicPageOptions, page: PageRecord, botName: string) {
-  const look = options.pages?.look(page.ownerId) ?? null;
+/** What a reading link is drawn in: its person's look (PUT /api/pages/look),
+ * or for the page itself the one of the `reader` who has their own, and its
+ * bot, as checked values. */
+function readerLook(options: PublicPageOptions, page: PageRecord, botName: string, reader: PageViewer = null) {
+  const look = (reader ? options.pages?.look(reader.principalId) : null) ?? options.pages?.look(page.ownerId) ?? null;
   const bot = options.bot?.(page) ?? null;
   const color = readerBotColor(bot?.color);
   const character = bot?.look && typeof bot.look === "object" && !Array.isArray(bot.look) ? bot.look as Record<string, unknown> : undefined;
@@ -361,7 +363,7 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     frameUrl: `${separate ? separate.pagesOrigin.origin : ""}${input.framePath}?t=${encodeURIComponent(input.ticket)}${input.annotate ? "&a=1" : ""}`
       + (input.preview && input.look?.keep !== undefined ? `&k=${input.look.keep}` : "")
       + (input.preview && input.look?.theme ? `&c=${input.look.theme}` : "")
-      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin)}` : "")
+      + (input.preview && input.look?.theme && input.look.skin ? `&s=${encodeSkinTokens(input.look.skin, input.look.revision)}` : "")
       + (input.preview && (input.look?.appearance === "application" || input.look?.appearance === "own") ? `&p=${input.look.appearance}` : ""),
     lang,
     openNonce,
@@ -411,7 +413,7 @@ function servePreviewWrapper(options: PublicPageOptions, req: IncomingMessage, r
   const { session, viewer } = readViewer();
   if (!canPreview(options, target, viewer, Boolean(sample), thumbnail)) return notFound(req, res, method);
   if (thumbnail) {
-    return servePageThumbnail(options, req, res, method, target, language(req), () => {
+    return servePageThumbnail(options, req, res, method, target, language(req), viewer, () => {
       const current = sample ?? previewTarget(options, rest);
       return current !== null && canPreview(options, current, readViewer().viewer, Boolean(sample), true);
     }, () => notFound(req, res, method));
@@ -678,14 +680,15 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
   const keepScroll = /^\d{1,8}$/.test(keepRaw) && Number(keepRaw) <= PAGE_SCROLL_MAX ? Number(keepRaw) : undefined;
   const themeRaw = preview ? query(req, "c") : "";
   const theme: PageTheme | undefined = themeRaw === "light" || themeRaw === "dark" ? themeRaw : undefined;
-  const skin = theme ? decodeSkinTokens(query(req, "s")) : undefined;
+  const skin = theme ? options.pages!.skin(reader?.principalId, { skin: decodeSkinTokens(query(req, "s")), revision: skinRevision(query(req, "s")) }) : undefined;
   const asked = preview ? query(req, "p") : "";
   const appearance: PageAppearance = asked === "own" || asked === "application" ? asked : target.page.appearance === "own" ? "own" : "application";
   // a reading link's frame reports its size to the wrapper (Download PDF)
   const reportSize = !preview;
-  // and is drawn in its person's look, light and dark by the reader's system
+  // and is drawn in the reader's own look when their app has sent one, else in
+  // its person's (#9949), light and dark by the reader's system
   const schemes = preview ? undefined : (() => {
-    const drawn = readerLook(options, target.page, "");
+    const drawn = readerLook(options, target.page, "", reader);
     return drawn.look ? lookContentTokens(drawn.look, drawn.botHex) : undefined;
   })();
   // Every frame gets a nonce so Markdown/presentation can run our open-link
@@ -866,6 +869,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (path === "/api/pages" && method === "GET") {
       return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
+    const sync = await handlePageSync(deps, { req, res, method, auth, json, readBody }, path);
+    if (sync !== PASS) return sync;
     if (isPageSessionPath(path)) {
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;
@@ -1100,9 +1105,9 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
   const { route, match } = thread;
   const page = deps.pages.get(match[1]!);
   const now = deps.now?.() ?? Date.now();
-  const who = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true })
-    // an editor of a page not published yet hears its drawing change too
-    ?? (route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null) : null;
+  const annotator = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true }) : null;
+  // An editor of a draft hears its drawing change too.
+  const who = annotator ?? (page && route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null);
   if (!page || !who) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
   const clean = (text: string) => (deps.redact ? deps.redact(text) : text);
   const answer = (): PageThreadsAnswer => {
@@ -1120,7 +1125,7 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
     const name = deps.names?.([who.by])[who.by] ?? "";
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no", connection: "keep-alive" });
     res.write(": open\n\n");
-    const leave = deps.live.join(page.id, { id: who.by, name }, res);
+    const leave = deps.live.join(page.id, { id: who.by, name }, res, { owner: who.owner, editorOnly: !annotator });
     if (!leave) {
       res.end();
       return;

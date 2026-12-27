@@ -11,6 +11,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { requiredScope } from "../auth/request-auth.ts";
 import { confidentialPagePath } from "../backup/confidential-research-backup.ts";
 import { PageBoards } from "../pages/page-board.ts";
+import { attachPageLifecycle } from "../pages/page-lifecycle.ts";
 import { PageLive } from "../pages/page-live.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
 import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
@@ -31,10 +32,9 @@ function world() {
   if (!made.ok) throw new Error(made.error);
   const pageId = made.page.id;
   pages.setEditors(pageId, ["pr_bo"], "pr_ada");
-  const open = () => new PageBoards(join(dir, "published-pages"), pages);
-  const boards = open();
-  pages.countKeptBytes((id) => boards.bytes(id));
   const live = new PageLive();
+  const { pageBoards: boards } = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false, live);
+  const open = () => new PageBoards(join(dir, "published-pages"), pages, live);
   const routes = createPublishedPageRoutes({
     pages, boards, live,
     boardBot: () => ({ name: "Pico", ask: async () => JSON.stringify([[[0,0],[10,0],[20,20]],[[0,0],[10,0],[20,20]]]) }),
@@ -97,12 +97,14 @@ describe("a shared drawing", () => {
 
   it("lets the bot change the selected shapes only", async () => {
     const w = await drawn();
+    const { frames } = await w.call("pr_bo", "GET", "live");
     const answer = w.boards.editSelection(w.pageId, ["box"], [move("s1", "box", 5), move("s2", "arrow", 5), remove("s3", "arrow"), create("extra", 0)]);
     expect(answer).toMatchObject({ ok: true, statuses: ["applied", "outside", "outside", "outside"] });
     expect(w.open().read(w.pageId)).toMatchObject({ board: { revision: 3 } });
     expect((await w.call("pr_ada", "GET")).body.shapes).toEqual({ box: { version: 2, x: 15, y: 0 }, arrow: { version: 1, x: 50, y: 0 } });
     // nothing selected is nothing to change
     expect(w.boards.editSelection(w.pageId, [], [move("s4", "box", 5, 2)])).toMatchObject({ statuses: ["outside"] });
+    expect(frames.filter((frame) => frame.startsWith("event: board"))).toHaveLength(1);
   });
 
   it("does not let a bot go around the selection through its person's own route", async () => {
@@ -135,6 +137,15 @@ describe("who reaches a drawing, and what is kept", () => {
     expect((await w.call("pr_ada", "GET")).body.revision).toBe(2);
     expect((await w.call("pr_ada", "PUT")).result).toBe(PASS);
     for (const method of ["GET", "POST"]) expect(requiredScope(method, `/api/pages/${w.pageId}/board`, {})).toBe("client");
+  });
+
+  it("stops sending drawing changes to a removed draft editor", async () => {
+    const w = await drawn();
+    const { frames } = await w.call("pr_bo", "GET", "live");
+    w.pages.setEditors(w.pageId, [], "pr_ada");
+    await w.edit("pr_ada", move("a1", "box", 4));
+    expect(frames.join("")).not.toContain("event: board");
+    expect(w.live.isOpen(w.pageId, "pr_bo")).toBe(false);
   });
 
   it("refuses a body that is not a list of operations and applies none of it", async () => {
@@ -211,4 +222,26 @@ it("removes the drawing with its owner's pages on account erasure", async () => 
   expect(w.boards.bytes(w.pageId)).toBeGreaterThan(0);
   w.pages.forgetPerson("pr_ada");
   expect(w.boards.bytes(w.pageId)).toBe(0);
+});
+
+it("stops board events and cursors for removed editors while the owner stays connected", async () => {
+  const w = await drawn();
+  const enter = (who: string) => w.call(who, "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  const owner = await enter("pr_ada");
+  const editor = await enter("pr_bo");
+  w.pages.setEditors(w.pageId, [], "pr_ada");
+  await w.call("pr_ada", "POST", "board", { cursor: [[3, 4]] });
+  await w.edit("pr_ada", move("a1", "box", 4));
+  expect(editor.frames.join("")).not.toMatch(/event: (cursor|board)/);
+  expect(owner.frames.join("")).toContain("event: cursor");
+  expect(owner.frames.join("")).toContain("event: board");
+});
+
+it("refreshes the open board for a direct selection edit and closes it on deletion", async () => {
+  const w = await drawn();
+  const owner = await w.call("pr_ada", "GET", "board", undefined, undefined, { accept: "text/event-stream" });
+  w.boards.editSelection(w.pageId, ["box"], [move("s1", "box", 5)]);
+  expect(owner.frames.filter(frame => frame.startsWith("event: board"))).toHaveLength(1);
+  w.pages.forgetPerson("pr_ada");
+  expect(w.live.isOpen("board:" + w.pageId, "pr_ada")).toBe(false);
 });

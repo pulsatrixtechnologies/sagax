@@ -16,7 +16,8 @@ import { validPoints } from "../../shared/board-art.ts";
 // (PageBoards.editSelection).
 import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import { boardView, parseBoardOperations } from "../pages/page-board.ts";
-import { pageMayEdit } from "../pages/published-page-access.ts";
+import { boardRoom } from "../pages/page-live.ts";
+import { pageMayEdit, pageOwnedBy } from "../pages/published-page-access.ts";
 import { pageViewerOf, type ExtrasContext } from "./published-page-extras.ts";
 import type { PublishedPageRouteDeps } from "./published-page-types.ts";
 import { PASS } from "./table.ts";
@@ -27,19 +28,20 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
     || (method === "POST" && /^\/api\/pages\/([\w-]+)\/board$/.exec(path));
   if (!match || !deps.boards) return PASS;
   const pageId = match[1]!;
-  const mayEdit = () => {
+  const editablePage = () => {
     const page = deps.pages.get(pageId);
-    return Boolean(page && pageMayEdit(page, pageViewerOf(deps, auth)) && deps.ownerActive?.(page) !== false);
+    return page && pageMayEdit(page, pageViewerOf(deps, auth)) && deps.ownerActive?.(page) !== false ? page : undefined;
   };
   const missing = () => json(res, 404, { error: "This page does not exist.", code: "not_found" });
-  if (!mayEdit()) return missing();
+  const page = editablePage();
+  if (!page) return missing();
   const viewer = pageViewerOf(deps, auth);
   const me = viewer.principalId ?? "local";
-  const room = "board:" + pageId;
+  const room = boardRoom(pageId);
   if (method === "GET" && req.headers.accept === "text/event-stream" && deps.live) {
     const name = deps.names?.([me])[me] ?? "";
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" });
-    const leave = deps.live.join(room, { id: me, name }, res);
+    const leave = deps.live.join(room, { id: me, name }, res, { editorOnly: !pageOwnedBy(page, viewer) });
     if (!leave) { res.end(); return; }
     req.on("close", leave);
     res.on("close", leave);
@@ -53,7 +55,7 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   if (req.headers[BOT_ACT_ROUTE_HEADER] !== undefined) return json(res, 403, { error: "A bot changes only the shapes the person selected.", code: "selection_only" });
   const body = await readBody(req) as Record<string, unknown> | null;
   // an editor removed while the body was arriving changes nothing
-  if (!mayEdit()) return missing();
+  if (!editablePage()) return missing();
   if (validPoints(body?.cursor) && body.cursor.length === 1) {
     deps.live?.point(room, me, body.cursor[0]!);
     return json(res, 200, { ok: true });
@@ -77,7 +79,7 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
         "Each polyline is an array of local [x,y] pixel pairs, y increases down. Keep endpoints unless asked.",
         JSON.stringify(points), body.request,
       ].join("\n"));
-      if (!mayEdit()) return missing();
+      if (!editablePage()) return missing();
       const lines: unknown = JSON.parse(answer.trim().replace(/^```(?:json)?|```$/g, ""));
       if (Array.isArray(lines) && lines.length === selection.length && lines.every(validPoints)) {
         return json(res, 200, { operations: selection.map((shapeId, i) => ({
@@ -89,12 +91,7 @@ export async function handlePageBoard(deps: PublishedPageRouteDeps, ctx: ExtrasC
   }
   const operations = parseBoardOperations(body?.operations);
   if (!operations) return json(res, 400, { error: "Send { operations: [{ id, kind: create, move or delete, shapeId, baseVersion, x and y, or dx and dy }] }.", code: "bad_body" });
-  const result = selection ? deps.boards.editSelection(pageId, selection, operations) : deps.boards.edit(pageId, operations);
+  const result = selection ? deps.boards.editSelection(pageId, selection, operations, me) : deps.boards.edit(pageId, operations, me);
   if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
-  if (result.changed) {
-    deps.live?.boardChanged(pageId);
-    const ids = operations.filter((op,i) => op.kind === "move" && result.statuses[i] === "applied").map(op => op.shapeId);
-    deps.live?.boardChanged(room, ids.length ? { movedBy: me, ids } : undefined);
-  }
   return json(res, 200, { ...boardView(result.board), statuses: result.statuses });
 }

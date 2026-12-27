@@ -376,6 +376,20 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-recent-threads]")).toBeNull();
   });
 
+  it("drags a history action without dragging its parent section", async () => {
+    await draw();
+    act(() => customize.begin());
+    const dataTransfer = new DataTransfer();
+    const drag = (id: string, type: string) => act(() => {
+      q(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { dataTransfer }));
+    });
+    drag("placesAll", "dragstart");
+    expect(dataTransfer.getData("text/sagax-ui-item")).toBe("sidebar:placesAll");
+    drag("placesMore", "drop");
+    expect(all("[data-show-more], [data-show-library]")[0]).toBe(q("[data-show-library]"));
+    expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-places-pinned]"));
+  });
+
   it("orders and hides the history actions in Customize even with a short history", async () => {
     await draw();
     act(() => customize.begin());

@@ -155,7 +155,7 @@ type Range = typeof ranges[number];
 
 /** "Recents" folded or open, kept on this computer. */
 const recentsFold = localChoice("sagax.placesRecents.v1", ["open", "folded"] as const, "open");
-/** How many the column lists before "Show all" opens the library. */
+/** Size of the initial preview and the extra batch shown by Show more. */
 const LATEST = 30;
 
 function ConversationHistory({ showAll }: { showAll: () => void }) {
@@ -225,7 +225,7 @@ function HistoryActions({ canExpand, canShowAll, expanded, toggle, showAll }: {
   const layout = useUiLayout();
   const { active, draft } = useUiCustomize();
   const ids = orderedOf((active ? draft : layout).zones.sidebar, ["placesMore", "placesAll"]);
-  return ids.map(id => {
+  const actions = ids.map(id => {
     const more = id === "placesMore";
     if (!active && !(more ? canExpand : canShowAll)) return null;
     const label = t(more ? (expanded ? "sidebar.places.less" : "sidebar.places.more") : "sidebar.places.showAll");
@@ -237,6 +237,12 @@ function HistoryActions({ canExpand, canShowAll, expanded, toggle, showAll }: {
       </button>
     </UiMovableBlock>;
   });
+  // Recents is draggable too. Only the inner action owns its drag and drop.
+  if (!active) return actions;
+  return <div className="contents" onDragStart={event => event.stopPropagation()}
+    onDragOver={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
+    {actions}
+  </div>;
 }
 
 export function PlacesSidebarFoot({ places }: { places?: SidebarMenuItem[] }) {

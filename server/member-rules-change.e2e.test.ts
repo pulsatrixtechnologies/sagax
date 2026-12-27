@@ -155,9 +155,12 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     });
     child.stdout!.on("data", (c) => (log += c));
     child.stderr!.on("data", (c) => (log += c));
+    // A loaded CI runner can take well over 30 s to boot the whole server
+    // (the startup log shows TLS roots, cert reads and store migrations on
+    // its event loop); 120 s bounds a genuinely wedged start too.
     await waitFor(async () => {
       try { return (await fetch(`${BASE}/api/health`)).ok; } catch { return false; }
-    });
+    }, 120_000);
     };
     await startServer();
     owen = await signIn(OWEN);

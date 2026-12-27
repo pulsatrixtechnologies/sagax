@@ -40,3 +40,28 @@ it("keeps dictation and retry prominent and the Dot identity visible on failure"
   expect(actions.match(/\.buttonStyle\(dotPrimary\)/g)).toHaveLength(2);
   expect(actions.slice(actions.indexOf("if let unsent"), actions.indexOf("else if sending"))).toContain("dotIdentity");
 });
+
+it.each([
+  ["DotWidget", "systemMedium"],
+  ["BotWidget", "systemSmall"],
+  ["PinnedWidget", "systemMedium"],
+])("offers %s on the lock screen and keeps its home screen size", (name, home) => {
+  const widget = source(`Widgets/${name}.swift`);
+  const families = widget.match(/\.supportedFamilies\(\[([^\]]+)\]/)?.[1];
+  expect(families).toContain("." + home);
+  expect(families).toContain(".accessoryRectangular");
+  expect(widget).toContain(".widgetAccessoryBackground()");
+});
+
+it("qualifies stale lock screen chat status before presenting a current update", () => {
+  const widget = source("Widgets/BotWidget.swift");
+  const accessory = widget.slice(widget.indexOf("private var accessory:"), widget.indexOf("// MARK: - Intent"));
+  expect(accessory).toMatch(/case \.stale\(let snapshot\).*As of .*snapshot\.writtenAt.*else if let row = entry\.row/s);
+});
+
+it("uses the saved pinned row order on the lock screen too", () => {
+  const widget = source("Widgets/PinnedWidget.swift");
+  const accessory = widget.slice(widget.indexOf("private var accessory:"), widget.indexOf("struct SelectPin:"));
+  expect(accessory).toContain("entry.order");
+  expect(accessory).not.toContain("pin.items.first");
+});

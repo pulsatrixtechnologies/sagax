@@ -147,6 +147,7 @@ export interface OptionCardData {
   /** A bot action waiting for this person's Allow. The id matches requestId. */
   botActRequest?: { id: string };
   wholeText?: import("../../../shared/wire").OptionCardData["wholeText"];
+  ruleKept?: import("../../../shared/wire").OptionCardData["ruleKept"];
   /** Shell terminal: opened only after the person taps Ouvrir un terminal. */
   terminalRequest?: import("../../../shared/terminal-request").TerminalRequestCardData;
   /** A meeting the bot asks to join as a notetaker (join_meeting). */

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { messageBar } from "@/lib/interface-layout";
 import { applySettingsSearch } from "@/lib/settings-search";
+import { QuestionPlacementRow } from "./QuestionPlacementRow";
 import { MessageBarRow } from "./AppearanceSettings";
 
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
@@ -60,5 +61,28 @@ it("switches focus in Appearance without replacing the custom panel or page choi
     pane.remove();
     localStorage.clear();
     resetUiLayoutStoreForTests();
+  }
+});
+
+it("finds either question position and saves a change from the default dock", async () => {
+  const pane = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(pane);
+  localStorage.clear();
+  try {
+    act(() => root.render(createElement(QuestionPlacementRow)));
+    const row = pane.querySelector('[data-settings-row="dockQuestions"]')!;
+    const trigger = row.querySelector("button")!;
+    expect(trigger.textContent).toContain("Docked");
+    expect(applySettingsSearch(pane, "In the conversation")).toBe(row);
+    await act(async () => { trigger.click(); });
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitemradio"], [role="menuitem"]')];
+    expect(options.map(option => option.textContent?.trim())).toEqual(["Docked", "In the conversation"]);
+    await act(async () => { options[1]!.click(); });
+    expect(trigger.textContent).toContain("In the conversation");
+    expect(localStorage.getItem("sagax.dockQuestions.v1")).toBe("off");
+  } finally {
+    act(() => root.unmount());
+    pane.remove();
+    localStorage.clear();
   }
 });

@@ -1,7 +1,7 @@
 import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
-import { dockQuestions } from "@/lib/compact-positions";
+import { QuestionPlacementRow } from "./QuestionPlacementRow";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
@@ -320,18 +320,6 @@ export function MessageBarRow() {
     <CompactRow label={<>{label}<SettingBadge id="messageBar" /></>} rowId="messageBar" keywords={`${compact} ${expanded}`}>
       <PillSelect value={value} ariaLabel={label} onChange={(next) => { messageBar.set(next); changed("messageBar"); }}
         options={[{ value: "compact", label: compact }, { value: "expanded", label: expanded }]} />
-    </CompactRow>
-  );
-}
-
-function QuestionPlacementRow() {
-  const label = t("settings.dockQuestions.title");
-  const docked = t("settings.dockQuestions.docked");
-  const inline = t("settings.dockQuestions.inline");
-  return (
-    <CompactRow label={label} rowId="dockQuestions" keywords={`${docked} ${inline}`}>
-      <PillSelect value={dockQuestions.use()} ariaLabel={label} onChange={dockQuestions.set}
-        options={[{ value: "on", label: docked }, { value: "off", label: inline }]} />
     </CompactRow>
   );
 }

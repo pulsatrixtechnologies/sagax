@@ -114,8 +114,14 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
     }
     // The dispatch keeps the member id and stores the clock that actually pays beside it.
     const prompt = readFileSync(join(here, "start-turn-prompt.ts"), "utf8");
+    // Scope the check to the whole noteTurnDispatch body: lines may be added
+    // between limitScopeFor and noteDispatch (#11030 did), so a fixed
+    // character window in front of the call would break on unrelated edits.
     const at = prompt.indexOf("limitFailover.noteDispatch");
-    const noted = prompt.slice(Math.max(0, at - 240), at + prompt.slice(at).indexOf("});"));
+    const fnAt = prompt.indexOf("function noteTurnDispatch(");
+    expect(fnAt).toBeGreaterThan(-1);
+    expect(fnAt).toBeLessThan(at);
+    const noted = prompt.slice(fnAt, at + prompt.slice(at).indexOf("});"));
     expect(noted).toMatch(/limitScopeFor\(/);
     expect(noted).toMatch(/\{\s*scope\s*\}/);
     const finish = readFileSync(join(here, "start-turn-finish.ts"), "utf8");

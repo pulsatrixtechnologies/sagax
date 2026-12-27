@@ -11,6 +11,7 @@ import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { formatQuestionAnswers, questionAnswersByQuestion, type AskQuestion } from "../../shared/ask-question";
 import { parseAskChoiceInput } from "../../shared/options-card";
 import { GOOD_DRAFTS_CARD, GOOD_TIME_CARD } from "../../shared/card-rules.fixtures";
+import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { QuestionCard } from "./QuestionCard";
 
@@ -310,6 +311,29 @@ describe("a connected app's form", () => {
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ response: expect.objectContaining({
       response: { action: "accept", content: { room: "south", count: 8, title: "Workshop" } },
     }) }));
+  });
+
+  it("moves fields independently and never sends a hidden draft", () => {
+    const layout = defaultUiLayout();
+    try {
+      mount([
+        { question: "City", kind: "text", options: [], optional: true },
+        { question: "Count", kind: "number", options: [] },
+      ], { personOnly: true, title: "Rooms" });
+      setValue(host.querySelector('[aria-label="City"]')!, "North");
+      setValue(host.querySelector('[aria-label="Count"]')!, "2");
+      layout.zones.appForm = { order: ["field2", "field1", "app", "prompt", "send", "decline"], hidden: [] };
+      act(() => setUiLayout(layout));
+      expect(formRow(0).textContent).toBe("Count");
+      act(() => setUiLayout({ ...layout, zones: { ...layout.zones,
+        appForm: { order: ["field2", "send"], hidden: ["field1", "decline", "prompt", "app"] },
+      } }));
+      expect(host.textContent).not.toMatch(/North|City|Rooms|Decline/);
+      act(() => host.querySelector<HTMLButtonElement>("[data-sheet-send]")!.click());
+      expect(decides()[0].message).not.toContain("North");
+    } finally {
+      resetUiLayoutStoreForTests();
+    }
   });
 
   it("declines without sending even a single field", () => {

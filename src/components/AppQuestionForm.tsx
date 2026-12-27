@@ -57,7 +57,7 @@ export function AppQuestionForm({ title, context, questions, draftKey, embedded,
     };
     labels[id] = question.question;
     items[id] = (
-      <div data-form-row={index} className="space-y-1.5">
+      <div data-form-row={index} className="space-y-1.5 [&_[data-ask-choice]]:min-h-11">
         <div className="font-medium">{question.question}</div>
         {question.options.length ? (
           <SheetChoices ariaLabel={question.question} disabled={readOnly} picked={current.picked} multi={question.multiSelect}
@@ -81,7 +81,7 @@ export function AppQuestionForm({ title, context, questions, draftKey, embedded,
   if (failed) {
     labels.error = t("computerScreen.state.error");
     items.error = (
-      <div role="alert" className="flex items-center gap-2 rounded-[10px] bg-ink/[0.04] p-2.5 text-[13px]">
+      <div role="alert" className="flex items-center gap-2 rounded-[10px] bg-ink/[0.04] p-2.5 text-[14px]">
         <TriangleAlert aria-hidden="true" size={16} className="shrink-0 text-danger" />{t("question.app.failed")}
       </div>
     );

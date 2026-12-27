@@ -284,11 +284,12 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
-/** Older automatic titles can end mid-address. Complete the clipped link
- * for the plain-text reader, then drop any standalone internal address. */
+/** Read document links even in older titles clipped mid-address. Leave
+ * unrelated text alone: a numbered title or an API path can be intentional. */
 export function plainTopicTitle(title: string): string {
-  const complete = title.replace(/\]\((\/api\/[^\s)]*)$/, "]($1)");
-  return markdownToPlainText(complete)
-    .replace(/(?:https?:\/\/[^/\s]+)?\/api\/\S*/gi, "")
+  return title
+    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
+      (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
+    .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")
     .trim();
 }

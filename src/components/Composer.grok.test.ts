@@ -238,6 +238,21 @@ describe("composer controls (the reference app's prompt bar)", () => {
     type("");
   });
 
+  it("lists /swarm in the \"/\" menu and never its older spelling /burst", () => {
+    fixture.instances = [{ instanceId: "test", driverKind: "claude", displayName: "Claude", capabilities: { agentsMcp: true } } as unknown as InstanceInfo];
+    render(createElement(Composer, { bot: bot("teal") }));
+    const options = () => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
+    type("/");
+    expect(options().some((row) => row.textContent?.includes("/swarm"))).toBe(true);
+    expect(options().some((row) => row.textContent?.includes("/burst"))).toBe(false);
+    type("/burst");
+    expect(options()).toEqual([]);
+    type("/sw");
+    click(options()[0]!);
+    expect(textarea().value).toBe("/swarm ");
+    type("");
+  });
+
   it("opens a + menu with Attach files, GIF and Teach a task, as in the reference design (switch on, #4208)", () => {
     fixture.teach = true;
     fixture.instances = [{ instanceId: "test", driverKind: "claude", displayName: "Claude", capabilities: { agentsMcp: true } } as unknown as InstanceInfo];

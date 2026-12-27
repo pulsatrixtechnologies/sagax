@@ -5,6 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  waitingActions: { done: [0, 0, 112, 28] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -69,6 +70,8 @@ export const boxes = {
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
   },
+  accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

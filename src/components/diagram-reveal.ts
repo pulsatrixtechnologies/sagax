@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
 /** The canvas padding (p-3, both sides) around the drawing and the band. */
-const CANVAS_PADDING_PX = 24;
+export const CANVAS_PADDING_PX = 24;
 /** The band a diagram holds while it has not drawn (aspect-[640/280]). */
 const BAND_RATIO = 280 / 640;
 

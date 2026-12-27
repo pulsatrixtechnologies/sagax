@@ -13,12 +13,14 @@
  * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=reach|reach-call|reach-file (what an email's run asks at Full access)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
+ * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
  * &page=closed (no page beside the conversation in Claude's layout)
  * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
@@ -38,6 +40,7 @@ import { openPagePanel } from "../lib/open-page";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
+import { phoneCards } from "./phone-cards-scene";
 import { chatWidgetCase } from "./chat-widget-cases";
 import "../styles.css";
 
@@ -177,6 +180,22 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+// &card=reach|reach-call|reach-file: an email's run at Full access asks before it writes to a colleague, calls or attaches
+// a file of the machine (server/request-pipeline/unproven-action.ts)
+const reach = {
+  reach: ["message_person", fr ? "écrire à une personne de ton organisation" : "write to a person of your organization", fr ? "Ada : La facture est classée." : "Ada: The invoice is filed.", { to: "Ada", message: fr ? "La facture est classée." : "The invoice is filed." }],
+  "reach-call": ["place_phone_call", fr ? "lancer un appel téléphonique" : "place a phone call", fr ? "+15145550142 : Confirmer la livraison de vendredi." : "+15145550142: Confirm Friday's delivery.", { to: "+15145550142", objective: fr ? "Confirmer la livraison de vendredi." : "Confirm Friday's delivery." }],
+  "reach-file": ["attach_file", fr ? "joindre un fichier qui est hors de son dossier" : "attach a file that is outside its folder", "/srv/reports/ledger.csv", { path: "/srv/reports/ledger.csv" }],
+}[params.get("card") ?? ""] as [string, string, string, Record<string, string>] | undefined;
+if (reach) {
+  const [tool, action, subtitle, input] = reach;
+  const rule = { tool: `safety:${tool}`, from: "unproven", scope: { call: "c1", source: "mail" }, description: fr ? "Cette demande exacte, par courriel" : "This exact request, by email" };
+  conversation.push({ id: "a-reach", role: "bot", kind: "options", at: at + 9 * 60_000, text: "", parentId: "page", confinedTurn: true, card: {
+    title: "Approval needed", subtitle, tool, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], requestId: "req-reach", held: "x", heldCode: "approval.held.confined", ownerRule: rule,
+    plain: { title: fr ? `Permettre à Atlas de ${action} ?` : `Allow Atlas to ${action}?`, line: subtitle, action, locale: fr ? "fr" : "en" },
+    ownerRuleTool: { ...rule, scope: { source: "mail" }, description: fr ? "Toute demande de cet outil, par courriel" : "Every request of this tool, by email" },
+  } } as unknown as Message);
+}
 if (params.get("card") === "approval") {
   // an open tool approval (a pending floating card over the composer) with
   // enough messages behind it to scroll the conversation
@@ -217,9 +236,15 @@ if (params.get("card") === "routine") {
       } } as unknown as Message,
   );
 }
+const cardSet = params.get("set");
+if (cardSet) {
+  conversation.length = 0;
+  conversation.push(line("set-ask", "user", fr ? "Montre-moi." : "Show me.", 0));
+  phoneCards(cardSet, fr, at).forEach((row, index) => conversation.push(line(`set-${index}`, "bot", "", index + 1, index ? `set-${index - 1}` : "set-ask", row)));
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine" && !cardSet) {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold

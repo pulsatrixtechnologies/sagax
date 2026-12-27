@@ -186,6 +186,12 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  // one place, on the pinned card's top row: it hides, it does not move
+  waitingActions: {
+    id: "waitingActions",
+    labelKey: "task.sheet.waiting",
+    components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
@@ -193,6 +199,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+    ],
+  },
+  accountEmail: {
+    id: "accountEmail",
+    labelKey: "settings.section.account",
+    components: [
+      { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
+      { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  usageBreakdown: {
+    id: "usageBreakdown",
+    labelKey: "settings.section.usage",
+    components: [
+      { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
+      { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
     ],
   },
   reviewChoices: {

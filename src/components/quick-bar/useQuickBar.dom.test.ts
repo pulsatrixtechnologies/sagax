@@ -3,11 +3,11 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import type { QuickAction, QuickMenu, QuickView } from "./protocol";
 import { QuickBar } from "./QuickPanel";
 import { QuickBarHost, useQuickMenu } from "./useQuickBar";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 
 const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
 vi.mock("@/state/store-selector", () => ({
@@ -40,7 +40,7 @@ it("hands the menu bar item each own bot as Name · Role, with its unread state,
       { id: "lark", name: "Lark", label: "Lark", unread: false, busy: false, waiting: false, icon: undefined },
     ]);
     expect(menu?.labels).toEqual({ unavailable: "Option Space unavailable", bar: "Quick bar",
-      app: "Open Sagax", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
+      app: "Open Sagax", point: "Point at the screen", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
   } finally {
     flushSync(() => root.unmount());
     delete window.ogb;
@@ -173,6 +173,25 @@ it("marks active work and approvals only for visible conversations", () => {
     ]);
   } finally {
     flushSync(() => root.unmount());
+    delete window.ogb;
+  }
+});
+
+it("tells the menu where the Quick bar's key only opens the bar", () => {
+  window.ogb = { quickBar: { subscribe: () => () => {}, snapshot() {} } } as unknown as Window["ogb"];
+  let menu: QuickMenu | undefined;
+  function Probe() { menu = useQuickMenu(); return null; }
+  const root = createRoot(document.createElement("div"));
+  try {
+    flushSync(() => root.render(createElement(Probe)));
+    expect(menu?.quickEntry).toBeUndefined();
+    flushSync(() => interfaceLayoutChoice.set("claude"));
+    expect(menu?.quickEntry).toBe(true);
+    flushSync(() => interfaceLayoutChoice.set("grok"));
+    expect(menu?.quickEntry).toBeUndefined();
+  } finally {
+    flushSync(() => root.unmount());
+    interfaceLayoutChoice.set("sagax");
     delete window.ogb;
   }
 });

@@ -4,9 +4,16 @@
 // ready only once the endpoint's published catalog lists a usable chat entry.
 // The endpoint the pull starts against is the route's last probed view, which
 // also covers a solo server probing its own loopback.
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
+import { clearDesktopInjectHosts } from "../drivers/local-inject.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
+import { DesktopBridges } from "./desktop-bridge.ts";
+import { DesktopLocalModels } from "./desktop-local-models.ts";
 
 const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const DESKTOP = "00000000-0000-4000-8000-000000000001";
@@ -164,5 +171,88 @@ describe("the local model download routes", () => {
     await start("refused-model");
     fail(new Error("This local model request was refused."));
     await vi.waitFor(async () => { expect((await list())[2]).toMatchObject({ phase: "failed", reason: "other" }); });
+  });
+});
+// GAP-5b (#9688): the whole path with the real bridge and the real model list:
+// the page starts a pull, closes, the computer finishes and publishes its
+// catalog, and the model can be picked.
+describe("from a finished download to a model that can be picked", () => {
+  const cleanups: Array<() => void> = [];
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    clearDesktopInjectHosts();
+  });
+
+  async function computer() {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-model-download-"));
+    const session = "ada-1";
+    const bridges = new DesktopBridges((key) => key === session ? ADA : null);
+    bridges.register({ id: DESKTOP, name: "Test desktop", platform: "linux", attachmentsDir: "/tmp",
+      capabilities: { shell: false, browser: false, files: false, fetch: false, computer: false, localVm: false, localModels: true } }, session, SECRET);
+    const localModels = new DesktopLocalModels(dir, bridges);
+    await localModels.listen();
+    cleanups.push(() => { localModels.close(); rmSync(dir, { recursive: true, force: true }); });
+    const routes = createDesktopBridgeRoutes({
+      organization: () => true, bridges, localModels,
+      tunnels: { connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
+      audit: { record() {}, recent: () => [] } as never,
+      workplace: () => ({}),
+    });
+    const call = async (path: string, method: string, body?: unknown, headers: Record<string, string> = {}) => {
+      let answer: { status: number; body: Record<string, unknown> } | undefined;
+      await routes({
+        req: { headers: { "content-type": "application/json", ...headers } },
+        res: { setHeader() {} },
+        path, method,
+        auth: { kind: "session", session: { id: session, principalId: ADA } },
+        json: (_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; },
+        readBody: async () => body,
+      } as never);
+      return answer!;
+    };
+    const endpoint = SEED_ENDPOINTS.find((row) => row.baseUrl.includes(":11434"))!.id;
+    const publish = (models: string[]) => call(`/api/desktop-bridge/${DESKTOP}/local-models`, "POST",
+      { endpoints: models.length ? [{ id: endpoint, label: "Ollama", models }] : [], probes: [{ id: endpoint, status: models.length ? "answered" : "empty" }] },
+      { "x-sagax-bridge-secret": SECRET });
+    return { bridges, localModels, call, publish, endpoint, session };
+  }
+
+  // A local server lists a model pulled by its bare name under the ":latest" tag.
+  it.each([
+    ["demo-chat", "demo-chat:latest"],
+    ["demo-chat:7b", "demo-chat:7b"],
+    ["registry.example:5000/team/demo-chat", "registry.example:5000/team/demo-chat:latest"],
+  ])("lists a download of %s with that computer's models once it is finished, with no view open", async (asked, listed) => {
+    const { bridges, localModels, call, publish, endpoint, session } = await computer();
+    await publish([]);
+    const started = await call(PULL, "POST", { model: asked, endpointId: endpoint });
+    expect(started.body.transfer).toMatchObject({ phase: "transferring" });
+    const job = await bridges.poll(DESKTOP, session, SECRET, 2000);
+    expect(job?.operation).toMatchObject({ action: "local_model", http_path: "/api/pull" });
+    // Nothing asks for the progress again: the computer's job is still wanted.
+    expect(bridges.liveJob(DESKTOP, session, SECRET, job!.id)).toBe(true);
+    expect(localModels.modelsFor(ADA)).toEqual([]);
+
+    bridges.complete(DESKTOP, session, SECRET, job!.id, { localModel: { status: 200, body: "{\"status\":\"success\"}" } });
+    await vi.waitFor(async () => {
+      expect((await call(PULL, "GET")).body.transfers).toMatchObject([{ model: asked, phase: "verifying" }]);
+    });
+    await publish([listed]);
+
+    expect(localModels.modelsFor(ADA).map((row) => row.model)).toEqual([listed]);
+    expect((await call(PULL, "GET")).body.transfers).toMatchObject([{ model: asked, phase: "ready" }]);
+  });
+
+  it("keeps a tagged download waiting when only another tag is listed", async () => {
+    const { bridges, call, publish, endpoint, session } = await computer();
+    await publish([]);
+    await call(PULL, "POST", { model: "demo-chat:7b", endpointId: endpoint });
+    const job = await bridges.poll(DESKTOP, session, SECRET, 2000);
+    bridges.complete(DESKTOP, session, SECRET, job!.id, { localModel: { status: 200, body: "{}" } });
+    await vi.waitFor(async () => {
+      expect((await call(PULL, "GET")).body.transfers).toMatchObject([{ phase: "verifying" }]);
+    });
+    await publish(["demo-chat:latest"]);
+    expect((await call(PULL, "GET")).body.transfers).toMatchObject([{ phase: "verifying" }]);
   });
 });

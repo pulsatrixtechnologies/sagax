@@ -11,6 +11,7 @@ import {
 } from "../calendar/calendar-call-access.ts";
 import type { CalendarCall } from "../calendar/calendar-calls.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import type { CalendarWait } from "../../shared/waits.ts";
 
 /** A scheduled call with several bots opens a room, so its bots keep one audience too. */
 export function calendarAudienceConflict(
@@ -24,6 +25,8 @@ export function calendarAudienceConflict(
 
 export interface CalendarCallsRouteDeps {
   list(): CalendarCall[];
+  /** The pending waits and check-backs the calendar draws beside the calls (#9814). */
+  waits?(auth: RequestAuth): CalendarWait[];
   get(id: string): CalendarCall | null;
   create(body: unknown): CalendarCall;
   update(id: string, body: unknown): CalendarCall;
@@ -51,7 +54,8 @@ export function createCalendarCallsRoutes(deps: CalendarCallsRouteDeps): RouteHa
     };
 
     if (path === "/api/calendar-calls" && method === "GET") {
-      return json(res, 200, { calls: visibleCalendarCalls(deps.list(), callAccess) });
+      const waits = deps.waits?.(auth) ?? [];
+      return json(res, 200, { calls: visibleCalendarCalls(deps.list(), callAccess), ...(waits.length ? { waits } : {}) });
     }
 
     if (path === "/api/calendar-calls" && method === "POST") {

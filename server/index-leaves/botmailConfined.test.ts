@@ -79,6 +79,8 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   joining: (threadId: string, turns: Array<Turn & { text: string; replyToId?: string }>) => () => void;
   ran: (run: unknown) => boolean;
   asks: (threadId: string) => boolean;
+  reachAsks: (threadId: string) => boolean;
+  reachSource: (threadId: string) => string;
   cards: (threadId: string, turn?: Turn, text?: string) => boolean;
   unprovenBy: (threadId: string, turn?: Turn, text?: string) => string | null;
   askedBy: (threadId: string) => string | null;
@@ -2188,7 +2190,7 @@ describe("a turn no gesture of the person started follows what set it off", () =
         says(h, home, "Hello.");
         vi.mocked(Date.now).mockImplementation(() => frozen);
         // server/mail/inbound-area.ts: the caller's words, a start the engine refuses before anything is written, then the card
-        const row = store.appendMessage(home, { role: "bot", kind: "text", text: "Message left at your line's public reception.\n\nCall me back.", via: "call", confinedTurn: true, receptionKey: "public-reception:CA1", callerData: true });
+        const row = store.appendMessage(home, { role: "bot", kind: "text", text: "Message left at your line's public reception.\n\nCall me back.", via: "call", confinedTurn: true, callerData: true });
         expect(h.confined.setOff({ confined: true }, home)).toEqual(YES);
         let card = "";
         expect(drawServerCard(frozen, {
@@ -2536,6 +2538,14 @@ describe("what a confined turn starts for later is confined as well", () => {
     }
   });
 
+  it("labels a proposal during a summary", async () => {
+    const { h, chat } = await beside();
+    const home = chat();
+    h.confined.setOff({ confined: "unproven:a9910119123456789012345678901234" }, home);
+    const row = store.appendMessage(home, { role: "bot", kind: "options", card: { title: "Update", subtitle: "Save notes", requestId: "request", options: ["Allow", "Deny"], heldCode: "approval.held.confined" } });
+    expect(row.card?.heldCode).toBe("approval.held.heard");
+  });
+
   it("a call or a purchase of a confined turn that wakes the bot late, in a conversation or a room", async () => {
     const { h, chat } = await beside();
     for (const confined of [true, undefined]) for (const room of [false, true]) {
@@ -2566,7 +2576,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     const { h, threadId: mail, chat } = await beside();
     const home = chat();
     const woke: unknown[] = [];
-    const wake = createWakeFromOutbound(() => ({ ...h.host, dispatchSecretResume: (entry: { confined?: true }) => woke.push(entry.confined) }));
+    const wake = createWakeFromOutbound(() => ({ ...h.host, dispatchSecretResume: (entry: { confined?: true }) => woke.push(entry.confined) }), (heard) => (heard.from === "outside" ? "unproven:a1" : undefined));
     const own = store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." });
     const run = h.confined.shownFor(mail, () => store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." }));
     wake(bot.id, home, run.id, "The call ended.");
@@ -2579,6 +2589,29 @@ describe("what a confined turn starts for later is confined as well", () => {
     expect(h.confined(home)).toBe(true);
     wake(bot.id, home, own.id, "The call ended.");
     expect(woke).toEqual([true, undefined, true, undefined, undefined]);
+    // what was said on a call with someone outside confines it, beside a row that already does an email's rule holds
+    woke.length = 0;
+    wake(bot.id, home, own.id, "The call ended.", "outside");
+    wake(bot.id, home, own.id, "The call ended.", "a colleague");
+    wake(bot.id, home, run.id, "The call ended.", "outside");
+    expect(woke).toEqual(["unproven:a1", undefined, true]);
+  });
+
+  it("a turn with no line of its own that goes on from outside words asks like theirs, and so does the answer to its card, until the person writes [D-20261226-008]", async () => {
+    const { h, chat } = await beside();
+    const home = chat();
+    line(home, { typed: true, confinedOpening: false });
+    expect(h.confined.setOff({ confined: "unproven:a1" }, home)).toEqual({ confined: "unproven:a1" });
+    const turn = { cardContinuation: true, confined: "unproven:a1" } as never;
+    expect([h.confined(home, turn), h.confined.unprovenBy(home, turn), h.confined.cards(home, turn)]).toEqual([true, "a1", true]);
+    // the turn is over: what goes on from it, with nothing said of it, still knows
+    expect([h.confined(home), h.confined.unprovenBy(home), h.confined.cards(home)]).toEqual([true, "a1", true]);
+    store.appendMessage(home, { role: "bot", kind: "text", text: "Here are the notes." });
+    const own = { typed: true, provenance: "person" } as never;
+    expect(h.confined(home, own, "Thanks, and the rest?")).toBe(false);
+    // an email's is an email's
+    h.confined.setOff({ confined: true }, home);
+    expect([h.confined(home), h.confined.cards(home)]).toEqual([true, false]);
   });
 
   it("the later turn of a request goes on with the line that opened it, whatever run worked there since", async () => {
@@ -2958,5 +2991,40 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     const { h, confined, threadId } = line("unread");
     Object.defineProperty(h.host, "store", { get: () => { throw new Error("unread"); } });
     expect(confined.asks(threadId)).toBe(true);
+  });
+});
+
+describe("what an email's run reaches out with asks the person at Full access too [D-20261226-003]", () => {
+  it("though its owner granted that run Full access, there and where it handed its work; never the person's own turn", async () => {
+    const h = harness("full");
+    h.hooks.push({ id: "hook-1", routineId: h.routine.id, source: { type: "botmail" } });
+    const mail = h.wake("hook-1", "mail-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(mail);
+    expect(h.confined(threadId!), "the grant lifts the rest").toBe(false);
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
+    expect([h.confined.askedBy(threadId!), h.confined.reachSource(threadId!)], "an always given there is an email's").toEqual([null, "email"]);
+    // a teammate at work for that run, by the reference the server gave it
+    const speakers = h.host.turnSpeakers as Map<string, unknown>;
+    speakers.set("teammate", { origin: "peer", routineOwnerAuthorization: { runId: mail } });
+    expect(h.confined.reachAsks("teammate")).toBe(true);
+    speakers.set("teammate", { origin: "peer", routineOwnerAuthorization: { runId: "gone" } });
+    expect(h.confined.reachAsks("teammate"), "a run that is no more says nothing").toBe(false);
+    const own = store.createTask(bot.id, "Chat", false)!.threadId;
+    expect(h.confined.reachAsks(own)).toBe(false);
+  });
+
+  it("whose trigger's owner gave it the bot's usual tools: at once, as they said; what cannot be read asks", async () => {
+    const h = harness("full");
+    (h.hooks as Array<{ id: string; source?: unknown }>).push({ id: "hook-1", source: { type: "botmail", allowFullTools: true } });
+    const mail = h.wake("hook-1", "mail-1");
+    await h.routines.tick();
+    const { threadId } = h.listed(mail);
+    expect(h.confined.reachAsks(threadId!)).toBe(false);
+    (h.hooks[0] as { source?: unknown }).source = { type: "botmail" };
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
+    (h.hooks[0] as { source?: unknown }).source = { type: "botmail", allowFullTools: true };
+    h.host.turnSpeakers = { get: () => { throw new Error("unreadable"); } };
+    expect(h.confined.reachAsks(threadId!)).toBe(true);
   });
 });

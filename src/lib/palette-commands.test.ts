@@ -253,6 +253,13 @@ describe("the split search's options", () => {
     expect(buildPaletteSections(context({ scope: "bots", query: "settings" }))).toEqual([]);
   });
 
+  it("lists past messages alone when searching past chats, never a command or a bot", () => {
+    expect(buildPaletteSections(context({ scope: "chats", recents: ["bot:b2", "cmd:settings"] }))).toEqual([]);
+    const found = buildPaletteSections(context({ scope: "chats", query: "settings", messageHits: [hit], olderMessages: true }));
+    expect(found.map((section) => section.group)).toEqual(["messages"]);
+    expect(found[0]!.items.at(-1)!.action).toEqual({ kind: "olderMessages" });
+  });
+
   it("everyArtifact: a query finds a page that is not a favorite; without a query the favorites alone", () => {
     const ids = (overrides: Partial<PaletteContext>) =>
       buildPaletteSections(context({ artifacts: pages, ...overrides })).find((section) => section.group === "artifacts")?.items.map((item) => item.id);

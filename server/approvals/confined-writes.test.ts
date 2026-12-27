@@ -208,3 +208,11 @@ describe("what a confined turn wants to write", () => {
     expect(s.rows[0].card.answered).toBe("allow");
   });
 });
+
+it("names the conversation on the request", () => {
+  for (const [language, phrase] of [["en", "the meeting or conversation"], ["fr", "la réunion ou de la conversation"]] as const) {
+    const s = setup({ source: () => "a9910119abcdef", words: () => serverApprovalWords(language) });
+    s.writes.ask(from, request("Friday"));
+    expect.soft(s.rows[0].card.subtitle).toContain(phrase);
+  }
+});

@@ -5,6 +5,7 @@ import { boatCreateRecoverySnapshot } from "../computer/boat-create-idempotency.
 import { boatDeletionSnapshot } from "../computer/boat-delete-journal.ts";
 import * as boat from "../computer/boat.ts";
 import { perBotLocalVmTarget, containerComputerStatus, containerComputerAction } from "../computer/container-computer.ts";
+import { setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
 import * as vps from "../computer/vps-computer.ts";
 import { vpsSshAlias, localVmMode } from "../config.ts";
 import { finishBotResourceDeletion } from "../bots/bot-deletion-resources.ts";
@@ -185,6 +186,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           const target = perBotLocalVmTarget(bot.id);
           host.localVmIdles.get(target.key)?.cancel();
           host.localVmIdles.delete(target.key);
+          setDesktopSharedFolder(target.key, null);
           // Provider and local-computer teardown above can await for an
           // arbitrary amount of time. A reviewed Primary Bot deletion is bound to
           // the exact target profile it presented; re-check that receipt at

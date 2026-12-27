@@ -3,12 +3,11 @@
 // through the same per-bot install the bot-creation templates use, so it
 // needs no store of its own: it shows in the skills index, can be switched
 // off or removed like any skill, and runs as `/name` from the composer.
+import { BUILT_IN_SLASH_COMMANDS } from "./skill-command.ts";
 import { DESCRIPTION_MAX, isSkillName, parseSkillMd } from "./skill-md.ts";
 
 export const WRITTEN_SKILL_SOURCE = "written:bot settings";
 export const WRITTEN_INSTRUCTIONS_MAX = 16_000;
-/** Names the composer keeps for its own commands. */
-const RESERVED = ["goal", "learn", "setup"];
 
 export interface WrittenSkillInput {
   name: string;
@@ -29,7 +28,7 @@ export function writtenSkillDescription(value: string): string {
 export function writtenSkillProblem(input: WrittenSkillInput, taken: readonly string[] = []): WrittenSkillProblem | null {
   const name = input.name.trim();
   if (!isSkillName(name)) return "name";
-  if (RESERVED.includes(name)) return "reserved";
+  if (BUILT_IN_SLASH_COMMANDS.includes(name)) return "reserved";
   if (taken.includes(name)) return "taken";
   const description = writtenSkillDescription(input.description);
   if (!description || description.length > DESCRIPTION_MAX) return "description";

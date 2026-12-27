@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../../shared/approval-waiting.ts";
 import { sendRecipientsAllowed } from "../../../shared/allowed-recipients.ts";
 import { readUseToolCall } from "../../../shared/mcp-gateway-call.ts";
 import { isMessageSendTool, isOutboundTool } from "../../../shared/outbound.ts";
@@ -236,6 +237,23 @@ describe("voice_call becomes place_phone_call by every entry point", () => {
     // A blocked request now explains the exclusion without offering approval or contacting the line.
     expect(card()).toMatchObject({ status: "denied", callRefusal: "organization" });
     expect(wiring.calls.pending(PERSON)).toHaveLength(0);
+  });
+
+  it("while the person's answer is waited for, a bridge that asks again is told so; for any other caller this server asks again, until it left [D-20261226-003]", async () => {
+    const waits = { text: "waits", isError: true, refused: { status: APPROVAL_WAITING_STATUS, body: { error: "waits", code: APPROVAL_WAITING_CODE } } };
+    const answers = [waits, waits, { text: "Conversation call placed" }];
+    let asked = 0;
+    const { mcp } = relayHarness(async () => answers[Math.min(asked++, 2)]!);
+    await mcp.prepareTurn({ ...turn, bot: { id: "bot-rocket" }, speakerPrincipalId: PERSON, speakerOrigin: "person" });
+    const relay = (more: { asksAgain?: boolean; gone?: () => boolean }) => mcp.relay({ ...turn, botId: "bot-rocket", frame: { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "voice_call", arguments: CONVERSATION } }, ...more });
+    expect(await relay({ asksAgain: true })).toEqual({ status: APPROVAL_WAITING_STATUS, body: { error: "waits", code: APPROVAL_WAITING_CODE } });
+    expect(asked).toBe(1);
+    asked = 0;
+    expect(JSON.stringify((await relay({ gone: () => false })).body)).toContain("Conversation call placed");
+    expect(asked).toBe(3);
+    asked = 0;
+    expect((await relay({ gone: () => true })).status).toBe(APPROVAL_WAITING_STATUS);
+    expect(asked).toBe(1);
   });
 
   it("a dry run sends nothing and still goes to Perspicax; another tool is untouched; a harness call is not redirected", async () => {

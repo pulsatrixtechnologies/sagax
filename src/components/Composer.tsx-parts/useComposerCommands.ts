@@ -29,6 +29,7 @@ import {
   type GroupEngineCommands,
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { segmentsAbove } from "@/lib/single-stream";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
@@ -214,6 +215,14 @@ export function useComposerCommands({
       label: "/setup",
       description: t("composer.command.setupDesc"),
     });
+    // Shares one request among several bots (server/swarm-command.ts). Its
+    // older spelling, /burst, still works when typed and is not listed.
+    if (builtIns && !group && supportsAgents(bot)) available.push({
+      id: "swarm",
+      label: "/swarm",
+      description: t("composer.command.swarmDesc"),
+      argumentHint: t("composer.command.swarmHint"),
+    });
     // #2618: a report to the team, asked for in this chat (the server runs it).
     if (builtIns && !group && bot) available.push({
       id: "feedback",
@@ -271,14 +280,16 @@ export function useComposerCommands({
   // One conversation per bot: the topics drawn above this one are part of it,
   // so "@" offers their documents too (#10223), the newest topics first.
   const showThreads = useShowThreads();
-  const mentionThreads = !mention || mention.start === dismissedAt || !threadId ? []
-    : [threadId, ...(showThreads || group ? [] : segmentsAbove(bot?.tasks, threadId).slice(0, MENTION_TOPICS).map((task) => task.threadId))];
+  const searching = mention && mention.start !== dismissedAt && threadId;
+  const earlier = searching && !showThreads && !group ? segmentsAbove(bot?.tasks, threadId) : [];
+  const mentionThreads = searching ? [threadId, ...earlier.slice(0, MENTION_TOPICS).map(task => task.threadId)] : [];
   const files = useMentionFiles(mentionThreads);
   const documents = useMemo(() => visibleFiles(files, {
     filter: "document", origin: "all", search: "", sort: "newest",
   }).filter((file) => file.available).map((file) => ({
     id: `document:${file.threadId}:${file.id}`, name: file.name, documentId: file.id, documentThreadId: file.threadId,
-  })), [files]);
+    documentTopic: group ? undefined : threadTitleForDisplay(bot?.tasks?.find(task => task.threadId === file.threadId)?.title),
+  })), [files, bot?.tasks, group]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
@@ -305,7 +316,10 @@ export function useComposerCommands({
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
-  const mentionPickerOpen = candidates.length > 0;
+  const emptySearch = !candidates.length && Boolean(mention?.query);
+  const documentTopicLimit = earlier.length > MENTION_TOPICS
+    && (emptySearch || candidates.some(choice => choice.documentId)) ? MENTION_TOPICS : undefined;
+  const mentionPickerOpen = candidates.length > 0 || documentTopicLimit !== undefined;
   const commandMotion = useMenuMotion(commandPickerOpen);
   const mentionMotion = useMenuMotion(mentionPickerOpen);
 
@@ -483,7 +497,7 @@ export function useComposerCommands({
     const replacement = item.kind === "engine"
       ? engineCommandInsertion(item)
       : item.kind === "skill" ? skillCommandInsertion(item, text.slice(slash.end))
-      : command?.id === "learn" ? "/learn " : command?.id === "setup" ? "/setup " : command?.id === "feedback" ? "/feedback " : command?.id === "loop" ? "/loop " : "";
+      : command?.id === "learn" ? "/learn " : command?.id === "setup" ? "/setup " : command?.id === "swarm" ? "/swarm " : command?.id === "feedback" ? "/feedback " : command?.id === "loop" ? "/loop " : "";
     const next = replaceComposerSlashTrigger(text, slash, replacement);
     editText(next.text);
     setCaret(next.caret);
@@ -506,7 +520,7 @@ export function useComposerCommands({
     showInBrowser, latestGoalRun, goalStatus,
     commandCandidates, commandPickerOpen,
     mention, orgPeople, roomPeople, mentionAll, candidates,
-    mentionEveryoneCount, mentionPickerOpen,
+    mentionEveryoneCount, mentionPickerOpen, documentTopicLimit,
     commandMotion, mentionMotion,
     pickMention, runGoalSubcommand, runLoopCommand, runTypedAppCommand, pickCommand,
   };

@@ -109,6 +109,20 @@ it("records Windows working folders using the sleeping computer's separators", (
   expect(saved?.bundle.returns).toMatchObject([{ workingDirectory: "C:\\work\\notes" }]);
 });
 
+it("keeps both desktop home prefixes without resolving them on the server", () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple", "linux");
+  maple.connect();
+  void maple.write("~\\weekly.txt", TEXT);
+  void maple.write("~/notes/daily.txt", TEXT);
+  maple.sleep(1);
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([
+    { to: "~\\weekly.txt", workingDirectory: "~" },
+    { to: "~/notes/daily.txt", workingDirectory: "~/notes" },
+  ]);
+});
+
 it("a plain disconnect with open work writes nothing", async () => {
   const made = world();
   const maple = desk(made, ADA, "ada-1", "Maple");

@@ -211,8 +211,9 @@ function heldWrites(jobs: readonly SleepJob[]): { files: WorkspaceFile[]; return
   // home-relative names for that desktop to expand, never the server.
   const desktop = jobs[0]?.platform === "win32" ? win32 : posix;
   for (const [to, held] of byPath) {
-    const workingDirectory = desktop.isAbsolute(to) || to.startsWith("~/") || to.startsWith("~\\")
-      ? desktop.dirname(to) : undefined;
+    // Electron accepts either home prefix even on a POSIX desktop.
+    const target = to.startsWith("~\\") ? "~/" + to.slice(2) : to;
+    const workingDirectory = desktop.isAbsolute(target) || target.startsWith("~/") ? desktop.dirname(target) : undefined;
     const path = `f${files.length + 1}`;
     files.push({ path, text: held.text });
     returns.push({ path, to, ...(workingDirectory ? { workingDirectory } : {}), ...(held.startedBy ? { startedBy: held.startedBy } : {}), ...(held.encoding ? { encoding: held.encoding } : {}), ...(held.sent ? { sent: true as const } : {}) });

@@ -205,3 +205,10 @@ it("keeps drawing presence separate and identifies who moved a reviewed stroke",
   expect(ada.frames.at(-1)).toContain('"movedBy":"pr_bo"');
   expect(ada.frames.at(-1)).toContain('"road"');
 });
+
+it("removes the drawing with its owner's pages on account erasure", async () => {
+  const w = await drawn();
+  expect(w.boards.bytes(w.pageId)).toBeGreaterThan(0);
+  w.pages.forgetPerson("pr_ada");
+  expect(w.boards.bytes(w.pageId)).toBe(0);
+});

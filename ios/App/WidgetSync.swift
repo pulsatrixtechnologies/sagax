@@ -118,10 +118,16 @@ final class WidgetSyncBridge {
         sinceClock.forget(absentFrom: state.widgetUpdates.map(\.chat))
         if let status = self.session?.status, status != .live {
             // During a switch the state stream can still contain the previous
-            // account. Only a snapshot for this connection may bridge the gap.
+            // account. The desktop file keeps this account's latest pins
+            // (an update replaces them) and never the other account's.
             let previous = store.read() ?? lastWritten
             snapshot.dot = previous?.connectionID == connectionID ? previous?.dot : nil
-            snapshot.pins = previous?.connectionID == connectionID ? previous?.pins : nil
+            snapshot.pins = WidgetSnapshot.pinsShownOnDesktop(
+                account: connectionID,
+                current: snapshot.pins ?? [],
+                previous: previous,
+                trustCurrent: false
+            )
             snapshot.pinRefreshFailed = previous?.connectionID == connectionID ? previous?.pinRefreshFailed : nil
             if case .offline = status { snapshot.pinRefreshFailed = true }
         } else if let bot = DotIdentity.primary(state.bots, viewer: self.session?.account?.principalId) {

@@ -35,6 +35,60 @@ final class PinnedWidgetTests: XCTestCase {
         XCTAssertNil(desktop.read()?.failedRefresh(for: "first"))
     }
 
+    /// The desktop file is what a Mac widget reads. An update replaces it
+    /// even before the session is live again, and a switch leaves only the
+    /// account that is current. The phone's own file is never that write.
+    func testMacDesktopReplacesContentOnUpdateAndAccountSwitch() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let desktop = WidgetSnapshotStore(directory: directory.appendingPathComponent("desktop"))
+        let phone = WidgetSnapshotStore(directory: directory.appendingPathComponent("phone"))
+        func pins(_ value: String) throws -> [PinnedWidgetContent] {
+            let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"\#(value)"}]}]}}}"#.utf8)
+            let message = try JSONDecoder().decode(Message.self, from: data)
+            return [try XCTUnwrap(PinnedWidgetContent(message: message, threadID: "shared", name: "Studio", color: "blue"))]
+        }
+
+        let first = try pins("840")
+        var held = WidgetSnapshot.empty(connectionID: "first")
+        held.pins = first
+        try desktop.write(held)
+        let second = try pins("420")
+        var phoneSnapshot = WidgetSnapshot.empty(connectionID: "second")
+        phoneSnapshot.pins = second
+        try phone.write(phoneSnapshot)
+
+        let updated = try pins("970")
+        held.pins = WidgetSnapshot.pinsShownOnDesktop(account: "first", current: updated, previous: desktop.read(), trustCurrent: false)
+        try desktop.write(held)
+        XCTAssertEqual(desktop.read()?.pins?.first?.items.first?.value, "970")
+        XCTAssertEqual(phone.read()?.pins, second)
+
+        // The file still belongs to the first account and memory still holds
+        // its pins: the desktop must not publish them for the second account.
+        XCTAssertNil(WidgetSnapshot.pinsShownOnDesktop(account: "second", current: first, previous: desktop.read(), trustCurrent: false))
+
+        var switched = WidgetSnapshot.empty(connectionID: "second")
+        switched.pins = WidgetSnapshot.pinsShownOnDesktop(account: "second", current: second, previous: nil, trustCurrent: false)
+        try desktop.write(switched)
+        XCTAssertEqual(desktop.read()?.connectionID, "second")
+        XCTAssertEqual(desktop.read()?.pins, second)
+        XCTAssertEqual(phone.read()?.connectionID, "second")
+        XCTAssertEqual(phone.read()?.pins, second)
+
+        switched.pins = WidgetSnapshot.pinsShownOnDesktop(account: "second", current: [], previous: desktop.read(), trustCurrent: false)
+        try desktop.write(switched)
+        XCTAssertNil(desktop.read()?.pins)
+        XCTAssertEqual(desktop.read()?.connectionID, "second")
+        XCTAssertEqual(phone.read()?.pins, second)
+
+        // A live session publishes the account it is in, even over another file.
+        XCTAssertEqual(
+            WidgetSnapshot.pinsShownOnDesktop(account: "second", current: second, previous: held, trustCurrent: true),
+            second
+        )
+    }
+
     func testReplaceRemoveSwitchAndFailure() throws {
         let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"text":"Wood 840","widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"840"}]}]}}}"#.utf8)
         let message = try JSONDecoder().decode(Message.self, from: data)

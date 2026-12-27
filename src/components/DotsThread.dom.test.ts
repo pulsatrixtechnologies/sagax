@@ -43,8 +43,9 @@ let host: HTMLDivElement;
 const togglePanel = vi.fn();
 const $ = (selector: string) => host.querySelector<HTMLElement>(selector);
 
+const sent = vi.fn();
 function draw(node: ReturnType<typeof createElement>) {
-  const dispatch = (() => {}) as Dispatch<Action>;
+  const dispatch = sent as Dispatch<Action>;
   const value = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   act(() => root.render(createElement(BotEditorStore, { value: value as never, children: node })));
 }
@@ -75,6 +76,22 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
+  it("opens work from the portrait and the profile from the name", () => {
+    interfaceLayoutChoice.set("dots");
+    header();
+    act(() => $("[data-dots-open-work]")!.click());
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleSettings", dotsWork: true, open: true }));
+    act(() => $("[data-dots-open-profile]")!.click());
+    expect(togglePanel).toHaveBeenCalled();
+    togglePanel.mockClear();
+  });
+
+  it.each(["sagax", "grok", "claude"] as const)("keeps %s free of Dots entry points", (layout) => {
+    interfaceLayoutChoice.set(layout);
+    header();
+    expect($("[data-dots-open-work], [data-dots-open-profile]")).toBeNull();
+  });
+
   it.each(["button", "span"])("lets the name shrink inside the %s and reserves control space only once", (tag) => {
     interfaceLayoutChoice.set("dots");
     if (tag === "span") {

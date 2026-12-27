@@ -95,6 +95,18 @@ const render = async () => {
 };
 
 describe("the Dots profile card", () => {
+  it("splits work from identity and keeps the schedule between main and one-off tasks", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.querySelector("[data-bot-task-list]")).toBeNull();
+    await act(async () => send!({ type: "toggleSettings", open: true, dotsWork: true }));
+    await settle();
+    expect(host.querySelector("[data-dots-open-profile], [data-dots-delete]")).toBeNull();
+    const work = host.querySelector("[data-dots-work-card]")!;
+    expect(work.textContent).toContain("Weekly tickets");
+    expect(work.querySelector("[data-work-action=pause]")).toBeNull();
+  });
+
   it("is the bot's panel under Dots: its face, name and state, Call, its computers and its recent work", async () => {
     interfaceLayoutChoice.set("dots");
     await render();

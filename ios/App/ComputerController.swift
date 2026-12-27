@@ -67,6 +67,34 @@ final class ComputerController: ObservableObject {
     private(set) var remoteSession: RemoteSessionView?
     private var socket: URLSessionWebSocketTask?
     private var stream: Task<Void, Never>?
+    struct Monitor: Identifiable, Equatable {
+        let id: String
+        let name: String
+    }
+    @Published private(set) var monitors = [Monitor]()
+    @Published private(set) var selectedMonitor = "all"
+
+    func selectMonitor(_ id: String) {
+        guard let socket, monitors.contains(where: { $0.id == id }),
+              let data = try? JSONEncoder().encode(["t": "screen", "id": id]) else { return }
+        Task {
+            do { try await socket.send(.string(String(decoding: data, as: UTF8.self))) }
+            catch { socket.cancel() }
+        }
+    }
+
+    private func updateMonitors(_ json: [String: Any]) {
+        guard let screens = json["screens"] as? [[String: Any]] else { return }
+        var seen: Set<String> = ["all"]
+        let list = screens.compactMap { item -> Monitor? in
+            guard let id = item["id"] as? String, seen.insert(id).inserted,
+                  let name = item["name"] as? String else { return nil }
+            return Monitor(id: id, name: name)
+        }
+        monitors = list.count > 1 ? [Monitor(id: "all", name: String(localized: "All"))] + list : []
+        selectedMonitor = json["screen"] as? String ?? "all"
+    }
+
     private var wire = RemoteWire()
     @Published private(set) var ready = false
     var canDrive: Bool { remoteSession == nil || (ready && remoteSession?.screenReadOnly != true) }
@@ -431,6 +459,8 @@ private extension ComputerController {
         pointerMoved = false
         phase = .idle
         ready = false
+        monitors = []
+        selectedMonitor = "all"
         image = nil
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
@@ -460,7 +490,7 @@ private extension ComputerController {
                         if !ready { connection.cancel() }
                     }
                     defer { timeout.cancel() }
-                    try await connection.send(.string(#"{"t":"hello","caps":["typed"]}"#))
+                    try await connection.send(.string(#"{"t":"hello","caps":["typed","screens"]}"#))
                     try await connection.send(.string(#"{"t":"grant","on":false}"#))
                     while !Task.isCancelled {
                         let message = try await connection.receive()
@@ -480,6 +510,7 @@ private extension ComputerController {
                         case let .string(text):
                             guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
                                   let kind = json["t"] as? String else { continue }
+                            if kind == "meta" { updateMonitors(json) }
                             if kind == "closed", json["reason"] as? String == "helper_exit" { throw URLError(.networkConnectionLost) }
                             if ["closed", "revoked", "refused", "error"].contains(kind) {
                                 resetRemote()

@@ -148,7 +148,10 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
       principalId,
       botId,
       id,
-      onMeta: (meta) => ws.sendText(JSON.stringify({ t: "meta", w: meta.w, h: meta.h })),
+      onMeta: (meta) => ws.sendText(JSON.stringify({
+        t: "meta", w: meta.w, h: meta.h,
+        ...(agreed.includes("screens") ? { screens: meta.screens, screen: meta.screen } : {}),
+      })),
       // Drop a frame when the socket is already backed up: a slow viewer must
       // not make the server buffer screenshots without bound. The service
       // counts each dropped frame through onDrop (the session's statistics).

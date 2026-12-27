@@ -370,6 +370,7 @@ struct ComputerView: View {
                 VStack(spacing: 0) {
                     topBar
                     if !remote { chooser(dark: true) }
+                    else if !controller.monitors.isEmpty { monitorPicker }
                 }
             },
             bottom: {
@@ -502,6 +503,32 @@ struct ComputerView: View {
         // the shell puts the bar on the page margin (#4101): no inner edge
         .frame(height: Theme.Metric.glassLarge)
         .clearsWindowControls()
+    }
+
+    private var monitorPicker: some View {
+        let monitors = controller.monitors
+        let index = monitors.firstIndex { $0.id == controller.selectedMonitor } ?? 0
+        return HStack {
+            Button {
+                controller.selectMonitor(monitors[(index + monitors.count - 1) % monitors.count].id)
+            } label: { Label("Previous", systemImage: "chevron.left") }
+            .labelStyle(.iconOnly)
+            Menu {
+                Picker("Screen", selection: Binding(get: { controller.selectedMonitor }, set: controller.selectMonitor)) {
+                    ForEach(monitors) { monitor in Text(verbatim: monitor.name).tag(monitor.id) }
+                }
+            } label: {
+                Label(monitors[index].name, systemImage: "display").lineLimit(1)
+            }
+            Button {
+                controller.selectMonitor(monitors[(index + 1) % monitors.count].id)
+            } label: { Label("Next", systemImage: "chevron.right") }
+            .labelStyle(.iconOnly)
+        }
+        .foregroundStyle(Theme.Computer.ink)
+        .padding(.horizontal, 16)
+        .frame(height: Theme.Metric.glassSmall)
+        .themeGlass(Capsule(), fill: glassFill)
     }
 
     private var moreMenu: some View {
@@ -645,12 +672,12 @@ struct ComputerView: View {
                     Button("Paste") { Task { await controller.sendClipboard() } }
                         .disabled(!controller.isHeld)
                 } else {
-                Button { Task { await controller.sendClipboard() } } label: {
-                    Label("Send clipboard to computer", systemImage: "arrow.up.doc.on.clipboard")
-                }
-                Button { Task { await controller.copyComputerClipboard() } } label: {
-                    Label("Copy computer clipboard", systemImage: "doc.on.clipboard")
-                }
+                    Button { Task { await controller.sendClipboard() } } label: {
+                        Label("Send clipboard to computer", systemImage: "arrow.up.doc.on.clipboard")
+                    }
+                    Button { Task { await controller.copyComputerClipboard() } } label: {
+                        Label("Copy computer clipboard", systemImage: "doc.on.clipboard")
+                    }
                 }
             } label: {
                 ClipboardGlyph()

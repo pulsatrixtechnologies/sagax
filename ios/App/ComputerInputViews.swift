@@ -165,6 +165,7 @@ struct RemoteKeyboardField: UIViewRepresentable {
     }
 
     private func configure(_ view: RemoteKeyInputView) {
+        view.keyboardType = onShortcut == nil ? .asciiCapable : .default
         view.onShortcut = onShortcut
         view.onInsert = onInsert
         view.onDelete = onDelete

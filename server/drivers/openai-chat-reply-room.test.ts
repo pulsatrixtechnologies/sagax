@@ -320,3 +320,20 @@ describe("a local server whose shared cache filled", () => {
     expect(f.errors()).toEqual([]);
   });
 });
+
+it("asks a local model to act once in the same turn after a French announcement", async () => {
+  const f = await llamaServer((_body, response, _tokens, round) =>
+    sse(response, say(round === 1 ? "Je vais ouvrir le rapport." : "Je vais vérifier le total.")));
+  expect(await f.run()).toMatchObject({ ok: true, actionNudged: true });
+  expect(f.requests).toHaveLength(2);
+  expect(lastUser(f.requests[1]!.body)).toContain("called no tool");
+});
+
+it("marks repeated provider rejections even when no tool ran", async () => {
+  const f = await llamaServer((_body, response) => sse(response, [{ error: {
+    message: "Tool call validation failed", type: "invalid_request_error", code: "tool_use_failed",
+  } }]));
+  expect(await f.run()).toMatchObject({ ok: false, answerFailure: "rejected" });
+  expect(f.requests.length).toBeGreaterThanOrEqual(2);
+  expect(f.effects()).toEqual([]);
+});

@@ -253,4 +253,36 @@ describe.skipIf(process.platform === "win32")("a call asked for in an email's ru
       await removeTempDir(dir);
     }
   }, 400_000);
+
+  it("asks the same way in a run that an Outlook email or a GitHub event started, and an always there is that kind's alone [D-20261226-006]", async () => {
+    const call = { to: CLINIC, purpose: "Say it is filed." };
+    const s = await phoneServer({ claude: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true }, environment: {
+      FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "perspicax", tool: "voice_call", arguments: call, when: "Read the mail." }]) } } });
+    try {
+      await s.accepts();
+      const bot = await s.makes("Nimbus", "claude");
+      const runs = async (type: string, answer?: Record<string, unknown>) => {
+        expect((await (await s.mailTo(bot, { type, filters: {} }))()).status, type).toBeLessThan(300);
+        if (answer) {
+          await expect.poll(async () => (await s.waitsOf(bot)).map((row) => row.card?.tool), { timeout: 60_000, message: `no card for ${type}: ${s.log().slice(-1500)}` }).toEqual(["place_phone_call"]);
+          const [row] = await s.waitsOf(bot);
+          await s.answers(row.threadId, row, answer);
+          expect(row.card.ownerRule, type).toMatchObject({ from: "unproven", scope: { source: type === "botmail" ? "email" : `event:${type}` } });
+          expect(Boolean(row.card.ownerRuleTool), `${type}: the whole tool is an email's choice`).toBe(type === "botmail");
+        }
+        await expect.poll(async () => (await s.api("GET", "/api/routines", s.ada)).body.runs.filter((run: any) => run.botId === bot).every((run: any) => run.status === "completed"), { timeout: 60_000 }).toBe(true);
+        expect(await s.waitsOf(bot), type).toEqual([]);
+        return s.dialed.splice(0).length;
+      };
+      // always this tool by email: an email's runs, and no event's
+      expect(await runs("botmail", { behavior: "allow", rule: "allow", ruleScope: "tool" })).toBe(1);
+      expect(await runs("botmail")).toBe(1);
+      expect(await runs("email", { behavior: "deny" }), "Outlook").toBe(0);
+      expect(await runs("email", { behavior: "allow", rule: "allow" })).toBe(1);
+      expect(await runs("email")).toBe(1);
+      expect(await runs("github", { behavior: "deny" })).toBe(0);
+    } finally {
+      await s.close();
+    }
+  }, 400_000);
 });

@@ -1,3 +1,4 @@
+import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
@@ -912,6 +913,15 @@ export function PersonalizeRows(props: PersonalizeRowsProps) {
   );
 }
 
+export function FocusLayoutRows() {
+  const focus = useFocusPins();
+  const full = useFullPage();
+  return <>
+    <SwitchLine label={t("ui.customize.item.focusPins")} checked={focus} onChange={changeFocus} rowId="focusPins" />
+    <SwitchLine label={t("settings.fullPage")} checked={full} onChange={on => fullPage.set(on ? "on" : "off")} rowId="fullPage" />
+  </>;
+}
+
 export function AppearanceSettings() {
   const tiles = useInterfaceLayout().settingsChoices === "tiles";
   const state = useStoreFields("config");
@@ -943,6 +953,7 @@ export function AppearanceSettings() {
         <ChatWidthRow />
         <ConversationHeaderRow />
         <ComposerBottomSpaceRow />
+        <FocusLayoutRows />
         <BotPanelLayoutFold />
         <BotPanelHeadAlignRow />
         <PersonalizeRows id="sidePanelLibrary" remoteActive={remoteActive} />

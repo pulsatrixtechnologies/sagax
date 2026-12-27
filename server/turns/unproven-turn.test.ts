@@ -63,7 +63,7 @@ describe("how an engine runs a confined turn", () => {
       "a bot's words": { peerAsk: { botId: "b" } }, "a hop": { commsDepth: 1 }, "work handed on": { coordination: { id: "n" } }, "set off confined": { confined: true }, "a warm-up": { warmOnly: true },
     })) expect(refusalOf(opts, [waiting]), why).toEqual(runs);
     expect(refusalOf({ speaker: { origin: "person" }, typed: true }, [waiting], "a-text"), "a text's line keeps its own").toMatchObject({ said: UNPROVEN_ENGINE_REFUSAL });
-    expect(CONFINED_CARD_ENGINE_REFUSAL).toMatch(/^A card that came from an email or a phone message this bot received waits here/);
+    expect(CONFINED_CARD_ENGINE_REFUSAL).toMatch(/^A card that came from an email, a phone message or an event this bot received waits here/);
     expect(CONFINED_CARD_ENGINE_REFUSAL).toMatch(/Skip that card without answering to write here again, or use Claude or Codex for this bot/);
     expect(CONFINED_CARD_ENGINE_REFUSAL).not.toMatch(/[–—]|routine|trigger|shell/);
     // a client that does not know the code shows these words; the app says them in its language (src/lib/server-error-text.ts)

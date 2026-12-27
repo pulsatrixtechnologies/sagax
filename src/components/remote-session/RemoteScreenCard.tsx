@@ -26,7 +26,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { controlSupportedOs } from "@/lib/remote-control-os";
 import { clearRemoteSessionLocal, focusRemoteSessionLocal } from "@/lib/remote-session-focus";
-import { closeRemoteSession } from "./remote-session-client";
+import { closeRemoteSession, setRemoteSessionOs } from "./remote-session-client";
 import { remoteClosePhase } from "./remote-close";
 import { useRemoteControl } from "./use-remote-control";
 
@@ -52,10 +52,9 @@ export function remoteHasScreen(view: RemoteSessionView): boolean {
   return view.state === "connected" && !view.headless;
 }
 
-/** Take control is offered where live control exists (Windows), once the OS
- * is known. Elsewhere the picture stays view-only. */
+/** A picture alone does not mean the computer accepts input. */
 export function remoteControllable(view: RemoteSessionView): boolean {
-  return view.osKnown !== false && controlSupportedOs(view.os);
+  return view.osKnown !== false && !view.headless && !view.screenDenied && !view.screenReadOnly && controlSupportedOs(view);
 }
 
 /** Why there is no picture, in the person's words; undefined while it simply
@@ -305,9 +304,15 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   // the one action that unblocks it, never a long paragraph alone.
   const denied = view.screenDenied === true;
   const readOnly = view.screenReadOnly === true;
+  // A picture alone cannot clear the Wayland flag. Recheck the desktop
+  // through the inventory request, even when still pictures are off.
+  const retryDesktop = () => {
+    void setRemoteSessionOs(botId, liveId, view.os).catch(() => undefined);
+    if (!view.screenAsks) poll.retry();
+  };
   const actions: ScreenAction[] = denied
     ? [{ label: t("remoteSession.openMacSettings"), primary: true, onClick: () => void window.ogb?.permOpenSettings?.("screen") }]
-    : readOnly ? (view.screenAsks ? [] : [{ label: t("remoteSession.retry"), onClick: poll.retry }])
+    : readOnly ? [{ label: t("remoteSession.retry"), onClick: retryDesktop }]
     : inWindow && controllable ? [{ label: t("remoteSession.takeControl"), primary: true, onClick: takeControl }]
     : [];
   const hint = denied ? t("remoteSession.screenDeniedHint") : readOnly ? t("remoteSession.screenReadOnlyHint") : undefined;

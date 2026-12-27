@@ -887,15 +887,7 @@ export class DesktopBridges {
     // Ask every time: a bot's request waits on the person's card; the
     // person's own request (their Computer tab, no bot) is theirs to make.
     if (access === "ask" && context) {
-      const hook = this.askHook;
-      if (!hook) return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.denied, 403, "access_denied"));
-      const device = { id: `${key}/${hostKey(chosen.registration.name)}`, name: this.nameOf(chosen) };
-      let answer = context.answers?.get(device.id);
-      if (!answer) {
-        answer = hook({ person: key, device, context: { botId: context.botId, threadId: context.threadId } });
-        context.answers?.set(device.id, answer);
-      }
-      return answer.then((allowed) => {
+      return this.askPerson(key, chosen, context).then((allowed) => {
         if (!allowed) throw failure(DESKTOP_BRIDGE_MESSAGES.denied, 403, "access_denied");
         if (!this.online(chosen) || this.bridges.get(DesktopBridges.key(chosen.session, chosen.registration.id)) !== chosen) throw failure(DESKTOP_BRIDGE_MESSAGES.chosenOffline, 409, "not_connected");
         if (this.accessOf(key, chosen.registration.name) === "never") throw failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never");
@@ -904,6 +896,41 @@ export class DesktopBridges {
       });
     }
     return this.enqueue(chosen, operation, active, onProgress, context);
+  }
+
+  /** The person's card for a computer on Ask every time. */
+  private askPerson(person: string, chosen: Bridge, context: DeviceAskContext): Promise<boolean> {
+    const hook = this.askHook;
+    if (!hook) return Promise.resolve(false);
+    const device = { id: `${person}/${hostKey(chosen.registration.name)}`, name: this.nameOf(chosen) };
+    let answer = context.answers?.get(device.id);
+    if (!answer) {
+      answer = hook({ person, device, context: { botId: context.botId, threadId: context.threadId } });
+      context.answers?.set(device.id, answer);
+    }
+    return answer;
+  }
+
+  /** The rule of that computer of the person's; "never" for one that is not
+   * theirs or not connected. */
+  accessFor(person: string | null, desktopId: string | null): DeviceAccess {
+    const key = normalize(person);
+    const entry = key && desktopId ? this.onlineDesktop(key, desktopId) : undefined;
+    return key && entry ? this.accessOf(key, entry.registration.name) : "never";
+  }
+
+  private onlineDesktop(person: string, desktopId: string): Bridge | undefined {
+    return [...this.bridges.values()].find((one) => one.person === person && one.registration.id === desktopId && this.online(one));
+  }
+
+  /** May this bot open a connection through that computer of the person's: the
+   * same rule and the same card as an action on it. */
+  allows(person: string | null, desktopId: string | null, context: DeviceAskContext): Promise<boolean> {
+    const key = normalize(person);
+    const entry = key && desktopId ? this.onlineDesktop(key, desktopId) : undefined;
+    if (!key || !entry) return Promise.resolve(false);
+    const access = this.accessFor(key, desktopId);
+    return access === "ask" ? this.askPerson(key, entry, context) : Promise.resolve(access === "always");
   }
 
   private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, context?: DeviceAskContext): Promise<unknown> {

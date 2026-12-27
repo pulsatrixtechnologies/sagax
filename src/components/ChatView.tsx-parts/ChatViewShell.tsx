@@ -3,6 +3,7 @@ import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
+import { KeptFiles } from "../KeptFiles";
 import { LiveReply } from "../LiveReply";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -53,8 +54,7 @@ import { useEmptyBoxUp } from "./useEmptyBoxUp";
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
   const {
-    side, bot, profile, storeBots, engine, state, dispatch,
-    showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
+    side, bot, profile, storeBots, engine, state, dispatch, showInspector, advanced, remoteClient, showThreads, confidential, privateHint,
     exchangeColumnNode, exchangeColumnRef, pageHostRef, pageChatWide, pageChatSurface, setPageChatSurface,
     openPage, pageBeside, pageCover, pageOpenerRef, composerDockRef, composerDock,
     backgroundEffect, canWrite, computerStarting, findOpen, setFindOpen,
@@ -299,6 +299,7 @@ export function ChatViewShell(m: Record<string, any>) {
               </div>
             </div>
           )}
+          {bot.threadId && !preview && <KeptFiles key={JSON.stringify([viewerActorId(state.config), bot.threadId])} thread={bot.threadId} bot={bot.name} />}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
         {/* The card adds scroll room without resizing the observed transcript. */}

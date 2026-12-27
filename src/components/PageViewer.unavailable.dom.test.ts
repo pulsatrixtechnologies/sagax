@@ -181,3 +181,25 @@ describe("the page's card", () => {
     expect((host.querySelector("[data-page-open]") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+it("offers retry when the last preview is still readable", async () => {
+  surface();
+  await flush();
+  mode = "error";
+  act(() => root!.render(createElement(PageSurface, { pageId: "abcdefgh12345678", version: 2, initialTitle: "Demo", onClose: vi.fn() })));
+  await flush();
+  expect(host.querySelector("iframe")).toBeTruthy();
+  expect(host.querySelector("[data-page-side-retry]")).toBeTruthy();
+});
+
+it("identifies the conversation on a full-window page and keeps the page title for editing", async () => {
+  act(() => root!.render(createElement(PageSurface, {
+    pageId: summary.id, version: 1, initialTitle: summary.title, onClose: vi.fn(), backToThread: true,
+    ask: { avatar: "Owl", botName: "Atlas", working: false, onSend: vi.fn() },
+  })));
+  await flush();
+  const title = host.querySelector<HTMLButtonElement>("[data-page-title]")!;
+  expect(title.textContent).toContain("Atlas");
+  act(() => title.click());
+  expect(host.querySelector<HTMLInputElement>("[data-page-title-edit] input")!.value).toBe(summary.title);
+});

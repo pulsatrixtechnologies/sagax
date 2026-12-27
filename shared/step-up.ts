@@ -379,7 +379,7 @@ export function usableRpId(hostname: string, protocol: string): string | null {
 // in a class.
 
 /** Tools that create or replace a file (any engine, any server). */
-const FILE_WRITE_TOOL = /^(?:write|edit|multiedit|notebookedit|str_replace_editor|str_replace_based_edit_tool|apply_patch|move_file|(?:write|create|save|edit)[_-](?:text[_-])?file|file[_-](?:write|edit|create))$/i;
+export const FILE_WRITE_TOOL = /^(?:write|edit|multiedit|notebookedit|str_replace_editor|str_replace_based_edit_tool|apply_patch|move_file|(?:write|create|save|edit)[_-](?:text[_-])?file|file[_-](?:write|edit|create))$/i;
 /** Write tools that never only create the file they name: a move removes
  * its source, a patch names its files in its text. */
 const NEVER_CREATE_ONLY = /^(?:move_file|apply_patch)$/i;

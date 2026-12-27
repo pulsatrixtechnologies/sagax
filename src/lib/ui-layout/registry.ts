@@ -89,6 +89,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   computer: "botPanel.tab.computer",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
+  unfinishedWork: "botWork.title",
   coding: "botPanel.coding.title",
   remoteSessions: "remoteSession.section",
   permissions: "roles.permissions.title",
@@ -203,11 +204,33 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  appForm: {
+    id: "appForm",
+    labelKey: "approvals.kind.form",
+    components: [
+      { id: "app", labelKey: "composer.mention.app", hideable: true, fixed: false },
+      { id: "prompt", labelKey: "approvals.kind.question", hideable: true, fixed: false },
+      { id: "field1", labelKey: "teach.field.field", hideable: true, fixed: false },
+      { id: "error", labelKey: "computerScreen.state.error", hideable: true, fixed: false },
+      { id: "decline", labelKey: "pages.decline", hideable: true, fixed: false },
+      { id: "send", labelKey: "chat.send", hideable: true, fixed: false },
+    ],
+  },
   // one place, on the pinned card's top row: it hides, it does not move
   waitingActions: {
     id: "waitingActions",
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
+  },
+  inbox: {
+    id: "inbox",
+    labelKey: "sidebar.account.inbox",
+    components: [
+      { id: "requests", labelKey: "inbox.tray.agreement", hideable: true, fixed: false },
+      { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
+      { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
+      { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
   },
   appearanceChoices: {
     id: "appearanceChoices",
@@ -216,6 +239,55 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+      { id: "interfacePresets", labelKey: "settings.group.themeColors", fixed: false, hideable: true },
+      { id: "classicPalette", labelKey: "settings.presets.classic", fixed: false, hideable: true },
+    ],
+  },
+  projectTabs: {
+    id: "projectTabs",
+    labelKey: "projects.title",
+    components: [
+      { id: "conversations", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "creations", labelKey: "projects.creations", fixed: false, hideable: true },
+    ],
+  },
+  creationTools: {
+    id: "creationTools",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "search", labelKey: "projects.creations.search", fixed: false, hideable: true },
+      { id: "filters", labelKey: "botPanel.files.filterButton", fixed: false, hideable: true },
+      { id: "results", labelKey: "projects.creations.title", fixed: false, hideable: true },
+    ],
+  },
+  creationFilters: {
+    id: "creationFilters",
+    labelKey: "botPanel.files.filterButton",
+    components: [
+      { id: "all", labelKey: "vault.tab.all", fixed: false, hideable: true },
+      { id: "artifact", labelKey: "botPanel.files.filter.document", fixed: false, hideable: true },
+      { id: "file", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "page", labelKey: "palette.group.artifacts", fixed: false, hideable: true },
+    ],
+  },
+  creationRow: {
+    id: "creationRow",
+    labelKey: "projects.deliverables",
+    components: [
+      { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
+      { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
+    ],
+  },
+  appAccess: {
+    id: "appAccess",
+    labelKey: "mcp.copy.action",
+    components: [
+      { id: "launch", labelKey: "mcp.copy.action", fixed: false, hideable: true },
+      { id: "add", labelKey: "connectApps.detail.addAccount", fixed: false, hideable: true },
+      { id: "search", labelKey: "mcp.copy.search", fixed: false, hideable: true },
+      { id: "bots", labelKey: "mcp.copy.list", fixed: false, hideable: true },
+      { id: "cancel", labelKey: "common.cancel", fixed: false, hideable: true },
+      { id: "confirm", labelKey: "common.confirm", fixed: false, hideable: true },
     ],
   },
   accountEmail: {
@@ -224,6 +296,72 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
       { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  appConnections: {
+    id: "appConnections",
+    labelKey: "connectApps.title",
+    components: [
+      { id: "add", labelKey: "appConnections.add", fixed: false, hideable: true },
+      { id: "mine", labelKey: "appConnections.mine", fixed: false, hideable: true },
+      { id: "icloud", labelKey: "appConnections.icloud", fixed: false, hideable: true },
+      { id: "telegram", labelKey: "botPanel.reachMe.telegram.label", fixed: false, hideable: true },
+      { id: "calendarInfo", labelKey: "appConnections.calendarInfo", fixed: false, hideable: true },
+      { id: "email", labelKey: "appConnections.email", fixed: false, hideable: true },
+      { id: "password", labelKey: "appConnections.password", fixed: false, hideable: true },
+      { id: "help", labelKey: "appConnections.help", fixed: false, hideable: true },
+      { id: "connect", labelKey: "connectApps.action.connect", fixed: false, hideable: true },
+      { id: "groupInfo", labelKey: "appConnections.groupInfo", fixed: false, hideable: true },
+      { id: "search", labelKey: "appConnections.search", fixed: false, hideable: true },
+      { id: "choose", labelKey: "appConnections.choose", fixed: false, hideable: true },
+      { id: "link", labelKey: "appConnections.link", fixed: false, hideable: true },
+      { id: "refresh", labelKey: "people.refresh", fixed: false, hideable: true },
+      { id: "calendarActive", labelKey: "appConnections.calendarActive", fixed: false, hideable: true },
+      { id: "manage", labelKey: "appConnections.manage", fixed: false, hideable: true },
+      { id: "disconnect", labelKey: "engineConnect.disconnect", fixed: false, hideable: true },
+      { id: "groupActive", labelKey: "appConnections.groupActive", fixed: false, hideable: true },
+      { id: "change", labelKey: "appConnections.change", fixed: false, hideable: true },
+      { id: "unlink", labelKey: "task.removeLink", fixed: false, hideable: true },
+    ],
+  },
+  drawing: {
+    id: "drawing", labelKey: "pages.board.open", components: [
+      { id: "boardopen", labelKey: "pages.board.open", fixed: false, hideable: true },
+      { id: "boardback", labelKey: "breadcrumb.back", fixed: false, hideable: true },
+      { id: "boardtitle", labelKey: "pages.label", fixed: false, hideable: true },
+      { id: "boardpeople", labelKey: "pages.board.people", fixed: false, hideable: true },
+      { id: "boardbot", labelKey: "pages.board.bot", fixed: false, hideable: true },
+      { id: "boardmembers", labelKey: "pages.board.people", fixed: false, hideable: true },
+      { id: "boardtools", labelKey: "pages.board.tools", fixed: false, hideable: true },
+      { id: "boardselect", labelKey: "sidebar.select.start", fixed: false, hideable: true },
+      { id: "boarddraw", labelKey: "screenMarks.tool.pen", fixed: false, hideable: true },
+      { id: "boardshape", labelKey: "pages.board.shape", fixed: false, hideable: true },
+      { id: "boardtext", labelKey: "approval.fact.text", fixed: false, hideable: true },
+      { id: "boardimage", labelKey: "pages.board.image", fixed: false, hideable: true },
+      { id: "boardundo", labelKey: "common.undo", fixed: false, hideable: true },
+      { id: "boardredo", labelKey: "pages.board.redo", fixed: false, hideable: true },
+      { id: "boardmove", labelKey: "memoryManager.move", fixed: false, hideable: true },
+      { id: "boardcaption", labelKey: "pages.board.image", fixed: false, hideable: true },
+      { id: "boardcanvas", labelKey: "pages.board.canvas", fixed: false, hideable: true },
+      { id: "boardselection", labelKey: "pages.board.selection", fixed: false, hideable: true },
+      { id: "boardannotate", labelKey: "pages.board.annotate", fixed: false, hideable: true },
+      { id: "boardzoom", labelKey: "pages.board.zoom", fixed: false, hideable: true },
+      { id: "boardout", labelKey: "canvas.zoomOut", fixed: false, hideable: true },
+      { id: "boardscale", labelKey: "pages.board.zoom", fixed: false, hideable: true },
+      { id: "boardin", labelKey: "canvas.zoomIn", fixed: false, hideable: true },
+      { id: "boardreview", labelKey: "pages.board.review", fixed: false, hideable: true },
+      { id: "boardonly", labelKey: "pages.board.only", fixed: false, hideable: true },
+      { id: "boardrequest", labelKey: "pages.board.request", fixed: false, hideable: true },
+      { id: "boardbefore", labelKey: "pages.board.before", fixed: false, hideable: true },
+      { id: "boardafter", labelKey: "pages.board.after", fixed: false, hideable: true },
+      { id: "boardreject", labelKey: "pages.board.reject", fixed: false, hideable: true },
+      { id: "boardaccept", labelKey: "pages.board.accept", fixed: false, hideable: true },
+      { id: "boardempty", labelKey: "pages.board.empty", fixed: false, hideable: true },
+      { id: "boardhint", labelKey: "pages.board.hint", fixed: false, hideable: true },
+      { id: "boardask", labelKey: "pages.board.ask", fixed: false, hideable: true },
+      { id: "boarderror", labelKey: "pages.board.error", fixed: false, hideable: true },
+      { id: "boardagain", labelKey: "pages.board.again", fixed: false, hideable: true },
+      { id: "boardretry", labelKey: "pages.panel.retry", fixed: false, hideable: true },
     ],
   },
   usageBreakdown: {
@@ -309,6 +447,22 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "transcript", labelKey: "youtube.transcriptPanel" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
+  keptParts: {
+    id: "keptParts", labelKey: "kept.keptParts",
+    components: ["heading", "why", "files", "all"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptTools: {
+    id: "keptTools", labelKey: "kept.keptTools",
+    components: ["resend", "download", "remove"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptBulk: {
+    id: "keptBulk", labelKey: "kept.keptBulk",
+    components: ["choose", "download", "resend"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
+  keptRow: {
+    id: "keptRow", labelKey: "kept.keptRow",
+    components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",
@@ -333,6 +487,7 @@ export function zoneComponent(zoneId: ZoneId, componentId: string): ComponentSpe
 export function isHideable(zoneId: ZoneId, componentId: string): boolean {
   const spec = zoneComponent(zoneId, componentId);
   if (spec) return spec.hideable && !spec.fixed;
+  if (zoneId === "appForm" && /^field[0-9]+$/.test(componentId)) return true;
   // Dynamic personal sections (section:Name) are hideable in the sidebar zone.
   if (zoneId === "sidebar" && componentId.startsWith("section:")) return true;
   return false;

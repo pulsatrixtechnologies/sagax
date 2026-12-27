@@ -5,6 +5,7 @@
 //
 // #1975: also prewarm those mounts on warmOnly (thread open / typing) so a
 // cold HTTP thread does not pay the agents MCP spawn before first token.
+import { settingsSandbox } from "../workspace/engine-settings-sandbox.ts";
 import { createHash } from "node:crypto";
 import type { SendTurnInput } from "../contracts.ts";
 import { ASK_USER_TOOL } from "../../shared/ask-question.ts";
@@ -47,7 +48,7 @@ export function withWarmTokens(turn: SendTurnInput, threadId: string): SendTurnI
  * tokens masked when their files were written. */
 export function chatToolsFingerprint(
   integrations: SendTurnInput["integrations"],
-  opts: { computerUse: boolean; toolScope?: unknown; toolLimit: number; callTimeoutMs?: number; schemaProfile?: string; compact?: SendTurnInput["compactPrompt"] },
+  opts: { settingsProfile?: string; computerUse: boolean; toolScope?: unknown; toolLimit: number; callTimeoutMs?: number; schemaProfile?: string; compact?: SendTurnInput["compactPrompt"] },
 ): string {
   const servers: Record<string, unknown> = {};
   if (integrations?.localComputer) servers.computer = integrations.localComputer;
@@ -57,6 +58,7 @@ export function chatToolsFingerprint(
   if (integrations?.messages) servers.messages = integrations.messages;
   if (integrations?.custom) Object.assign(servers, integrations.custom);
   const body = {
+    settingsProfile: opts.settingsProfile,
     servers: withoutTurnTokens(servers),
     computerUse: opts.computerUse,
     toolScope: opts.toolScope ?? null,
@@ -245,7 +247,9 @@ export function createWarmToolSessions(options?: { maxPerPerson?: number; budget
       });
       if (!limit.ok) return "skipped";
       const warmTurn = withWarmTokens(turn, turn.threadId);
+      const settingsProfile = settingsSandbox(turn);
       const fingerprint = chatToolsFingerprint(warmTurn.integrations, {
+        settingsProfile,
         computerUse: opts.computerUse,
         toolScope: turn.toolScope,
         toolLimit: limit.toolLimit,
@@ -287,6 +291,7 @@ export function createWarmToolSessions(options?: { maxPerPerson?: number; budget
           undefined,
           undefined,
           turn.compactPrompt,
+          settingsProfile,
         );
         if (opts.signal?.aborted) {
           await session.close().catch(reportBackgroundError);

@@ -41,6 +41,8 @@ const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|che
 const ID = String.raw`(?:\([^)]*\)|\[[^\]]*\]\+)`;
 const PAGE_SESSION = new RegExp(`^pages/${ID}/session$`);
 const PAGE = new RegExp(`^pages/${ID}$`);
+/** A person's own edits: a bot changes only the shapes they selected for it. */
+const PAGE_BOARD = new RegExp(`^pages/${ID}/board$`);
 const OWNER_SCOPED: readonly RegExp[] = [
   // their bot, and what is in it: files, projects, queue, tasks, task list,
   // its rule sets, the people it is shared with, its saved command rules
@@ -118,7 +120,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
     readOnly: method === "GET" && reads && !destructive,
     scope: `${area}:${tier}`,
     // The Devices page manages live credentials for the person at the keyboard.
-    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !REMOTE_SESSION_LINK.test(text) && !pageSession && !(reads && PAGE.test(resource)),
+    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !REMOTE_SESSION_LINK.test(text) && !pageSession && !(reads && PAGE.test(resource)) && (reads || !PAGE_BOARD.test(resource)),
     ...(destructive ? { destructive: true as const } : {}),
     ...(billing ? { billing: true as const } : {}),
     ...(ownerScoped ? { ownerScoped: true as const } : {}),

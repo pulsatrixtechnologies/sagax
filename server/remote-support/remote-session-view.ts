@@ -76,6 +76,7 @@ export function viewOf(session: StoredSession, stats?: RemoteSessionStats, scree
     code: session.code,
     state: session.state,
     os: session.os,
+    ...(session.client ? { client: session.client } : {}),
     elevated: session.elevated,
     endAt: session.endAt,
     ...(facts.hostname ? { hostname: facts.hostname } : {}),

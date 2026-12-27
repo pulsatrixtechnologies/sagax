@@ -1,3 +1,4 @@
+import { CopyAppAccess } from "../plugins/CopyAppAccess";
 import { statusState } from "../plugins/StateIcon";
 import type { ReactNode } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
@@ -45,7 +46,7 @@ export function detailProps(item: PluginItem, context: DetailContext): DetailBas
   return { ...mcpDetail(item, context), link: pluginShareLink({ kind: "mcp", serverUrl: server && "url" in server ? server.url : undefined }) };
 }
 
-export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccountDraft, openGithub }: DetailContext): DetailBase {
+export function mcpDetail(item: PluginItem, { scopeBotId, mcp, mcpAccountDraft, setMcpAccountDraft, openGithub }: DetailContext): DetailBase {
   const server = mcp.servers?.find((entry) => entry.name === item.id);
   if (!server) return { item, subtitle: "", busy: true, details: [] };
   const name = server.name;
@@ -147,7 +148,11 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
         removeLabel: t("mcp.accounts.removeAria", { account: label, name }),
       };
     })],
-    accountAction,
+    accountAction: scopeBotId && account?.status === "connected" ? (
+      <CopyAppAccess sourceId={scopeBotId} server={server} app={item.name} label={account.label}>
+        {accountAction}
+      </CopyAppAccess>
+    ) : accountAction,
     accountExtra: noAccount ? (server.managedBy ? <p className="py-1.5 text-[12px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</p> : undefined) : (
       <>
         {mcpAccountDraft?.server === name && (

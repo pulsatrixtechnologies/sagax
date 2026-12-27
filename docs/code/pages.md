@@ -200,6 +200,38 @@ apps: the samples gallery"), `src/components/PublishedPagesPage.dom.test.ts`,
 Headless captures: `src/gallery/page-samples.html` (the gallery's dev server
 answers each sample's preview address with its own document).
 
+## The shared drawing of a page (#9672)
+
+Each page may keep one drawing (`PageBoards`, server/pages/page-board.ts) in
+`published-pages/<pageId>/board.json`, so it leaves with the page and counts
+in its room. `GET` and `POST /api/pages/:id/board` (server/routes/page-board.ts)
+are for whoever may edit the page (`pageMayEdit`). A POST carries operations
+of `shared/board-operations.ts`, each on one shape at the version its editor
+saw: edits of different shapes both stay, an edit of a shape changed or
+deleted meanwhile answers `conflict`, a retry `duplicate`. A deleted shape
+keeps its place in the file, so nothing late brings it back. An accepted edit
+sends `board {}` on `GET /api/pages/:id/live`, which editors of a draft may
+open too, and every open editor reads the drawing again. A file that cannot be
+read refuses every edit (`board_unreadable`) and is never replaced.
+
+A bot's edits go through `PageBoards.editSelection`: an operation on a shape
+the person did not select, a new shape included, answers `outside` and changes
+nothing. The person's route refuses a bot acting for them (`selection_only`).
+
+**Shared board** in the page editor opens `PageBoard` (#9676, #9677).
+A board event stream on the same address keeps its editor presence and
+pointers separate from the reading link. Ink and text attached to an image
+store coordinates relative to the image. The marquee selects routes ahead
+of annotations. Click an annotation directly to select it.
+
+The editor sends selected stroke IDs and a request. The reader's bot gets
+only their polylines and the request, without tools. The server pairs the
+returned lines with the original IDs and versions. Reject discards the
+preview locally. Accept submits the reviewed operations with the selection.
+A version conflict cancels the whole proposal without discarding other edits.
+Tests live in `server/routes/page-board.test.ts`, `server/pages/published-pages.e2e.test.ts`
+and beside the editor in `src/components/page-mode-panels`.
+
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
 
 A page a bot proposes shows in the conversation as a card with a live,

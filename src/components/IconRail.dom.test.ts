@@ -440,3 +440,10 @@ describe("the Dots layout's left column", () => {
     expect(list()!.querySelector("[data-sidebar-account-row]")).not.toBeNull();
   });
 });
+
+it("never mirrors pinned unread replies on Home", async () => {
+  interfaceLayoutChoice.set("dots");
+  state.bots[1]!.tasks![0]!.pinned = true;
+  await draw();
+  expect(host.querySelector("[data-icon-rail-unread]")).toBeNull();
+});

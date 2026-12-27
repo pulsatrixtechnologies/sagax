@@ -2,7 +2,8 @@
 // the person outside the app when a question or an approval waits on them.
 // Each person chooses for themself, no admin. Channels: phone
 // notifications, a text message (their Perspicax Voice line, to their own
-// verified number), their own Teams chat, their own Telegram bot, their own
+// verified number), their own Teams chat, a Teams channel of their choice (its
+// webhook address, ./BotReachMeTeamsChannel.tsx), their own Telegram bot, their own
 // WhatsApp Business number (./BotReachMeWhatsApp.tsx). No id on screen: the
 // Telegram bot is named by its @username, the WhatsApp number by its
 // display number.
@@ -14,12 +15,13 @@ import { useState } from "react";
 import { normalizePhone, type ReachChannelId, type ReachMeSettings } from "../../../shared/reach-me";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { connectReachTelegram, disconnectReachTelegram, reachWhatsApp, saveReachMe, useReachMe, type ReachMeView } from "@/lib/reach-me";
+import { connectReachTeamsChannel, connectReachTelegram, disconnectReachTeamsChannel, disconnectReachTelegram, reachWhatsApp, saveReachMe, useReachMe, type ReachMeView } from "@/lib/reach-me";
 import type { LocaleKey } from "@/locales";
 import { SettingsGroup, Switch } from "../SettingsPrimitives";
+import { ReachTeamsChannelSetup, type ReachTeamsChannelResult } from "./BotReachMeTeamsChannel";
 import { ReachWhatsAppSetup, type ReachWhatsAppAction } from "./BotReachMeWhatsApp";
 
-const CHANNELS: ReachChannelId[] = ["push", "sms", "teams", "telegram", "whatsapp"];
+const CHANNELS: ReachChannelId[] = ["push", "sms", "teams", "teamschannel", "telegram", "whatsapp"];
 
 const inputCls = "min-h-8 min-w-0 rounded-lg border border-hairline/40 bg-inset px-2.5 py-1.5 text-[13px] text-ink focus:border-focus";
 const buttonCls = "rounded-lg border border-hairline/50 px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-40";
@@ -28,6 +30,8 @@ export type ReachMeActions = {
   onSave: (settings: ReachMeSettings) => Promise<{ ok: true } | { ok: false; error: string }>;
   onTelegramConnect: (token: string) => Promise<{ ok: true; link?: string } | { ok: false; error: string }>;
   onTelegramDisconnect: () => Promise<unknown>;
+  onTeamsChannelConnect: (address: string) => Promise<ReachTeamsChannelResult>;
+  onTeamsChannelDisconnect: () => Promise<unknown>;
   /** One step of the WhatsApp setup (absent: the fields show, nothing is sent). */
   onWhatsApp?: ReachWhatsAppAction;
 };
@@ -70,6 +74,14 @@ export function BotReachMeCard({ view, actions, initialTelegramLink }: { view: R
     setBusy(false);
     if (result.ok) { setToken(""); setTelegramLink(result.link); } else setTelegramError(result.error);
   };
+  // The server turns a connected Teams channel on by itself: a draft that only
+  // did that has nothing left to save.
+  const connectTeamsChannel = async (address: string) => {
+    const rest = (settings: ReachMeSettings) => JSON.stringify({ ...settings, channels: settings.channels.filter((c) => c !== "teamschannel").sort() });
+    const result = await actions.onTeamsChannelConnect(address);
+    if (result.ok) setDraft((kept) => kept && rest(kept) === rest(view.settings) ? null : kept);
+    return result;
+  };
   const telegram = view.channels.telegram;
   return (
     <div data-bot-reach-me="">
@@ -87,10 +99,13 @@ export function BotReachMeCard({ view, actions, initialTelegramLink }: { view: R
                 </span>
                 <Switch checked={on} disabled={busy} onClick={() => toggle(id, !on)} aria-label={t(`botPanel.reachMe.${id}.label` as LocaleKey)} />
               </label>
-              {on && !status.ready && status.reason && id !== "telegram" && (id !== "whatsapp" || (status.connected && (!status.templateCheck || status.templateCheck.state === "approved"))) && (
+              {on && !status.ready && status.reason && id !== "telegram" && id !== "teamschannel" && (id !== "whatsapp" || (status.connected && (!status.templateCheck || status.templateCheck.state === "approved"))) && (
                 <p data-reach-not-ready="" title={status.reason} className="text-[12px] leading-4 text-warning">{t(`botPanel.reachMe.${id}.notReady` as LocaleKey)}</p>
               )}
               {on && id === "whatsapp" && <ReachWhatsAppSetup status={status} busy={busy} {...(actions.onWhatsApp ? { act: actions.onWhatsApp } : {})} />}
+              {on && id === "teamschannel" && (
+                <ReachTeamsChannelSetup connected={Boolean(status.connected)} busy={busy} onConnect={connectTeamsChannel} onDisconnect={actions.onTeamsChannelDisconnect} />
+              )}
               {on && id === "sms" && (
                 <input className={inputCls} value={phone} inputMode="tel" autoComplete="tel" placeholder="+1 514 555 0123" aria-label={t("botPanel.reachMe.sms.number")} onChange={(event) => { setNumber(event.target.value); setError(undefined); }} />
               )}
@@ -148,6 +163,16 @@ export function BotReachMe({ botId }: { botId: string }) {
     },
     onTelegramDisconnect: async () => {
       const result = await disconnectReachTelegram(botId);
+      if (result.ok) setView(result.view);
+    },
+    onTeamsChannelConnect: async (address) => {
+      const result = await connectReachTeamsChannel(botId, address);
+      if (!result.ok) return { ok: false, error: result.error, ...(result.code ? { code: result.code } : {}) };
+      setView(result.view);
+      return { ok: true };
+    },
+    onTeamsChannelDisconnect: async () => {
+      const result = await disconnectReachTeamsChannel(botId);
       if (result.ok) setView(result.view);
     },
     onWhatsApp: async (step) => {

@@ -3,6 +3,8 @@
  * calendar (#9814), and the refresh when a wait starts or ends. Moved out of server/index.ts: only the wait ID and label
  * leave the server, and only for threads the viewer can read. The rows follow
  * the visibility rules of the thread rows, by the same helpers. */
+import { DATA_DIR } from "../config.ts";
+import { skillRunsDir, unfinishedRuns } from "../skills/skill-resume.ts";
 import { BOT_TASKS_FRAME } from "../../shared/bot-task-list.ts";
 export type Host = Record<string, any>;
 
@@ -55,7 +57,16 @@ export function createBotWaitPanel(getHost: () => Host) {
 
   /** The deps visibleWaits of the task-list route (server/routes/bot-task-list.ts). */
   function deps() {
-    return { visibleWaits: (auth: { [key: string]: unknown }, botId: string) => {
+    return { visibleWork: (auth: Record<string, unknown>, botId: string) => {
+      const host = getHost();
+      const bot = host.store.bot(botId);
+      const viewer = host.channelFilterViewerId(auth);
+      if (!bot || (!viewer && host.IDENTITY.kind === "perspicax")) return [];
+      const rows = unfinishedRuns(skillRunsDir(DATA_DIR, botId), viewer, Date.now())
+        .map((run) => ({ ...run, threadId: run.threadId ?? bot.threadId }))
+        .filter(({ threadId }) => host.directChatOf(botId, threadId) && host.botThreadReadable(bot, threadId, viewer));
+      return host.delegatedRequest() ? host.scrubConfidentialThreads(rows, host.confidentialThreadIds()) : rows;
+    }, visibleWaits: (auth: { [key: string]: unknown }, botId: string) => {
       const host = getHost();
       const bot = host.store.bot(botId);
       if (!bot) return [];

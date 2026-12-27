@@ -1301,7 +1301,14 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
     /// parses and is shown as a plain queued line.
     public var reason: String?
 
+    public var application: String?
+
     public var id: String { queueId }
+
+    public var displayText: String {
+        guard let application, !application.isEmpty else { return text }
+        return "\(application) · \(text)"
+    }
 
     public init(queueId: String, text: String, reason: String? = nil) {
         self.queueId = queueId

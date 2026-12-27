@@ -349,11 +349,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   `server/harness/call-arguments.ts`) and by a call to the data tools, which write files
   here themselves (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
   end is not refused: it asks as any other. An ordinary turn is not read at all.
-  Known limit: allowed on that card, a command can still change one of these files in a way
-  this reader does not see. The files themselves are not watched and nothing is put
-  back; holding every form is the work of an operating system barrier (#10463).
-  Tests: `engine-settings-reach.test.ts` (engine x way x form) and, on a real
-  server, `server/mail/confined-writes.e2e.test.ts`.
+  On macOS, the server starts a confined turn's engine or local API tool process under
+  a Seatbelt profile from `server/workspace/engine-settings-sandbox.ts` (#10463).
+  Descendants inherit the write restrictions even after the turn ends. The profile
+  participates in process reuse. The server and the person's own turns keep their
+  access. Nothing watches or restores files. On other systems, a command allowed
+  on a card can still change a file in a way the request reader does not see.
+  Tests include `engine-settings-reach.test.ts`, `engine-settings-sandbox.test.ts` and
+  the server tests `confined-writes.e2e.test.ts` and `confined-settings.e2e.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or
@@ -687,7 +690,7 @@ the bot reaches them outside the app the way THEY chose for THAT bot, and
 the turn picks up when they answer from that channel. Each person chooses
 for themself, for every bot they can see: no admin, no owner check.
 
-- Setting: `shared/reach-me.ts` (`channels`: push, sms, teams, telegram,
+- Setting: `shared/reach-me.ts` (`channels`: push, sms, teams, teamschannel, telegram,
   whatsapp; `smsNumber`, the person's own E.164 number; `hours`: always, or
   ranges of days and HH:MM in a time zone, a range past midnight belongs to
   the day it starts). Stored per person and bot in `<data>/reach-me.json`
@@ -749,8 +752,15 @@ for themself, for every bot they can see: no admin, no owner check.
     settles; later, the app or another channel answers.
   - telegram (`server/reach-me/telegram.ts`): the person's own bot from
     BotFather, token sealed (`server/reach-me/secrets.ts`, vault key), linked
-    by a one-time `/start` code; Sagax polls `getUpdates` only while a link
-    or a Telegram card waits; any other chat is ignored.
+    by a one-time `/start` code. Apps can request one pass of the same
+    poller to refresh the selected team's groups (#9809). The server keeps
+    a group name and id when the paired person appears in a group update,
+    including adding the bot. `POST /api/me/telegram-groups` accepts the team
+    and an action. `status` lists active links, `refresh` lists choices,
+    `link` checks current Telegram membership and replaces the selection,
+    and `unlink` stops delivery without disconnecting the private chat.
+    The poller runs periodically only for pending links, open Telegram
+    cards or linked groups.
     A Telegram group can be linked to one team (#9801,
     `server/reach-me/telegram-groups.ts`): `POST .../reach-me/telegram
     { team }` for a room the person may post in gives a `?startgroup=` link;
@@ -775,6 +785,15 @@ for themself, for every bot they can see: no admin, no owner check.
     came from Telegram (`group.viaTelegram`), and an export quotes its words.
     Telegram hands ordinary group messages to a bot only with BotFather's
     privacy mode off, or the bot an admin of the group.
+  - teamschannel (`server/reach-me/teams-channel.ts`): a Teams channel's
+    Workflows webhook the person pastes (`POST/DELETE
+    .../reach-me/teams-channel`), one way (no reply code in the message).
+    The accepted list is `shared/teams-webhook.ts`, checked on the page as
+    the address is entered, on save and before every send; save posts a
+    confirmation first, so a dead address is not kept. The address is sealed
+    (`secrets.ts`), never in an answer, a log or an audit row. A channels per
+    level choice records the channels it knew (`known`): one saved before a
+    channel existed leaves that channel on.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own
     WhatsApp Business number (Cloud API): access token and Phone Number ID
     checked with Meta, token and app secret sealed (`secrets.ts`). Their own

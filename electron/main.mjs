@@ -2329,8 +2329,8 @@ function desktopWorkspaceForEvent(event, create = false) {
   return ensureDesktopWorkspace(owner);
 }
 
-ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
-  event.returnValue = displayMediaGuard.begin(event.senderFrame);
+ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event, displayId) => {
+  event.returnValue = displayMediaGuard.begin(event.senderFrame, "preview", displayId);
 }));
 
 // #4100: listening to a conversation, the computer's sound: the same one-shot
@@ -5884,7 +5884,8 @@ app.whenReady().then(async () => {
     session.defaultSession.setDisplayMediaRequestHandler(
       (request, callback) => {
         displayMediaRequestCount += 1;
-        const kind = displayMediaGuard.consumeKind(request, rendererOrigin());
+        const intent = displayMediaGuard.consumeIntent(request, rendererOrigin());
+        const kind = intent?.kind;
         if (kind === "listen") {
           desktopCapturer
             .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
@@ -5918,6 +5919,7 @@ app.whenReady().then(async () => {
             const source = selectCaptureSource({
               sources,
               host: captureHost,
+              displayId: intent.displayId,
               primaryDisplayId:
                 process.platform === "linux" && captureHost === "x11"
                   ? screen.getPrimaryDisplay().id

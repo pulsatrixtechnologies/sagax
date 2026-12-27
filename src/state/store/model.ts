@@ -8,7 +8,7 @@ import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { DeciderStatus } from "./decider-status";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotQueuedMessages, BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import { threadConversation } from "../../../shared/picture-read";
@@ -1516,7 +1516,7 @@ export interface AppState {
   } | null;
   /** Queued follow-up lines waiting for drain; keyed by threadId.
    * Each entry is identified by the server queueId, not by text. */
-  pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>>;
+  pendingQueued: BotQueuedMessages;
   /** queueIds whose drain frame beat the POST continuation. One-shot and
    * bounded to a short event window so other clients cannot grow it forever. */
   consumedQueueIds: Record<string, true>;
@@ -1757,7 +1757,7 @@ export type Action =
       rule?: "allow" | "deny";
       /** 2026-10-26 (#1065): "folder" keeps the card's folder rule (every
        * file of the folder and its subfolders) instead of the exact path.
-       * "tool" keeps the whole tool for what comes by email (ownerRuleTool). */
+       * "tool" keeps the separate tool choice (ownerRuleTool). */
       ruleScope?: "folder" | "tool";
       /** Local UI recovery hook for voice flows. Never sent to the server.
        * `settled` is true when the request was already settled elsewhere

@@ -50,6 +50,7 @@
 //          While a writing session is open this returns 409 live_session.
 //   GET    /api/pages/:id/session          who may edit: the live writing socket
 //   DELETE /api/pages/:id/session          the page's person drops the live files
+//   GET, POST /api/pages/:id/board         who may edit: its shared drawing (page-board.ts)
 //   GET    /api/pages/:id/comments          { comments }
 //   POST   /api/pages/:id/comments          { text, version?, anchor? }
 //   DELETE /api/pages/:id/comments/:cid
@@ -113,6 +114,8 @@ import { servePageThumbnail } from "./published-page-thumbnail.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { handlePageSession, isPageSessionPath } from "./page-session.ts";
+import { handlePageSync } from "./page-sync.ts";
+import { handlePageBoard } from "./page-board.ts";
 import { APP_MANIFEST_ROUTE, appManifestFor } from "./app-manifest.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -866,42 +869,14 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (path === "/api/pages" && method === "GET") {
       return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
-    const syncRoute = /^\/api\/pages\/sync(?:\/([A-Za-z0-9_-]+)(\/resolve)?)?$/.exec(path);
-    if (syncRoute && deps.sync) {
-      const sync = deps.sync;
-      const person = deps.owner(auth)?.toLowerCase() ?? "local";
-      const [, id, resolve] = syncRoute;
-      const status = () => json(res, 200, sync.status(person));
-      const invalid = () => json(res, 400, { code: "bad_request", error: "Invalid sync settings." });
-      if (!id && method === "GET") return status();
-      if (id && !resolve && method === "POST" && id === "all") {
-        sync.settings.selectAll(person, sync.owned(person).map(page => page.id));
-        return status();
-      }
-      if (id && !sync.owned(person).some(page => page.id === id)) return json(res, 404, { code: "not_found", error: "This page does not exist." });
-      const body = await readBody(req) as Record<string, unknown> | null;
-      if (!body || typeof body !== "object" || Array.isArray(body)) return invalid();
-      if (!id && method === "PUT") {
-        if (body.repository !== null && typeof body.repository !== "string") return invalid();
-        const result = sync.settings.setRepository(person, body.repository);
-        return result.ok ? status() : json(res, result.status, result);
-      }
-      if (id && !resolve && method === "PATCH") {
-        if (!("synced" in body || "includeRecords" in body)) return invalid();
-        const result = sync.settings.setPageChoice(person, id, body);
-        return result.ok ? status() : json(res, result.status, result);
-      }
-      if (id && resolve && method === "POST") {
-        if (typeof body.revision !== "string" || typeof body.path !== "string" || (body.side !== "local" && body.side !== "remote")) return invalid();
-        const ok = await sync.run(person, { pageId: id, revision: body.revision, path: body.path, side: body.side });
-        return ok ? status() : json(res, 409, { code: "sync_failed", error: "Refresh the page sync status." });
-      }
-      return invalid();
-    }
+    const sync = await handlePageSync(deps, { req, res, method, auth, json, readBody }, path);
+    if (sync !== PASS) return sync;
     if (isPageSessionPath(path)) {
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;
     }
+    const board = await handlePageBoard(deps, { req, res, method, auth, json, readBody }, path);
+    if (board !== PASS) return board;
     // The app's own web manifest (#6606), answered in app-manifest.ts. Ahead
     // of the literal routes: no page of the person has that id, and a literal
     // would then read it as one.
@@ -1117,6 +1092,11 @@ export function pageAnnotator(page: PageRecord, viewer: PageViewer, input: { pol
   return live && pageReadable(page, viewer, input.policy, input.teamsOf) ? { by: viewer.principalId, owner: false } : null;
 }
 
+/** Someone on the page's editors list, as pageAnnotator answers. Pure. */
+function editorOf(page: PageRecord, viewer: PageViewer): { by: string; owner: boolean } | null {
+  return viewer?.principalId && pageMayEdit(page, viewer) ? { by: viewer.principalId, owner: false } : null;
+}
+
 /** Annotations, from the reader's bar: the same checks for every route, the
  * text cut and stripped of secret-shaped words, a thread or reply deleted
  * only by its author or the page's person. */
@@ -1125,7 +1105,9 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
   const { route, match } = thread;
   const page = deps.pages.get(match[1]!);
   const now = deps.now?.() ?? Date.now();
-  const who = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true }) : null;
+  const annotator = page ? pageAnnotator(page, deps.reader?.(auth) ?? null, { policy: deps.pages.policy(), now, ...(deps.teamsOf ? { teamsOf: deps.teamsOf } : {}), ownerActive: deps.ownerActive?.(page) ?? true }) : null;
+  // An editor of a draft hears its drawing change too.
+  const who = annotator ?? (page && route === "live" && deps.ownerActive?.(page) !== false ? editorOf(page, deps.reader?.(auth) ?? null) : null);
   if (!page || !who) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
   const clean = (text: string) => (deps.redact ? deps.redact(text) : text);
   const answer = (): PageThreadsAnswer => {
@@ -1143,7 +1125,7 @@ async function pageThreads(deps: PublishedPageRouteDeps, ctx: ExtrasContext, thr
     const name = deps.names?.([who.by])[who.by] ?? "";
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no", connection: "keep-alive" });
     res.write(": open\n\n");
-    const leave = deps.live.join(page.id, { id: who.by, name }, res);
+    const leave = deps.live.join(page.id, { id: who.by, name }, res, { owner: who.owner, editorOnly: !annotator });
     if (!leave) {
       res.end();
       return;

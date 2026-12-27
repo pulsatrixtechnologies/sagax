@@ -5,6 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  waitingActions: { done: [0, 0, 112, 28] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -15,7 +16,7 @@ export const boxes = {
     source: [3, 3, 24, 24], restart: [29, 3, 24, 24], fullscreen: [55, 3, 24, 24],
   },
   messageActions: { react: [0, 0, 24, 24], reply: [26, 0, 24, 24], speak: [52, 0, 24, 24], more: [78, 0, 24, 24] },
-  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21] },
+  messageExtras: { time: [0, 28, 34, 16], caption: [0, 0, 536, 21], finalCapture: [0, 0, 208, 54] },
   videoTools: {
     play: [0, 0, 34, 34], back: [36, 0, 34, 34], forward: [72, 0, 34, 34], time: [108, 8, 72, 18],
     sound: [182, 0, 120, 34], pip: [304, 0, 34, 34], popout: [340, 0, 34, 34], more: [404, 0, 34, 34],
@@ -66,6 +67,8 @@ export const boxes = {
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
   },
+  accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

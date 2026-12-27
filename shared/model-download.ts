@@ -29,14 +29,23 @@ export function modelDownload(key: DownloadKey, model: string, capability: PullC
   return { ...key, model, capability, phase: capability === "unsupported" ? "unsupported" : "transferring" };
 }
 
+/** The id a catalog lists a pulled model under: the asked id, or for a name
+ * pulled with no tag, its ":latest" form (a registry port is not a tag). */
+function listedAs(asked: string, models: readonly string[]): string | undefined {
+  if (models.includes(asked)) return asked;
+  const tagged = asked.slice(asked.lastIndexOf("/") + 1).includes(":");
+  return tagged ? undefined : models.find((id) => id === `${asked}:latest`);
+}
+
 export function updateDownload(state: ModelDownload, event: DownloadEvent): ModelDownload {
   if (event.targetId !== state.targetId || event.endpointId !== state.endpointId ||
       event.operationId !== state.operationId) return state;
 
   if (state.phase === "verifying" && event.type === "catalog") {
     const { catalog } = event;
-    if (catalog.id !== state.endpointId || !catalog.models.includes(state.model)) return state;
-    const details = catalog.details?.[state.model];
+    const listed = catalog.id === state.endpointId ? listedAs(state.model, catalog.models) : undefined;
+    if (!listed) return state;
+    const details = catalog.details?.[listed];
     return details?.ready !== false && chatCapable(details) ? { ...state, phase: "ready" } : state;
   }
 

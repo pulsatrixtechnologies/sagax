@@ -565,6 +565,10 @@ const __BUILD_DATE__: string;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
       quickBar?: {
         permissions?(): void;
+        /** Start pointing at the screen for this bot, opening the Quick bar if needed. */
+        point?(botId: string): void;
+        /** The key the Quick bar holds (null: none), or null where pointing cannot start. */
+        pointing?(): { shortcut: string | null } | null;
         subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
         snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
       };

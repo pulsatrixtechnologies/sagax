@@ -10,11 +10,11 @@ function facts(patch: Partial<TurnFacts> = {}): TurnFacts {
   return { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: person, sharedServer: false, ...patch };
 }
 
-function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean; kept?: "unproven" | "ordinary" | "outside" } = {}) {
+function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean; kept?: "unproven" | "ordinary" | "outside"; saves?: true } = {}) {
   const performed: Array<{ actor: PerformActor; method?: string; path?: string }> = [];
   const writes: unknown[] = [];
   const broadcasts: Array<{ audience: string; command: string; input: Record<string, unknown> }> = [];
-  const cards: Array<{ requestId: string; summary: string; rule?: unknown; answered?: "allow" | "deny"; expired?: true }> = [];
+  const cards: Array<{ requestId: string; summary: string; rule?: unknown; answered?: "allow" | "deny"; expired?: true; ruleSaved?: { id: string } }> = [];
   let seq = 0;
   let now = 0;
   const gate = { release: () => undefined as void, opened: Promise.resolve() };
@@ -32,6 +32,7 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     // a saved Always allow that answers at once; one kept from an unproven request's card is narrowed to that very one
     // "outside": a rule of their own turns that says it answers a text too, which it then narrows the same way
     ...(options.kept ? { actRule: () => ({ id: "rule-1", ...(options.kept === "outside" ? { wider: true as const } : {}) }), narrowRule: (_threadId, candidate) => options.kept === "ordinary" ? candidate : { ...candidate, from: "unproven" as const } } : {}),
+    ...(options.saves ? { saveActRule: ({ candidate }) => ({ saved: { id: "rule-1", behavior: "allow" as const, description: candidate.description } }) } : {}),
     async performRoute(actor, target, _confirmed, _maxChars, says) {
       writes.push(says);
       performed.push({ actor, method: target.method, path: target.path });
@@ -62,6 +63,17 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
 }
 
 describe("bot act", () => {
+  it("names the rule kept by Always allow on the settled card, and none after Allow once (D-20261226-002)", async () => {
+    for (const rule of ["allow", undefined] as const) {
+      const { service, cards, answerer } = harness({ saves: true });
+      await service.handle({ facts: facts(), raw: { method: "POST", path: "/api/bots", body: { name: "Echo" } }, threadId: "t", botId: "b", botName: "Ada", botColor: "green", mode: "ask" });
+      const settled = await service.confirm({ threadId: "t", requestId: cards[0]!.requestId, behavior: "allow", answerer: answerer(), sharedServer: false, ...(rule ? { rule } : {}) });
+      expect(settled).toMatchObject({ handled: true, status: 200 });
+      expect(cards[0]).toMatchObject({ answered: "allow" });
+      expect(cards[0]!.ruleSaved?.id).toBe(rule ? "rule-1" : undefined);
+    }
+  });
+
   it("refuses a member an admin route and performs a route they may read as their session", async () => {
     const { service, performed } = harness();
     const refused = await service.handle({ facts: facts(), raw: { method: "POST", path: "/api/admin/settings" }, threadId: "t", botId: "b", botName: "Ada", botColor: "green", mode: "full" });

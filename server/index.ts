@@ -1642,7 +1642,7 @@ import { createCodexConnectorHost, type CodexConnectorLaunch } from "./connector
 import { installMainRuntimeEventSubscriber } from "./runtime-events/dispatcher.ts";
 import { createApplyConfigHttpPatch } from "./routes/config-http-patch.ts";
 import { createAuthenticate } from "./request-pipeline/authenticate.ts";
-import { createRunInternal } from "./request-pipeline/run-internal.ts";
+import { callAnswer } from "./request-pipeline/unproven-action.ts"; import { createRunInternal } from "./request-pipeline/run-internal.ts";
 import { createStartGroupTurn } from "./index-leaves/startGroupTurn.ts";
 import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperation.ts";
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
@@ -1662,7 +1662,7 @@ import { createSseFrameFor } from "./index-leaves/sseFrameFor.ts";
 import { createInboxPending, todayDepsFor } from "./index-leaves/inboxPending.ts";
 import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
-import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
+import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
 import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
@@ -1896,6 +1896,7 @@ import { createHarnessCommandAccount } from "./index-leaves/harnessCommandAccoun
 import { createHoldBootEngineSlot } from "./index-leaves/holdBootEngineSlot.ts";
 import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabilityIsActive.ts";
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
+import { createLocalVmActions } from "./index-leaves/localVmActions.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
 import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
@@ -2167,7 +2168,7 @@ import { createTurnsHeldOnGroup } from "./index-leaves/turnsHeldOnGroup.ts";
 import { createThreadFileRefForPath } from "./index-leaves/threadFileRefForPath.ts";
 import { createSyncGithubToSandbox } from "./index-leaves/syncGithubToSandbox.ts";
 import { createStopParallelTask } from "./index-leaves/stopParallelTask.ts";
-import { createStartMeetingSummary } from "./index-leaves/startMeetingSummary.ts";
+import { createStartMeetingSummary } from "./index-leaves/startMeetingSummary.ts"; import { createOutsideVoice, summarizeMeeting } from "./index-leaves/outsideVoice.ts";
 import { createSpeakerOwnWordsTurn } from "./index-leaves/speakerOwnWordsTurn.ts";
 import { createSpeakerMayRunRoutineNow } from "./index-leaves/speakerMayRunRoutineNow.ts";
 import { createSendSkillResolution } from "./index-leaves/sendSkillResolution.ts";
@@ -8416,7 +8417,7 @@ const revokeEngineCapabilities = createRevokeEngineCapabilities(getLeafHost);
 const reloadProviders = createReloadProviders(getLeafHost);
 const meetingBrowserRefusal = createMeetingBrowserRefusal(getLeafHost);
 const openMeetingBrowser = createOpenMeetingBrowser(getLeafHost);
-const startMeetingSummary = createStartMeetingSummary(getLeafHost);
+const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().map((one) => ({ id: one.id, disabledAt: one.disabledAt, consoleDisabled: one.consoleDisabled, mergedInto: one.mergedInto, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
 const resolveAndSendMeeting = createResolveAndSendMeeting(getLeafHost);
 const resolveAndSendPhoneCallConsent = createResolveAndSendPhoneCallConsent(getLeafHost);
 const perspicaxReadAlone = createPerspicaxReadAlone(getLeafHost);
@@ -10637,12 +10638,12 @@ function resumableCards(threadId: string, since: number, memberId?: string): Arr
     }
     const secret = message.secret;
     if (secret && !secret.resumed && !secret.superseded) {
-      open.push({ id: message.id, waits: `provide ${secret.label}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
       continue;
     }
     const signIn = message.signIn;
     if (signIn && !signIn.resumed && !signIn.superseded && !signIn.answeredInChat) {
-      open.push({ id: message.id, waits: `sign in to ${signIn.site}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
     }
   }
   return open;
@@ -12204,7 +12205,7 @@ bookingOutcome.restore();
 const outbound: OutboundFeatures = forwardOutbound(outboundFeatures);
 /** Filled once reach-me settings exist (created later in this file). */
 const ownerCallLookup: {
-  smsNumber?: (principalId: string, botId: string) => string | undefined;
+  smsNumber?: (principalId: string, botId: string) => string | undefined; numbersOf?: (principalId: string) => (string | undefined)[];
   voiceLine?: (turn: { threadId: string; generation: string; botId: string }) => Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
 } = {};
 // a conversation call's transcript leaves its card 30 days after the call
@@ -21967,7 +21968,7 @@ const meetingService: MeetingService = createMeetingService({
   browserRefusal: meetingBrowserRefusal,
   openBrowser: openMeetingBrowser,
   transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), voiceModeDeps, deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
-  summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
+  summarize: summarizeMeeting(startMeetingSummary, outsideVoice),
   audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
 });
 try { meetingService.recoverInterrupted(); } catch (error) {
@@ -22078,14 +22079,7 @@ ROUTES.push(createPreferenceImportRoutes({
   }
 }));
 ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
-  mayUseBot: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    const viewer = authzViewerFromId(viewerId);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
+  mayUseBot: botWaitPanel.mayUseBot,
   owner: (auth) => channelFilterViewerId(auth) ?? undefined,
   // the same rule as the bot's own list (sameBotTaskOwner, without case)
   mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
@@ -28236,7 +28230,7 @@ const listeningSessions = new ListeningSessions({
   // at the person's stop the bot gets the transcript as data, in one turn
   // that speaks for that person (server/listening/listening-turn.ts)
   onEnded: listeningEndedTurn({
-    startTurn: ({ botId, threadId, prompt, principalId }) => startMeetingSummary(botId, threadId, prompt, { speaker: personSpeaker(principalId), what: "the answer to the conversation you listened to" }),
+    startTurn: ({ botId, threadId, prompt, transcript, principalId, heard }) => startMeetingSummary(botId, threadId, prompt, { listeningTranscript: transcript, confined: outsideVoice(heard), speaker: personSpeaker(principalId) }),
   }),
   log: (line) => console.warn(line),
 });
@@ -31403,6 +31397,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({
+  waits: botWaitPanel.calendarWaits,
   list: () => calendarCalls!.list(),
   get: (id) => calendarCalls!.get(id),
   create: (body) => calendarCalls!.create(body as never),
@@ -32093,23 +32088,7 @@ ROUTES.push(createLocalComputerRoutes({
   mode: () => localVmMode(cfg),
   maxInstances: () => localVmMaxInstances(cfg),
   idleTimeoutMs: localVmIdleMs,
-  runSharedAction: async (action, auth) => {
-    if (action === "pull") localVmImageBusy = true;
-    else localVmLifecycleBusy.add(SHARED_LOCAL_VM_TARGET.key);
-    try {
-      const status = await containerComputerAction(action, undefined, undefined, SHARED_LOCAL_VM_TARGET, localVmResources(cfg));
-      if (action === "run" || action === "start") {
-        localVmSeen.add(SHARED_LOCAL_VM_TARGET.key);
-      }
-      return {
-        ...localVmViewerStatus(status, auth),
-        commands: setupCommands(status.runtime, process.platform, SHARED_LOCAL_VM_TARGET)
-      };
-    } finally {
-      if (action === "pull") localVmImageBusy = false;
-      else localVmLifecycleBusy.delete(SHARED_LOCAL_VM_TARGET.key);
-    }
-  },
+  ...createLocalVmActions(getLeafHost),
   sharedScreenshot: () => containerComputerScreenshot(undefined, undefined, SHARED_LOCAL_VM_TARGET),
   touchSharedIdle: () => localVmIdleFor(SHARED_LOCAL_VM_TARGET).touch(),
   cancelSharedIdle: () => localVmIdleFor(SHARED_LOCAL_VM_TARGET).cancel(),
@@ -33743,12 +33722,12 @@ await loadOutboundFeatures(SERVER_ROOT, {
     const person = principals.byId(principalId);
     return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
   },
-  wake: createWakeFromOutbound(getLeafHost),
+  wake: createWakeFromOutbound(getLeafHost, outsideVoice),
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
     return bot ? approvalModeForTurn(bot, false, threadId) : undefined;
-  },
+  }, asksCall: (turn, call, unasked) => callAnswer(getLeafHost(), turn, call, unasked),
   // phone_call_owner (#2194): late-bound after reachMeSettings exists
   ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
   voiceLine: (turn) => ownerCallLookup.voiceLine

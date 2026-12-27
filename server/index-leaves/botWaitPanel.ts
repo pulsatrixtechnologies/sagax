@@ -1,6 +1,6 @@
 // @ts-nocheck
-/** The wait rows a bot's panel shows and the refresh when a wait starts or
- * ends (#9815). Moved out of server/index.ts: only the wait ID and label
+/** The wait rows a bot's panel shows (#9815), the same waits on the routine
+ * calendar (#9814), and the refresh when a wait starts or ends. Moved out of server/index.ts: only the wait ID and label
  * leave the server, and only for threads the viewer can read. The rows follow
  * the visibility rules of the thread rows, by the same helpers. */
 import { BOT_TASKS_FRAME } from "../../shared/bot-task-list.ts";
@@ -32,6 +32,27 @@ export function createBotWaitPanel(getHost: () => Host) {
     };
   }
 
+  /** The task list's and the calendar's rule for reading a bot's waits. */
+  function mayUseBot(auth: { [key: string]: unknown }, botId: string): boolean {
+    const host = getHost();
+    const bot = host.store.bot(botId);
+    if (!bot) return false;
+    const viewerId = host.channelFilterViewerId(auth);
+    if (!viewerId) return true;
+    const viewer = host.authzViewerFromId(viewerId);
+    return Boolean(viewer && host.canOnBot(viewer, "bot.use", host.botFacts(bot)));
+  }
+
+  /** The pending waits and check-backs of every bot the viewer may use (server/routes/calendar-calls.ts). */
+  function calendarWaits(auth: { [key: string]: unknown }) {
+    const { visibleWaits } = deps();
+    return (getHost().botWaits.owners() as string[]).filter((botId) => mayUseBot(auth, botId))
+      .flatMap((botId) => visibleWaits(auth, botId).map((wait: Record<string, any>) => {
+        const due = wait.condition.kind === "time_reached";
+        return { id: wait.id, botId, label: wait.label, kind: due ? "check_back" : "wait", at: due ? wait.condition.at : wait.expiresAt };
+      }));
+  }
+
   /** The deps visibleWaits of the task-list route (server/routes/bot-task-list.ts). */
   function deps() {
     return { visibleWaits: (auth: { [key: string]: unknown }, botId: string) => {
@@ -50,5 +71,5 @@ export function createBotWaitPanel(getHost: () => Host) {
     } };
   }
 
-  return { wire, deps };
+  return { wire, deps, mayUseBot, calendarWaits };
 }

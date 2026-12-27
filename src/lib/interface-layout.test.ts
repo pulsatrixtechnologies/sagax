@@ -41,6 +41,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but the grok layout
   composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
+  runEnd: "rest",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
@@ -88,6 +89,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      runEnd: "hover",
       quickEntry: true,
       left: "places",
       top: "breadcrumb",
@@ -107,6 +109,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
+      runEnd: "hover",
       pinnedAs: "rows",
       settingsChoices: "tiles",
       confirmActions: "equal",
@@ -114,6 +117,11 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       floatingApproval: "line",
       // #9901: a neutral round button brings the latest message back
       jumpToLatest: "round",
+      // #9901: name and date rows, repeated calls counted, a room's mascot beside the bubble, no trophy in the footer
+      conversationRows: "nameDate",
+      repeatedCalls: "counted",
+      roomSpeaker: "beside",
+      footerPoints: "words",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
@@ -141,6 +149,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.dots).toEqual({
       ...SAGAX,
       id: "dots",
+      runEnd: "hover",
       left: "rail",
       top: "threadHead",
       // lot D5b (#8353): Dots calls from its top bar, so its box keeps the mic alone (the call drawn once)

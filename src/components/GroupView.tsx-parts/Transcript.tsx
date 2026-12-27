@@ -7,7 +7,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 import { PersonAvatar } from "../MessageAuthor";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
-import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
+import { useLiveTurnIds, useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { botNames } from "../ToolActivity";
 import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { roomActivityVisible } from "@/lib/room-activity";
@@ -33,7 +33,7 @@ import { collapseGotoLines, gotoTargetOf, unifiedGotoTargetOf, type GotoGroup } 
 import { ActivityRun } from "../ActivityRun";
 import { StepBoundary, stepFallbackText } from "../MessageBoundary";
 import { CwActivityWidgets, shownCwWidget } from "../cw/CwWidgetView";
-import { ClusterLabel } from "../ClusterLabel";
+import { RoomSpeaker } from "./RoomSpeaker";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { roomRetryRequest } from "@/lib/room-retry";
 import { isTransientChatNotice } from "../../../shared/transient-notices";
@@ -44,6 +44,7 @@ import { showToolCallsEnabled } from "@/lib/feature-flags";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { RoomToolChip } from "./RoomToolChip";
 import { RoomMessageItem } from "./RoomMessageItem";
+import { runStamps } from "@/lib/run-stamps";
 import { NO_PEOPLE } from "./RoomTextMessage";
 
 type RoomItem =
@@ -212,6 +213,9 @@ export const Transcript = memo(function Transcript({
   // this one free to retry
   const roomBusy = roomThreadWorking(group, group.threadId);
   const liveTools = useLiveToolIds(transcript, { busy: roomBusy, turnStartedAt: group.turnStartedAt });
+  const liveTurns = useLiveTurnIds(transcript, { busy: roomBusy, turnStartedAt: group.turnStartedAt });
+  // a finished run carries one time, under its last message (#9862)
+  const stamps = useMemo(() => runStamps(transcript, liveTurns), [transcript, liveTurns]);
   let retryableId: string | undefined;
   let retryableIndex = -1;
   for (let index = transcript.length - 1; index >= 0; index -= 1) {
@@ -352,13 +356,8 @@ export const Transcript = memo(function Transcript({
           // Hidden steps still carry the divider: the reply under them is new.
           if (!showToolCalls && !hasWidget) return divider && <div key={item.id} className="contents">{divider}</div>;
           const cluster = !runs[i]!.joinsAbove;
-          return (
-            <div key={item.id} className="contents">
-              {newDay && <TranscriptDate at={first.at} />}
-              {divider}
-              {first.from && cluster && (
-                <ClusterLabel bot={memberOf(first.from.botId)} name={first.from.name} color={first.from.color} />
-              )}
+          const steps = (
+            <>
               <CwActivityWidgets messages={item.messages} threadId={group.threadId} botId={first.from?.botId} />
               {showToolCalls && (
                 <StepBoundary stepId={item.id} fallbackText={stepFallbackText(item.messages[0])}>
@@ -375,6 +374,15 @@ export const Transcript = memo(function Transcript({
                   />
                 </StepBoundary>
               )}
+            </>
+          );
+          return (
+            <div key={item.id} className="contents">
+              {newDay && <TranscriptDate at={first.at} />}
+              {divider}
+              {first.from ? (
+                <RoomSpeaker bot={memberOf(first.from.botId)} name={first.from.name} color={first.from.color} cluster={cluster}>{steps}</RoomSpeaker>
+              ) : steps}
             </div>
           );
         }
@@ -411,6 +419,7 @@ export const Transcript = memo(function Transcript({
             mentionPeers={mentionPeers}
             transcript={transcript}
             emergingId={emergingId}
+            runStamp={stamps.get(message.id)}
             newestMessageId={newestMessageId}
             newestUserMessageId={newestUserMessageId}
             onReply={onReply}

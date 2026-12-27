@@ -378,6 +378,29 @@ describe("the card of what a bot would do in the person's name", () => {
     expect(done).toEqual(["act allow Infinity", `act allow ${SHOWN_ELSEWHERE}`, "routine Infinity", `routine ${SHOWN_ELSEWHERE}`, "rule"]);
   });
 
+  it("notes on the card what became of Always allow, for its receipt (D-20261226-002)", async () => {
+    const long = "Read the reports and say what changed. ".repeat(20).trim();
+    const at = (more: Record<string, unknown> = {}) => {
+      const row: { id: string; card: Record<string, any> } = { id: "m", card: { requestId: "r", subtitle: long, ...wholeTextOf(long), ownerRule: { tool: "sagax:routine", scope: {}, description: "Create routines" }, ...more } };
+      return { row, host: {
+        actConfirmed: () => null, store: { isConfidentialThread: () => false, messagesFor: () => [row], patchMessage: (_thread: string, _id: string, patch: { card: Record<string, any> }) => { row.card = patch.card; } },
+        answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<void>) => { await work(); },
+        finishBotAct: async () => { row.card = { ...row.card, answered: "allow" }; return { status: 200, body: {} }; },
+        botForApproval: () => ({ id: "b" }), ruleManager: () => "pr_ada", cardAnswererId: () => "pr_ada", alwaysDenyOffered: () => false,
+        ownerApprovals: { add: (rule: object) => ({ id: "rule-1", ...rule }) }, orgAudit: () => {}, auditBotTarget: () => ({}), orgAuditActor: () => ({}),
+      } };
+    };
+    const always = (shown?: unknown, more?: Record<string, unknown>) => { const { row, host } = at(more); createSaveOwnerRuleFromCard(() => host)({}, "t", "r", "allow", "allow", undefined, undefined, shown); return row.card; };
+    expect(always()).toMatchObject({ ruleKept: false });
+    expect(always()).not.toHaveProperty("ruleSaved");
+    expect(always(long.length)).toMatchObject({ ruleKept: true, ruleSaved: { id: "rule-1" } });
+    expect(always(undefined, { wholeText: undefined }), "a card whose yes covers no words says nothing more than before").not.toHaveProperty("ruleKept");
+    const act = async (rule?: "allow", shown?: unknown) => { const { row, host } = at(); await createSettleBotActCard(() => host)({}, "t", "r", "allow", undefined, rule, shown); return row.card; };
+    expect(await act("allow")).toMatchObject({ answered: "allow", ruleKept: false });
+    expect(await act(), "Allow once asked for no rule").not.toHaveProperty("ruleKept");
+    expect(await act("allow", long.length)).not.toMatchObject({ ruleKept: false });
+  });
+
   it("knows how much of a card she had in front of her", async () => {
     const at = (from: unknown, confidential = false) => ({ actConfirmed: () => from, store: { isConfidentialThread: () => confidential } });
     expect([shownOfCard(at(null), "t"), shownOfCard(at(null, true), "t"), shownOfCard(at({ personKey: "ada", classes: [] }), "t")]).toEqual([Infinity, Infinity, Infinity]);

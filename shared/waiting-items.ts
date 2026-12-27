@@ -90,6 +90,9 @@ export function waitingItemOf(row: InboxApproval, now: number): WaitingItem | nu
     ...(row.threadTitle ? { threadTitle: row.threadTitle } : {}),
     ...(row.confidential ? { confidential: true } : {}),
   };
+  // #9864: a sign-in or key card is already in its chat, with its own
+  // buttons: the inbox lists it, nothing is pinned over the composer
+  if (row.kind === "handoff") return null;
   if (row.kind === "attention") {
     const attention = objectOf(message?.attention);
     const lines = (Array.isArray(attention?.items) ? attention!.items as unknown[] : []).map((item) => textOf(objectOf(item)?.text)).filter(Boolean);
@@ -174,6 +177,12 @@ export function waitingItemOf(row: InboxApproval, now: number): WaitingItem | nu
     answerWith: "decision",
     freeText: false,
   };
+}
+
+/** What a bot parked on a sign-in or key card waits on, as its turn words it
+ * (#9864: the inbox reads the same words off a teammate's question). */
+export function handedWaits(message: { secret?: { label: string }; signIn?: { site: string } }): string {
+  return message.secret ? `provide ${message.secret.label}` : `sign in to ${message.signIn?.site}`;
 }
 
 /** Every item waiting on the viewer with the Today row it was read from,

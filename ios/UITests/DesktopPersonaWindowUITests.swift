@@ -23,7 +23,7 @@ final class DesktopPersonaWindowUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ screen: String) -> XCUIApplication {
+    private func launch(_ screen: String, accessibilityText: Bool = false) -> XCUIApplication {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.terminate()
@@ -35,6 +35,9 @@ final class DesktopPersonaWindowUITests: XCTestCase {
             "-companion.sidebarPrefs.parity-harness", "{}",
         ]
         if let environment { arguments += ["-parityEnvironment", environment] }
+        if accessibilityText {
+            arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launchArguments = arguments
         app.launch()
         XCTAssertTrue(app.buttons["desktop-sidebar-account"].waitForExistence(timeout: 30), "the desktop shell")
@@ -73,6 +76,20 @@ final class DesktopPersonaWindowUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
+    }
+
+    @MainActor
+    func testAccessibilityPanelKeepsCloseInsideWindow() {
+        let app = launch("panel-details", accessibilityText: true)
+        let close = element(app, "desktop-panel-close")
+        XCTAssertTrue(close.waitForExistence(timeout: 40))
+        XCTAssertTrue(app.frame.contains(close.frame), "Close must fit completely inside the window")
+        XCTAssertTrue(close.isHittable)
+        let panel = element(app, "desktop-bot-panel")
+        XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX)
+        for control in panel.switches.allElementsBoundByIndex {
+            XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX)
+        }
     }
 
     @MainActor

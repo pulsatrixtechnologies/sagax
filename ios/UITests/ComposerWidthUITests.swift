@@ -50,10 +50,18 @@ final class ComposerWidthUITests: XCTestCase {
             let last = app.buttons[french ? "Personnaliser" : "Customize"].firstMatch
             let scroll = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: first.frame.midX, dy: first.frame.midY + 150))
-            for _ in 0..<5 {
-                if last.exists && last.isHittable && last.frame.maxY < screen.maxY { break }
+            // A partially clipped row can already be hittable. Keep dragging
+            // until the final action stops moving, including with longer labels.
+            var reachedEnd = false
+            for _ in 0..<6 {
+                let before = last.exists && last.isHittable ? last.frame.maxY : nil
                 scroll.press(forDuration: 0.05, thenDragTo: scroll.withOffset(CGVector(dx: 0, dy: -145)))
+                if let before, last.exists, last.isHittable, abs(last.frame.maxY - before) <= tolerance {
+                    reachedEnd = true
+                    break
+                }
             }
+            XCTAssertTrue(reachedEnd, "The menu did not settle at the last action")
             XCTAssertTrue(last.isHittable)
             XCTAssertLessThan(last.frame.maxY, screen.maxY)
             recordScreenshot("menu bottom " + state)

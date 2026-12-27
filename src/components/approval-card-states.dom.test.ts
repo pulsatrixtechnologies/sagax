@@ -5,6 +5,8 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvalLine } from "@/lib/approval-appearance";
+import { positions } from "@/lib/compact-positions";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { loadLocale } from "@/lib/i18n";
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
@@ -232,10 +234,16 @@ it("keeps the focus on the quiz after an answer from the keyboard", async () => 
 
 describe("conversation approval line (#9890)", () => {
   beforeEach(() => { interfaceLayoutChoice.set("grok"); });
-  afterEach(() => { interfaceLayoutChoice.set("sagax"); });
+  afterEach(() => {
+    act(() => {
+      interfaceLayoutChoice.set("sagax");
+      approvalLine.set("on");
+      positions.approvalLine.set("start");
+    });
+  });
 
   it.each([{}, { answered: "allow" }, { answered: "deny" }, { expired: true }])("opens the request in a sheet, %j", (state) => {
-    show(approval(card({ tool: "Bash", subtitle: COMMAND, toolInput: JSON.stringify({ command: COMMAND }), ...state })));
+    show(approval(card({ requestId: "line", tool: "Bash", subtitle: COMMAND, toolInput: JSON.stringify({ command: COMMAND }), ...state })));
     const trigger = host.querySelector<HTMLButtonElement>("[data-approval-detail]");
     expect(trigger).toBeTruthy();
     act(() => { trigger!.focus(); trigger!.click(); });
@@ -248,8 +256,42 @@ describe("conversation approval line (#9890)", () => {
   });
 
   it("opens the whole request before a review can be answered", () => {
-    show(approval(card({ tool: "Bash", subtitle: COMMAND, wholeText: COMMAND, reviewFirst: true, shown: "request-print" })));
+    show(approval(card({ requestId: "line", tool: "Bash", subtitle: COMMAND, wholeText: COMMAND })));
     expect(host.querySelector("[data-approval-detail]")).toBeTruthy();
     expect(host.querySelector("[data-decision=allow]")).toBeNull();
+  });
+
+  it("can move or hide the line without losing a waiting request", () => {
+    show(approval(card({ requestId: "custom", tool: "Bash", subtitle: COMMAND })));
+    act(() => positions.approvalLine.set("end"));
+    expect(host.querySelector("[data-approval-detail]")?.parentElement?.classList.contains("ms-auto")).toBe(true);
+    act(() => approvalLine.set("off"));
+    expect(host.querySelector("[data-approval-detail]")).toBeNull();
+    expect(host.querySelector("[data-decision=allow]")).toBeTruthy();
+    expect(host.textContent).toContain(COMMAND);
+  });
+
+  it("keeps both requests and sends just the one reviewed in the sheet", () => {
+    const ask = (id: string) => approval({ ...card({ requestId: id, tool: "Bash", subtitle: COMMAND }), id });
+    show(createElement("div", null, ask("first"), ask("second")));
+    const rows = host.querySelectorAll<HTMLElement>("[data-inline-approval]");
+    expect(rows).toHaveLength(2);
+    const row = rows[1]!;
+    const subject = row.querySelector<HTMLElement>("[data-approval-detail] span")!;
+    Object.defineProperty(subject, "scrollWidth", { value: 500 });
+    act(() => row.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).not.toHaveBeenCalled();
+    const sheet = document.querySelector('[role="dialog"]')!;
+    expect(sheet.textContent).toContain(COMMAND);
+    act(() => sheet.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", requestId: "second", behavior: "allow" }));
+    expect(rows[0]!.querySelector("[data-approval-buttons]")?.hasAttribute("inert")).toBe(false);
+  });
+
+  it("does not grant a different command from a short label", () => {
+    show(approval(card({ requestId: "short", tool: "Bash", subtitle: "Publish", toolInput: JSON.stringify({ command: COMMAND }) })));
+    act(() => host.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(COMMAND);
   });
 });

@@ -19,8 +19,9 @@ const modalOverlay = "[data-modal-overlay]";
 // moment, and a pane carried to its new end in that moment never gave it back
 // (#10796).
 const drawer = '[data-sidebar-layout="drawer"], [data-drawer-scrim]';
-/** What says nothing of a card's own place in the chat. */
-const passesOver = (candidate: Element) => Boolean(candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
+/** The detail sheet still answers through its row. Probe behind it so
+ * opening it never transfers a waiting approval to the floating reminder. */
+const passesOver = (candidate: Element) => Boolean(candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
 
 // The overlay mounts and unmounts while the chat stays mounted, so its
 // presence is watched on its own: the cards behind it are painted but must
@@ -258,6 +259,7 @@ function holdsFocus(element: HTMLElement) {
 
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
+  if (element.querySelector('[data-approval-detail][aria-expanded="true"]')) return true;
   if (holdsFocus(element)) return true;
   if (returnsWithoutStrip(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;

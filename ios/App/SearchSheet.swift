@@ -228,6 +228,7 @@ struct SearchSheet: View {
         } label: {
             Text(title)
                 .font(Theme.font(12.5 * typeScale, .medium))
+                .fixedSize()
                 .foregroundStyle(on ? Theme.bg : Theme.textPrimary)
                 .padding(.horizontal, 13)
                 .frame(minHeight: 32)
@@ -384,7 +385,7 @@ struct SearchSheet: View {
         let people = organization ? (directory.directory?.messageable(viewer: session.roomViewer.actorId) ?? []) : []
         let library = grok && (!trimmed.isEmpty || scopes != nil)
             ? SearchCatalog.library(query: trimmed, scopes: active, bots: state.bots, rooms: state.rooms,
-                                    routines: routines, transcript: { state.visibleTranscript(forThread: $0) },
+                                    routines: routines, transcript: { session.visibleTranscript(forThread: $0) },
                                     schedule: { RoutineWording.compact($0) }) : []
         return SearchCatalog.entries(
             mode: mode,
@@ -395,7 +396,7 @@ struct SearchSheet: View {
             people: people,
             hits: hits,
             canCreateBots: session.surfaceGate.allows(.createBot) && createBot != nil,
-            recency: { state.visibleTranscript(forThread: $0).last?.at }
+            recency: { session.visibleTranscript(forThread: $0).last?.at }
         )
         .filter { entry in
             if case .createGroup = entry { return createGroup != nil }

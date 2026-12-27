@@ -47,6 +47,36 @@ final class GrokLookUITests: XCTestCase {
         XCTAssertTrue(mic.waitForExistence(timeout: 10), "back")
     }
 
+    @MainActor
+    func testLargeTextCardActionsRemainReachable() throws {
+        continueAfterFailure = false
+        for size in ["XL", "XXXL"] {
+            let app = launch("reference-dark", [
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibility\(size)",
+                "-composer-camera-preview",
+            ])
+            openThread(app)
+            element("composer-plus", app).tap()
+            let first = element("plus-photos", app)
+            XCTAssertTrue(first.waitForExistence(timeout: 10))
+            for id in ["plus-photos", "plus-camera", "plus-scan", "plus-files", "plus-more"] {
+                let row = element(id, app)
+                XCTAssertTrue(row.waitForExistence(timeout: 5), id)
+                for _ in 0..<4 where !row.isHittable {
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.65))
+                    start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -100)))
+                }
+                XCTAssertTrue(row.isHittable, id)
+                XCTAssertGreaterThanOrEqual(row.frame.minX, app.frame.minX)
+                XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.maxX)
+            }
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Reference card \(size)"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
     // MARK: -
 
     @MainActor

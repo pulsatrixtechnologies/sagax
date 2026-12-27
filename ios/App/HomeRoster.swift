@@ -237,6 +237,7 @@ struct HomePinnedCell: View {
     private var isLead: Bool { mascot > HomeMetrics.pinnedMascot }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var scale: CGFloat { HomeMetrics.scale(typeSize) }
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     private var showsUnread: Bool { chat.unread && !chat.busy }
 
     private var unreadDot: some View {
@@ -290,7 +291,7 @@ struct HomePinnedCell: View {
                         Text(verbatim: lines.name)
                             .font(.system(size: (isLead ? 13 : 11.65) * scale))
                             .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
-                            .lineLimit(1)
+                            .lineLimit(expanded ? nil : 1)
                         if isLead, showsUnread { unreadDot }
                     }
                     if let role = lines.role {
@@ -301,7 +302,7 @@ struct HomePinnedCell: View {
                     }
                 }
                 .frame(maxWidth: isLead ? (Theme.isGrok ? GrokLook.leadLabel * scale : HomeMetrics.leadLabelMax) : nil)
-                .fixedSize(horizontal: !isLead, vertical: false)
+                .fixedSize(horizontal: !isLead && !expanded, vertical: expanded)
                 if !isLead, showsUnread { unreadDot }
             }
             .padding(.top, HomeMetrics.pinnedLabelGap)
@@ -309,7 +310,7 @@ struct HomePinnedCell: View {
             Spacer(minLength: 0)
         }
         .padding(.top, overflow)
-        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: HomeMetrics.pinnedRowHeight + overflow + max(0, 28 * (scale - 1)), alignment: .top)
+        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: expanded ? nil : HomeMetrics.pinnedRowHeight + overflow + max(0, 28 * (scale - 1)), alignment: .top)
         .contentShape(Rectangle())
     }
 }
@@ -421,6 +422,7 @@ struct HomeChatRow: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     private var scale: CGFloat { HomeMetrics.scale(typeSize) }
+    private var expanded: Bool { Theme.isGrok && typeSize.isAccessibilitySize }
     private var rowHeight: CGFloat { HomeMetrics.rowHeight + HomeMetrics.rowGrowth(scale) }
 
     @EnvironmentObject private var session: Session
@@ -466,7 +468,7 @@ struct HomeChatRow: View {
             .padding(.leading, HomeMetrics.rowLeading)
 
             VStack(alignment: .leading, spacing: 0) {
-                nameLine.frame(height: HomeMetrics.nameLine * scale)
+                nameLine.frame(height: expanded ? nil : HomeMetrics.nameLine * scale)
                 if let roleText {
                     // the role on its own line under the name (the owner 2026-11-06)
                     Text(verbatim: roleText)
@@ -476,14 +478,14 @@ struct HomeChatRow: View {
                         .frame(height: HomeMetrics.roleLine * scale)
                         .padding(.top, HomeMetrics.roleGap)
                 }
-                previewLine.frame(height: HomeMetrics.previewLine * scale)
+                previewLine.frame(height: expanded ? nil : HomeMetrics.previewLine * scale)
                     .padding(.top, HomeMetrics.previewGap)
             }
             .padding(.top, roleText == nil ? HomeMetrics.nameTop : HomeMetrics.nameTopWithRole)
             .padding(.leading, HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot)
             .padding(.trailing, HomeMetrics.rowTrailing)
         }
-        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: expanded ? nil : rowHeight, alignment: .topLeading)
         .background(selection?.selected == true ? Color.accentColor.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -510,12 +512,13 @@ struct HomeChatRow: View {
     }
 
     private var nameLine: some View {
-        HStack(spacing: 7.5) {
+        let layout = expanded ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 7.5))
+        return layout {
             // the name alone: the role sits on its own line below
             Text(verbatim: Self.nameAndRole(chat, name: people.name(chat, session: session), oneLine: Theme.isGrok).name)
                 .font(Theme.font(14 * scale, .medium))
                 .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
+                .lineLimit(expanded ? nil : 1)
                 .layoutPriority(2)
             if role.isEmpty, case let .room(room) = chat, let peer = people.peer(room, session: session) {
                 // #172: a person's label, as a bot's label tag
@@ -523,7 +526,7 @@ struct HomeChatRow: View {
                     .frame(maxWidth: HomeMetrics.chipMaxWidth, alignment: .leading)
                     .layoutPriority(0)
             }
-            Spacer(minLength: 8)
+            if !expanded { Spacer(minLength: 8) }
             trailing.layoutPriority(1)
         }
     }
@@ -561,7 +564,7 @@ struct HomeChatRow: View {
             Text(verbatim: previewText)
                 .font(Theme.font(12.5 * scale))
                 .foregroundStyle(Theme.textSecondaryHome)
-                .lineLimit(1)
+                .lineLimit(expanded ? nil : 1)
             Spacer(minLength: 8)
             // Sagax only (threads listed in the sidebar): the thread count.
             // The reference design's name line holds the time alone, so the count waits

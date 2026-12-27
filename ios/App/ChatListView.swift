@@ -10,6 +10,7 @@ import SwiftUI
 import CompanionCore
 
 struct ChatListView: View {
+    @Environment(\.dynamicTypeSize) private var rosterTypeSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @State private var query = ""
@@ -1924,7 +1925,8 @@ extension ChatListView {
     private var pinnedGrid: some View {
         let lead = pinnedLead
         let rest = pinnedChats.filter { $0.id != lead?.id }
-        let rows = stride(from: 0, to: rest.count, by: 3).map { Array(rest[$0..<min($0 + 3, rest.count)]) }
+        let columns = Theme.isGrok && rosterTypeSize.isAccessibilitySize ? 2 : 3
+        let rows = stride(from: 0, to: rest.count, by: columns).map { Array(rest[$0..<min($0 + columns, rest.count)]) }
         return VStack(spacing: 0) {
             if let lead {
                 // The long-press menu stays on the cell. This button used to

@@ -133,6 +133,7 @@ struct ApprovalGrantsPage: View {
         .scrollContentBackground(.hidden)
         .accessibilityIdentifier("approval-grants")
         .task(id: activeId) {
+            rules = nil
             await load()
             if creatingRule && !Task.isCancelled { beginNew() }
         }

@@ -13,6 +13,7 @@ import SwiftUI
 // or a day Calendar (Features/Automations), and New > Scheduled task.
 struct TasksRoutinesView: View {
     enum Page { case settings, automations }
+    @Environment(\.dynamicTypeSize) private var routineTypeSize
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @State private var routines: [Routine] = []
@@ -1113,6 +1114,7 @@ struct TasksRoutinesView: View {
     /// zone · Next: …", Paused under it, the switch at the right in the
     /// bot's colour, or the skin's amber on Sagax.
     private func desktopRoutineRow(_ routine: Routine) -> some View {
+        let expanded = Theme.isGrok && routineTypeSize.isAccessibilitySize
         let canToggle = routine.mayEdit && routine.canToggle()
         var parts = [RoutineWording.desktop(routine.schedule)]
         if let zone = routine.schedule.timeZone, !zone.isEmpty { parts.append(zone) }
@@ -1129,8 +1131,8 @@ struct TasksRoutinesView: View {
         let tint = own ?? DesktopSwitchColors.of(skin).on
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(routine.name).font(Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                Text(verbatim: parts.joined(separator: " · ")).font(Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(routine.name).font(expanded ? .headline : Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(expanded ? nil : 1)
+                Text(verbatim: parts.joined(separator: " · ")).font(expanded ? .caption : Theme.font(12)).foregroundStyle(Theme.textSecondary).lineLimit(expanded ? nil : 1)
                 if !routine.enabled { Text("Paused").font(Theme.font(11.5)).foregroundStyle(Theme.textTertiary) }
             }
             Spacer(minLength: 0)

@@ -174,6 +174,7 @@ struct GrokReviewSections<AddRule: View>: View {
 /// One choice of a row of tiles: a glyph in the tile, its name under it.
 struct GrokChoiceTile<Glyph: View>: View {
     @Environment(\.themePalette) private var themePalette
+    @ScaledMetric(relativeTo: .body) private var labelSize: CGFloat = 12.5
     let title: LocalizedStringKey
     let selected: Bool
     var enabled = true
@@ -196,10 +197,9 @@ struct GrokChoiceTile<Glyph: View>: View {
                     .background(selected ? Theme.cardRaised : .clear, in: shape)
                     .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
                 Text(title)
-                    .font(Theme.font(12.5, selected ? .medium : .regular))
+                    .font(Theme.font(labelSize, selected ? .medium : .regular))
                     .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
         }
@@ -216,6 +216,7 @@ struct GrokChoiceTile<Glyph: View>: View {
 /// The Appearance page opens on the choices people make: the scheme, then
 /// what the accent follows. Customize hides or reorders each row.
 struct GrokAppearanceTiles: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: Session
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let mode: SkinModeChoice
@@ -225,7 +226,10 @@ struct GrokAppearanceTiles: View {
     var body: some View {
         VStack(spacing: 22) {
             ForEach(prefs.uiLayout.visible(.appearanceChoices), id: \.self) { row in
-                HStack(alignment: .top, spacing: 12) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     if row == "skinMode" {
                         tile(.auto, "System", "circle.lefthalf.filled")
                         tile(.light, "Light", "sun.max")

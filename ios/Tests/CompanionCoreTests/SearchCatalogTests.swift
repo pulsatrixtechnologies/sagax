@@ -53,6 +53,18 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertFalse(SearchCatalog.scopes(mode: .newChat, organization: true, includeLibrary: true).contains(.files))
     }
 
+    func testRoutineMatchesPromptOwnerAndScheduleWithoutReadingTranscripts() {
+        let routine = Routine(id: "r", name: "Morning", prompt: "Prepare **budget**", botId: "a",
+                              runOn: "local", enabled: true, schedule: .daily(time: "09:30", weekdays: [1]),
+                              durationMinutes: 10, createdAt: 1, updatedAt: 1)
+        for query in ["morning", "BUDGET", "Ada", "Monday", "absent"] {
+            let rows = SearchCatalog.library(query: query, scopes: [.routines], bots: [bot("a", name: "Ada")],
+                rooms: [], routines: [routine], transcript: { _ in XCTFail("Files were not requested"); return [] },
+                schedule: { _ in "Monday" })
+            XCTAssertEqual(rows.map(\.id), query == "absent" ? [] : ["routine.r"])
+        }
+    }
+
     private func ids(_ entries: [SearchEntry]) -> [String] { entries.map(\.id) }
 
     func testEmptySearchListsBotsThenGroupChatsThenPeoplePinnedFirstThenRecent() {

@@ -109,7 +109,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
         // The person needs to act even with tool calls hidden. Technical
         // notices are filtered out of the chat (shared/chat-notices.ts).
         if (input.report.updateRequired) {
-          const text = line.text.replace(/[\\`*_{}\[\]()<>~|]/g, "\\$&");
+          const text = line.text.replace(/[\\`*_{}[\]()<>~|]/g, "\\$&");
           store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "text", text });
         } else {
           store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });

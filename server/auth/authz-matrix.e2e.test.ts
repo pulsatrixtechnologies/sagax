@@ -315,6 +315,8 @@ const USE_WRITES = new Set([
   "PUT /api/bots/{bot}/reach-me",
   "POST /api/bots/{bot}/reach-me/telegram",
   "DELETE /api/bots/{bot}/reach-me/telegram",
+  "POST /api/bots/{bot}/reach-me/teams-channel",
+  "DELETE /api/bots/{bot}/reach-me/teams-channel",
   "POST /api/bots/{bot}/reach-me/whatsapp",
   "PUT /api/bots/{bot}/reach-me/whatsapp",
   "DELETE /api/bots/{bot}/reach-me/whatsapp",

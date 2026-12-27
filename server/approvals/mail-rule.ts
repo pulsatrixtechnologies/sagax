@@ -36,10 +36,13 @@ export function mailToolRule(tool: string, shown: string = tool, words: Approval
   return { tool, scope: { call: ANY_CALL, source: MAIL_SOURCE }, description: worded === WORDS_KEY ? `${action}: every request of this tool that comes by email` : worded, from: "unproven" };
 }
 
+/** A file deletion can only be remembered as the exact request. */
+export const fileDeletion = (tool: string): boolean => /^(?:delete|remove)_file$/i.test(parseToolId(tool).name);
+
 /** A card that keeps an email's request, with its second choice. */
 export function withMailTool<T extends Record<string, any>>(message: T, words: () => ApprovalWords | undefined): T {
   const { card } = message;
-  if (message.kind !== "options" || card?.ownerRule?.from !== "unproven" || card.ownerRule.scope.source !== MAIL_SOURCE || card.ownerRuleTool || card.answered) return message;
+  if (message.kind !== "options" || card?.ownerRule?.from !== "unproven" || card.ownerRule.scope.source !== MAIL_SOURCE || card.ownerRuleTool || card.answered || fileDeletion(card.mcpTool ?? card.tool ?? card.ownerRule.tool)) return message;
   return { ...message, card: { ...card, ownerRuleTool: mailToolRule(card.ownerRule.tool, card.mcpTool ?? card.tool, words()) } };
 }
 

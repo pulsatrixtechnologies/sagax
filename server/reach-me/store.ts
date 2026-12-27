@@ -35,6 +35,7 @@ export interface ReachTelegramLink {
   linkCode?: string;
   linkExpiresAt?: number;
   /** Telegram groups linked to a team, and the one-time link waiting (./telegram-groups.ts). */
+  availableGroups?: Array<{ chatId: number; title: string }>;
   groups?: Array<{ chatId: number; teamId: string; title: string }>;
   groupLink?: { code: string; teamId: string; expiresAt: number };
 }

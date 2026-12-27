@@ -38,6 +38,16 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       threadBusy(bot.id, threadId) || (run?.threadId === threadId && run.status === "running");
     const noteStop = (ran: boolean) => { if (ran) void noteTurnStopped({ botId: bot.id, auth }); };
     requirePinnedClientThread(auth, req, bot.id, body.threadId);
+    // Work review may pause only an explicit direct task. Never fall back
+    // to stopping the bot, its room or a schedule that just took the thread.
+    if (body.mainOnly === true) {
+      const thread = body.threadId;
+      if (typeof thread !== "string" || !/^[\w-]+$/.test(thread)) return json(res, 400, { error: "a thread is required" });
+      const task = store.taskByThread(bot.id, thread);
+      if (!task || task.routineRunId || task.routineResults || task.parallelOf || routines!.activeBotRunForBot(bot.id)?.threadId === thread) {
+        return json(res, 409, { error: "the main task is no longer running here" });
+      }
+    }
     if (body.expectedUtteranceId !== undefined && (typeof body.expectedUtteranceId !== "string" || !/^[\w-]+$/.test(body.expectedUtteranceId))) {
       return json(res, 400, { error: "expectedUtteranceId must be an utterance id" });
     }

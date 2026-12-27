@@ -7,7 +7,7 @@ import type { RouteHandler } from "../routes/table.ts";
 import type { Store } from "../store.ts";
 import type { OpenCardsRecheck, WaitingKeyedCard } from "../widgets/open-cards-recheck.ts";
 
-interface InboxHostDeps extends Pick<ApprovalsInboxDeps, "viewer" | "pending" | "history" | "journal" | "testRule" | "scopes" | "answer" | "settle" | "lostAccess"> {
+interface InboxHostDeps extends Pick<ApprovalsInboxDeps, "viewer" | "pending" | "messages" | "history" | "journal" | "testRule" | "scopes" | "answer" | "settle" | "lostAccess"> {
   dataDir: string;
   store: Pick<Store, "bot" | "isConfidentialThread">;
   shared(): boolean;
@@ -24,6 +24,7 @@ export function createInboxRoute(deps: InboxHostDeps): RouteHandler {
   return createApprovalsInboxRoutes({
     viewer: deps.viewer,
     pending: deps.pending,
+    messages: deps.messages,
     history: deps.history,
     journal: deps.journal,
     testRule: deps.testRule,

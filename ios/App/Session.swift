@@ -302,6 +302,7 @@ final class Session: ObservableObject {
     /// update." until the next connection (2026-10-28).
     @Published var routineFoldersMissing = false
     /// One exact message the next opened chat should reveal.
+    @Published private(set) var pinnedFocus: (message: String, index: Int)?
     @Published private(set) var focusedMessageId: String?
     /// Fresh topic drafts (Session+FreshTopic.swift): per bot, the thread a
     /// new, empty topic is drawn over until its first message creates it.
@@ -1305,6 +1306,14 @@ final class Session: ObservableObject {
             pairingRequested = true
         case let .chat(threadId):
             openChat(threadId: threadId)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            if let id = query?.first(where: { $0.name == "pin" })?.value,
+               let value = query?.first(where: { $0.name == "item" })?.value, let index = Int(value),
+               let pin = state.pinnedWidgets.first(where: { $0.threadID == threadId && $0.messageID == id }),
+               pin.items.indices.contains(index) {
+                pinnedFocus = (id, index)
+                Task { await jump(to: id, inThread: threadId) }
+            }
         case let .bot(id):
             openBot(id: id)
         case let .page(id):
@@ -3608,6 +3617,12 @@ final class Session: ObservableObject {
 
     func consumeFocus(_ messageId: String) {
         if focusedMessageId == messageId { focusedMessageId = nil }
+        if pinnedFocus?.message == messageId {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                if pinnedFocus?.message == messageId { pinnedFocus = nil }
+            }
+        }
     }
 
     @discardableResult

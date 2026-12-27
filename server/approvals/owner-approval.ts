@@ -98,6 +98,8 @@ export type RuleSituation = (typeof RULE_SITUATIONS)[number];
 export interface RuleCall {
   ownerId: string;
   botOwnerId?: string;
+  /** Configured provider and server fingerprint, supplied by the runtime only. */
+  providerTool?: string;
   botId: string;
   /** The engine's own tool name (`mcp__srv__tool`, `srv__tool`, `Bash`). */
   tool: string;
@@ -501,6 +503,13 @@ export function ruleMatches(rule: OwnerRule, call: RuleCall, callScope: RuleScop
     // an app rule: a screen action whose app the server read, that same app
     if (!APP_KEYS.every((key) => key in rule.scope) || !call.app || !screenAppTarget(call.tool, call.input)) return false;
   } else if (rule.scope[FOLDER_KEY] !== undefined ? !folderToolCovers(rule.tool, call.tool) : normalizeRuleTool(rule.tool) !== normalizeRuleTool(call.tool)) return false;
+  if (rule.scope.providerTool !== undefined && rule.scope.providerTool !== call.providerTool) return false;
+  if (rule.scope.request !== undefined || rule.scope.providerTool !== undefined) {
+    // A configured tool can cover every input. Its exact choice and file
+    // deletions use the same complete request digest as a text message.
+    if (rule.scope.request !== undefined && rule.scope.request !== exactCall(call)) return false;
+    return rule.behavior !== "allow" || !destructive || rule.destructive === destructive;
+  }
   const folder = rule.scope[FOLDER_KEY];
   if (folder !== undefined) {
     // a folder rule: every path of the call is inside it, never a
@@ -728,6 +737,13 @@ export interface RuleCandidate {
 
 function capitalize(text: string): string {
   return text ? text[0]!.toLocaleUpperCase() + text.slice(1) : text;
+}
+
+/** Keep the driver's complete arguments even if the preview is shortened. */
+export function exactFileRule(candidate: RuleCandidate, call: RuleCall): RuleCandidate | undefined {
+  const request = exactCall(call);
+  if (!request) return undefined;
+  return { ...candidate, scope: { request, ...(call.providerTool ? { providerTool: call.providerTool } : {}) } };
 }
 
 export function describeRule(tool: string, scope: RuleScope, words: ApprovalWords = ENGLISH_WORDS, input?: string): string {

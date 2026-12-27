@@ -6,7 +6,8 @@
 //
 // Wired: sms (./sms.ts, Perspicax Voice), teams (./teams.ts, the person's
 // own engine connector), telegram (./telegram.ts, the person's own bot),
-// whatsapp (./whatsapp.ts, the person's own WhatsApp Business number).
+// whatsapp (./whatsapp.ts, the person's own WhatsApp Business number),
+// teamschannel (./teams-channel.ts, one way, the person's own channel webhook).
 // Push is the push hub's (server/push/).
 import { markdownToPlainText } from "../../shared/plain-text.ts";
 import type { ReachChannelId } from "../../shared/reach-me.ts";
@@ -29,6 +30,8 @@ export interface ReachOutbound {
   confidential: boolean;
   /** Allow needs the person's security key: only Deny works from outside */
   needsKey: boolean;
+  /** A channel that hears no reply (a Teams channel's webhook): no code. */
+  oneWay?: boolean;
   language: "fr" | "en";
 }
 
@@ -117,7 +120,9 @@ export function composeReachText(out: ReachOutbound): string {
     // it will run, never with a `*` or `_` taken for emphasis
     if (out.line) lines.push(clip(out.line, MAX_LINE));
   }
-  if (out.kind === "question") {
+  if (out.oneWay) {
+    lines.push(fr ? "Réponds dans Sagax." : "Answer in Sagax.");
+  } else if (out.kind === "question") {
     lines.push(fr
       ? `Réponds « ${out.code} » suivi de ta réponse.`
       : `Reply "${out.code}" followed by your answer.`);

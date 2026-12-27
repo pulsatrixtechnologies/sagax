@@ -1662,7 +1662,7 @@ import { createSseFrameFor } from "./index-leaves/sseFrameFor.ts";
 import { createInboxPending, todayDepsFor } from "./index-leaves/inboxPending.ts";
 import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
-import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
+import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
 import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
@@ -10637,12 +10637,12 @@ function resumableCards(threadId: string, since: number, memberId?: string): Arr
     }
     const secret = message.secret;
     if (secret && !secret.resumed && !secret.superseded) {
-      open.push({ id: message.id, waits: `provide ${secret.label}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
       continue;
     }
     const signIn = message.signIn;
     if (signIn && !signIn.resumed && !signIn.superseded && !signIn.answeredInChat) {
-      open.push({ id: message.id, waits: `sign in to ${signIn.site}` });
+      open.push({ id: message.id, waits: handedWaits(message) });
     }
   }
   return open;
@@ -22078,14 +22078,7 @@ ROUTES.push(createPreferenceImportRoutes({
   }
 }));
 ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
-  mayUseBot: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const viewerId = channelFilterViewerId(auth);
-    if (!viewerId) return true;
-    const viewer = authzViewerFromId(viewerId);
-    return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-  },
+  mayUseBot: botWaitPanel.mayUseBot,
   owner: (auth) => channelFilterViewerId(auth) ?? undefined,
   // the same rule as the bot's own list (sameBotTaskOwner, without case)
   mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
@@ -31403,6 +31396,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({
+  waits: botWaitPanel.calendarWaits,
   list: () => calendarCalls!.list(),
   get: (id) => calendarCalls!.get(id),
   create: (body) => calendarCalls!.create(body as never),

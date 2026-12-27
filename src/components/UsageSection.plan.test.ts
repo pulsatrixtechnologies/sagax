@@ -41,7 +41,7 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   usePerspicaxOrg: () => scene.org,
 }));
 
-import { UsageSection } from "./UsageSection";
+import { UsageBreakdown, UsageSection } from "./UsageSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -77,6 +77,25 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   setLocale("en");
+});
+
+it("keeps a full line for the rank and name above the figures in narrow Show all lists", async () => {
+  const groups = Array.from({ length: 7 }, (_, i) => ({
+    key: String(i), label: `Project ${i}`, turns: 1000, costUsd: 12, apiCostUsd: 12,
+  }));
+  const summary = { groups, total: { ...groups[0]!, turns: 7000 } };
+  const usage = { month: summary, previous: summary, days30: summary, byBot: summary, byModel: summary };
+  host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root.render(createElement(UsageBreakdown, { usage, initialSegment: "bot" })));
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-usage-all] button")!.click());
+  const rows = host.querySelectorAll("[data-usage-all-list] li");
+  expect(rows).toHaveLength(groups.length);
+  rows.forEach((row, i) => {
+    expect(row.querySelector("[title]")?.textContent).toBe(groups[i]!.label);
+    expect(row.classList.contains("grid-cols-[auto_minmax(0,1fr)]")).toBe(true);
+    expect(row.lastElementChild?.classList.contains("col-span-2")).toBe(true);
+  });
 });
 
 const roles = [

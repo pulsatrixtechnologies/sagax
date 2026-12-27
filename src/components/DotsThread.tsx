@@ -4,7 +4,7 @@
 // top bar so it never covers the thread's first line; at the bar's right end
 // "…" (the conversation's own menu) and the profile (the bot's panel) in the
 // header zone's order, then Call (the voice conversation) and the side pane
-// (the bot's screen, ⌘⇧B); an
+// (the bot's screen); an
 // empty conversation starts with a suggestion based on the bot's project or
 // profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
@@ -18,6 +18,7 @@ import { TranscriptDate } from "./BotExchangeChip";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { CHAT_BUBBLE_TEXT_CLASS, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { cn } from "@/lib/cn";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { toggleScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
@@ -63,7 +64,7 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
   const task = renaming === bot.threadId && bot.tasks?.find((entry) => entry.threadId === renaming);
   if (task) return (
     <RenameTitle
-      value={task.title}
+      value={threadTitleForDisplay(task.title)}
       forceEditing
       inputLabel={t("task.renameAria")}
       maxLength={80}

@@ -10,7 +10,7 @@ it("opens the uploaded skill and both nested files on another device after the d
   const env = { id: "fixture", origin: server.info.url, name: "Workspace" };
   const api = async <T = unknown>(path: string, body?: unknown, token?: string, method = body ? "POST" : "GET") => {
     const response = await fetch(env.origin + path, {
-      method, body: JSON.stringify(body),
+      method, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       headers: { origin: env.origin, "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
     });
     expect(response.ok, `${path} returned ${response.status}`).toBe(true);

@@ -67,6 +67,10 @@ final class PadDemoLaunchUITests: XCTestCase {
         let settled = XCTNSPredicateExpectation(predicate: idle, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed,
                        "\(phase) main run loop did not settle")
+        // The bar belongs at the top of the conversation: it once floated in its middle.
+        let more = app.descendants(matching: .any)["desktop-chat-more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), phase)
+        XCTAssertLessThan(more.frame.maxY, window.frame.minY + 140, phase)
         let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         capture.name = phase
         capture.lifetime = .keepAlways

@@ -121,11 +121,11 @@ describe("the places list is a Customize zone (D-20261127-004)", () => {
   it("lists the places a layout's list can draw, each hideable under its own name", () => {
     const spec = ZONE_REGISTRY.places;
     expect(spec.labelKey).toBe("ui.customize.zone.places");
-    expect(spec.components.map((entry) => entry.id)).toEqual([...LISTED_PLACE_IDS]);
+    expect(spec.components.map((entry) => entry.id)).toEqual([...LISTED_PLACE_IDS, "more"]);
     for (const entry of spec.components) {
       expect(entry.hideable).toBe(true);
-      expect(entry.labelKey).toBe(PLACES[entry.id as PlaceId].label);
+      expect(entry.labelKey).toBe(entry.id === "more" ? "chat.more" : PLACES[entry.id as PlaceId].label);
     }
-    expect(defaultUiLayout().zones.places).toEqual({ order: [...LISTED_PLACE_IDS], hidden: [] });
+    expect(defaultUiLayout().zones.places).toEqual({ order: [...LISTED_PLACE_IDS, "more"], hidden: [] });
   });
 });

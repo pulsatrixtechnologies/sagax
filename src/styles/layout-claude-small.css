@@ -176,7 +176,7 @@
   :root[data-interface-layout="claude"] {
     /* the column */
     & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]),
-    & [data-sidebar] :is([data-sidebar-thread-row], [data-show-library]),
+    & [data-sidebar] :is([data-sidebar-thread-row], [data-show-library], [data-show-more]),
     & [data-library-conversations] [data-sidebar-thread-row] {
       height: 44px;
     }

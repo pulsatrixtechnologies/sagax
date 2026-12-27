@@ -47491,18 +47491,18 @@
         }
       }
     },
-    "Made-up data, nothing leaves this phone.": {
+    "Made-up data, nothing leaves this device.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Made-up data, nothing leaves this phone."
+            "value": "Made-up data, nothing leaves this device."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Données fictives, rien ne quitte ce téléphone."
+            "value": "Données fictives, rien ne quitte cet appareil."
           }
         }
       }

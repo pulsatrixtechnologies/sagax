@@ -73,3 +73,10 @@ test("the secure connection notice and accessibility status work on either devic
     expect(french(key)).not.toContain("téléphone");
   }
 });
+
+test("demo banner copy fits both phone and tablet in English and French", () => {
+  const banner = source("App/Demo/DemoSupport.swift").split("struct DemoBanner: View")[1];
+  const key = "Made-up data, nothing leaves this device.";
+  expect(banner.includes('Text("' + key + '")')).toBe(true);
+  expect(french(key)).toBe("Données fictives, rien ne quitte cet appareil.");
+});

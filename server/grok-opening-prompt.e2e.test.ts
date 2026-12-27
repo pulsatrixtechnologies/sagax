@@ -121,11 +121,11 @@ it("opens a Grok conversation unclipped, under budget, with a prefix shared acro
     expect(JSON.stringify(localPreview.sections)).toContain("prompt:verify-first");
     expect(short).toContain("prompt:verify-first");
     expect(short).not.toContain(VERIFY_FIRST_PROMPT.trim());
-    await api("PATCH", `/api/bots/${bot.id}`, { localPrompt: "full" });
+    await api("PATCH", `/api/bots/${bot.id}`, { toolScope: { deny: ["mcp:agents:sagax_help"] } });
     const full = await conversation("Full", "What is 17 times 23?");
     expect(full).toContain(VERIFY_FIRST_PROMPT.trim());
     expect(Buffer.byteLength(short)).toBeLessThan(Buffer.byteLength(full));
-    console.info(`[#9185] local opening bytes: default ${Buffer.byteLength(short)}, full ${Buffer.byteLength(full)}`);
+    console.info(`[#9185] local opening bytes: default ${Buffer.byteLength(short)}, without guide access ${Buffer.byteLength(full)}`);
   } finally {
     await waitForExit(server, { signal: "SIGTERM" });
     await fixture.close();

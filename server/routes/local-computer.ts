@@ -126,8 +126,9 @@ function folderRequest(input: unknown) {
   if (change !== undefined && (typeof body?.folder !== "string" || (change !== "read" && change !== "edit" && change !== "remove"))) {
     return { ok: false, error: "Invalid folder permission", code: "invalid_permission" } as const;
   }
-  // Removal must work even if the original path no longer exists.
-  if (change === "remove" && typeof body?.folder === "string") return { ok: true, folder: body.folder, change } as const;
+  // Match withdrawals by saved name even after a move. New read grants
+  // are resolved by changeSharedFolder after the desktop is known.
+  if ((change === "remove" || change === "read") && typeof body?.folder === "string") return { ok: true, folder: body.folder, change } as const;
   const checked = checkSharedFolder(body?.folder);
   if (change === "edit" && checked.ok && checked.folder !== body?.folder) {
     return { ok: false, code: "shared_folder_missing", error: "Choose the folder by its full, direct path" } as const;

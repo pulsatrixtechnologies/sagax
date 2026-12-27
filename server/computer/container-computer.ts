@@ -12,6 +12,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { shellQuote } from "../../electron/script-pty.mjs";
 import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { DATA_DIR } from "../config.ts";
 import { commandVariablesScript, withStdinCommandVariables } from "../vault/credential-command-env.ts";
@@ -62,6 +63,7 @@ import {
   sharedFolderMountArgs,
   sharedFolderProblem,
   sharedFolderWritable,
+  staleEdit,
 } from "./desktop-shared-folder.ts";
 import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
@@ -703,6 +705,7 @@ export async function containerComputerStatus(
     // No container with this name.
   }
 
+  if (status.persistence === "durable" && staleEdit(status.shared_folders ?? [])) status.persistence = "unsafe";
   const canProbe = options.probeDesktop !== false &&
     status.container === "running" &&
     status.imageMatches &&
@@ -1274,7 +1277,8 @@ export function setupCommands(
     };
   }
   const sharedFolders = desktopFolders(target.key);
-  const command = (args: string[]) => [runtime, ...args].join(" ");
+  const command = (args: string[]) => [runtime, ...args.map(arg =>
+    sharedFolders.length && /[^a-zA-Z0-9_./:=,@+-]/.test(arg) ? shellQuote(arg) : arg)].join(" ");
   return {
     install,
     runtimeStart,
@@ -1282,11 +1286,11 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
-      sharedFolders.some(row => row.access === "edit" && (!row.identity || sharedFolderProblem(row.folder))) ||
+      staleEdit(sharedFolders) ||
       runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || sharedFolders.some(row => appleFolderNeedsQuoting(row.folder)))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {
-          platform: process.platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolders,
+          platform, resources: DEFAULT_DESKTOP_RESOURCES, hostUser: null, sharedFolders,
         })),
     start: command(["start", target.containerName]),
     stop: command(["stop", target.containerName]),

@@ -1,4 +1,5 @@
-// One more folder of this computer, read-only, for one private desktop (#9879).
+// Private desktop folder permissions (#9879, #9880).
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +13,7 @@ import {
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
-  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs,
+  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
 } from "./desktop-shared-folder.ts";
 
 const chosen = perBotLocalVmTarget("ada");
@@ -339,4 +340,66 @@ it("does not mount an edit snapshot after revocation during startup", async () =
   };
   await expect(containerComputerAction("run", run, "linux", chosen)).rejects.toMatchObject({ code: "shared_folder_changed" });
   expect(fake.calls.some(call => call[1] === "run")).toBe(false);
+});
+
+it("will not accept a directory swapped during the status probe for a new grant", async () => {
+  const status = async () => {
+    renameSync(folder, join(root, "original"));
+    mkdirSync(folder);
+    return { container: "missing", daemonUp: true } as ContainerComputerStatus;
+  };
+  await expect(changeSharedFolder(chosen, folder, { status, act: vi.fn() }, "edit"))
+    .rejects.toMatchObject({ code: "shared_folder_changed" });
+  expect(desktopSharedFolder(chosen.key)).toBeNull();
+});
+
+it("does not restore a revoked edit when another grant rolls back", async () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  await changeSharedFolder(chosen, folder, idle, "edit");
+  const second = join(root, "Notes");
+  mkdirSync(second);
+  const status = async () => ({ container: "running", daemonUp: true, image: true } as ContainerComputerStatus);
+  let attempts = 0;
+  const act = async (action: string) => {
+    if (action === "run" && ++attempts === 1) {
+      await changeSharedFolder(chosen, folder, idle, "remove");
+      throw new Error("restart failed");
+    }
+    return status();
+  };
+  await expect(changeSharedFolder(chosen, second, { status, act }, "read")).rejects.toThrow("restart failed");
+  expect(setupCommands("docker", "linux", chosen).run).not.toContain(folder);
+});
+
+it("rejects an old writable mount after its directory is replaced", async () => {
+  const status = async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus);
+  await changeSharedFolder(chosen, folder, { status, act: vi.fn() }, "edit");
+  renameSync(folder, join(root, "original"));
+  mkdirSync(folder);
+  const fake = docker(chosen, { mounts: [workspaceMount(chosen), folderMount(folder, true)] });
+  expect((await containerComputerStatus(fake.run, "linux", chosen)).persistence).toBe("unsafe");
+  expect(setupCommands("docker", "linux", chosen).run).toBeNull();
+});
+
+it.skipIf(process.platform === "win32")("runs the desktop startup check against a swapped bind and nested drives", () => {
+  const guest = SHARED_FOLDER_GUEST;
+  const script = editMountChecks([{ guest, folder, identity: "7:42", access: "edit" }], "linux").join("\n");
+  const run = (identity: string, mounts: string) => spawnSync("sh", ["-c",
+    'stat() { echo "$seen"; }\n' + script.replace("/proc/self/mountinfo", "/dev/stdin") + "\necho ready",
+  ], { input: mounts, encoding: "utf8", env: { seen: identity, PATH: "/bin:/usr/bin" } });
+  const line = (point: string) => `36 35 98:0 / ${point} rw,relatime - ext4 /dev/a rw\n`;
+  expect(run("7:42", line(guest)).stdout).toBe("ready\n");
+  expect(run("7:43", line(guest)).status).toBe(1);
+  expect(run("8:42", line(guest)).status).toBe(1);
+  expect(run("7:42", line(guest) + line(guest + "/drive")).status).toBe(1);
+  expect(run("7:42", line(guest).replace("rw,", "ro,")).status).toBe(1);
+});
+
+it("cannot report removal while the runtime still has the old writable desktop", async () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+  await changeSharedFolder(chosen, folder, idle, "edit");
+  const status = async () => ({ container: "stopped", daemonUp: true, persistence: "unsafe" } as ContainerComputerStatus);
+  await expect(changeSharedFolder(chosen, folder, { status, act: status }, "remove"))
+    .rejects.toMatchObject({ code: "shared_folder_unverified" });
+  expect(desktopSharedFolder(chosen.key)).toBeNull();
 });

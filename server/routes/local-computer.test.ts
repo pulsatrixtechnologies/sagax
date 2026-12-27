@@ -290,6 +290,20 @@ describe("createLocalComputerRoutes", () => {
       }
     });
 
+    it("keeps the exact grant name on downgrade even after a link replaces it", async () => {
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
+      try {
+        const folder = join(root, "old");
+        symlinkSync(root, folder, "junction");
+        const deps = baseDeps();
+        await call(deps, { method: "POST", path: "/api/local-computer/shared-folder",
+          headers: { "content-type": "application/json" }, body: { folder, change: "read" } });
+        expect(deps.shareFolder).toHaveBeenCalledWith(null, folder, expect.anything(), "read");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it("shares an existing folder with that desktop, and stops sharing it", async () => {
       const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "sagax-share-route-")));
       try {

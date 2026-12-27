@@ -49,7 +49,7 @@ export interface ContainerComputerStatus {
   target_key: string;
   workspace_path: string;
   workspace_guest_path: string;
-  /** The folder of this computer the person shared with this desktop, read-only. */
+  /** The folders shared with this desktop and their individual permissions. */
   shared_folders?: DesktopFolder[];
   shared_folder: string | null;
   shared_folder_guest_path: string;

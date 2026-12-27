@@ -65,22 +65,31 @@ export function setDesktopSharedFolder(key: string, folder: string | null): void
 const changedFolder = () => refusal("shared_folder_changed", "The shared folder changed. Choose it again.");
 
 // Do not turn an alias or a traversal into a new edit grant by resolving it.
-export function editIdentity(folder: string): string {
+function editIdentity(folder: string): string {
   try {
     const stat = lstatSync(folder, { bigint: true });
-    if (stat.isDirectory() && checkSharedFolder(folder).ok && realpathSync.native(folder) === folder) {
+    if (stat.isDirectory() && !sharedFolderProblem(folder)) {
       return `${stat.dev}:${stat.ino}`;
     }
   } catch { /* missing or replaced */ }
   throw changedFolder();
 }
 
-export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
-  if (JSON.stringify(desktopFolders(key)) !== JSON.stringify(rows)) throw changedFolder();
-  for (const row of rows) {
-    if (row.access === "edit" && editIdentity(row.folder) !== row.identity) throw changedFolder();
-    assertSharedFolderAvailable(row.folder);
+export function staleEdit(rows: DesktopFolder[]): boolean {
+  try {
+    return rows.some(row => row.access === "edit" && editIdentity(row.folder) !== row.identity);
+  } catch {
+    return true;
   }
+}
+
+function stillSaved(key: string, rows: DesktopFolder[]) {
+  return JSON.stringify(desktopFolders(key)) === JSON.stringify(rows);
+}
+
+export function assertCurrentFolders(key: string, rows: DesktopFolder[]) {
+  if (!stillSaved(key, rows) || staleEdit(rows)) throw changedFolder();
+  for (const row of rows) if (row.access === "read") assertSharedFolderAvailable(row.folder);
 }
 
 function changed(rows: DesktopFolder[], folder: string | null, change?: FolderChange): DesktopFolder[] {
@@ -197,6 +206,11 @@ export async function changeSharedFolder(
   change?: FolderChange,
 ): Promise<ContainerComputerStatus> {
   const previous = desktopFolders(target.key);
+  if (change === "read" && !previous.some(row => row.folder === folder)) {
+    const checked = checkSharedFolder(folder);
+    if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400, code: checked.code });
+    folder = checked.folder;
+  }
   const next = changed(previous, folder, change);
   // Persist a withdrawal before any runtime call. Neither a failed removal
   // nor a failed restart may restore write access.
@@ -210,13 +224,16 @@ export async function changeSharedFolder(
   if (!revoking && before.runtime === "container") for (const row of next) sharedFolderMountArgs("container", row.folder);
   if (change && exists) await deps.act("remove");
   if (!revoking) {
-    if (change === "edit") assertCurrentFolders(target.key, previous);
+    if (!stillSaved(target.key, previous) || staleEdit(next)) throw changedFolder();
     save(target.key, next);
   }
   const running = before.container === "running" && before.image;
   try {
     if (!before.daemonUp || !exists) return await deps.status();
     const removed = change ? await deps.status() : await deps.act("remove");
+    if (revoking && change && removed.container !== "missing") {
+      throw refusal("shared_folder_unverified", "The desktop did not confirm removal of the old mounts");
+    }
     if (!running) return removed;
     const started = await deps.act("run");
     if (change && (started.container !== "running" || started.persistence !== "durable")) {
@@ -225,7 +242,7 @@ export async function changeSharedFolder(
     return started;
   } catch (error) {
     // Sharing failed: back to the desktop the person had. Unsharing is never undone.
-    if (!revoking && folder !== null) {
+    if (!revoking && folder !== null && stillSaved(target.key, next)) {
       save(target.key, previous);
       if (running) await deps.act("remove").then(() => deps.act("run")).catch(() => undefined);
     }

@@ -93,6 +93,9 @@ export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONEN
 export const MEMORY_SETTINGS_IDS = ["memory:toggle", "memory:choice", "memory:team"] as const;
 export const MEMORY_SOURCE_IDS = ["memory:builtin", "memory:external", "memory:retry"] as const;
 export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
+export const TEAM_NOTE_FIELDS = ["note:kind", "note:name", "note:text"] as const;
+export const TEAM_NOTE_SECTIONS = ["note:draft", "note:version"] as const;
+export const TEAM_NOTE_ACTIONS = ["note:cancel", "note:save"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
   "tab:outcomes",
@@ -109,6 +112,9 @@ export const BOT_PAGE_COMPONENT_IDS = [
   ...MEMORY_SETTINGS_IDS,
   ...MEMORY_SOURCE_IDS,
   ...MEMORY_GAUGE_IDS,
+  ...TEAM_NOTE_FIELDS,
+  ...TEAM_NOTE_SECTIONS,
+  ...TEAM_NOTE_ACTIONS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 

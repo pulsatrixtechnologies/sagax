@@ -149,6 +149,13 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.page.memory:retry` | `botPage.memory:retry` | `ui.customize.item.memory.retry` | no | yes | 0, 224, 512, 48 | 28 x 28 | 1440 x 900 |
 | `bot.page.memory:pressure` | `botPage.memory:pressure` | `ui.customize.item.memory.pressure` | no | yes | 0, 0, 512, 18 | 28 x 18 | 1440 x 900 |
 | `bot.page.memory:meters` | `botPage.memory:meters` | `ui.customize.item.memory.meters` | no | yes | 0, 26, 512, 44 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:kind` | `botPage.note:kind` | `ui.customize.item.note.kind` | no | yes | 0, 0, 448, 68 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:name` | `botPage.note:name` | `ui.customize.item.note.name` | no | yes | 0, 68, 448, 76 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:text` | `botPage.note:text` | `ui.customize.item.note.text` | no | yes | 0, 144, 448, 240 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:draft` | `botPage.note:draft` | `ui.customize.item.note.draft` | no | yes | 0, 0, 448, 416 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:version` | `botPage.note:version` | `ui.customize.item.note.version` | no | yes | 0, 436, 448, 136 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:cancel` | `botPage.note:cancel` | `ui.customize.item.note.cancel` | no | yes | 272, 584, 80, 44 | 28 x 28 | 1440 x 900 |
+| `bot.page.note:save` | `botPage.note:save` | `ui.customize.item.note.save` | no | yes | 360, 584, 88, 44 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsProfile` | `botPanelSections.dotsProfile` | `persona.group.profile` | no | yes | 0, 0, 341, 100 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsContact` | `botPanelSections.dotsContact` | `botPanel.contact` | no | yes | 0, 116, 341, 64 | 28 x 28 | 1440 x 900 |
 | `bot.sections.routines` | `botPanelSections.routines` | `routines.upcoming.title` | no | yes | 16, 0, 275, 136 | 28 x 28 | 1440 x 900 |

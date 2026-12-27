@@ -5,6 +5,7 @@
 // asks before registering: the classic miss is a path the terminal sees
 // but this GUI app can't.
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
+import { imeComposing } from "@/lib/send-key";
 import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
@@ -157,6 +158,8 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
+          // Confirming a candidate is the input method's Enter, not a save.
+          if (imeComposing(e.nativeEvent)) return;
           if (!value || !dirty) return; // nothing to save: same hint the disabled button gives
           save();
         }}

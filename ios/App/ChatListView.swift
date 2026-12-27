@@ -9,6 +9,26 @@
 import SwiftUI
 import CompanionCore
 
+/// Mount the transcript on the next main turn, once NavigationStack has
+/// finished sizing its destination. Otherwise the push and every rich row
+/// share the same main-thread stack (#5159). Keep the destination in this
+/// stack so dismiss, swipe back and nested pushes retain their environment.
+private struct PushedChat: View {
+    let chat: Chat
+    @State private var ready = false
+
+    var body: some View {
+        if ready {
+            ChatView(chat: chat)
+        } else {
+            Theme.bg.ignoresSafeArea()
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationBarBackButtonHidden(true)
+                .onAppear { DispatchQueue.main.async { ready = true } }
+        }
+    }
+}
+
 struct ChatListView: View {
     @Environment(\.dynamicTypeSize) private var rosterTypeSize
     @Environment(\.themePalette) var themePalette
@@ -114,7 +134,7 @@ struct ChatListView: View {
         NavigationStack(path: $path) {
             AnyView(homeContent)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Chat.self) { ChatView(chat: $0) }
+            .navigationDestination(for: Chat.self) { PushedChat(chat: $0) }
             // Show threads off on any device: the thread list sheet goes
             .onValueChange(of: sidebarPrefs.threads.allows(.threadList)) { allowed in
                 if !allowed { managingThreads = nil }

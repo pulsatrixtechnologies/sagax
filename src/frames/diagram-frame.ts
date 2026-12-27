@@ -22,9 +22,29 @@ window.Image = function (width?: number, height?: number) {
   return image;
 } as unknown as typeof Image;
 
+/** A Gantt axis keeps the dates that neither touch the one before nor repeat
+ * it: Mermaid picks them by the range, whatever room they have (#10754). */
+function thinDates(page: HTMLElement): boolean {
+  let thinned = false;
+  for (const axis of page.querySelectorAll("svg .grid")) {
+    let kept: { right: number; text: string } | null = null;
+    for (const label of axis.querySelectorAll(".tick text")) {
+      const box = label.getBoundingClientRect();
+      const text = label.textContent ?? "";
+      if (kept && (text === kept.text || box.left < kept.right + box.height * 0.3)) {
+        label.textContent = "";
+        thinned = true;
+      } else {
+        kept = { right: box.right, text };
+      }
+    }
+  }
+  return thinned;
+}
+
 /** The SVG with the size of its smallest words on it, in its own units: a phone
  * never draws them too small to read (#10754). Read here, where it is laid out. */
-function withTextSize(svg: string): string {
+function laidOut(svg: string, phoneGantt: boolean): string {
   const page = document.createElement("div");
   page.innerHTML = svg;
   document.body.append(page);
@@ -32,8 +52,9 @@ function withTextSize(svg: string): string {
     .filter((element) => !["style", "title", "desc"].includes(element.localName) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
     .map((element) => Number.parseFloat(getComputedStyle(element).fontSize))
     .filter((size) => size > 0);
+  const drawing = phoneGantt && thinDates(page) ? new XMLSerializer().serializeToString(page.querySelector("svg")!) : svg;
   page.remove();
-  return sizes.length ? svg.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : svg;
+  return sizes.length ? drawing.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : drawing;
 }
 
 const draw: DrawDiagram = async (id, code, configJson) => {
@@ -42,8 +63,10 @@ const draw: DrawDiagram = async (id, code, configJson) => {
     // a face not loaded yet would measure as another one
     document.fonts.load('14px "Geist Variable"').catch(() => undefined),
   ]);
-  mermaid.initialize(JSON.parse(configJson));
-  return withTextSize((await mermaid.render(id, code)).svg);
+  const config = JSON.parse(configJson);
+  mermaid.initialize(config);
+  // the width a Gantt chart is given says the column is a phone's
+  return laidOut((await mermaid.render(id, code)).svg, Boolean(config.gantt?.useWidth));
 };
 window.drawDiagram = draw;
 window.frameElement?.dispatchEvent(new Event(DIAGRAM_READY_EVENT));

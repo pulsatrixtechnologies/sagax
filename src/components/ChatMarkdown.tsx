@@ -388,6 +388,10 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
 let drawnFontPx: number | null = null;
 let drawnForPhone = false;
 
+// Where a panning drawing was left, by source: a reply that settles replaces
+// its live bubble, and the drawing must not jump back to its start (#10754).
+const pannedTo = new Map<string, { left: number; focused: boolean }>();
+
 function cachedDiagram(code: string): string | null {
   const root = typeof document === "undefined" ? null : document.documentElement;
   // the size the last diagram on screen was drawn at, else the page's own
@@ -493,6 +497,22 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const failed = Boolean(error) && !held;
   const waiting = !markup && !failed && (pending || typeof window !== "undefined");
   useDiagramReveal({ canvas, code, waiting, width: box?.width, height: fitted?.height });
+
+  useLayoutEffect(() => {
+    const drawing = canvas.current;
+    if (!pans || !drawing) return;
+    const kept = pannedTo.get(code);
+    if (kept) {
+      drawing.scrollLeft = kept.left;
+      // never taken from whatever was given the focus meanwhile
+      if (kept.focused && document.activeElement === document.body) drawing.focus({ preventScroll: true });
+      pannedTo.delete(code);
+    }
+    return () => {
+      const focused = document.activeElement === drawing;
+      if (drawing.scrollLeft || focused) pannedTo.set(code, { left: drawing.scrollLeft, focused });
+    };
+  }, [pans, code]);
 
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);
   const canSave = diagramIsSaveable(svg, svgCode, code);

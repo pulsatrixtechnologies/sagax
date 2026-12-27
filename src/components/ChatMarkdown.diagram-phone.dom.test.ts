@@ -93,6 +93,25 @@ describe("a diagram on a phone (#10754)", () => {
     expect(draw.mock.calls.at(-1)![1].gantt.useWidth).toBeUndefined();
   });
 
+  it("opens a drawing again where it was moved to, focus included, when its reply settles", async () => {
+    const source = "timeline\n  2024 : Settling";
+    await show(source);
+    pan()!.focus();
+    pan()!.scrollLeft = 300;
+    await act(async () => { pan()!.dispatchEvent(new Event("scroll")); });
+    // the live bubble gives way to the settled message: another component
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await show(source);
+    expect(pan()!.scrollLeft).toBe(300);
+    expect(document.activeElement).toBe(pan());
+    // another drawing starts at its beginning
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await show("timeline\n  2024 : Another");
+    expect(pan()!.scrollLeft).toBe(0);
+  });
+
   it("changes nothing on a wide column", async () => {
     width = 760;
     await show("timeline\n  2024 : Wide column");

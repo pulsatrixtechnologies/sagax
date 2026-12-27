@@ -469,25 +469,90 @@ export function advertisableAddresses(interfaces = networkInterfaces(), platform
 const PEER_TYPE = "_sagax-peer._udp";
 const PEER_SERVICE = PEER_TYPE + ".local";
 const ROTATION_MS = 15 * 60_000;
+const MIN_KEY_BYTES = 32;
+/** RFC 6762 §17: no mDNS message is larger, headers included. */
+const MAX_DATAGRAM_BYTES = 9000;
+const MAX_PEERS_PER_DATAGRAM = 8;
+const MAX_PEER_NAME_BYTES = 120;
+
+const currentEpoch = () => Math.floor(Date.now() / ROTATION_MS);
+
+export interface DiscoveredPeer {
+  /** The stored name for a contact, the announced one for anybody else. */
+  displayName: string;
+  /** Where the announcement came from. */
+  address: string;
+  rotatingId: string;
+  contactId: string | null;
+  /** The contact whose display name this peer announces without being that
+   * contact: same name, different id. Null for a contact. */
+  namesakeOf: string | null;
+}
+
+export interface PeerContact {
+  contactId: string;
+  displayName: string;
+  discoveryKey: Uint8Array;
+}
 
 export interface PeerDiscovery {
   displayName: string;
   /** Dedicated random discovery material shared with existing contacts. */
   discoveryKey: Uint8Array;
-  contacts: readonly { contactId: string; displayName: string; discoveryKey: Uint8Array }[];
+  /** Read once per rotation: call `discover` again when the list changes. */
+  contacts: readonly PeerContact[];
   /** A discovery hint only. The contact transport still authenticates the peer. */
-  onPeer(peer: { displayName: string; rotatingId: string; contactId: string | null }): void;
+  onPeer(peer: DiscoveredPeer): void | Promise<void>;
 }
 
 function peerId(key: Uint8Array, epoch: number): string {
   return createHmac("sha256", key).update("sagax-peer:" + epoch).digest("hex").slice(0, 32);
 }
 
+/** A display name fit to show: no control or bidirectional control
+ * characters, and a bounded length. */
+function peerName(text: string): string {
+  const plain = text
+    // oxlint-disable-next-line no-control-regex -- control characters do not belong in a name
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, "")
+    .trim();
+  return clampBytes(plain, MAX_PEER_NAME_BYTES).trimEnd();
+}
+
+const nameKey = (name: string) => peerName(name).normalize("NFKC").toLowerCase();
+
+interface KnownIds {
+  epoch: number;
+  own: Set<string>;
+  contacts: Map<string, PeerContact>;
+  names: Map<string, string>;
+}
+
+/** Every id worth recognizing during one epoch, so that a received peer costs
+ * a lookup. The epochs before and after are included as clock tolerance
+ * between two computers, nothing more. */
+function knownIds(options: PeerDiscovery, epoch: number): KnownIds {
+  const epochs = [epoch, epoch - 1, epoch + 1];
+  const contacts = new Map<string, PeerContact>();
+  const names = new Map<string, string>();
+  for (const contact of options.contacts) {
+    const name = nameKey(contact.displayName);
+    if (name && !names.has(name)) names.set(name, contact.contactId);
+    const key = contact.discoveryKey;
+    if (key.byteLength < MIN_KEY_BYTES) continue;
+    for (const at of epochs) {
+      const id = peerId(key, at);
+      if (!contacts.has(id)) contacts.set(id, contact);
+    }
+  }
+  return { epoch, own: new Set(epochs.map(at => peerId(options.discoveryKey, at))), contacts, names };
+}
+
 function peerService(options: PeerDiscovery, addresses: string[], epoch: number): ServiceInfo {
   const name = peerId(options.discoveryKey, epoch);
   return {
     name, addresses, type: PEER_TYPE, host: name + ".local", port: MDNS_PORT,
-    txt: ["name=" + clampBytes(options.displayName.trim(), 250), "id=" + name],
+    txt: ["name=" + peerName(options.displayName), "id=" + name],
   };
 }
 
@@ -525,7 +590,7 @@ function readPeers(buf: Buffer, offset: number) {
           const length = buf[pos++];
           if (pos + length > offset) return [];
           const field = buf.toString("utf8", pos, pos + length);
-          if (field.startsWith("name=")) displayName = field.slice(5).trim();
+          if (field.startsWith("name=")) displayName = peerName(field.slice(5));
           if (field.startsWith("id=")) id = field.slice(3);
           pos += length;
         }
@@ -538,7 +603,8 @@ function readPeers(buf: Buffer, offset: number) {
     return [];
   }
   return Array.from(names, ([rotatingId, displayName]) => ({ rotatingId, displayName }))
-    .filter(peer => instances.has(peer.rotatingId + "." + PEER_SERVICE));
+    .filter(peer => instances.has(peer.rotatingId + "." + PEER_SERVICE))
+    .slice(0, MAX_PEERS_PER_DATAGRAM);
 }
 
 function physicalNetworks(interfaces: ReturnType<typeof networkInterfaces>, platform: NodeJS.Platform) {
@@ -594,6 +660,7 @@ export class MdnsResponder {
   private readonly socketFactory: () => ResponderSocket;
   private readonly interfaces: typeof networkInterfaces;
   private discovery?: PeerDiscovery;
+  private known?: KnownIds;
   private refresh?: ReturnType<typeof setInterval>;
   private readonly platform: NodeJS.Platform;
 
@@ -696,6 +763,7 @@ export class MdnsResponder {
     this.socket = socket;
     this.service = service;
     this.discovery = discovery;
+    this.known = undefined;
     if (discovery) {
       this.refresh = setInterval(() => this.announce(), 60_000);
       this.refresh.unref?.();
@@ -787,20 +855,14 @@ export class MdnsResponder {
     // a small query into a larger answer aimed wherever the attacker likes,
     // and the answer is bigger than the question, which is the whole trick.
     // Dropped before decoding, so a packet from off-link costs nothing.
+    if (this.discovery && buf.length > MAX_DATAGRAM_BYTES) return;
     const interfaces = this.interfaces();
     if (!isOnLink(from, this.discovery ? physicalNetworks(interfaces, this.platform) : interfaces)) return;
     const parsed = readMessage(buf);
     if (!parsed) return;
     const { message, offset } = parsed;
     if (message.response) {
-      const discovery = this.discovery;
-      if (!discovery || fromPort !== MDNS_PORT) return;
-      const epoch = Math.floor(Date.now() / ROTATION_MS);
-      for (const peer of readPeers(buf, offset)) {
-        if (peer.rotatingId === this.service.name || peer.rotatingId === peerId(discovery.discoveryKey, epoch)) continue;
-        const contact = discovery.contacts.find(c => peerId(c.discoveryKey, epoch) === peer.rotatingId);
-        discovery.onPeer({ ...peer, contactId: contact?.contactId ?? null });
-      }
+      if (fromPort === MDNS_PORT) this.report(readPeers(buf, offset), from);
       return;
     }
     if (!message.questions.length) return;
@@ -829,6 +891,37 @@ export class MdnsResponder {
       else this.send(this.socket, packet, this.service.addresses);
     } catch {
       /* a send failure is one lost answer; the asker retries */
+    }
+  }
+
+  /** Hand the peers of one datagram to the caller, contacts recognized. */
+  private report(peers: ReturnType<typeof readPeers>, address: string) {
+    const discovery = this.discovery;
+    if (!discovery || !peers.length) return;
+    const epoch = currentEpoch();
+    if (this.known?.epoch !== epoch) this.known = knownIds(discovery, epoch);
+    const { own, contacts, names } = this.known;
+    for (const { rotatingId, displayName } of peers) {
+      // the callback may have stopped or restarted discovery
+      if (this.discovery !== discovery) return;
+      if (own.has(rotatingId)) continue;
+      const contact = contacts.get(rotatingId);
+      void this.notify(discovery, {
+        displayName: contact?.displayName ?? displayName,
+        address,
+        rotatingId,
+        contactId: contact?.contactId ?? null,
+        namesakeOf: contact ? null : names.get(nameKey(displayName)) ?? null,
+      });
+    }
+  }
+
+  /** A failing callback, synchronous or not, loses its own peer only. */
+  private async notify(discovery: PeerDiscovery, peer: DiscoveredPeer) {
+    try {
+      await discovery.onPeer(peer);
+    } catch {
+      /* the caller's failure; discovery goes on */
     }
   }
 

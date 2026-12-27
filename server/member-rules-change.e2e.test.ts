@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { effectiveRulesText } from "./rules/rule-sets.ts";
-import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { removeTempDir, stopGracefully, waitForExit } from "./testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "./testing/fake-oidc-provider.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
@@ -375,8 +375,12 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect(await cardsFor("Member rule eight.")).toHaveLength(1);
     await interrupt(carl, turn.threadId);
     // past the card's age (7 days by default): the sweep at start closes it
-    child.kill("SIGTERM");
-    await waitForExit(child);
+    // A loaded runner can outlast waitForExit's 5 s grace and SIGKILL the
+    // server mid-shutdown, before its sessions and stores land: the restarted
+    // server then answers the tests' cookies badly and every test after this
+    // one fails on a response without `messages`. stopGracefully allows the
+    // server's own shutdown bounds instead.
+    await stopGracefully(child);
     setClock(8 * DAY_MS);
     await startServer();
     setClock(0);
@@ -460,9 +464,9 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     void ask(turn, "Member rule eleven.");
     await openCard("Member rule eleven.");
     await interrupt(carl, turn.threadId);
-    // a new process knows the card only from its stored row
-    child.kill("SIGTERM");
-    await waitForExit(child);
+    // a new process knows the card only from its stored row; stopped as in
+    // #7 so the restart never cuts the shutdown short on a loaded runner
+    await stopGracefully(child);
     await startServer();
     const deleted = await api("DELETE", `/api/bots/${botId}/tasks/${ownerChat}`, owen);
     expect(deleted.status, deleted.text).toBe(200);

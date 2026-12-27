@@ -85,7 +85,7 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
   it("a call is confined by the number that was talked with: someone outside, not a person of the organization", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-outside-call-"));
     const ran = join(dir, "ran.jsonl");
-    const { s, ada, bot, phone, app } = await adasLine({ FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__sagax-environment__run_command", input: { command: "send notes" }, when: "Sagax phone call result" }]) });
+    const { s, ada, bot, phone, app } = await adasLine({ FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__sagax-environment__run_command", input: { command: "send notes" }, when: "Sagax phone call result" }]) }, {}, {}, { startMs: 120_000 });
     try {
       // Ada gave her number for the bot that calls; Ben, a colleague, gave his for a bot of his own
       expect((await s.api("PUT", `/api/bots/${bot}/reach-me`, ada, { channels: [], smsNumber: ADAS, hours: { mode: "always" } })).status, "Ada's own number").toBeLessThan(300);

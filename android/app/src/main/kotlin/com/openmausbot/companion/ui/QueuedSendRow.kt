@@ -76,7 +76,7 @@ fun QueuedSendRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = send.text,
+            text = if (send.application.isNullOrBlank()) send.text else "${send.application} · ${send.text}",
             fontSize = 15.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

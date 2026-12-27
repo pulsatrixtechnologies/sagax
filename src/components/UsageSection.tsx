@@ -478,11 +478,9 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
             </div>
             <SettingsChoiceBlocks zoneId="usageBreakdown" items={{
               segments: <div data-usage-segments={active} className={cn(
-                "shrink-0 max-w-full touch:my-2.5",
-                "[&>div]:h-auto [&>div]:flex-wrap [&>div]:gap-y-1 [&>div]:rounded-xl",
-                // Keep each 20px pill, with 12px of transparent hit area above and below.
-                "touch:[&>div]:gap-y-6 touch:[&_button]:relative touch:[&_button]:after:absolute touch:[&_button]:after:inset-x-0 touch:[&_button]:after:-inset-y-3",
-                "touch:@max-[350px]:[&>div]:bg-transparent touch:@max-[350px]:[&_button]:flex-[1_0_45%] touch:@max-[350px]:[&_button[aria-pressed=false]]:bg-ink/[0.06]",
+                "min-w-0 max-w-full",
+                // Keep the full hit area inside the horizontal scrollport.
+                "touch:[&>div]:h-11 touch:[&_button]:relative touch:[&_button]:after:absolute touch:[&_button]:after:inset-x-0 touch:[&_button]:after:-inset-y-3",
               )}>
                 <PageSegment<UsageSegment>
                   compact

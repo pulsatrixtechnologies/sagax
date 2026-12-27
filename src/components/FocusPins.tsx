@@ -1,0 +1,74 @@
+import { openBotThread } from "@/state/store";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { useMemo } from "react";
+import { ArrowLeft, ArrowUpRight, Users } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { changeFocus, useFocusPins } from "@/lib/focus-pins";
+import { isViewersPrimaryBot } from "@/lib/primary-bot";
+import { viewerActorId } from "@/lib/viewer";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import type { Bot } from "@/state/store";
+import { BotAvatar } from "./Avatar";
+import { attentionJumpAction, attentionOwnerName, crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
+
+function usePins() {
+  const bots = useStoreSelector(s => s.bots);
+  const groups = useStoreSelector(s => s.groups);
+  const queued = useStoreSelector(s => s.pendingQueued);
+  const pins = useMemo(() => crossBotPinnedThreads(bots, groups, queued), [bots, groups, queued]);
+  return { bots, pins };
+}
+
+function Face({ bot, unread }: { bot?: Bot; unread?: boolean }) {
+  return <span className="relative inline-flex shrink-0">
+    {bot ? <BotAvatar bot={bot} size={30} /> : <Users size={28} aria-hidden="true" />}
+    {unread && <span data-pin-unread="" className="absolute right-0 top-0 size-2 rounded-full bg-unread ring-2 ring-panel"><span className="sr-only">{t("task.unread")}</span></span>}
+  </span>;
+}
+
+const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-panel px-3 py-1 text-xs font-semibold text-ink shadow-sm hover:bg-raised";
+
+export function FocusToggle() {
+  const focused = useFocusPins();
+  const { bots, pins } = usePins();
+  const first = pins.find(pin => pin.task.unread) ?? pins[0];
+  return <button type="button" data-pin-toggle="" aria-pressed={focused} className={pill} onClick={() => changeFocus(!focused)}>
+    {focused ? <><ArrowLeft size={14} />{t("task.switch")}</> : <>
+      {first && <Face bot={first.kind === "bot" ? bots.find(bot => bot.id === first.botId) : undefined} unread={first.task.unread} />}
+      {t("ui.customize.item.focusPins")}<ArrowUpRight size={14} />
+    </>}
+  </button>;
+}
+
+export function FocusRail() {
+  const { bots, pins } = usePins();
+  const dispatch = useStoreDispatch();
+  const showThreads = useShowThreads();
+  const viewer = useStoreSelector(s => viewerActorId(s.config));
+  const selected = useStoreSelector(s => s.selectedId);
+  const home = bots.find(bot => !bot.hidden && isViewersPrimaryBot(bot, viewer));
+  function item(name: string, bot?: Bot, pin?: AttentionThread) {
+    const owner = pin?.kind === "group" ? pin.groupId : bot?.id;
+    if (!owner) return null;
+    const label = pin ? [name, pin.task.title, pin.task.unread && t("task.unread")].filter(Boolean).join(" · ") : name;
+    const current = selected === owner && (pin ? bot?.threadId === pin.task.threadId : !pins.some(p => p.task.threadId === bot?.threadId));
+    return <button type="button" key={pin ? owner + ":" + pin.task.threadId : "home"} title={label} aria-label={label}
+      aria-current={current || undefined} data-focus-pin={pin?.task.threadId ?? "home"}
+      className="flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-ink hover:bg-raised aria-current:bg-accent/15"
+      onClick={() => {
+        if (pin && bot) openBotThread(dispatch, bot, pin.task.threadId, showThreads);
+        else dispatch(pin ? attentionJumpAction(pin) : { type: "select", id: owner });
+      }}>
+      <Face bot={bot} unread={pin?.task.unread} />
+      <span className="max-w-14 truncate text-[11px] font-medium max-drawer:hidden">{name}</span>
+    </button>;
+  }
+  return <div data-focus-rail="" className="pointer-events-none absolute inset-0 z-30">
+    <div className="pointer-events-auto absolute right-3 top-3"><FocusToggle /></div>
+    {(home || pins.length > 0) && <nav aria-label={t("sidebar.pinnedThreads.title")}
+      className="window-no-drag pointer-events-auto absolute left-3 top-1/2 flex max-h-[80%] -translate-y-1/2 flex-col gap-1 overflow-auto rounded-3xl border border-hairline bg-panel p-1 shadow-md max-drawer:top-1 max-drawer:max-w-[calc(100%-9rem)] max-drawer:translate-y-0 max-drawer:flex-row">
+      {home && item(home.name, home)}
+      {pins.map(pin => item(attentionOwnerName(pin), pin.kind === "bot" ? bots.find(bot => bot.id === pin.botId) : undefined, pin))}
+    </nav>}
+  </div>;
+}

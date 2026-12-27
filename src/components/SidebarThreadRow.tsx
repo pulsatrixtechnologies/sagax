@@ -392,6 +392,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
           )}
         </span>
         {bubble && <BubbleOwner ownerId={ownerId} name={ownerBot?.name ?? groupName} />}
+        {task.pinned && task.unread && <span data-pin-unread="" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-unread" />}
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}

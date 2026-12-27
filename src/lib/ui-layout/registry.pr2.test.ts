@@ -58,7 +58,7 @@ describe("ui-layout PR2 registry (conversationHeader + botPage)", () => {
       hidden: ["title", "liveCall"],
     };
     expect(conversationHeaderTitleVisible(zone)).toBe(false);
-    expect(conversationHeaderControlOrder(zone)).toEqual(["tasks", "botPanel", "exportMenu"]);
+    expect(conversationHeaderControlOrder(zone)).toEqual(["tasks", "focusPins", "botPanel", "exportMenu"]);
   });
 
   it("orders bot page tabs, cards, and panel tabs", () => {

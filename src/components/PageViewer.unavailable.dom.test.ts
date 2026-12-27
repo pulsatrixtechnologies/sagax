@@ -181,3 +181,13 @@ describe("the page's card", () => {
     expect((host.querySelector("[data-page-open]") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+it("offers retry when the last preview is still readable", async () => {
+  surface();
+  await flush();
+  mode = "error";
+  act(() => root!.render(createElement(PageSurface, { pageId: "abcdefgh12345678", version: 2, initialTitle: "Demo", onClose: vi.fn() })));
+  await flush();
+  expect(host.querySelector("iframe")).toBeTruthy();
+  expect(host.querySelector("[data-page-side-retry]")).toBeTruthy();
+});

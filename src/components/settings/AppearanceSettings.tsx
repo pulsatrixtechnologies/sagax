@@ -1,3 +1,4 @@
+import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
@@ -921,6 +922,8 @@ export function AppearanceSettings() {
   const keepAvatar = keepAvatarOnFailure.use() === "on";
   const menuAbove = useAccountMenuAbove();
   const routinesBadge = useShowRoutinesBadge();
+  const focus = useFocusPins();
+  const full = useFullPage();
   const allHistory = useShowAllHistory();
   const botThreads = useSidebarBotThreads();
   const workThreads = usePersonWorkThreads();
@@ -941,6 +944,8 @@ export function AppearanceSettings() {
         <ChatWidthRow />
         <ConversationHeaderRow />
         <ComposerBottomSpaceRow />
+        <SwitchLine label={t("ui.customize.item.focusPins")} checked={focus} onChange={changeFocus} rowId="focusPins" />
+        <SwitchLine label={t("settings.fullPage")} checked={full} onChange={on => fullPage.set(on ? "on" : "off")} rowId="fullPage" />
         <BotPanelLayoutFold />
         <BotPanelHeadAlignRow />
         <PersonalizeRows id="sidePanelLibrary" remoteActive={remoteActive} />

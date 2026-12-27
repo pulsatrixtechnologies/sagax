@@ -713,3 +713,13 @@ describe("Thread link", () => {
     expect(markup.indexOf(">#42</a>")).toBeLessThan(markup.indexOf("<time"));
   });
 });
+
+it("draws a dot only on a pinned unread row", () => {
+  const render = (pinned: boolean, unread: boolean) => renderToStaticMarkup(createElement(SidebarThreadRow, {
+    task: { threadId: "one", title: "Garden", pinned, unread }, ownerId: "a", current: false,
+    onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
+  }));
+  expect(render(true, true)).toContain("data-pin-unread");
+  expect(render(true, false)).not.toContain("data-pin-unread");
+  expect(render(false, true)).not.toContain("data-pin-unread");
+});

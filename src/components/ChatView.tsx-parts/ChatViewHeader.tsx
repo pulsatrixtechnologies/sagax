@@ -1,3 +1,4 @@
+import { FocusToggle } from "../FocusPins";
 import { useThreadsMode } from "@/lib/thread-preferences";
 import { useDesktopStrip } from "../DesktopCapabilities";
 import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, PanelRight } from "lucide-react";
@@ -389,6 +390,7 @@ export function ChatViewHeader({
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
     // the open page's pane holds it (Claude's layout, lot D3c)
     : { botPanel: panelInPane ? null : botPanelButton, exportMenu, liveCall, tasks };
+  controlById.focusPins = <FocusToggle />;
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so

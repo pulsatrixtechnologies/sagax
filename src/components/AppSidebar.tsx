@@ -1,3 +1,5 @@
+import { FocusRail } from "./FocusPins";
+import { useFocusPins } from "@/lib/focus-pins";
 // The app shell's sidebar, by window width (2026-11-01, like Grok Bot's
 // window, which collapses its sidebar to icons at 700 px; #5985 keeps the
 // rail down to 480):
@@ -60,8 +62,14 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
     }
     wasFolded.current = folded;
   }, [folded, places, viewport, sidebarInStrip]);
-  if (folded) return <ExpandPlaces />;
-  return (
+  const focus = useFocusPins();
+  const chat = useStoreSelector(s => s.activeView === "chat" && !!s.selectedId);
+  const customize = useUiCustomize();
+  const focused = focus && chat && !customize.active;
+  return <>
+    {focused && <FocusRail />}
+    <div className={focused ? "hidden" : "contents"} data-focus-sidebar="">
+      {folded ? <ExpandPlaces /> : (
     <>
       <button
         type="button"
@@ -104,7 +112,9 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         }}
       />}
     </>
-  );
+      )}
+    </div>
+  </>;
 }
 
 // Keep the header clear for the toggle, including the inset window controls.

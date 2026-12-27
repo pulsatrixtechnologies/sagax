@@ -390,3 +390,31 @@ describe("the sidebar at 390 px (a phone)", () => {
     expect(container.querySelector("[data-drawer-scrim]")).toBeNull();
   });
 });
+
+it("returns to the same sidebar and marks a reply only on its pin until opened", async () => {
+  const { focusPins } = await import("@/lib/focus-pins");
+  state.bots[0]!.chiefOfStaff = true;
+  const other = state.bots[1]!;
+  other.tasks![0]!.pinned = true;
+  await draw();
+  const original = aside();
+  const density = savedDensity();
+  await act(async () => focusPins.set("on"));
+  const marked = () => container.querySelector("[data-pin-unread]")?.closest("[data-focus-pin]")?.getAttribute("data-focus-pin");
+  expect(marked()).toBeUndefined();
+  state = { ...state, bots: state.bots.map(b => b !== other ? b : { ...b, tasks: b.tasks!.map(task => ({ ...task, unread: true })) }) };
+  await draw();
+  expect(marked()).toBe("t-iris");
+  expect(container.querySelector('[data-focus-pin="home"]')).toBeTruthy();
+  const pin = container.querySelector<HTMLButtonElement>('[data-focus-pin="t-iris"]')!;
+  await act(async () => pin.click());
+  const jump = dispatched.find(action => action.type === "switchTask")!;
+  expect(jump).toMatchObject({ type: "switchTask", threadId: "t-iris" });
+  state = reducer(reducer(state, jump), { type: "taskSwitched", bot: state.bots[1]! });
+  await draw();
+  expect(marked()).toBeUndefined();
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-pin-toggle]")!.click());
+  expect(container.querySelector("[data-focus-rail]")).toBeNull();
+  expect(aside()).toBe(original);
+  expect(savedDensity()).toBe(density);
+});

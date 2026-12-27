@@ -1,0 +1,19 @@
+/* Leave both columns mounted, including their scroll and disclosure state. */
+.app-shell-row:has(> [data-focus-rail]) {
+  & [data-library-background] > [data-sidebar-follower] ~ *,
+  & [data-frame-main] [data-chat-header-bar]:not([data-call-bar-place]),
+  & [data-split-handle],
+  & [data-split-branch] > div:not(:has([data-split-leaf="main"])) {
+    display: none;
+  }
+  & [data-split-branch] > div:has([data-split-leaf="main"]) {
+    flex: 1 1 100% !important;
+  }
+  & [data-chat-column] { padding-top: 3.75rem; }
+  @media (width >= 480px) {
+    & [data-chat-column] { padding-inline-start: 5.25rem; }
+  }
+  &:has([data-page-panel], [data-library-stage]) > [data-focus-rail] {
+    display: none;
+  }
+}

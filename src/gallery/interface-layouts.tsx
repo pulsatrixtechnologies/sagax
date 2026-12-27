@@ -324,6 +324,13 @@ if (nameParam) {
   team[1] = { ...team[1]!, tasks: [{ threadId: "t-atlas", title, createdAt: 0, updatedAt: 0 }] };
 }
 
+if (params.has("pins")) {
+  for (const member of team.slice(1)) {
+    const task = member.tasks?.[0];
+    if (task) Object.assign(task, { pinned: true, unread: member.id === "iris" && screen === "chat" });
+  }
+}
+
 function galleryReducer(state: AppState, action: Action): AppState {
   // &late=1: the card that was left out comes now
   if ((action as { type: string }).type === "galleryBringCard") {

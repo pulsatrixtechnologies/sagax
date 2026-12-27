@@ -4,7 +4,7 @@ import { orderedOf } from "./ordered-of";
 import type { ZoneLayout } from "./types";
 import { CONVERSATION_HEADER_COMPONENT_IDS } from "./types";
 
-const CONTROL_IDS = ["botPanel", "exportMenu", "liveCall", "tasks"] as const;
+const CONTROL_IDS = ["botPanel", "exportMenu", "liveCall", "tasks", "focusPins"] as const;
 
 export function conversationHeaderHidden(zone: ZoneLayout, id: string): boolean {
   return zone.hidden.includes(id);

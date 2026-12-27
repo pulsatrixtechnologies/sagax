@@ -104,6 +104,21 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(now.getTime() - Date.parse(remaining.t)).toBeLessThanOrEqual(INSIGHT_RETENTION_DAYS * 24 * 60 * 60_000);
   });
 
+  it("purges the rows of the new client names like the others", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const now = at("2026-12-20T12:00:00.000Z");
+    const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
+    const fresh = new Date(now.getTime() - 24 * 60 * 60_000);
+    expect(await appendInsightEvent(dir, row({ n: "answer.shared", t: insightTimeOf(old) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "action.taken", t: insightTimeOf(old) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "answer.shared", t: insightTimeOf(fresh) }))).toBe(true);
+    expect(await purgeInsightEvents(dir, now)).toBe(2);
+    const lines = readFileSync(eventsFileFor(dir, now), "utf8").trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!).n).toBe("answer.shared");
+  });
+
   it("still purges the month files of the earlier folder", async () => {
     const dir = tempDataDir();
     const now = at("2026-12-20T12:00:00.000Z");

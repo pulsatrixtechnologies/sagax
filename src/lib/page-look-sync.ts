@@ -28,6 +28,8 @@ function readTokens(doc: Document, element: Element, names: readonly string[]): 
 export function probeLookTokens(doc: Document, skin: string, extra: { tint?: string; depth?: string; texture?: string }): PageLookTokens {
   const probe = doc.createElement("div");
   probe.dataset.skin = skin;
+  const theme = doc.documentElement.dataset.theme;
+  if (theme) probe.dataset.theme = theme;
   if (extra.tint) probe.dataset.skinTint = extra.tint;
   if (extra.depth) probe.dataset.skinDepth = extra.depth;
   if (extra.texture) probe.dataset.skinTexture = extra.texture;
@@ -117,6 +119,9 @@ export async function sendPageLook(look: PageLook | null, put: (body: string) =>
     if (answer.status === 403 || answer.status === 404) refused = true;
     else if (!answer.ok) lastSent = "";
     else {
+      // Only the current pair is guaranteed by this write. Older revisions
+      // may have been evicted, including by another device.
+      kept.clear();
       for (const tokens of [look.light, look.dark]) if (tokens) kept.add(themeRevision(tokens));
       for (const listener of listeners) listener();
     }

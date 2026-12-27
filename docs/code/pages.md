@@ -471,6 +471,11 @@ random id (`x-sagax-reader`), shown as Anonyme. The page's person clears it
 The tokens a frame receives are generated from the app's stylesheet
 (`pnpm gen:widget-tokens`, src/lib/widget-tokens.generated.ts), by family:
 color, typography, radius, spacing, shadow, motion, identity, background.
+Both frame stylesheets expose the sanitized tokens under their original
+names as well as the kit aliases. The active scheme comes from the app root.
+The sibling probe wears the same theme id over the opposite skin, with
+shared geometry, type and explicit palette and motion overrides. Mounted
+frames refresh after root edits and after a custom tint sheet loads.
 The kit draws with them: `--radius-card` and `--radius-pill` (0 for a skin
 with square corners), `--space-unit` under every padding, margin and gap of
 4px or more, the skin's shadows, and `--chart-2` to `--chart-5` from the

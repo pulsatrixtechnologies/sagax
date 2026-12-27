@@ -226,4 +226,6 @@ export interface RemoteHostCard {
   section: string | null;
   os?: UnattendedHostOs;
   access?: UnattendedHostAccess;
+  /** A colleague shared it with the person: not one they enrolled. */
+  shared?: true;
 }

@@ -6,18 +6,18 @@ import type { PickFrame } from "./protocol";
  * canvas and microphone enter the encoder. The caller owns the temporary Blob. */
 export async function startPointRecording(
   frame: PickFrame,
-  display: Pick<PickFrame, "width" | "height">,
+  display: Pick<PickFrame, "width" | "height"> & { id: number },
   signal?: AbortSignal,
 ) {
   const { x, y, width, height } = frame;
   const { width: dw, height: dh } = display;
-  if (![x, y, width, height, dw, dh].every(Number.isFinite) ||
+  if (!Number.isSafeInteger(display.id) || ![x, y, width, height, dw, dh].every(Number.isFinite) ||
       x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > dw || y + height > dh) {
     throw new RangeError("Invalid pointing region");
   }
   signal?.throwIfAborted();
   const preview = await requestScreenPreview({
-    beginIntent: () => window.ogb?.beginScreenPreviewIntent() ?? false,
+    beginIntent: () => window.ogb?.beginScreenPreviewIntent(display.id) ?? false,
     getDisplayMedia: constraints => navigator.mediaDevices.getDisplayMedia(constraints),
   });
   if (!preview.ok) throw new Error(preview.messageKey);
@@ -66,14 +66,17 @@ export async function startPointRecording(
     const sy = video.videoHeight / dh;
     const left = Math.ceil(x * sx);
     const top = Math.ceil(y * sy);
-    canvas.width = Math.floor((x + width) * sx) - left;
-    canvas.height = Math.floor((y + height) * sy) - top;
+    const w = Math.floor((x + width) * sx) - left;
+    const h = Math.floor((y + height) * sy) - top;
+    if (w <= 0 || h <= 0) throw new RangeError("Empty pointing region");
+    canvas.width = w;
+    canvas.height = h;
     const context = canvas.getContext("2d");
-    if (!context || !canvas.width || !canvas.height) throw new Error("Empty pointing region");
-    function draw() {
-      context!.drawImage(video, left, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    if (!context) throw new Error("Canvas unavailable");
+    const draw = () => {
+      context.drawImage(video, left, top, w, h, 0, 0, w, h);
       callback = video.requestVideoFrameCallback(draw);
-    }
+    };
     draw();
     crop = canvas.captureStream();
     const stream = new MediaStream([...crop.getVideoTracks(), voice]);

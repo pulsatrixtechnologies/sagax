@@ -26,7 +26,7 @@ function createDisplayMediaGuard({ now = Date.now, ttlMs = 5_000 } = {}) {
     }
   }
 
-  function consumeKind(request, expectedOrigin) {
+  function consumeIntent(request, expectedOrigin) {
     const key = frameKey(request?.frame);
     if (!key) return null;
     const intent = intents.get(key);
@@ -43,21 +43,27 @@ function createDisplayMediaGuard({ now = Date.now, ttlMs = 5_000 } = {}) {
       requestOrigin === allowedOrigin;
     if (!trusted) return null;
     // the screen preview never gets audio; listening asks for it
-    if (intent.kind === "preview") return request.audioRequested === false ? "preview" : null;
-    return request.audioRequested === true ? "listen" : null;
+    if (intent.kind === "preview") return request.audioRequested === false ? { kind: "preview", displayId: intent.displayId } : null;
+    return request.audioRequested === true ? { kind: "listen" } : null;
+  }
+
+  function consumeKind(request, expectedOrigin) {
+    return consumeIntent(request, expectedOrigin)?.kind ?? null;
   }
 
   return Object.freeze({
-    begin(frame, kind = "preview") {
+    begin(frame, kind = "preview", displayId) {
+      if (displayId !== undefined && !Number.isSafeInteger(displayId)) return false;
       const key = frameKey(frame);
       if (!key || (kind !== "preview" && kind !== "listen")) return false;
       prune();
-      intents.set(key, { expiresAt: now() + ttlMs, kind });
+      intents.set(key, { displayId, expiresAt: now() + ttlMs, kind });
       return true;
     },
 
     /** The kind of a trusted request ("preview" or "listen"), or null. */
     consumeKind,
+    consumeIntent,
 
     /** A trusted screen preview request (video only). */
     consume(request, expectedOrigin) {
@@ -84,8 +90,10 @@ function listenResponse(platform, source) {
   return { video: source, audio: "loopback" };
 }
 
-function selectCaptureSource({ sources, host, primaryDisplayId }) {
+function selectCaptureSource({ sources, host, primaryDisplayId, displayId }) {
   if (!Array.isArray(sources) || sources.length === 0) return null;
+  // Never substitute another display for the one the person pointed at.
+  if (displayId !== undefined) return sources.find(source => source.display_id === String(displayId)) ?? null;
   if (host === "wayland") return sources.length === 1 ? sources[0] : null;
   if (host === "x11") {
     const exact = sources.find(

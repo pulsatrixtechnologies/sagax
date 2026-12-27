@@ -351,7 +351,7 @@ const __BUILD_DATE__: string;
         retry(): Promise<LinuxLocalControlStatus>;
       };
       /** Arms one user-initiated display capture request from this frame. */
-      beginScreenPreviewIntent(): boolean;
+      beginScreenPreviewIntent(displayId?: number): boolean;
       /** #4100: the one-shot intent before getDisplayMedia asks for the computer's sound. */
       beginListeningComputerIntent?(): boolean;
       /** One full frame of this computer: the local page only, never the

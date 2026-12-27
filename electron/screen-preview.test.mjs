@@ -111,6 +111,16 @@ describe("display source selection", () => {
     { id: "primary", display_id: "42" },
   ];
 
+  it("binds a recording to the pointed display for one request, without falling back to another", () => {
+    const guard = createDisplayMediaGuard();
+    expect(guard.begin(frame, "preview", 42)).toBe(true);
+    const intent = guard.consumeIntent(validRequest, validRequest.securityOrigin);
+    expect(intent).toEqual({ kind: "preview", displayId: 42 });
+    expect(guard.consumeIntent(validRequest, validRequest.securityOrigin)).toBeNull();
+    expect(selectCaptureSource({ sources, host: "darwin", displayId: intent.displayId })).toBe(sources[1]);
+    expect(selectCaptureSource({ sources: [sources[0]], host: "darwin", displayId: intent.displayId })).toBeNull();
+  });
+
   it("matches the Xorg primary display instead of choosing the first source", () => {
     expect(selectCaptureSource({ sources, host: "x11", primaryDisplayId: 42 })).toEqual(
       sources[1],

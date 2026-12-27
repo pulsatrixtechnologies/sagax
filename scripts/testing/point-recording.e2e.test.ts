@@ -8,10 +8,13 @@ it("keeps one playable narrated crop, discards the cancelled take and releases e
     configFile: false, define: { "process.env.NODE_ENV": JSON.stringify("production") }, logLevel: "silent", publicDir: false,
     build: { write: false, lib: { entry: "src/components/quick-bar/pointRecording.ts", name: "point", formats: ["iife"] } },
   });
-  const browser = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
+  const options = { headless: true, args: ["--autoplay-policy=no-user-gesture-required"] };
+  const browser = await chromium.launch({ ...options, channel: "chrome" }).catch(error => {
+    if (process.env.SAGAX_UI_E2E) throw error;
+    return chromium.launch(options);
+  });
   try {
     const page = await browser.newPage();
-    page.on("pageerror", error => console.error(error.message));
     await page.addScriptTag({ content: bundle[0].output[0].code });
     const result = await page.evaluate(async () => {
       const { startPointRecording } = (window as unknown as {
@@ -38,7 +41,7 @@ it("keeps one playable narrated crop, discards the cancelled take and releases e
         ctx.fillStyle = "lime";
         ctx.fillRect(80, 40, 120, 80);
       }, 30);
-      Object.assign(window, { ogb: { beginScreenPreviewIntent: () => true } });
+      Object.assign(window, { ogb: { beginScreenPreviewIntent: (id: number) => id === 42 } });
       Object.defineProperty(navigator, "mediaDevices", { value: {
         getDisplayMedia: async () => screen.captureStream(30),
         getUserMedia: async () => {
@@ -51,7 +54,7 @@ it("keeps one playable narrated crop, discards the cancelled take and releases e
       const clips: Blob[] = [];
       const ended: boolean[] = [];
       for (const cancel of [false, true]) {
-        const take = await startPointRecording({ x: 40, y: 20, width: 60, height: 40 }, { width: 160, height: 100 });
+        const take = await startPointRecording({ x: 40, y: 20, width: 60, height: 40 }, { id: 42, width: 160, height: 100 });
         await new Promise(resolve => setTimeout(resolve, 650));
         if (cancel) take.cancel();
         const clip = await take.stop();
@@ -80,4 +83,4 @@ it("keeps one playable narrated crop, discards the cancelled take and releases e
   } finally {
     await browser.close();
   }
-});
+}, 90_000);

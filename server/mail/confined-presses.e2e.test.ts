@@ -559,7 +559,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     for (const type of ["botmail", "github"]) {
       const run = await (await s.hook(true, false, type))();
       const peer = await s.turn(() => s.api("POST", "/api/internal/agent-api/send_prompt", {
-        agent_id: to, prompt: "File the note.", mode: "async",
+        agent_id: to, prompt: "File the note.", mode: "fire_and_forget",
       }, run.token));
       const result = await s.api("POST", "/api/internal/memory", { action: "append", text: "Deliver parcels upstairs." }, peer.token);
       expect(result.status).toBe(202);
@@ -569,7 +569,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
       expect(ownerRule.scope.source).toBe(type === "botmail" ? "email" : "event:github");
       const answer = type === "botmail" ? { behavior: "allow", rule: "allow", ruleScope: "tool" } : { behavior: "deny" };
       expect((await s.api("POST", `/api/threads/${peer.threadId}/respond`, { requestId, ...answer })).status).toBe(200);
-      await s.turn(async () => { await s.lets("Filed."); await s.lets("Thanks."); return { status: 200, body: null }; });
+      await s.lets("Filed.");
       await s.ends(run.threadId);
     }
   }, 300_000);

@@ -125,6 +125,6 @@ describe("a diagram on a phone (#10754)", () => {
     await show("timeline\n  2024 : Wide column");
     expect(pan()).toBeNull();
     expect(under()).toBeNull();
-    expect(drawing().style.width).toBe("760px");
+    expect(drawing().style.width).toBe("736px");
   });
 });

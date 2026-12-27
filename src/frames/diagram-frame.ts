@@ -57,7 +57,7 @@ function laidOut(svg: string, phoneGantt: boolean): string {
   return sizes.length ? drawing.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : drawing;
 }
 
-const draw: DrawDiagram = async (id, code, configJson) => {
+const drawOne: DrawDiagram = async (id, code, configJson) => {
   const [{ default: mermaid }] = await Promise.all([
     import("mermaid"),
     // a face not loaded yet would measure as another one
@@ -65,8 +65,17 @@ const draw: DrawDiagram = async (id, code, configJson) => {
   ]);
   const config = JSON.parse(configJson);
   mermaid.initialize(config);
-  // the width a Gantt chart is given says the column is a phone's
-  return laidOut((await mermaid.render(id, code)).svg, Boolean(config.gantt?.useWidth));
+  const { svg, diagramType } = await mermaid.render(id, code);
+  return laidOut(svg, diagramType === "gantt" && Boolean(config.gantt?.useWidth));
 };
-window.drawDiagram = draw;
+
+// Mermaid holds one configuration for the page and queues its drawings: set
+// while another one waits, it would colour that one. A diagram that names its
+// own theme differs from its neighbours, so each has its turn whole (#10173).
+let turn: Promise<unknown> = Promise.resolve();
+window.drawDiagram = (...diagram) => {
+  const drawn = turn.then(() => drawOne(...diagram));
+  turn = drawn.catch(() => undefined);
+  return drawn;
+};
 window.frameElement?.dispatchEvent(new Event(DIAGRAM_READY_EVENT));

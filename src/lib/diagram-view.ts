@@ -15,30 +15,6 @@ export const DIAGRAM_MAX_HEIGHT_PX = 560;
  * app's text: the inline frame offers the full window view (Agrandir). */
 export const DIAGRAM_READABLE_SCALE = 0.6;
 
-/** A diagram's frame narrower than this is a phone's column (#10754). */
-export const DIAGRAM_PHONE_WIDTH = 440;
-/** The smallest a diagram's words are drawn there. */
-export const DIAGRAM_PHONE_TEXT_PX = 11;
-/** The width a Gantt chart is laid out at for a phone: Mermaid takes the
- * window's, where the dates of its axis run into each other. */
-export const DIAGRAM_PHONE_GANTT_WIDTH = 960;
-
-/** The first line of a source that names its kind, past front matter,
- * comments and directives. */
-function diagramHead(code: string): string {
-  return code.replace(/^\s*---\r?\n[\s\S]*?\r?\n---\r?\n/, "").replace(/%%\{[\s\S]*?\}%%|^\s*%%.*$/gm, "").trimStart();
-}
-
-export function isGantt(code: string): boolean {
-  return /^gantt\b/.test(diagramHead(code));
-}
-
-/** The kinds that do not close up to a narrow column: they keep readable words
- * there and move sideways in their frame. */
-export function diagramPans(code: string): boolean {
-  return /^(?:gantt|timeline|journey|gitGraph|flowchart|graph)\b/.test(diagramHead(code));
-}
-
 export const DIAGRAM_ZOOM_MIN = 0.1;
 export const DIAGRAM_ZOOM_MAX = 8;
 
@@ -81,25 +57,23 @@ export interface InlineDiagramSize extends Size {
 
 /** The inline size of a diagram: fit to the column width and under the
  * height cap, keeping its aspect ratio, never upscaled past natural size.
- *
- * In a phone's column (`phone`) the drawing is cramped when its smallest words
- * (`textPx`) come under 11 px. One that `pans` is never drawn that small: it
- * may then be wider than the column, taller than the cap, or a little larger
- * than its natural size. */
-export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number, phone?: { textPx: number; pans: boolean }): InlineDiagramSize {
+ * The height cap never shrinks it under `readableScale` (a phone, #10173),
+ * and neither does the column when the frame `pans`: its smallest words may be
+ * under that size to begin with, so it may then grow a little. */
+export function inlineDiagramSize(natural: Size, containerWidth: number, maxHeight: number, readableScale = 0, pans = false): InlineDiagramSize {
   const width = Math.max(0, natural.width), height = Math.max(0, natural.height);
   if (!width || !height) return { width: 0, height: 0, scale: 1, cramped: false };
   const byWidth = containerWidth > 0 ? containerWidth / width : 1;
   const byHeight = maxHeight > 0 ? maxHeight / height : 1;
-  const fit = Math.min(1, byWidth, byHeight);
-  const scale = phone?.pans ? Math.max(fit, DIAGRAM_PHONE_TEXT_PX / phone.textPx) : fit;
-  // up when it was enlarged for its words, so rounding does not take them back
-  const round = (value: number) => (scale > fit ? Math.ceil(value - 0.001) : Math.floor(value));
+  const fit = Math.min(1, byWidth, Math.max(byHeight, readableScale));
+  const scale = pans ? Math.max(fit, readableScale) : fit;
+  // Round up at the reading limit without adding a pixel for floating point noise.
+  const round = (value: number) => readableScale && scale === readableScale ? Math.ceil(value - 0.001) : Math.floor(value);
   return {
     width: round(width * scale),
     height: round(height * scale),
     scale,
-    cramped: phone ? scale * phone.textPx < DIAGRAM_PHONE_TEXT_PX - 0.001 : scale < DIAGRAM_READABLE_SCALE,
+    cramped: scale < (readableScale || DIAGRAM_READABLE_SCALE),
   };
 }
 

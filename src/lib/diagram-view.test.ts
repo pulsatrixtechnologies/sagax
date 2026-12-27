@@ -66,12 +66,12 @@ describe("a phone's column (#10754)", () => {
     expect(svgTextPx(MERMAID)).toBeNull();
   });
   it("never draws a panning diagram's words under 11 px, whatever the column and the height cap", () => {
-    const size = inlineDiagramSize({ width: 900, height: 2000 }, 300, 500, { textPx: 10, pans: true });
+    const size = inlineDiagramSize({ width: 900, height: 2000 }, 300, 500, 11 / 10, true);
     expect(size).toEqual({ width: 990, height: 2200, scale: 1.1, cramped: false });
   });
   it("keeps the fit of a diagram that cannot pan, and calls it cramped under 11 px", () => {
-    expect(inlineDiagramSize({ width: 400, height: 200 }, 300, 500, { textPx: 14, pans: false })).toMatchObject({ width: 300, cramped: true });
-    expect(inlineDiagramSize({ width: 400, height: 200 }, 320, 500, { textPx: 14, pans: false })).toMatchObject({ width: 320, cramped: false });
+    expect(inlineDiagramSize({ width: 400, height: 200 }, 300, 500, 11 / 14)).toMatchObject({ width: 300, cramped: true });
+    expect(inlineDiagramSize({ width: 400, height: 200 }, 320, 500, 11 / 14)).toMatchObject({ width: 320, cramped: false });
   });
 });
 

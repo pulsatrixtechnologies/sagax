@@ -43,3 +43,42 @@ it("reads both sheets in this layout alone", () => {
     for (const root of roots) expect(root).toMatch(/^:root\[data-interface-layout="claude"\]/);
   }
 });
+
+for (const [zone, id] of [["library", "make"], ["home", "pages"]] as const) {
+  it(`keeps the ${zone} eye under the pointer on press`, () => {
+    const rule = sheet.split(`[data-ui-zone="${zone}"][data-ui-movable="${id}"]`)[1];
+    expect(rule).toMatch(/^[^{]*\{[^}]*animation: none;[^}]*transform: none;/);
+  });
+}
+
+it("rounds the recent pages block and lets the context wrap above it", () => {
+  expect(read("../components/ChatView.tsx-parts/GreetingHome.tsx")).toMatch(/id="pages"[^>]*rounded-2xl/);
+  expect(sheet).toContain("var(--home-dock-pad, 0px)");
+  expect(sheet).toMatch(/\[data-composer-under-row\] > div \{\s*flex-wrap: wrap;/);
+});
+
+it("allows a list title to shrink while the date stays visible", () => {
+  const list = sheet.slice(sheet.indexOf('[data-library-look="list"]'));
+  expect(list).toMatch(/li > :last-child \{[^}]*min-width: 0;/);
+  expect(list).toMatch(/\[data-page-tile-line\] \{[^}]*flex-shrink: 0;/);
+});
+
+it("reserves the touch width of Send in its seat", () => {
+  expect(small).toMatch(/\[data-composer-cta="send"\] > :last-child \{[^}]*width: 44px;/);
+});
+
+it("includes Stop and the empty Projects action in the touch sizing", () => {
+  const touch = small.slice(small.indexOf("@media (hover: none)"));
+  expect(touch).toMatch(/\[data-turn-stop\][^{]*\{[^}]*width: 44px;[^}]*height: 44px;/);
+  expect(touch).toMatch(/\[data-projects-new\][^{]*\{[^}]*min-height: 44px;/);
+});
+
+it("gives a conversation title priority over its owner", () => {
+  expect(small).toMatch(/\[data-palette-row\^="thread:"\][^{]*\{[^}]*flex-shrink: 0;/);
+});
+
+it("balances four creation choices and wraps tight tabs and project filters", () => {
+  expect(sheet).toMatch(/\[data-library-make\] > div[^{}]*\{[^}]*grid-template-columns: repeat\(2,/);
+  expect(small).toMatch(/\[data-library-head\] \[role="tablist"\] \{[^}]*flex-wrap: wrap;/);
+  expect(small).toMatch(/\[data-projects-primary\] > \[data-page-search\] \{[^}]*flex-basis:/);
+});

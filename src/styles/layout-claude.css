@@ -468,10 +468,34 @@
     flex-wrap: wrap;
     overflow: visible;
   }
+  /* On wide blocks even a small rotation or scale moves the eye out
+     from under a stationary pointer between press and release. */
+  & .ui-movable[data-ui-zone="library"][data-ui-movable="make"],
+  & .ui-movable[data-ui-zone="home"][data-ui-movable="pages"] {
+    animation: none;
+    transform: none;
+  }
   /* the box is taller by its drop zones */
   &[data-ui-customize="1"],
   & [data-ui-customize="1"] {
-    --home-under: 15.4rem;
+    /* The dock includes its opaque bottom fade, even below the last chip. */
+    & [data-chat-column] {
+      --home-under: max(15.4rem, var(--home-dock-pad, 0px));
+    }
+    & [data-composer-under-row] > div {
+      flex-wrap: wrap;
+    }
+    & [data-composer-context] {
+      flex: none;
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    & [data-composer-under-model] {
+      margin-inline-start: auto;
+    }
+    @media (width < 960px) {
+      --home-line: max(9rem, 28%);
+    }
   }
 
   /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */
@@ -594,6 +618,14 @@
   }
 
   /* the library: what to make, then each page as a drawing on a quiet ground */
+  & [data-library-make] {
+    container: make / inline-size;
+  }
+  @container make (width < 500px) {
+    & [data-library-make] > div:has(> :nth-child(4)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   & [data-library-make-kind] > :first-child {
     background: var(--make-ground, #ececec);
     color: var(--make-ink, #4b4b4b);
@@ -704,6 +736,7 @@
     }
     & [data-page-tiles] > li > :last-child {
       flex: 1;
+      min-width: 0;
       align-items: center;
       padding: 6px 0 6px 12px;
     }
@@ -711,6 +744,10 @@
       display: flex;
       gap: 16px;
       justify-content: space-between;
+    }
+    & [data-page-tile-line] {
+      flex-shrink: 0;
+      max-width: 45%;
     }
     & [data-page-tile-more] {
       position: relative;

@@ -8,6 +8,7 @@ import { encodeSkinTokens } from "@/lib/page-theme";
 import { setLibraryPage } from "@/lib/library-page";
 import { useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../../shared/published-pages";
+import { libraryTab, useLibraryTabs } from "../LibraryView";
 import { PageFrame } from "../PageFrame";
 import { shownVersion } from "../PageManageDialog";
 import { pageFrameAppearance, previewSrc } from "../page-controls";
@@ -48,6 +49,11 @@ function HomePage({ page, look }: { page: PublishedPageSummary; look: { theme: "
 
 export function HomePages() {
   const dispatch = useStoreDispatch();
+  const { tabs } = useLibraryTabs();
+  const viewAll = () => {
+    libraryTab.set("pages");
+    dispatch({ type: "showPublishedPages" });
+  };
   const [pages, setPages] = useState<PublishedPageSummary[]>([]);
   const box = useRef<HTMLElement>(null);
   const look = useWidgetTheme(box);
@@ -62,7 +68,7 @@ export function HomePages() {
     <section ref={box} data-home-pages="" aria-label={t("chat.home.pages")} hidden={pages.length === 0} className="pointer-events-auto w-full max-w-[656px] animate-msg-in px-2 text-left">
       <div className="flex h-7 items-center justify-between px-2 text-[14px] text-ink-secondary">
         <h2 className="font-normal">{t("chat.home.pages")}</h2>
-        <button type="button" data-home-pages-all="" className="rounded-md outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus" onClick={() => dispatch({ type: "showPublishedPages" })}>{t("sidebar.recents.viewAll")}</button>
+        {tabs.includes("pages") && <button type="button" data-home-pages-all="" className="rounded-md outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus" onClick={viewAll}>{t("sidebar.recents.viewAll")}</button>}
       </div>
       <div data-home-page-cards="" className="mt-2 grid grid-cols-3 gap-3">
         {pages.map((page) => <HomePage key={page.id} page={page} look={{ theme: look.scheme, skin: encodeSkinTokens(look.tokens) }} />)}

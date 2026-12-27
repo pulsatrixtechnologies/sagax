@@ -55,7 +55,7 @@ export function GreetingHome({ bot }: { bot: Bot }) {
         <span data-greeting-line="" className="min-w-0 break-words [font-family:var(--font-display,var(--font-sans))] text-[32px] font-[420] leading-tight tracking-[-0.02em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
       </div></UiMovable>
     </div>,
-    pages: pages && <div className="flex w-full justify-center px-4"><UiMovable zoneId="home" id="pages" label={t("chat.home.pages")} list={ids} inertContent className="pointer-events-auto w-full max-w-[656px]"><HomePages /></UiMovable></div>,
+    pages: pages && <div className="flex w-full justify-center px-4"><UiMovable zoneId="home" id="pages" label={t("chat.home.pages")} list={ids} inertContent className="pointer-events-auto w-full max-w-[656px] rounded-2xl!"><HomePages /></UiMovable></div>,
   };
   const [above, under] = swapped ? ["pages", "greeting"] : ["greeting", "pages"];
   return <>

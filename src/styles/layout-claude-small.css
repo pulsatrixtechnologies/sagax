@@ -114,13 +114,29 @@
       display: block;
     }
     & [data-library-look="list"] [data-page-tile-line] {
+      max-width: none;
       font-size: 13px;
       line-height: 18px;
+    }
+    & [data-palette-row^="thread:"] > span:nth-child(2) {
+      flex-shrink: 0;
+      max-width: 65%;
     }
   }
 
   /* the smallest phones: the page's name whole, the chips under the box as icons */
   @media (width < 360px) {
+    & [data-library-head] [role="tablist"] {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      & [data-library-tab] {
+        flex-basis: calc(50% - 6px);
+      }
+    }
+    & [data-projects-primary] > [data-page-search] {
+      flex-basis: 100%;
+      max-width: none;
+    }
     & [data-library-head] :is([data-page-serif], #plugins-title) {
       font-size: 21px;
     }
@@ -226,6 +242,18 @@
       width: 44px;
       height: 44px;
     }
+    /* The Send seat otherwise reserves only 28px for a 44px button. */
+    & [data-composer-cta="send"] > :last-child {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-turn-stop] {
+      width: 44px;
+      height: 44px;
+    }
+    & [data-turn-stop-only] > div {
+      height: auto;
+    }
     & [data-composer-box] {
       padding: 3px;
     }
@@ -259,6 +287,7 @@
     & [data-page-header] [data-page-toolbar] > button,
     & :is([data-page-search], [data-page-main-button], [data-library-tab], [data-library-views], [data-palette-row], [data-search-type]),
     & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), select),
+    & [data-projects-new],
     & [data-project-page] button,
     & [data-plugins-as-page] :is(button, [data-plugins-search-box]),
     & [data-profile-view="routines"] :is([data-page-segment], [data-page-segment] > button, .ui-button, [data-page-menu] button) {

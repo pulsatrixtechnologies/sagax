@@ -661,6 +661,9 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       });
       void Promise.all([screenSettled, digestSettled]).finally(() => settleDirectTurn(true));
     } else {
+      // No closing frame: the poller ends with its turn. One left behind kept
+      // that turn's capture guard, so the next turn pictured nothing (#9883).
+      if (screenPoller) host.stopScreenPoller(bot.id, event.threadId);
       void digestSettled.finally(() => settleDirectTurn(true));
     }
   } else if (group && speaker) {

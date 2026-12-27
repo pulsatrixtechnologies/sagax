@@ -31,15 +31,17 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   const viewer = open && <AttachmentPreviewDialog image={image} onClose={() => setOpen(false)} />;
   // A finished session's last frame nobody asked for (#9883): one row, the
   // picture itself only once opened. Customize can hide it.
+  // The transcript row clips what is painted outside it: the focus ring is
+  // drawn inside, and the Customize frame gets a margin of its own.
   if (message.finalCapture) {
     return (
-      <MessageExtra id="finalCapture" className="self-start rounded-xl">
+      <MessageExtra id="finalCapture" className="m-1.5 self-start rounded-xl">
         <div className="flex justify-start" data-final-capture="">
           <button
             type="button"
             onClick={() => setOpen(true)}
             aria-label={t("attach.previewAria", { name: t("chat.finalScreen") })}
-            className="group/capture flex max-w-full items-center gap-3 rounded-xl border border-hairline/40 bg-panel py-1.5 pl-1.5 pr-3 text-left text-sm transition-colors hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="group/capture flex max-w-full items-center gap-3 rounded-xl border border-hairline/40 bg-panel py-1.5 pl-1.5 pr-3 text-left text-sm transition-colors hover:bg-raised focus-visible:-outline-offset-2!"
           >
             <img src={image.src} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded-lg bg-inset object-cover object-top" />
             <span className="min-w-0 truncate text-ink">{t("chat.finalScreen")}</span>

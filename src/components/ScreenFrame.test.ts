@@ -47,6 +47,16 @@ describe("screen frame preview", () => {
     expect(html).not.toContain("role=\"dialog\"");
   });
 
+  // The transcript row paints nothing outside itself (content-visibility).
+  it("keeps the row's focus ring and its Customize frame inside what the transcript paints", () => {
+    const html = renderToStaticMarkup(createElement(ScreenFrame, { threadId: "t1", message: shot({ finalCapture: true }) }));
+
+    // the app's global focus outline sits outside; this one is drawn inside
+    expect(html).toContain("focus-visible:-outline-offset-2!");
+    // room around the Customize frame; no box, so no shift, outside the mode
+    expect(html).toMatch(/data-ui-movable="finalCapture"[^>]*class="m-1\.5 self-start rounded-xl"/);
+  });
+
   it("renders nothing for a screen message with no image", () => {
     expect(renderToStaticMarkup(createElement(ScreenFrame, { threadId: "t1", message: shot({ hasImage: undefined }) }))).toBe("");
   });

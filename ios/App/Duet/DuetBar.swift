@@ -347,6 +347,19 @@ struct DuetAnswerFocus: PreferenceKey {
     }
 }
 
+private struct DuetPagesHost<Bar: View>: View {
+    let threads: () -> [String]
+    let bar: (@escaping () -> Void) -> Bar
+    @State private var showing = false
+
+    var body: some View {
+        bar { showing = true }
+            .themedSheet(isPresented: $showing) {
+                DeliveredFilesView(threadIds: threads())
+            }
+    }
+}
+
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.
@@ -389,15 +402,12 @@ extension ChatView {
         )
     }
 
-    private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
+    private func duetPlaceItems(_ home: DuetHome, pages: @escaping () -> Void) -> [DuetPlace] {
         sidebarPrefs.uiLayout.visible(.duetPlaces).compactMap { id in
             switch id {
             case "conversation": DuetPlace(id: id, title: "Conversation", glyph: .chat) { jumpToEnd += 1 }
             case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, dot: !session.state.updates.isEmpty, open: home.openUpdates)
-            case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages) {
-                panelTab = .library
-                showingPanel = true
-            }
+            case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages, open: pages)
             case "computer": DuetPlace(id: id, title: "Computer", glyph: .laptop, dot: current.busy) { showingComputer = true }
             default: nil
             }
@@ -407,11 +417,16 @@ extension ChatView {
     @ViewBuilder
     var duetPlaces: some View {
         if showsDuetPlaces, let home = duetHome {
-            DuetFolding(reading: follow.reading) { fold in
-                DuetPlaces(
-                    progress: fold, places: duetPlaceItems(home),
-                    conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
-                )
+            DuetPagesHost(threads: {
+                ThreadFileRules.deliveryThreads(open: threadId, messages: messages,
+                                                tasks: session.state.bots.flatMap { $0.tasks ?? [] })
+            }) { pages in
+                DuetFolding(reading: follow.reading) { fold in
+                    DuetPlaces(
+                        progress: fold, places: duetPlaceItems(home, pages: pages),
+                        conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
+                    )
+                }
             }
             .padding(.bottom, DuetBarMetrics.bottom)
             .transition(.opacity)

@@ -17,6 +17,20 @@ final class DeliveredFilesTests: XCTestCase {
         XCTAssertFalse(ThreadFileRules.canEditCopy(newer))
     }
 
+    func testOnlyTasksBelongingToThisJobJoinTheList() {
+        var receipt = Message(id: "receipt", role: .bot, kind: .activity, at: 1)
+        receipt.roomRequest = RoomRequestRef(id: "job", phase: "result")
+        var delegated = BotTask(threadId: "delegate", title: "Review", createdAt: 1)
+        delegated.openedBy = ThreadOpener(botId: "bot", name: "Nimbus", delegationId: "job", at: 1)
+        var parallel = BotTask(threadId: "parallel", title: "Report", createdAt: 2)
+        parallel.parallelOf = TaskParallelOf(threadId: "open", messageId: "request", at: 2, reportedAt: 3)
+        var unrelated = delegated
+        unrelated.threadId = "other"
+        unrelated.openedBy?.delegationId = "different"
+        XCTAssertEqual(ThreadFileRules.deliveryThreads(open: "open", messages: [receipt], tasks: [parallel, unrelated, delegated]),
+                       ["open", "delegate", "parallel"])
+    }
+
     func testLinksAreUniqueAndExcludeRemovedThreads() {
         var task = Message(id: "1", role: .bot, kind: .activity, at: 1)
         task.parallelTask = ParallelTaskRef(threadId: "parallel", title: "Report", requestMessageId: "a", role: "result")

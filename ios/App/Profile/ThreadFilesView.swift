@@ -532,3 +532,169 @@ struct ThreadFileThumbnail: View {
         }
     }
 }
+
+/// Duet Pages keeps each file's owning thread for previews and downloads.
+struct DeliveredFilesView: View {
+    private struct LoadKey: Equatable {
+        let threads: [String]
+        let retry: Int
+    }
+
+    let threadIds: [String]
+    @EnvironmentObject private var session: Session
+    @Environment(\.dismiss) private var dismiss
+    @State private var files: [ThreadFile]?
+    @State private var failed = false
+    @State private var retry = 0
+    @State private var drafts: [ThreadFile: String] = [:]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    if failed {
+                        Text("Couldn't load this chat's files.")
+                        Button("Retry") { retry += 1 }
+                    }
+                    if let files {
+                        if files.isEmpty && !failed {
+                            Text("Files and pages from this chat show up here.")
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        ForEach(files, id: \.self) { file in
+                            if let owner = file.threadId {
+                                NavigationLink {
+                                    DeliveryReview(threadId: owner, file: file, draft: $drafts[file])
+                                } label: {
+                                    HStack {
+                                        LibraryEntryGlyph(threadId: owner, entry: .file(file), size: Theme.PhonePanel.thumbnail)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(verbatim: file.name).font(Theme.PhonePanel.rowFont).lineLimit(2)
+                                            Text(verbatim: ThreadFilesView.subtitle(.file(file)))
+                                                .font(Theme.PhonePanel.subtitleFont).foregroundStyle(Theme.textSecondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").foregroundStyle(Theme.textSecondary)
+                                    }
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .frame(minHeight: Theme.PhonePanel.listRow)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    } else {
+                        ProgressView("Loading files…")
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Pages")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+        .task(id: LoadKey(threads: threadIds, retry: retry)) { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        files = nil
+        guard let client = session.profileClient else { failed = true; files = []; return }
+        var collected: [ThreadFile] = []
+        var incomplete = false
+        await withTaskGroup(of: [ThreadFile]?.self) { group in
+            for id in threadIds {
+                group.addTask {
+                    guard let batch = try? await client.threadFiles(threadId: id) else { return nil }
+                    return batch.map { file in
+                        var owned = file
+                        owned.threadId = id
+                        return owned
+                    }
+                }
+            }
+            for await batch in group {
+                if let batch { collected += batch } else { incomplete = true }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        failed = incomplete
+        files = ThreadFileRules.delivered(collected)
+    }
+}
+
+private struct DeliveryReview: View {
+    let threadId: String
+    let file: ThreadFile
+    @Binding var draft: String?
+    @EnvironmentObject private var session: Session
+    @State private var preview: URL?
+    @State private var sharing: IdentifiedURL?
+    @State private var error: String?
+    @State private var retry = 0
+    @State private var folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+
+    var body: some View {
+        VStack {
+            if let error {
+                Text(verbatim: error)
+                Button("Retry") { retry += 1 }
+            } else if let text = Binding($draft) {
+                ScrollView {
+                    MarkdownEditor(text: text, minHeight: 320, accessibilityLabel: file.name)
+                        .padding()
+                }
+            } else if let preview {
+                ProfileQuickLook(url: preview)
+            } else {
+                ProgressView("Loading files…")
+            }
+        }
+        .navigationTitle(file.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if let draft {
+                    Button("Export") {
+                        do { sharing = IdentifiedURL(url: try writeCopy(Data(draft.utf8))) }
+                        catch { session.actionError = error.localizedDescription }
+                    }
+                } else if let preview {
+                    Button("Share…") { sharing = IdentifiedURL(url: preview) }
+                }
+            }
+        }
+        .themedSheet(item: $sharing) { ProfileShareSheet(items: [$0.url]) }
+        .task(id: retry) { await load() }
+        .onDisappear { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func load() async {
+        guard draft == nil else { return }
+        error = nil
+        guard let client = session.profileClient else {
+            error = String(localized: "Couldn't load this chat's files.")
+            return
+        }
+        do {
+            let data = try await client.threadFileData(threadId: threadId, fileId: file.id, preview: false)
+            try Task.checkCancellation()
+            if ThreadFileRules.canEditCopy(file), let text = String(data: data, encoding: .utf8) {
+                draft = text
+            } else {
+                preview = try writeCopy(data)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func writeCopy(_ data: Data) throws -> URL {
+        let name = PageCapRules.fileName(file.name) ?? "file"
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return url
+    }
+}

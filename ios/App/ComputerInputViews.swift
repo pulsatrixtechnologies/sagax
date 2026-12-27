@@ -145,6 +145,7 @@ struct RemoteKeyboardField: UIViewRepresentable {
     let onDelete: () -> Void
     let onSpecial: (RemoteSpecialKey) -> Void
     let onModifier: (ComputerModifier) -> Void
+    var onShortcut: ((String, [ComputerModifier]) -> Void)? = nil
 
     func makeUIView(context: Context) -> RemoteKeyInputView {
         let view = RemoteKeyInputView()
@@ -164,6 +165,7 @@ struct RemoteKeyboardField: UIViewRepresentable {
     }
 
     private func configure(_ view: RemoteKeyInputView) {
+        view.onShortcut = onShortcut
         view.onInsert = onInsert
         view.onDelete = onDelete
         view.onSpecial = onSpecial
@@ -180,6 +182,36 @@ final class RemoteKeyInputView: UIView, UIKeyInput {
     var onSpecial: ((RemoteSpecialKey) -> Void)?
     var onModifier: ((ComputerModifier) -> Void)?
     var onResign: (() -> Void)?
+    var onShortcut: ((String, [ComputerModifier]) -> Void)?
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var remaining = presses
+        for press in presses {
+            guard let key = press.key, let onShortcut else { continue }
+            var modifiers = [ComputerModifier]()
+            if key.modifierFlags.contains(.shift) { modifiers.append(.shift) }
+            if key.modifierFlags.contains(.control) { modifiers.append(.ctrl) }
+            if key.modifierFlags.contains(.command) { modifiers.append(.meta) }
+            if key.modifierFlags.contains(.alternate) { modifiers.append(.alt) }
+            let name: String
+            switch key.keyCode {
+            case .keyboardLeftArrow: name = "Left"
+            case .keyboardRightArrow: name = "Right"
+            case .keyboardUpArrow: name = "Up"
+            case .keyboardDownArrow: name = "Down"
+            case .keyboardEscape: name = "Escape"
+            case .keyboardTab: name = "Tab"
+            case .keyboardDeleteForward: name = "Delete"
+            default:
+                guard modifiers.contains(.ctrl) || modifiers.contains(.meta),
+                      key.charactersIgnoringModifiers.count == 1 else { continue }
+                name = key.charactersIgnoringModifiers.lowercased()
+            }
+            onShortcut(name, modifiers)
+            remaining.remove(press)
+        }
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
     private(set) var accessoryBar: RemoteKeysBar?
 
     override init(frame: CGRect) {

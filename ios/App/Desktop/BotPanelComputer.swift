@@ -104,6 +104,7 @@ struct BotPanelComputer: View {
                 cloud
             }
         }
+        .modifier(RemoteViewerPresentation(model: remoteHosts))
         .onAppear {
             if session.surfaceGate.organization { choices.start { [weak session] in session?.computerClient } }
             remoteHosts.start(client: session.profileClient ?? session.settingsClient)
@@ -136,7 +137,6 @@ struct BotPanelComputer: View {
                     onDetachHost: { hostId in Task { await remoteHosts.detach(hostId: hostId) } }
                 ) { key in
                     if let hostId = RemoteBotHostsLogic.parsePlaceKey(key) {
-                        picked = key
                         let place = remoteHosts.places.first { $0.hostId == hostId }
                         if place?.attached == true {
                             Task { await remoteHosts.open(hostId: hostId) }

@@ -13,7 +13,7 @@ import {
   type CommandRunner, type ContainerComputerStatus, type LocalVmTarget,
 } from "./container-computer.ts";
 import {
-  SHARED_FOLDER_GUEST, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
+  SHARED_FOLDER_GUEST, desktopFolders, changeSharedFolder, checkSharedFolder, desktopSharedFolder, setDesktopSharedFolder, sharedFolderMountArgs, editMountChecks,
 } from "./desktop-shared-folder.ts";
 
 const chosen = perBotLocalVmTarget("ada");
@@ -71,6 +71,7 @@ function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mounti
         Mounts: state.mounts,
       }]) };
     }
+    if (args[0] === "inspect") throw new Error("No such object: " + target.containerName);
     if (args[0] === "run") { state.mounts = mountsOf(args); return { stdout: "id" }; }
     if (args[0] === "rm") { state.mounts = null; return { stdout: "" }; }
     if (args[0] === "exec" && line.endsWith("cat /proc/self/mountinfo") && state.mountinfo !== undefined) return { stdout: state.mountinfo };
@@ -402,4 +403,51 @@ it("cannot report removal while the runtime still has the old writable desktop",
   await expect(changeSharedFolder(chosen, folder, { status, act: status }, "remove"))
     .rejects.toMatchObject({ code: "shared_folder_unverified" });
   expect(desktopSharedFolder(chosen.key)).toBeNull();
+});
+
+describe("confirming withdrawals", () => {
+  const idle = { status: async () => ({ container: "missing", daemonUp: true } as ContainerComputerStatus), act: vi.fn() };
+
+  it.each(["timeout", "fallback", "legacy"])("waits for confirmation (%s)", async mode => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    const fake = docker(chosen, { mounts: null });
+    const runner: CommandRunner = async (cmd, args) => {
+      if (mode === "fallback") {
+        if (args[0] === "podman") return { stdout: "podman" };
+        if (cmd === "docker") throw new Error("timeout");
+        if (args[0] === "info") return { stdout: "{}" };
+        if (args[0] === "inspect") throw new Error("no such container");
+      }
+      if (args[0] === "inspect") throw new Error("timeout");
+      return fake.run(cmd, args);
+    };
+    const status = () => containerComputerStatus(runner, "linux", chosen);
+    const legacy = mode === "legacy";
+    await expect(changeSharedFolder(chosen, legacy ? null : folder, { status, act: vi.fn() }, legacy ? undefined : "remove"))
+      .rejects.toMatchObject({ code: "shared_folder_unverified" });
+    expect(desktopSharedFolder(chosen.key)).toBeNull();
+  });
+
+  it("requires the selected name", async () => {
+    await changeSharedFolder(chosen, folder, idle, "edit");
+    await expect(changeSharedFolder(chosen, folder + "/", idle, "remove")).rejects.toMatchObject({ status: 409 });
+    expect(desktopSharedFolder(chosen.key)).toBe(folder);
+  });
+
+  it.each(["linux", "darwin", "win32"] as const)("checks both permissions on %s", async platform => {
+    await changeSharedFolder(other, root, idle, "edit");
+    await changeSharedFolder(chosen, folder, idle, "read");
+    for (const target of [other, chosen]) {
+      const rows = desktopFolders(target.key);
+      expect(rows[0].identity).toMatch(/^\d+:\d+$/);
+      const expected = platform === "linux" ? rows[0].identity : rows[0].identity!.split(":")[1];
+      const checks = editMountChecks(rows, platform).join("\n");
+      expect(checks).toContain(platform === "linux" ? "stat -c '%d:%i'" : "stat -c '%i'");
+      expect(checks).toContain(`= '${expected}'`);
+      expect(setupCommands("docker", platform, target).run).toContain("stat -c");
+    }
+    renameSync(folder, join(root, "old"));
+    mkdirSync(folder);
+    expect(setupCommands("docker", platform, chosen).run).toBeNull();
+  });
 });

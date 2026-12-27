@@ -6,6 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import { DATA_DIR } from "../config.ts";
+import { createLocalVmActions } from "../index-leaves/localVmActions.ts";
+import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget } from "../computer/container-computer.ts";
+import { desktopSharedFolder, setDesktopSharedFolder } from "../computer/desktop-shared-folder.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import {
@@ -273,6 +277,25 @@ describe("createLocalComputerRoutes", () => {
   describe("the folder shared with one desktop (#9879)", () => {
     const share = (deps: LocalComputerRouteDeps, path: string, folder: unknown) =>
       call(deps, { method: "POST", path, headers: { "content-type": "application/json" }, body: { folder } });
+
+    it.each([true, false])("keeps the withdrawal during a turn (shared=%s)", async shared => {
+      const target = shared ? SHARED_LOCAL_VM_TARGET : perBotLocalVmTarget("b1");
+      const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
+      mkdirSync(DATA_DIR, { recursive: true });
+      const busy = new Set([target.key]);
+      const actions = createLocalVmActions(() => ({ localVmTargetForBot: () => target, localVmLifecycleBusy: busy }));
+      const deps = baseDeps({ ...actions, sharedInUse: () => true, botActiveThread: () => true });
+      try {
+        setDesktopSharedFolder(target.key, folder);
+        const path = shared ? "/api/local-computer/shared-folder" : "/api/bots/b1/local-computer/shared-folder";
+        expect((await share(deps, path, null)).sent?.status).toBe(409);
+        expect(desktopSharedFolder(target.key)).toBeNull();
+        expect(busy.has(target.key)).toBe(true);
+      } finally {
+        setDesktopSharedFolder(target.key, null);
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
 
     it.each(["relative", "parent", "link"])("refuses an edit grant through a %s path", async kind => {
       const root = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));

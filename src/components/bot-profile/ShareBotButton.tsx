@@ -536,7 +536,7 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
             })}
       >
         {variant === "pill"
-          ? <><PillIcon size={14} aria-hidden="true" />{pillLabel}</>
+          ? <><PillIcon size={14} aria-hidden="true" /><span data-share-pill-label="">{pillLabel}</span></>
           : <Share2 {...CIRCLE_ICON} aria-hidden="true" />}
       </button>}
       {open && (

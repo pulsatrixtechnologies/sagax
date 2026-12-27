@@ -81,6 +81,14 @@ afterEach(async () => {
 });
 
 describe("a layout without the rounds top", () => {
+  it("says on the root which layout is worn, for the layout's own sheet and the windows drawn outside the shell (#10941)", async () => {
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      await act(async () => { interfaceLayoutChoice.set(id); });
+      await draw();
+      expect(document.documentElement.dataset.interfaceLayout).toBe(id);
+    }
+  });
+
   it("gives the main column back untouched, and opens nothing", async () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
       interfaceLayoutChoice.set(id);

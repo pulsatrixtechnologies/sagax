@@ -19,7 +19,7 @@ it("says what came back, what was kept beside, what was refused and what waits",
     { ok: true, text: "Back on Maple after its sleep: /work/a.txt, /work/b.txt." },
     { ok: true, text: "Back on Maple, replacing nothing: /work/report.md was already there and is untouched, the returned file is /work/report-2.md." },
     { ok: false, text: "Not returned to Maple, kept on the server: /work/big.txt (Files are limited to 1 MiB per write)." },
-    { ok: false, text: "2 files from this conversation wait on the server: you did not allow the use of Maple. Set this computer to Always allow in My devices, and they come back at its next connection." },
+    { ok: false, text: "2 files from this conversation wait on the server: you did not allow the use of Maple. You can decide again the next time it wakes up or reconnects after going offline." },
   ]);
 });
 
@@ -34,7 +34,7 @@ it("says it in French to a person who reads French, with no long dash", () => {
     "De retour sur Maple après sa mise en veille : /work/a.txt.",
     "De retour sur Maple, sans rien remplacer : /work/report.md existait déjà et reste intact, le fichier revenu est /work/report-2.md.",
     "Pas revenu sur Maple, gardé sur le serveur : /work/big.txt (Files are limited to 1 MiB per write).",
-    "1 fichier de cette conversation attend sur le serveur : tu n'as pas permis l'utilisation de Maple. Mets cet ordinateur à « Toujours permettre » dans Mes appareils, et il revient à sa prochaine connexion.",
+    "1 fichier de cette conversation attend sur le serveur : tu n'as pas permis l'utilisation de Maple. Tu pourras choisir de nouveau au prochain réveil ou après une déconnexion prolongée.",
   ]);
   for (const language of ["fr", "en"]) {
     for (const line of lidReturnLines(report({ returned: ["a"], keptBoth: [{ existing: "a", returned: "b" }], refused: [{ path: "a", reason: "b" }], denied: 3 }), language)) {

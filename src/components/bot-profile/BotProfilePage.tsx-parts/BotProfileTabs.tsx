@@ -150,8 +150,8 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
 
 export type BotProfileSearch = ReturnType<typeof useBotProfileSearch>;
 
-/** The pill tabs (the shared PillTabs, measured on the reference), wrapping
- * when the window is narrow, and the search behind the magnifier. A tab in `attention` carries the attention dot beside its
+/** The pill tabs (the shared PillTabs, measured on the reference), scrolling
+ * on one line except during customization, and the search behind the magnifier. A tab in `attention` carries the attention dot beside its
  * label (Outcomes while one of them needs the person). */
 export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
   tabs: readonly BotProfileTab[];
@@ -197,7 +197,8 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
             idPrefix="bot-profile"
             ariaLabel={t("botProfile.tabsAria")}
             data-bot-profile-tabs=""
-            className="flex-1 touch:isolate"
+            className={cn("flex-1 touch:isolate", !uiCustomize.active && "touch:min-h-11")}
+            oneLine={!uiCustomize.active}
             label={(id) => t(TAB_LABEL[id])}
             wrapTab={wrapTab}
             tabAttributes={(id) => ({ "data-bot-profile-tab": id, "data-bot-profile-tab-match": q && matching.has(id) ? "" : undefined })}

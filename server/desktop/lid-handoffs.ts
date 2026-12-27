@@ -1,27 +1,47 @@
+import { randomUUID } from "node:crypto";
 // The bridge's side of the lid-close handoff (#8850): what a sleeping
 // computer's open jobs become (lid-capture.ts), and their return when that
 // computer reconnects (lid-return.ts). Kept out of desktop-bridge.ts, which
 // only says when: a sleep disconnect, the accepted edge, a connection, an
 // account deletion.
 import { captureSleepWork, HeldSleepWork, lidHandoffFiles, removeThreadBundles, type SleepJob } from "./lid-capture.ts";
-import { computersWithBundles, removeBundles, removeClosedBundles, returnSleepWork, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
+import { computersWithBundles, removeBundles, removeClosedBundles, bundlesOf, returnBundle, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
 
 /** Sign-in sessions remembered at once, to tell an ended one. */
 const SESSIONS_MAX = 2000;
 
-export type LidDelivery = Omit<LidReturnInput, "handoffRoot" | "host">;
+export type LidDelivery = Omit<LidReturnInput, "host">;
 
 export class LidHandoffs {
   private readonly root: string | undefined;
   private readonly host: LidReturnHost | undefined;
   private readonly held = new HeldSleepWork();
-  /** The returns in flight, by person and computer, and the connection that
+  /** The returns in flight, by bundle, and the connection that
    * arrived meanwhile: it takes over when the one in flight ends. */
   private readonly running = new Set<string>();
+  /** Serialize the whole return, including rule cards before the first device request. */
+  private readonly queues = new Map<string, Promise<void>>();
   private readonly waiting = new Map<string, LidDelivery>();
   /** The contexts of a return's own requests: never captured as new work. */
   private readonly returning = new WeakSet<object>();
-  /** The sign-in session behind each computer id seen since this start. */
+  /** A short network interruption does not start another wake. */
+  private readonly wakes = new Map<string, { person: string; id: string; lastSeen?: number }>();
+
+  offline(person: string, computerId: string, seen: number): void {
+    const wake = this.wakes.get(computerId);
+    if (wake?.person === person) wake.lastSeen = seen;
+  }
+
+  wakeId(person: string, computerId: string, now: number, onlineMs: number): string {
+    const previous = this.wakes.get(computerId);
+    const same = previous?.person === person && (previous.lastSeen === undefined || now - previous.lastSeen < onlineMs);
+    const id = same ? previous.id : randomUUID();
+    this.wakes.delete(computerId);
+    this.wakes.set(computerId, { person, id });
+    while (this.wakes.size > SESSIONS_MAX) this.wakes.delete(this.wakes.keys().next().value!);
+    return id;
+  }
+
   private readonly sessions = new Map<string, string>();
 
   /** `root`: where bundles are kept. Without one nothing is captured. */
@@ -43,6 +63,7 @@ export class LidHandoffs {
 
   /** The server accepted that sleep: its jobs, and only its own, are written. */
   capture(person: string, computerId: string, sequence: number): void {
+    this.wakes.delete(computerId);
     const jobs = this.held.take(person, computerId, sequence);
     if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, atRest: this.host?.atRest });
   }
@@ -68,23 +89,40 @@ export class LidHandoffs {
     if (this.host) removeClosedBundles(this.root, person, this.host);
   }
 
-  /** Return this computer's bundles on its live registration. One return at
-   * a time per computer; a newer connection takes over when it ends. */
+  /** A pending card only owns its bundle. A later connection takes over
+   * that bundle once, without replaying other conversations. */
   deliver(input: LidDelivery): void {
     if (!this.root) return;
-    const root = this.root;
-    const key = JSON.stringify([input.person, input.computerId]);
+    for (const directory of bundlesOf(this.root, input.person, input.computerId)) this.start(directory, input);
+  }
+
+  private start(key: string, input: LidDelivery, answers = new Map<string, Promise<boolean>>()): void {
     if (this.running.has(key)) { this.waiting.set(key, input); return; }
     this.running.add(key);
-    const send: LidDelivery["send"] = (operation, context) => { this.returning.add(context); return input.send(operation, context); };
-    void returnSleepWork({ ...input, send, handoffRoot: root, host: this.host })
+    const computer = JSON.stringify([input.person, input.computerId]);
+    const previous = this.queues.get(computer) ?? Promise.resolve();
+    const tail = previous.then(() => {
+      // A queued bundle has not asked yet. Start it on the latest connection.
+      const current = this.waiting.get(key) ?? input;
+      this.waiting.delete(key);
+      if (current.wakeId !== input.wakeId) answers.clear();
+      input = current;
+      const send: LidDelivery["send"] = (operation, context) => {
+        this.returning.add(context);
+        const latest = this.waiting.get(key);
+        return (latest?.wakeId === input.wakeId ? latest : input).send(operation, context);
+      };
+      return returnBundle(key, { ...input, send, host: this.host }, answers);
+    })
       .catch(() => { /* the next connection tries again */ })
       .finally(() => {
+        if (this.queues.get(computer) === tail) this.queues.delete(computer);
         this.running.delete(key);
         const next = this.waiting.get(key);
         this.waiting.delete(key);
-        if (next) this.deliver(next);
+        if (next) this.start(key, next, next.wakeId === input.wakeId ? answers : undefined);
       });
+    this.queues.set(computer, tail);
   }
 
   /** A conversation is deleted: what a sleep left for it goes with it, now,
@@ -97,6 +135,7 @@ export class LidHandoffs {
 
   /** Account deletion: this person's bundles and held work. */
   forgetPerson(person: string): void {
+    for (const [id, wake] of this.wakes) if (wake.person === person) this.wakes.delete(id);
     this.held.forgetPerson(person);
     if (this.root) removeBundles(this.root, person);
   }

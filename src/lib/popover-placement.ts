@@ -23,6 +23,18 @@ export type PopoverPlacement = {
   maxHeight?: number;
 };
 
+/** Beside its anchor, their tops lined up (the More menu of a left column,
+ * #10941): at the anchor's end, else at its start, slid back inside the
+ * window; null when neither side has the room, and it then opens under. */
+export function placeBeside(anchor: PopoverBox, popup: PopoverSize, view: PopoverSize, { rtl = false, gap = 6, margin = POPOVER_EDGE }: { rtl?: boolean; gap?: number; margin?: number } = {}): { left: number; top: number } | null {
+  const right = anchor.right + gap;
+  const left = anchor.left - gap - popup.width;
+  const fits = (at: number) => at >= margin && at + popup.width <= view.width - margin;
+  const at = (rtl ? [left, right] : [right, left]).find(fits);
+  if (at === undefined || popup.height > view.height - 2 * margin) return null;
+  return { left: at, top: Math.max(margin, Math.min(anchor.top, view.height - margin - popup.height)) };
+}
+
 /** Space kept between the popover and its anchor. */
 export const POPOVER_GAP = 4;
 /** Space kept between the popover and the window's borders. */

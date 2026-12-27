@@ -549,7 +549,7 @@ import { limitFailoverText, resetClockText, type LimitFailoverLine } from "../sh
 import { isTechnicalNoticeName } from "../shared/chat-notices.ts";
 import { renewalPrompt } from "./context/context-renewal.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
-import { turnRunFor, type TurnRun } from "./turns/turn-run.ts";
+import { turnRunFor, type TurnFallback, type TurnRun } from "./turns/turn-run.ts";
 import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextInChain, type AutoChainEntry, type AutoEngine, type AutoHarnesses, type CatalogFacts } from "./models/model-auto.ts";
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
@@ -1215,6 +1215,7 @@ import { discoverPersonIds, migrateCapabilitiesStores } from "./capabilities/cap
 import { OrgBotSecrets } from "./org/org-bot-secrets.ts";
 import { MarketplaceTokens } from "./plugins/marketplace-tokens.ts";
 import { PersonConnections, PersonConnectionsError, principalDir } from "./people/person-connections.ts";
+import { editedPersonalMcpBody } from "./people/personal-mcp-edit.ts";
 import { ambiguousPersonalHeaderRefusal, personalHeaderRefusal, personalSharedNameRefusal } from "./mcp/mcp-personal-shared-guard.ts";
 import { createPersonConnectionRoutes } from "./routes/person-connections.ts";
 import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStartingPrompt } from "./github/github-mcp-token.ts";
@@ -6697,6 +6698,9 @@ bindLeafHost({
   get unattendedConsent() { return unattendedConsent; },
   get remoteSessionsAdmin() { return remoteSessionsAdmin; },
   get unattendedHosts() { return unattendedHosts; },
+  get remoteHostAccess() { return remoteHostAccess; },
+  get remoteHostSharing() { return remoteHostSharing; },
+  get remoteHostBotGate() { return remoteHostBotGate; },
   get remoteBotHosts() { return remoteBotHosts; },
   get resourceUsage() { return resourceUsage; },
   get remoteSupportSeats() { return remoteSupportSeats; },
@@ -8959,7 +8963,7 @@ function liveSessionPerson(sessionId: string): string | null {
 // traffic leaves through it (server/desktop/desktop-egress.ts).
 const desktopBridges = new DesktopBridges(liveSessionPerson, Date.now, join(DATA_DIR, "desktop-computer-names.json"), join(DATA_DIR, "desktop-mac-apps.json"), join(DATA_DIR, "desktop-devices.json"), join(DATA_DIR, "computer-order.json"), createLidReturnHost(getLeafHost));
 /** The last model fallback per thread (session.model-fallback). */
-const modelFallbackByThread = new Map<string, { requested: string; actual: string }>();
+const modelFallbackByThread = new Map<string, TurnFallback>();
 /** #1154: the last model fallback per person, engine and picked model, so a
  * new conversation's first turn names the model that really answers. */
 const modelFallbackByPayer = new Map<string, string>();
@@ -12959,8 +12963,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageSync } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { freshPersonGithub, localPrincipalId, pageOwnerActive });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13056,7 +13060,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
+  sync: pageSync, pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -13252,11 +13256,7 @@ ROUTES.push(createGithubCredentialRoutes({
 async function updatePersonalMcpServer(principalId: string, name: string, body: unknown): Promise<void> {
   const previous = personConnections.servers(principalId)[name];
   if (!previous) throw new PersonConnectionsError("No server with that name.", "not_found", 404);
-  const next = { ...(body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}) };
-  if (typeof next.name !== "string" || !next.name) next.name = name;
-  if (previous.kind === "remote" && next.auth === "token" && !next.token && previous.token) next.token = previous.token;
-  if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
-  if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;
+  const next = editedPersonalMcpBody(previous, name, body);
   const keepSignIn = previous.kind === "remote" && previous.auth === "oauth" && next.auth === "oauth" && next.url === previous.url && next.name === name;
   personConnections.remove(principalId, name, { keepKeys: true });
   try {
@@ -18782,7 +18782,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get mirrorBackgroundReply() { return mirrorBackgroundReply; },
   get mirrorLateRunReply() { return mirrorLateRunReply; },
   get modelAccessRefusals() { return modelAccessRefusals; },
-  get modelContextWindow() { return modelContextWindow; },
+  get turnContextWindow() { return turnContextWindow; },
   get modelFallbackByPayer() { return modelFallbackByPayer; },
   get modelFallbackByThread() { return modelFallbackByThread; },
   get modelFallbackPayerKey() { return modelFallbackPayerKey; },
@@ -22015,7 +22015,7 @@ const dispatchKpiRefreshedRuns = new Set<string>();
 // when it needs no approval (server/artifacts/artifact-sources.ts).
 const artifactRefresher = createArtifactRefresher({
   store: artifactStore,
-  alsoTick: () => pageDataRefresh.tick(),
+  alsoTick: async () => { await Promise.all([pageDataRefresh.tick(), pageSync.tick()]); },
   log: (line) => console.warn(line),
   // dispatch_kpi keeps its own cache: run it as soon as the dashboard opens
   refreshOnOpen: (artifact) => artifact.source?.kind === "tool" && isDispatchKpi(artifact.source.tool),

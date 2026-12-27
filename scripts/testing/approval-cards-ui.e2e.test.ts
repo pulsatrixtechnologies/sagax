@@ -37,8 +37,8 @@ const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_sit
 
 /** The element says `text` and stays inside its card. */
 async function expectInside(card: Locator, text: string) {
-  // The compact card writes each value once, in its summary or its facts.
-  const line = card.locator("[data-approval-line-content]").getByText(text);
+  // The thread writes each value once, in its summary or its facts.
+  const line = card.getByText(text);
   expect(await line.isVisible()).toBe(true);
   expect(await line.textContent()).toContain(text);
   const past = await line.evaluate((node) => ({

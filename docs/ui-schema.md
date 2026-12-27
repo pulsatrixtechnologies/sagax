@@ -197,6 +197,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.skinMode` | `appearanceChoices.skinMode` | `settings.theme.mode` | no | yes | 0, 0, 638, 119 | 28 x 28 | 1440 x 900 |
 | `settings.general.chatAccent` | `appearanceChoices.chatAccent` | `settings.chatAccent.title` | no | yes | 0, 119, 638, 119 | 28 x 28 | 1440 x 900 |
 | `settings.general.botAccent` | `appearanceChoices.botAccent` | `settings.botAccent.title` | no | yes | 0, 237, 638, 44 | 28 x 28 | 1440 x 900 |
+| `settings.general.interfacePresets` | `appearanceChoices.interfacePresets` | `settings.group.themeColors` | no | yes | 0, 281, 638, 280 | 28 x 28 | 1440 x 900 |
+| `settings.general.classicPalette` | `appearanceChoices.classicPalette` | `settings.presets.classic` | no | yes | 0, 561, 638, 56 | 28 x 28 | 1440 x 900 |
 | `settings.security.reviewMode` | `reviewChoices.reviewMode` | `approvalRules.mode.row` | no | yes | 0, 0, 640, 279 | 28 x 28 | 1440 x 900 |
 | `settings.security.exceptions` | `reviewChoices.exceptions` | `settings.permissions.exceptions` | no | yes | 0, 291, 640, 278 | 28 x 28 | 1440 x 900 |
 | `settings.account.email` | `accountEmail.email` | `phone.signIn.email` | no | yes | 88, 57, 124, 20 | 28 x 20 | 1440 x 900 |

@@ -163,3 +163,12 @@ it("uses the column's Scheduled label when restoring the hidden place", async ()
   expect(document.querySelector('[data-ui-customize-restore="routines"]')?.closest("li")?.textContent)
     .toContain(t("sidebar.places.scheduled"));
 });
+
+it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and preset controls back in %s", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const draft = hideInZone(defaultUiLayout(), "appearanceChoices", "classicPalette");
+  setUiLayout(hideInZone(draft, "appearanceChoices", "interfacePresets"));
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
+});

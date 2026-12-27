@@ -10282,6 +10282,8 @@
   "settings.theme.customizeSummary": "Duo-tone, mood, texture, font",
   "settings.theme.customizeSummaryPlain": "Texture, font",
   "settings.presets.custom": "Custom",
+  "settings.presets.classic": "Classic palettes (Studio)",
+  "settings.presets.classicHint": "Change colours and keep your layout.",
   "settings.presets.intro": "Your choice applies the colours, layout and related settings.",
   "settings.presets.customLine": "You use {colours} colours with the {layout} layout. Choose a tile to change both.",
   "settings.presets.confirmTitle": "Replace your custom settings?",

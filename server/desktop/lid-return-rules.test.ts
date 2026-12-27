@@ -167,7 +167,7 @@ it("an Ask first rule raises the card in the conversation, and nothing is sent b
   maple.connect();
   expect(await maple.work()).toEqual([]);
   expect(cards).toEqual([{
-    threadId: THREAD, botId: BOT, tool: WRITE, once: true, lidReturn: true, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
+    threadId: THREAD, botId: BOT, tool: WRITE, once: true, lidReturn: true, destinationAnswerer: ADA, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
     summary: `Write ${maple.path("guarded/plan.txt")} on Maple, a file that returns after its sleep. Your organization's rule "${rule.when}" asks first.`,
   }]);
   expect(maple.files()).toEqual([]);

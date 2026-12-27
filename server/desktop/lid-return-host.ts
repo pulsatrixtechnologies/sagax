@@ -43,7 +43,7 @@ type Host = {
   ownerApprovals: { rulesOf(ownerId: string, botId?: string): OwnerRule[] };
   ruleProductsOf(botId: string): Record<string, unknown>;
   effectiveBotOwner(bot: Bot): string;
-  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true; lidReturn: true }): Promise<"allow" | "deny" | "timeout">;
+  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true; lidReturn: true; destinationAnswerer: string }): Promise<"allow" | "deny" | "timeout">;
   appendDecision(dataDir: string, row: Record<string, unknown>): void;
   DATA_DIR: string;
   readAtRestSync(path: string): Buffer;
@@ -107,7 +107,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const summary = lidReturnAskSummary({ count: input.paths.length, path: input.path, computer: input.computer, rule: input.rule.words, org: input.rule.org === true }, host().languageOfPerson(input.person));
       const names = input.botIds.map(id => host().store.bot(id)?.name?.trim()).filter(Boolean);
       const prefix = input.botIds.length > 1 && names.length ? names.join(", ") + ": " : "";
-      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary: prefix + summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true });
+      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary: prefix + summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true, destinationAnswerer: input.person });
     },
     announce(input) {
       if (!threadOpen(input)) return;

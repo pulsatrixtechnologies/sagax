@@ -127,7 +127,7 @@ struct SearchSheet: View {
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: 0) {
-                    if grok { scopePills(metrics) } else { header(metrics) }
+                    if grok { scopePills(metrics, top: page ? proxy.safeAreaInsets.top : metrics.headerTop) } else { header(metrics) }
                     if metrics.quickSearch, !grok {
                         Divider().overlay(Theme.hairline)
                             .padding(.top, metrics.pt(8))
@@ -139,9 +139,9 @@ struct SearchSheet: View {
                         .overlay(alignment: .bottom) { if grok { bottomField(metrics) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(metrics.quickSearch && !grok ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
-                .clipShape(SheetTopShape(radius: embedded ? 0 : Self.radius))
-                .padding(.top, embedded ? 0 : Self.top)
+                .background(metrics.quickSearch && !grok ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded || page ? 0 : Self.radius))
+                .clipShape(SheetTopShape(radius: embedded || page ? 0 : Self.radius))
+                .padding(.top, embedded || page ? 0 : Self.top)
                 .ignoresSafeArea(edges: embedded ? [] : [.top, .bottom])
             }
         }
@@ -185,12 +185,16 @@ struct SearchSheet: View {
     /// The scopes as pills at the top, the field over the keyboard.
     private var grok: Bool { mode == .search && themePalette.id.isGrok }
 
+    /// A page of its own there, up to the status bar: no strip of the home
+    /// over it.
+    private var page: Bool { grok && !embedded }
+
     /// The scopes in the person's order, without the ones Customize hides.
     private var pills: [SearchScope] {
         sidebarPrefs.uiLayout.visible(.grokSearch).compactMap(SearchScope.init(rawValue:)).filter(available.contains)
     }
 
-    private func scopePills(_ m: SearchSheetMetrics) -> some View {
+    private func scopePills(_ m: SearchSheetMetrics, top: CGFloat) -> some View {
         // with every filter hidden, "All" alone would choose nothing
         ScrollView(.horizontal, showsIndicators: false) {
             if !pills.isEmpty { HStack(spacing: 8) {
@@ -201,7 +205,7 @@ struct SearchSheet: View {
             }
             .padding(.horizontal, m.edge) }
         }
-        .padding(.top, m.headerTop)
+        .padding(.top, top)
         .padding(.bottom, m.pt(6))
     }
 

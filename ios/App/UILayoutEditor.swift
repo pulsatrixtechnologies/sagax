@@ -155,7 +155,7 @@ struct UILayoutEditor: View {
         let lastWay = keepsDuetWay && !hidden && layout.isLastDuetWay(zone, id)
         let labels = VStack(alignment: .leading, spacing: 2) {
             Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
-            if let note = note(id) {
+            if zone != .grokSearch, let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             if lastWay {

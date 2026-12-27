@@ -685,3 +685,110 @@ describe("handleTurnCompleted and the ledger turn fields", () => {
     }
   });
 });
+
+// #10557: the settled turn is measured and booked as the turn that ran, not as the bot's saved model
+describe("handleTurnCompleted: the context window and the ledger of the turn that ran", () => {
+  const saved = { instanceId: "claude", model: "claude-opus-5-6" };
+  const catalogs: Record<string, any> = {
+    claude: { options: [
+      { id: "claude-opus-5-6", contextWindow: 1_000_000, contextWindows: [200_000, 1_000_000] },
+      { id: "claude-haiku-5-5", contextWindow: 1_000_000, contextWindows: [200_000, 1_000_000] },
+    ] },
+    other: { options: [{ id: "sight-model", contextWindow: 64_000 }] },
+  };
+
+  function settle(extra: Record<string, unknown> = {}, model = saved, event: Record<string, unknown> = {}) {
+    const usage: any[] = [];
+    const ledger: any[] = [];
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const bot = { id: "bot-1", name: "Ada", modelSelection: model };
+    const store = {
+      messagesFor: () => [], activePath: () => [], markTerminalAssistantMessage: () => undefined,
+      patchMessage: () => undefined, suggestTaskLink: () => undefined, patchTask: () => undefined,
+      taskByThread: () => ({ modelSelection: model }), bot: () => bot, botByThread: () => bot,
+      addTaskUsage: (_bot: string, _thread: string, row: unknown) => { usage.push(row); },
+      appendMessage: () => undefined,
+    };
+    const overrides: Record<string, unknown> = {
+      store,
+      cfg: {},
+      bookTurnUsage: (row: unknown) => { ledger.push(row); },
+      registry: { get: (id: string) => ({ instanceId: id, driverKind: `${id}-driver`, models: catalogs[id] }) },
+      modelContextWindow: () => 200_000,
+      turnContextWindow: () => undefined,
+      ...extra,
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-ran", turnId: "turn-1", ok: true, usage: { input: 10, output: 5 }, ...event },
+        { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    return { window: usage[0]?.context.window, row: ledger[0] };
+  }
+
+  it("uses the engine catalogue's window when the engine reports none", () => {
+    expect(settle().window).toBe(1_000_000);
+    expect(settle({}, { instanceId: "claude", model: "claude-haiku-5-5" }).window).toBe(1_000_000);
+  });
+
+  it("keeps the context size the bot chose", () => {
+    expect(settle({ turnContextWindow: () => 200_000 }).window).toBe(200_000);
+  });
+
+  it("books a photo or Auto turn under the model that ran it", () => {
+    const limitFailover = new Proxy({}, { get: (_t, prop) => (prop === "dispatchOf" ? () => ({ selection: { instanceId: "other", model: "sight-model" } }) : () => undefined) });
+    const { window, row } = settle({ limitFailover }, saved, { providerInstanceId: "other" });
+    expect(row).toMatchObject({ instanceId: "other", driverKind: "other-driver", model: "sight-model" });
+    expect(window).toBe(64_000);
+  });
+
+  // #10557: limitFailover.turnSucceeded clears the dispatch before this handler
+  // reads it, so a successful direct turn has none left: the selection its own
+  // turn started on (here the conversation's model, run by the photo model) is
+  // what the row and the context size must name.
+  it("books the turn that ran when no dispatch is left", () => {
+    const { window, row } = settle({
+      limitFailover: { dispatchOf: () => undefined },
+      directTurnBots: new Map([["t-ran", { modelSelection: { instanceId: "other", model: "sight-model" } }]]),
+    }, { instanceId: "openaiCompat", model: "words-model" }, { providerInstanceId: "other" });
+    expect(row).toMatchObject({ instanceId: "other", driverKind: "other-driver", model: "sight-model" });
+    expect(window).toBe(64_000);
+  });
+
+  it("ignores a dispatch of another engine than the one that answered", () => {
+    const limitFailover = new Proxy({}, { get: (_t, prop) => (prop === "dispatchOf" ? () => ({ selection: { instanceId: "other", model: "sight-model" } }) : () => undefined) });
+    expect(settle({ limitFailover }, saved, { providerInstanceId: "claude" }).row).toMatchObject({ instanceId: "claude", model: "claude-opus-5-6" });
+  });
+
+  it("books a room member's turn under the model that ran it", () => {
+    const ledger: any[] = [];
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const overrides: Record<string, unknown> = {
+      store: {
+        messagesFor: () => [], activePath: () => [], markTerminalAssistantMessage: () => undefined, patchMessage: () => undefined,
+        suggestTaskLink: () => undefined, appendMessage: () => undefined, patchGroup: () => undefined, setActivity: () => undefined,
+        taskByThread: () => undefined, botByThread: () => undefined,
+        bot: () => ({ id: "bot-1", modelSelection: saved }), group: () => undefined,
+      },
+      bookTurnUsage: (row: unknown) => { ledger.push(row); },
+      registry: { get: (id: string) => ({ instanceId: id, driverKind: `${id}-driver`, models: catalogs[id] }) },
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    const speaker = { botId: "bot-1", name: "Ada", selection: { instanceId: "other", model: "sight-model" } };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-room", turnId: "turn-1", ok: true },
+        { bot: undefined, group: { id: "g" }, speaker, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    expect(ledger[0]).toMatchObject({ instanceId: "other", model: "sight-model" });
+  });
+});

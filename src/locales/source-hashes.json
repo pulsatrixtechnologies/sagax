@@ -22185,6 +22185,10 @@
       "outbound.refusal.expired": "ed0114457b14ac70b30b7ac990a0d8a1748d12b30b428f0359ee1e627445afd4",
       "outbound.refusal.unknown": "665850ed0e322fe6e781fbbe97c8dce665cd28f08e4882ca6f5bba4a436eecda",
       "composer.mention.documentScope": "b4a1e42ba74ba3a3e0755f26d0f87cbac81287c109ec49a229ee75d41cf67c41",
+      "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
+      "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
+      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
       "waitingCard.handled": "f74b39f0b77055ccf4f2b03377a642f1c514410275de4badbdb4168965e0c66c"
     },
     "hi": {
@@ -30816,7 +30820,11 @@
       "approval.ruleCard.itShould": "487e1d14cf0319493444f7817af0a6a700557b6f1c146662e080c157ade4b017",
       "approval.ruleCard.confirmSave": "b4f6d81b0c2744b84c67a2d0335c24678ef8e833f4925a9a9ae681867e8af1d1",
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
-      "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787"
+      "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
+      "composer.error.modelTextOnly": "97cff5be716c2bf562e6abcaeeaaedbf7095b14be088aec5aad0a1c7c9be3b6f",
+      "botModel.photos.textOnly": "48c0f8469aec0c2c06bc0428aac4a312dee93401b4b661e2bac7a188af748d02",
+      "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
+      "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

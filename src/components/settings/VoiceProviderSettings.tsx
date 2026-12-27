@@ -105,10 +105,15 @@ export function useVoicePicker(botId?: string) {
   const voiceOptions: Array<PillOption<string>> = [
     { value: "", label: t(onlyDefault ? "voiceProviders.localDefault" : "voiceProviders.default") },
     ...(!staleLocalVoice && unlistedVoice ? [{ value: savedVoice, label: shownVoiceName(savedVoice, { provider: speaking }) }] : []),
-    ...(voices ?? []).filter((voice) => voice.id).map((voice) => ({
+    ...(voices ?? []).filter((voice) => voice.id).map((voice) => voice.locale && speaking === "system" ? {
+      value: voice.id,
+      label: shownVoiceName(voice.label, { provider: speaking }),
+      hint: voice.description ?? voice.locale,
+      triggerSuffix: voice.locale,
+    } : {
       value: voice.id,
       label: voice.own ? t("voiceProviders.ownVoice", { voice: voice.label }) : voice.description ? `${shownVoiceName(voice.label, { provider: speaking })} (${voice.description})` : voiceOptionLabel(voice, speaking),
-    })),
+    }),
   ];
 
   return { settings, view, status, currentResolution, failed, voices, offeredTts, offeredStt, speaking, selectedVoice, voiceOptions, staleLocalVoice };

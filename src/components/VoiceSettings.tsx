@@ -24,7 +24,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
   const localMacClient = workspaceConfigurationLocked && localSystemVoicesAvailable();
   const [deviceProvider, setDeviceProvider] = useState<RemoteVoiceProvider>(() => remoteVoiceProvider());
   const [deviceVoice, setDeviceVoice] = useState(() => remoteSystemVoice(bot.id));
-  const [voices, setVoices] = useState<Array<{ id: string; label: string }>>([]);
+  const [voices, setVoices] = useState<Array<{ id: string; label: string; locale?: string }>>([]);
   const usesLocalSystem = localMacClient && deviceProvider === "system";
   // The bot's profile page (#2313): the voice rows sit in one plain card
   // under the rail's own label ("Voice"), like every other card there.
@@ -57,7 +57,8 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
                   options={[
                     { value: "", label: t("botPanel.voice.macDefault") },
                     ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
-                    ...voices.map((voice) => ({ value: voice.id, label: voice.label })),
+                    // the language on its own line: a long name is cut, never the language
+                    ...voices.map((voice) => ({ value: voice.id, label: voice.label, ...(voice.locale ? { hint: voice.locale, triggerSuffix: voice.locale } : {}) })),
                   ]} />
               </span>
               <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}

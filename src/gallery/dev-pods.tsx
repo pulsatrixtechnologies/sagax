@@ -14,6 +14,7 @@ import { loadLocale } from "../lib/i18n";
 import { updateMcpServers } from "../lib/mcp-servers";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import type { Bot, Message } from "../state/store";
+import { shellTopbar } from "@/lib/shell-facts";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -116,7 +117,7 @@ function Chat() {
   }, []);
   return (
     <main className="app-glow relative isolate flex h-screen min-w-0 flex-1 flex-col bg-app">
-      <div className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center justify-end px-5 py-2.5">
+      <div ref={shellTopbar} className="content-topbar absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center justify-end px-5 py-2.5">
         <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2">
           <span className="flex items-center gap-2 rounded-full border-[0.5px] border-hairline-weak bg-elevated py-[7.5px] pl-[7.5px] pr-[13.5px] text-[14px] font-medium text-ink">
             <span className="size-6 rounded-full bg-accent" /> Dev

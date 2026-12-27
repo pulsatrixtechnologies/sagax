@@ -42,6 +42,8 @@ import {
   callDigestSource, canadianNumber, conversationDisclosure, formatPhone, maskPhone, parseOutboundCall, voiceCallArgs,
   type CallLanguage, type OutboundCallRequest,
 } from "../../../shared/outbound-call.ts";
+import type { CallRefusal } from "../../../shared/approval-waiting.ts";
+import type { OutboundFeatures } from "../../../server/outbound-features.ts";
 import { wrapUntrusted } from "../../../shared/safety-review.ts";
 import type { OutboundCallResult, OutboundCard } from "../../../shared/wire.ts";
 
@@ -546,6 +548,19 @@ export function callAnswerNote(row: OutboundCallRecord): string {
 
 type ToolAnswer = { ok: true; isError: boolean; value: unknown } | { ok: false; code: string; error: string };
 
+/** What the bot reads. `refused`: the person was asked first (asksFirst) and it was not placed, or their answer is still
+ * waited for (shared/approval-waiting.ts), as a route says it. */
+export type PlacedCall = Awaited<ReturnType<OutboundFeatures["placeCall"]>>;
+
+/** All that a call is asked with, the same whichever tool asked for it. */
+function askedCall(request: OutboundCallRequest): Record<string, unknown> & { to: string; objective: string } {
+  return {
+    to: request.to, objective: request.purpose, ...(request.instructions ? { instructions: request.instructions } : {}),
+    ...(request.voicemail ? { voicemail: request.voicemail } : {}), ...(request.calleeName ? { callee_name: request.calleeName } : {}),
+    max_minutes: request.maxMinutes ?? 5, language: request.language,
+  };
+}
+
 export interface PlaceCallDeps {
   calls: OutboundCalls;
   /** voice_call as the person who speaks in this turn: their own Perspicax
@@ -564,6 +579,9 @@ export interface PlaceCallDeps {
   /** Person's approval level is Auto and org Ask/Deny lets this call skip
    * the per-call request card (consent still required). */
   autoPlace?: boolean;
+  /** Asks the person first, in a turn that something from outside woke, when the call would leave with no card of its own:
+   * null, it goes on as it is; "allowed", it leaves with no other card. One place for every way a call is asked for. */
+  asksFirst?(call: Record<string, unknown> & { to: string; objective: string }, unasked: boolean): Promise<CallRefusal | "allowed" | null>;
   /** The server clock (the live card's liveStartedAt). */
   now?: () => number;
   /** The person's "Reach me" text number: voice_call's `take_over_to`,
@@ -603,7 +621,7 @@ function shortError(value: unknown, fallback: string): string {
 }
 
 /** One place_phone_call: a card the first time, the call once approved. */
-export async function placePhoneCall(deps: PlaceCallDeps, context: { principalId: string; botId: string; threadId: string }, args: unknown): Promise<{ text: string; isError?: boolean }> {
+export async function placePhoneCall(deps: PlaceCallDeps, context: { principalId: string; botId: string; threadId: string }, args: unknown): Promise<PlacedCall> {
   const request = parseOutboundCall(args, deps.language);
   if (typeof request === "string") return { text: request, isError: true };
   // one-time acceptable-use consent before any call card or placement
@@ -710,7 +728,7 @@ async function placeConversation(
   context: { principalId: string; botId: string; threadId: string },
   request: OutboundCallRequest,
   settings: OutboundCallSettings,
-): Promise<{ text: string; isError?: boolean }> {
+): Promise<PlacedCall> {
   const names = { botName: shortName(deps.names.botName), personName: shortName(deps.names.personName) };
   const reason = settings.doNotCall.includes(request.to) ? "organization"
     : deps.calls.stoppedFor(context.principalId, request.to) ? "recipient" : undefined;
@@ -742,6 +760,10 @@ async function placeConversation(
   const waiting = deps.calls.pending(context.principalId).some((row) => row.botId === context.botId && row.threadId === context.threadId && row.digest === digestOf(request, names));
   const capped = waiting ? null : deps.calls.overLimit(context.principalId, "cards");
   if (capped) return { text: capped, isError: true };
+  // a number the person always lets the bot call is so in their own turns: it answers nothing that came from outside
+  const unasked = deps.autoPlace === true || (standingGrantsAllowed() && deps.calls.standingFor(context.principalId, request.to));
+  const asked = await deps.asksFirst?.(askedCall(request), unasked) ?? null;
+  if (asked !== null && asked !== "allowed") return { text: asked.body.error, isError: true, refused: asked };
   // the dry run checks the person's own line; it needs a ref of the right shape
   const dry = await callVoice(deps, voiceCallArgs(request, { botName: names.botName, botId: context.botId, ref: `call_${"0".repeat(16)}`, dryRun: true }));
   if (!dry.ok || dry.isError) return { text: voiceRefusal(dry), isError: true };
@@ -750,8 +772,8 @@ async function placeConversation(
   // Auto may skip the per-call request card once consent is on file; the
   // person's Always call for this number approved it as it opened (#2091)
   const standing = opened.record.status === "approved";
-  if ((deps.autoPlace || standing) && !opened.already) {
-    const how = standing ? opened.record.via ?? "your Always call" : "Auto";
+  if (asked || ((deps.autoPlace || standing) && !opened.already)) {
+    const how = asked ? "allowed in the app" : standing ? opened.record.via ?? "your Always call" : "Auto";
     if (!standing) {
       try {
         deps.calls.autoApprove(context.principalId, opened.record.id);

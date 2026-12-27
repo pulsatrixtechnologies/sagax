@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { inventoryWriteAllowed, writeInventoryFile } from "../capture-inventory.ts";
+import { codexInventoryTools, inventoryWriteAllowed, writeInventoryFile } from "../capture-inventory.ts";
 import { codexToolSurfaceArgs } from "../../server/drivers/codex-tool-surface.ts";
 import { claudeDisallowedTools, claudeOrgTools, codexHostToolArgs } from "../../server/drivers/host-tools.ts";
 
@@ -94,7 +94,7 @@ async function captureClaude(dir: string) {
   return { how: "init event of `claude -p` with an MCP server and the permission prompt tool, tool search on; org: the driver's --tools and --disallowedTools", solo, org };
 }
 
-/** Codex: the tools of its first Responses request to a local fake model. */
+/** Codex: the initial and deferred tools of its Responses requests to a local fake model. */
 async function codexTools(dir: string, extra: string[]): Promise<string[]> {
   let names: string[] | null = null;
   const server = createServer((req, res) => {
@@ -103,13 +103,17 @@ async function codexTools(dir: string, extra: string[]): Promise<string[]> {
     req.on("end", () => {
       if (!req.url?.includes("/responses")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ models: [] })); return; }
       try {
-        const payload = JSON.parse(body) as { tools?: Array<{ name?: string; type?: string }> };
-        names ??= (payload.tools ?? []).map((tool) => tool.name ?? tool.type ?? "");
+        names ??= codexInventoryTools(JSON.parse(body));
       } catch { /* not a request */ }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const event = (data: Record<string, unknown>) => res.write(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
       event({ type: "response.created", response: { id: "capture" } });
-      event({ type: "response.output_item.done", item: { type: "message", role: "assistant", id: "capture", content: [{ type: "output_text", text: "done" }] } });
+      if (names === null) {
+        event({ type: "response.output_item.done", item: {
+          type: "tool_search_call", execution: "client", call_id: "capture", status: "completed",
+          arguments: { query: "request_user_input create_goal get_goal update_goal" },
+        } });
+      } else event({ type: "response.output_item.done", item: { type: "message", role: "assistant", id: "capture", content: [{ type: "output_text", text: "done" }] } });
       event({ type: "response.completed", response: { id: "capture", usage: { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 } } });
       res.end();
     });
@@ -126,13 +130,13 @@ async function codexTools(dir: string, extra: string[]): Promise<string[]> {
   try {
     const deadline = Date.now() + 60_000;
     while (names === null && Date.now() < deadline) await new Promise((done) => setTimeout(done, 100));
-    if (names === null) throw new Error("Codex sent no model request within 60 s");
+    if (names === null) throw new Error("Codex returned no tool search result within 60 s");
     return names;
   } finally { child.kill("SIGKILL"); server.closeAllConnections(); server.close(); }
 }
 
 async function captureCodex(dir: string) {
-  return { how: "first request of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs", solo: await codexTools(dir, []), org: await codexTools(dir, codexHostToolArgs(true)) };
+  return { how: "initial tools and tool_search results of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs", solo: await codexTools(dir, []), org: await codexTools(dir, codexHostToolArgs(true)) };
 }
 
 /** pi: its built-ins are the keys of createAllTools; an organization turn

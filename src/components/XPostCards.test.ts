@@ -77,7 +77,7 @@ describe("held X post call and the footer (#4638)", () => {
   });
   it("spreads the four counts evenly and keeps bookmark and share at the right", () => {
     const html = renderToStaticMarkup(createElement(XPostList, { posts: [samplePost("en")] }));
-    expect(html.match(/flex min-w-0 flex-1 items-center gap-1/g)).toHaveLength(4);
+    expect(html.match(/flex min-w-fit flex-1 items-center gap-1/g)).toHaveLength(4);
     expect(html).toContain("ms-auto flex shrink-0");
     expect(html).not.toContain("max-w-[425px]");
   });

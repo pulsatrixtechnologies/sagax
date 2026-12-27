@@ -71,6 +71,9 @@ export interface InterfaceLayout {
   };
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
+  /** The time on the last message of a finished run (#9862): in sight at
+   * rest, or with the message's actions. */
+  runEnd: "rest" | "hover";
   /** A page in the conversation: the card with its preview, or a file card (glyph, title, state). */
   pageCard: "preview" | "file";
   page: {
@@ -108,6 +111,7 @@ const SAGAX: InterfaceLayout = {
   panelIcon: "panel",
   composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
+  runEnd: "rest",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
@@ -126,6 +130,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    runEnd: "hover",
     quickEntry: true,
     left: "places",
     top: "breadcrumb",
@@ -138,6 +143,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   grok: {
     ...SAGAX,
     id: "grok",
+    runEnd: "hover",
     pinnedAs: "rows",
     settingsChoices: "tiles",
     confirmActions: "equal",
@@ -153,6 +159,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   dots: {
     ...SAGAX,
     id: "dots",
+    runEnd: "hover",
     left: "rail",
     top: "threadHead",
     composer: { ...SAGAX.composer, voice: "bar", model: "plus", plus: "full" },

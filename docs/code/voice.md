@@ -327,7 +327,9 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   arguments on the Perspicax relay (`server/perspicax/perspicax-mcp.ts`,
   `voiceToolCall` in `server/telephony-guard.ts`, `placeArgsFromVoiceCall`
   in `shared/outbound-call.ts`): the same card, AI disclosure, pilot and
-  do-not-call list. A dry run and the harness's own call go as they are.
+  do-not-call list. In a turn that something from outside woke, a call that
+  would leave with no card of its own asks first, once whichever tool asked
+  (`docs/code/reach.md`). A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
   `business/server/outbound/outbound-voice-call-parity.test.ts`.
@@ -589,6 +591,9 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   Other clips use word lengths and measured duration. Browser voices use
   word boundary events when available.
   The `message-actions` gallery's `scene=read-aloud` uses a silent fixture.
+- The composer reads a draft aloud with the same `Speaker`, readiness rule and
+  player as a message (`Composer.tsx-parts/DraftReadAloud.tsx`). A room uses its
+  first bot's voice. Leaving the draft stops the reading.
 - The xAI key never reaches a client: the server proxies speech to text
   (`/voice/transcribe`) and text to speech (`/voice/speak`, `/voice/voices`);
   no route answers a key or a part of one.

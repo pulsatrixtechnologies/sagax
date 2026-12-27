@@ -356,21 +356,26 @@ describe("createLocalComputerRoutes", () => {
     it("changes nothing for a wrong folder, a desktop in use, another mode or an organization server", async () => {
       const shared = "/api/local-computer/shared-folder";
       const bot = "/api/bots/b1/local-computer/shared-folder";
+      const grant = realpathSync.native(mkdtempSync(join(tmpdir(), "share-route-")));
       const cases: Array<[Partial<LocalComputerRouteDeps>, string, unknown, number]> = [
         [{}, shared, "/no/such/folder", 400],
         [{}, shared, undefined, 400],
-        [{ sharedInUse: () => true }, shared, null, 409],
-        [{ sharedLifecycleBusy: () => true }, shared, null, 409],
+        [{ sharedInUse: () => true }, shared, grant, 409],
+        [{ sharedLifecycleBusy: () => true }, shared, grant, 409],
         [{ mode: () => "per-bot" }, shared, null, 409],
         [{ hostRefusal: () => "not here" }, shared, null, 403],
-        [{ botInUse: () => true }, bot, null, 409],
+        [{ botInUse: () => true }, bot, grant, 409],
         [{ botTargetShared: () => true }, bot, null, 409],
         [{ hostRefusal: () => "not here" }, bot, null, 403],
       ];
-      for (const [over, path, folder, status] of cases) {
-        const deps = baseDeps(over);
-        expect((await share(deps, path, folder)).sent?.status, `${path} ${Object.keys(over)}`).toBe(status);
-        expect(deps.shareFolder).not.toHaveBeenCalled();
+      try {
+        for (const [over, path, folder, status] of cases) {
+          const deps = baseDeps(over);
+          expect((await share(deps, path, folder)).sent?.status, `${path} ${Object.keys(over)}`).toBe(status);
+          expect(deps.shareFolder).not.toHaveBeenCalled();
+        }
+      } finally {
+        rmSync(grant, { recursive: true, force: true });
       }
     });
   });

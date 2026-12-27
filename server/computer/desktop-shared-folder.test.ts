@@ -196,15 +196,15 @@ describe("changing it", () => {
     expect(act.mock.calls).toEqual([["remove"], ["run"]]);
     expect(desktopSharedFolder(chosen.key)).toBe(folder);
     act.mockClear();
-    await changeSharedFolder(chosen, null, { status: async () => status({}), act });
+    await changeSharedFolder(chosen, null, { status: async () => status({ container: act.mock.calls.length ? "missing" : "running" }), act });
     expect(act.mock.calls).toEqual([["remove"], ["run"]]);
     expect(desktopSharedFolder(chosen.key)).toBeNull();
   });
 
   it("keeps settings available when Apple container cannot mount a folder chosen with Docker", async () => {
     const target = SHARED_LOCAL_VM_TARGET;
-    const act = vi.fn(async () => status({}));
-    const deps = { status: async () => status({ runtime: "container", container: "stopped" }), act };
+    const act = vi.fn(async () => status({ runtime: "container", container: "missing" }));
+    const deps = { status: async () => status({ runtime: "container", container: act.mock.calls.length ? "missing" : "stopped" }), act };
     await expect(changeSharedFolder(target, folder, deps)).rejects.toMatchObject({ status: 409 });
     expect(desktopSharedFolder(target.key)).toBeNull();
     expect(act).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe("changing it", () => {
   it("a folder no longer shared stays unshared whatever the runtime answers", async () => {
     setDesktopSharedFolder(chosen.key, folder);
     const act = vi.fn(async () => { throw new Error("runtime gone"); });
-    await expect(changeSharedFolder(chosen, null, { status: async () => status({}), act })).rejects.toThrow("runtime gone");
+    await expect(changeSharedFolder(chosen, null, { status: async () => status({}), act })).rejects.toMatchObject({ code: "shared_folder_unverified" });
     expect(desktopSharedFolder(chosen.key)).toBeNull();
     // asked again, it still removes the desktop that holds the folder
     act.mockClear();
@@ -421,7 +421,7 @@ describe("confirming withdrawals", () => {
       if (args[0] === "inspect") throw new Error("timeout");
       return fake.run(cmd, args);
     };
-    const status = () => containerComputerStatus(runner, "linux", chosen);
+    const status = (verifyAbsence?: boolean) => containerComputerStatus(runner, "linux", chosen, { verifyAbsence });
     const legacy = mode === "legacy";
     await expect(changeSharedFolder(chosen, legacy ? null : folder, { status, act: vi.fn() }, legacy ? undefined : "remove"))
       .rejects.toMatchObject({ code: "shared_folder_unverified" });

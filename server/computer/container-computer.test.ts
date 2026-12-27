@@ -131,7 +131,7 @@ describe("Apple container image inspection", () => {
       [`container image inspect ${IMAGE}`]: appleImageInspect([
         appleImageVariant({}, "amd64"), appleImageVariant(preparedLabels),
       ]),
-      [`container inspect ${CONTAINER}`]: new Error("missing container"),
+      [`container inspect ${CONTAINER}`]: new Error("no such container"),
     });
     const status = await containerComputerStatus(fake.run, "darwin");
     expect(status.image).toBe(true);
@@ -147,7 +147,7 @@ describe("Apple container image inspection", () => {
       const fake = runner({
         ...appleRuntime,
         [`container image inspect ${IMAGE}`]: JSON.stringify(image),
-        [`container inspect ${CONTAINER}`]: new Error("missing container"),
+        [`container inspect ${CONTAINER}`]: new Error("no such container"),
       });
       const status = await containerComputerStatus(fake.run, "darwin");
       expect(status.image).toBe(false);
@@ -171,7 +171,7 @@ describe("Apple container image inspection", () => {
     const fake = runner({
       ...appleRuntime,
       [`container image inspect ${IMAGE}`]: appleImageInspect(variants as unknown[]),
-      [`container inspect ${CONTAINER}`]: new Error("missing container"),
+      [`container inspect ${CONTAINER}`]: new Error("no such container"),
     });
     const status = await containerComputerStatus(fake.run, "darwin");
     expect(status.image).toBe(false);
@@ -196,7 +196,7 @@ describe("managed image preparation", () => {
         if (!prepared) throw new Error("missing image");
         return { stdout: runtime === "container" ? appleImageInspect([appleImageVariant(preparedLabels)]) : preparedImageInspect() };
       }
-      if (args[0] === "inspect") throw new Error("missing container");
+      if (args[0] === "inspect") throw new Error("no such container");
       if (args.join(" ") === (runtime === "container" ? `image pull ${BASE_IMAGE}` : `pull ${BASE_IMAGE}`)) {
         return { stdout: "pulled" };
       }
@@ -811,7 +811,7 @@ describe("containerComputerStatus", () => {
       "/usr/bin/which podman": new Error("missing"),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: JSON.stringify([{ Config: { Labels: {} } }]),
-      [`docker inspect ${CONTAINER}`]: new Error("missing container"),
+      [`docker inspect ${CONTAINER}`]: new Error("no such container"),
     });
 
     const status = await containerComputerStatus(fake.run, "linux");
@@ -995,7 +995,7 @@ describe("containerComputerAction", () => {
       "/usr/bin/which container": "container\n",
       "container system status": "running\n",
       [`container image inspect ${IMAGE}`]: appleImageInspect([appleImageVariant(preparedLabels)]),
-      [`container inspect ${target.containerName}`]: new Error("missing container"),
+      [`container inspect ${target.containerName}`]: new Error("no such container"),
     });
 
     await expect(containerComputerAction("run", fake.run, "darwin", target)).rejects.toThrow(
@@ -1010,7 +1010,7 @@ describe("containerComputerAction", () => {
       "/usr/bin/which podman": new Error("missing"),
       "docker info --format {{.ServerVersion}}": "29\n",
       [`docker image inspect ${IMAGE}`]: new Error("missing image"),
-      [`docker inspect ${CONTAINER}`]: new Error("missing container"),
+      [`docker inspect ${CONTAINER}`]: new Error("no such container"),
     });
 
     await expect(containerComputerAction("run", fake.run, "linux")).rejects.toThrow(

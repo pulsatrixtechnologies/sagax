@@ -26,7 +26,7 @@ export interface LocalVmInventoryEntry {
   name: string;
   destination: LocalVmDestination;
   /** missing: only the folder saved for the desktop remains (#9879). */
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   managed: boolean;
   ready: boolean;
   problem: string | null;

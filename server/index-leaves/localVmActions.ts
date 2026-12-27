@@ -27,19 +27,20 @@ export function createLocalVmActions(getHost: () => Host): Pick<LocalComputerRou
         else host.localVmLifecycleBusy.delete(SHARED_LOCAL_VM_TARGET.key);
       }
     },
-    shareFolder: async (botId, folder, auth, change) => {
+    shareFolder: async (botId, folder, auth, change, busy) => {
       const host = getHost();
       const target = botId ? host.localVmTargetForBot(botId) : SHARED_LOCAL_VM_TARGET;
-      host.localVmLifecycleBusy.add(target.key);
+      if (!busy) host.localVmLifecycleBusy.add(target.key);
       try {
         const status = await changeSharedFolder(target, folder, {
-          status: () => host.containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
+          busy,
+          status: verifyAbsence => host.containerComputerStatus(undefined, undefined, target, { probeDesktop: false, verifyAbsence }),
           act: (action) => host.containerComputerAction(action, undefined, undefined, target),
         }, change);
         if (status.container === "running") host.localVmIdleFor(target).touch();
         return { ...host.localVmViewerStatus(status, auth), commands: setupCommands(status.runtime, process.platform, target) };
       } finally {
-        host.localVmLifecycleBusy.delete(target.key);
+        if (!busy) host.localVmLifecycleBusy.delete(target.key);
       }
     },
   };

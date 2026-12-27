@@ -70,7 +70,7 @@ export interface LocalComputerRouteDeps {
     auth: RequestAuth,
   ): Promise<LocalComputerActionResult>;
   /** Shares a folder with a bot's own desktop, or with the shared one. */
-  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange): Promise<LocalComputerActionResult>;
+  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange, busy?: boolean): Promise<LocalComputerActionResult>;
   sharedScreenshot(): Promise<unknown>;
   touchSharedIdle(): void;
   cancelSharedIdle(): void;
@@ -141,9 +141,15 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
   // signed-in member reaches a bot's Local VM only while that mode isolates it.
   const ownBotVm = (who: RequestAuth) => who.kind === "loopback" || who.scopes.includes("admin") || deps.mode() === "per-bot";
   // the refusal keeps its code: the app says it in the person's language
-  const shareOrRefuse = async (...args: Parameters<LocalComputerRouteDeps["shareFolder"]>): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
+  const shareOrRefuse = async (bot: string | null, folder: string | null, auth: RequestAuth, change: FolderChange | undefined, busy: boolean): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
     try {
-      return { status: await deps.shareFolder(...args) };
+      if (busy) {
+        if (folder === null || change === "remove" || change === "read") {
+          await deps.shareFolder(bot, folder, auth, change, true);
+        }
+        return { refused: 409, body: { error: "The Local VM is busy. Stop the turn first", code: "in_use" } };
+      }
+      return { status: await deps.shareFolder(bot, folder, auth, ...change ? [change] as const : []) };
     } catch (error) {
       const { status, code } = error as { status?: unknown; code?: unknown };
       if (!(error instanceof Error) || typeof status !== "number" || typeof code !== "string") throw error;
@@ -224,13 +230,9 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      if (deps.setupBusy() || deps.sharedLifecycleBusy()) {
-        return json(res, 409, { error: "another Local VM setup action is still running" });
-      }
-      if (deps.sharedInUse() || deps.sharedActiveThread()) {
-        return json(res, 409, { error: "the Local VM is being used by a bot. Stop that turn first", code: "in_use" });
-      }
-      const shared = await shareOrRefuse(null, checked.folder, auth, ...checked.change ? [checked.change] as const : []);
+      const busy = deps.setupBusy() || deps.sharedLifecycleBusy() ||
+        deps.sharedInUse() || deps.sharedActiveThread();
+      const shared = await shareOrRefuse(null, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, {
         ...withoutViewerUrl(shared.status),
@@ -321,13 +323,9 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      if (deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy()) {
-        return json(res, 409, { error: "this bot's Local VM setup action is still running" });
-      }
-      if (deps.botInUse(bot.id) || deps.botActiveThread(bot.id)) {
-        return json(res, 409, { error: "this bot is using its Local VM. Stop the turn first", code: "in_use" });
-      }
-      const shared = await shareOrRefuse(bot.id, checked.folder, auth, ...checked.change ? [checked.change] as const : []);
+      const busy = deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy() ||
+        deps.botInUse(bot.id) || deps.botActiveThread(bot.id);
+      const shared = await shareOrRefuse(bot.id, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, localVmMemberView({
         ...withoutViewerUrl(shared.status),

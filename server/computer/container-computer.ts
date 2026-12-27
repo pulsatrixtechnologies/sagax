@@ -63,7 +63,8 @@ import {
   sharedFolderMountArgs,
   sharedFolderProblem,
   sharedFolderWritable,
-  staleEdit,
+  sharedFolderUnverified,
+  staleFolder,
 } from "./desktop-shared-folder.ts";
 import { RUNTIMES, type ContainerComputerStatus, type LifecycleAction, type LocalVmTarget, type Runtime } from "./local-vm-target.ts";
 import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
@@ -384,6 +385,12 @@ export async function containerRuntimeStatus(
   };
 }
 
+function containerAbsent(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { stderr, killed, signal } = error as Error & { stderr?: string; killed?: boolean; signal?: string };
+  return !killed && !signal && /\bno such (?:container|object)\b/i.test(stderr || error.message);
+}
+
 function folderProblem(status: ContainerComputerStatus) {
   return status.shared_folders?.map(row => sharedFolderProblem(row.folder)).find(Boolean) ?? sharedFolderProblem(status.shared_folder);
 }
@@ -398,7 +405,7 @@ function emptyStatus(platform: NodeJS.Platform, target: LocalVmTarget): Containe
     image: false,
     imageMatches: false,
     managed: false,
-    container: "missing",
+    container: "unknown",
     network: "unknown",
     security: "unknown",
     persistence: "unknown",
@@ -465,6 +472,7 @@ export function autoLocalVmAttachable(status: ContainerComputerStatus): boolean 
 function statusProblem(status: ContainerComputerStatus): string | null {
   if (!status.runtime) return "Install a supported container runtime first";
   if (!status.daemonUp) return `Start ${status.runtime} first`;
+  if (status.container === "unknown") return "Could not inspect the Local VM";
   if (!status.image) return `Prepare the Cua desktop image with Driver ${CUA_DRIVER_VERSION}`;
   if (status.container === "missing" && !status.create_supported) {
     return "Per-bot Local VMs require Docker or Podman because Apple container requires a fixed host port";
@@ -597,7 +605,7 @@ export async function containerComputerStatus(
   platform: NodeJS.Platform = process.platform,
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
   /** `sameBootDesktop`: local-vm-boot.ts */
-  options: { probeDesktop?: boolean; sameBootDesktop?: boolean } = {},
+  options: { probeDesktop?: boolean; sameBootDesktop?: boolean; verifyAbsence?: boolean } = {},
 ): Promise<ContainerComputerStatus> {
   const status = emptyStatus(platform, target);
   const runtimeStatus = await containerRuntimeStatus(runner, platform);
@@ -701,11 +709,25 @@ export async function containerComputerStatus(
       ) ? "hardened" : "unsafe";
       status.viewer_url = viewerUrl(viewerPassword(detail?.Config?.Env), status.viewer_port);
     }
-  } catch {
-    // No container with this name.
+  } catch (error) {
+    status.container = containerAbsent(error) ? "missing" : "unknown";
+    // The preferred engine can change between probes. A withdrawal needs
+    // confirmation from the other installed engines as well.
+    if (options.verifyAbsence && status.container === "missing") {
+      for (const engine of status.available) {
+        if (engine === status.runtime) continue;
+        try {
+          await runner(engine, ["inspect", target.containerName]);
+        } catch (other) {
+          if (containerAbsent(other)) continue;
+        }
+        status.container = "unknown";
+        break;
+      }
+    }
   }
 
-  if (status.persistence === "durable" && staleEdit(status.shared_folders ?? [])) status.persistence = "unsafe";
+  if (status.persistence === "durable" && staleFolder(status.shared_folders ?? [])) status.persistence = "unsafe";
   const canProbe = options.probeDesktop !== false &&
     status.container === "running" &&
     status.imageMatches &&
@@ -912,7 +934,7 @@ export async function containerComputerAction(
   resources: DesktopResources = DEFAULT_DESKTOP_RESOURCES,
 ): Promise<ContainerComputerStatus> {
   if (runner === sh && platform === process.platform) screenshotStatusCache.delete(target.key);
-  const before = await containerComputerStatus(runner, platform, target);
+  const before = await containerComputerStatus(runner, platform, target, { verifyAbsence: action === "remove" });
   const runtime = before.runtime;
   if (!runtime) throw Object.assign(new Error(before.problem ?? "No container runtime is installed"), { status: 409 });
   if (!before.daemonUp) throw Object.assign(new Error(before.problem ?? `${runtime} is not running`), { status: 409 });
@@ -932,6 +954,7 @@ export async function containerComputerAction(
   if (action === "stop" && before.container !== "running") {
     throw Object.assign(new Error("The Local VM is not running"), { status: 409 });
   }
+  if (action === "remove" && before.container === "unknown") throw sharedFolderUnverified();
   if (action === "remove" && before.container === "missing") return before;
   if (action === "remove" && !before.managed) {
     throw Object.assign(
@@ -1286,7 +1309,7 @@ export function setupCommands(
     // builds the checksum-pinned 0.58.1 derivative automatically.
     pull: command(baseImagePullArgs(runtime)),
     run:
-      staleEdit(sharedFolders) ||
+      staleFolder(sharedFolders) ||
       runtime === "container" && (target.key !== SHARED_LOCAL_VM_TARGET.key || sharedFolders.some(row => appleFolderNeedsQuoting(row.folder)))
         ? null
         : command(containerRunArgs(runtime, "CHANGE_ME", target, {

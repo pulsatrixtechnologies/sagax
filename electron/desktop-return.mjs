@@ -53,7 +53,16 @@ export async function writeDesktopFile(target, operation, checkParents) {
   if (data.length > 1024 * 1024) throw new Error("Files are limited to 1 MiB per write");
   await fs.mkdir(path.dirname(target), { recursive: true });
   await checkParents();
-  if (operation.transfer) return receiveReturn(target, operation, data);
-  await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+  try {
+    if (operation.transfer) return await receiveReturn(target, operation, data);
+    await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+  } catch (error) {
+    // Exclusive opens and links can report EEXIST for a directory too.
+    // Only occupied file names and links should trigger a sibling write.
+    if (operation.exclusive && error.code === "EEXIST" && (await fs.lstat(target)).isDirectory()) {
+      throw new Error("The destination is a folder.", { cause: error });
+    }
+    throw error;
+  }
   return { content: [{ type: "text", text: "wrote " + data.length + " bytes to " + target }] };
 }

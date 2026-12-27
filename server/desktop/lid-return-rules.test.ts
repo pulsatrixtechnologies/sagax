@@ -167,7 +167,7 @@ it("an Ask first rule raises the card in the conversation, and nothing is sent b
   maple.connect();
   expect(await maple.work()).toEqual([]);
   expect(cards).toEqual([{
-    threadId: THREAD, botId: BOT, tool: WRITE, once: true, lidReturn: true, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
+    threadId: THREAD, botId: BOT, tool: WRITE, once: true, lidReturn: true, destinationAnswerer: ADA, toolInput: JSON.stringify({ path: maple.path("guarded/plan.txt") }),
     summary: `Write ${maple.path("guarded/plan.txt")} on Maple, a file that returns after its sleep. Your organization's rule "${rule.when}" asks first.`,
   }]);
   expect(maple.files()).toEqual([]);
@@ -550,4 +550,116 @@ it("two sleeps targeting the same path never open concurrent rule cards", async 
   expect(simultaneous).toBe(1);
   expect(cards).toHaveLength(2);
   expect(maple.files()).toEqual([]);
+});
+
+it("applies the original turn's rule even after the conversation moves on", async () => {
+  const { made, leaf, customRules, rows } = world();
+  let start = "routine";
+  Object.assign(leaf, { turnStartFor: () => start });
+  const maple = asleep(made);
+  start = "person";
+  customRules.add({ ownerId: ADA, botId: null, startedBy: "routine", when: `writing files in ${maple.path("guarded")}`, behavior: "deny" });
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(rows[0]?.ok).toBe(false);
+});
+
+it("recognizes a completed write before reporting a new write refusal", async () => {
+  const { made, customRules, rows } = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("guarded/plan.txt"), PLAN);
+  await maple.run((await maple.take())!.operation);
+  maple.sleep(1);
+  customRules.add({ ownerId: ADA, botId: null, when: `writing files in ${maple.path("guarded")}`, behavior: "deny" });
+  maple.connect();
+  expect((await maple.work()).some(job => job.action === "write_file")).toBe(false);
+  expect(rows[0]?.ok).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("does not repeat the first card after declining a different rule on the sibling", async () => {
+  const { made, cards, answers, ownerApprovals } = world();
+  const maple = asleep(made);
+  mkdirSync(maple.path("guarded"));
+  writeFileSync(maple.path("guarded/plan.txt"), "original");
+  for (const name of ["plan.txt", "plan-2.txt"]) {
+    ownerApprovals.add({ ownerId: ADA, botId: null, tool: "sagax-desktop__write_file", scope: { path: maple.path("guarded/" + name) }, behavior: "ask", description: name });
+  }
+  answers.push("allow", "deny");
+  maple.connect();
+  await maple.work();
+  expect(cards).toHaveLength(2);
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(cards).toHaveLength(2);
+  expect(maple.files()).toEqual(["guarded/plan.txt"]);
+});
+
+it("does not send a pending write to an older app that connects during rule review", async () => {
+  const { made, leaf, customRules, cards } = world();
+  const maple = asleep(made);
+  customRules.addOrgRule({ when: `writing files in ${maple.path("guarded")}`, behavior: "ask" });
+  let approve!: () => void;
+  const answer = new Promise<"allow">(resolve => { approve = () => resolve("allow"); });
+  leaf.confirmHeldCard = async request => { cards.push(request); return answer; };
+  const notices: string[] = [];
+  Object.assign(leaf.store, { appendMessage: (_: string, message: { text: string }) => notices.push(message.text) });
+  maple.connect();
+  await maple.work();
+  expect(cards).toHaveLength(1);
+  maple.older = true;
+  maple.connect();
+  approve();
+  expect(await maple.work()).toEqual([]);
+  expect(maple.files()).toEqual([]);
+  expect(notices).toEqual([expect.stringContaining("Update the app")]);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});
+
+it.each(["deny", "ask"] as const)("resumes the sibling after a %s rule and a lost write reply", async behavior => {
+  const { made, ownerApprovals, answers } = world();
+  const maple = asleep(made);
+  mkdirSync(maple.path("guarded"));
+  writeFileSync(maple.path("guarded/plan.txt"), "original");
+  const rule = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), behavior);
+  if (behavior === "ask") answers.push("deny", "allow", "allow");
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  const [file] = made.bridges.keptFiles(ADA, THREAD);
+  if (behavior === "deny") {
+    ownerApprovals.remove(ADA, rule.id);
+    maple.connect();
+  } else {
+    expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "retry")).toBe(true);
+  }
+  await maple.work(async operation => {
+    if (operation.action === "write_file" && operation.path === maple.path("guarded/plan-2.txt")) {
+      await maple.run(operation);
+      return "drop";
+    }
+  });
+  expect(maple.text("guarded/plan-2.txt")).toBe(PLAN);
+  maple.quit();
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["guarded/plan-2.txt", "guarded/plan.txt"]);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("records Refuse without asking for computer access to check a sent file", async () => {
+  const { made, ownerApprovals, rows, decisions } = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("guarded/plan.txt"), PLAN);
+  expect(await maple.take()).toBeTruthy();
+  maple.sleep(1);
+  const rule = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), "deny");
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.asked).toHaveLength(0);
+  expect(rows[0]?.text).toContain(rule.description);
+  expect(decisions).toMatchObject([{ decision: "auto-denied", rule: rule.id }]);
 });

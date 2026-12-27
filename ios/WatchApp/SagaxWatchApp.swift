@@ -207,7 +207,7 @@ private struct WatchHome: View {
             meeting.resume(session: session)
             #if DEBUG
             if path.isEmpty {
-                if WatchDemo.screen == "dot" {
+                if WatchDemo.screen == "dot" || WatchDemo.screen == "dot-failed" {
                     pendingDot = .read
                     openDot()
                 } else if WatchDemo.screen == "chat", let pixel = rows.first(where: { $0.id == "demo-pixel" }) {

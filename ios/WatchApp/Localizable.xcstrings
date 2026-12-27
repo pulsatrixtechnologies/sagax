@@ -35,6 +35,23 @@
         }
       }
     },
+    "I’ll take care of it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ll take care of it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je m’en occupe."
+          }
+        }
+      }
+    },
     "Send failed": {
       "extractionState": "manual",
       "localizations": {

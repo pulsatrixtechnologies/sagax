@@ -143,12 +143,18 @@ struct WatchChat: View {
         }.buttonStyle(.plain)
     }
 
+    private var dotPrimary: WatchCardControlStyle {
+        WatchCardControlStyle(fill: Color(palette.accent), ink: Color(palette.accentInk))
+    }
+
     private var dotActions: some View {
         VStack(spacing: 8) {
             if let unsent {
-                ScrollView { Text(verbatim: unsent.text) }
+                if dotOrder.contains("dotIdentity") { dotIdentity }
+                ScrollView { Text(verbatim: unsent.text).frame(maxWidth: .infinity) }
                 Text("Send failed").foregroundStyle(.red).font(.caption)
-                Button("Retry") { Task { await send(unsent) } }.tint(.accentColor)
+                Button("Retry", systemImage: "arrow.clockwise") { Task { await send(unsent) } }
+                    .buttonStyle(dotPrimary)
             } else if sending {
                 ProgressView()
             } else {
@@ -158,14 +164,18 @@ struct WatchChat: View {
                         dotIdentity
                     } else if row == ["dotRead"] {
                         Button("Read thread", systemImage: "message") { readingDot = true }
+                            .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
                     } else {
                         HStack {
                             ForEach(row, id: \.self) { item in
                                 if item == "dotDictate" && !call.isActive {
-                                    Button("Dictate", systemImage: "mic") { compose() }.tint(.accentColor)
+                                    Button("Dictate", systemImage: "mic") { compose() }
+                                        .buttonStyle(dotPrimary)
                                 } else if item == "dotCall" && (call.offered || call.isActive) {
                                     Button("Call", systemImage: "phone") { navigate?(.call) }
-                                        .labelStyle(.iconOnly).frame(width: 44)
+                                        .labelStyle(.iconOnly)
+                                        .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
+                                        .frame(width: WatchCardTokens.controlTarget)
                                 }
                             }
                         }
@@ -176,6 +186,11 @@ struct WatchChat: View {
         }
         .font(.caption.bold())
         .task {
+            #if DEBUG
+            if WatchDemo.screen == "dot-failed", unsent == nil {
+                unsent = Draft(text: String(localized: "I’ll take care of it."), threadId: activeThreadId, typed: true)
+            }
+            #endif
             if dotAction == .dictate && !beganDictation && !call.isActive {
                 beganDictation = true
                 compose()

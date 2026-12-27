@@ -33,3 +33,10 @@ it("renders the configured row order on both Dot surfaces", () => {
   expect(source("Shared/DotWidgetCard.swift")).toContain("DotAction.rows(dot.order)");
   expect(source("WatchApp/WatchChat.swift")).toContain("DotAction.rows(dotOrder)");
 });
+
+it("keeps dictation and retry prominent and the Dot identity visible on failure", () => {
+  const watch = source("WatchApp/WatchChat.swift");
+  const actions = watch.slice(watch.indexOf("private var dotActions:"), watch.indexOf("var body: some View"));
+  expect(actions.match(/\.buttonStyle\(dotPrimary\)/g)).toHaveLength(2);
+  expect(actions.slice(actions.indexOf("if let unsent"), actions.indexOf("else if sending"))).toContain("dotIdentity");
+});

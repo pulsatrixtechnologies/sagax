@@ -67,6 +67,10 @@ export const boxes = {
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
   },
+  projectTabs: { conversations: [0, 0, 97, 44], creations: [113, 0, 89, 44] },
+  creationTools: { search: [0, 0, 748, 44], filters: [0, 54, 280, 44], results: [0, 108, 748, 315] },
+  creationFilters: { all: [0, 0, 38, 44], artifact: [44, 0, 93, 44], file: [143, 0, 54, 44], page: [203, 0, 61, 44] },
+  creationRow: { open: [0, 0, 560, 62], source: [572, 0, 176, 62] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {

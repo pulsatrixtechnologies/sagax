@@ -179,6 +179,41 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
     ],
   },
+  projectTabs: {
+    id: "projectTabs",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "conversations", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "creations", labelKey: "projects.creations", fixed: false, hideable: true },
+    ],
+  },
+  creationTools: {
+    id: "creationTools",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "search", labelKey: "projects.creations.search", fixed: false, hideable: true },
+      { id: "filters", labelKey: "botPanel.files.filterButton", fixed: false, hideable: true },
+      { id: "results", labelKey: "projects.creations.title", fixed: false, hideable: true },
+    ],
+  },
+  creationFilters: {
+    id: "creationFilters",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "all", labelKey: "vault.tab.all", fixed: false, hideable: true },
+      { id: "artifact", labelKey: "botPanel.files.filter.document", fixed: false, hideable: true },
+      { id: "file", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "page", labelKey: "palette.group.artifacts", fixed: false, hideable: true },
+    ],
+  },
+  creationRow: {
+    id: "creationRow",
+    labelKey: "projects.creations.title",
+    components: [
+      { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
+      { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",

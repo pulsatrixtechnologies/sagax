@@ -19,7 +19,7 @@ import { useConfirm } from "../ConfirmProvider";
 import { PAGE_ACTION_BUTTON, PageBody, PageEmpty, PageHeader, PageMenuItem, PageTopStrip, RowMenu } from "../content-page";
 import { EditProjectDialog, ProjectPlaceDialog } from "./NewProjectDialog";
 import { ProjectFilesCard, ProjectInstructionsCard, ProjectCard } from "./ProjectContentCards";
-import { ProjectDeliverablesCard } from "./ProjectDeliverablesCard";
+import { ProjectTabs } from "./ProjectCreations";
 import { ProjectPlaceLine, useProjectPlaceWords } from "./ProjectPlaceLine";
 
 const COMPOSER = "flex items-center gap-3 rounded-[22px] border-[0.5px] border-border bg-composer px-4 py-2 text-[14px] text-ink shadow-[0_2px_8px_-1px_#0000000d] focus-within:ring-1 focus-within:ring-focus";
@@ -102,7 +102,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink disabled:opacity-40"><Send size={15} aria-hidden="true" /></button>
             </form>
             {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
-            <h2 className="text-[13px] text-ink-secondary">{t("projects.conversations")}</h2>
+            <ProjectTabs projectId={project.id}>
             {conversations.length === 0 ? (
               <p data-project-conversations-empty="" className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("projects.conversations.empty")}</p>
             ) : (
@@ -118,6 +118,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
                 ))}
               </ul>
             )}
+            </ProjectTabs>
           </div>
           <div className="flex min-w-0 flex-col gap-3">
             <ProjectCard id="place" icon={MapPin} title={t("projects.place.title")}>
@@ -125,7 +126,6 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
             </ProjectCard>
             <ProjectInstructionsCard botId={bot.id} project={project} />
             <ProjectFilesCard botId={bot.id} project={project} />
-            <ProjectDeliverablesCard bot={bot} project={project} />
           </div>
         </div>
       </PageBody>

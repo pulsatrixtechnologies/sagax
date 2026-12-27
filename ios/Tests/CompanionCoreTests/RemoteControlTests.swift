@@ -40,3 +40,51 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertNil(RemoteWire.picture(Data([70])))
     }
 }
+
+private final class RemoteStatusFixture: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let url = request.url!
+        let body: String
+        switch (request.httpMethod, url.lastPathComponent) {
+        case ("GET", "aaaaaaaaaaaa"):
+            body = #"{"session":null,"renewable":true}"#
+        case ("POST", "resume"):
+            XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "aaaaaaaaaaaa")
+            body = #"{"session":"bbbbbbbbbbbb","botId":"demo"}"#
+        case ("GET", "bbbbbbbbbbbb"):
+            body = #"{"session":{"id":"bbbbbbbbbbbb","state":"connected","code":"ABCDEF","screenReadOnly":true}}"#
+        case ("GET", "cccccccccccc"):
+            body = #"{"session":null,"closed":true,"renewable":true}"#
+        default:
+            XCTFail("Unexpected recovery request")
+            body = #"{"closed":true}"#
+        }
+        if request.httpMethod == "GET" {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "x-remote-resume"), "1")
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+extension RemoteControlTests {
+    func testReplacementFollowsNewIdentityAndRevocationWins() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RemoteStatusFixture.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let client = CompanionClient(connection: Connection(name: "Demo", host: "127.0.0.1", port: 8080),
+                                     token: nil, session: session)
+        let next = try await client.recoverControl(botId: "demo", sessionId: "aaaaaaaaaaaa")
+        XCTAssertEqual(next?.id, "bbbbbbbbbbbb")
+        XCTAssertEqual(next?.screenReadOnly, true)
+        let closed = try await client.recoverControl(botId: "demo", sessionId: "cccccccccccc")
+        XCTAssertNil(closed)
+        XCTAssertThrowsError(try client.controlSocket(botId: "../demo", sessionId: "aaaaaaaaaaaa"))
+    }
+}

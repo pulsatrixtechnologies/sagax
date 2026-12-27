@@ -31,7 +31,7 @@ final class CardsUITests: XCTestCase {
         let dismissed: Bool?
     }
     private struct Connector: Decodable { let status: String; let dismissed: Bool?; let resumed: Bool? }
-    private struct Secret: Decodable { let dismissed: Bool?; let resumed: Bool?; let provided: Bool? }
+    private struct Secret: Decodable { let dismissed: Bool?; let resumed: Bool?; let provided: Bool?; let error: String? }
     private struct Parallel: Decodable { let threadId: String; let role: String; let state: String? }
     private struct WireMessage: Decodable {
         let id: String
@@ -212,34 +212,34 @@ final class CardsUITests: XCTestCase {
 
     // MARK: - Approval dock (CA2-CA5)
 
-    /// The stepper walks the open asks; Allow once and Deny answer the one
-    /// on screen, and the engine receives exactly that.
+    /// Both asks are inline. Allow the command and deny the file read,
+    /// checking the decision on each request and at the engine.
     @MainActor
-    func testDockStepperAllowOnceAndDeny() throws {
+    func testInlineAllowOnceAndDeny() throws {
         try setUpFixture()
         let ids = try asks([
             ["tool": "Read", "input": ["file_path": "/tmp/notes-remplacement.md"]],
-            ["tool": "Bash", "input": ["command": "printf 'stepper'"]],
+            ["tool": "Bash", "input": ["command": "printf 'inline'"]],
         ])
         let thread = try bot("asks").threadId
         let app = try launch("Card Lab")
-        XCTAssertTrue(element(app, "approval-dock").waitForExistence(timeout: 20))
-        XCTAssertEqual(element(app, "approval-position").label, "1 of 2")
-        attach("Dock, first of two", app)
-        tap(app, "approval-next")
-        XCTAssertEqual(element(app, "approval-position").label, "2 of 2")
-        XCTAssertTrue(element(app, "approval-dock-detail").label.contains("printf 'stepper'"))
-        tap(app, "approval-allow-once")
+        let allows = app.buttons.matching(identifier: "approval-allow-once")
+        let denies = app.buttons.matching(identifier: "approval-deny")
+        try eventually("two inline approval cards") { allows.count == 2 && denies.count == 2 }
+        attach("Two inline approvals", app)
+        let command = allows.element(boundBy: 1)
+        reveal(app, command)
+        command.tap()
         try eventually("the Bash ask allowed") { try card(ids[1], in: thread)?.answered == "allow" }
         try eventually("the engine received allow") { try lab().answers[ids[1]]?.behavior == "allow" }
-        XCTAssertNil(try card(ids[0], in: thread)?.answered, "only the request on screen is answered")
+        XCTAssertNil(try card(ids[0], in: thread)?.answered, "the file read is still pending")
 
-        XCTAssertFalse(element(app, "approval-position").waitForExistence(timeout: 3), "one left: no stepper")
+        try eventually("only the file read remains") { allows.count == 1 && denies.count == 1 }
         tap(app, "approval-deny")
         try eventually("the Read ask denied") { try card(ids[0], in: thread)?.answered == "deny" }
         try eventually("the engine received deny") { try lab().answers[ids[0]]?.behavior == "deny" }
-        try eventually("the dock leaves") { !element(app, "approval-dock").exists }
-        attach("Dock gone, cards settled", app)
+        try eventually("both decisions settled") { allows.count == 0 && denies.count == 0 }
+        attach("Both approvals settled", app)
     }
 
     /// Always allow this session hands the provider its own allow; Always
@@ -352,7 +352,7 @@ final class CardsUITests: XCTestCase {
     // MARK: - Credential card (CA9)
 
     @MainActor
-    func testCredentialCardDismissAndResume() throws {
+    func testCredentialCardDismissAndRetryWithoutParkedTurn() throws {
         try setUpFixture()
         let connect = try bot("connect")
         let app = try launch("Connect Lab")
@@ -360,9 +360,17 @@ final class CardsUITests: XCTestCase {
         try eventually("the request declined on the server") { try message("lab-secret-waiting", in: connect.threadId)?.secret?.dismissed == true }
         XCTAssertNotEqual(try message("lab-secret-waiting", in: connect.threadId)?.secret?.provided, true)
 
-        tap(app, "secret-resume-lab-secret-failed")
-        try eventually("the task resumed") { try message("lab-secret-failed", in: connect.threadId)?.secret?.resumed == true }
-        try eventually("a resumed decline leaves nothing to show") { !element(app, "secret-resume-lab-secret-failed").exists }
+        // The lab inserts this row without a waiting runtime node. A retry
+        // clears its error, and only a node taking an answer can mark it resumed.
+        let failed = "lab-secret-failed"
+        let before = try XCTUnwrap(message(failed, in: connect.threadId)?.secret)
+        XCTAssertFalse((before.error ?? "").isEmpty)
+        tap(app, "secret-resume-\(failed)")
+        try eventually("retry cleared the failed decline on the server") {
+            guard let state = try message(failed, in: connect.threadId)?.secret else { return false }
+            return state.dismissed == true && state.error == nil && state.resumed == false && state.provided != true
+        }
+        try eventually("the settled decline leaves the transcript") { !element(app, "secret-resume-\(failed)").exists }
     }
 
     // MARK: - Connector card (CA10)

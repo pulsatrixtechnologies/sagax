@@ -49,7 +49,10 @@ struct DuetShell: View {
     let menu: AnyView
     @State private var insets = EdgeInsets()
     /// Where the drawer stood when the finger came down.
-    @State private var dragStart: CGFloat?
+    @State private var pull = DuetDrawerPull()
+    /// True while a finger pulls. The system puts it back also when it takes
+    /// the gesture away (a call, the app switcher), where `onEnded` never comes.
+    @GestureState private var pulling = false
 
     var body: some View {
         // One stack of siblings: nothing but the slide itself is wrapped around
@@ -64,6 +67,7 @@ struct DuetShell: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .onValueChange(of: pulling) { on in if !on { settle(pull.interrupted(at: Double(drawer.progress))) } }
             if drawer.drawn {
                 menu
                     .frame(width: Duet.drawerWidth - 8)
@@ -97,7 +101,7 @@ struct DuetShell: View {
                     .accessibilityIdentifier("duet-drawer-close")
             }
             // the left edge pulls the drawer out, as the system's back swipe does elsewhere
-            if drawer.progress == 0 || dragStart != nil {
+            if drawer.progress == 0 || pull.active {
                 Color.clear.frame(width: 18).frame(maxHeight: .infinity).contentShape(Rectangle()).gesture(drag).accessibilityHidden(true)
             }
         }
@@ -106,16 +110,19 @@ struct DuetShell: View {
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($pulling) { _, on, _ in on = true }
             .onChanged { value in
-                let start = dragStart ?? drawer.progress
-                dragStart = start
-                drawer.drag(to: start + value.translation.width / Duet.drawerWidth)
+                drawer.drag(to: CGFloat(pull.moved(by: Double(value.translation.width / Duet.drawerWidth), from: Double(drawer.progress))))
             }
             .onEnded { value in
-                let end = (dragStart ?? 0) + value.predictedEndTranslation.width / Duet.drawerWidth
-                dragStart = nil
-                if end > 0.5 { drawer.open() } else { drawer.close() }
+                settle(pull.ended(by: Double(value.predictedEndTranslation.width / Duet.drawerWidth)))
             }
+    }
+
+    /// All the way open or shut; nil: this pull was already settled.
+    private func settle(_ opens: Bool?) {
+        guard let opens else { return }
+        if opens { drawer.open() } else { drawer.close() }
     }
 }
 

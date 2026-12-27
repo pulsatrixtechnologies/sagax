@@ -82,4 +82,34 @@ final class DuetSeamsTests: XCTestCase {
         XCTAssertTrue(typing.contains("duetKeyboardRise = Task {"))
         XCTAssertTrue(typing.contains("if !Task.isCancelled, !composerFocused"), "a cancelled sleep returns early: it must not act")
     }
+
+    // MARK: - The drawer
+
+    func testAPullTheSystemTakesAwayLeavesNoHalfOpenDrawer() {
+        var pull = DuetDrawerPull()
+        XCTAssertEqual(pull.moved(by: 0.3, from: 0), 0.3)
+        XCTAssertEqual(pull.moved(by: 0.4, from: 0.3), 0.4, "measured from where the finger came down")
+        XCTAssertEqual(pull.interrupted(at: 0.4), false)
+        XCTAssertFalse(pull.active)
+        XCTAssertNil(pull.ended(by: 1), "settled once")
+        // the next pull starts from where the drawer is, not from the old one
+        XCTAssertEqual(pull.moved(by: -0.2, from: 1), 0.8)
+        XCTAssertEqual(pull.interrupted(at: 0.8), true)
+    }
+
+    func testAPullEndsWhereTheFingerWasGoing() {
+        var pull = DuetDrawerPull()
+        _ = pull.moved(by: 0.2, from: 0)
+        XCTAssertEqual(pull.ended(by: 0.9), true)
+        XCTAssertNil(pull.interrupted(at: 0.2), "the end was already heard")
+        _ = pull.moved(by: -0.1, from: 1)
+        XCTAssertEqual(pull.ended(by: -0.8), false)
+    }
+
+    func testTheShellHearsAnInterruptedPull() throws {
+        let shell = try source("App/Duet/DuetShell.swift")
+        XCTAssertTrue(shell.contains("@GestureState private var pulling"))
+        XCTAssertTrue(shell.contains(".updating($pulling)"))
+        XCTAssertTrue(shell.contains("settle(pull.interrupted(at: Double(drawer.progress)))"))
+    }
 }

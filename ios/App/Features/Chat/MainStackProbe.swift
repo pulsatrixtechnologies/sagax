@@ -29,10 +29,40 @@ enum MainStackProbe {
     private static var ticks: [[Double]] = []
 
     static func startIfRequested() {
+        #if targetEnvironment(simulator)
+        startIdleProbeIfRequested()
+        #endif
         guard Thread.isMainThread, timer == nil, outputPath != nil else { return }
         paint()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in tick() }
     }
+
+    #if targetEnvironment(simulator)
+    /// Sample from outside the main run loop so a stuck layout cannot
+    /// suppress busy observations. Keep the stack painter off for this test.
+    private static func startIdleProbeIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-main-idle-probe"),
+              args.indices.contains(index + 1),
+              let run = UUID(uuidString: args[index + 1]) else { return }
+        let report = URL(fileURLWithPath: "/tmp/sagax-idle-\(run.uuidString)")
+        Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                let start = ProcessInfo.processInfo.systemUptime
+                var waiting = 0
+                // Sample off the display cadence. Require the main loop to
+                // spend most of the window waiting for events.
+                for _ in 0..<20 {
+                    try await Task.sleep(nanoseconds: 27_000_000)
+                    if CFRunLoopIsWaiting(CFRunLoopGetMain()) { waiting += 1 }
+                }
+                if waiting > 10 {
+                    try String(start).write(to: report, atomically: true, encoding: .utf8)
+                }
+            }
+        }
+    }
+    #endif
 
     /// The stack's top (highest address) and size, main thread.
     private static func bounds() -> (top: UInt, bottom: UInt, size: Int) {

@@ -176,7 +176,13 @@ final class BottomFollow: ObservableObject {
 
     private func distance(_ scroll: UIScrollView) -> CGFloat {
         let visibleBottom = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
-        return scroll.contentSize.height - visibleBottom
+        let remaining = scroll.contentSize.height - visibleBottom
+        guard settlesAtEnd else { return remaining }
+        // Pulling past the top is rubber-banding. On a fitting Duet thread
+        // it used to break follow and fold the bars despite there being no
+        // earlier content to read. Count only the scrollable distance.
+        let frame = Self.geometry(scroll)
+        return min(remaining, frame.endOffset - frame.topOffset)
     }
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.

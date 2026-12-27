@@ -1642,7 +1642,7 @@ import { createCodexConnectorHost, type CodexConnectorLaunch } from "./connector
 import { installMainRuntimeEventSubscriber } from "./runtime-events/dispatcher.ts";
 import { createApplyConfigHttpPatch } from "./routes/config-http-patch.ts";
 import { createAuthenticate } from "./request-pipeline/authenticate.ts";
-import { createRunInternal } from "./request-pipeline/run-internal.ts";
+import { callAnswer } from "./request-pipeline/unproven-action.ts"; import { createRunInternal } from "./request-pipeline/run-internal.ts";
 import { createStartGroupTurn } from "./index-leaves/startGroupTurn.ts";
 import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperation.ts";
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
@@ -33742,7 +33742,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
     return bot ? approvalModeForTurn(bot, false, threadId) : undefined;
-  },
+  }, asksCall: (turn, call, unasked) => callAnswer(getLeafHost(), turn, call, unasked),
   // phone_call_owner (#2194): late-bound after reachMeSettings exists
   ownerSmsNumber: (principalId, botId) => ownerCallLookup.smsNumber?.(principalId, botId),
   voiceLine: (turn) => ownerCallLookup.voiceLine

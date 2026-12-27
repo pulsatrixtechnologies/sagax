@@ -13,7 +13,10 @@
 // section 4 ("Injection par engine"), decision D1 of the slice 5 plan.
 //
 // stdout is the MCP transport. Never log there.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { AGENT_TOOL_CALL_HEADER } from "../shared/agent-tool-headers.ts";
+import { APPROVAL_WAITING_STATUS } from "../shared/approval-waiting.ts";
 import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { reportBackgroundError } from "./background-error.ts";
 
@@ -79,18 +82,25 @@ async function readBounded(response: Response): Promise<string> {
 
 async function forward(message: Json): Promise<void> {
   const id = message.id;
+  const callId = randomUUID();
   const url = new URL(`${HARNESS}/api/internal/perspicax/mcp`);
   if (BOT_ID) url.searchParams.set("botId", BOT_ID);
   if (THREAD_ID) url.searchParams.set("fromThreadId", THREAD_ID);
   let text: string;
   let toolsChanged = false;
   try {
-    const response = await fetch(url, {
+    const ask = () => fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${turnToken()}` },
+      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${turnToken()}`, [AGENT_TOOL_CALL_HEADER]: callId },
       body: JSON.stringify(message),
       signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
     });
+    let response = await ask();
+    // a call waits for the person's yes in the app: the same frame is sent again until they answer or the turn is over
+    while (response.status === APPROVAL_WAITING_STATUS) {
+      await response.body?.cancel();
+      response = await ask();
+    }
     toolsChanged = response.headers.get("x-sagax-mcp-tools-changed") === "1";
     text = await readBounded(response);
     if (!response.ok && response.status !== 202) {

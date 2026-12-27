@@ -22,7 +22,7 @@ function harness(rules: OwnerRule[], source: string | null, card?: Record<string
     botmailConfined: { askedBy: () => source },
     store: { messagesFor: () => (card ? [{ card }] : []), botByThread: () => undefined },
   }));
-  return { settles: (candidate: Parameters<typeof keptCardRule>[2] = MEETING) => keptCardRule(bot, "t-1", candidate)?.id, exactRule };
+  return { settles: (candidate: Parameters<typeof keptCardRule>[2] = MEETING, from?: string) => keptCardRule(bot, "t-1", candidate, [], from)?.id, exactRule };
 }
 
 it.each([["an email", MAIL_SOURCE], ["a text", "text-a"], ["an application the person authorized", APPLICATION]])("%s's proposal is settled by a rule kept in the app only when that rule says so [M-20261224-016, D-20261225-002]", (_what, source) => {
@@ -63,6 +63,17 @@ it.each([MAIL_SOURCE, "text-a"])("a skill is settled before any card, by its exa
   expect(harness(rules, source).settles(changed)).toBeUndefined();
   expect(harness(rules, source).settles(skillBatchRule([parcels])), "several at once").toBeUndefined();
   expect(harness(rules, null).settles(skill)).toBeUndefined();
+});
+
+it("a card asked for an email's run whose owner granted it Full access is an email's, though that turn is an ordinary one [D-20261226-003]", () => {
+  const call = { tool: "safety:place_phone_call", scope: { action: "a" }, description: "Call" };
+  const rules = [kept(mailToolRule(call.tool))];
+  const h = harness(rules, null);
+  const asked = h.exactRule("t-1", call, { to: "+1" }, MAIL_SOURCE);
+  expect(asked).toMatchObject({ from: "unproven", scope: { source: MAIL_SOURCE } });
+  expect(h.settles(asked, MAIL_SOURCE), "always this tool by email").toBe("rule-1");
+  expect(harness([kept(call)], null).settles(asked, MAIL_SOURCE), "one kept in her own turns").toBeUndefined();
+  expect(h.settles(call), "nor does the email's answer her own turn").toBeUndefined();
 });
 
 it("an ordinary turn's card is settled by its own rule as ever, never by a text's", () => {

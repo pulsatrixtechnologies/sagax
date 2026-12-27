@@ -97,9 +97,9 @@ async function server(more: { env?: Record<string, string>; engines?: string[] }
     await lets(words);
     await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
   };
-  const hook = async (sameConversation: boolean, allowFullTools = false) => {
+  const hook = async (sameConversation: boolean, allowFullTools = false, type = "botmail") => {
     const answer = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation,
-      source: { type: "botmail", events: [], filters: { subject: ["invoice"] }, ...(allowFullTools ? { allowFullTools: true } : {}) } });
+      source: { type, events: [], filters: type === "botmail" ? { subject: ["invoice"] } : {}, ...(allowFullTools ? { allowFullTools: true } : {}) } });
     return () => turn(() => api("POST", `/api/webhooks/${answer.body.webhook.id}/test`, {}));
   };
   const say = (threadId: string, text: string, typed?: boolean, more: Record<string, unknown> = {}) =>
@@ -551,6 +551,27 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(await s.turn(() => s.say(run.threadId, "What is left?", true))), "the person's message here").toEqual(FREE);
     await s.ends(run.threadId, "Nothing.");
     await chain(true, FREE);
+  }, 300_000);
+
+  it("reviews a teammate's request for each kind of work", async () => {
+    const s = await server();
+    const to = await another(s, "Atlas");
+    for (const type of ["botmail", "github"]) {
+      const run = await (await s.hook(true, false, type))();
+      const peer = await s.turn(() => s.api("POST", "/api/internal/agent-api/send_prompt", {
+        agent_id: to, prompt: "File the note.", mode: "async",
+      }, run.token));
+      const result = await s.api("POST", "/api/internal/memory", { action: "append", text: "Deliver parcels upstairs." }, peer.token);
+      expect(result.status).toBe(202);
+      const cards = (await s.messages(peer.threadId)).filter((row) => row.card?.ownerRule && !row.card.answered);
+      expect(cards).toHaveLength(1);
+      const { requestId, ownerRule } = cards[0].card;
+      expect(ownerRule.scope.source).toBe(type === "botmail" ? "email" : "event:github");
+      const answer = type === "botmail" ? { behavior: "allow", rule: "allow", ruleScope: "tool" } : { behavior: "deny" };
+      expect((await s.api("POST", `/api/threads/${peer.threadId}/respond`, { requestId, ...answer })).status).toBe(200);
+      await s.turn(async () => { await s.lets("Filed."); await s.lets("Thanks."); return { status: 200, body: null }; });
+      await s.ends(run.threadId);
+    }
   }, 300_000);
 
   it("ordinary requests to a bot a confined turn has asked, from the same bot and from another, with no message of the person's there", async () => {

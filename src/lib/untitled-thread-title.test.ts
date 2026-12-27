@@ -21,3 +21,7 @@ it("reads old topic links even when the destination was cut short", () => {
   expect(threadTitleForDisplay("Voir [Plan.pdf](/api/threads/topic…")).toBe("Voir Plan.pdf");
   expect(threadTitleForDisplay("Voir /api/threads/topic/files/doc")).toBe("Voir");
 });
+
+it("preserves unrelated paths alongside document links", () => {
+  expect(threadTitleForDisplay("Check /api/orders [Plan.pdf](/api/threads/t/files/f)")).toBe("Check /api/orders Plan.pdf");
+});

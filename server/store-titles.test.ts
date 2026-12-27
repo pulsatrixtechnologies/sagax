@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { titleFromMessage, UNTITLED_TASK } from "./store-titles.ts";
+import { threadTitleFrom, titleFromMessage, UNTITLED_TASK } from "./store-titles.ts";
 
 
 describe("titleFromMessage", () => {
@@ -18,4 +18,9 @@ describe("titleFromMessage", () => {
 
 it("names a topic from readable document labels before cutting it", () => {
   expect(titleFromMessage("Voir **[Plan.pdf](/api/threads/earlier-topic/files/document)** demain")).toBe("Voir Plan.pdf demain");
+});
+
+it("preserves numbered titles and unrelated API paths", () => {
+  expect(threadTitleFrom("1. Audit /api/orders")).toBe("1. Audit /api/orders");
+  expect(titleFromMessage("Review /api/orders")).toBe("Review /api/orders");
 });

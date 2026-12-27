@@ -6,6 +6,29 @@ import XCTest
 /// SkinVariantsData.swift (src/lib/ios-skin-variants-export.test.ts keeps it
 /// equal to the stylesheets).
 final class SkinVariantsTests: XCTestCase {
+    func testComputerSagaxAccentsKeepTheirGroundAndStoredIntensity() {
+        let colours = ["red", "pink", "blue", "green", "custom:#336699"]
+        for skin in [SkinID.sagaxLight, .sagaxDark] {
+            let expected: [UInt32] = skin.isDark
+                ? [0xf87171, 0xf472b6, 0x60a5fa, 0x4ade80]
+                : [0xb91c1c, 0xbe185d, 0x1d4ed8, 0x166534, 0x336699]
+            for (colour, hex) in zip(colours, expected) {
+                let read = ComputerAppearance(preferences: [
+                    DesktopAppearanceKeys.skin: skin.rawValue, DesktopAppearanceKeys.skinTint: colour,
+                    DesktopAppearanceKeys.skinDepth: "full"
+                ])
+                let selection = ThemeSelection(mode: .computer, computerSkin: read.skin, computerTint: read.tint, computerDepth: read.depth)
+                let look = selection.look(deviceDark: !skin.isDark)
+                XCTAssertEqual(look.palette.accent, SkinColor(hex), colour)
+                XCTAssertEqual(look.palette.bg, SkinPalette.of(skin).bg)
+                XCTAssertEqual(look.depth, .accent)
+                XCTAssertEqual(read.depth, .full)
+                XCTAssertEqual(SkinPlace.of(look).family.id, .sagax)
+                XCTAssertEqual(look.tint?.rawValue, colour)
+            }
+        }
+    }
+
     func testAColourMovesOnlyTheAccentFamily() {
         let base = SkinPalette.of(.pulsatrix)
         let red = SkinLook(skin: .pulsatrix, tint: .red).palette

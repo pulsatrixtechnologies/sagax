@@ -5,7 +5,12 @@ enum WatchCardTokens {
     static let canvas = Color.black
     static let ink = Color.white
     static let inkMuted = Color(SkinColor(0x8E8E93))
-    static let surface = Color(SkinColor(0x222222))
+    private static let surfaceColor = SkinColor(0x222222)
+    static let surface = Color(surfaceColor)
+
+    static func choiceInk(_ palette: SkinPalette) -> Color {
+        Color(palette.accentText.readable(on: surfaceColor, minimum: 5))
+    }
     static let received = Color.white
     static let receivedInk = Color.black
     static let receivedMuted = Color(SkinColor(0x58585D))

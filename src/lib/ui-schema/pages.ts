@@ -6,7 +6,7 @@ export const PAGE_MAP = {
   bot: ["page", "sections", "buttons"],
   settings: ["rail", "general", "header", "security", "account", "usage"],
   work: ["routines", "room"],
-  windows: ["record"],
+  windows: ["record", "connections"],
   surfaces: ["page", "browser", "computer"],
   phone: ["chat", "sidebar", "bot"],
 } as const;
@@ -15,6 +15,7 @@ export type Page = keyof typeof PAGE_MAP;
 export type Area = { [P in Page]: `${P}.${typeof PAGE_MAP[P][number]}` }[Page];
 
 export const ZONE_AREAS = {
+  appConnections: "windows.connections",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   routineNotice: "chat.routineNotice",
   waitingActions: "chat.waitingActions",

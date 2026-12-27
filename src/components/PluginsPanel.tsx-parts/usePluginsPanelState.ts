@@ -39,7 +39,7 @@ import type { FeaturedListing, MarketplaceListing, Page } from "./types";
 
 /** Navigation, scope, catalog loads and derived item lists for PluginsPanel. */
 export function usePluginsPanelState() {
-  const state = useStoreFields("pluginsSurface", "config", "pluginsBotId", "selectedId", "bots", "pluginsPage", "botCatalogTarget", "instances", "pluginsFocusApps");
+  const state = useStoreFields("pluginsSurface", "config", "pluginsBotId", "selectedId", "groups", "bots", "pluginsPage", "botCatalogTarget", "instances", "pluginsFocusApps");
   const dispatch = useStoreDispatch();
   const { flushBotPatches } = useStoreCommands();
   const remoteClient = window.ogb?.remoteClient?.active === true;

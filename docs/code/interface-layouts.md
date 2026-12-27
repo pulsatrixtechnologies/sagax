@@ -165,6 +165,16 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
 - Customize moves and hides every button of the bar, the microphone included
   (`UILayout.Zone.grokBar`). Until it is edited, that bar follows the shared
   `composerBar`.
+- Customize also moves and hides the rows of the + card (`grokCard`) and the
+  search filters (`grokSearch`), and hides the round buttons of the home, the
+  conversation's menu and the iPad's search filters (`grokParts`). The account
+  button always stays: Settings, then Appearance, leads back to Customize.
+- A table is a card of the thread between the reply's bubbles; a table or a
+  block with no name has no toolbar: a long press opens its tools, and a
+  pointer shows them over the block on the iPad (`GrokBlocks.swift`).
+- Approvals open on the review mode as rows, Appearance on tiles, and a
+  confirmation is an alert with two equal buttons, red only for a deletion
+  (`GrokSettings.swift`). Routine rows each have their switch.
 - A thread shorter than its room is laid out as tall as it (`duetThreadRoom`,
   as in Duet): the scroll view no longer moves it when the screen redraws.
 - Tests: `ios/Tests/CompanionCoreTests/GrokLookTests.swift`,

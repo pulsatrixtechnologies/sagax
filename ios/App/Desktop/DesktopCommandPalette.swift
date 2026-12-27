@@ -29,6 +29,7 @@ struct DesktopCommandPalette: View {
     @State private var cursor = 0
     /// The reference layout's pills: one kind of result, or all of them.
     @State private var only: DesktopPaletteGroup?
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     @FocusState private var focused: Bool
     @AppStorage("sagax.palette.recent.v1") private var recentsRaw = ""
     let close: () -> Void
@@ -47,7 +48,7 @@ struct DesktopCommandPalette: View {
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {
                     field
-                    if Theme.isGrok { groupPills(all.map(\.group)) }
+                    if showsPills { groupPills(all.map(\.group)) }
                     Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1)
                     ScrollViewReader { reader in
                         ScrollView {
@@ -108,9 +109,11 @@ struct DesktopCommandPalette: View {
 
     // MARK: Pieces
 
+    private var showsPills: Bool { Theme.isGrok && prefs.uiLayout.grokShows("searchFilters") }
+
     /// A kind that has no result any more filters nothing.
     private func shownSections(_ all: [(group: DesktopPaletteGroup, items: [Item])]) -> [(group: DesktopPaletteGroup, items: [Item])] {
-        guard Theme.isGrok, let only, all.contains(where: { $0.group == only }) else { return all }
+        guard showsPills, let only, all.contains(where: { $0.group == only }) else { return all }
         return all.filter { $0.group == only }
     }
 

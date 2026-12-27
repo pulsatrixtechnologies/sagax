@@ -64,8 +64,14 @@ public extension CompanionClient {
         return try await send(makeRequest("GET", "/api/approval-rules"), as: Body.self).rules
     }
 
-    func deleteApprovalRule(id: String) async throws {
-        try await send(makeRequest("DELETE", "/api/approval-rules/\(id)"))
+    /// Taking back a rule that holds bots may ask for the person's key.
+    func deleteApprovalRule(id: String, stepUp: String? = nil) async throws {
+        guard let stepUp, !stepUp.isEmpty else {
+            let (data, response) = try await perform(try makeRequest("DELETE", "/api/approval-rules/\(id)"))
+            return try Self.finishGrant(response, data, recipients: false)
+        }
+        let (data, response) = try await perform(try makeRequest("DELETE", "/api/approval-rules/\(id)", body: ["stepUp": stepUp]))
+        try Self.finishGrant(response, data, recipients: false)
     }
 
     func ownToolGrants() async throws -> [OwnToolGrant] {

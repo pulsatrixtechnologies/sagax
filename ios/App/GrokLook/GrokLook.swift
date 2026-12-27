@@ -143,14 +143,7 @@ extension ChatView {
     private var grokPlusList: some View {
         let full = plusActions.first { $0.id == "photos" }?.disabled ?? true
         return VStack(alignment: .leading, spacing: 0) {
-            grokPlusRow("photo.fill", Color(hex: 0x3F9A48), "Photo or video", id: "plus-photos", disabled: full) { showingPhotoPicker = true }
-            if grokHasCamera {
-                grokPlusRow("camera.fill", Color(hex: 0x77777C), "Take Photo", id: "plus-camera", disabled: full) { showingCamera = true }
-            }
-            if VNDocumentCameraViewController.isSupported || grokShowsCameraRows {
-                grokPlusRow("doc.text.fill", Color(hex: 0xB07A00), "Scan document", id: "plus-scan", disabled: full) { showingScanner = true }
-            }
-            grokPlusRow("folder.fill", Color(hex: 0x3478F6), "Choose File", id: "plus-files", disabled: full) { showingFileImporter = true }
+            ForEach(sidebarPrefs.uiLayout.visible(.grokCard), id: \.self) { grokPlusRow($0, disabled: full) }
             Menu {
                 plusMoreList { closeGrokPlus() }
             } label: {
@@ -171,6 +164,24 @@ extension ChatView {
         }
         .padding(.top, 12)
         .padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private func grokPlusRow(_ id: String, disabled: Bool) -> some View {
+        switch id {
+        case "photos":
+            grokPlusRow("photo.fill", Color(hex: 0x3F9A48), "Photo or video", id: "plus-photos", disabled: disabled) { showingPhotoPicker = true }
+        case "camera":
+            if grokHasCamera {
+                grokPlusRow("camera.fill", Color(hex: 0x77777C), "Take Photo", id: "plus-camera", disabled: disabled) { showingCamera = true }
+            }
+        case "scan":
+            if VNDocumentCameraViewController.isSupported || grokShowsCameraRows {
+                grokPlusRow("doc.text.fill", Color(hex: 0xB07A00), "Scan document", id: "plus-scan", disabled: disabled) { showingScanner = true }
+            }
+        default:
+            grokPlusRow("folder.fill", Color(hex: 0x3478F6), "Choose File", id: "plus-files", disabled: disabled) { showingFileImporter = true }
+        }
     }
 
     private func grokPlusRow(_ symbol: String, _ disc: Color, _ title: LocalizedStringKey, id: String, disabled: Bool,

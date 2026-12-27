@@ -66,6 +66,26 @@ final class GrokLookTests: XCTestCase {
         XCTAssertEqual(layout.composerItems(beforeField: false, in: .grokBar), ["usage", "dictation", "voice"])
     }
 
+    /// The + card, the search filters and the round buttons are the person's
+    /// too [M-20261220-058].
+    func testTheOtherPartsHideAndMove() {
+        var layout = UILayout()
+        XCTAssertEqual(layout.visible(.grokCard), ["photos", "camera", "scan", "files"])
+        layout.move(.grokCard, "files", beside: "photos")
+        layout.toggle(.grokCard, "camera")
+        XCTAssertEqual(UILayout(layout.encoded).visible(.grokCard), ["files", "photos", "scan"])
+        layout.toggle(.grokSearch, "people")
+        XCTAssertEqual(UILayout(layout.encoded).visible(.grokSearch), ["bots", "groups", "threads", "messages"])
+        XCTAssertFalse(UILayout.Zone.grokParts.ordered)
+        for part in UILayout.Zone.grokParts.items {
+            XCTAssertTrue(layout.shows(part, in: .grokParts), part)
+            layout.toggle(.grokParts, part)
+            XCTAssertFalse(UILayout(layout.encoded).shows(part, in: .grokParts), part)
+        }
+        layout.reset(.grokCard)
+        XCTAssertEqual(layout.visible(.grokCard), ["photos", "camera", "scan", "files"])
+    }
+
     /// Until it is edited, the bar follows the one of the other looks.
     func testTheBarStartsFromTheSharedOne() {
         var layout = UILayout()

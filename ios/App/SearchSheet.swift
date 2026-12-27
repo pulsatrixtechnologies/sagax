@@ -34,6 +34,8 @@ struct SearchSheetMetrics {
         let size = pt(Theme.Metric.glassLarge)
         return quickSearch ? max(Theme.Metric.glassLarge, size) : size
     }
+    /// The reference layout's results stand as its home rows do.
+    private var tall: Bool { quickSearch && Theme.isGrok }
     var fieldHeight: CGFloat { quickSearch && !Theme.isGrok ? max(control, pt(52)) : control }
     var headerGap: CGFloat { pt(7.7) }
     /// The header's top inside the sheet (y 80 on screen).
@@ -41,13 +43,13 @@ struct SearchSheetMetrics {
     /// Space between the header and the first results.
     var listTop: CGFloat { pt(quickSearch ? 8 : 155.67 - 124) }
     var listEdge: CGFloat { quickSearch ? pt(8) : 0 }
-    var rowHeight: CGFloat { quickSearch ? max(44, pt(56)) : pt(HomeMetrics.rowHeight) }
+    var rowHeight: CGFloat { tall ? pt(74) : quickSearch ? max(44, pt(56)) : pt(HomeMetrics.rowHeight) }
     var rowRadius: CGFloat { min(Theme.Metric.cardRadius, 12) }
-    var slot: CGFloat { quickSearch ? 28 : pt(HomeMetrics.rowMascot) }
+    var slot: CGFloat { tall ? pt(46) : quickSearch ? 28 : pt(HomeMetrics.rowMascot) }
     /// New chat draws the mascots as the home roster does.
     var drawn: CGFloat { quickSearch ? slot : pt(HomeMetrics.rowMascotDrawn) }
     var rowLeading: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowLeading) }
-    var textGap: CGFloat { pt(quickSearch ? 12 : HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
+    var textGap: CGFloat { pt(tall ? 16 : quickSearch ? 12 : HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot) }
     var rowTrailing: CGFloat { pt(quickSearch ? 12 : HomeMetrics.rowTrailing) }
     var lineGap: CGFloat { pt(quickSearch ? 2 : 5.03) }
     var searchIcon: CGFloat { pt(quickSearch ? 20 : 15.3) }
@@ -137,7 +139,7 @@ struct SearchSheet: View {
                         .overlay(alignment: .bottom) { if grok { bottomField(metrics) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(metrics.quickSearch ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
+                .background(metrics.quickSearch && !grok ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))
                 .clipShape(SheetTopShape(radius: embedded ? 0 : Self.radius))
                 .padding(.top, embedded ? 0 : Self.top)
                 .ignoresSafeArea(edges: embedded ? [] : [.top, .bottom])
@@ -183,15 +185,21 @@ struct SearchSheet: View {
     /// The scopes as pills at the top, the field over the keyboard.
     private var grok: Bool { mode == .search && themePalette.id.isGrok }
 
+    /// The scopes in the person's order, without the ones Customize hides.
+    private var pills: [SearchScope] {
+        sidebarPrefs.uiLayout.visible(.grokSearch).compactMap(SearchScope.init(rawValue:)).filter(available.contains)
+    }
+
     private func scopePills(_ m: SearchSheetMetrics) -> some View {
+        // with every filter hidden, "All" alone would choose nothing
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            if !pills.isEmpty { HStack(spacing: 8) {
                 pill("All", on: active.count == available.count, id: "search-scope.all") { scopes = nil }
-                ForEach(available) { scope in
+                ForEach(pills) { scope in
                     pill(scope.titleResource, on: active == [scope], id: "search-scope.\(scope.id)") { scopes = [scope] }
                 }
             }
-            .padding(.horizontal, m.edge)
+            .padding(.horizontal, m.edge) }
         }
         .padding(.top, m.headerTop)
         .padding(.bottom, m.pt(6))
@@ -385,7 +393,10 @@ struct SearchSheet: View {
             // above the list's top padding, so scrolling here keeps it
             Color.clear.frame(height: 0).id(Self.listTopID)
             LazyVStack(alignment: .leading, spacing: 0) {
-                if m.quickSearch {
+                if grok {
+                    // the kind is at the end of each row: no headings
+                    ForEach(sections.flatMap { scopedEntries[$0, default: []] }) { resultButton($0, metrics: m) }
+                } else if m.quickSearch {
                     ForEach(sections, id: \.self) { scope in
                         let first = scope == sections.first
                         if !first {
@@ -589,7 +600,10 @@ private struct SearchTaskKey: Hashable {
     let messages: Bool
 }
 
-private extension SearchScope {
+extension SearchScope {
+    /// The filter's own word, for Customize.
+    var titleKey: LocalizedStringKey { LocalizedStringKey(String(localized: titleResource)) }
+
     var titleResource: LocalizedStringResource {
         switch self {
         case .bots: "Bots"
@@ -678,12 +692,13 @@ struct SearchResultRow: View {
     }
 
     private var titleSize: CGFloat {
+        if metrics.quickSearch, Theme.isGrok { return 14.5 }
         if metrics.quickSearch, case .message = entry { return 13 }
         return 14
     }
 
     private var titleWeight: Font.Weight {
-        if !metrics.quickSearch { return .medium }
+        if !metrics.quickSearch || Theme.isGrok { return .medium }
         if case .message = entry { return .medium }
         return .regular
     }
@@ -772,7 +787,7 @@ struct SearchResultRow: View {
         switch entry {
         case .createBot: String(localized: "Create new Bot")
         case .createGroup: String(localized: "Create group chat")
-        case let .bot(bot): bot.name
+        case let .bot(bot): Theme.isGrok ? GrokLook.title(.bot(bot), name: bot.name) : bot.name
         case let .room(room): room.name
         case let .person(person): People.displayName(person)
         case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : ThreadTitle.shown(task.title)
@@ -781,7 +796,7 @@ struct SearchResultRow: View {
     }
 
     static func role(_ entry: SearchEntry, quickSearch: Bool) -> String? {
-        guard quickSearch, case let .bot(bot) = entry,
+        guard quickSearch, !Theme.isGrok, case let .bot(bot) = entry,
               !bot.title.isEmpty, bot.title.caseInsensitiveCompare(bot.name) != .orderedSame else { return nil }
         return bot.title
     }
@@ -828,6 +843,8 @@ struct SearchResultRow: View {
         let role = role(entry, quickSearch: quickSearch)
         var lines = [role].compactMap { $0 }
         if let subtitle = subtitle(entry, session: session), !subtitle.isEmpty, subtitle != role {
+            // the reference layout has the role beside the name already
+            if Theme.isGrok, case let .bot(bot) = entry, subtitle == bot.title || subtitle == bot.displayRole { return lines }
             if quickSearch, case let .bot(bot) = entry,
                subtitle.caseInsensitiveCompare(bot.name) == .orderedSame {
                 return lines

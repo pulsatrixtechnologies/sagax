@@ -42,7 +42,7 @@ final class GrokReviewModel: ObservableObject {
     func remove(_ rule: OwnerApprovalRule, client: CompanionClient?) async {
         guard let client else { return }
         do {
-            try await client.deleteApprovalRule(id: rule.id)
+            _ = try await Session.withStepUp(client) { stepUp in try await client.deleteApprovalRule(id: rule.id, stepUp: stepUp) }
             rules.removeAll { $0.id == rule.id }
         } catch { self.error = error.localizedDescription }
     }
@@ -154,9 +154,13 @@ struct GrokReviewSections: View {
                     } message: { Text(verbatim: rule.description) }
                 }
             } header: {
-                Text(title)
-            } footer: {
-                Text(hint)
+                // over the rules, as a sentence that introduces them
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).foregroundStyle(Theme.textPrimary)
+                    Text(hint).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(Theme.Font.label)
+                .textCase(nil)
             }
         }
     }

@@ -21,6 +21,9 @@ public struct UILayout {
         /// The reference layout's message bar: the microphone is a button like
         /// the others there. Until it is edited it follows `composerBar`.
         case grokBar
+        /// The rest of that layout: the rows of the + card, the filters over
+        /// the search results, and the parts that stand in a place of their own.
+        case grokCard, grokSearch, grokParts
         /// The desktop's own zones for the choices its settings open on: the
         /// reference layout draws them the same way.
         case appearanceChoices, reviewChoices
@@ -45,15 +48,18 @@ public struct UILayout {
             case .duetDrawer: ["topics", "bots"]
             case .duetParts: ["dictation", "working", "disclaimer", "emptyCard", "callMenu", "drawerSearch", "drawerSettings"]
             case .grokBar: ["plus", "usage", "dictation", "voice"]
+            case .grokCard: ["photos", "camera", "scan", "files"]
+            case .grokSearch: SearchScope.allCases.map(\.rawValue)
+            case .grokParts: ["homeCreate", "homeApps", "homeSearch", "chatMenu", "searchFilters"]
             case .appearanceChoices: ["skinMode", "botAccent"]
             case .reviewChoices: ["reviewMode", "exceptions"]
             }
         }
 
         /// Whether the order of this zone's items is drawn. The parts of
-        /// `duetParts` each stand in a place of their own: they are shown or
-        /// hidden, never moved.
-        public var ordered: Bool { self != .duetParts }
+        /// `duetParts` and of `grokParts` each stand in a place of their own:
+        /// they are shown or hidden, never moved.
+        public var ordered: Bool { self != .duetParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }

@@ -104,17 +104,23 @@ struct UILayoutEditor: View {
         return zones == [.composerBar] || zones == [.grokBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
-    /// The phone draws no usage pill in the reference layout's bar: no dead switch.
-    private func skips(_ id: String) -> Bool {
-        zones.contains(.grokBar) && id == "usage" && UIDevice.current.userInterfaceIdiom == .phone
+    /// What this device does not draw in the reference layout: no dead switch.
+    private func skips(_ zone: UILayout.Zone, _ id: String) -> Bool {
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        switch zone {
+        case .grokBar: return phone && id == "usage"
+        // the iPad's home is its sidebar, and its search has other kinds
+        case .grokParts: return phone == (id == "searchFilters")
+        default: return false
+        }
     }
 
     private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {
         let listed = zone.hasField
             ? layout.composerItems(beforeField: true, in: zone) + ["field"] + layout.composerItems(beforeField: false, in: zone)
             : layout.visible(zone)
-        let shown = listed.filter { !skips($0) }
-        let hidden = layout.hidden(zone).filter { !skips($0) }
+        let shown = listed.filter { !skips(zone, $0) }
+        let hidden = layout.hidden(zone).filter { !skips(zone, $0) }
         return Section {
             ForEach(shown, id: \.self) { id in
                 row(zone, id: id, order: shown)
@@ -143,7 +149,8 @@ struct UILayoutEditor: View {
         let index = order.firstIndex(of: id)
         let hidden = index == nil || (id == "suggestions" && !prefs.showSuggestions)
             || (id == "permissions" && !prefs.showPanelPermissions)
-        let label = Self.label(id)
+        // the scopes of the search say what its own filters say
+        let label = zone == .grokSearch ? SearchScope(rawValue: id)?.titleKey ?? Self.label(id) : Self.label(id)
         // the last way back to Customize on screen: its switch is off, and one line says why
         let lastWay = keepsDuetWay && !hidden && layout.isLastDuetWay(zone, id)
         let labels = VStack(alignment: .leading, spacing: 2) {
@@ -291,6 +298,15 @@ struct UILayoutEditor: View {
         case "callMenu": "Call menu"
         case "drawerSearch": "Search in the drawer"
         case "drawerSettings": "Settings in the drawer"
+        case "photos": "Photo or video"
+        case "camera": "Take Photo"
+        case "scan": "Scan document"
+        case "files": "Choose File"
+        case "homeCreate": "Create button"
+        case "homeApps": "Apps button"
+        case "homeSearch": "Search button"
+        case "chatMenu": "Conversation menu"
+        case "searchFilters": "Search filters"
         case "skinMode": "Light or dark"
         case "botAccent": "Accent"
         case "reviewMode": "Review mode"
@@ -329,7 +345,9 @@ private extension UILayout.Zone {
         case .duetPlaces: "Bottom bar"
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
-        case .duetParts: "Other parts"
+        case .duetParts, .grokParts: "Other parts"
+        case .grokCard: "Plus menu"
+        case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
         case .reviewChoices: "Approvals"
         }
@@ -340,12 +358,20 @@ private extension UILayout.Zone {
 extension UILayout {
     /// The message bar of the look worn.
     static var composerZone: Zone { Theme.isGrok ? .grokBar : .composerBar }
+
+    /// A part of the reference layout that Customize hides. Every other look
+    /// draws it as before.
+    func grokShows(_ part: String) -> Bool { !Theme.isGrok || shows(part, in: .grokParts) }
 }
 
 extension UILayout.Zone {
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? [.grokBar, .appearanceChoices, .reviewChoices] : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
+    }
+
+    private static var grok: [UILayout.Zone] {
+        [.grokBar, .grokCard] + (UIDevice.current.userInterfaceIdiom == .phone ? [.grokSearch] : []) + [.grokParts, .appearanceChoices, .reviewChoices]
     }
 }
 

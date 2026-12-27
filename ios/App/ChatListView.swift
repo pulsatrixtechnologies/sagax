@@ -940,13 +940,16 @@ struct ChatListView: View {
     /// New (the desktop's compose-to picker): the search sheet as New
     /// chat, with Create new Bot, Create group chat, the bots and, on an
     /// organization server, the members (owner, 2026-10-18).
+    @ViewBuilder
     private var newMenuButton: some View {
-        GlassCircleButton(systemImage: "plus", accessibilityLabel: "Create") {
-            showingNewChat = true
+        if sidebarPrefs.uiLayout.grokShows("homeCreate") {
+            GlassCircleButton(systemImage: "plus", accessibilityLabel: "Create") {
+                showingNewChat = true
+            }
+            .grokRim(Circle())
+            .accessibilityFocused($chromeFocus, equals: .plus)
+            .accessibilityIdentifier("home-plus")
         }
-        .grokRim(Circle())
-        .accessibilityFocused($chromeFocus, equals: .plus)
-        .accessibilityIdentifier("home-plus")
     }
 
     private var updatesButton: some View {
@@ -1801,7 +1804,7 @@ extension ChatListView {
                 } else {
                     homeAccountButton
                     Spacer(minLength: 0)
-                    if rosterChromeAtTop {
+                    if rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                         GlassCircleButton(systemImage: "magnifyingglass", accessibilityLabel: "Search") {
                             showingSearch = true
                         }
@@ -1845,20 +1848,20 @@ extension ChatListView {
             HomeSelectionBar(model: selection)
         } else {
             HStack(spacing: HomeMetrics.bottomGap) {
-                HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp)
+                if sidebarPrefs.uiLayout.grokShows("homeApps") { HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) }
                 if avatarAtTrailingCorner {
                     if showUpdatesButton { updatesButton.frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
                     standardChromeTrailing
                 } else if showUpdatesButton {
                     updatesButton.frame(maxWidth: .infinity)
-                    if !rosterChromeAtTop {
+                    if !rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                         GlassCircleButton(systemImage: "magnifyingglass", accessibilityLabel: "Search") {
                             showingSearch = true
                         }
                         .accessibilityFocused($chromeFocus, equals: .search)
                         .accessibilityIdentifier("home-search")
                     }
-                } else if !rosterChromeAtTop {
+                } else if !rosterChromeAtTop, sidebarPrefs.uiLayout.grokShows("homeSearch") {
                     HomeSearchPill { showingSearch = true }
                         .accessibilityFocused($chromeFocus, equals: .search)
                 } else {

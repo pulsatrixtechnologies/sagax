@@ -82,7 +82,7 @@ const isLocalPage = !localOrigin || location.origin === localOrigin;
 // softwareRendering is a fact about this window's own drawing, not about the
 // computer behind the page: a server's page shown here is still drawn on this
 // window's CPU, so its glass pop-ups drop their blur too.
-const REMOTE_SAFE = new Set(["platform", "retryDelay", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
+const REMOTE_SAFE = new Set(["platform", "retryDelay", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "onNotificationAction", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
 // An organization server's page drawn from THIS app's bundle
 // (electron/bundled-ui.cjs) is the desktop's own UI on that server, so it
 // also gets the desktop-UI parts that hold no local data: the bot roster and quick bar, floating bots and
@@ -539,6 +539,21 @@ const bridge = {
     };
     ipcRenderer.on("desktop:notification-reply", listener);
     return () => ipcRenderer.removeListener("desktop:notification-reply", listener);
+  },
+  /** The banner's Deny button. Allow is not forwarded. The window stays put. */
+  onNotificationAction: (cb) => {
+    const listener = (_event, id, action, target, key) => {
+      if (typeof id === "string" && action === "deny") {
+        cb(id, "deny", target && typeof target === "object" ? target : null);
+        ipcRenderer.send("desktop:notification-received", key);
+      }
+    };
+    ipcRenderer.on("desktop:notification-action", listener);
+    ipcRenderer.send("desktop:notification-ready", true);
+    return () => {
+      ipcRenderer.removeListener("desktop:notification-action", listener);
+      ipcRenderer.send("desktop:notification-ready", false);
+    };
   },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
   setBotRoster: (roster, quick, primaryIcon) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick, primaryIcon),

@@ -40,6 +40,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   calendarCheckBacks: "settings.calendarCheckBacks",
   dockQuestions: "settings.dockQuestions.title",
   approvalLine: "settings.approvalLine",
+  bannerDeny: "settings.bannerDeny",
   jumpLatest: "settings.jumpLatest",
   followUpSuggestions: "widget.aria.suggestions",
 };

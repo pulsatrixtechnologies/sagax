@@ -537,7 +537,7 @@ const __BUILD_DATE__: string;
         persistent: boolean;
         bounce: "critical" | "informational" | null;
         flash: boolean;
-        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string };
+        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string; cardId?: string };
         /** Lets withdrawNotification take it down (an approval answered elsewhere). */
         withdrawKey?: string;
         /** macOS subtitle (group name). */
@@ -547,6 +547,8 @@ const __BUILD_DATE__: string;
         groupKey?: string;
         hasReply?: boolean;
         replyPlaceholder?: string;
+        /** One button, Deny. The shell drops any further button. */
+        actions?: Array<{ type: "button"; text: string }>;
         /** Local file path for the sender avatar when available. */
         icon?: string;
       }): void;
@@ -562,7 +564,9 @@ const __BUILD_DATE__: string;
       /** The id of a shell notification the person clicked. */
       onNotificationClick?(cb: (id: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
       /** Inline reply from the OS banner: open that chat and send the text. */
-      onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
+      onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string } | null) => void): () => void;
+      /** Deny tapped on the banner. `action` is only "deny". Does not focus the window. */
+      onNotificationAction?(cb: (id: string, action: "deny", target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string } | null) => void): () => void;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
       quickBar?: {
         permissions?(): void;

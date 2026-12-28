@@ -15126,7 +15126,7 @@
   "voiceProviders.none": "Add a key in Providers, or use an installed voice, to choose who speaks and who listens.",
   "voiceProviders.fallbackNote": "Only the providers you have a key for are offered. If one fails or reaches its limit, another one you have takes over by itself, and the conversation's Events tab says so.",
   "voiceProviders.removeFillers": "Dictation without filler words",
-  "voiceProviders.removeFillersHelp": "Dictation, voice notes and voice mode leave out hesitation sounds like \"euh\" and \"um\".",
+  "voiceProviders.removeFillersHelp": "Dictation, voice notes and turn-by-turn voice mode leave out hesitation sounds like \"uh\" and \"euh\". A sound that is a word in another language, like \"um\", goes only when the spoken language is known. Live calls and room calls keep every word.",
   "voiceMode.keyLineProvider": "Voice: {provider} with {key}",
   "voiceProviders.localDefault": "Default",
   "voiceProviders.namedDefault": "{voice} (default)",

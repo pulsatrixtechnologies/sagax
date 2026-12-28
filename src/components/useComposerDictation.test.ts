@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { openPreferredMicrophone } from "@/lib/audio-input";
+import { setDictationLanguage } from "@/lib/composer-voice";
 import { writeVoiceModeSettings } from "@/lib/voice-mode/settings";
 import { useComposerDictation } from "./useComposerDictation";
 
@@ -61,12 +62,24 @@ class ListenSocket extends EventTarget {
 
 // #10569: the streamed words never pass the upload route, so the person's
 // choice is applied where they join the field.
+const EN = { language: "en", heardPartial: "Um so the uh", heard: "Um so the uh server is down." };
+const kept = (language: string, heardPartial: string, heard: string) =>
+  [undefined, true, false].map((removeFillers) => ({ language, heardPartial, heard, removeFillers, partial: heardPartial, final: heard }));
 it.each([
-  { removeFillers: undefined, partial: "So the", final: "So the server is down." },
-  { removeFillers: true, partial: "So the", final: "So the server is down." },
-  { removeFillers: false, partial: "Um so the uh", final: "Um so the uh server is down." },
-])("writes the streamed words by the person's filler choice (removeFillers=$removeFillers)", async ({ removeFillers, partial, final }) => {
+  { ...EN, removeFillers: undefined, partial: "So the", final: "So the server is down." },
+  { ...EN, removeFillers: true, partial: "So the", final: "So the server is down." },
+  { ...EN, removeFillers: false, partial: "Um so the uh", final: "Um so the uh server is down." },
+  // the language is not known: "um" may be a word, "uh" never is
+  { ...EN, language: "auto", removeFillers: undefined, partial: "Um so the", final: "Um so the server is down." },
+  { language: "auto", heardPartial: "Tu viens, eu", heard: "Tu viens, euh?", removeFillers: undefined, partial: "Tu viens, eu", final: "Tu viens?" },
+  { language: "auto", heardPartial: "Tu viens, eu", heard: "Tu viens, euh?", removeFillers: false, partial: "Tu viens, eu", final: "Tu viens, euh?" },
+  ...["auto", "de"].flatMap((language) => kept(language, "Er kommt um", "Er kommt um acht Uhr")),
+  ...["auto", "pt-BR"].flatMap((language) => kept(language, "Um casa e um", "Um casa e um carro")),
+  ...["auto", "fr"].flatMap((language) => kept(language, "Coupe une plaque de 5 mm", "Coupe une plaque de 5 mm")),
+  ...["auto", "en"].flatMap((language) => kept(language, "Take him to the ER", "Take him to the ER now")),
+])("writes the streamed words by the person's filler choice ($language, removeFillers=$removeFillers): $heard", async ({ language, heardPartial, heard, removeFillers, partial, final }) => {
   localStorage.clear();
+  setDictationLanguage(language);
   if (removeFillers !== undefined) writeVoiceModeSettings({ removeFillers });
   vi.mocked(openPreferredMicrophone).mockResolvedValueOnce({ getTracks: () => [] } as unknown as MediaStream);
   vi.stubGlobal("WebSocket", ListenSocket);
@@ -90,28 +103,31 @@ it.each([
     await vi.waitFor(() => expect(mic.phase).toBe("recording"));
     microphone.frame(new Float32Array(512).fill(0.1));
 
-    socket.say({ type: "transcript", text: "Um so the uh", final: false, speechFinal: false });
+    socket.say({ type: "transcript", text: heardPartial, final: false, speechFinal: false });
     expect(editText).toHaveBeenLastCalledWith(`Note: ${partial}`);
 
     flushSync(() => mic.stop());
     await vi.waitFor(() => expect(socket.sent.some((line) => line.includes("finalize"))).toBe(true));
-    socket.say({ type: "transcript", text: "Um so the uh server is down.", final: true, speechFinal: true });
+    socket.say({ type: "transcript", text: heard, final: true, speechFinal: true });
     await vi.waitFor(() => expect(mic.phase).toBe("idle"));
     expect(editText).toHaveBeenLastCalledWith(`Note: ${final}`);
   } finally {
     root.unmount();
+    setDictationLanguage("auto");
     localStorage.clear();
     vi.unstubAllGlobals();
   }
 });
 
 it.each([
-  { removeFillers: true, text: "So the server is down" },
-  { removeFillers: false, text: "Um so the server is down" },
-])("applies the same choice to the Mac's own dictation (removeFillers=$removeFillers)", ({ removeFillers, text }) => {
+  { language: "en-US", heard: "Um so the server is down", removeFillers: true, text: "So the server is down" },
+  { language: "en-US", heard: "Um so the server is down", removeFillers: false, text: "Um so the server is down" },
+  { language: "de-DE", heard: "Er kommt um acht Uhr", removeFillers: true, text: "Er kommt um acht Uhr" },
+  { language: undefined, heard: "Um casa e um carro", removeFillers: true, text: "Um casa e um carro" },
+])("applies the same choice to the Mac's own dictation ($language, removeFillers=$removeFillers): $heard", ({ language, heard, removeFillers, text }) => {
   localStorage.clear();
   writeVoiceModeSettings({ removeFillers });
-  let hear!: (line: { text: string }) => void;
+  let hear!: (line: { text: string; language?: string }) => void;
   vi.stubGlobal("ogb", {
     onSpeechTranscript: (cb: typeof hear) => { hear = cb; return vi.fn(); }, onSpeechEnd: () => vi.fn(), speechStart: vi.fn(), speechStop: vi.fn(),
   });
@@ -125,10 +141,11 @@ it.each([
   try {
     flushSync(() => root.render(createElement(Recorder)));
     flushSync(() => { void mic.start(); });
-    hear({ text: "Um so the server is down" });
+    hear({ text: heard, language });
     expect(editText).toHaveBeenLastCalledWith(text);
   } finally {
     root.unmount();
+    setDictationLanguage("auto");
     localStorage.clear();
     vi.unstubAllGlobals();
   }

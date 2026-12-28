@@ -30,6 +30,7 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
+  heardLanguage,
   heardWords,
   requestedFillers,
   sttRequest,
@@ -364,7 +365,7 @@ export async function resolveMeetingTranscriber(
       const hearing = withinVoiceBudget(deps, keys);
       if (!hearing.length) throw new Error(meetingSttRefusal("no_credentials", choice.stt, args.language));
       const scrubAll = (message: string) => hearing.reduce((out, candidate) => scrub(out, issuedKey(candidate)), message);
-      const { value: heard, used, fellBack } = await withVoiceKeys<{ text: string }>(
+      const { value: heard, used, fellBack } = await withVoiceKeys<{ text: string; language?: string }>(
         who,
         hearing,
         refusals,
@@ -385,7 +386,7 @@ export async function resolveMeetingTranscriber(
         input: audio.byteLength,
         ...(provider !== "xai" ? { provider } : {}),
       });
-      return heardWords(preference, heard.text);
+      return heardWords(preference, heard.text, heardLanguage({ announced: heard.language }));
     },
   };
 }
@@ -777,7 +778,8 @@ return async function listen(req: IncomingMessage, res: import("node:http").Serv
   /** when the page last said the person stopped (finalize) */
   let finalizedAt: number | null = null;
   // "auto" on a French computer is French with formatting (sttRequest)
-  const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
+  const locale = url.searchParams.get("locale") ?? undefined;
+    const stt = sttRequest(language, locale);
   const { socket } = upgrade;
   const tried: VoiceKeyRefusal[] = [];
   const fellBack: VoiceKeyRefusal[] = [];
@@ -1245,17 +1247,19 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
   if (!hearing.length) return json(res, 403, refusalBody("no_credentials", keysUrl, target, speaker, admin));
   try {
-    const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
+    const locale = url.searchParams.get("locale") ?? undefined;
+    const stt = sttRequest(language, locale);
     const terms = keyterms();
     const askedAt = now();
-    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
+    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown; language?: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
     const provider = candidateProvider(used);
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     // the provider keeps fillers (filler_words); unless the person asked to
     // keep them (#10569), whoever reads this text does not need them
-    return json(res, 200, { text: heardWords(requestedFillers(url.searchParams, preference), heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    const said = heardWords(requestedFillers(url.searchParams, preference), heard.text, heardLanguage({ picked: language, locale, announced: heard.language }));
+    return json(res, 200, { text: said, ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

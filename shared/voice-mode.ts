@@ -147,21 +147,84 @@ export function sttRequest(code: string, locale?: string): { language?: string; 
   return { format: false };
 }
 
-/** Hesitation sounds xAI writes when asked to keep them (`filler_words`). */
-const FILLER_WORDS = ["euh", "euhm", "heu", "hum", "uh", "uhm", "um", "umm", "erm", "er", "hmm", "hm", "mm", "mmm"];
-const FILLER = new RegExp(`(^|[\\s,;.!?\u2026])(?:${FILLER_WORDS.join("|")})(?:[.\u2026]+|,)?(?=$|[\\s,;.!?\u2026])`, "giu");
+/** Hesitation sounds xAI writes when asked to keep them (`filler_words`).
+ * The one list (#10569): `any` holds sounds that are a word in no language the
+ * app ships or hears; the others are a sound in their own language and a word
+ * in another ("um" and "er" in German, "um" in Portuguese, "hum" in English,
+ * "heu" in Catalan), so they go only when that language is known. */
+const FILLER_WORDS = {
+  any: new Set(["euh", "euhm", "uh", "uhm", "erm", "hmm", "mmm"]),
+  en: new Set(["um", "umm", "er"]),
+  fr: new Set(["heu", "hum"]),
+} as const;
+/** Also units (millimetre, hectometre): a sound only as "Mm," or "Hm..." at
+ * the start of a sentence, which no unit is ever written like. */
+const UNIT_FILLERS: ReadonlySet<string> = new Set(["mm", "hm"]);
+const WORD_BREAK = "\\s,;:.!?\u2026";
+const WORD = new RegExp(`(?<=^|[${WORD_BREAK}])\\p{L}+(?=$|[${WORD_BREAK}])`, "gu");
+
+function isFiller(word: string, before: string, after: string, language: string | undefined): boolean {
+  const lower = word.toLowerCase();
+  // an acronym ("the ER"), or what follows a number ("5 mm")
+  if (/^\p{Lu}+$/u.test(word) || /\p{N}\s*$/u.test(before)) return false;
+  const opens = opensSentence(before);
+  const capital = word !== lower;
+  // a capital inside a sentence is a name
+  if (capital && !opens) return false;
+  if (UNIT_FILLERS.has(lower)) return capital && opens && /^(?:$|[,.\u2026])/.test(after);
+  return FILLER_WORDS.any.has(lower)
+    || (language === "en" || language === "fr" ? (FILLER_WORDS[language] as ReadonlySet<string>).has(lower) : false);
+}
+
+function opensSentence(before: string): boolean {
+  return /(?:^|[.!?\u2026]|\n)\s*$/.test(before);
+}
+
+/** The text around one removed sound, joined with clean punctuation. */
+function closeGap(before: string, after: string, capital: boolean): { before: string; after: string } {
+  const opens = opensSentence(before);
+  if (opens) {
+    // its own punctuation goes with it, and it hands its capital on
+    const rest = after.replace(/^\s*[,;:.!?\u2026]+/, "").trimStart();
+    return { before, after: capital ? rest.replace(/^\p{Ll}(?!\p{Ll}*\p{Lu})/u, (letter) => letter.toUpperCase()) : rest };
+  }
+  // its own comma, or the pause it trails into while the sentence goes on
+  const rest = after.replace(/^\s*(?:[,;:]+|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u, "");
+  const kept = before.trimEnd();
+  // a sentence that ends here leaves no comma behind: "Tu viens, euh?"
+  if (/^\s*(?:$|[.!?\u2026])/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
+  const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? "";
+  return { before: kept + gap, after: rest.trimStart() };
+}
 
 /** The words without hesitation sounds: what a bot reads of a turn. The
- * turn detector still sees them (a trailing "euh" is a person thinking). */
-export function stripFillers(text: string): string {
-  const trimmed = text.trim();
-  let out = trimmed;
-  // twice: "euh euh" overlaps the separator the first match took
-  for (let i = 0; i < 2; i++) out = out.replace(FILLER, "$1");
-  out = out.replace(/\s+([,;.!?\u2026])/g, "$1").replace(/(^|\s)[,;]+(?=\s|$)/g, "$1").replace(/\s{2,}/g, " ").replace(/^[\s,;.\u2026]+/, "").trim();
-  // a line that started with a capital keeps one
-  if (out && /^\p{Lu}/u.test(trimmed) && !/^\p{Lu}/u.test(out)) out = out[0]!.toUpperCase() + out.slice(1);
-  return out;
+ * turn detector still sees them (a trailing "euh" is a person thinking).
+ * `language` is the one spoken (`heardLanguage`), undefined when not known for
+ * certain: only sounds that are a word nowhere are removed then. */
+export function stripFillers(text: string, language?: string): string {
+  let before = "";
+  let after = text.trim();
+  for (;;) {
+    const whole = before + after;
+    WORD.lastIndex = before.length;
+    let found: RegExpExecArray | null;
+    do found = WORD.exec(whole);
+    while (found && !isFiller(found[0], whole.slice(0, found.index), whole.slice(found.index + found[0].length), language));
+    if (!found) return whole.trim();
+    ({ before, after } = closeGap(whole.slice(0, found.index), whole.slice(found.index + found[0].length), found[0] !== found[0].toLowerCase()));
+  }
+}
+
+/** The language of heard words when it is certain, else undefined: the one the
+ * person picked, the one speech to text was asked for ("auto" on a French
+ * computer, `sttRequest`), or the one the provider announced. A provider that
+ * announces another language than the one picked leaves it unknown. */
+export function heardLanguage(source: { picked?: string; locale?: string; announced?: string }): string | undefined {
+  const base = (tag: string | undefined) => cleanVoiceLocale(tag)?.split("-")[0]!.toLowerCase();
+  const picked = source.picked ?? "auto";
+  const asked = picked === "auto" ? sttRequest(picked, source.locale).language : base(picked);
+  const announced = base(source.announced);
+  return asked && announced && asked !== announced ? undefined : asked ?? announced;
 }
 
 /** The person's voice preference (#10569): true when they asked to keep the
@@ -173,9 +236,10 @@ function keepsFillers(preference: unknown): boolean {
 
 /** The heard words dictation, a call or a transcript hands on (#10569):
  * without "euh" / "um" unless the person's preference keeps them. The one
- * place that decides; every path passes its words here. */
-export function heardWords(preference: unknown, text: string): string {
-  return keepsFillers(preference) ? text : stripFillers(text);
+ * place that decides; every path passes its words here, with the language
+ * they were said in when it is known (`heardLanguage`). */
+export function heardWords(preference: unknown, text: string, language: string | undefined): string {
+  return keepsFillers(preference) ? text : stripFillers(text, language);
 }
 
 /** The filler choice as an upload's query says it. A solo server holds no

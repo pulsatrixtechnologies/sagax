@@ -979,6 +979,26 @@ describe("voice mode routes", () => {
     expect(out.body.text).toBe(kept ? "Euh, peux-tu regarder le billet euh de CONTOSO?" : "Peux-tu regarder le billet de CONTOSO?");
   });
 
+  it.each([
+    { language: "auto", announced: "de", heard: "Er kommt um acht Uhr", clean: "Er kommt um acht Uhr" },
+    { language: "auto", announced: undefined, heard: "Er kommt um acht Uhr", clean: "Er kommt um acht Uhr" },
+    { language: "pt-BR", announced: undefined, heard: "Um casa e um carro", clean: "Um casa e um carro" },
+    { language: "auto", announced: undefined, heard: "Um casa e um carro", clean: "Um casa e um carro" },
+    { language: "fr", announced: "fr", heard: "Coupe une plaque de 5 mm", clean: "Coupe une plaque de 5 mm" },
+    { language: "en", announced: "en", heard: "Take him to the ER now", clean: "Take him to the ER now" },
+    { language: "auto", announced: undefined, heard: "Tu viens, euh?", clean: "Tu viens?" },
+    // the provider says it heard English: "um" is a sound there
+    { language: "auto", announced: "en", heard: "Um, so the uh server is down.", clean: "So the server is down." },
+    { language: "auto", announced: undefined, heard: "Um, so the uh server is down.", clean: "Um, so the server is down." },
+  ])("an upload keeps the words of its language ($language, announced $announced): $heard", async ({ language, announced, heard, clean }) => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    for (const [choice, text] of [["1", clean], ["0", heard]]) {
+      xai.transcribe.mockResolvedValueOnce({ text: heard, ...(announced ? { language: announced } : {}) });
+      const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=${language}&removeFillers=${choice}`, raw: WAV, contentType: "audio/wav" });
+      expect(out.body.text).toBe(text);
+    }
+  });
+
   it("passes xAI's end of turn confidence to the page", () => {
     expect(listenTranscriptFrame({ text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 }))
       .toEqual({ type: "transcript", text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 });

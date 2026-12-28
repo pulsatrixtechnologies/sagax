@@ -999,6 +999,26 @@ describe("OpenCode turns without a sign-in gate", () => {
     expect(events.some((event) => event.type === "runtime.error")).toBe(false);
   });
 
+  it.each(["2.2.9", "2.3.0", "3.0.0"])("blocks only background subagents in OpenCode %s turns", async (version) => {
+    const deny = { action: "subagent", resource: "*", effect: "deny" };
+    const policy = { action: "tool.use", resource: "subagent:*", effect: "deny" };
+    const allow = { action: "*", resource: "*", effect: "allow" };
+    const older = version === "2.2.9";
+    const existing = version === "3.0.0";
+    const config = existing ? { permissions: [deny, allow], policies: [policy, allow] } : {};
+    const fixture = await open("opencode-subagents", (scratch) => ({
+      FAKE_ACP_VERSION: `opencode ${version}`, FAKE_ACP_MODELS: "opencode/big-pickle",
+      FAKE_ACP_DUMP: join(scratch, "dump.json"), OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+    }));
+    const { done } = await fixture.run("t-subagents", "opencode/big-pickle");
+    expect(done).toMatchObject({ ok: true });
+    const { env } = JSON.parse(readFileSync(join(fixture.scratch, "dump.json"), "utf8"));
+    expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT)).toEqual({
+      automations: false,
+      ...(older ? {} : { permissions: existing ? [allow, deny] : [deny], policies: existing ? [allow, policy] : [policy] }),
+    });
+  });
+
   it("turns off OpenCode 2's built-in automations, and leaves 1.x's configuration alone", async () => {
     const mounted = (scratch: string) =>
       (JSON.parse(readFileSync(join(scratch, "dump.json"), "utf8")) as { env: Record<string, string | undefined> }).env.OPENCODE_CONFIG_CONTENT;

@@ -53,6 +53,7 @@ type RunMeta = {
 
 export function RoomMessageItem({
   message: m,
+  questionThreadId,
   askedBy,
   accessPlace,
   run,
@@ -83,6 +84,7 @@ export function RoomMessageItem({
   dispatch,
 }: {
   message: Message;
+  questionThreadId?: string;
   /** who asked, on a lone step of a burst */
   askedBy?: string;
   accessPlace?: AccessNoticePlace;
@@ -152,7 +154,7 @@ export function RoomMessageItem({
     ) : m.kind === "options" && m.card?.requestId && m.card.questionRequest ? (
       <div className="flex justify-start">
         <MessageBoundary fallbackText={m.card.subtitle || m.card.title || ""}>
-          <QuestionCard threadId={group.threadId} bot={memberOf(m.from?.botId)} message={m} />
+          <QuestionCard threadId={questionThreadId ?? group.threadId} bot={memberOf(m.from?.botId)} message={m} />
         </MessageBoundary>
       </div>
     ) : m.kind === "options" && m.card?.requestId && m.card.tool ? (
@@ -169,7 +171,7 @@ export function RoomMessageItem({
       // there until its 15-minute timeout answered for you
       <div className="flex justify-start">
         <MessageBoundary fallbackText={m.card.subtitle || m.card.title || ""}>
-          <OptionCard botId={m.from.botId} threadId={group.threadId} groupId={group.id} message={m} />
+          <OptionCard botId={m.from.botId} threadId={questionThreadId ?? group.threadId} groupId={group.id} message={m} />
         </MessageBoundary>
       </div>
     ) : m.kind === "access" && accessPlace ? (

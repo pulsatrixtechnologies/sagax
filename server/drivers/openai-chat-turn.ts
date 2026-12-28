@@ -28,6 +28,7 @@ import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/pr
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
 
 import { ModelUnsupportedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, RejectedToolCallError, StreamTruncatedError } from "./openai-chat-completion.ts";
+import { retiredFallbackNotice } from "./openai-retired-models.ts";
 import type { Completion, OpenAIChatTurnState, RuntimeOptions, Usage } from "./openai-chat-types.ts";
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import {
@@ -80,7 +81,7 @@ export type OpenAIChatSendTurnDeps<Config> = {
   /** Reads of the stable prefix ahead of a first turn; only a server on this network has it (openai-chat-prefix-warm.ts). */
   prefixWarm?: PrefixWarm;
   unsupportedModels: Set<string>;
-  nextModel: (tried: ReadonlySet<string>) => string | undefined;
+  nextModel: (tried: ReadonlySet<string>, refused?: string) => string | undefined;
   sessionGrants: Map<string, Set<string>>;
   emit: (event: any) => void;
   base: (threadId: string, turnId: string) => any;
@@ -559,12 +560,17 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             (error instanceof UnsupportedChatToolsError && tools.definitions.length > 0);
           if (modelRefused && !answerStreamed && !abort.signal.aborted) {
             refuseModel(model);
-            const next = triedModels.size <= MAX_MODEL_SWITCHES ? nextModel(triedModels) : undefined;
+            const next = triedModels.size <= MAX_MODEL_SWITCHES ? nextModel(triedModels, model) : undefined;
             native("in", { refused: "model_unsupported", model, ...(next ? { next } : {}) });
             if (!next) throw new ChatProtocolError(noModelLeftMessage(options.models().options.find((option) => option.id === model)?.label ?? model));
             console.warn(`${options.driverKind}: ${model} refused this conversation; continuing on ${next}`);
+            const catalog = options.models();
+            const retired = retiredFallbackNotice(asError(error).message, {
+              apiUrl: options.apiUrl, model,
+              catalogIds: [catalog.default, ...catalog.options.map((option) => option.id)],
+            }, next);
             emit({ ...base(turn.threadId, turnId), type: "runtime.notice",
-              message: `${model} cannot answer this conversation: the same turn continues on ${next}.` });
+              message: retired ?? `${model} cannot answer this conversation: the same turn continues on ${next}.` });
             emit({ ...base(turn.threadId, turnId), type: "session.model-fallback", requested, actual: next });
             // Another model cannot read the refused one's reasoning.
             for (const message of messages) { delete message.reasoning_content; delete message.reasoning; delete message.reasoning_details; }
@@ -900,7 +906,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
     const triedModels = new Set<string>([model]);
     // A model already refused for conversations is not sent again: the turn
     // starts on the next one, as the switch below does.
-    if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(triedModels) ?? model;
+    if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(triedModels, model) ?? model;
     triedModels.add(model);
     const secrets = [apiKey].filter((value): value is string => Boolean(value));
     for (const integration of Object.values(turn.integrations ?? {})) {

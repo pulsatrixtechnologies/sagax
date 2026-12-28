@@ -26,6 +26,7 @@ import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
 import { effortForTurn } from "../turns/turn-effort.ts";
 import { createSentTurns, emptySentReplay, placeSentTurn, replayedMessages, sentTo, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
 import { createPrefixWarm } from "./openai-chat-prefix-warm.ts";
+import { openAIReplacement } from "./openai-retired-models.ts";
 
 export { ModelUnsupportedError } from "./openai-chat-completion.ts";
 
@@ -309,17 +310,18 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const toolList = createChatToolList({ localModel: options.localModel, defaultModel: () => options.models().default });
   const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
-  /** A model refused for conversations leaves the catalog for good (this
-   * process); the next one to try is the catalog's default, else its first
-   * row, never one already refused or tried in this turn. */
+  /** A refusal leaves the catalog. Next is the vendor replacement on this address, else the default, else the first row not already refused or tried. */
   const refuseModel = (model: string) => {
     unsupportedModels.add(model);
     options.onModelUnsupported?.(model);
   };
-  const nextModel = (tried: ReadonlySet<string>): string | undefined => {
+  const nextModel = (tried: ReadonlySet<string>, refused?: string): string | undefined => {
     if (!options.modelFallback) return undefined;
     const catalog = options.models();
-    const usable = (id: string) => !unsupportedModels.has(id) && !tried.has(id);
+    const usable = (id: string) => Boolean(id) && (catalog.default === id || catalog.options.some((option) => option.id === id))
+      && !unsupportedModels.has(id) && !tried.has(id);
+    const replacement = refused ? openAIReplacement(options.apiUrl, refused) : null;
+    if (replacement && usable(replacement)) return replacement;
     if (catalog.default && usable(catalog.default)) return catalog.default;
     return catalog.options.find((option) => usable(option.id))?.id;
   };
@@ -512,7 +514,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     generateText: async (prompt, { signal, onUsage, model: requested, botModel, system, onDelta, maxTokens, access, background } = {}) => {
       let model = requested ?? options.generateModel?.() ?? botModel ?? options.models().default;
       const tried = new Set<string>([model]);
-      if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried) ?? model;
+      if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried, model) ?? model;
       const messages: OpenAIChatMessage[] = [
         ...(system ? [{ role: "system" as const, content: system }] : []),
         { role: "user", content: prompt },
@@ -548,7 +550,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           // A helper on a refused model goes on with the next one, as a turn does.
           if (!(error instanceof ModelUnsupportedError) || streamed || signal?.aborted) throw error;
           refuseModel(model);
-          const next = tried.size <= MAX_MODEL_SWITCHES ? nextModel(tried) : undefined;
+          const next = tried.size <= MAX_MODEL_SWITCHES ? nextModel(tried, model) : undefined;
           if (!next) throw new ChatProtocolError(noModelLeftMessage(model));
           model = next;
         }

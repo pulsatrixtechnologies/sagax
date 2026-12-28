@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A waiting question has one pinned surface (#3681). A waiting approval
+// A waiting question has one surface (#3681). A waiting approval
 // has one surface in the conversation (D-20261208-096). Exercise the real
 // ChatView, including the composer, transcript and receipts.
 import { createElement, type ComponentProps } from "react";
@@ -9,6 +9,7 @@ import { createAgentCard, type AgentCardStore } from "../../server/widgets/chat-
 import { ASK_CHOICE_TOOL, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseWidgetInput } from "../../shared/widget";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { mockApprovalGeometry } from "@/testing/approval-geometry";
 import { closePagePanel, openPagePanel } from "@/lib/open-page";
 import type { AppState, Bot, Group, InstanceInfo, Message } from "@/state/store";
@@ -128,12 +129,70 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); closePagePanel(); });
+  localStorage.removeItem("sagax.dockQuestions.v1");
+  interfaceLayoutChoice.set("sagax");
   restoreGeometry();
   host.remove();
   vi.unstubAllGlobals();
 });
 
+describe.each([undefined, "on", "off"])("waiting questions with docking %s (#11162)", (setting) => {
+  const docked = setting === "on";
+  beforeEach(() => { if (setting) localStorage.setItem("sagax.dockQuestions.v1", setting); });
+
+  it("keeps both tabs in one card and leaves approvals alone", async () => {
+    const multi = question({ questionRequest: { version: 1, questions: [
+      { header: "Service", question: QUESTION, options: [{ label: "Alerts" }, { label: "Billing" }] },
+      { header: "Time", question: "When?", options: [{ label: "Now" }, { label: "Later" }] },
+    ] } });
+    await render([person, words, multi, approval(), after]);
+    expect(Boolean(pinned())).toBe(docked);
+    expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
+    const card = docked ? pinned()! : transcript().querySelector('[data-mid="q1"]')!;
+    const tabs = card.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(tabs).toHaveLength(2);
+    await act(async () => tabs[1]!.click());
+    expect(card.textContent).toContain("When?");
+    expect(card.querySelectorAll("[data-ask-choice]").length).toBeGreaterThanOrEqual(2);
+    expect(transcript().querySelector("[data-approval-actions]")).not.toBeNull();
+  });
+
+  it("answers a parallel question in its own task", async () => {
+    const ask = question();
+    fixture.threadMessages["task-thread"] = [ask];
+    await render([person, words, after], served([ask], "task-thread"));
+    expect(Boolean(pinned())).toBe(docked);
+    expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
+    const card = docked ? pinned()! : transcript();
+    await act(async () => card.querySelector<HTMLButtonElement>("[data-ask-choice]")!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", threadId: "task-thread", requestId: "req-q1" }));
+  });
+
+  it("accepts a question arriving over a page and restores the chosen position", async () => {
+    await render([person]);
+    await act(async () => openPagePanel({ pageId: "example-page", title: "Notes", botId: bot.id, threadId: bot.threadId }));
+    await render([person, question()]);
+    expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
+    expect(host.querySelector("[data-page-panel] [data-ask-choice]")).not.toBeNull();
+    await act(async () => closePagePanel());
+    await frame();
+    expect(Boolean(pinned())).toBe(docked);
+    expect(host.querySelectorAll('[data-ask-card="pending"]')).toHaveLength(1);
+  });
+
+  it("folds the answered question in the bubble layout", async () => {
+    interfaceLayoutChoice.set("grok");
+    await render([person, question({ answered: "answer", answeredText: "Alerts" })]);
+    expect(pinned()).toBeNull();
+    const settled = transcript().querySelector('[data-ask-card="settled"]')!;
+    expect(settled.textContent).toContain("Alerts");
+    expect(settled.textContent).not.toContain("Billing");
+    expect(settled.querySelector("button")).toBeNull();
+  });
+});
+
 describe("an ask that waits is drawn once (#3681)", () => {
+  beforeEach(() => { localStorage.setItem("sagax.dockQuestions.v1", "on"); });
   it("sizes only the pinned question as a bubble and keeps the full approval command (#9892)", async () => {
     const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
     const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");

@@ -168,3 +168,8 @@ describe("the settings registry", () => {
     expect((USER_PREFERENCE_KEYS as readonly string[]).includes("sagax.primaryBotStyle.v1")).toBe(true);
   });
 });
+
+it("lets a person change question placement through the same preference", () => {
+  expect(settingSpec("appearance.dockQuestions")).toBeDefined();
+  expect(DEVICE_PREFERENCE_KEYS.has("sagax.dockQuestions.v1")).toBe(true);
+});

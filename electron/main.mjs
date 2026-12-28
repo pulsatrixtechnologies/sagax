@@ -2404,9 +2404,7 @@ const bannerDelivery = createBannerDelivery({
   ipc: ipcMain,
   pages: () => pageContexts,
   syncBundle: syncBundledUi,
-  allowed: (origin) => !desktopShutdownStarted && allowedOrigins(environmentsState, rendererOrigin()).has(origin)
-    && (!desktopRemoteAccess || origin === rendererOrigin())
-    && (!serverModeEnvironment(environmentsState) || origin === serverModeEnvironment(environmentsState).origin),
+  allowed: (origin) => !desktopShutdownStarted && notificationOrigins(environmentsState, rendererOrigin(), Boolean(desktopRemoteAccess)).has(origin),
 });
 const desktopAttention = createDesktopAttention({
   platform: process.platform,
@@ -2424,6 +2422,12 @@ const desktopAttention = createDesktopAttention({
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
   },
   onAction: bannerDelivery.deliver,
+  // The local address names no account by itself: its port can change at a
+  // restart, and another data folder or a companion's computer can take it.
+  localAccount: () => ({
+    key: desktopRemoteAccess ? `companion:${desktopRemoteAccess.endpoint}` : runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()),
+    origin: rendererOrigin(),
+  }),
 });
 
 // A nudge on this computer, received or sent: bring the window to the very
@@ -2478,7 +2482,7 @@ ipcMain.on("desktop:notify-withdraw", (event, withdrawKey) => {
 // The app switches by loading the chosen server's own UI (electron/menu.mjs).
 // Only {id, name, origin} is stored here; the session credential is the
 // HttpOnly cookie /pair set for that origin, kept by Chromium's cookie jar.
-const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
+const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, notificationOrigins, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
 let computerSharing;
 const sharingPrompts = new Set();

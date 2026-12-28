@@ -3,10 +3,12 @@
 // its own page, and closes only the page of the account that goes.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { createBannerDelivery } from "./banner-delivery.mjs";
+import environments from "./environments.cjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 
 const PERSONAL = "http://127.0.0.1:8799";
@@ -307,4 +309,51 @@ test("withdrawal cancels a pending Deny without reposting it", async () => {
   assert.equal(sends, 0);
   assert.equal(notes.length, 1);
   assert.equal(record(), undefined);
+});
+
+// The rule main.mjs really hands to createBannerDelivery, run on real account states.
+function mainAllows(state, { localOrigin = PERSONAL, companion = null } = {}) {
+  const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const rule = main.match(/createBannerDelivery\(\{[\s\S]*?\n  allowed: ([\s\S]*?),\n\}\);/)?.[1];
+  assert.ok(rule, "main.mjs names the accounts a Deny may reach");
+  const names = { ...environments, environmentsState: state, desktopShutdownStarted: false, desktopRemoteAccess: companion, rendererOrigin: () => localOrigin };
+  return new Function(...Object.keys(names), `return ${rule};`)(...Object.values(names));
+}
+const SAVED = [{ id: "org", kind: "remote", name: "Org", origin: ORG, org: true }, { id: "other", kind: "remote", name: "Other", origin: OTHER }];
+
+test("server mode: a Deny on Personal's banner reaches Personal, on screen or hidden, and no other account", async () => {
+  for (const activeId of ["local", "org"]) {
+    const state = { environments: SAVED, activeId, serverModeId: "org", personal: true };
+    const f = fixture();
+    f.pages.show(ORG);
+    f.pages.show(PERSONAL);
+    if (activeId === "org") f.pages.show(ORG);
+    const ipc = new EventEmitter();
+    const sent = [];
+    for (const origin of [ORG, PERSONAL]) {
+      const page = f.pages.contentsFor(origin);
+      page.mainFrame = { url: `${origin}/`, send: (...args) => {
+        sent.push([origin, args[1]]);
+        ipc.emit("desktop:notification-received", { sender: page, senderFrame: page.mainFrame }, args[4]);
+      } };
+    }
+    const delivery = createBannerDelivery({ ipc, pages: () => f.pages, allowed: mainAllows(state), syncBundle: () => true });
+    for (const origin of [ORG, PERSONAL]) {
+      const page = f.pages.contentsFor(origin);
+      ipc.emit("desktop:notification-ready", { sender: page, senderFrame: page.mainFrame }, true);
+    }
+    const deny = (id, origin) => delivery.deliver(id, "deny", { threadId: "t", requestId: "r" }, origin, new AbortController().signal);
+    assert.equal(await deny("mine", PERSONAL), true, `Personal's Deny is delivered (${activeId} on screen)`);
+    assert.equal(await deny("org", ORG), true);
+    assert.equal(await deny("other", OTHER), false);
+    assert.deepEqual(sent, [[PERSONAL, "mine"], [ORG, "org"]]);
+  }
+});
+
+test("a Deny only reaches the accounts this app opens in its current mode", () => {
+  const all = [PERSONAL, ORG, OTHER, "https://unknown.example.test"];
+  const reached = (state, options) => all.filter(mainAllows(state, options));
+  assert.deepEqual(reached({ environments: SAVED, activeId: "local" }), [PERSONAL, ORG, OTHER]);
+  assert.deepEqual(reached({ environments: SAVED, activeId: "org", serverModeId: "org" }), [PERSONAL, ORG]);
+  assert.deepEqual(reached({ environments: SAVED, activeId: "local" }, { companion: {} }), [PERSONAL]);
 });

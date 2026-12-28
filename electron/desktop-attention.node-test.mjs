@@ -490,3 +490,96 @@ test("a Windows action reaches only the posting account even while its page load
   assert.equal(await second, false);
   assert.equal(sent.length, 1);
 });
+
+/** A chat banner with Deny, tapped; the handoff stays open until `answer`. */
+function tappedDeny(options = {}) {
+  const { MacNote, made } = macNotificationClass([]);
+  const store = memoryStore();
+  const taps = [];
+  const attention = createDesktopAttention({
+    platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, onClick: () => {}, store, setTimeout: () => {},
+    onAction: (_id, _action, target, origin, signal) => new Promise((answer) => { taps.push({ target, origin, signal, answer }); }),
+    ...options,
+  });
+  const ask = (id, requestId) => attention.notify({
+    id, title: "Scout", body: requestId, replaceId: "sagax:chat:t1", withdrawKey: `approval:t1:${requestId}`, origin: "https://org.example",
+    actions: [{ type: "button", text: "Deny" }], target: { threadId: "t1", requestId },
+  });
+  ask("n1", "r1");
+  made[0].handlers.action({ actionIndex: 0 });
+  const bodies = () => Object.values(store.value.records).map((rec) => rec.body);
+  return { attention, made, taps, ask, bodies };
+}
+const settled = () => new Promise((done) => setImmediate(done));
+
+test("a newer notification of the same chat does not cancel a Deny on its way", async () => {
+  const { attention, made, taps, bodies } = tappedDeny();
+  attention.notify({ id: "n2", title: "Scout", body: "later news", replaceId: "sagax:chat:t1", target: { threadId: "t1" } });
+  assert.equal(taps[0].signal.aborted, false);
+  assert.deepEqual(bodies().sort(), ["later news", "r1"], "a quit now still remembers the Deny");
+  taps[0].answer(true);
+  await settled();
+  assert.deepEqual(bodies(), ["later news"]);
+  assert.equal(made.length, 2);
+});
+
+test("a replaced Deny that fails comes back beside the newer notification, once per request", async () => {
+  const other = tappedDeny();
+  other.ask("n2", "r2");
+  other.taps[0].answer(false);
+  await settled();
+  assert.deepEqual(other.bodies().sort(), ["r1", "r2"]);
+  assert.equal(other.made.length, 3);
+  assert.notEqual(other.made[2].options.id, "sagax:chat:t1", "the newer notification keeps its place");
+  other.made[2].handlers.action({ actionIndex: 0 });
+  assert.equal(other.taps[1].target.requestId, "r1");
+
+  const same = tappedDeny();
+  same.ask("n2", "r1");
+  same.taps[0].answer(false);
+  await settled();
+  assert.equal(same.made.length, 2, "the newer notification already offers this request's Deny");
+  assert.deepEqual(same.bodies(), ["r1"]);
+});
+
+test("a request settled elsewhere still cancels its Deny after a newer notification", async () => {
+  const { attention, taps, made, bodies } = tappedDeny();
+  attention.notify({ id: "n2", title: "Scout", body: "later news", replaceId: "sagax:chat:t1" });
+  attention.withdraw("approval:t1:r1");
+  assert.equal(taps[0].signal.aborted, true);
+  taps[0].answer(false);
+  await settled();
+  assert.equal(made.length, 2);
+  assert.deepEqual(bodies(), ["later news"]);
+});
+
+test("a restored Personal Deny follows this computer's server to its new port, never to another space", async () => {
+  const store = memoryStore();
+  let local = { key: "/data/a", origin: "http://127.0.0.1:8799" };
+  const launch = () => {
+    const { MacNote, made } = macNotificationClass([]);
+    const origins = [];
+    const attention = createDesktopAttention({
+      platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, store, setTimeout: () => {},
+      onClick: (_id, _target, origin) => origins.push(origin),
+      onAction: (_id, _action, _target, origin) => { origins.push(origin); return false; },
+      localAccount: () => local,
+    });
+    return { attention, made, origins };
+  };
+  const actions = [{ type: "button", text: "Deny" }];
+  const first = launch();
+  first.attention.notify({ id: "n1", title: "Scout", replaceId: "personal", origin: local.origin, actions });
+  first.attention.notify({ id: "n2", title: "Ada", replaceId: "org", origin: "https://org.example", actions });
+  const tap = async () => {
+    const { attention, made, origins } = launch();
+    await attention.adoptDelivered();
+    for (const title of ["Scout", "Ada"]) made.find((note) => note.options.title === title).handlers.action({ actionIndex: 0 });
+    await settled();
+    return origins;
+  };
+  local = { key: "/data/a", origin: "http://127.0.0.1:8800" };
+  assert.deepEqual(await tap(), ["http://127.0.0.1:8800", "https://org.example"]);
+  local = { key: "/data/b", origin: "http://127.0.0.1:8799" };
+  assert.deepEqual(await tap(), [null, "https://org.example"], "another data folder on the old port is not the posting account");
+});

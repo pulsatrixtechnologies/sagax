@@ -153,6 +153,7 @@ export function notificationUrgency(platform, persistent) {
  *   onClick: (id: string, target: object | null, origin?: string | null) => void,
  *   onReply?: (id: string, reply: string, target: object | null, origin?: string | null) => void,
  *   onAction?: (id: string, action: "deny", target: object | null, origin: string | null, signal: AbortSignal) => Promise<boolean> | boolean,
+ *   localAccount?: () => { key: string, origin: string },  this computer's own space now, and its address
  *   icon?: string,
  *   ensureAuthorized?: () => boolean | Promise<boolean>,
  *   store?: { read(): unknown, write(value: object): void },
@@ -168,6 +169,7 @@ export function createDesktopAttention(deps) {
   /** native id → what a click needs after a restart ({id, target, ...}),
    * mirrored to deps.store so the next launch can re-attach or re-post it. */
   const records = new Map();
+  /** native id → the Deny on its way to its account ({nid, controller}). */
   const delivering = new Map();
   let bounceId = null;
   let authAsked = false;
@@ -210,6 +212,7 @@ export function createDesktopAttention(deps) {
           groupId: typeof rec.groupId === "string" && rec.groupId.length <= MAX_ID * 2 ? rec.groupId : "",
           withdrawKey: typeof rec.withdrawKey === "string" && rec.withdrawKey.length <= MAX_ID * 3 ? rec.withdrawKey : "",
           origin: typeof rec.origin === "string" && rec.origin.length <= 500 ? rec.origin : "",
+          ...(typeof rec.local === "string" && rec.local ? { local: rec.local } : {}),
           at: Number.isFinite(rec.at) ? rec.at : 0,
           ...(actions.length ? { actions } : {}),
         });
@@ -220,13 +223,36 @@ export function createDesktopAttention(deps) {
     }
   }
 
+  /** The posting account's address today: this computer's server may answer
+   * on another port since. Null when another local space is open instead. */
+  function accountOrigin(rec) {
+    const local = rec?.local ? deps.localAccount?.() : null;
+    if (!local) return rec?.origin || null;
+    return local.key === rec.local ? local.origin : null;
+  }
+
+  /** A newer notification takes this one's id while its Deny is on its way:
+   * the Deny keeps its record, under an id of its own. */
+  function moveDelivery(nid) {
+    const job = delivering.get(nid);
+    if (!job) return null;
+    const note = kept.get(nid);
+    const rec = records.get(nid);
+    job.nid = `sagax:deny:${now().toString(36)}:${(++seq).toString(36)}`;
+    for (const [map, value] of [[delivering, job], [kept, note], [records, rec]]) {
+      map.delete(nid);
+      if (value) map.set(job.nid, value);
+    }
+    return note;
+  }
+
   /** Let go of one notification: clicked, closed, replaced or withdrawn.
    * `note` guards against a late close event of an object already replaced
    * under the same id. */
   const forget = (nid, note) => {
     if (note && kept.get(nid) !== note) return null;
     const held = kept.get(nid);
-    delivering.get(nid)?.abort();
+    delivering.get(nid)?.controller.abort();
     delivering.delete(nid);
     kept.delete(nid);
     if (records.delete(nid)) persist();
@@ -271,30 +297,32 @@ export function createDesktopAttention(deps) {
     note.on("click", () => {
       forget(nid, note);
       focusWindow();
-      if (rec?.id) deps.onClick(rec.id, rec.target ?? null, rec.origin || null);
+      if (rec?.id) deps.onClick(rec.id, rec.target ?? null, accountOrigin(rec) ?? (rec.origin || null));
     });
     if (hasReply && typeof deps.onReply === "function") {
       note.on("reply", (_event, reply) => {
         forget(nid, note);
         focusWindow();
         const text = typeof reply === "string" ? reply.trim() : "";
-        if (text && rec?.id) deps.onReply(rec.id, text, rec.target ?? null, rec.origin || null);
+        if (text && rec?.id) deps.onReply(rec.id, text, rec.target ?? null, accountOrigin(rec) ?? (rec.origin || null));
       });
     }
     const actions = Array.isArray(rec?.actions) ? rec.actions : [];
     if (actions.length > 0 && typeof deps.onAction === "function") {
       note.on("action", async (event, index) => {
         if (actionIndexOf(event, index) !== 0 || kept.get(nid) !== note || delivering.has(nid)) return;
-        const controller = new AbortController();
-        delivering.set(nid, controller);
+        const job = { nid, controller: new AbortController() };
+        delivering.set(nid, job);
         let received = false;
         try {
-          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, rec.origin || null, controller.signal);
+          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, accountOrigin(rec), job.controller.signal);
         } catch { /* Restore the banner below. */ }
-        if (delivering.get(nid) !== controller) return;
-        delivering.delete(nid);
-        if (received) forget(nid, note);
-        else repost(nid, rec);
+        if (delivering.get(job.nid) !== job) return;
+        delivering.delete(job.nid);
+        // A newer notification of the same request already offers its Deny.
+        const offered = rec.withdrawKey && [...records].some(([other, held]) => other !== job.nid && held.withdrawKey === rec.withdrawKey);
+        if (received || offered) forget(job.nid, note);
+        else repost(job.nid, rec);
       });
     }
     note.on("close", () => {
@@ -361,7 +389,7 @@ export function createDesktopAttention(deps) {
     // and a restart can find it again.
     const nid = request.replaceId || `sagax:n:${request.id || "notice"}:${now().toString(36)}:${(++seq).toString(36)}`;
     if (request.replaceId) {
-      const old = forget(request.replaceId);
+      const old = moveDelivery(request.replaceId) ?? forget(request.replaceId);
       try { old?.close?.(); } catch { /* already gone */ }
       if (typeof Notification.remove === "function") {
         try { Notification.remove(request.replaceId); } catch { /* older Electron */ }
@@ -388,6 +416,7 @@ export function createDesktopAttention(deps) {
       ...(request.hasReply ? { hasReply: true, replyPlaceholder: request.replyPlaceholder } : {}),
       ...(request.actions.length ? { actions: request.actions } : {}),
     });
+    const local = deps.localAccount?.();
     const rec = {
       id: request.id,
       target: request.target,
@@ -397,6 +426,7 @@ export function createDesktopAttention(deps) {
       groupId: request.groupId,
       withdrawKey: request.withdrawKey,
       origin: request.origin,
+      ...(local && request.origin === local.origin ? { local: local.key } : {}),
       at: now(),
       ...(request.actions.length ? { actions: request.actions } : {}),
     };

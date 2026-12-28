@@ -1,3 +1,4 @@
+import { duplicateAccess } from "@/lib/bot-duplicate";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import type { Action } from "./model";
 import { threadsReadOnScreen, peopleDmReadTarget } from "./model";
@@ -39,7 +40,9 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
         case "duplicateBot": {
           const source = stateRef.current.bots.find((b) => b.id === action.botId);
           if (!source) break;
+          const access = duplicateAccess(source, stateRef.current.config);
           const duplicateProfile = {
+            ...access.patch,
             name: `${source.name} copy`,
             title: source.title,
             description: source.description,
@@ -60,12 +63,14 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
             // a private bot's copy stays private; anything else is the default
             ...(source.teamMemorySharing !== undefined && source.teamMemorySharing !== "shared" ? { teamMemorySharing: "private" as const } : {}),
           };
+          const settings = { ...access.create.settings, ...(Object.hasOwn(source, "toolScope") ? { toolScope: source.toolScope } : {}) };
           // A copy of a restricted bot is restricted from its first moment.
           api("/api/bots", {
             method: "POST",
             body: JSON.stringify({
               ...(source.visibility && source.visibility !== "everyone" ? { visibility: source.visibility } : {}),
-              ...(Object.hasOwn(source, "toolScope") ? { settings: { toolScope: source.toolScope } } : {}),
+              ...access.create,
+              ...(Object.keys(settings).length ? { settings } : {}),
             }),
           })
             .then(({ bot }) =>

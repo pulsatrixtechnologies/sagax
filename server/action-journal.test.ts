@@ -10,6 +10,7 @@ import { buildJournal, deciderOf, journalWire, replayable, sealJournal, testRule
 import { reviewCustomRules } from "./rules/custom-rules-review.ts";
 import { JOURNAL_SELF, type JournalEntry } from "../shared/action-journal.ts";
 import type { CustomRule } from "../shared/custom-rules.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 
 const at = (minute: number, second = 0) => new Date(Date.UTC(2026, 9, 26, 12, minute, second)).toISOString();
 
@@ -84,6 +85,89 @@ describe("the Journal of the person's own bots (2026-10-26)", () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((entry) => entry.requestId === "r1")).toMatchObject({ outcome: "failed", ran: "failed", decider: "level" });
     expect(rows.find((entry) => entry.tool === "Read")).toMatchObject({ outcome: "allowed", decider: "no-card", ran: "ran" });
+  });
+
+  it("buildJournal with thousands of decisions and runs across threads grows linearly, and the rows stay the same", () => {
+    const run = (at: string, threadId: string): ActivityRow => ({
+      at, threadId, tool: "Bash", app: null, label: "Ran a command", outcome: "ran",
+    });
+    const stamp = (rows: { rows: JournalRow[] }) => rows.rows.map((entry) => [entry.at, entry.threadId, entry.requestId ?? "", entry.ran ?? "", entry.outcome]);
+
+    // Two runs the same distance away: the one that started first keeps the approval.
+    const tie = buildJournal(input([
+      row({ at: "2026-09-07T09:00:01.000Z", requestId: "r1", summary: "git status", decision: "auto-approved", source: "owner-auto" }),
+    ], { runs: [{ botId: "bot-nova", runs: [run("2026-09-07T09:00:00.000Z", "thr-a"), run("2026-09-07T09:00:02.000Z", "thr-a")] }] }));
+    expect(stamp(tie)).toEqual([
+      ["2026-09-07T09:00:02.000Z", "thr-a", "", "ran", "allowed"],
+      ["2026-09-07T09:00:01.000Z", "thr-a", "r1", "ran", "allowed"],
+    ]);
+
+    // Two approvals, one run: the first one recorded takes it.
+    const compete = buildJournal(input([
+      row({ at: "2026-09-07T09:00:00.000Z", requestId: "r1", summary: "git status", decision: "auto-approved", source: "owner-auto" }),
+      row({ at: "2026-09-07T09:00:02.000Z", requestId: "r2", summary: "git diff", decision: "auto-approved", source: "owner-auto" }),
+    ], { runs: [{ botId: "bot-nova", runs: [run("2026-09-07T09:00:02.100Z", "thr-a")] }] }));
+    expect(stamp(compete)).toEqual([
+      ["2026-09-07T09:00:02.000Z", "thr-a", "r2", "", "allowed"],
+      ["2026-09-07T09:00:00.000Z", "thr-a", "r1", "ran", "allowed"],
+    ]);
+
+    // A nearer run in another thread does not take the approval.
+    const across = buildJournal(input([
+      row({ at: "2026-09-07T09:00:00.000Z", threadId: "t2", requestId: "r2", summary: "git diff", decision: "auto-approved", source: "owner-auto" }),
+      row({ at: "2026-09-07T09:00:00.500Z", threadId: "t1", requestId: "r1", summary: "git status", decision: "auto-approved", source: "owner-auto" }),
+    ], {
+      runs: [
+        { botId: "bot-nova", runs: [run("2026-09-07T09:00:00.000Z", "t1")] },
+        { botId: "bot-nova", runs: [run("2026-09-07T09:00:01.000Z", "t2")] },
+      ],
+    }));
+    expect(stamp(across)).toEqual([
+      ["2026-09-07T09:00:00.500Z", "t1", "r1", "ran", "allowed"],
+      ["2026-09-07T09:00:00.000Z", "t2", "r2", "ran", "allowed"],
+    ]);
+
+    const threads = 80;
+    const perThread = 100;
+    const base = Date.UTC(2026, 8, 7, 9, 0, 0);
+    const decisions: DecisionRow[] = [];
+    const runs: Array<{ botId: string; runs: ActivityRow[] }> = [];
+    for (let t = 0; t < threads; t++) {
+      const threadId = `thr-${t}`;
+      const list: ActivityRow[] = [];
+      for (let i = 0; i < perThread; i++) {
+        const atMs = base + (t * perThread + i) * 60_000;
+        decisions.push(row({ at: new Date(atMs).toISOString(), threadId, requestId: `r-${t}-${i}`, decision: "auto-approved", source: "owner-auto" }));
+        list.push(run(new Date(atMs + 100).toISOString(), threadId));
+      }
+      runs.push({ botId: "bot-nova", runs: list });
+    }
+    runs.push({ botId: "bot-nova", runs: [run(new Date(base).toISOString(), "thr-decoy")] });
+    const largeInput = input(decisions, { runs, max: decisions.length + 2 });
+    buildJournal(input([row({ requestId: "warm", decision: "auto-approved", source: "owner-auto" })]));
+    const started = performance.now();
+    const large = buildJournal(largeInput);
+    const elapsed = performance.now() - started;
+
+    expect(large.truncated).toBe(false);
+    expect(large.rows).toHaveLength(decisions.length + 1);
+    expect(large.rows.find((entry) => entry.requestId === "r-0-0")).toMatchObject({
+      threadId: "thr-0", at: new Date(base).toISOString(), ran: "ran", outcome: "allowed",
+    });
+    expect(large.rows.find((entry) => entry.requestId === "r-79-99")).toMatchObject({
+      threadId: "thr-79", ran: "ran", outcome: "allowed",
+    });
+    expect(large.rows.filter((entry) => !entry.requestId)).toEqual([
+      expect.objectContaining({ threadId: "thr-decoy", decider: "no-card", outcome: "allowed", ran: "ran" }),
+    ]);
+    const folded = large.rows.filter((entry) => entry.requestId);
+    expect(folded).toHaveLength(decisions.length);
+    expect(folded.every((entry) => {
+      const thread = entry.requestId?.split("-")[1];
+      return entry.threadId === `thr-${thread}` && entry.ran === "ran" && entry.outcome === "allowed" && entry.tool === "Bash";
+    })).toBe(true);
+    // A scan of every approval against every run of these 80 threads takes well over this.
+    expect(elapsed).toBeLessThan(hostTimeout(500));
   });
 
   it("carries the tool guard's verdict on agent tools, shadow mode included", () => {

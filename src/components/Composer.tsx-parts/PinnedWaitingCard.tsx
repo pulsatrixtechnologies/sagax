@@ -62,7 +62,7 @@ const FOLDED_TEXT_MAX = 72;
  * the server's list for this conversation, `threadId` the conversation on
  * screen, `fresh` its transcript in the store and `approvals` its live
  * approvals, which add who asked (src/lib/pinned-waiting.ts). */
-export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = [], inlineApprovals = false) {
+export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = [], inlineApprovals = false, inlineQuestions = false) {
   // #4438: an item answered here leaves at once, before the server's list
   // is read again, even when its card lives where the store has not loaded
   // it; the list dropping it forgets it, a failed answer brings it back
@@ -73,7 +73,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const answered = stillListed(answeredHere, served);
   const hidden = stillListed(hiddenHere, served);
   const open = pinnedItemsFrom(served, threadId, fresh, approvals, answered);
-  const waiting = open.filter((item) => !hidden.has(item.key));
+  const questions = inlineQuestions ? open.filter(item => item.kind === "question") : [];
+  const waiting = open.filter((item) => !hidden.has(item.key) && !(inlineQuestions && item.kind === "question"));
   const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
   const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
   // Alike cards fold under the newest. `items` stays the full list so the
@@ -90,6 +91,7 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const current = groups[index]?.visible;
   return {
     items,
+    inlineQuestions: questions,
     // #9817: an item hidden from the pin still waits, so it still counts
     sole: open.length === 1,
     groups,

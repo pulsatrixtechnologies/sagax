@@ -290,7 +290,8 @@ nsis:
   # progress window, never silently (electron/updater.mjs).
   runAfterFinish: true
   # Refreshes the shell's icons after an update, so shortcuts and taskbar
-  # pins that pointed at the replaced Sagax.exe draw its icon again.
+  # pins that pointed at the replaced Sagax.exe draw its icon again, and
+  # grants the install folder the read rights the sandbox needs to launch.
   include: build/installer.nsh
   # Versioned, like the .dmg; one installer for x64 and arm64.
   artifactName: Sagax-${version}-setup.${ext}

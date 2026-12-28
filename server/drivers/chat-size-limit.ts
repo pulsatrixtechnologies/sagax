@@ -11,6 +11,10 @@ const TOO_LARGE = /\b(?:request entity|payload|request) too large\b/i;
 /** Counts that live only in the refusal sentence: "prompt (N tokens) ... in the context (M)". */
 const PROMPT_TOKENS = /prompt \((\d+) tokens\)/;
 const CONTEXT_TOKENS = /in the context \((\d+)\)/;
+/** "maximum context length is N tokens. However, you requested M" (or "your prompt contains M").
+ * "at least N" is not a finished count, and a max_tokens complaint has no "However". */
+const WINDOW_IN_SENTENCE = /\bmaximum context length is (\d+) tokens\. However, (?:you requested|your prompt contains)\b/i;
+const ASKED_IN_SENTENCE = /\byour prompt contains (\d+)|\byou requested (?:about )?(\d+) tokens/i;
 /** Room left for the answer when the provider counted the prompt against its window. */
 const RESEND_WINDOW_SHARE = 0.8;
 
@@ -28,20 +32,21 @@ function counted(value: unknown): number | undefined {
 }
 
 function countedIn(text: string, pattern: RegExp): number | undefined {
-  const match = pattern.exec(text)?.[1];
+  const match = pattern.exec(text)?.slice(1).find((group) => group !== undefined);
   if (match === undefined) return undefined;
   const value = Number(match);
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 /** Share of the refused request that fits the window the provider counted. Structured fields win (n_ctx of
- * n_prompt_tokens). Otherwise the counts in the message text do. Undefined when the prompt is already under the
- * window or the counts are missing, so the caller keeps half the bytes. */
+ * n_prompt_tokens). Otherwise the counts in the message text do, including "maximum context length is N tokens.
+ * However, you requested M". Undefined when the prompt is already under the window or the counts are missing, so
+ * the caller keeps half the bytes. */
 export function shareThatFits(body: string): number | undefined {
   const error = refusalRecord(body);
   const message = typeof error?.message === "string" ? error.message : "";
-  const window = counted(error?.n_ctx) ?? countedIn(message, CONTEXT_TOKENS);
-  const prompt = counted(error?.n_prompt_tokens) ?? countedIn(message, PROMPT_TOKENS);
+  const window = counted(error?.n_ctx) ?? countedIn(message, CONTEXT_TOKENS) ?? countedIn(message, WINDOW_IN_SENTENCE);
+  const prompt = counted(error?.n_prompt_tokens) ?? countedIn(message, PROMPT_TOKENS) ?? countedIn(message, ASKED_IN_SENTENCE);
   if (window === undefined || prompt === undefined || prompt < window) return undefined;
   return window / prompt * RESEND_WINDOW_SHARE;
 }

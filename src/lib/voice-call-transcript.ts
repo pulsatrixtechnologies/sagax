@@ -13,7 +13,11 @@ export interface SpokenLine {
   role: "user" | "bot";
   /** Room replies name the member. A 1:1 bot line leaves this empty. */
   name?: string;
+  /** What the card shows. */
   text: string;
+  /** What Copy writes: the message as sent, so a link keeps its address, like
+   * the bubble's Copy. A live line, never copied, has none. */
+  source?: string;
 }
 
 export interface VoiceCallCardModel {
@@ -114,11 +118,12 @@ const wordsOf = (message: Message): string | undefined =>
 export function spokenLines(messages: readonly Message[]): SpokenLine[] {
   const lines: SpokenLine[] = [];
   for (const message of messages) {
+    const source = message.text?.trim();
     const text = wordsOf(message)?.trim();
-    if (!text || (message.role !== "user" && message.role !== "bot") || message.kind !== "text") continue;
+    if (!source || !text || (message.role !== "user" && message.role !== "bot") || message.kind !== "text") continue;
     if (message.role === "user" && message.voiceCall?.continues && lines.at(-1)?.role === "user") {
       const previous = lines.at(-1)!;
-      lines[lines.length - 1] = { ...previous, id: message.id, text };
+      lines[lines.length - 1] = { ...previous, id: message.id, text, source };
       continue;
     }
     lines.push({
@@ -126,6 +131,7 @@ export function spokenLines(messages: readonly Message[]): SpokenLine[] {
       role: message.role,
       ...(message.role === "bot" && message.from?.name ? { name: message.from.name } : {}),
       text,
+      source,
     });
   }
   return lines;
@@ -177,7 +183,7 @@ export function voiceCallDurationMs(
 }
 
 export function voiceCallTranscriptText(lines: readonly SpokenLine[], you: string, bot: string): string {
-  return lines.map((line) => `${line.role === "user" ? you : (line.name || bot)}: ${line.text}`).join("\n");
+  return lines.map((line) => `${line.role === "user" ? you : (line.name || bot)}: ${line.source ?? line.text}`).join("\n");
 }
 
 /** The card's date stamp uses the lines actually on screen. The model still

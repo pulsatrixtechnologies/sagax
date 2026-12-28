@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { placeRowView } from "../shared/place-view.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { cloudHomePrompt } from "./system-prompt.ts";
 import { CONTROL_BUSY, CONTROL_REFUSAL_PLAIN, controlRefusal, createControlClient } from "./control-client.ts";
@@ -873,6 +874,60 @@ describe("Group Local VM ownership on the real isolated server", () => {
       await api("PUT", "/api/config", { box: { token: "" } });
     }
   }, 45_000);
+
+  it.each(["direct", "room", "screenless", "failed direct", "failed room"])("defers startup until a desktop action in a %s routine", async kind => {
+    const { bots, group } = await room();
+    vmState({ containers: ["shared"], stopped: ["shared"] });
+    const { routine } = await api("POST", "/api/routines", {
+      botId: bots[0].id, name: "Morning review", prompt: "Review the plan.",
+      ...(kind.endsWith("room") ? { target: "room-goal", groupId: group.id, durationMinutes: 30 } : {}),
+      schedule: { type: "once", at: Date.now() + 600_000 }, enabled: false,
+    });
+    const { run } = await api("POST", `/api/routines/${routine.id}/run`);
+    try {
+      const dispatch = await dump() as {
+        mcpConfig: { mcpServers: { agents: { env: { SAGAX_THREAD_ID: string } } } };
+      };
+      const mounted = computer(dispatch);
+      const actions = () => JSON.parse(readFileSync(stateFile, "utf8")).actions ?? [];
+      expect(actions()).toEqual([]);
+      expect(mounted.args).toContain("--defer");
+      if (kind === "screenless") {
+        writeFileSync(finishFile, "finish");
+        await until(() => api("GET", "/api/routines"), result =>
+          result.runs.find((item: { id: string }) => item.id === run.id)?.status === "completed");
+        expect(actions()).toEqual([]);
+        return;
+      }
+      if (kind.startsWith("failed")) {
+        vmState({ failed: true });
+        expect((await check(mounted)).held).toBe(true);
+        const { messages } = await api("GET", `/api/threads/${dispatch.mcpConfig.mcpServers.agents.env.SAGAX_THREAD_ID}/messages?limit=60`);
+        const errors = messages.filter((message: any) => message.tool?.name?.startsWith("error:"));
+        expect(errors).toHaveLength(1);
+        expect(errors[0].tool.place).toMatchObject({
+          state: "place-failed", source: kind.endsWith("room") ? "room" : "works-on",
+          params: { bot: bots[0].name, cause: expect.stringContaining("Fixture desktop unavailable") },
+        });
+        expect(errors[0].tool.name).toContain("Fixture desktop unavailable");
+        const view = placeRowView(errors[0].tool.place, { role: "admin" });
+        expect(view.action?.id).toBe(kind.endsWith("room") ? undefined : "open-computer-panel");
+        return;
+      }
+      vmState({ containers: ["shared"], stopped: ["shared"], holdStart: true });
+      const pending = await check(mounted);
+      vmState({ containers: ["shared"], stopped: ["shared"] });
+      expect(pending).toMatchObject({ held: true, blockedReason: expect.stringMatching(/Local VM is .*starting/) });
+      const first = await check(mounted);
+      expect(first.held, first.blockedReason).toBe(false);
+      expect(await check(mounted)).toMatchObject({ held: false });
+      expect(actions()).toEqual([{ action: "start", target: "shared" }]);
+    } finally {
+      writeFileSync(finishFile, "finish");
+      await idle(bots[0].id);
+      await api("DELETE", `/api/routines/${routine.id}`);
+    }
+  }, 60_000);
 
   it("releases a failed readiness claim so the bot and room can run again", async () => {
     const { bots, group } = await room();

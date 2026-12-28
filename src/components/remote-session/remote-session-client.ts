@@ -1,4 +1,5 @@
 // Browser calls for one Tailcat session. The address never travels here.
+import type { RemoteSessionOs } from "../../../shared/remote-session";
 import type { RemoteListing } from "../../../shared/remote-files";
 import { api, ApiError } from "@/state/store";
 
@@ -7,6 +8,10 @@ const sessionPath = (botId: string, id: string, action: string) =>
 
 function failure(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function setRemoteSessionOs(botId: string, id: string, os: RemoteSessionOs) {
+  return api(sessionPath(botId, id, "os"), { method: "POST", body: JSON.stringify({ os }) });
 }
 
 export async function closeRemoteSession(botId: string, id: string): Promise<string | null> {

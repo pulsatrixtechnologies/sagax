@@ -5,7 +5,7 @@
 // request folds to its outcome and stays in its place until the tray closes.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters } from "../../../shared/approvals-inbox";
+import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters, type InboxRoomMessage } from "../../../shared/approvals-inbox";
 import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
 import { useSharedClock } from "@/lib/shared-clock";
 import { useJournal } from "@/lib/action-journal";
@@ -14,6 +14,8 @@ import { t } from "@/lib/i18n";
 import { inboxWaitingTotal, useInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
 import { closeInboxTray, type InboxTrayOpen } from "@/lib/inbox-tray";
 import { readableErrorMessage } from "@/lib/readable-error";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useUiCustomize } from "../ui-customize";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openNotificationTarget, type Bot } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
@@ -34,6 +36,8 @@ export interface InboxOutcome {
   decision: InboxDecision;
   /** the answer in words, when the card gave one */
   detail?: string;
+  /** after "Always allow" on a card whose yes covers its words: whether a rule was kept (D-20261226-002) */
+  ruleKept?: boolean;
 }
 
 /** One line of the Waiting stack: a request, its outcome once answered, or one of the app's notices.
@@ -123,6 +127,9 @@ export interface InboxTrayList {
   ignored: readonly InboxApproval[];
   shown: readonly InboxApproval[];
   stack: readonly InboxStackItem[];
+  sections: readonly string[];
+  messages: readonly InboxRoomMessage[];
+  openMessage: (row: InboxRoomMessage) => void;
   /** opens or closes the group a request heads [D-20261212-104] */
   toggleGroup: (head: string) => void;
   /** the requests that were not there on the previous read: their row slides in */
@@ -142,7 +149,7 @@ export interface InboxTrayList {
   setJournalDays: (days: number) => void;
   bulk: InboxBulk;
   changingIgnore: string | null;
-  onDecided: (entry: InboxApproval, decision: InboxDecision, detail?: string) => void;
+  onDecided: (entry: InboxApproval, decision: InboxDecision, detail?: string, ruleKept?: boolean) => void;
   onDecideFailed: (key: string) => void;
   changeIgnored: (entry: InboxApproval, ignored: boolean) => Promise<void>;
   restoreAll: () => Promise<void>;
@@ -201,10 +208,15 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
   const [answered, setAnswered] = useState<Map<string, number>>(new Map());
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [outcomes, setOutcomes] = useState<Map<string, InboxOutcome>>(new Map());
-  const active = useMemo(() => sortInbox((data?.pending ?? []).filter((entry) => {
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const sections = (customize.active ? customize.draft : layout).zones.inbox.order;
+  const pending = useMemo(() => [...new Map(data?.pending.map(row => [row.key, row])).values()], [data]);
+  const active = useMemo(() => sortInbox(pending.filter((entry) => {
+    if (!sections.includes(entry.kind === "handoff" ? "work" : "requests")) return false;
     const at = answered.get(entry.key);
     return at === undefined || now - at > ANSWERED_HIDE_MS;
-  })), [data, answered, now]);
+  })), [pending, answered, now, sections]);
   const ignored = useMemo(() => sortInbox(data?.ignored ?? []), [data]);
   const all = viewingIgnored ? ignored : active;
   const shown = useMemo(() => filterInbox(all, filters), [all, filters]);
@@ -218,8 +230,10 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     // D-20261212-104: requests that ask the same thing sit under the newest one; none leaves the list for good
     const placed = placeInboxGroups(requests, (item) => (item.kind === "request" ? item.entry : null), openGroups, selected)
       .map(({ item, fold, under }): InboxStackItem => (item.kind === "request" && (fold || under) ? { ...item, ...(fold ? { fold } : {}), ...(under ? { under } : {}) } : item));
+    const index = (row: InboxStackItem) => sections.indexOf(row.kind === "request" && row.entry.kind === "handoff" ? "work" : "requests");
+    placed.sort((a, b) => index(a) - index(b));
     return [...placed, ...notices.map((notice): InboxStackItem => ({ key: noticeKey(notice), kind: "notice", notice }))];
-  }, [shown, outcomes, notices, filters, viewingIgnored, openGroups, selected]);
+  }, [shown, outcomes, notices, filters, viewingIgnored, openGroups, selected, sections]);
   const listed = useMemo(() => stack.flatMap((item) => (item.kind === "request" ? [item.entry] : [])), [stack]);
   const keys = useMemo(() => stack.filter((item) => item.kind !== "outcome").map((item) => item.key), [stack]);
   const keysRef = useRef(keys);
@@ -228,8 +242,8 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
   // Something is always open while the stack has something to answer.
   useEffect(() => {
     if (!data || (selected && keys.includes(selected))) return;
-    setSelected(keys[0] ?? null);
-  }, [data, keys, selected]);
+    setSelected(stack.find(item => item.kind === "request" && item.entry.kind !== "handoff")?.key ?? keys[0] ?? null);
+  }, [data, keys, selected, stack]);
   // Forget answered cards the server no longer lists.
   useEffect(() => {
     if (!data) return;
@@ -251,8 +265,8 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     setAnswered((was) => new Map(was).set(key, Date.now()));
     setSelected((was) => (was === key ? selectionAfterRemoval(keysRef.current, key) : was));
   }, []);
-  const onDecided = useCallback((entry: InboxApproval, decision: InboxDecision, detail?: string) => {
-    setOutcomes((was) => new Map(was).set(entry.key, { entry, decision, ...(detail ? { detail } : {}) }));
+  const onDecided = useCallback((entry: InboxApproval, decision: InboxDecision, detail?: string, ruleKept?: boolean) => {
+    setOutcomes((was) => new Map(was).set(entry.key, { entry, decision, ...(detail ? { detail } : {}), ...(ruleKept === undefined ? {} : { ruleKept }) }));
     settle(entry.key);
     void refresh();
   }, [settle, refresh]);
@@ -323,7 +337,8 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     else dispatch({ type: "interrupt", botId: entry.botId, threadId: entry.threadId });
   };
 
-  const waiting = (data?.count ?? data?.pending.length ?? 0) - (data?.pending.filter((entry) => answered.has(entry.key)).length ?? 0);
+  const messages = data?.messages ?? [];
+  const waiting = (data?.count ?? pending.length + messages.length) - pending.filter(entry => answered.has(entry.key)).length;
   return {
     filters, patch,
     clearFilters: () => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab, q: was.q })),
@@ -334,6 +349,9 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     journalError: Boolean(journal.error),
     now, bots,
     scopes: data?.scopes ?? { org: false, team: false },
+    sections,
+    messages: filters.scope === "all" && !filters.bot && !filters.kind && !filters.risky ? messages : [],
+    openMessage: row => open({ botId: row.groupId, threadId: row.threadId, cardId: row.messageId }),
     all, ignored, shown, stack, toggleGroup, arrived, keys, selected, setSelected,
     current: shown.find((entry) => entry.key === selected) ?? null,
     pendingCount: inboxWaitingTotal(waiting, notices),

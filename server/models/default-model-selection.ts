@@ -27,6 +27,8 @@ export interface DefaultSelectionContext {
   company?: (instanceId: string) => boolean;
   /** Why the organisation's desktop policy refuses an instance for bots. */
   refusal?: (instance: SelectableInstance) => string | undefined;
+  /** The model a vendor names in place of one it has shut down, on a connection at that vendor's own address. */
+  replacement?: (model: string, instanceId: string) => string | null;
 }
 
 const claudeFirst = (instances: readonly SelectableInstance[]) =>
@@ -62,7 +64,9 @@ export function localOnlyEngine(instance: SelectableInstance): boolean {
  * gets (computer-engine-removal.ts): one picker for both.
  *
  * A saved choice is intentional: an unavailable provider or removed model
- * sends new bots to setup instead of silently changing their provider.
+ * sends new bots to setup instead of silently changing their provider. A saved
+ * model that provider no longer has gives way only to the replacement its
+ * vendor names.
  * Without one, an engine that can run a turn now wins (Claude first), then the
  * first available one. On an enrolled desktop a working personal engine
  * still beats a Company one, so billing stays the person's explicit choice. */
@@ -73,20 +77,22 @@ export function selectDefaultModelSelection(
 ): ModelSelection {
   if (preferred && (preferred.instanceId || preferred.model)) {
     const instance = instances.find((candidate) => candidate.instanceId === preferred.instanceId);
+    const offered = (id: string) => Boolean(id.trim()) && (instance?.models.default === id || instance?.models.options.some((option) => option.id === id) === true);
+    const named = instance ? context.replacement?.(preferred.model, preferred.instanceId) ?? null : null;
+    const model = offered(preferred.model) ? preferred.model : named && offered(named) ? named : "";
     if (
       instance?.snapshot.state !== "available" ||
       instance.enabled === false ||
       signedOut(instance) ||
-      !preferred.model.trim() ||
+      !model ||
       // An organisation that disallows the saved engine makes it unusable,
       // exactly like an unavailable one: setup, never another provider.
       context.refusal?.(instance) !== undefined ||
-      (preferred.variant !== undefined && !instance.capabilities?.modelVariants) ||
-      !(instance.models.default === preferred.model || instance.models.options.some((model) => model.id === preferred.model))
+      (preferred.variant !== undefined && !instance.capabilities?.modelVariants)
     ) {
       return { instanceId: "", model: "" };
     }
-    const selection = { ...preferred };
+    const selection = { ...preferred, model };
     // A saved effort can outlive driver support. Keep the intentional model,
     // but let the provider use its own effort default instead of failing turn 1.
     if (selection.effort && !effortAcceptedByEngine(selection.effort, instance.capabilities?.effortLevels ?? [])) delete selection.effort;

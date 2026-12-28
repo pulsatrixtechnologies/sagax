@@ -327,7 +327,9 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   arguments on the Perspicax relay (`server/perspicax/perspicax-mcp.ts`,
   `voiceToolCall` in `server/telephony-guard.ts`, `placeArgsFromVoiceCall`
   in `shared/outbound-call.ts`): the same card, AI disclosure, pilot and
-  do-not-call list. A dry run and the harness's own call go as they are.
+  do-not-call list. In a turn that something from outside woke, a call that
+  would leave with no card of its own asks first, once whichever tool asked
+  (`docs/code/reach.md`). A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
   `business/server/outbound/outbound-voice-call-parity.test.ts`.
@@ -549,7 +551,9 @@ covered by `server/meetings/*.test.ts` and `server/routes/meetings.test.ts`:
   the bot's own browser profile. No audio and no transcript file is written:
   the text lives in memory, then in the bot's summary turn. Only
   `DATA_DIR/meetings/live.json` (ids of running meetings, 0600) is kept.
-- The transcript reaches the bot's summary turn behind `wrapUntrusted`.
+- The transcript reaches the bot's summary turn behind `wrapUntrusted`. Nothing
+  tells whose voice each line is, so that turn asks before each action
+  (D-20261226-008, `docs/code/reach.md`).
 - Speech to text follows the person's Settings > Voice `stt` choice (and the
   bot's own), with the same key order and fallback as dictation
   (`resolveMeetingTranscriber` in `server/voice/voice-mode.ts`, #5416): xAI,
@@ -861,6 +865,12 @@ config at its new id. Tests: `scripts/voice-probe/probe.test.ts`.
 
 ## Voice notes, microphone choice, logs and feedback (2026-10-16)
 
+- Whole 16 kHz mono PCM turns for `/voice/transcribe` travel as 64 kbit/s
+  IMA ADPCM on the web and Apple clients. The server checks the decoded
+  size before expanding to WAV for the selected provider. HTTP 415 from an
+  older server prompts one retry with the original WAV. Later turns to that
+  server use WAV directly for the rest of the session. Streaming audio,
+  local playback and the attached recording keep their original formats.
 - Voice notes (+ > Record a voice note, `src/components/useVoiceNoteRecorder.ts`,
   `src/lib/voice-note.ts`): a 16 kHz WAV from the window's own microphone,
   uploaded through `/api/files` like any audio file (`<attached-file>`, name
@@ -944,6 +954,12 @@ for that bot, xAI or OpenAI (`WatchTalk.offersHold`: `available` of
 credits included). The watch has no speech recognizer of its own (no Speech
 framework on watchOS). Tests: `ios/Tests/CompanionCoreTests/WatchTalkTests.swift`.
 Debug captures: `-watch-demo chat -watch-demo-talk <step>`.
+
+## Apple Watch cards (2026-12-08, #6826)
+
+The watch draws what a bot or the phone fills, in a stack in front of the
+kept bot's hub, in that bot's accent. An unknown template still shows its
+title.
 
 ## Apple Watch: the inbox is a card stack, the wait shows typing (2026-12-08, #6915)
 

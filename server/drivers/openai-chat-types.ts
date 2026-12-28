@@ -1,6 +1,6 @@
 import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { DriverCreateInput, ModelCatalog, SendTurnInput } from "../contracts.ts";
-import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
+import { type ChatToolDefinition, type ChatToolSession } from "./chat-mcp-tools.ts";
 import { type ChatToolCall } from "./openai-chat-protocol.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import type { ModelEffortFacts } from "../../shared/model-capabilities.ts";
@@ -115,6 +115,11 @@ export interface RuntimeOptions<Config> {
    * text-only model keeps the computer and browser tools, whose snapshots
    * and page reads are text, but never receives a screenshot or attachment. */
   imageInput?: (model: string) => boolean;
+  /** Whether a model listens (takes the recording in). Default: none does,
+   * so a model whose row says nothing keeps the transcript it had. When
+   * set, a turn's `audios` ride as structured audio parts to the models
+   * that answer true (openai-compat reads the row's modalities). */
+  audioInput?: (model: string) => boolean;
   /** Smaller models sometimes announce a step ("Checking the page first —")
    * and end the turn without calling a tool. When set, such a reply gets one
    * nudge per turn to act; a question, or anything longer, ends the turn. */
@@ -124,7 +129,8 @@ export interface RuntimeOptions<Config> {
    * ending the turn on it, end its reply on its chat template's end markers
    * (CHAT_STOP_SEQUENCES), and watch its wait from the first byte of the
    * answer, inside `localFirstByteTimeoutMs` before that byte (#5915). Hosted
-   * models stay unchanged. */
+   * models stay unchanged. Such a model also gets the one announced-action
+   * retry (`nudgeAnnouncedAction`), even when its driver left that flag unset. */
   localModel?: boolean;
   /** How long a local server may take to start its answer: its own queue and a
    * cold prompt run inside this bound, while `timeoutMs` only watches the
@@ -150,3 +156,32 @@ export interface RuntimeOptions<Config> {
   /** Told when a model is refused that way, so the catalog drops it. */
   onModelUnsupported?: (model: string) => void;
 }
+
+export type OpenAIChatTurnState = {
+  tools: ChatToolSession | undefined;
+  mountIntegrations: SendTurnInput["integrations"] | undefined;
+  toolsFp: string;
+  toolsReused: boolean;
+  usage: Usage;
+  hasUsage: boolean;
+  /** Sum of the provider's own per-call costs. Null when none reported one. */
+  costUsd: number | null;
+  /** Sum of cached input tokens, once any call reported the split. */
+  cachedInput?: number;
+  ok: boolean;
+  stopReason: string | null;
+  failure: string | undefined;
+  toolFailed: boolean;
+  toolStopped: boolean;
+  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
+  refusedAfterReply: boolean;
+  correctiveRounds: number;
+  denials: string[];
+  seenCalls: Set<string>;
+  nudged: boolean;
+  repeatedRejection: boolean;
+  unread: Array<{ text: string; steerId?: string }>;
+  /** Steering texts delivered into this turn, for the cap handoff. */
+  deliveredAsides: string[];
+  model: string;
+};

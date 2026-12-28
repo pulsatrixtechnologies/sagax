@@ -10,11 +10,15 @@ final class BotRemoteSessionsModel: ObservableObject {
     @Published private(set) var catalog: [UnattendedHostRow] = []
     @Published private(set) var attached: [UnattendedHostRow] = []
 
-    private let botId: String
+    let bot: Bot
+    private var botId: String { bot.id }
+    @Published var viewer: RemoteSessionView?
+    @Published var failure: String?
+    private var opening = false
     private var client: CompanionClient?
     private var loop: Task<Void, Never>?
 
-    init(botId: String) { self.botId = botId }
+    init(bot: Bot) { self.bot = bot }
 
     func start(client: CompanionClient?) {
         self.client = client
@@ -49,10 +53,7 @@ final class BotRemoteSessionsModel: ObservableObject {
     }
 
     func attach(hostId: String) async {
-        guard let client else { return }
-        _ = try? await client.attachBotRemoteHost(botId: botId, hostId: hostId)
-        _ = try? await client.openBotRemoteHost(botId: botId, hostId: hostId)
-        await refresh()
+        await open(hostId: hostId, attach: true)
     }
 
     func detach(hostId: String) async {
@@ -61,10 +62,24 @@ final class BotRemoteSessionsModel: ObservableObject {
         await refresh()
     }
 
-    func open(hostId: String) async {
-        guard let client else { return }
-        _ = try? await client.openBotRemoteHost(botId: botId, hostId: hostId)
-        await refresh()
+    func open(hostId: String, attach: Bool = false) async {
+        guard let client, !opening else { return }
+        opening = true
+        defer { opening = false }
+        do {
+            if attach { try await client.attachBotRemoteHost(botId: botId, hostId: hostId) }
+            let code = try await client.openBotRemoteHost(botId: botId, hostId: hostId)
+            for _ in 0..<60 {
+                guard loop != nil, !Task.isCancelled else { return }
+                let rows = try await client.botRemoteSessions(botId: botId)
+                if let row = RemoteWire.match(code, in: rows) {
+                    await openSession(row)
+                    return
+                }
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            failure = String(localized: "This computer is offline.")
+        } catch { failure = error.localizedDescription }
     }
 
     func end(_ view: RemoteSessionView) async {
@@ -75,7 +90,10 @@ final class BotRemoteSessionsModel: ObservableObject {
 
     func openSession(_ view: RemoteSessionView) async {
         guard let client else { return }
-        try? await client.focusBotRemoteSession(botId: botId, sessionId: view.id)
+        do {
+            try await client.focusBotRemoteSession(botId: botId, sessionId: view.id)
+            if loop != nil { viewer = view }
+        } catch { failure = error.localizedDescription }
     }
 }
 
@@ -85,31 +103,36 @@ struct BotPanelRemoteSessions: View {
     @ObservedObject var model: BotRemoteSessionsModel
 
     var body: some View {
-        if !model.temporary.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 16))
-                        .foregroundStyle(theme.inkSecondary)
-                    Text("Remote sessions")
-                        .font(theme.font(13))
-                        .foregroundStyle(theme.inkSecondary)
-                }
-                .accessibilityIdentifier("desktop-panel-remote-sessions-header")
+        // Keep the polling task and the cover mounted even when a refresh has no rows.
+        VStack(spacing: 0) {
+            if !model.temporary.isEmpty { sessionList }
+        }
+        .modifier(RemoteViewerPresentation(model: model))
+    }
 
-                VStack(spacing: 0) {
-                    ForEach(Array(model.temporary.enumerated()), id: \.element.id) { index, row in
-                        remoteRow(row)
-                        if index < model.temporary.count - 1 {
-                            Divider().overlay(theme.hairline50)
-                        }
+    private var sessionList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 16))
+                    .foregroundStyle(theme.inkSecondary)
+                Text("Remote sessions")
+                    .font(theme.font(13))
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .accessibilityIdentifier("desktop-panel-remote-sessions-header")
+            VStack(spacing: 0) {
+                ForEach(Array(model.temporary.enumerated()), id: \.element.id) { index, row in
+                    remoteRow(row)
+                    if index < model.temporary.count - 1 {
+                        Divider().overlay(theme.hairline50)
                     }
                 }
-                .background(theme.card, in: RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous).strokeBorder(theme.hairline50, lineWidth: 1))
             }
-            .accessibilityIdentifier("desktop-panel-remote-sessions")
+            .background(theme.card, in: RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: theme.radiusXl, style: .continuous).strokeBorder(theme.hairline50, lineWidth: 1))
         }
+        .accessibilityIdentifier("desktop-panel-remote-sessions")
     }
 
     private func remoteRow(_ view: RemoteSessionView) -> some View {
@@ -156,5 +179,19 @@ struct BotPanelRemoteSessions: View {
             parts.append(String(format: String(localized: "Ends at %@"), formatter.string(from: date)))
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+struct RemoteViewerPresentation: ViewModifier {
+    @ObservedObject var model: BotRemoteSessionsModel
+
+    func body(content: Content) -> some View {
+        content.themedFullScreenCover(item: $model.viewer) { row in
+            // The live roster can be empty during a refresh. ComputerView follows updates itself.
+            ComputerView(bot: model.bot, remoteSession: row)
+        }
+        .alert("Remote sessions", isPresented: Binding(
+            get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }
+        )) { Button("OK") { model.failure = nil } } message: { Text(model.failure ?? "") }
     }
 }

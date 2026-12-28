@@ -23,6 +23,11 @@ async function settleBotActCard(
   await host.answeringCardAs(auth, threadId, requestId, async () => {
     settled = await host.finishBotAct(threadId, requestId, behavior, auth, unread ? undefined : rule, shownOfCard(host, threadId, via === "call", unread));
   }, via);
+  // "Always allow" that kept nothing: the receipt says so (D-20261226-002)
+  if (unread && rule && settled && settled.status < 400) {
+    const row = host.store.messagesFor(threadId).find((message: any) => message.card?.requestId === requestId);
+    if (row?.card?.answered === "allow") host.store.patchMessage(threadId, row.id, { card: { ...row.card, ruleKept: false } });
+  }
   return settled ?? { status: 409, body: { error: "The request is no longer open." } };
 
 }

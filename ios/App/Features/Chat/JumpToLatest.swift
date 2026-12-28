@@ -29,8 +29,23 @@ final class BottomFollow: ObservableObject {
     /// app froze on opening a conversation under a tall earlier topic (#10147).
     var endAnchored = false
 
+    /// Duet [M-20261222-002]: a thread that follows its end rests on it, to
+    /// the point. SwiftUI's own update of the scroll view and a scroll to the
+    /// newest row place the same thread a pixel or two apart; with this on,
+    /// an offset within a point of the end is put on the end where it is set
+    /// (`TranscriptScrollPin.settleOffset`). Less than a point: no row is
+    /// drawn by it, so it is not a second mover in the layout pass (#10147).
+    var settlesAtEnd = false
+    private var settledThisTurn = 0
+
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
+
+    /// The reader is well away from the end: Duet's bottom bar folds. A wider
+    /// step than `following`, with room between the two, so the bar never
+    /// flickers where a finger rests.
+    /// Kept apart: only the bars draw again when it turns, never the conversation.
+    let reading = DuetReading()
 
     /// Set by `hold()`: the end does not re-arm the follow on its own, and
     /// the transcript was moved by the app, not left by the reader, so no
@@ -62,6 +77,10 @@ final class BottomFollow: ObservableObject {
 
     func attach(_ view: UIScrollView) {
         guard scrollView !== view else { return }
+        // A pending correction belongs to the old scroll view. Let the new
+        // transcript start its own wait immediately.
+        landing?.cancel()
+        landing = nil
         observations = []
         scrollView = view
         view.panGestureRecognizer.addTarget(self, action: #selector(dragged(_:)))
@@ -69,6 +88,7 @@ final class BottomFollow: ObservableObject {
             MainActor.assumeIsolated {
                 self?.check(scroll)
                 self?.rescueBlank(scroll)
+                self?.settleAtEnd(scroll)
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
@@ -82,6 +102,7 @@ final class BottomFollow: ObservableObject {
                 // offset past the content without the offset moving
                 self?.rescueBlank(scroll)
                 self?.lookAgainOnceStill(scroll)
+                self?.landOnceStill(scroll)
             }
         })
         // The keyboard, a strip above the message bar or a rotation changes
@@ -96,6 +117,7 @@ final class BottomFollow: ObservableObject {
         })
         watchTextSize(view)
         pinToBottomIfFollowing(view)
+        landOnceStill(view)
     }
 
     private var viewport: CGSize = .zero
@@ -106,6 +128,7 @@ final class BottomFollow: ObservableObject {
         let old = viewport, size = scroll.bounds.size
         guard size != old else { return }
         viewport = size
+        landOnceStill(scroll)
         guard old.height > 0, !FormCardStore.shared.isEditing else { return }
         if let y = TranscriptScrollPin.resizeOffset(
             Self.geometry(scroll), previousHeight: old.height, sameWidth: old.width == size.width,
@@ -160,11 +183,19 @@ final class BottomFollow: ObservableObject {
 
     private func distance(_ scroll: UIScrollView) -> CGFloat {
         let visibleBottom = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
-        return scroll.contentSize.height - visibleBottom
+        let remaining = scroll.contentSize.height - visibleBottom
+        guard settlesAtEnd else { return remaining }
+        // Pulling past the top is rubber-banding. On a fitting Duet thread
+        // it used to break follow and fold the bars despite there being no
+        // earlier content to read. Count only the scrollable distance.
+        let frame = Self.geometry(scroll)
+        return min(remaining, frame.endOffset - frame.topOffset)
     }
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
+        let left = distance(scroll)
+        if reading.away ? left < 24 : left > 60 && !following { reading.away.toggle() }
         let arrived = arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold)
         guard !following, !held else { return }
         if arrived { following = true } else { lookAgainOnceStill(scroll) }
@@ -190,6 +221,56 @@ final class BottomFollow: ObservableObject {
             }
             self?.stillCheck = nil
         }
+    }
+
+    private var landing: Task<Void, Never>?
+
+    /// SwiftUI's own anchor can stop short of the end: the rows it drew turn out
+    /// taller than their estimates (an approval card, an earlier topic that
+    /// loads above, a rotation) and the newest message stays under the message
+    /// bar, with no jump button since the transcript still counts as followed.
+    /// Nothing may move inside its layout pass (`endAnchored`), so the end is
+    /// looked for once the transcript stands still, a few times at most.
+    private func landOnceStill(_ scroll: UIScrollView) {
+        guard endAnchored, following, !held, landing == nil else { return }
+        landing = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            var moves = 0
+            while !Task.isCancelled, let self, let scroll, self.endAnchored,
+                  self.following, !self.held, moves < Self.landings {
+                let now = Self.geometry(scroll)
+                if now == seen {
+                    guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
+                          let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
+                    else { break }
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+                    moves += 1
+                }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            if !Task.isCancelled { self?.landing = nil }
+        }
+    }
+
+    /// How many times one wait may move the transcript: rows drawn by a move
+    /// change the height again, and a height that never settles must not turn
+    /// into a loop.
+    private static let landings = 4
+
+    /// With `settlesAtEnd`: a followed transcript a fraction of a point off
+    /// its end is put on it, at most three times in one turn of the run loop
+    /// (whoever keeps answering after that is left the last word).
+    private func settleAtEnd(_ scroll: UIScrollView) {
+        guard settlesAtEnd, following, !held, settledThisTurn < 3,
+              let y = TranscriptScrollPin.settleOffset(Self.geometry(scroll), userScrolling: Self.userScrolling(scroll)) else { return }
+        if settledThisTurn == 0 {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.settledThisTurn = 0 }
+            }
+        }
+        settledThisTurn += 1
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
     }
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
@@ -262,11 +343,14 @@ struct BottomFollowProbe: UIViewRepresentable {
     let model: BottomFollow
     /// The scroll view is anchored to its bottom edge by SwiftUI.
     let endAnchored: Bool
+    /// Duet: the followed thread rests on its end, to the point.
+    var settlesAtEnd = false
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
         view.model = model
         model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.isUserInteractionEnabled = false
         return view
     }
@@ -274,6 +358,7 @@ struct BottomFollowProbe: UIViewRepresentable {
     func updateUIView(_ view: ProbeView, context: Context) {
         view.model = model
         model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.attachIfPossible()
     }
 

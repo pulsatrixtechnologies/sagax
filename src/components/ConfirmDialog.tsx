@@ -1,6 +1,7 @@
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useActiveDialog } from "@/lib/active-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { DANGER_PILL, DIALOG, PILL, PRIMARY_PILL } from "./SettingsPrimitives";
@@ -35,9 +36,11 @@ export interface ConfirmDialogProps {
 /** In-app replacement for window.confirm: backdrop, focus trap, Escape
  * cancels, Cancel focused by default so a stray Enter never confirms.
  * Portalled to <body> because the sidebar translates below md and would
- * otherwise become the containing block. */
+ * otherwise become the containing block, or into the open native modal dialog,
+ * which would leave a confirmation on <body> behind it and inert (#11227). */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { open, onCancel, returnFocusRef } = props;
+  const modal = useActiveDialog(open);
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const cancelAction = useRef(onCancel);
@@ -46,6 +49,14 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     cancelRef.current?.focus();
+    return () => {
+      const target = opener?.isConnected && opener !== document.body ? opener : returnFocusRef?.current;
+      target?.focus();
+    };
+  }, [open, returnFocusRef]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -66,20 +77,20 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         }
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      const target = opener?.isConnected && opener !== document.body ? opener : returnFocusRef?.current;
-      target?.focus();
-    };
-  }, [open, returnFocusRef]);
+    // The modal dialogs keep Escape to themselves: inside one, answer first, so
+    // it cancels this question and never closes the dialog under it.
+    const capture = modal !== null;
+    window.addEventListener("keydown", onKey, capture);
+    return () => window.removeEventListener("keydown", onKey, capture);
+  }, [open, modal]);
 
-  // Capture the opener above before moving focus on open or pending changes.
+  // Capture the opener above before moving focus on open, on pending changes,
+  // or when a modal dialog opening or closing redraws the layer elsewhere.
   useEffect(() => {
     if (!open) return;
     if (props.pending) dialogRef.current?.focus();
     else cancelRef.current?.focus();
-  }, [open, props.pending]);
+  }, [open, props.pending, modal]);
 
   if (!open) return null;
 
@@ -99,7 +110,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   // Portal when a real document body exists (sidebar translate). Static
   // markup tests and early SSR keep the layer inline.
   if (typeof document === "undefined" || !document.body) return layer;
-  return createPortal(layer, document.body);
+  return createPortal(layer, modal ?? document.body);
 }
 
 /** The card alone, without the portal or key handling — exported so it can be

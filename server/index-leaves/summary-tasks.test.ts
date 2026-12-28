@@ -91,7 +91,9 @@ describe("summary tasks", () => {
     const source = hostSource("events-wiring.ts");
     const start = source.indexOf("installMainRuntimeEventSubscriber(bus, () => ({");
     expect(start).toBeGreaterThan(-1);
-    expect(source.slice(start, start + 800)).toContain("get draftSummaryFollowUps()");
+    const end = source.indexOf("\n  }));", start);
+    expect(end).toBeGreaterThan(start);
+    expect(source.slice(start, end)).toContain("get draftSummaryFollowUps()");
     expect(hostSource("automation-wiring.ts")).toContain("summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)");
     expect(hostSource("workspace-wiring.ts")).toContain("offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)");
   });

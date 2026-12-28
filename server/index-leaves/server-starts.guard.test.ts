@@ -26,6 +26,8 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routes/internal-rooms-compare.ts": [1, 1], "routes/internal-rooms-engine.ts": [1, 1],
   // a request to another bot, its answer that comes back, the return line of a message, the later turn of a request
   "index-leaves/startAgentPrompt.ts": [2, 1], "index-leaves/agentReplyWakes.ts": [2, 3], "index-leaves/resumeSenderOfReply.ts": [2, 1], "index-leaves/runRootTurn.ts": [1, 1],
+  // what a call, a meeting or a conversation listened to leaves to sum up, with a voice from outside (outsideVoice.ts)
+  "index-leaves/startMeetingSummary.ts": [2, 1],
   // the person's answer to a card for a secret, and a call or a purchase that wakes the bot late
   "index-leaves/dispatchSecretResume.ts": [3, 3],
   // the turn that parked, once the computer it waited for is free
@@ -48,7 +50,7 @@ const SAME_LINE: Record<string, number> = {
 /** The person's words, press or answer: read from the line itself, or from the card it settles. */
 const PERSON: Record<string, number> = {
   "index-leaves/acceptDirectSend.ts": 5, "index-leaves/deliverLateQuestionAnswer.ts": 3, "index-leaves/answerProactiveProposal.ts": 1, "index-leaves/dispatchTeamSetupResume.ts": 2,
-  "index-leaves/routeSteeredMessage.ts": 2, "index-leaves/startCallBrainTurn.ts": 3, "index-leaves/startDuplexCallTurn.ts": 1, "index-leaves/startMeetingSummary.ts": 2,
+  "index-leaves/routeSteeredMessage.ts": 2, "index-leaves/startCallBrainTurn.ts": 3, "index-leaves/startDuplexCallTurn.ts": 1,
   "index-leaves/startOrQueueDirectMessageNow.ts": 2, "index-leaves/startParallelTask.ts": 2, "listening/listening-turn.ts": 2, "org/org-admin-routines.ts": 2, "routes/bots-messages-edit.ts": 2,
   "routes/bots-messages-send.ts": 10, // one of them the line nothing proves the sender of: its own mark confines it (`unproven`)
   "routes/groups-http-messages.ts": 2, "routes/routines-http.ts": 2, "routines/routine-problem-answer.ts": 2, "routines/routine-requests.ts": 3, // a routine they confirm on its card
@@ -72,10 +74,11 @@ const MAKES: Record<string, number> = {
 /** The conversation's own state decides, or the trigger of the run; or no turn at all (a warm-up, a type, another `runNow`). */
 const OTHER: Record<string, number> = {
   // Mixed host registrations formerly counted together in the composition root.
-  "host/administration-routes.ts": 1, "host/calls-wiring.ts": 1, "host/messaging-wiring.ts": 3,
+  "host/administration-routes.ts": 1, "host/calls-wiring.ts": 1, "host/messaging-wiring.ts": 2,
   "host/organization-wiring.ts": 1, "host/teams-routes.ts": 2, "host/tools-wiring.ts": 5,
   "host/voice-wiring.ts": 3, "host/workspace-wiring.ts": 1,
   "engines/local-prefix-read.ts": 1, "index-leaves/prewarmThread.ts": 2, // warm-ups
+  "index-leaves/outsideVoice.ts": 1, // a meeting's summary: startMeetingSummary.ts asks
   "index-leaves/runGroupGoalStep.ts": 1, "index-leaves/startGroupTurn.ts": 1,
   "turns/group-member-turn-launch-tools.ts": 1, "turns/group-member-turn-launch.ts": 2,
   "index-leaves/deliverCalendarCall.ts": 2, // an entry of the person's calendar

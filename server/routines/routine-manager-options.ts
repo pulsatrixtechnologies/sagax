@@ -210,6 +210,9 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
   /** #4250: whose ledger a bot's notice goes in (the run's person, else the
    * bot's owner). */
   personOf?: (who: { botId: string; runAs?: string }) => string | undefined;
+  onFolderChanged?: (botId: string, from: string | string[], to: string | null) => string[];
+  /** The folders this bot's webhooks and app triggers sit in. */
+  triggerFoldersOf?: (botId: string) => string[];
   /** A routine that starts from a webhook or an email was removed, or its
    * schedule stopped being a trigger. The owned webhook is deleted with it. */
   onTriggerRoutineRemoved?: (routine: Routine) => void;

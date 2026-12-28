@@ -2,7 +2,7 @@
 
 export function registerPreferenceImportRoutesGroup({
   ROUTES, createPreferenceImportRoutes, preferenceStore, store, channelFilterViewerId, effectiveBotOwner,
-  createBotTaskRoutes, botWaitPanel, botTaskStore, authzViewerFromId, canOnBot, botFacts, sameBotTaskOwner,
+  createBotTaskRoutes, botWaitPanel, botTaskStore, sameBotTaskOwner,
 }: Record<string, any>) {
   ROUTES.push(createPreferenceImportRoutes({
     preferences: () => preferenceStore,
@@ -15,14 +15,7 @@ export function registerPreferenceImportRoutesGroup({
     }
   }));
   ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
-    mayUseBot: (auth, botId) => {
-      const bot = store.bot(botId);
-      if (!bot) return false;
-      const viewerId = channelFilterViewerId(auth);
-      if (!viewerId) return true;
-      const viewer = authzViewerFromId(viewerId);
-      return Boolean(viewer && canOnBot(viewer, "bot.use", botFacts(bot)));
-    },
+    mayUseBot: botWaitPanel.mayUseBot,
     owner: (auth) => channelFilterViewerId(auth) ?? undefined,
     // the same rule as the bot's own list (sameBotTaskOwner, without case)
     mayView: (auth, task) => sameBotTaskOwner(task.ownerId, channelFilterViewerId(auth))
@@ -212,6 +205,7 @@ export function registerMemoryManagerRoutesGroup({
   effectiveBrowserProfile, MY_CHROME_PROFILE, browserEngineAttachCdpUrl, browserSessionSpec,
   browserEngineEncryptionKey, listSignedInSites, signOutOfSites, createUsageRoutes, surfaceLedger,
   sessionPrincipal, readUsage, foldedSurfaceThreads, isSurfaceBot, operatorPrices, spendState,
+  wireNotebook, getLeafHost,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   /** Whether GET /api/bots/<id>/memory answers this caller: the request
    * gate's bot visibility and channel checks (the "Bot visibility" and
@@ -284,12 +278,11 @@ export function registerMemoryManagerRoutesGroup({
     },
   }));
   ROUTES.push(createBotMemoryRoutes({
+    source: wireNotebook(getLeafHost),
     bot: (id) => store.bot(id),
-    // the Soul edit's gate, as for the Files category below
     mayEdit: botMemoryMayEdit,
     taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
     upkeep: memoryUpkeep,
-    // the bot's Memory settings: recall by meaning, over its memory and its own chats
     semantic: (botId) => {
       const bot = store.bot(botId);
       return semanticIndex.status(botId, bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : []);

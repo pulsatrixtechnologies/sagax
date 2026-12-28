@@ -1,3 +1,4 @@
+import { plainTopicTitle } from "../shared/plain-text.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { toolResultPrefix } from "./tools/tool-results.ts";
 
@@ -11,7 +12,7 @@ export const UNTITLED_THREAD = "New thread";
  * the one the machine made?" a question you can answer by comparing. */
 const TASK_TITLE_MAX = 80;
 export function threadTitleFrom(title?: string): string {
-  return title?.trim().slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
+  return plainTopicTitle(title ?? "").slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
 }
 
 const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
@@ -19,11 +20,12 @@ const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
 /** A task's name, taken from the first thing you asked it to do. */
 export function titleFromMessage(text: string): string {
   // Redact before cutting: a key cut short no longer looks like a key, and
-  // its start would stay in the title (and in every copy of it).
+  // its start would stay in the title (and in every copy of it). That holds
+  // for any cut, a bound on the work included: the whole line is redacted.
   const lines = text.trim().split("\n");
   // A message that opens with a paste is named by the pasted text, not the wrapper the composer puts around it.
   const opensWithPaste = PASTE_WRAPPER_LINE.test(lines[0]!) && /<\/pasted-text>/i.test(text);
-  const line = redactSecretsInText(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim());
+  const line = plainTopicTitle(redactSecretsInText(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim()));
   return line.length > 48 ? `${toolResultPrefix(line, 47)}…` : line || UNTITLED_TASK;
 }
 
@@ -44,17 +46,16 @@ function firstPastedLine(lines: string[]): string {
  * to be a title, or otherwise not a plain name. The caller keeps its
  * fallback then. */
 export function titleFromLlm(raw: string): string | null {
-  const line = raw
-    .trim()
-    .split("\n")[0]!
+  const line = plainTopicTitle(raw.trim().split("\n")[0]!)
     .replace(/^[#*\-\u2022]+/, "")
     .replace(/^["'\u201C\u201D\u2018\u2019\u0060]+/, "")
-    .replace(/["'\u201C\u201D\u2018\u2019\u0060]+$/, "")
+    // (each run is tried from its first character only)
+    .replace(/(?<!["'\u201C\u201D\u2018\u2019\u0060])["'\u201C\u201D\u2018\u2019\u0060]+$/, "")
     // decoration the quotes were hiding: "## Deploy app" keeps its
     // markers through the strips above, which never reach past a quote
     .replace(/^[#*\-\u2022]+/, "")
-    .replace(/[#*]+$/, "")
-    .replace(/[.\u3002]+$/, "")
+    .replace(/(?<![#*])[#*]+$/, "")
+    .replace(/(?<![.\u3002])[.\u3002]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
   return line.length >= 1 && line.length <= 48 ? line : null;

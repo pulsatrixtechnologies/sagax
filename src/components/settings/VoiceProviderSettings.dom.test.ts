@@ -6,6 +6,10 @@ import { VOICE_MODE_STORAGE_KEY } from "../../../shared/voice-mode";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 
+vi.mock("@/state/store", () => ({
+  useStoreOptional: () => ({ state: { config: { tts: { provider: "xai" } } } }),
+}));
+
 // Keep the component's hooks, requests and preference writes real; native
 // selects stand in for the shared popover control.
 vi.mock("../SettingsPrimitives", () => {
@@ -23,6 +27,7 @@ import { VoiceProviderSettings } from "./VoiceProviderSettings";
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   setLocale("en");
   container = document.createElement("div");
@@ -61,7 +66,7 @@ it.each([false, true])("switches OpenAI to Auto's resolved xAI voice without wai
     throw new Error(`Unexpected fixture route ${url.pathname}`);
   });
   vi.stubGlobal("fetch", fetch);
-  act(() => root.render(createElement(VoiceProviderSettings, forBot ? { bot: { id: "b-1", name: "Example" } } : {})));
+  act(() => root.render(createElement(VoiceProviderSettings, forBot ? { bot: { id: "b-1", name: "Example", voice: "sal" } } : {})));
   await flush();
   expect(container.querySelector("[data-voice-provider-voice]")?.getAttribute("data-voice-provider-voice")).toBe("openai");
   expect(select("voiceProviders.voice").value).toBe("cedar");
@@ -72,6 +77,7 @@ it.each([false, true])("switches OpenAI to Auto's resolved xAI voice without wai
   await act(async () => finishAuto!());
   await flush();
   expect(container.querySelector("[data-voice-provider-voice]")?.getAttribute("data-voice-provider-voice")).toBe("xai");
+  expect(select("voiceProviders.voice").value).toBe(forBot ? "sal" : "ara");
   // #2080 (L1): Auto names the provider it picked
   expect(container.querySelector('[data-row-id="voiceProviders.tts"] [data-voice-effective]')?.textContent).toBe("Auto · xAI");
   expect(container.querySelector('[data-row-id="voiceProviders.stt"] [data-voice-effective]')?.textContent).toBe("Auto · xAI");
@@ -139,4 +145,40 @@ it.each([
   expect([...select("voiceProviders.voice").options].map(({ value, text }) => [value, text])).toEqual([["", defaultLabel]]);
   choose("voiceProviders.voice", "");
   expect(voiceSettingsForBot(readVoiceModeSettings(), "b-2").voices[provider]).toBe("");
+});
+
+it("changes only the bot without its own voice after the Settings default changes", async () => {
+  localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify({ voice: "eve", speed: 1, language: "auto" }));
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://fixture.test");
+    if (url.pathname.endsWith("/status")) return Response.json({
+      provider: "xai", available: true, tts: "xai", stt: "xai", providers: { tts: ["xai"], stt: ["xai"] },
+    });
+    if (url.pathname.endsWith("/voices")) return Response.json({ voices: [
+      { id: "eve", label: "Eve" }, { id: "ara", label: "Ara" }, { id: "sal", label: "Sal" },
+    ] });
+    throw new Error(`Unexpected fixture route ${url.pathname}`);
+  }));
+  const own = { id: "b-own", name: "Keeper", voice: "sal" };
+  const plain = { id: "b-plain", name: "Follower" };
+  const open = async (bot?: typeof plain | typeof own) => {
+    act(() => root.render(createElement(VoiceProviderSettings, { key: bot?.id ?? "settings", bot })));
+    await flush();
+    return select("voiceProviders.voice").value;
+  };
+
+  expect(await open(plain)).toBe("eve");
+  expect(await open(own)).toBe("sal");
+  expect(await open()).toBe("eve");
+  choose("voiceProviders.voice", "ara");
+  expect(readVoiceModeSettings().voice).toBe("ara");
+
+  expect(await open(own)).toBe("sal");
+  expect(await open(plain)).toBe("ara");
+  expect(readVoiceModeSettings().bots).toBeUndefined();
+
+  await open(own);
+  choose("voiceProviders.voice", "eve");
+  expect(await open(plain)).toBe("ara");
+  expect(await open(own)).toBe("eve");
 });

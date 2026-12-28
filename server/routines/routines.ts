@@ -118,7 +118,7 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
+import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, roomGoalAwaitsPerson, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
 import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
@@ -709,14 +709,10 @@ export class RoutineManager {
         console.error(`routines: ignoring unreadable ${this.file}: ${reason}`);
       }
     }
-    // A local process cannot still own these turns after a full restart.
-    // A bot run cut once resumes in its own thread (takeRestartResumes); a
-    // run whose teammates' work the job runtime still carries goes on with
-    // it (the runtime's restart policy reruns a cut turn and resumes the run
-    // with the results); a room goal, or a run cut a second time, fails as
-    // before.
+    // After a restart a cut bot run resumes once, and work the runtime still holds goes on. A room goal asking the person, or paused, stays waiting; one still working, or a second cut, fails.
     const recovered: RoutineRun[] = [];
     let resumable = false;
+    let stampedWaits = false;
     // Only live runs change here: the settled history stays as stored.
     const live = this.runList.filter((run) => !this.storedRuns.has(run));
     for (const run of live) {
@@ -742,6 +738,10 @@ export class RoutineManager {
       // 2026-11-03: a question card survives the restart, and its answer starts the next turn
       if (run.status === "waiting" && isEngineReconnectAttention(run.attention)) continue;
       if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.awaitsPerson?.(run.threadId)) continue;
+      if ((run.status === "running" || run.status === "waiting") && roomGoalAwaitsPerson(run)) {
+        if (run.status === "waiting" && run.waitingSince === undefined) { this.wait(run, run.attention); stampedWaits = true; }
+        continue;
+      }
       if (run.status === "running" || run.status === "waiting") {
         run.status = "failed";
         if (run.target === "room-goal") run.goalStatus = "failed";
@@ -772,7 +772,7 @@ export class RoutineManager {
       this.settleRepeatingStreak(run);
       recovered.push(cloneRun(run));
     }
-    if (recovered.length > 0 || resumable) {
+    if (recovered.length > 0 || resumable || stampedWaits) {
       this.saveLater();
       for (const run of recovered) {
         this.notifyRunChanged(run);
@@ -3150,7 +3150,7 @@ export class RoutineManager {
         // not a resume of that run; only the goal lifecycle can change its
         // receipt. In-flight provider approvals have no goalStatus and
         // continue to resolve normally below.
-        run.goalStatus === "needs-input" || run.goalStatus === "paused" ||
+        roomGoalAwaitsPerson(run) ||
         event.type === "turn.completed" || (event.type === "item.completed" && event.itemType === "assistant_text")
       )
     ) return null;
@@ -4536,8 +4536,7 @@ export class RoutineManager {
 
   // ── routine folders (2026-10-28, shared/routine-folders.ts) ─────────────
 
-  /** A bot's folders in order: its saved order, then any folder a routine
-   * names that the order does not. */
+  /** Saved bot order, then any folders only named by routines. */
   foldersOf(botId: string): string[] {
     return orderedRoutineFolders(this.folderOrder.get(botId) ?? [], this.routines.filter((routine) => routine.botId === botId));
   }
@@ -4553,8 +4552,7 @@ export class RoutineManager {
     return out;
   }
 
-  /** The spelling to store for a folder the caller named: the bot's own one
-   * whatever the case, or a new one while the bot has room for it. */
+  /** Keep the bot's spelling regardless of case, or admit a new folder if space permits. */
   private admitFolder(botId: string, name: string): string {
     const folders = this.foldersOf(botId);
     const canonical = canonicalRoutineFolder(folders, name);
@@ -4564,8 +4562,7 @@ export class RoutineManager {
     return canonical;
   }
 
-  /** Write down a bot's folder order as it now is (a new folder goes last).
-   * True when it changed. */
+  /** Save folder order, new folders last. Return true on change. */
   private settleFolders(botId: string): boolean {
     const before = this.folderOrder.get(botId) ?? [];
     const after = this.foldersOf(botId);
@@ -4588,13 +4585,11 @@ export class RoutineManager {
   private folderChange(botId: string, mutate: () => Routine[], undo?: RoutineFolderUndo): RoutineFolderResult {
     this.assertWritable();
     let changed: Routine[] = [];
-    let foldersChanged = false;
-    this.commitMutation(() => {
-      changed = mutate();
-      foldersChanged = this.settleFolders(botId);
-    });
+    // Read before: a change writes the order itself, so settling it finds nothing left to do.
+    const before = JSON.stringify(this.foldersOf(botId));
+    this.commitMutation(() => { changed = mutate(); this.settleFolders(botId); });
     for (const routine of changed) this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(botId);
+    if (JSON.stringify(this.foldersOf(botId)) !== before) this.emitFolders(botId);
     return { folders: this.foldersOf(botId), routines: changed.map((routine) => this.routineWithHealth(routine)), ...(undo ? { undo } : {}) };
   }
 
@@ -4614,8 +4609,7 @@ export class RoutineManager {
     });
   }
 
-  /** Rename a folder in place. Renamed onto another folder of the bot, the
-   * two become one, in the other's place. Null when there is no such folder. */
+  /** Rename in place or merge at the target's position. Null for a missing source. */
   renameFolder(botId: string, from: string, to: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, from);
     if (!current) return null;
@@ -4623,29 +4617,35 @@ export class RoutineManager {
     if (!clean) throw new RoutineInputError("Give the folder a name");
     const other = this.foldersOf(botId).find((folder) => folder !== current && routineFolderKey(folder) === routineFolderKey(clean));
     const target = other ?? clean;
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const order = this.foldersOf(botId);
       this.folderOrder.set(botId, other ? order.filter((folder) => folder !== current) : order.map((folder) => folder === current ? target : folder));
       const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
       for (const routine of moved) routine.folder = target;
       return moved;
     });
+    this.options.onFolderChanged?.(botId, current, target);
+    return result;
   }
 
   /** Remove a folder: its routines go back to no folder; none is deleted. */
   deleteFolder(botId: string, name: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, name);
     if (!current) return null;
-    return this.folderChange(botId, () => {
-      const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
+    const folders = this.foldersOf(botId);
+    const moved = this.botRoutines(botId).filter(row => row.folder && routineFolderKey(row.folder) === routineFolderKey(current));
+    const routines = moved.map(({ id, name, folder }) => ({ id, name, folder }));
+    const result = this.folderChange(botId, () => {
       for (const routine of moved) delete routine.folder;
-      this.folderOrder.set(botId, this.foldersOf(botId).filter((folder) => folder !== current));
+      this.folderOrder.set(botId, folders.filter(folder => folder !== current));
       return moved;
-    });
+    }, { botId, folders, routines });
+    const ids = this.options.onFolderChanged?.(botId, current, null);
+    if (ids?.length && result.undo) result.undo.triggers = { folder: current, ids };
+    return result;
   }
 
-  /** The person's order. Names the bot does not have are ignored; folders
-   * left out keep their place after the named ones. */
+  /** Ignore unknown names and keep omitted folders in order after the named ones. */
   reorderFolders(botId: string, order: readonly string[]): RoutineFolderResult {
     return this.folderChange(botId, () => {
       const folders = this.foldersOf(botId);
@@ -4681,18 +4681,14 @@ export class RoutineManager {
    * "[X]" goes in folder X and loses the prefix. Only when the person asks;
    * the answer carries what Undo (restoreFolders) puts back. */
   sortByPrefix(botId: string): RoutineFolderResult {
-    // Oldest first: "[Daily]" and a later "[daily]" become the folder as the
-    // person first spelled it.
+    // Oldest spelling wins when prefixes differ only in case.
     const plan = routinePrefixPlan([...this.botRoutines(botId)].reverse().sort((a, b) => a.createdAt - b.createdAt));
     if (!plan.length) return { folders: this.foldersOf(botId), routines: [] };
-    const undo: RoutineFolderUndo = {
-      botId,
-      folders: this.foldersOf(botId),
-      routines: plan.map(({ id }) => {
-        const routine = this.routines.find((candidate) => candidate.id === id)!;
-        return { id, name: routine.name, ...(routine.folder ? { folder: routine.folder } : {}) };
-      }),
-    };
+    const routines = plan.map(({ id }) => {
+      const { name, folder } = this.routines.find(candidate => candidate.id === id)!;
+      return { id, name, ...(folder ? { folder } : {}) };
+    });
+    const undo: RoutineFolderUndo = { botId, folders: this.foldersOf(botId), routines };
     for (const step of plan) this.admitFolder(botId, step.folder);
     const at = this.now();
     return this.folderChange(botId, () => plan.map((step) => {
@@ -4704,11 +4700,10 @@ export class RoutineManager {
     }), undo);
   }
 
-  /** Undo of a folder action: names, folders and the order as they were.
-   * Routines deleted or moved to another bot since are left alone. */
+  /** Restore names, order and membership for items still on this bot. */
   restoreFolders(botId: string, undo: RoutineFolderUndo): RoutineFolderResult {
     const at = this.now();
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const changed: Routine[] = [];
       for (const entry of undo.routines) {
         const routine = this.routines.find((candidate) => candidate.id === entry.id && candidate.botId === botId);
@@ -4723,17 +4718,17 @@ export class RoutineManager {
         else delete routine.folder;
         changed.push(routine);
       }
-      const saved = undo.folders.flatMap((name) => {
-        const folder = cleanRoutineFolder(name);
-        return folder ? [folder] : [];
-      });
-      // The order as it was, minus a folder Sort by prefix made that nothing
-      // is in any more.
-      const used = new Set(this.botRoutines(botId).flatMap((routine) => routine.folder ? [routineFolderKey(routine.folder)] : []));
-      const kept = orderedRoutineFolders(saved, this.botRoutines(botId)).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
+      const saved = undo.folders.flatMap((name) => cleanRoutineFolder(name) ?? []);
+      // Drop the folders Sort by prefix made, unless a routine or a trigger is in one.
+      const held = [...this.botRoutines(botId), ...(this.options.triggerFoldersOf?.(botId) ?? []).map((folder) => ({ folder }))];
+      const used = new Set(held.flatMap((item) => item.folder ? [routineFolderKey(item.folder)] : []));
+      const kept = orderedRoutineFolders(saved, held).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
       this.folderOrder.set(botId, kept.slice(0, ROUTINE_FOLDERS_PER_BOT));
       return changed;
     });
+    const folder = undo.triggers && this.folderNamed(botId, undo.triggers.folder);
+    if (folder && undo.triggers) this.options.onFolderChanged?.(botId, undo.triggers.ids, folder);
+    return result;
   }
 
   // ── routine outcomes (#4098, shared/outcome-records.ts) ─────────────────

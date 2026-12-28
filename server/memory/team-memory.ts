@@ -190,7 +190,8 @@ export class TeamMemory {
     const name = clean(input.name, TEAM_MEMORY_NAME_MAX);
     if (!name) throw new Error("name is required");
     if (name.length > TEAM_MEMORY_NAME_MAX) throw new Error(tooLongRefusal("name", TEAM_MEMORY_NAME_MAX, "Use a short title, then send it again."));
-    const detail = clean(input.detail, TEAM_MEMORY_DETAIL_MAX);
+    // Preserve paragraphs in the editor. Only the prompt needs a single line.
+    const detail = typeof input.detail === "string" ? redactSecretsInText(input.detail).replace(/\r\n?/g, "\n").trim() : "";
     if (detail.length > TEAM_MEMORY_DETAIL_MAX) throw new Error(tooLongRefusal("detail", TEAM_MEMORY_DETAIL_MAX, "Keep the fact, its context and why it matters, then send it again."));
     const aliases = [...new Set((input.aliases ?? []).map((alias) => clean(alias, TEAM_MEMORY_NAME_MAX)).filter((alias) => alias && !sameName(alias, name)))].slice(0, TEAM_MEMORY_ALIASES_MAX);
     if (aliases.some(alias => alias.length > TEAM_MEMORY_NAME_MAX)) throw new Error(tooLongRefusal("one of the aliases", TEAM_MEMORY_NAME_MAX, "Use short names, then send it again."));
@@ -380,7 +381,7 @@ export class TeamMemory {
       const when = entry.kind === "decision" ? ` [${new Date(entry.updatedAt).toISOString().slice(0, 10)}]` : "";
       // #4460: an entry moved out of a shared memory says which one
       const from = person && entry.movedFrom ? ` [moved from the former shared ${JSON.stringify(entry.movedFrom)} memory]` : "";
-      return `- ${entry.name}${also}${when}${from}: ${entry.detail}`;
+      return `- ${entry.name}${also}${when}${from}: ${entry.detail.replace(/\s+/g, " ")}`;
     };
     const frame = "\n\n--- BEGIN TEAM MEMORY ---\n\n--- END TEAM MEMORY ---" + "\n\nPeople:\n\n\nPlaces:\n\n\nDecisions:\n\n\nTerms:\n";
     let budget = TEAM_MEMORY_PROMPT_MAX_BYTES - Buffer.byteLength(header + frame, "utf8");

@@ -11,10 +11,10 @@
 import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, Table2, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -222,6 +222,22 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
+  // The floating tools sit under the column titles, however tall they are.
+  const headRow = useRef<HTMLTableRowElement>(null);
+  // Keep rows still between pressing a link and releasing it, even though
+  // the empty filter loses focus on pointer down (#10175).
+  const [toolsPinned, setToolsPinned] = useState(false);
+  const [headHeight, setHeadHeight] = useState(0);
+  useEffect(() => {
+    const row = headRow.current;
+    if (!revealTools || !row) return;
+    const measure = () => setHeadHeight(row.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [revealTools]);
   const width = model.header.length;
   const texts = useMemo(() => model.rows.map((row) => row.text), [model]);
   const numeric = useMemo(() => numericColumns(texts, width), [texts, width]);
@@ -256,18 +272,25 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
     <>
     <div className="chat-table" hidden={fullscreen ? true : undefined}>
     <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined}
+      data-tools-pinned={revealTools && toolsPinned ? "" : undefined}
+      onBlur={revealTools ? (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setToolsPinned(false);
+      } : undefined}
       data-filtered={revealTools && query.trim() ? "" : undefined}
+      style={revealTools && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
-      <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
-        <Table2 size={12} aria-hidden="true" data-block-part="" className="shrink-0" />
-        <span data-block-part="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
+      <div data-block-tools="" onFocus={revealTools ? (event) => {
+        if (event.target.matches("input, :focus-visible")) setToolsPinned(true);
+      } : undefined} className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
+        <Table2 size={12} aria-hidden="true" data-block-part="" data-block-icon="" className="shrink-0" />
+        <span data-block-part="" data-block-label="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
           {query && order.length !== model.rows.length
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
         <BlockActions zone={large ? undefined : "tableTools"}>
           {filterable && (
-            <label key="filter" data-block-part="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
+            <label key="filter" data-block-part="" data-block-filter="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search size={11} aria-hidden="true" />
               <input
                 type="search"
@@ -315,6 +338,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           )}
         </BlockActions>
       </div>
+      {revealTools && <span data-block-reveal="" aria-hidden="true"><SlidersHorizontal size={13} /></span>}
       <div className="relative min-w-0">
         <div
           ref={scroll.ref}
@@ -329,8 +353,9 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
         >
         <table dir={dir} className={cn("border-collapse text-[12.5px] text-ink", fit ? "w-full table-auto" : "w-max min-w-full")}>
-          <thead>
-            <tr>
+          {/* The head and each title wear a name so a rule after :has() ends on a named element (#11017, #11005). */}
+          <thead data-block-head>
+            <tr ref={headRow}>
               {model.header.map((cell, column) => {
                 const active = sort?.column === column ? sort.direction : null;
                 const align = alignOf(column);
@@ -344,10 +369,12 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
                       !fit && "whitespace-nowrap",
                       align === "right" ? "text-end" : align === "center" ? "text-center" : "text-start",
                     )}
+                    data-block-title=""
                   >
                     <div className={fit ? "break-words [overflow-wrap:anywhere]" : undefined} style={fit ? { minWidth: minimums[column] } : undefined}>
                     <button
                       type="button"
+                      data-block-sort=""
                       onClick={() => setSort((current) => nextSort(current, column))}
                       title={t("rich.table.sort", { column: cell.text || String(column + 1) })}
                       className={cn(

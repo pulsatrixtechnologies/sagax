@@ -300,6 +300,7 @@ export function registerTeamLibraryRoutesGroup({
   teamComputersPayload, botHasActiveTurn, botComputerControlSnapshot, computerControl, sessions,
   computerProviderConfigTransitions, providerTransitionMessage, boatLifecycleBusyBots,
   claimTeamComputerLifecycle, claimBotComputerLifecycle, teamComputerInUse, boat, cfg,
+  sectionDeletion, samePerson,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   ROUTES.push(createTeamLibraryRoutes());
   ROUTES.push(createSidebarSectionsRoutes({
@@ -315,27 +316,18 @@ export function registerTeamLibraryRoutesGroup({
       // #2045 isolation: the creator stays on record, the evidence of ownership.
       if (!existed) orgAudit({ category: "section", action: "section.create", target: { kind: "section", id: record.id, name: record.name }, actor: orgAuditActor(auth) });
     },
-    sectionIdFor: (section, auth) => {
-      if (!sectionChannels) return undefined;
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      return sectionChannels.byNameForOwner(section, owner)?.id;
-    },
     bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
     assertTeamComputerChangeIdle,
-    teamComputerForSection: (section, auth) => {
-      if (!sectionChannels || !auth) return teamComputers.forSection(section);
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      const id = sectionChannels.byNameForOwner(section, owner)?.id;
-      return teamComputers.forSection(section, id);
+    sectionContent: (section, auth) => {
+      // Personal memory belongs to the viewer across teams. Only a team's own
+      // storage key can be affected by deleting that team.
+      const key = teamStorageKeyForAuth(auth, section);
+      return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0, settings: readTeamDefaults(key) !== null };
     },
-    deleteSection: (section, auth) => {
-      if (sectionChannels) {
-        const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-        const id = sectionChannels.byNameForOwner(section, owner)?.id;
-        return store.deleteSectionForOwner(section, owner, id) ?? null;
-      }
-      return store.deleteSection(section) ?? null;
-    },
+    ...sectionDeletion({
+      store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,
+      ownedBy: (bot, owner) => samePerson(effectiveBotOwner(bot), owner),
+    }),
     renameSection: (section, nextName, auth) => {
       if (sectionChannels) {
         const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
@@ -464,6 +456,7 @@ export function registerRoutinesHttpRoutesGroup({
   viewerForApproval, createWebhooksRoutes, webhooks, IDENTITY, channelViewerId, webhookSeenBy, orgAdminCaller,
   webhookIngressStatus, graphConnectorOptions, graphTokens, webhookDelegateRefusal, webhookExecTargetAdminOnly,
   adminOrDelegate, savePollerCredentials, isBotActSession,
+  botWaitPanel,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   // ROUTES-ANCHOR:routines-http
   ROUTES.push(createRoutinesHttpRoutes({
@@ -471,7 +464,7 @@ export function registerRoutinesHttpRoutesGroup({
     listRoutines: () => liveDeps.routines!.listRoutines(),
     // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
     listRuns: (from, to) => [...liveDeps.routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,
-    listFolders: () => liveDeps.routines!.listFolders(),
+    listFolders: () => liveDeps.routines!.listFolders(), triggerBots: () => webhooks.list().map((hook) => hook.botId),
     listOutcomes: () => liveDeps.routines!.listOutcomes(),
     fullReport: (run) => routineFullReport(run),
     normalizeBody: normalizeRoutineBody,
@@ -535,6 +528,7 @@ export function registerRoutinesHttpRoutesGroup({
     effectiveRunAs: (routine) => effectiveRunAs(routine)
   }));
   ROUTES.push(createCalendarCallsRoutes({
+    waits: botWaitPanel.calendarWaits,
     list: () => liveDeps.calendarCalls!.list(),
     get: (id) => liveDeps.calendarCalls!.get(id),
     create: (body) => liveDeps.calendarCalls!.create(body as never),

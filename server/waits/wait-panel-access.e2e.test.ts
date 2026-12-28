@@ -21,6 +21,7 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
   let server: OrgServer;
   const auth = {} as Record<Name, Auth>;
   let botId = "";
+  let seededAt = 0;
   let carlBot = { id: "", threadId: "" };
   const threads = { bob: "", anaOpen: "", anaPrivate: "", anaGone: "", carl: "" };
   const dumpFile = () => join(server.home, "hold-dump.json");
@@ -118,8 +119,9 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
     saved.instances.hold.environment.FAKE_CLAUDE_DUMP = dumpFile();
     writeFileSync(config, JSON.stringify(saved));
     const now = Date.now();
+    seededAt = now;
     writeFileSync(join(server.home, ".sagax", "waits.json"), JSON.stringify({ version: 1, waits: Object.entries(threads).map(([key, threadId]) => ({
-      id: `wait-${key}`, botId, threadId, label: `label ${key}`, condition: { kind: "file_exists", path: doneFile(key) },
+      id: `wait-${key}`, botId, threadId, label: `label ${key}`, condition: key === "anaOpen" ? { kind: "time_reached", at: now + 1_800_000 } : { kind: "file_exists", path: doneFile(key) },
       createdAt: now, expiresAt: now + 3_600_000, nextCheckAt: now, errors: 0,
     })) }));
     await server.start();
@@ -162,6 +164,30 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
     expect(listed.status, listed.text).toBe(200);
     expect(listed.text).not.toContain("label ana");
   }, 120_000);
+
+  it.each(["anaOpen", "anaGone"] as const)("refreshes the calendar after cancelling %s and keeps the other entries", async (key) => {
+    const calendar = async () => {
+      const response = await server.api("GET", "/api/calendar-calls", auth.ana);
+      expect(response.status).toBe(200);
+      return response.body.waits;
+    };
+    const expected = ["anaOpen", "anaGone", "anaPrivate"].map((name) => ({
+      id: `wait-${name}`, botId, label: `label ${name}`,
+      kind: name === "anaOpen" ? "check_back" : "wait",
+      at: seededAt + (name === "anaOpen" ? 1_800_000 : 3_600_000),
+    }));
+    const events = await stream(auth.ana);
+    try {
+      expect(await calendar()).toEqual(expect.arrayContaining(expected));
+      expect((await server.api("DELETE", `/api/bots/${botId}/tasks/${threads[key]}`, auth.ana)).status).toBe(200);
+      await until(async () => events.refreshes().some(line => line.includes(threads[key])));
+      const remaining = await calendar();
+      expect(remaining).toHaveLength(2);
+      expect(remaining).toEqual(expect.arrayContaining(expected.filter(row => row.id !== `wait-${key}`)));
+    } finally {
+      events.close();
+    }
+  });
 
   it("refreshes only the panel of the person whose wait ended", async () => {
     const streams = { ana: await stream(auth.ana), bob: await stream(auth.bob), carl: await stream(auth.carl) };

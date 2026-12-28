@@ -233,7 +233,7 @@ private struct DesktopGeneralAdvancedSettings: View {
             open: false, identifier: "general.recovery"
         ) {
             VStack(alignment: .leading, spacing: 10) {
-                DesktopText("If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.",
+                DesktopText("If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed.",
                             color: \.inkSecondary)
                 if config?.automaticRecovery?.enabled == true {
                     Button("Turn off") { Task { _ = await model.apply(.automaticRecoveryOff, key: "recovery") } }

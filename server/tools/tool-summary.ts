@@ -110,6 +110,10 @@ function fieldsOf(input: unknown): Record<string, unknown> | undefined {
 
 const cut = (text: string, limit: number) => redactSecretsInText(text).trim().slice(0, limit);
 
+/** Each stretch of whitespace that holds a line break becomes one space. Matches
+ * whole stretches, so the time grows with the length of the text. */
+const oneLine = (text: string) => text.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space));
+
 /** The shell command a tool call runs, on one redacted line of at most 200
  * characters — what rides beside the tool name on the chip and what the
  * Verify card reads as a step. Only a command: a Read's path or a fetch's
@@ -117,7 +121,7 @@ const cut = (text: string, limit: number) => redactSecretsInText(text).trim().sl
 export function commandSummary(input: unknown): string | undefined {
   const command = fieldsOf(input)?.command;
   if (typeof command !== "string") return undefined;
-  return cut(command.replace(/\s*[\r\n]+\s*/g, " "), LIMIT);
+  return cut(oneLine(command), LIMIT);
 }
 
 /** The permission card's subtitle: the question asked, else the command as

@@ -2,6 +2,8 @@
 /** inboxPending (#1388). Pure move from server/index.ts. */
 import { describeApproval } from "../../shared/approval-describe.ts";
 import { inboxKey } from "../../shared/approvals-inbox.ts";
+import { handedRows, type HandedDeps } from "../approvals/handed-rows.ts";
+import { openHandedCardRows } from "../messages/message-db.ts";
 import { adminViewCard } from "../approvals/admin-approval-views.ts";
 import { todayRows, type TodayDeps } from "../approvals/today-rows.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
@@ -43,6 +45,48 @@ export function todayDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer)
   };
 }
 
+/** #9864: what the handed cards' rows see of the host for one viewer. */
+function handedDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer): HandedDeps {
+  const approvalViewer = host.viewerForApproval(auth);
+  const viewerId = host.channelFilterViewerId(auth);
+  const task = (botId: string, threadId: string) => {
+    const group = host.store.groupByThread(threadId);
+    return group ? host.store.groupTasks(group.id).find((row) => row.threadId === threadId)
+      : host.store.taskByThread(botId, threadId);
+  };
+  return {
+    rows: () => openHandedCardRows(),
+    bot: (threadId, message) => {
+      const bot = host.botForApproval(threadId, message);
+      if (!bot || isSurfaceBot(bot)) return undefined;
+      const known = host.store.groupByThread(threadId)?.threadId === threadId || bot.threadId === threadId || task(bot.id, threadId);
+      return known && !task(bot.id, threadId)?.archivedAt ? bot : undefined;
+    },
+    path: (threadId) => host.store.activePath(threadId),
+    confidential: (threadId) => host.store.isConfidentialThread(threadId),
+    ownerId: (bot, threadId) => host.approvalOwnerId(bot, threadId),
+    conversationPerson: (bot, threadId) => host.store.groupByThread(threadId)
+      ? host.threadStarters.get(threadId)
+      : host.attentionPerson(bot, threadId) ?? host.threadStarters.get(threadId),
+    // an organization server keeps no sign-in list: sharedMembership is false there
+    shared: () => host.teamMemoryShared(),
+    isViewer: (person) => person.toLowerCase() === viewer.principalId.toLowerCase()
+      || (auth.kind === "session" && (person === host.personKey(auth.session) || person === host.legacyPersonKey(auth.session))),
+    mayAnswer: (threadId, person = viewerId) => host.viewerMayAnswerOnThread(threadId, person),
+    place: (bot, threadId) => {
+      const group = host.store.groupByThread(threadId);
+      const title = task(bot.id, threadId)?.title;
+      const routineName = group ? undefined : host.routineNameOfThread(bot.id, threadId);
+      return {
+        ...(group ? { roomName: group.name } : {}),
+        ...(title && title !== bot.name ? { threadTitle: String(title).slice(0, 200) } : {}),
+        ...(routineName ? { routineName: routineName.slice(0, 200) } : {}),
+      };
+    },
+    project: (threadId, message) => host.projectMessages(threadId, [message], approvalViewer)[0],
+  };
+}
+
 /** The addressee's own copy of a request they cannot open at the source.
  * Undefined when there is no live mirror they may answer. The source
  * conversation stays private. */
@@ -70,7 +114,9 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
     const confidential = host.store.isConfidentialThread(threadId);
     const ownerId = host.cardAnswererId(bot, threadId, card);
     const group = host.store.groupByThread(threadId);
-    const readable = !viewerId || host.botThreadReadable(bot, threadId, viewerId, "thread.read");
+    const readable = !viewerId || (group && card.lidReturn
+      ? host.groupVisible(group, viewerId)
+      : host.botThreadReadable(bot, threadId, viewerId, "thread.read"));
     const org = !question && card.adminApproval && host.IDENTITY.kind === "perspicax";
     if (isSurfaceBot(bot) && !org) continue;
     let scope: InboxScope = "mine";
@@ -181,6 +227,8 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
   }
   // #2689: the bots' "needs you" cards and proactive proposals, in the same box
   out.push(...todayRows(todayDepsFor(host, auth, viewer)));
+  // #9864: the work handed to this person (a sign-in, a key) that nothing above lists
+  out.push(...handedRows(handedDepsFor(host, auth, viewer), out));
   return out.sort((a, b) => a.at - b.at);
 
 }

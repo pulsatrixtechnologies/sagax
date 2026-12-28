@@ -7,7 +7,7 @@ import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
 
 export function SettingsChoiceBlocks({ zoneId, items }: {
-  zoneId: "appearanceChoices" | "reviewChoices";
+  zoneId: "desktopFolderControls" | "appearanceChoices" | "reviewChoices" | "accountEmail" | "usageBreakdown" | "applicationGrant" | "appAccess" | "appConnections";
   items: Record<string, ReactNode>;
 }) {
   const saved = useUiLayout();
@@ -16,6 +16,7 @@ export function SettingsChoiceBlocks({ zoneId, items }: {
   const list = zone.order.filter(id => Object.hasOwn(items, id) && items[id] != null);
   return list.map(id => (
     <UiMovableBlock key={id} zoneId={zoneId} id={id} list={list}
+      nestedControls={(zoneId === "desktopFolderControls" && id === "folders") || (zoneId === "appConnections" && (id === "icloud" || id === "telegram"))}
       label={t(zoneComponent(zoneId, id)!.labelKey as LocaleKey)}>
       {items[id]}
     </UiMovableBlock>

@@ -5,11 +5,28 @@
 // link. Neither ever turns arbitrary output into a link, or lets a token ride
 // along in one.
 
+/** Providers currently offered by the setup screen. */
 export type DeviceSignInProvider = "codex" | "grok" | "kimi";
+export type DeviceCodeProvider = DeviceSignInProvider | "minimax";
+
+const MINIMAX_PAGE = "https://account.minimax.io/oauth2/device/authorize";
 
 const CODEX_PAGE = "https://auth.openai.com/codex/device";
 
-const RULES: Record<DeviceSignInProvider, { page(value: string): string | null; code: RegExp }> = {
+const RULES: Record<DeviceCodeProvider, { page(value: string): string | null; code: RegExp }> = {
+  minimax: {
+    // mcode login --region global --no-browser prints the complete link
+    // followed by a separate Code line. Only its fixed attribution may
+    // accompany the one-time code.
+    page: (value) => {
+      if (!value.startsWith(MINIMAX_PAGE + "?user_code=")) return null;
+      const [code, ...rest] = value.slice(MINIMAX_PAGE.length + "?user_code=".length).split("&");
+      if (!isDeviceSignInCode("minimax", code)) return null;
+      const allowed = new Set(["client_surface=tui", "download_source=mcode-internal"]);
+      return rest.every((part) => allowed.delete(part)) ? value : null;
+    },
+    code: /^[A-Z0-9]{4,8}-?[A-Z0-9]{4,8}$/,
+  },
   codex: {
     page: (value) => (/^https:\/\/auth\.openai\.com\/codex\/device\/?$/.test(value) ? CODEX_PAGE : null),
     code: /^[A-Z0-9]{4,8}-[A-Z0-9]{4,8}$/,
@@ -44,14 +61,14 @@ const RULES: Record<DeviceSignInProvider, { page(value: string): string | null; 
 
 /** The provider's own page for entering `userCode`, or null for anything
  * else. A code carried in the page's link must be that same code. */
-export function deviceSignInLink(provider: DeviceSignInProvider, value: string | null | undefined, userCode?: string): string | null {
+export function deviceSignInLink(provider: DeviceCodeProvider, value: string | null | undefined, userCode?: string): string | null {
   const page = value ? RULES[provider].page(value) : null;
   if (!page) return null;
-  return [...new URL(page).searchParams.values()].every((carried) => carried === userCode) ? page : null;
+  return new URL(page).searchParams.getAll("user_code").every((carried) => carried === userCode) ? page : null;
 }
 
 /** A one-time code as this provider formats it. */
-export function isDeviceSignInCode(provider: DeviceSignInProvider, value: string | null | undefined): value is string {
+export function isDeviceSignInCode(provider: DeviceCodeProvider, value: string | null | undefined): value is string {
   return typeof value === "string" && RULES[provider].code.test(value);
 }
 
@@ -59,7 +76,7 @@ const TRAILING = /[),.;'"]+$/;
 
 /** The provider's page when it is the whole line, or a token inside one.
  * A half-printed last line is never read. */
-function pageOnLine(provider: DeviceSignInProvider, line: string): string | null {
+function pageOnLine(provider: DeviceCodeProvider, line: string): string | null {
   const whole = RULES[provider].page(line);
   if (whole) return whole;
   for (const word of line.split(/\s+/)) {
@@ -70,7 +87,7 @@ function pageOnLine(provider: DeviceSignInProvider, line: string): string | null
 }
 
 /** A code the CLI states on its own, not one only buried in a query. */
-function statedCodes(provider: DeviceSignInProvider, line: string): string[] {
+function statedCodes(provider: DeviceCodeProvider, line: string): string[] {
   const found: string[] = [];
   const stripped = line.replace(/^(?:enter\s+)?code:\s*/i, "").trim();
   if (stripped !== line.trim() && isDeviceSignInCode(provider, stripped)) found.push(stripped);
@@ -87,7 +104,7 @@ function statedCodes(provider: DeviceSignInProvider, line: string): string[] {
  * (Codex, Grok) or a token in a line (Kimi). A code printed later wins over
  * a different code carried in the link. `text` is already free of terminal
  * styling. */
-export function deviceSignInPrompt(provider: DeviceSignInProvider, text: string): { authorizationUrl: string; userCode: string } | null {
+export function deviceSignInPrompt(provider: DeviceCodeProvider, text: string): { authorizationUrl: string; userCode: string } | null {
   const lines = text.split(/\r?\n/).slice(0, -1).map((line) => line.trim());
   let page: string | null = null;
   let at = -1;
@@ -96,6 +113,12 @@ export function deviceSignInPrompt(provider: DeviceSignInProvider, text: string)
     if (found) { page = found; at = i; break; }
   }
   if (!page || at < 0) return null;
+  if (provider === "minimax") {
+    const userCode = lines[at + 1]?.match(/^Code: (\S+)$/)?.[1];
+    if (!isDeviceSignInCode(provider, userCode)) return null;
+    const authorizationUrl = deviceSignInLink(provider, page, userCode);
+    return authorizationUrl ? { authorizationUrl, userCode } : null;
+  }
   const stated = lines.slice(at).flatMap((line) => statedCodes(provider, line));
   let userCode = stated[0] ?? null;
   if (!userCode) {

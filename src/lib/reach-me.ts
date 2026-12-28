@@ -1,5 +1,5 @@
 // "Me joindre" on the bot page (2026-10-26): GET/PUT /api/bots/:id/reach-me,
-// the Telegram link and the WhatsApp Business number
+// the Telegram link, a Teams channel's webhook and the WhatsApp Business number
 // (server/routes/reach-me.ts). Nothing is shown while it loads or when the
 // read fails.
 import { useEffect, useState } from "react";
@@ -54,6 +54,9 @@ export function reachMeFrom(response: unknown): ReachMeView | null {
   return { saved: saved === true, settings: settings as ReachMeSettings, channels: views };
 }
 
+// Every mounted reader of a bot (the profile row, the Reach me window).
+const readers = new Map<string, Set<(view: ReachMeView) => void>>();
+
 export function useReachMe(botId: string | null | undefined): [ReachMeView | null, (view: ReachMeView) => void] {
   const [loaded, setLoaded] = useState<{ botId: string; view: ReachMeView | null } | null>(null);
   useEffect(() => {
@@ -64,11 +67,18 @@ export function useReachMe(botId: string | null | undefined): [ReachMeView | nul
       .catch(() => { if (!controller.signal.aborted) setLoaded({ botId, view: null }); });
     return () => controller.abort();
   }, [botId]);
-  const set = (view: ReachMeView) => { if (botId) setLoaded({ botId, view }); };
+  useEffect(() => {
+    if (!botId) return;
+    const reader = (view: ReachMeView) => setLoaded({ botId, view });
+    const all = readers.get(botId) ?? new Set();
+    readers.set(botId, all.add(reader));
+    return () => { all.delete(reader); if (!all.size) readers.delete(botId); };
+  }, [botId]);
+  const set = (view: ReachMeView) => { for (const reader of readers.get(botId ?? "") ?? []) reader(view); };
   return [botId && loaded?.botId === botId ? loaded.view : null, set];
 }
 
-type Result = { ok: true; view: ReachMeView; link?: string } | { ok: false; error: string; field?: string };
+type Result = { ok: true; view: ReachMeView; link?: string } | { ok: false; error: string; field?: string; code?: string };
 
 async function call(path: string, init: { method: string; body?: unknown }): Promise<Result> {
   try {
@@ -77,14 +87,17 @@ async function call(path: string, init: { method: string; body?: unknown }): Pro
     if (!view) return { ok: false, error: "unavailable" };
     return { ok: true, view, ...(typeof response.link === "string" ? { link: response.link } : {}) };
   } catch (cause) {
-    const body = (cause as { body?: { error?: unknown; field?: unknown } } | null)?.body;
-    return { ok: false, error: typeof body?.error === "string" ? body.error : "unavailable", ...(typeof body?.field === "string" ? { field: body.field } : {}) };
+    const body = (cause as { body?: { error?: unknown; field?: unknown; code?: unknown } } | null)?.body;
+    return { ok: false, error: typeof body?.error === "string" ? body.error : "unavailable", ...(typeof body?.field === "string" ? { field: body.field } : {}), ...(typeof body?.code === "string" ? { code: body.code } : {}) };
   }
 }
 
 export const saveReachMe = (botId: string, settings: ReachMeSettings) => call(`/api/bots/${encodeURIComponent(botId)}/reach-me`, { method: "PUT", body: settings });
 export const connectReachTelegram = (botId: string, token: string) => call(`/api/bots/${encodeURIComponent(botId)}/reach-me/telegram`, { method: "POST", body: { token } });
 export const disconnectReachTelegram = (botId: string) => call(`/api/bots/${encodeURIComponent(botId)}/reach-me/telegram`, { method: "DELETE" });
+
+export const connectReachTeamsChannel = (botId: string, address: string) => call(`/api/bots/${encodeURIComponent(botId)}/reach-me/teams-channel`, { method: "POST", body: { address } });
+export const disconnectReachTeamsChannel = (botId: string) => call(`/api/bots/${encodeURIComponent(botId)}/reach-me/teams-channel`, { method: "DELETE" });
 
 /** One step of the WhatsApp setup, as the bot page asks it. */
 export type ReachWhatsAppStep =

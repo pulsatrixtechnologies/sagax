@@ -23,6 +23,10 @@ const modelSelectionText = (selection: ModelSelection) =>
 /** One setup may edit a whole team at once (a model switch, an added rule), but each new bot still needs a close review. */
 const MAX_SETUP_BOTS = 40;
 const MAX_NEW_BOTS = 8;
+const backupText = (chain: TeamSetupFields["fallback"]) =>
+  chain?.length ? chain.map(row => `${row.instanceId}/${row.model}`).join(", then ") : "none";
+const outsideScope = (id: string) =>
+  new TeamSetupError(`Bot ${id} is outside this Primary Bot's authorized team and peer scope`, 403);
 const fieldsSchema = z.object({
   chiefOfStaff: z.boolean().optional(),
   name: z.string().optional(), title: z.string().optional(), description: z.string().optional(), soul: z.string().optional(),
@@ -30,6 +34,10 @@ const fieldsSchema = z.object({
   cwd: z.string().optional(),
   section: z.string().trim().max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials").optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional(), auto: z.boolean().optional() }).strict().optional(),
+  fallback: z.array(z.object({
+    instanceId: z.string().trim().regex(/^[\w.-]+$/),
+    model: z.string().trim().min(1).max(500).refine(fitsOnOneLine),
+  }).strict()).max(5).optional(),
 }).strict();
 const planSchema = z.object({
   reason: z.string().trim().min(1).max(500),
@@ -122,7 +130,7 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields === undefined) {
     return createHash("sha256").update(JSON.stringify({
       ...profileSnapshot(bot), section: section(bot.section), modelSelection: bot.modelSelection,
-      hidden: Boolean(bot.hidden), chiefOfStaff: Boolean(bot.chiefOfStaff), peers: bot.peers,
+      fallback: bot.fallback ?? [], hidden: Boolean(bot.hidden), chiefOfStaff: Boolean(bot.chiefOfStaff), peers: bot.peers,
       managedSections: bot.managedSections,
       approvalMode: bot.approvalMode, autoApprove: bot.autoApprove, approvalGrant: bot.approvalGrant,
       receipt: bot.lastTeamSetupReceipt?.requestId,
@@ -135,6 +143,7 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields.description !== undefined) scope.description = snapshot.description;
   if (fields.soul !== undefined) scope.soul = snapshot.soul;
   if (fields.section !== undefined) scope.section = section(bot.section);
+  if (fields.fallback !== undefined) scope.fallback = bot.fallback ?? [];
   if (fields.modelSelection !== undefined) scope.modelSelection = bot.modelSelection;
   if (fields.chiefOfStaff !== undefined) scope.chiefOfStaff = Boolean(bot.chiefOfStaff);
   return createHash("sha256").update(JSON.stringify(scope)).digest("hex");
@@ -256,7 +265,7 @@ export class TeamSetupRequestService {
   /** `refused`: when given, a model or effort the server refuses is noted there under `refused.who` instead of
    * thrown, so a plan's answer lists every one of them together. */
   private fields(source: { botId: string; threadId: string; confirmed?: boolean }, input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
-    const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
+    const { section: targetSection, modelSelection, fallback, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
@@ -271,6 +280,18 @@ export class TeamSetupRequestService {
       const checked = this.options.checkFolder(source.botId, rawCwd, { threadId: source.threadId, ...(source.confirmed ? { confirmed: true } : {}) });
       if (!checked.ok) throw new TeamSetupError(checked.error, checked.status);
       result.cwd = checked.cwd ?? "";
+    }
+    if (fallback !== undefined) {
+      if (!current) throw new TeamSetupError("Only existing bots can have backups set in a plan");
+      const engines = new Set<string>();
+      for (const backup of fallback) {
+        if (engines.has(backup.instanceId)) throw new TeamSetupError(`@${current.name}: duplicate backup engine ${backup.instanceId}`);
+        engines.add(backup.instanceId);
+        const error = this.options.validateModel(backup, current);
+        if (error && refused) refused.lines.push(`${refused.who}: ${error}`);
+        else if (error) throw new TeamSetupError(error);
+      }
+      result.fallback = fallback;
     }
     if (modelSelection) {
       // Auto: only true is stored (shared/wire.ts ModelSelection.auto).
@@ -314,7 +335,7 @@ export class TeamSetupRequestService {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
-        if (!this.targetInScope(chief, target)) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
+        if (!this.targetInScope(chief, target)) throw outsideScope(operation.botId);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
@@ -372,6 +393,7 @@ export class TeamSetupRequestService {
       const { soulAppend, ...requested } = operation.fields;
       // Scope before the name or the record: a bot this Primary Bot may not change is labeled by the id the plan gave.
       const named = this.targetInScope(chief, target) ? target : undefined;
+      if (operation.action === "update" && requested.fallback !== undefined && !named) throw outsideScope(operation.botId);
       const who = operation.action === "create" ? `New bot ${JSON.stringify(requested.name?.trim() || operation.key)}` : named ? `@${named.name}` : `Bot ${operation.botId}`;
       if (soulAppend !== undefined) {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
@@ -515,6 +537,8 @@ export class TeamSetupRequestService {
         // fallback — never a JSON.stringify blob of the instructions.
         if (key === "soul") {
           lines.push(...soulDiffLines(current?.soul ?? "", value as string));
+        } else if (key === "fallback") {
+          lines.push(`Backup AIs in order: ${backupText(current?.fallback)} → ${backupText(operation.fields.fallback)}`);
         } else if (key === "modelSelection") {
           lines.push(`Default engine/model: ${current ? `${modelSelectionText(current.modelSelection)} → ` : ""}${modelSelectionText(value as ModelSelection)}`);
           // An engine switch changes what the bot can do, not just its label:

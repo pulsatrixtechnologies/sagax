@@ -7,6 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, sy
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
+import { captureSleepWork } from "./lid-capture.ts";
 import { readLidHandoff } from "../lid-handoff.ts";
 import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
@@ -70,7 +71,7 @@ it("Ask every time raises one card for the whole return, and writes only after t
   expect(made.asked).toHaveLength(1);
 });
 
-it("a refused card keeps the bundle, says so once, and is not raised again until the setting changes", async () => {
+it("a refused card keeps the bundle, says so once, and stays quiet on a quick reconnect", async () => {
   const made = world();
   const maple = asleep(made, { "one.txt": "1\n" });
   made.bridges.setAccess(ADA, "Maple", "ask");
@@ -114,6 +115,9 @@ it("a desktop app that cannot create a file without replacing one is sent nothin
   expect(await maple.work()).toEqual([]);
   expect(maple.files()).toEqual([]);
   expect(bundlesOnServer(made)).toHaveLength(1);
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.said.map(row => row.report)).toMatchObject([{ updateRequired: true }]);
   maple.older = false;
   maple.connect();
   await maple.work();
@@ -171,7 +175,12 @@ it("a broken link at the file's name is not followed", async () => {
 
 it("two files with one name from two folders both come back, each to its folder", async () => {
   const made = world();
-  const maple = asleep(made, { "one/README.md": "first\n", "two/README.md": "second\n" });
+  const maple = asleep(made, { "one/README.md": "first\n", "two/README.md": "second\n" }, desk(made, "Maple", process.platform === "win32" ? "win32" : "darwin"));
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([
+    { to: maple.path("one/README.md"), workingDirectory: maple.path("one") },
+    { to: maple.path("two/README.md"), workingDirectory: maple.path("two") },
+  ]);
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["one/README.md", "two/README.md"]);
@@ -207,7 +216,8 @@ it("bytes sent in base64 and text holding a null byte come back exact", async ()
 it("a file the computer refuses is said once and stays on the server, and the next ones still arrive", async () => {
   const made = world();
   const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
-  const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
+  const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" }, desk(made, "Maple", process.platform === "win32" ? "win32" : "darwin"));
+  maple.chunked = false; // legacy desktop
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["small.txt"]);
@@ -218,7 +228,7 @@ it("a file the computer refuses is said once and stays on the server, and the ne
   const [bundle] = bundlesOnServer(made);
   expect(bundle).toBeDefined();
   const kept = readLidHandoff(bundle!.directory)!;
-  expect(kept.bundle.returns).toEqual([{ path: "f1", to: maple.path("big.txt") }]);
+  expect(kept.bundle.returns).toEqual([{ path: "f1", to: maple.path("big.txt"), workingDirectory: maple.path() }]);
   expect(kept.workspace).toEqual([{ path: "f1", text: big }]);
   // The file that is back does not stay on the server with it.
   expect(serverText(made)).not.toContain("small, back on the computer");
@@ -248,6 +258,7 @@ it("a folder the computer cannot write in: the file stays on the server", async 
 it("a refusal is remembered when the return is cut and resumes", async () => {
   const made = world();
   const maple = asleep(made, { "big.txt": "x".repeat(1_200_000), "small.txt": "small\n" });
+  maple.chunked = false;
   maple.connect();
   await maple.work((operation) => (operation.path === maple.path("small.txt") ? "drop" : undefined));
   maple.quit();
@@ -513,4 +524,225 @@ it("the return's notes are the server account's own file", async () => {
   const notes = join(bundlesOnServer(made)[0]!.directory, "return.json");
   expect(existsSync(notes)).toBe(true);
   if (process.platform !== "win32") expect(statSync(notes).mode & 0o777).toBe(0o600);
+});
+
+it("a pending card stays single and a no lasts just one accepted wake", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let decline!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>((resolve) => { decline = resolve; });
+  maple.connect();
+  await maple.work();
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  decline(false);
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  maple.sleep(2);
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+  maple.sleep(3);
+  made.state.answer = true;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(3);
+  expect(maple.text("one.txt")).toBe(TEXT);
+});
+
+it("short drops do not accumulate into a new wake, a full offline interval does", async () => {
+  const clock = { home: world().home, now: 1000000 };
+  const made = lidWorld(clock);
+  cleanup.push(made.close);
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  for (let i = 0; i < 5; i++) {
+    maple.quit();
+    clock.now += 10000;
+    maple.connect();
+    await maple.work();
+  }
+  expect(made.asked).toHaveLength(1);
+  maple.quit();
+  clock.now += 40000;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+});
+
+it.each([false, true])("an answer pending through a short reconnect still covers the same files (quit: %s)", async quit => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let approve!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
+  maple.connect();
+  await maple.work();
+  if (quit) maple.quit();
+  maple.connect();
+  await maple.work();
+  approve(true);
+  await maple.work();
+  expect(maple.text("one.txt")).toBe(TEXT);
+  expect(made.asked).toHaveLength(1);
+});
+
+function capturedSleeps(made: LidWorld, names: string[]): Desk {
+  const maple = desk(made);
+  maple.connect();
+  maple.quit();
+  names.forEach((name, index) => {
+    captureSleepWork({
+      handoffRoot: made.root, person: ADA, computerId: maple.tag, sequence: index + 1,
+      jobs: [{ id: `write-${index}`, botId: BOT, threadId: THREAD, sent: false,
+        operation: { action: "write_file", path: maple.path(name), content: String(index), encoding: "utf8" } }],
+    });
+  });
+  expect(bundlesOnServer(made)).toHaveLength(names.length);
+  return maple;
+}
+
+it("two sleeps targeting the same file never open concurrent computer cards", async () => {
+  const made = world();
+  const maple = capturedSleeps(made, ["notes.txt", "notes.txt"]);
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let approve!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(1);
+  approve(true);
+  await maple.work();
+  expect(maple.text("notes.txt")).toBe("0");
+  expect(maple.text("notes-2.txt")).toBe("1");
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("returns all twelve sleep bundles in one connection beyond the bridge queue limit", async () => {
+  const made = world();
+  const names = Array.from({ length: 12 }, (_, i) => `report-${i}.txt`);
+  const maple = capturedSleeps(made, names);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toHaveLength(12);
+  names.forEach((name, i) => expect(maple.text(name)).toBe(String(i)));
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("waits for a bridge slot when ordinary jobs fill the queue on wake", async () => {
+  const made = world();
+  const maple = capturedSleeps(made, ["saved.txt"]);
+  maple.connect();
+  const jobs = Array.from({ length: 8 }, (_, i) => maple.write(maple.path(`live-${i}.txt`), TEXT));
+  await maple.work();
+  await Promise.all(jobs);
+  expect(maple.has("saved.txt")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("returns five MiB through bounded exclusive writes and leaves no partial destination", async () => {
+  const made = world();
+  const big = "é".repeat(5 * 512 * 1024);
+  const maple = asleep(made, { "large.txt": big });
+  maple.connect();
+  const sent = await maple.work(op => {
+    if (op.action === "write_file") {
+      expect(maple.has("large.txt")).toBe(false);
+      expect(op.content!.length).toBeLessThan(1_500_000);
+    }
+  });
+  expect(sent.filter(op => op.action === "write_file").length).toBeGreaterThan(1);
+  expect(maple.text("large.txt") === big).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("only the owner can recover a refusal and a download survives until removal", async () => {
+  const made = world();
+  const maple = asleep(made, { "notes.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const [file] = made.bridges.keptFiles(ADA, THREAD);
+  expect(file!.name).toBe("notes.txt");
+  expect(made.bridges.keptFiles("other", THREAD)).toEqual([]);
+  expect(made.bridges.keptFiles(ADA, "other")).toEqual([]);
+  expect(made.bridges.changeKept("other", THREAD, [file!.id], "remove")).toBe(false);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "saved")).toBe(true);
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.saved).toBe(true);
+  expect(made.bridges.changeKept(ADA, THREAD, [file!.id], "remove")).toBe(true);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("retrying one refusal keeps the other visible and stops sending on another no", async () => {
+  const made = world();
+  const maple = asleep(made, { "first.txt": TEXT, "second.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  await maple.work();
+  const files = () => made.bridges.keptFiles(ADA, THREAD);
+  const first = files()[0]!.id;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(files()).toHaveLength(2);
+  expect(files()[0]).toMatchObject({ queued: false, again: true });
+  made.state.answer = true;
+  expect(made.bridges.changeKept(ADA, THREAD, [first], "retry")).toBe(true);
+  await maple.work();
+  expect(maple.files()).toEqual(["first.txt"]);
+  expect(files().map(file => file.name)).toEqual(["second.txt"]);
+});
+
+it("an updated app can recover a file refused by an older app", async () => {
+  const made = world();
+  const maple = asleep(made, { "large.txt": "a".repeat(1_200_000) });
+  maple.chunked = false;
+  maple.connect();
+  await maple.work();
+  expect(made.bridges.keptFiles(ADA, THREAD)[0]?.reason).toBe("legacy");
+  maple.chunked = true;
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["large.txt"]);
+});
+
+it("keeps verification offsets above one GiB valid without changing attachment staging", async () => {
+  const { desktopBridgeOperation } = await import("./desktop-bridge-operation.ts");
+  const read = { action: "read_file", path: "report", encoding: "base64", offset: 2 ** 31 };
+  expect(desktopBridgeOperation.safeParse(read).success).toBe(true);
+  expect(desktopBridgeOperation.safeParse({ ...read, action: "stage_file" }).success).toBe(false);
+});
+
+it("never invents a file for a folder destination or trailing separator", async () => {
+  const made = world();
+  const maple = desk(made);
+  mkdirSync(maple.path("folder"));
+  maple.connect();
+  void maple.write(maple.path("folder"), TEXT);
+  void maple.write(maple.path("other") + "/", TEXT);
+  maple.sleep(1);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual([]);
+  expect(made.said[0]?.report.refused).toHaveLength(2);
+});
+
+it("retries a failed announcement without sending the file again", async () => {
+  const made = world();
+  const maple = asleep(made, { "plan.txt": TEXT });
+  const push = made.said.push.bind(made.said);
+  made.said.push = () => { throw new Error("busy"); };
+  maple.connect();
+  await maple.work();
+  made.said.push = push;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.said[0]?.report.returned).toEqual([maple.path("plan.txt")]);
+  expect(bundlesOnServer(made)).toEqual([]);
 });

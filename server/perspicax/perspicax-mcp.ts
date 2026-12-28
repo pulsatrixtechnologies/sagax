@@ -66,6 +66,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { guardToolCall } from "../mcp/mcp-permissions.ts";
 import { MiB, warmResources, type WarmResourceLease } from "../resources/warm-resources.ts";
 import { voiceToolCall } from "../telephony-guard.ts";
+import { APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
 import { placeArgsFromVoiceCall } from "../../shared/outbound-call.ts";
 import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
 import type { PerspicaxMcpLink } from "./perspicax-mcp-link.ts";
@@ -1061,7 +1062,8 @@ export class PerspicaxMcp {
   /** Relay one JSON-RPC frame from a bridge to Perspicax /mcp. `judged`:
    * the call comes from callTool, whose native tool the agents proxy already
    * put through the permission check, so it is not judged (nor audited) twice. */
-  async relay(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean; mapping?: boolean }): Promise<PerspicaxRelayAnswer> {
+  /** `asksAgain`: the caller sends the same frame again while a call waits for the person's answer; `gone`: it left. */
+  async relay(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean; mapping?: boolean; asksAgain?: boolean; gone?: () => boolean }): Promise<PerspicaxRelayAnswer> {
     const gate = isObject(input.frame) ? input.frame.sagaxToolResolution : undefined;
     if (gate !== undefined && isObject(input.frame)) {
       const frame = { ...input.frame };
@@ -1130,7 +1132,7 @@ export class PerspicaxMcp {
     }
   }
 
-  private async relayOnce(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean; mapping?: boolean }): Promise<PerspicaxRelayAnswer> {
+  private async relayOnce(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean; mapping?: boolean; asksAgain?: boolean; gone?: () => boolean }): Promise<PerspicaxRelayAnswer> {
     // #4359: a product off for this bot is never called, whatever the path
     // (`mapping`: the filter's own api_list and api_describe, never filtered)
     const frame = isObject(input.frame) ? input.frame : null;
@@ -1649,7 +1651,7 @@ export class PerspicaxMcp {
     return null;
   }
 
-  private async relayFrameCore(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean }): Promise<PerspicaxRelayAnswer> {
+  private async relayFrameCore(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean; asksAgain?: boolean; gone?: () => boolean }): Promise<PerspicaxRelayAnswer> {
     const entry = this.entries.get(key(input.threadId, input.generation));
     if (!entry || entry.botId !== input.botId) return { status: 403, body: { error: "the Perspicax connection is not mounted in this turn", code: "profile_not_mounted" } };
     if (!isObject(input.frame)) return { status: 400, body: rpcError(null, -32600, "Invalid Request") };
@@ -1675,9 +1677,14 @@ export class PerspicaxMcp {
       const params = isObject(frame.params) ? frame.params : {};
       const voice = voiceToolCall(String(params.name ?? ""), params.arguments);
       if (voice?.tool === "voice_call" && !dryRunCall(voice.args)) {
-        const placed = this.options.placeCall
-          ? await this.options.placeCall({ threadId: input.threadId, generation: input.generation, botId: input.botId }, placeArgsFromVoiceCall(voice.args))
-          : { text: VOICE_CALL_UNAVAILABLE, isError: true };
+        const turn = { threadId: input.threadId, generation: input.generation, botId: input.botId };
+        const place = async () => await this.options.placeCall?.(turn, placeArgsFromVoiceCall(voice.args)) ?? { text: VOICE_CALL_UNAVAILABLE, isError: true, refused: undefined };
+        let placed = await place();
+        // the person's answer is waited for: the bridge asks again, and for any other caller this server does while it is there
+        while (placed.refused?.status === APPROVAL_WAITING_STATUS) {
+          if (input.asksAgain || input.gone?.()) return placed.refused;
+          placed = await place();
+        }
         const text = this.options.placeCall ? `${VOICE_CALL_REDIRECTED}\n\n${placed.text}` : placed.text;
         return { status: 200, body: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], ...(placed.isError ? { isError: true } : {}) } } };
       }

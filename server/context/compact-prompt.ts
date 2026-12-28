@@ -93,6 +93,16 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
   return input.bot !== "full" && input.engine !== "full";
 }
 
+type PromptChoice = {
+  driverKind: string | undefined;
+  model?: string | null;
+  /** The engine answers a model server on this machine or network
+   * (pi-own-model-servers-access.ts engineOnLocalModel). */
+  localModel?: boolean;
+  bot?: LocalPromptMode;
+  engine?: LocalPromptMode;
+};
+
 /** Compact tool list: Claude Code, local or cloud; pi on a local host's
  * model or on a computer's `host::model` row; and (#5927) any engine that
  * answers a model server on this machine or network
@@ -102,15 +112,7 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
  * one-word turn sent every tool's schema and took minutes cold, and a
  * model with a small window could not answer at all. Other engines find
  * tools from the full tools/list, so they stay on that list. */
-export function usesCompactPrompt(input: {
-  driverKind: string | undefined;
-  model?: string | null;
-  /** The engine answers a model server on this machine or network
-   * (pi-own-model-servers-access.ts engineOnLocalModel). */
-  localModel?: boolean;
-  bot?: LocalPromptMode;
-  engine?: LocalPromptMode;
-}): boolean {
+export function usesCompactPrompt(input: PromptChoice): boolean {
   // #1276: pi too, on a model of a local host, or (#6571) of the person's own
   // server on this network (`localModel`); a cloud model keeps its list.
   // M-20261217-007: the picker gives pi a computer's model as a `host::model`
@@ -118,19 +120,22 @@ export function usesCompactPrompt(input: {
   // never as `host/model`: that row is a local model too. Measured on a 35B
   // local model: the whole list was 123 tools, 141 KB, about 42,700 tokens
   // read before the first word.
-  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || isLocalModelId(input.model) || input.localModel === true) && usesStablePrompt(input);
+  if (input.driverKind === "piAgent") return localModelPrompt(input);
   if (input.driverKind === "claudeAgent" || input.localModel === true) return usesStablePrompt(input);
   return false;
 }
 
-/** #6572: a compact turn on a local model (not Claude Code on a cloud
- * model, whose list is compact too): its prompt also names by route the
- * guides a one-word turn never uses (prompt-references.ts
- * onDemandPromptParts `local`, then localStandingRoutes for the long
- * standing rules and the connector rules). A local model reads every byte
- * of it cold before its first token; a cloud engine keeps those guides inline. */
-export function localModelPrompt(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
-  return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
+/** A local answer can come from a computer row on any engine, a native
+ * Pi host, or a server the person runs on this network. */
+export function isLocalTurnModel(input: Pick<PromptChoice, "driverKind" | "model" | "localModel">): boolean {
+  return input.localModel === true || isLocalModelId(input.model) || isPiLocalModel(input.driverKind, input.model);
+}
+
+/** #9185: guide references depend on the model and the full-prompt
+ * override. An engine can keep its whole tool list and still read guides
+ * through sagax_help when the turn has that tool. */
+export function localModelPrompt(input: PromptChoice): boolean {
+  return usesStablePrompt(input) && isLocalTurnModel(input);
 }
 
 /** M-20261217-007: compactBotLast on every compact turn a local model
@@ -138,7 +143,7 @@ export function localModelPrompt(input: { compact: boolean; driverKind: string |
  * (#5927) and Claude Code on a local model re-read a new bot's identity
  * like pi did (#1276); Claude Code in the cloud keeps the order as built. */
 export function compactBotLastWanted(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
-  return localModelPrompt(input);
+  return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
 }
 
 /** A stored setting, or undefined. */

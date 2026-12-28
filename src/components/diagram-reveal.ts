@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
 /** The canvas padding (p-3, both sides) around the drawing and the band. */
-const CANVAS_PADDING_PX = 24;
+export const CANVAS_PADDING_PX = 24;
 /** The band a diagram holds while it has not drawn (aspect-[640/280]). */
 const BAND_RATIO = 280 / 640;
 
@@ -54,4 +54,24 @@ export function useDiagramReveal({ canvas, code, waiting, width, height }: {
       delay: glide.at - now,
     });
   }, [canvas, width, height, code]);
+}
+
+// The live bubble unmounts in the commit that mounts its stored replacement.
+// Carry only that commit's reservations across, including multiple diagrams.
+// Reopening the conversation later uses each drawing's natural height.
+const leaving = new Set<string>();
+
+export function useDiagramReservation(code: string, streaming: boolean): boolean {
+  const [inherited, setInherited] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!streaming) {
+      if (leaving.has(code)) setInherited(code);
+      return;
+    }
+    return () => {
+      leaving.add(code);
+      queueMicrotask(() => leaving.delete(code));
+    };
+  }, [code, streaming]);
+  return streaming || inherited === code;
 }

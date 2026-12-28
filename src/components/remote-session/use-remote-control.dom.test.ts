@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/state/store";
+import type { RemoteSessionOs } from "../../../shared/remote-session";
+import { RemoteTakeoverToolbar } from "./RemoteTakeoverToolbar";
 import { useRemoteControl } from "./use-remote-control";
 
 const api = vi.hoisted(() => vi.fn());
@@ -24,10 +26,12 @@ class Link {
 
 let live: ReturnType<typeof useRemoteControl>;
 let root: Root;
+let hostOs: RemoteSessionOs | undefined;
 const host = document.createElement("div");
 function Viewer() {
-  live = useRemoteControl("bot", "abcdef123456", { live: true });
-  return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
+  live = useRemoteControl("bot", "abcdef123456", { live: true, os: hostOs });
+  return createElement("div", { ref: live.surfaceRef, tabIndex: 0 },
+    createElement(RemoteTakeoverToolbar, { caps: live.caps, picker: live.picker, actual: false, onActualChange() {} }));
 }
 async function tick(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -39,6 +43,7 @@ beforeEach(() => {
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:picture");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   api.mockReset().mockResolvedValue({ session: { id: "abcdef123456", state: "connected" } });
+  hostOs = undefined;
   sockets.length = 0;
   document.body.append(host);
   root = createRoot(host);
@@ -300,4 +305,135 @@ it("keeps the Reopen gesture across a status ask that fails on its own", async (
   expect(sockets[1]!.url).toContain("/fedcba654321/control");
   act(() => { sockets[1]!.open(); sockets[1]!.frame(); });
   expect(live.phase).toBe("active");
+});
+
+function dispatchKey(type: "keydown" | "keyup", key: string, code: string, options: KeyboardEventInit) {
+  const event = new KeyboardEvent(type, { key, code, cancelable: true, ...options });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+}
+
+function sentEvents() {
+  return sockets[0]!.sent.flatMap(message => {
+    const batch = message as { t: string; e: unknown[] };
+    return batch.t === "ev" ? batch.e : [];
+  });
+}
+
+it.each([false, true])("sends Cmd+A and Cmd+C once with letter keyup present: %s", (keyup) => {
+  const cmd = { metaKey: true };
+  dispatchKey("keydown", "Meta", "MetaLeft", cmd);
+  for (const key of ["a", "c"]) {
+    const code = "Key" + key.toUpperCase();
+    dispatchKey("keydown", key, code, cmd);
+    dispatchKey("keydown", key, code, { ...cmd, repeat: true });
+    if (keyup) dispatchKey("keyup", key, code, cmd);
+  }
+  dispatchKey("keyup", "Meta", "MetaLeft", {});
+  expect(sentEvents()).toEqual([
+    { t: "k", k: 17, d: 1 },
+    { t: "k", k: 65, d: 1 }, { t: "k", k: 65, d: 0 },
+    { t: "k", k: 67, d: 1 }, { t: "k", k: 67, d: 0 },
+    { t: "k", k: 17, d: 0 },
+  ]);
+});
+
+it.each(["windows", "linux"] as const)("sends a bare Command+A and Command+C to %s as Control, once", (os) => {
+  hostOs = os;
+  act(() => root.render(createElement(Viewer)));
+  live.surfaceRef.current?.focus();
+  for (const key of ["a", "c"]) {
+    const code = "Key" + key.toUpperCase();
+    dispatchKey("keydown", key, code, { metaKey: true });
+    dispatchKey("keydown", key, code, { metaKey: true, repeat: true });
+    dispatchKey("keyup", key, code, { metaKey: true });
+  }
+  const vk = { a: 65, c: 67 };
+  expect(sentEvents()).toEqual([
+    { t: "k", k: 17, d: 1 }, { t: "k", k: vk.a, d: 1 }, { t: "k", k: vk.a, d: 0 }, { t: "k", k: 17, d: 0 },
+    { t: "k", k: 17, d: 1 }, { t: "k", k: vk.c, d: 1 }, { t: "k", k: vk.c, d: 0 }, { t: "k", k: 17, d: 0 },
+  ]);
+});
+
+it("does not send Command as Control when the computer is a Mac", () => {
+  hostOs = "macos";
+  act(() => root.render(createElement(Viewer)));
+  live.surfaceRef.current?.focus();
+  dispatchKey("keydown", "Meta", "MetaLeft", { metaKey: true });
+  dispatchKey("keydown", "c", "KeyC", { metaKey: true });
+  dispatchKey("keyup", "Meta", "MetaLeft", {});
+  expect(sentEvents()).toEqual([]);
+});
+
+it.each([
+  ["v", { metaKey: true }],
+  ["c", { metaKey: true, shiftKey: true }],
+  ["a", { ctrlKey: true }],
+] as const)("keeps normal press and release for %s with %j", (key, mods) => {
+  const code = "Key" + key.toUpperCase();
+  const k = code.charCodeAt(3);
+  dispatchKey("keydown", key, code, mods);
+  expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }]);
+  dispatchKey("keyup", key, code, mods);
+  expect(sentEvents()).toEqual([{ t: "k", k, d: 1 }, { t: "k", k, d: 0 }]);
+});
+
+const displays = [{ id: "left", name: "Left" }, { id: "right", name: "Right" }];
+function announce(screen: string, screens = displays) {
+  act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "meta", w: 640, h: 480, screens, screen }) }));
+}
+function negotiate() {
+  act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "caps", caps: ["screens"] }) }));
+}
+
+it("hides the picker with only one display even when screens was negotiated", () => {
+  negotiate();
+  announce("left", displays.slice(0, 1));
+  expect(host.querySelector("[data-remote-screen-picker]")).toBeNull();
+});
+
+it("waits for the selected display's frame before sending a click on that stream", () => {
+  const link = sockets[0]!;
+  expect(link.sent[0]).toMatchObject({ t: "hello", caps: expect.arrayContaining(["screens"]) });
+  negotiate();
+  announce("left");
+  const picker = host.querySelector<HTMLElement>("[data-remote-screen-picker]")!;
+  const menu = picker.querySelector("select")!;
+  expect(Array.from(menu.options, o => o.text)).toEqual(["All screens", "Left", "Right"]);
+  const [previous, next] = picker.querySelectorAll("button");
+  act(() => next!.click());
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "right" });
+  expect(menu.disabled).toBe(true);
+  const click = () => live.onPointerDown({ clientX: 160, clientY: 360, button: 0, preventDefault() {} });
+  act(() => link.frame()); // old image still in flight
+  click();
+  announce("right");
+  click();
+  expect(link.sent).not.toContainEqual(expect.objectContaining({ t: "ev" }));
+  vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:right");
+  act(() => link.frame());
+  expect(live.frameUrl).toBe("blob:right");
+  expect(menu.value).toBe("right");
+  expect(menu.disabled).toBe(false);
+  vi.spyOn(live.surfaceRef.current!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
+  click();
+  expect(link.sent.at(-1)).toEqual({ t: "ev", e: [{ t: "m", x: 2500, y: 7500 }, { t: "d", b: 0 }] });
+  act(() => previous!.click());
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "left" });
+  announce("left");
+  act(() => link.frame());
+  act(() => { menu.value = "all"; menu.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(link.sent.at(-1)).toEqual({ t: "screen", id: "all" });
+  expect(sockets).toHaveLength(1);
+});
+
+it("keeps the current display and session if the relay drops a selection", async () => {
+  negotiate();
+  announce("left");
+  act(() => live.picker!.select("right"));
+  await tick(12_000);
+  expect(live.phase).toBe("active");
+  expect(live.picker?.current).toBe("left");
+  expect(live.picker?.pending).toBeUndefined();
+  expect(sockets[0]!.readyState).toBe(Link.OPEN);
 });

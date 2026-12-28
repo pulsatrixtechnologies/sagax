@@ -6,6 +6,8 @@ import {
   type LocalVmTarget,
   type Runtime,
 } from "./container-computer.ts";
+import { desktopSharedFolder } from "./desktop-shared-folder.ts";
+import { desktopExists } from "./local-vm-target.ts";
 
 export type LocalVmDestination = "auto" | "cloud" | "vm" | "local" | "browser" | "off";
 
@@ -24,11 +26,15 @@ export interface LocalVmInventoryEntry {
   botId: string;
   name: string;
   destination: LocalVmDestination;
-  container: "running" | "stopped";
+  /** missing: only the folder saved for the desktop remains (#9879). */
+  container: "running" | "stopped" | "missing" | "unknown";
   managed: boolean;
   ready: boolean;
   problem: string | null;
   inUse: boolean;
+  /** The one host path here: the folder the person chose for this desktop. */
+  sharedFolder: string | null;
+  sharedMount?: { guest: string; access: "read" | "edit" };
 }
 
 /** Idle cleanup is destructive. An exact derived name alone is not ownership:
@@ -60,6 +66,15 @@ export async function discoverExistingPerBotLocalVms(
   return candidates.filter((_, index) => existing[index]);
 }
 
+/** The desktops the settings page lists: those that exist, then each bot
+ * whose saved folder has no desktop now, so the person still sees it and can
+ * stop sharing it (#9879). */
+export function withSavedFolders(bots: LocalVmInventoryBot[], existing: ExistingPerBotLocalVm[]): ExistingPerBotLocalVm[] {
+  const listed = new Set(existing.map(({ target }) => target.key));
+  return [...existing, ...bots.map((bot) => ({ bot, target: perBotLocalVmTarget(bot.id) }))
+    .filter(({ target }) => !listed.has(target.key) && desktopSharedFolder(target.key) !== null)];
+}
+
 /** Discover the pool-mode seats that actually have containers (issue #1654).
  * Same exactness rule as the per-bot walk above: a derived name alone is not
  * ownership, so a pre-existing container must also carry this target's
@@ -86,15 +101,19 @@ export function localVmInventoryEntry(
   status: ContainerComputerStatus,
   inUse: boolean,
 ): LocalVmInventoryEntry | null {
-  if (status.container === "missing") return null;
+  if (status.container === "missing" && !status.shared_folder) return null;
   return {
     botId: bot.id,
     name: bot.name,
     destination: bot.computer ?? "auto",
     container: status.container,
-    managed: status.managed,
+    managed: status.managed || !desktopExists(status),
     ready: status.ready,
     problem: status.problem,
     inUse,
+    sharedFolder: status.shared_folder ?? null,
+    ...(status.shared_folders?.[0] ? { sharedMount: {
+      guest: status.shared_folders[0].guest, access: status.shared_folders[0].access,
+    } } : {}),
   };
 }

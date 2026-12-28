@@ -182,6 +182,26 @@ async function openAnyReadableFile(href: string, options: { refuse: readonly str
   return openMessageFile(canonical, [dirname(canonical)], { closedProjects });
 }
 
+/** The file outside every folder of the bot's that only Full access lets this request attach, by its real path; null when
+ * it needs no such grant, or cannot be attached at all. Nothing of it is read. */
+export async function fileFullAccessGives(input: SaveBotAttachmentInput): Promise<string | null> {
+  const { anyReadable, guest, closedProjects = [] } = input;
+  if (!anyReadable || guest) return null;
+  const requested = input.path.trim();
+  try {
+    await (await openSource(requested, input.roots, input.savedThisTurn, undefined, closedProjects)).handle.close();
+    return null;
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== "outside_workspace") return null;
+  }
+  try {
+    await (await openAnyReadableFile(requested, anyReadable, closedProjects)).handle.close();
+    return await realpath(absoluteRequested(requested)!);
+  } catch {
+    return null;
+  }
+}
+
 export interface SavedBotAttachment {
   attachment: BotAttachment;
   bytes: number;

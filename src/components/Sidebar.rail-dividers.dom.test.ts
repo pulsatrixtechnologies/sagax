@@ -172,3 +172,18 @@ describe("the rail separates people the same way as bots (#7939)", () => {
     expect(row.className).toContain("h-[54px]");
   });
 });
+it("filters the rail to unread people and rooms and restores the full list", async () => {
+  state = {
+    ...state,
+    groups: [...state.groups, person("den", "Den", { peopleDm: false, unread: true })]
+      .map(group => group.id === "milo" ? { ...group, unread: true } : group),
+  };
+  await draw("icons");
+  const toggle = () => host.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")!;
+  expect(toggle().dataset.sidebarUnreadFilter).toBe("2");
+  await act(async () => toggle().click());
+  expect([...host.querySelectorAll<HTMLElement>("[data-sidebar-group-row]")].map(row => row.dataset.sidebarGroupRow).sort()).toEqual(["den", "milo"]);
+  expect(host.querySelector("[data-sidebar-bot-row]")).toBeNull();
+  await act(async () => toggle().click());
+  expect(host.querySelector('[data-sidebar-bot-row="atlas"]')).toBeTruthy();
+});

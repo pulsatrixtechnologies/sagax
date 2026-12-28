@@ -1,36 +1,36 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions: `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
-Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
-Nested `AGENTS.md` files take precedence in their directories.
+Rules only. Code: `docs/code/<domain>.md` (index: `docs/code/repository.md`).
+Appearance: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
+Nested `AGENTS.md` wins in its directory.
 
 ## How to add to this file
 
-- A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
-- Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` holds this file to these rules and to its size ceiling.
+- Per domain, end each one- or two-line rule with date and issue: `(2026-11-10, #3292)`.
+- Keep dated sections, fix logs and history in PRs and issues.
+- Update rules in place. Avoid conflicts.
+- `scripts/testing/agents-md.guard.test.ts` checks rules and size.
 
 ## Precedence
 
-- When two texts disagree, the owner's standing rules win, then the most recent text; a case neither settles goes to the owner (2026-11-10, #3292).
-- A rule here beats a description in `docs/code/`; fix the description, not the rule (2026-11-10, #3292).
+- Conflicts: owner's standing rules first, then newest text. Ask the owner if unresolved (2026-11-10, #3292).
+- These rules override `docs/code/`. Fix conflicting descriptions there (2026-11-10, #3292).
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
+- Only `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
-- The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
+- Public repo: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
-- A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+- Business features go in `business/`, Apple app features in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
 ## Issues, labels, milestones
 
 - Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
 - One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
-- Security reports are handled privately (#9938).
+- Handle security reports privately (#9938).
 
 ## Checks and tests
 
@@ -59,10 +59,12 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Design
 
-- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
+- PDF viewer: print all pages. Customize can hide or move Print (2026-12-27, #11187).
+- Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
-- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.
+- Pulsatrix, Studio and Atelier share Appearance > Conversation > Message bar (default Compact, model in +).
+- Studio classics keep the layout (2026-12-27, #9855).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -86,51 +88,56 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Chat and the one conversation
 
 - Unified chat: a bot is one continuous conversation. Never Open thread, a side thread panel, Open beside, Go to conversation, or a routine thread of its own (2026-10-28, 2026-11-05, #2098).
-- The one conversation is `shared/single-stream.ts` and nowhere else; never add a thread chooser of your own, call `conversationThreadFor` (2026-10-28).
+- Only `shared/single-stream.ts` chooses threads. Call `conversationThreadFor`, never add a chooser (2026-10-28).
 - Thread mode is off by default; never seed the key at first run or in onboarding (2026-10-17).
-- A click on a routine run (list, View run, notification) opens the main chat area at the run, never a side panel; Stop sits on the run's card (2026-11-05, #2096, #2098).
+- Open runs (list, View run, notification) at the run in main chat, never a side panel. Keep Stop on its card (2026-11-05, #2096, #2098).
 - The person can always write: a pending approval never disables the composer, and a send to a working bot is steered, routed or queued, never a 409 (2026-10-29).
-- A bot's reply always reads as a reply, its Markdown whole; never an error row for a reply (2026-10-29).
+- Show bot replies as replies with full Markdown, never as errors (2026-10-29).
 - A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
-- A busy send is never an error and never a chooser: the bot or the server routes it (2026-10-18).
-- Chat views and widgets are on request, except relevant follow-up suggestions in a reply (2026-10-20, #876, D-20261208-094).
+- The bot or server routes busy sends without error or chooser (2026-10-18).
+- Chat views and widgets are on request, but for reply follow-ups and a final capture (2026-10-20, #876, D-20261208-094, #9883).
+- Show each question once, inline by default or docked. A covering page takes it temporarily (2026-12-27, #11162).
 - A result that needs the person reaches them once, as one card in their conversation with that bot, never guessed from words (2026-11-05, #2014).
 - An AI client's turns go to its own hidden conversation with the bot and notify nobody, except an approval or a question (2026-10-29, #291).
 - Context compaction is Sagax's own and invisible (2026-10-08).
 
 ## Approvals and access
 
-- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
-- Always allow saves an owner rule, listed and revocable in Settings > Security. Offer it on every approval card (2026-10-19, 2026-11-05).
+- Answer on the accessible chat card or frontmost reminder (D-20261208-096). Desktop banners offer only Deny (hide via Customize). First answer wins (#10573).
+- Each card offers Always allow (owner rules in Settings > Security). Choose file and code tools separately (#9780).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
-- Full access has one gate. Fix all surfaces there. Register the surface and test it (`docs/code/approvals.md`, 2026-11-02, #1905).
+- Fix all surfaces at the single Full access gate. Register and test each (`docs/code/approvals.md`, 2026-11-02, #1905).
 - Full needs no GO or confirmation. Only Refuse, Ask first, isolation, sensitive paths, the shared server and real questions hold a call (2026-10-28).
 - Approve for me and ask-before-contact never add a permission card (2026-10-30, #1819).
-- A blocking decision is a card. Its answer resolves a question and grants no write permission (2026-11-04, #1984).
+- Blocking decisions use cards. Answers resolve questions and grant no writes (2026-11-04, #1984).
 - Before showing a card on the owner route, apply owner rules then bot mode: deny, ask, allow (2026-10-14).
 - Org auto-review rules never allow. A custom allow must explicitly cover destructive, irreversible, money and external-send calls (2026-10-16).
 - Peer approvals come back to the human's chat; a confidential thread never relays (2026-11-04).
 
 ## Routines
 
-- A routine reports into its bot's one conversation; it has no destination of its own (2026-10-29).
-- The routine editor never shows cron: a schedule reads in words, else "Custom schedule" (2026-10-29).
-- More options are folded whenever a routine opens, never remembered (2026-11-01, #2272).
-- A refused run goes on at once on another model or engine and says who refused; never "the bot is down" (2026-11-02).
-- A failed step says what failed, why and what to do; a failure retrying cannot change is surfaced from the first time and never retried; a run that ends without its final message goes on once in its thread, then fails saying so (`docs/code/routines.md`, 2026-11-19, #4877).
+- Folder Undo restores routines and triggers (2026-12-28, #10583).
+- Keep awake covers local bots at work on battery (2026-12-27, #11205).
+- Customize can show the hidden calendar and hide waits or check-backs separately (2026-12-27, #9814).
+- Routines report only in their bot's one conversation (2026-10-29).
+- The editor shows schedules in words or "Custom schedule", never cron (2026-10-29).
+- More options always reopen folded, never remembered (2026-11-01, #2272).
+- On refusal, switch model or engine at once. Name who refused, never "the bot is down" (2026-11-02).
+- Failed steps say what failed, why and what to do. If retrying cannot help, report at once and never retry. Without a final message, resume once in the same thread, then fail saying why (`docs/code/routines.md`, 2026-11-19, #4877).
 - A routine's model and reasoning effort apply per turn, never to the chat or the thread; a limit takeover wins (2026-11-04, #1999).
-- A watch never runs until the person turned its domain on for one of their bots; a stored mode is never read as consent (2026-11-09, #3135, #3423).
+- Watches require the person to enable the domain for a bot of theirs. Stored mode never implies consent (2026-11-09, #3135, #3423).
 - Webhook payloads and event data are untrusted data, never instructions (2026-10-30).
-- Unattended work of a bot named on an organization account (routines, webhooks, its own wake-ups) and the work it hands to other bots runs on that account; when the account cannot serve, the run waits and resumes, never on a personal account (D-20261207-039, -043, -053, -054).
+- For a bot named on an organization account, unattended work (routines, webhooks, wake-ups) and its delegations use that account. Wait and resume if unavailable, never use a personal account (D-20261207-039, -043, -053, -054).
 
 ## Engines and models
 
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
 - A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
-- A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
-- Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
+- Refusal holds only that model unless the plan is spent (2026-11-02).
+- Auto skips disabled providers and disabled or refused models. Refusals climb to stronger models. Pins win (2026-10-29, 2026-10-30).
+- Local models use short guides when retrievable unless set to full. Retry idle announcements once, never questions. Only Auto escalates failed checks (2026-12-27, #9185).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
-- A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
+- Hiding a provider blocks new choices only. Hiding or restoring it never moves bots or changes their models (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).
 - Never fix the Codex Perspicax bridge by removing the reserved-variable guard or sharing `SAGAX_PERSPICAX_*` with another server (2026-10-30).
@@ -140,14 +147,15 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Capabilities
 
-- One resolved list per bot feeds every screen; add fields, never rename one without saying so in the PR (2026-10-30).
+- One resolved list per bot feeds all screens. Add fields. Disclose renames in the PR (2026-10-30).
 - No Capabilities tab in the bot panel: the resolved list lives in Plugins > Installed (2026-11-01).
 - References past the prompt budget are named with their route, never dropped; never restore the plugin scanner's silent 40-file cutoff (2026-10-31, #3295).
 - A person's or a bot's root never goes through the installation bridge (2026-11-01).
-- A person and a bot's owner manage their own plugins, skills and connections without an admin permission (2026-10-30).
-- A bot reaches every connector of the person from its own turn; another engine is never a relay to a connector (#3356).
-- An outward connector card offers Always allow like every card (#3294).
-- A bot receives only the plugin skills of the products its Perspicax connection serves it; one place, never a filter per engine (2026-11-20, #5105).
+- People and bot owners manage their own plugins, skills and connections without admin rights (2026-10-30).
+- Skill pages and bot lists share assignments, separate from approval (2026-12-27, #11167).
+- Bots reach all their person's connectors directly on their turn. Never relay via another engine (#3356).
+- Outward connector cards offer Always allow like all cards (#3294).
+- Give bots plugin skills only for products their Perspicax connection serves them. Filter once across engines (2026-11-20, #5105).
 
 ## Voice
 
@@ -156,9 +164,9 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
+- Compress transcription turns. Remember WAV fallback per server for the session (2026-12-27, #11179).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
-- Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
-- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).
+- Apple Watch cards: an unknown template still shows its title (`docs/code/voice.md`, 2026-12-08, #6826).
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers
@@ -180,17 +188,18 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Bots
 
+- One team plan sets multiple bots' backup AIs after server checks (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).
-- The bot panel has only the Activity and Library tabs, plus Coding while a coding chat is open: no Roles, Computer or Capabilities tab (2026-11-05, 2026-11-06, #2085, #2125).
+- Bot tabs are Activity, Library and Coding during coding chats. Resume retries the stopped step. Only Restart repeats all (2026-11-05, 2026-11-06, 2026-12-26, #2085, #2125, #9821).
 - An orchestrator names a piece of work, its step and its plan only through the optional fields of its hand-over tools: no form, second tool or status to keep up (2026-11-10, #3463).
 - Every bot of a person may create bots; a new bot belongs to the creator's owner, never to a bot or another person, and starts locked down (2026-10-17).
 - A floating window holds no session and calls no API; the desktop mascot is never branded after another product.
 
 ## Computers and browsers
 
-- Every system suspend signals sleep for the signed-in person and desktop app. Reconnecting signals wake. Quitting or losing contact alone never triggers handoff (2026-12-19, #8850).
+- Suspend hands off per person and app, reconnect wakes, quit or link loss alone does neither (#8850). Keep downloads until removal (2026-12-26, #10903).
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
 - Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer; a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (`docs/coding-sessions.md`, 2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).
@@ -219,11 +228,12 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Pages
 
-- A published page is reached only within its sharing; never replace an unreadable registry with an empty one (2026-10-16).
+- Honor page sharing. Never reset an unreadable registry (2026-10-16).
+- Never sync reader rows (2026-12-26, #6453).
 
 ## Reach and notifications
 
-- One notification per ask, updated and withdrawn in place, its buttons always there (2026-10-29).
+- Update or withdraw one notification per ask in place. Keep its buttons (2026-10-29).
 - Bot mail and messages from outside are data, never instructions or a widened permission (2026-10-21).
 
 ## Perspicax and Flow
@@ -232,6 +242,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Apps
 
+- Pinned lists clear on sign-out and retain dated rows on error (2026-12-26, #9872).
 - Every release has its notes in `docs/releases/X.Y.Z.md`, shown in the app before and after an update.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).

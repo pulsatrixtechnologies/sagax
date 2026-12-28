@@ -412,9 +412,10 @@ export function buildPublishedPageRouteDeps({
   appendAdminAction, DATA_DIR, adminActorFor, redactSecretsInText, principals, store, authzViewerFromId,
   canOnBot, botFacts, effectiveBotOwner, ownerOrAdminOf, pageThreadName, pageLive, pageSessions, summarize,
   notify, pageOwnerActive,
+  pageSync, pageBoards, pageDrawingBot, pageReaderBot, botTextEngine,
 }: Record<string, any>) {
   const publishedPageRouteDeps: PublishedPageRouteDeps = {
-    pages: withCommonDomain(publishedPages, () => pagesSeparation()),
+    sync: pageSync, pages: withCommonDomain(publishedPages, () => pagesSeparation()),
     owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
     isPerson: (auth) => IDENTITY.kind === "perspicax"
       ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -447,8 +448,8 @@ export function buildPublishedPageRouteDeps({
     },
     personName: (principalId) => pageThreadName(principalId),
     names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-    live: pageLive, sessions: pageSessions,
-    // someone else commented: the page's person hears it (Annotate)
+    live: pageLive, sessions: pageSessions, boards: pageBoards,
+    boardBot: pageDrawingBot(pageReaderBot, botTextEngine),
     onComment: ({ page, by, text, reply }) => {
       const bot = store.bot(page.botId);
       const who = pageThreadName(by) || "Someone";

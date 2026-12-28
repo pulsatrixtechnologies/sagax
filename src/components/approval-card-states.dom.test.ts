@@ -5,6 +5,9 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvalLine } from "@/lib/approval-appearance";
+import { positions } from "@/lib/compact-positions";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { loadLocale } from "@/lib/i18n";
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { ruleCardCopy, type RuleRequestCardData } from "../../shared/rule-request";
@@ -118,6 +121,25 @@ describe("the approval rule card in French", () => {
   beforeAll(async () => { await loadLocale("fr"); });
   afterAll(async () => { await loadLocale("en"); });
 
+  const change = (action: string, answered?: string) => card({
+    title: "Rules update", subtitle: "Change this bot's rules? · Alexandria", tool: "rules_update", answered,
+    rulesChangeRequest: { action, requestedBy: "member", requestedByName: "Alexandria", set: "Atlas", oldText: "Avant", text: "Après" },
+  });
+
+  it.each([["append", "Ajouter la règle : Après"], ["replace", "Remplacer :\nAvant\npar :\nAprès"], ["remove", "Retirer : Avant"]])("shows the member's %s in the reader's language", (action, words) => {
+    show(approval(change(action)));
+    expect(host.textContent).toContain("Changer les règles de ce bot ?");
+    expect(host.textContent).toContain("Alexandria");
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).toContain("Liste de règles : Atlas");
+    expect(host.textContent).not.toMatch(/Rules update|rules_update|Change this/);
+  });
+
+  it.each(["allow", "deny"])("names the member's change on the %s receipt", (answer) => {
+    show(approval(change("append", answer)));
+    expect(host.querySelector("[data-testid='proposal-receipt']")?.textContent).toContain("Ajouter la règle : Après");
+  });
+
   const sentence = "lire les fichiers de Documents et en faire un résumé pour la réunion du lundi";
   const request: RuleRequestCardData = {
     version: 1, requestId: "r1", botId: bot.id, threadId: "t1", ownerId: "person", scopeBotId: bot.id, scopeBotName: bot.name,
@@ -208,4 +230,68 @@ it("keeps the focus on the quiz after an answer from the keyboard", async () => 
   await act(async () => { first.click(); });
   show(quiz({ answers: [{ choice: 0, right: 1, correct: false }] }));
   expect(document.activeElement).toBe(host.querySelector("[data-quiz-next]"));
+});
+
+describe("conversation approval line (#9890)", () => {
+  beforeEach(() => { interfaceLayoutChoice.set("grok"); });
+  afterEach(() => {
+    act(() => {
+      interfaceLayoutChoice.set("sagax");
+      approvalLine.set("on");
+      positions.approvalLine.set("start");
+    });
+  });
+
+  it.each([{}, { answered: "allow" }, { answered: "deny" }, { expired: true }])("opens the request in a sheet, %j", (state) => {
+    show(approval(card({ requestId: "line", tool: "Bash", subtitle: COMMAND, toolInput: JSON.stringify({ command: COMMAND }), ...state })));
+    const trigger = host.querySelector<HTMLButtonElement>("[data-approval-detail]");
+    expect(trigger).toBeTruthy();
+    act(() => { trigger!.focus(); trigger!.click(); });
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(sheet.textContent).toContain(COMMAND);
+    expect(Boolean(sheet.querySelector("[data-decision=allow]"))).toBe(!Object.keys(state).length);
+    act(() => { sheet.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("opens the whole request before a review can be answered", () => {
+    show(approval(card({ requestId: "line", tool: "Bash", subtitle: COMMAND, wholeText: COMMAND })));
+    expect(host.querySelector("[data-approval-detail]")).toBeTruthy();
+    expect(host.querySelector("[data-decision=allow]")).toBeNull();
+  });
+
+  it("can move or hide the line without losing a waiting request", () => {
+    show(approval(card({ requestId: "custom", tool: "Bash", subtitle: COMMAND })));
+    act(() => positions.approvalLine.set("end"));
+    expect(host.querySelector("[data-approval-detail]")?.parentElement?.classList.contains("ms-auto")).toBe(true);
+    act(() => approvalLine.set("off"));
+    expect(host.querySelector("[data-approval-detail]")).toBeNull();
+    expect(host.querySelector("[data-decision=allow]")).toBeTruthy();
+    expect(host.textContent).toContain(COMMAND);
+  });
+
+  it("keeps both requests and sends just the one reviewed in the sheet", () => {
+    const ask = (id: string) => approval({ ...card({ requestId: id, tool: "Bash", subtitle: COMMAND }), id });
+    show(createElement("div", null, ask("first"), ask("second")));
+    const rows = host.querySelectorAll<HTMLElement>("[data-inline-approval]");
+    expect(rows).toHaveLength(2);
+    const row = rows[1]!;
+    const subject = row.querySelector<HTMLElement>("[data-approval-detail] span")!;
+    Object.defineProperty(subject, "scrollWidth", { value: 500 });
+    act(() => row.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).not.toHaveBeenCalled();
+    const sheet = document.querySelector('[role="dialog"]')!;
+    expect(sheet.textContent).toContain(COMMAND);
+    act(() => sheet.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", requestId: "second", behavior: "allow" }));
+    expect(rows[0]!.querySelector("[data-approval-buttons]")?.hasAttribute("inert")).toBe(false);
+  });
+
+  it("does not grant a different command from a short label", () => {
+    show(approval(card({ requestId: "short", tool: "Bash", subtitle: "Publish", toolInput: JSON.stringify({ command: COMMAND }) })));
+    act(() => host.querySelector<HTMLButtonElement>("[data-decision=allow]")!.click());
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(COMMAND);
+  });
 });

@@ -4,6 +4,7 @@ import { type SubjectTokenOutcome } from "../auth/idp-session.ts";
 import { type PerspicaxMcpLink } from "./perspicax-mcp-link.ts";
 import { type IdentityFailure } from "./perspicax-identity.ts";
 import { type ProductKeyState } from "./product-key-state.ts";
+import { type CallRefusal } from "../../shared/approval-waiting.ts";
 import { type RecordsMetaGroup } from "../../shared/record-cards.ts";
 import { type CwPermission, type HeldRole, type ToolRole } from "../../shared/perspicax-roles.ts";
 
@@ -102,7 +103,7 @@ export interface PerspicaxMcpOptions {
   /** 2026-10-28: a bot's own voice_call (direct, call_tool or use_tool)
    * goes to place_phone_call with its arguments: the same card, AI
    * disclosure, pilot and do-not-call list. Absent: refused. */
-  placeCall?(turn: { threadId: string; generation: string; botId: string }, args: Record<string, unknown>): Promise<{ text: string; isError?: boolean }>;
+  placeCall?(turn: { threadId: string; generation: string; botId: string }, args: Record<string, unknown>): Promise<{ text: string; isError?: boolean; refused?: CallRefusal }>;
   /** 2026-11-01: direct MCP remote_support_open. Sagax fills host_id from
    * the bot's attached owned hosts and generates nodekey/session itself;
    * model-supplied values are ignored or refused. Absent: the frame is

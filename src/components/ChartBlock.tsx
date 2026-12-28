@@ -1,27 +1,103 @@
 // Script-free charts from a ```chart fence (JSON spec or CSV). The chart is
 // our own SVG built from parsed numbers, so model output never becomes
-// markup. Bar, line, area and donut; categorical colors in a fixed order,
-// validated for color-vision deficiency in both schemes; a legend for two or
+// markup. Bar, line, area and donut; categorical colors from the skin, kept
+// apart for color-vision deficiency (skin-colors.ts); a legend for two or
 // more series; a hover and keyboard tooltip; and a table view of the same
 // numbers for screen readers and copying.
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChartColumn, Code, Table2 } from "lucide-react";
 
+import { textWidth } from "@/lib/diagram-words";
 import { t } from "@/lib/i18n";
 import { formatTick, niceTicks, parseChartSpec, type ChartSpec } from "@/lib/rich-blocks";
-import { BlockFrame, BlockHeader, ToolButton, useSkinScheme } from "./rich-ui";
+import { BlockFrame, BlockHeader, ToolButton, skinScheme, useSkinScheme } from "./rich-ui";
 import { RichTable, type TableModel } from "./RichTable";
 import { TechnicalDetails } from "./ApprovalParts";
 import { CHART_PALETTE } from "@/lib/chart-palette";
+import { skinChartColors, skinReader } from "@/lib/skin-colors";
 
 // Categorical slots, light and dark steps of the same eight hues.
 export { CHART_PALETTE };
 
 const W = 640;
 const H = 280;
-const M = { top: 14, right: 16, bottom: 44, left: 52 };
-const PLOT_W = W - M.left - M.right;
-const PLOT_H = H - M.top - M.bottom;
+/** A drawing narrower than its 640 units would shrink its words with it: under
+ * this many pixels tall the plot keeps its height, and its box is drawn pixel
+ * for pixel so the words stay 11 px (#10173). */
+const MIN_H = 200;
+const LABEL_PX = 6.2;
+const LABEL_MAX = 14;
+
+interface PlotSize { width: number; height: number }
+const FULL: PlotSize = { width: W, height: H };
+
+/** The drawing's units for a column of this width: one per pixel on a phone. */
+export function plotSize(width: number): PlotSize {
+  if (!(width > 0) || width >= W) return FULL;
+  return { width, height: Math.max(MIN_H, Math.round((width * H) / W)) };
+}
+
+const shortLabel = (label: string) => (label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1)}…` : label);
+
+/** Which words of the axis are drawn: all on one line, all on two lines turn
+ * about, or one in n. A wide plot keeps its one in n. */
+export function axisLabels(labels: readonly string[], plotWidth: number, narrow: boolean): { every: number; rows: 1 | 2 } {
+  const count = labels.length;
+  if (!narrow) return { every: Math.max(1, Math.ceil(count / Math.floor(plotWidth / 56))), rows: 1 };
+  const longest = Math.max(1, ...labels.map((label) => shortLabel(label).length)) * LABEL_PX + 8;
+  const every = Math.max(1, Math.ceil(longest / (plotWidth / count)));
+  return every === 2 ? { every: 1, rows: 2 } : { every, rows: 1 };
+}
+
+/** Balance two lines at a word boundary. If even that cannot fit, keep
+ * the full title available on the SVG and in the chart source. */
+function titleLines(label: string | undefined, room: number): string[] {
+  if (!label) return [];
+  const width = (text: string) => textWidth(text, 11);
+  if (width(label) <= room) return [label];
+  let best = Infinity;
+  let lines: string[] = [];
+  for (const match of label.matchAll(/\s+/g)) {
+    const pair = [label.slice(0, match.index), label.slice(match.index + match[0].length)];
+    const longest = Math.max(...pair.map(width));
+    if (longest < best) {
+      best = longest;
+      lines = pair;
+    }
+  }
+  if (best <= room) return lines;
+  const chars = Array.from(label);
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (width(chars.slice(0, mid).join("") + "…") <= room) low = mid;
+    else high = mid - 1;
+  }
+  return [chars.slice(0, low).join("").trimEnd() + "…"];
+}
+
+function AxisTitle({ label, lines, transform }: { label: string; lines: string[]; transform: string }) {
+  return (
+    <text transform={transform} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6} aria-label={label}>
+      <title>{label}</title>
+      {lines.map((line, index) => <tspan key={index} x={0} y={index * 13}>{line}</tspan>)}
+    </text>
+  );
+}
+
+/** The plot's inner box, its words' room taken off. */
+function plotFrame(spec: ChartSpec, size: PlotSize) {
+  const narrow = size.width < W;
+  const yTitle = titleLines(spec.yLabel, size.height - 16);
+  const left = narrow && !spec.yLabel ? 40 : yTitle.length === 2 ? 65 : 52;
+  const right = narrow ? 8 : 16;
+  const width = size.width - left - right;
+  const axis = axisLabels(spec.labels, width, narrow);
+  const xTitle = titleLines(spec.xLabel, width);
+  const bottom = (xTitle.length === 2 ? 13 : 0) + (narrow && !spec.xLabel ? 24 : 44) + (axis.rows - 1) * 13;
+  return { left, right, top: 14, bottom, width, height: size.height - 14 - bottom, axis, xTitle, yTitle };
+}
 
 export function chartTableModel(spec: ChartSpec): TableModel {
   const header = [spec.xLabel ?? "", ...spec.series.map((series) => series.name)];
@@ -40,12 +116,16 @@ function formatValue(value: number | null): string {
   return Math.abs(value) >= 1e4 ? value.toLocaleString() : String(Number(value.toPrecision(8)));
 }
 
-function CartesianChart({ spec, colors, active, setActive }: {
+function CartesianChart({ spec, size, frame: M, colors, active, setActive }: {
   spec: ChartSpec;
+  size: PlotSize;
+  frame: ReturnType<typeof plotFrame>;
   colors: readonly string[];
   active: number | null;
   setActive: (index: number | null) => void;
 }) {
+  const { width: PLOT_W, height: PLOT_H, axis } = M;
+  const { width: W, height: H } = size;
   const values = spec.series.flatMap((series) => series.values.filter((value): value is number => value !== null));
   const bars = spec.type === "bar";
   const ticks = niceTicks(Math.min(bars || spec.type === "area" ? 0 : Infinity, ...values), Math.max(bars || spec.type === "area" ? 0 : -Infinity, ...values));
@@ -55,7 +135,6 @@ function CartesianChart({ spec, colors, active, setActive }: {
   const count = spec.labels.length;
   const band = PLOT_W / count;
   const x = (index: number) => M.left + band * index + band / 2;
-  const labelEvery = Math.max(1, Math.ceil(count / Math.floor(PLOT_W / 56)));
   const zero = y(Math.max(low, Math.min(0, high)));
   const groupWidth = Math.min(band * 0.78, 18 * spec.series.length + 24);
   const barWidth = Math.max(1, (groupWidth - (spec.series.length - 1) * 2) / spec.series.length);
@@ -68,13 +147,13 @@ function CartesianChart({ spec, colors, active, setActive }: {
           <text x={M.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" fontSize={11} fill="currentColor" fillOpacity={0.7}>{formatTick(tick)}</text>
         </g>
       ))}
-      {spec.labels.map((label, index) => index % labelEvery === 0 && (
-        <text key={index} x={x(index)} y={H - M.bottom + 16} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.7}>
-          {label.length > 14 ? `${label.slice(0, 13)}…` : label}
+      {spec.labels.map((label, index) => index % axis.every === 0 && (
+        <text key={index} x={x(index)} y={H - M.bottom + 16 + (index % axis.rows) * 13} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.7}>
+          {shortLabel(label)}
         </text>
       ))}
-      {spec.xLabel && <text x={M.left + PLOT_W / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6}>{spec.xLabel}</text>}
-      {spec.yLabel && <text transform={`translate(12 ${M.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.6}>{spec.yLabel}</text>}
+      {spec.xLabel && <AxisTitle label={spec.xLabel} lines={M.xTitle} transform={`translate(${M.left + PLOT_W / 2} ${H - 6 - (M.xTitle.length - 1) * 13})`} />}
+      {spec.yLabel && <AxisTitle label={spec.yLabel} lines={M.yTitle} transform={`translate(12 ${H / 2}) rotate(-90)`} />}
       {active !== null && !bars && <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + PLOT_H} stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} />}
       {spec.series.map((series, seriesIndex) => {
         const color = colors[seriesIndex % colors.length]!;
@@ -119,8 +198,9 @@ function CartesianChart({ spec, colors, active, setActive }: {
   );
 }
 
-function DonutChart({ spec, colors, active, setActive }: {
+function DonutChart({ spec, size: { width: W, height: H }, colors, active, setActive }: {
   spec: ChartSpec;
+  size: PlotSize;
   colors: readonly string[];
   active: number | null;
   setActive: (index: number | null) => void;
@@ -169,6 +249,22 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
   const pie = spec.type === "pie";
   const legend = pie ? spec.labels : spec.series.map((series) => series.name);
   const count = spec.labels.length;
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState(FULL);
+  useLayoutEffect(() => {
+    const element = svg.current;
+    if (!element) return;
+    const measure = () => {
+      const next = plotSize(Math.round(element.clientWidth));
+      setSize((current) => (current.width === next.width && current.height === next.height ? current : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const plot = useMemo(() => plotFrame(spec, size), [spec, size]);
 
   const move = (key: string) => {
     if (!count) return false;
@@ -184,24 +280,25 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
   return (
     <div className="relative px-2 pt-2 pb-1 text-ink" onMouseLeave={() => setActive(null)}>
       <svg
-        viewBox={`0 0 ${W} ${H}`}
+        ref={svg}
+        viewBox={`0 0 ${size.width} ${size.height}`}
         role="img"
         tabIndex={0}
         aria-label={t("rich.chart.aria", { title, count })}
         onKeyDown={(event) => { if (move(event.key)) event.preventDefault(); }}
         onBlur={() => setActive(null)}
-        className="block h-auto w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="block h-auto min-h-[200px] w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         {pie
-          ? <DonutChart spec={spec} colors={colors} active={active} setActive={setActive} />
-          : <CartesianChart spec={spec} colors={colors} active={active} setActive={setActive} />}
+          ? <DonutChart spec={spec} size={size} colors={colors} active={active} setActive={setActive} />
+          : <CartesianChart frame={plot} spec={spec} size={size} colors={colors} active={active} setActive={setActive} />}
       </svg>
       {active !== null && spec.labels[active] !== undefined && (
         <div
           role="status"
           className="pointer-events-none absolute top-2 z-[2] min-w-32 max-w-60 rounded-lg border border-hairline/50 popover-surface bg-menu px-2.5 py-1.5 text-[11.5px] shadow-lg"
           style={pie ? { left: "50%", transform: "translateX(-50%)" } : {
-            left: `${Math.min(78, Math.max(4, ((M.left + (PLOT_W / count) * (active + 0.5)) / W) * 100))}%`,
+            left: `${Math.min(78, Math.max(4, ((plot.left + (plot.width / count) * (active + 0.5)) / size.width) * 100))}%`,
             transform: "translateX(-50%)",
           }}
         >
@@ -223,8 +320,8 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
       {(legend.length > 1) && (
         <ul className="flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1.5 text-[11.5px] text-ink-secondary" aria-label={t("rich.chart.legend")}>
           {legend.slice(0, pie ? 24 : 8).map((name, index) => (
-            <li key={index} className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm" style={{ background: colors[index % colors.length] }} aria-hidden="true" />
+            <li key={index} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
+              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: colors[index % colors.length] }} aria-hidden="true" />
               {name}
             </li>
           ))}
@@ -236,13 +333,37 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
   );
 }
 
+/** The slices up to the last one drawn, which closes the ring on the first. */
+export function ringSlices(spec: ChartSpec): number {
+  return (spec.series[0]?.values.findLastIndex((value) => (value ?? 0) > 0) ?? -1) + 1;
+}
+
+/** The series' colours, from the skin the chart sits in and following it. The
+ * shared hues stand in until it is read (static markup, no canvas). */
+function useChartColors(ref: { current: Element | null }, scheme: "light" | "dark", count: number, ring: boolean): readonly string[] {
+  const [colors, setColors] = useState<readonly string[]>(CHART_PALETTE[scheme]);
+  useLayoutEffect(() => {
+    const read = () => {
+      if (!ref.current || !count) return;
+      const next = skinChartColors(skinReader(ref.current), skinScheme(ref.current), count, ring);
+      setColors((current) => (current.join() === next.join() ? current : next));
+    };
+    read();
+    if (typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint", "data-contrast"] });
+    return () => observer.disconnect();
+  }, [ref, scheme, count, ring]);
+  return colors;
+}
+
 function ChartBlockComponent({ code, pending = false }: { code: string; pending?: boolean }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const scheme = useSkinScheme(frameRef);
   const parsed = useMemo(() => (pending ? null : parseChartSpec(code)), [code, pending]);
   const [view, setView] = useState<"chart" | "table" | "source">("chart");
-  const colors = CHART_PALETTE[scheme];
   const spec = parsed && !("error" in parsed) ? parsed : null;
+  const colors = useChartColors(frameRef, scheme, spec ? (spec.type === "pie" ? ringSlices(spec) : spec.series.length) : 0, spec?.type === "pie");
   const title = spec?.title ?? t("rich.chart.title");
 
   return (
@@ -259,10 +380,10 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
       {pending ? (
         // #10178: the plot's place is kept from the fence's first line. The
         // pending block reserves the exact box the finished chart's SVG will
-        // take (the same 640x280 aspect at the same width), so the chart
+        // take (the same 640x280 aspect at the same width, MIN_H at least), so the chart
         // lands where the placeholder stood: no jump under the reader's eyes.
         <div className="relative px-2 pt-2 pb-1" role="status" aria-label={t("rich.chart.pending")}>
-          <div aria-hidden="true" className="aspect-[640/280] w-full rounded bg-inset/40" />
+          <div aria-hidden="true" className="aspect-[640/280] min-h-[200px] w-full rounded bg-inset/40" />
         </div>
       ) : !spec ? (
         <div className="px-3 pt-2 pb-2">

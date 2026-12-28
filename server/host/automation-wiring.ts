@@ -361,6 +361,7 @@ export function buildSkillReview({
   stageSkillWrite, learnSource, reviewedSkillNeedsCard, learnedSkillRuleCandidate, keptCardRule,
   applySkillWriteWithReceipt, appendSkillRequestCard, appendDecision, DATA_DIR, rejectStagedSkillWrite,
   applyOwnStagedSkill, join,
+  roomFeedsBot,
 }: Record<string, any>) {
   // unattended run), and a conversation that is the bot's own.
   const skillReview = createSkillReview({
@@ -373,7 +374,7 @@ export function buildSkillReview({
     transcript: (botId, threadId) => {
       const owned = connectorThread(botId, threadId);
       if (!owned || selfApplyBlocked(threadId) || store.isConfidentialThread(threadId)) return null;
-      return { messages: store.activePath(threadId), room: Boolean(owned.group) };
+      return { messages: store.activePath(threadId), room: Boolean(owned.group), narrowerRoom: Boolean(owned.group && !roomFeedsBot(owned.group, owned.bot)) };
     },
     skills: (botId) => listSkills(botId).map((skill) => ({
       name: skill.name,

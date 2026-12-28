@@ -1,3 +1,4 @@
+import { AppConnections } from "../plugins/AppConnections";
 import { useRef, useState, type ReactNode } from "react";
 import { PersonalSkillImport } from "../plugins/PersonalSkillImport";
 import { BookOpen, ChevronRight, ClipboardPaste, Compass, KeyRound, Link2, Loader2, Power, Puzzle, Store, Trash2, X } from "lucide-react";
@@ -43,6 +44,7 @@ import { CATEGORY_MODAL } from "../category-modal";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { AddMenu, InstalledRow, InstalledView, type AddAction } from "../plugins/InstalledView";
 import { PLUGINS, pluginActionClass } from "../plugins/plugins-style";
+import { usePluginsAsPage } from "../plugins/plugins-page";
 import { DiscoverView } from "../plugins/DiscoverView";
 import { AccountsView } from "../plugins/AccountsView";
 import { SourcesView } from "../plugins/SourcesView";
@@ -237,7 +239,10 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
   // Only pass a page node when one is open: ConnectAppsView treats any
   // defined page as a subpage and hides the open tab's list.
-  const subpage: ReactNode = page.page === "main" ? null : (
+  const team = state.groups?.find(group => group.id === state.selectedId && !group.dm && !group.peopleDm);
+  const subpage: ReactNode = page.page === "main" ? null : page.page === "connections" ? (
+    <AppConnections key={team?.id} team={team} summary={page.summary} back={() => popTo(0)} />
+  ) : (
     <PluginsPanelSubpage
       s={s}
       a={a}
@@ -311,6 +316,10 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       ...(scope === "me" ? [{ id: "import-skills", label: t("connectApps.skill.importMany"), icon: <BookOpen size={14} />, onPick: () => importSkillsRef.current?.() }] : []),
     ] : [],
     connectors: [
+      ...(scope === "bot" ? [] : [
+        { id: "connections", label: t("appConnections.add"), icon: <Link2 size={14} />, onPick: () => push({ page: "connections", summary: false }) },
+        { id: "my-connections", label: t("appConnections.mine"), icon: <Link2 size={14} />, onPick: () => push({ page: "connections", summary: true }) },
+      ]),
       ...(scope !== "bot" ? [{ id: "catalog", label: t("connectApps.add.fromCatalog"), icon: <Compass size={14} />, onPick: () => chooseTab("discover") }] : []),
       ...(personalHere ? [
         { id: "server", label: t("connectApps.manage.addServer"), icon: <KeyRound size={14} />, onPick: personal.startAdd, disabled: personal.busy },
@@ -478,11 +487,15 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
         .then(() => loadSkills(), (failure: unknown) => setPanelError(readableError(failure)))
         .finally(() => setSkillBusy(null));
     };
-    const where = scope === "bot" ? "bot" as const : skill.enabled ? everyone : noBot;
+    const assigned = new Set(skill.assignedBots?.map(bot => bot.id));
+    const recipients = s.skillBots.filter(bot => assigned.has(bot.id)).length;
+    const allAssigned = recipients === s.skillBots.length;
+    const where = scope === "bot" ? "bot" as const : !skill.enabled ? noBot
+      : reason || !skill.assignedBots ? everyone : whereLabel(recipients, s.skillBots.length);
     const skillUpdate = updateOf(updates.data, "skill", item.name, item.updateKey);
     return (
       <ItemTrailer update={rowUpdate("skill", item.name, undefined, item.updateKey)} name={item.name} where={where} whereKind={typeof where === "string" ? undefined : where.kind} on={skill.enabled} busy={skillBusy !== null} onToggle={reason ? undefined : flip} lockedReason={reason}
-        actions={{ ...detail, ...(skillUpdate?.canUpdate ? { update: () => void updates.update([skillUpdate.key]) } : {}), ...(reason || scope === "bot" ? {} : { allBots: () => flip(true), offEverywhere: () => flip(false) }) }} />
+        actions={{ ...detail, ...(skillUpdate?.canUpdate ? { update: () => void updates.update([skillUpdate.key]) } : {}), ...(reason || scope === "bot" ? {} : { allBots: allAssigned ? () => flip(true) : undefined, offEverywhere: () => flip(false) }) }} />
     );
   };
 
@@ -746,6 +759,7 @@ function PluginsPanelFrame({
 }) {
   const dataCenterAnchor = useRef<HTMLElement | null>(null);
   dataCenterAnchor.current = dataCenterFor?.anchor ?? null;
+  const asPage = usePluginsAsPage();
   const dataCenter = dataCenterFor && (
     <DataCenterDialog
       name={dataCenterFor.item.name}
@@ -763,8 +777,8 @@ function PluginsPanelFrame({
 
   return (
     <div
-      className={CATEGORY_MODAL.backdrop}
-      onMouseDown={(event) => event.target === event.currentTarget && close()}
+      className={asPage ? "relative flex h-full min-w-0 flex-1 bg-app text-ink" : CATEGORY_MODAL.backdrop}
+      onMouseDown={asPage ? undefined : (event) => event.target === event.currentTarget && close()}
     >
       {/* Plugins centred modal (decided exception like Settings): same
           size and close button as Browse Bots used to share. */}
@@ -775,11 +789,13 @@ function PluginsPanelFrame({
         data-plugins-scope={scope}
         data-plugins-depth={stackDepth}
         data-gallery-frame=""
-        role="dialog"
-        aria-modal="true"
+        // a page of the left column's places in the Claude layout (#10941)
+        role={asPage ? "region" : "dialog"}
+        aria-modal={asPage ? undefined : "true"}
         aria-labelledby="plugins-title"
         tabIndex={-1}
-        className={cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame)}
+        data-plugins-as-page={asPage ? "" : undefined}
+        className={asPage ? "flex min-w-0 flex-1 overflow-hidden outline-none" : cn("animate-pop-in", CATEGORY_MODAL.frame, PLUGINS.frame, page.page === "connections" && "max-sm:fixed max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 sm:h-auto sm:max-h-[calc(100dvh-96px)]")}
       >
         <div className={CATEGORY_MODAL.content}>
           <button
@@ -787,7 +803,8 @@ function PluginsPanelFrame({
             data-tour="apps-close"
             onClick={close}
             aria-label={t("common.close")}
-            className={CATEGORY_MODAL.close}
+            // the column's places leave a page; the keyboard keeps its way out
+            className={cn(CATEGORY_MODAL.close, asPage && "not-focus-visible:sr-only")}
           >
             <X size={18} />
           </button>

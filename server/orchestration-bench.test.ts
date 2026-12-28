@@ -221,8 +221,12 @@ describe("orchestration bench (cause C)", () => {
       first.coordinator.tick(); await flush();
       first.coordinator.close();
       const second = coordination(dir);
-      second.coordinator.tick(); await flush(); await flush();
-      return second.runs.some(r => r.id === node.id) && second.coordinator.node(node.id)?.status === "completed";
+      try {
+        second.coordinator.tick(); await flush(); await flush();
+        return second.runs.some(r => r.id === node.id) && second.coordinator.node(node.id)?.status === "completed";
+      } finally {
+        second.coordinator.close();
+      }
     });
     await scenario("S13b routine run cut by a restart resumes", async () => {
       const file = join(tempDir(), "routines.json");

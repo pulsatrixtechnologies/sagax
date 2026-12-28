@@ -243,7 +243,6 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * only to a driver whose capabilities.guestTurns is "confined"; the harness
    * refuses the turn for any other (docs/cloud-pro.md). */
   guestConfined?: boolean;
-  /** Beside it: the turn is a phone line's reception's, so an engine whose only confined mode is Ask runs it in Ask at any level (server/turns/unproven-turn.ts receptionTurn). */ confinedAsks?: true;
   /** Why this turn is confined, in the owner's words, for a refusal to end
    * with (on a personal Cloud home, what came before it: a routine or a
    * conversation from before this update). */
@@ -252,6 +251,7 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * of replay transcripts: the provider's native session owns earlier image
    * context, while a fresh replay retains the visible attachment marker. */
   images?: TurnImageInput[];
+  audios?: import("./turn-audio-types.ts").TurnAudioInput[]; // the recording itself, for a model that listens; any other keeps its transcript
   model?: string;
   /** #2038: model for the sub-agents the engine starts itself (Claude:
    * CLAUDE_CODE_SUBAGENT_MODEL). From a per-routine override, else the
@@ -536,6 +536,7 @@ export interface ProviderAdapter {
      * input. Image-capable legacy drivers may instead read the attachment
      * path kept in `text`; central dispatch strips that tag only here. */
     nativeImageInput?: boolean;
+    nativeAudioInput?: boolean; // true only when sendTurn consumes `audios` as structured provider input
     /** Effort levels this driver can pass to its CLI, ascending. Absent =
      * the driver cannot set effort, so the app never offers the control —
      * same rule as computerMcp: never show a knob the driver cannot turn. */

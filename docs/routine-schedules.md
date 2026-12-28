@@ -65,10 +65,12 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   routines. There is no external always-on scheduling service: the schedule
   runs inside the app on your computer — it is not Grok's or anyone's cloud —
   so a sleeping computer or a quit app runs nothing, and the app cannot wake
-  a sleeping Mac. The desktop app does the one thing it can: while plugged
-  in, it keeps the computer from idle-sleeping for the hour before a due
-  routine and while one runs (Automations → *Keep this computer awake for
-  routines*, on by default; a closed lid still sleeps). For true 24/7, run
+  a sleeping Mac. In Routines, *Keep this computer awake for bots and routines*
+  is on by default. A local bot keeps the computer awake while it works,
+  even on battery, and for one minute after the last bot stops. A bot waiting
+  for your answer does not count as working. When plugged in, the computer
+  also stays awake for the hour before a routine and while it runs. Closing
+  the lid can still put it to sleep. For true 24/7, run
   Sagax on a VPS — see [deploy-vps.md](deploy-vps.md).
 - Existing catch-up policy remains: up to 12 hours late, one missed occurrence
   can be dispatched; older work receives a missed-run receipt. The next date

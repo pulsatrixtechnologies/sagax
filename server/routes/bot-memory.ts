@@ -44,6 +44,7 @@ import { BOT_ACT_ROUTE_HEADER } from "./remote-session-files.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotMemoryRouteDeps {
+  source?: ReturnType<typeof import("../memory/notebook-wiring.ts").wireNotebook>;
   /** The bot record for an id, or nothing when there is none. */
   bot(id: string): { id: string; memoryUpkeep?: boolean } | null | undefined;
   /** The task a thread belongs to; its title names the chat in a journal row. */
@@ -194,6 +195,13 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
         if (error instanceof MemoryStoreError && error.code === "too-large") return json(res, 400, { error: error.message });
         return replyMemoryError(res, error);
       }
+    }
+    m = path.match(/^\/api\/bots\/([\w-]+)\/memory\/source$/);
+    if (m && (method === "GET" || method === "PUT") && deps.source) {
+      const input = method === "PUT" ? z.object({ external: z.boolean() }).strict().safeParse(await readBody(req)) : null;
+      if (input && !input.success) return json(res, 400, { error: "Choose a memory source." });
+      const choice = await deps.source(auth, m[1]!, input?.data.external);
+      return choice ? json(res, 200, choice) : json(res, 403, { error: "Only the owner can choose a notebook." });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/memory\/reviewed$/);
     if (m && method === "POST" && deps.lendingReview) {

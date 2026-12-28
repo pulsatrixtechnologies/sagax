@@ -239,6 +239,7 @@ export function registerPttChannelRoutesGroup({
 export function registerReachMeRoutes({
   ROUTES, createReachMeRoutes, actorPrincipalId, reachMePerson, store, reachMeSettings, pushHub, pushDevices,
   androidPushDevices, reachMeService, reachMeTelegram, reachMeWhatsApp,
+  reachMeChannelPost,
 }: Record<string, any>) {
   ROUTES.push(createReachMeRoutes({
     person: (auth) => {
@@ -254,7 +255,7 @@ export function registerReachMeRoutes({
       telegram: { ...reachMeService!.channelStatus("telegram", person, botId), ...reachMeTelegram.view(person, botId) },
       whatsapp: { ...reachMeService!.channelStatus("whatsapp", person, botId), ...reachMeWhatsApp!.view(person, botId) }
     }),
-    telegram: reachMeTelegram,
+    teamsChannel: reachMeChannelPost, telegram: reachMeTelegram,
     whatsapp: reachMeWhatsApp
   }));
 }

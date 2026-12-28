@@ -2,7 +2,16 @@ import {
   LEFT_EMPTY, pickedOptionLabels, questionAnswersById, repeatsQuestionText, type AskQuestion, type ProtocolAskQuestion,
 } from "../../shared/ask-question.ts";
 
+import { isSensitiveField } from "../../shared/sensitive-fields.ts";
+import { isSecretName } from "../redact.ts";
+
 type Field = {
+  format?: string;
+  writeOnly?: boolean;
+  sensitive?: boolean;
+  secret?: boolean;
+  autocomplete?: string;
+  examples?: unknown[];
   title?: string;
   description?: string;
   type?: string;
@@ -12,6 +21,16 @@ type Field = {
   anyOf?: { const: string; title?: string }[];
   items?: Field;
 };
+
+function privateField(id: string, field: Field): boolean {
+  if (field.writeOnly || field.secret || field.sensitive) return true;
+  if (isSensitiveField({ type: String(field.type), autocomplete: String(field.autocomplete) })) return true;
+  return [id, field.title, field.description, field.format].some(value => {
+    if (typeof value !== "string") return false;
+    const name = value.toLowerCase().replace(/[ _-]/g, "");
+    return isSecretName(name) || /motdepasse|cléapi|jetondaccès|privatekey|creditcard|onetimecode|passcode|^(pwd|pin|otp|cvv)$/.test(name);
+  });
+}
 
 function control(field: Field): Pick<AskQuestion, "kind" | "options" | "multiSelect"> {
   if (field.type === "boolean") {
@@ -27,7 +46,7 @@ function control(field: Field): Pick<AskQuestion, "kind" | "options" | "multiSel
       ? choices.enum.map((id, index) => ({ id, label: choices.enumNames?.[index] || id }))
       : [];
   if (multi) return { kind: "multi", multiSelect: true, options };
-  return { kind: options.length ? "choice" : "text", options };
+  return { kind: options.length ? "choice" : field.format === "textarea" ? "long_text" : "text", options };
 }
 
 /** Keep wire names separate from the question text used to match the card's answers. */
@@ -36,12 +55,14 @@ export function mcpForm(schema?: { properties?: Record<string, Field>; required?
   const fields = Object.entries(properties);
   const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
   if (!fields.length || [...required].some(id => !Object.hasOwn(properties, id))) return null;
-  if (fields.some(([, field]) => !field || typeof field !== "object")) return null;
+  if (fields.some(([id, field]) => !field || typeof field !== "object" || privateField(id, field))) return null;
   const rows = fields.map(([id, field]): ProtocolAskQuestion => ({
     id,
     question: {
       question: (typeof field.title === "string" && field.title.trim()) || (typeof field.description === "string" && field.description.trim()) || id,
       ...control(field),
+      ...(Array.isArray(field.examples) && ["string", "number"].includes(typeof field.examples[0])
+        ? { example: String(field.examples[0]) } : {}),
       ...(!required.has(id) ? { optional: true } : {}),
     },
   }));

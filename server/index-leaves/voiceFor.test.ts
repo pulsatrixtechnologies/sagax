@@ -19,6 +19,17 @@ describe("the voice of a bot's voice note (#9673)", () => {
     expect(botNoteVoice(host(), { id: "b-one", voice: "sal" }, "p-owner")).toBe("sal");
   });
 
+  it("reads the owner's new default without replacing a bot's voice (#9675)", () => {
+    let voice = "eve";
+    const server = { ...host(), voiceModeDeps: { preference: () => ({ voice }) } };
+    const own = { id: "b-own", voice: "sal" };
+    const plain = { id: "b-plain" };
+    const voices = () => [own, plain].map(bot => botNoteVoice(server, bot, "p-owner"));
+    expect(voices()).toEqual(["sal", "eve"]);
+    voice = "ara";
+    expect(voices()).toEqual(["sal", "ara"]);
+  });
+
   it("is left to the server's setting when the owner saved nothing", () => {
     expect(botNoteVoice(host(), { id: "b-one" }, "p-nobody")).toBeUndefined();
   });

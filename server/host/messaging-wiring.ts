@@ -456,7 +456,7 @@ export function buildWebhooks({
   proactiveHopsFromThread, proactiveWakeForThread, conversationOrStart,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   const webhooks = new WebhookManager({
-    emit: broadcast,
+    emit: broadcast, foldersOf: (botId) => liveDeps.routines?.foldersOf(botId) ?? [],
     pollerCredentialsSet: (id) => {
       const poller = webhooks.automationTargetFor(id)?.source.poller;
       return poller ? triggerPollerCredentials.has(id, poller.kind === "ics" ? "url" : "password") : false;
@@ -490,13 +490,13 @@ export function buildWebhooks({
     cancelQueued: (webhookId, message) => liveDeps.routines!.cancelQueuedWebhook(webhookId, message),
     pendingRuns: (webhookId) => liveDeps.routines!.activeWebhookRunCount(webhookId),
     // delivery:"post" webhooks land in a dedicated "Updates" task, never
-    // bot.threadId (the bot's currently-selected task) -- see
-    // resolvePostThread below. Fixes
+    // bot.threadId (the bot's currently-selected task) -- see resolvePostThread below.
     // Post to the thread named by the routine. The bot's selected thread may
     // have changed while the routine was running.
-    post: (botId, threadId, text) => {
+    post: (botId, threadId, text, webhookName) => {
       if (!store.bot(botId)) return;
-      const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
+      // The chat says the message came from that webhook; the turn it wakes stays an ordinary one [D-20261226-007].
+      const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true, relayVia: "webhook", relayAsk: { text: "", by: webhookName } });
       // News in its own thread like any reply: unread, so an activity row
       // reaches it while threads are hidden.
       store.patchTask(botId, threadId, { unread: true });
@@ -633,6 +633,7 @@ export function buildPerspicaxNativeReview({ misuseTextRefusal, safetyPrincipal,
 export function buildMeetingService({
   createMeetingService, store, DATA_DIR, meetingNotetakerEnabled, cfg, keptCardRule, meetingBrowserRefusal,
   openMeetingBrowser, meetingVoiceTranscriber, personLanguageCode, languageOfPerson, startMeetingSummary,
+  summarizeMeeting, outsideVoice,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   // (same path as dictation: server/voice/voice-mode.ts resolveMeetingTranscriber).
   const meetingService: MeetingService = createMeetingService({
@@ -647,7 +648,7 @@ export function buildMeetingService({
     browserRefusal: meetingBrowserRefusal,
     openBrowser: openMeetingBrowser,
     transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), liveDeps.voiceModeDeps, liveDeps.deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
-    summarize: (botId, threadId, prompt) => startMeetingSummary(botId, threadId, prompt),
+    summarize: summarizeMeeting(startMeetingSummary, outsideVoice),
     audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
   });
   return meetingService;
@@ -673,11 +674,12 @@ export function buildArtifactRefresher({
   mcpServersAsPerson, mcpDisabledTools, cfg, readWorkspaceText, conversationPeople, IDENTITY,
   runDispatchKpiSource, botComputerControlSnapshot, containerComputerStatus, localVmTargetForBot, containerExec,
   perspicaxReadAlone,
+  pageSync,
 }: Record<string, any>) {
   // when it needs no approval (server/artifacts/artifact-sources.ts).
   const artifactRefresher = createArtifactRefresher({
     store: artifactStore,
-    alsoTick: () => pageDataRefresh.tick(),
+    alsoTick: async () => { await Promise.all([pageDataRefresh.tick(), pageSync.tick()]); },
     log: (line) => console.warn(line),
     // dispatch_kpi keeps its own cache: run it as soon as the dashboard opens
     refreshOnOpen: (artifact) => artifact.source?.kind === "tool" && isDispatchKpi(artifact.source.tool),

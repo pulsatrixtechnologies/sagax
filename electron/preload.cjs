@@ -82,7 +82,7 @@ const isLocalPage = !localOrigin || location.origin === localOrigin;
 // softwareRendering is a fact about this window's own drawing, not about the
 // computer behind the page: a server's page shown here is still drawn on this
 // window's CPU, so its glass pop-ups drop their blur too.
-const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
+const REMOTE_SAFE = new Set(["platform", "retryDelay", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "onNotificationAction", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
 // An organization server's page drawn from THIS app's bundle
 // (electron/bundled-ui.cjs) is the desktop's own UI on that server, so it
 // also gets the desktop-UI parts that hold no local data: the bot roster and quick bar, floating bots and
@@ -156,6 +156,7 @@ let desktopLanguageCache;
 const bridge = {
   /** Host platform ("darwin" | "win32" | "linux") — for platform-aware UI. */
   platform: process.platform,
+  retryDelay: (ms) => ipcRenderer.invoke("desktop:retry-delay", ms),
   desktopAppVersion: process.argv.find((arg) => arg.startsWith("--sagax-desktop-version="))?.slice("--sagax-desktop-version=".length),
   /** This window draws without a GPU (electron/software-rendering.mjs): the page
    * makes its glass pop-ups solid, because the CPU redraws a backdrop blur. */
@@ -223,7 +224,7 @@ const bridge = {
     browserControl: (deviceId, allowed) => ipcRenderer.invoke("companion:browser-control", deviceId, allowed),
     revoke: (deviceId) => ipcRenderer.invoke("companion:revoke", deviceId),
   },
-  /** Keep this computer awake for scheduled routines. The hold itself lives
+  /** Keep this computer awake for bots and routines. The hold itself lives
    * in the main process; the page reads its state and flips the toggle. */
   routines: {
     wakeState: () => ipcRenderer.invoke("routines:wake-state"),
@@ -275,7 +276,7 @@ const bridge = {
     retry: () => ipcRenderer.invoke("cua:linux-retry"),
   },
   /** Arms exactly one display-media request from the current renderer frame. */
-  beginScreenPreviewIntent: () => ipcRenderer.sendSync("screen:preview-intent"),
+  beginScreenPreviewIntent: (displayId) => ipcRenderer.sendSync("screen:preview-intent", displayId),
   /** #4100: the one-shot intent before getDisplayMedia asks for the computer's sound. */
   beginListeningComputerIntent: () => ipcRenderer.sendSync("listening:computer-intent"),
   /** One frame of this computer's screen as a data: URL when supported. */
@@ -539,11 +540,33 @@ const bridge = {
     ipcRenderer.on("desktop:notification-reply", listener);
     return () => ipcRenderer.removeListener("desktop:notification-reply", listener);
   },
+  /** The banner's Deny button. Allow is not forwarded. The window stays put. */
+  onNotificationAction: (cb) => {
+    const listener = (_event, id, action, target, key) => {
+      if (typeof id === "string" && action === "deny") {
+        cb(id, "deny", target && typeof target === "object" ? target : null);
+        ipcRenderer.send("desktop:notification-received", key);
+      }
+    };
+    ipcRenderer.on("desktop:notification-action", listener);
+    ipcRenderer.send("desktop:notification-ready", true);
+    return () => {
+      ipcRenderer.removeListener("desktop:notification-action", listener);
+      ipcRenderer.send("desktop:notification-ready", false);
+    };
+  },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
   setBotRoster: (roster, quick, primaryIcon) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick, primaryIcon),
   ...(process.platform === "darwin" ? { quickBar: {
     ...(!process.mas ? { permissions: () => ipcRenderer.send("quick:permissions") } : {}),
     snapshot: data => ipcRenderer.send("quick:snapshot", data),
+    // Starting to point from the composer, and the key to show beside it (null: pointing cannot start).
+    ...(!process.mas ? {
+      point: botId => ipcRenderer.send("quick:point", botId),
+      pointing: () => {
+        try { return ipcRenderer.sendSync("quick:pointing") ?? null; } catch { return null; }
+      },
+    } : {}),
     subscribe(cb) {
       const listener = (_, action) => cb(action);
       ipcRenderer.on("quick:action", listener);

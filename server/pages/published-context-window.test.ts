@@ -23,3 +23,17 @@ it("reads nested model limits while preferring the active window", () => {
   expect(publishedContextWindow({ config: { context_length: 2048 } })).toBe(2048);
   expect(publishedContextWindow({ context_length: 1024, metadata: { context_length: 8192 } })).toBe(1024);
 });
+
+it("reads max_input_tokens as the window when no other window is published", () => {
+  expect(publishedContextWindow({ max_input_tokens: 200000, max_tokens: 8192 })).toBe(200000);
+  expect(publishedContextWindow({ model_info: { max_input_tokens: 128000, max_tokens: 4096 } })).toBe(128000);
+  // A window the row already publishes stays the one we keep, including the slot size.
+  expect(publishedContextWindow({ context_length: 32768, max_input_tokens: 200000 })).toBe(32768);
+  expect(publishedContextWindow({ top_provider: { max_model_len: 16384 }, max_input_tokens: 200000 })).toBe(16384);
+  expect(publishedContextWindow({ meta: { n_ctx: 4096 }, max_input_tokens: 200000 })).toBe(4096);
+  // max_tokens is an output budget, never a window.
+  expect(publishedContextWindow({ max_tokens: 8192 })).toBeUndefined();
+  for (const value of [0, -1, "200000", null, Infinity]) {
+    expect(publishedContextWindow({ max_input_tokens: value, model_info: { max_input_tokens: value } })).toBeUndefined();
+  }
+});

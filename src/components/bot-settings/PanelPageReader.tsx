@@ -16,10 +16,13 @@ import type { Bot } from "@/state/store";
 import { ClaudeArtifactPanelView, SideBackButton } from "../ClaudeArtifactPanelView";
 import { PageSurface } from "../PageViewer";
 import { PanelPageLayer } from "./PanelPage";
+import { focusCover, useMarkedRef } from "@/lib/shell-facts";
 
 /** The pushed layer itself: the whole panel, Escape goes back. */
 function SideReaderLayer({ opening, label, pageId, onBack, children }: { opening: string; label: string; pageId?: string; onBack(): void; children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  // The rail steps aside while this reader covers the row (#11045).
+  const markedRoot = useMarkedRef(rootRef, focusCover);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
   // each new reading takes the focus once, like a pushed page
@@ -29,7 +32,7 @@ function SideReaderLayer({ opening, label, pageId, onBack, children }: { opening
   }, [opening]);
   return (
     <PanelPageLayer>
-      <div ref={rootRef} data-panel-page="" data-side-reader="" {...(pageId ? { "data-page-panel": pageId } : {})}
+      <div ref={markedRoot} data-panel-page="" data-side-reader="" {...(pageId ? { "data-page-panel": pageId } : {})}
         role="dialog" aria-modal="false" aria-label={label} tabIndex={-1}
         onKeyDown={(event) => {
           // the page reader handles its own Escape (its modes first)

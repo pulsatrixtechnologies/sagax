@@ -10,7 +10,7 @@ import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 /** The tools of a message or of what it holds, in the order the person gave
  * them and without the ones they hid. Each child's key is its id in the zone. */
 export function BlockActions({ zone, children }: {
-  zone: Extract<ZoneId, "tableTools" | "codeTools" | "widgetTools" | "messageActions" | "videoTools" | "diagramTools"> | undefined;
+  zone: Extract<ZoneId, "tableTools" | "codeTools" | "widgetTools" | "messageActions" | "videoTools" | "keptTools" | "keptBulk" | "diagramTools" | "pdfTools"> | undefined;
   children: ReactNode;
 }) {
   const { draft } = useUiCustomize();
@@ -30,7 +30,7 @@ export function BlockActions({ zone, children }: {
 }
 
 /** What stands under a message or a picture and has only that place: it hides, it does not move. */
-export function MessageExtra({ id, className, children }: { id: "time" | "caption"; className?: string; children: ReactNode }) {
+export function MessageExtra({ id, className, children }: { id: "time" | "caption" | "finalCapture"; className?: string; children: ReactNode }) {
   const { draft } = useUiCustomize();
   if (draft.zones.messageExtras.hidden.includes(id)) return null;
   const label = ZONE_REGISTRY.messageExtras.components.find(item => item.id === id)!.labelKey as LocaleKey;

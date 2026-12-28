@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1352,7 +1352,7 @@ describe("PiDriver turns (fake CLI)", () => {
     // the turn's children carry the Sagax MCP extension (a model probe does not)
     .filter((row) => row.argv?.includes("-e"))
     .map((row) => row.argv ?? []);
-  const loads = (argv: string[], name: string) => argv.some((value, index) => argv[index - 1] === "-e" && value.endsWith(`/${name}`));
+  const loads = (argv: string[], name: string) => argv.some((value, index) => argv[index - 1] === "-e" && basename(value) === name);
 
   it("leaves out only the kit extension pi cannot load, and says so in the chat", async () => {
     resetPiExtensionFailures();
@@ -2348,18 +2348,20 @@ describe("markSharedPrompt (#1276)", () => {
 });
 
 describe("a pi started ahead for the next new conversation (#1276)", () => {
+  const folder = process.platform === "win32" ? "D:/demo/work/b" : "/demo/work/b";
+  const sessionFolder = process.platform === "win32" ? "--D--demo-work-b--" : "--demo-work-b--";
   it("names the session folder as pi does", () => {
-    expect(piSessionDirName("/Users/a/work/b")).toBe("--Users-a-work-b--");
+    expect(piSessionDirName(folder)).toBe(sessionFolder);
   });
   it("writes a header-only session in the conversation's folder, which pi then opens", () => {
     const root = mkdtempSync(join(tmpdir(), "demo-pi-sessions-"));
     try {
-      const file = writePiSession(root, "/Users/a/work/b");
-      expect(file.startsWith(join(root, "--Users-a-work-b--"))).toBe(true);
+      const file = writePiSession(root, folder);
+      expect(file.startsWith(join(root, sessionFolder))).toBe(true);
       const header = JSON.parse(readFileSync(file, "utf8"));
-      expect(header).toMatchObject({ type: "session", version: 3, cwd: "/Users/a/work/b" });
+      expect(header).toMatchObject({ type: "session", version: 3, cwd: folder });
       expect(file).toContain(header.id);
-      expect(writePiSession(root, "/Users/a/work/b")).not.toBe(file);
+      expect(writePiSession(root, folder)).not.toBe(file);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -2371,6 +2373,32 @@ describe("a warm before a new conversation's first message (#1276)", () => {
   afterEach(async () => {
     await warmed?.dispose();
     warmed = undefined;
+  });
+
+  it.skipIf(process.platform !== "darwin")("keeps the turn contract across prepared conversations", async () => {
+    ensureDirs();
+    const cwd = mkdtempSync(join(tmpdir(), "demo-contract-"));
+    try {
+      warmed = await PiDriver.create({
+        instanceId: "demo", displayName: "demo", enabled: true, config: { cli: FAKE_CLI, fullAuto: false },
+        environment: { PI_CODING_AGENT_DIR: cwd, FAKE_SETTINGS_PROBE: cwd, FAKE_PI_SESSIONS: join(cwd, "sessions") },
+      });
+      const recorder = recordEvents(warmed.adapter);
+      const turn = {
+        botId: "demo", cwd, compactPrompt: { agents: { core: "used" as const, pinned: [] }, pinned: {} },
+        system: "STABLE", systemStable: "STABLE", text: "",
+        integrations: { custom: { ops: { command: "node", args: ["ops"], env: {} } } },
+      };
+      await warmed.adapter.sendTurn({ ...turn, threadId: "first", warmOnly: true });
+      const { turnId } = await warmed.adapter.sendTurn({ ...turn, threadId: "second", text: "hi", asksEach: true });
+      await recorder.until(event => event.type === "turn.completed" && event.turnId === turnId);
+      await warmed.adapter.sendTurn({ ...turn, botId: "other", threadId: "third", warmOnly: true, guestConfined: true });
+      expect(readFileSync(join(cwd, "results"), "utf8").trim().split("\n")).toEqual(["written", "EPERM", "EPERM"]);
+    } finally {
+      await warmed?.dispose();
+      warmed = undefined;
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   it("sends the shared prompt ahead, unseen, then hands its pi to the conversation", async () => {
@@ -2411,8 +2439,8 @@ describe("a warm before a new conversation's first message (#1276)", () => {
     } finally {
       await warmed?.dispose();
       warmed = undefined;
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(cwd, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
     }
   });
 

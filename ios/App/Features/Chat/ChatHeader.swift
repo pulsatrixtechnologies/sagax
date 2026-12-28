@@ -8,7 +8,12 @@ import UIKit
 extension ChatView {
     var mascotState: MausState { MausState.forChat(current, in: session) }
 
+    @ViewBuilder
     var headerBar: some View {
+        if let duetHome { duetHeader(duetHome) } else { standardHeaderBar }
+    }
+
+    private var standardHeaderBar: some View {
         ZStack {
             HStack(spacing: 0) {
                 // chevron ink 8.7 x 15.3 pt, optically centred at x 39.7
@@ -42,7 +47,7 @@ extension ChatView {
                     threadsButton(count: threads)
                         .padding(.trailing, 8)
                 }
-                chatMoreButton
+                if sidebarPrefs.uiLayout.grokShows("chatMenu") { chatMoreButton }
             }
             ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
                 // narrower beside the dev pods or threads button, so they never meet
@@ -69,7 +74,7 @@ extension ChatView {
                 .accessibilityIdentifier("chat-name")
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
-        .padding(.top, 6)
+        .padding(.top, Theme.isGrok ? GrokLook.headerTop : 6)
         .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)
@@ -371,7 +376,7 @@ extension ChatView {
         if callPillShown {
             CallBar(subject: callSubject, call: call, panel: $callPanel)
                 .padding(.horizontal, CallBarMetrics.gutter)
-                .padding(.top, Self.topBarHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
+                .padding(.top, barHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
                 .frame(maxWidth: .infinity)
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         }

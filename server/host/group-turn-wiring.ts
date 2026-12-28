@@ -60,6 +60,7 @@ export function buildRunGroupMemberTurnRunner({
   vpsThreadStarted, waitForChatRoomMember, warmPayerAccountModels, watchdog, withDesktopModelPerson,
   withRecalled, withholdHostToolsFor, workplaceTurnText, workspaceCwdPrompt, workspaceLocationsPrompt,
   userSandbox, sandboxBotFolder, serverPathView, workspaceMaintenance,
+  autoVmClaims, containerComputerStatus,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   // #1388 wave 4 step 3: startTurn host (injected into server/turns; no turns→index import).
 
@@ -166,7 +167,7 @@ export function buildRunGroupMemberTurnRunner({
     computerPrompt,
     computerToolsRefusal,
     confinedWhy,
-    containerComputerMcp,
+    autoVmClaims, containerComputerMcp, containerComputerStatus,
     controlIntegration,
     coordinator,
     directCoordinationSettlers,

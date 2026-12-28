@@ -29,6 +29,9 @@ export function defaultUiLayout(): LoadedLayout {
         left: 1,
         usagePlacement: "inBar",
       },
+      composerContext: { order: defaultZoneOrder("composerContext"), hidden: [] },
+      home: { order: defaultZoneOrder("home"), hidden: [] },
+      library: { order: defaultZoneOrder("library"), hidden: [] },
       sidebar: {
         order: defaultZoneOrder("sidebar"),
         hidden: [],
@@ -49,9 +52,23 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      teamMenu: { order: defaultZoneOrder("teamMenu"), hidden: [] },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
+      inbox: { order: defaultZoneOrder("inbox"), hidden: [] },
+      appForm: { order: defaultZoneOrder("appForm"), hidden: [] },
       waitingActions: { order: defaultZoneOrder("waitingActions"), hidden: [] },
+      desktopFolderControls: { order: defaultZoneOrder("desktopFolderControls"), hidden: [] },
       appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
+      projectTabs: { order: defaultZoneOrder("projectTabs"), hidden: [] },
+      creationTools: { order: defaultZoneOrder("creationTools"), hidden: [] },
+      creationFilters: { order: defaultZoneOrder("creationFilters"), hidden: [] },
+      creationRow: { order: defaultZoneOrder("creationRow"), hidden: [] },
+      applicationGrant: { order: defaultZoneOrder("applicationGrant"), hidden: [] },
+      appAccess: { order: defaultZoneOrder("appAccess"), hidden: [] },
+      accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },
+      appConnections: { order: defaultZoneOrder("appConnections"), hidden: [] },
+      drawing: { order: defaultZoneOrder("drawing"), hidden: [] },
+      usageBreakdown: { order: defaultZoneOrder("usageBreakdown"), hidden: [] },
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
@@ -59,6 +76,11 @@ export function defaultUiLayout(): LoadedLayout {
       messageActions: { order: defaultZoneOrder("messageActions"), hidden: [] },
       messageExtras: { order: defaultZoneOrder("messageExtras"), hidden: [] },
       videoTools: { order: defaultZoneOrder("videoTools"), hidden: [] },
+      keptParts: { order: defaultZoneOrder("keptParts"), hidden: [] },
+      keptTools: { order: defaultZoneOrder("keptTools"), hidden: [] },
+      keptBulk: { order: defaultZoneOrder("keptBulk"), hidden: [] },
+      keptRow: { order: defaultZoneOrder("keptRow"), hidden: [] },
+      pdfTools: { order: defaultZoneOrder("pdfTools"), hidden: [] },
       diagramTools: { order: defaultZoneOrder("diagramTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
@@ -156,6 +178,11 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
       ? record.usagePlacement
       : (fallback.usagePlacement ?? "inBar");
     return { ...record, order, hidden, left, usagePlacement };
+  }
+  if (zoneId === "sidebar") {
+    // the names on Claude's rows were hidden here; the Recents menu holds that choice, off by default (#10941)
+    order = order.filter((id) => id !== "threadOwner");
+    hidden = hidden.filter((id) => id !== "threadOwner");
   }
   if (order.length === 0 && hidden.length === 0) {
     order = [...fallback.order];

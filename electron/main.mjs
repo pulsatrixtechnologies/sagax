@@ -28,6 +28,7 @@ import {
   diagnosticsFileName,
   formatDesktopCrashRecord,
   installDesktopCrashListeners,
+  installDesktopStallMonitor,
   readSafeLogTail,
 } from "./diagnostics.mjs";
 import { createScreenCaptureToBot } from "./capture-screen-to-bot.mjs";
@@ -61,8 +62,10 @@ import { createOrgJoin, forgetDetail } from "./org-join.mjs";
 import { createOwnerIdentitySync, organizationOrigins } from "./owner-identity.mjs";
 import { createMachineWorker, readMachineIdentity } from "./machine-worker.mjs";
 import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
-import { attachFullscreenPush, setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
+import { installWindowStatePersistence, readWindowState } from "./window-state-persistence.mjs";
+import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
+import { createBannerDelivery } from "./banner-delivery.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
@@ -170,7 +173,7 @@ const { desktopViewerUrl, handleViewerNavigation } = require("./desktop-viewer.c
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
 const { DESKTOP_MUTATION_HEADER, desktopServerHeaders } = require("./desktop-server-auth.cjs");
-const { MIN_BOUNDS, normalizeUnreadCount, parseWindowState, resolveWindowState } = require("./window-state.cjs");
+const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./window-state.cjs");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 127.0.0.1 explicitly — vite binds IPv4; a bare "localhost" here can
@@ -274,77 +277,6 @@ function pageHandle(contents) {
 }
 let unreadCount = 0;
 let unreadOverlayIcon;
-
-function windowStateFile() {
-  return path.join(app.getPath("userData"), "window-state.json");
-}
-
-function readWindowState() {
-  try {
-    return parseWindowState(fs.readFileSync(windowStateFile(), "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-function writeWindowState(win) {
-  if (!win || win.isDestroyed()) return;
-  const file = windowStateFile();
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      temporary,
-      JSON.stringify({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }),
-      { mode: 0o600 },
-    );
-    fs.renameSync(temporary, file);
-  } catch (error) {
-    try {
-      fs.rmSync(temporary, { force: true });
-    } catch {}
-    slog(`window state save failed: ${error?.message ?? error}`);
-  }
-}
-
-function installWindowStatePersistence(win) {
-  let timer = null;
-  const flush = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    writeWindowState(win);
-  };
-  const schedule = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(flush, 250);
-    timer.unref?.();
-  };
-  win.on("resize", schedule);
-  win.on("move", schedule);
-  // The renderer's caption buttons track the native maximize state (the
-  // restore/maximize glyph flips); a lost push just leaves a stale glyph
-  // until the next toggle, so a send failure is not fatal.
-  const pushMaximized = () => {
-    try {
-      if (win.isDestroyed()) return;
-      // every account's page draws the caption buttons, the hidden ones too
-      const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-      for (const page of new Set([win.webContents, ...pages])) {
-        if (page && !page.isDestroyed()) page.send("window:maximized-changed", win.isMaximized());
-      }
-    } catch {}
-  };
-  win.on("maximize", pushMaximized);
-  win.on("unmaximize", pushMaximized);
-  win.on("maximize", schedule);
-  win.on("unmaximize", schedule);
-  // OS fullscreen label (#2043): every account page of this window hears it.
-  attachFullscreenPush(win, () => {
-    const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-    return [...new Set([win.webContents, ...pages])];
-  });
-  win.on("close", flush);
-}
 
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
@@ -932,6 +864,7 @@ const serverSupervisor = createServerSupervisor({
         slog(`recovered server window failed to load: ${error?.message ?? error}`);
       });
     }
+    bannerDelivery.resume();
   },
   onUnavailable() {
     serverReady = false;
@@ -1126,10 +1059,7 @@ const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdate
 const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
 const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
-// Keep this computer awake for scheduled routines (electron/routine-wake.mjs):
-// the scheduler lives in the local server, which cannot run while the Mac
-// sleeps. One power assertion, held for the hour before a due routine and
-// while a run is in flight, plugged in only; the server says when.
+// Local bot activity arrives over private IPC. Poll the schedule separately.
 const routineWake = createRoutineWakeHold({
   fetchStatus: () => (serverReady
     ? fetch(`http://127.0.0.1:${SERVER_PORT}/api/routines/wake`, { signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit" })
@@ -1173,9 +1103,8 @@ const recordDesktopCrash = createDesktopCrashRecorder({
   formatRecord: formatDesktopCrashRecord,
 });
 
-// uncaughtExceptionMonitor observes Node's fatal path without converting it
-// into a handled exception. In particular, an unhandled rejection still
-// follows Node's normal exit behaviour after its metadata is persisted.
+// uncaughtExceptionMonitor preserves Node's fatal exit behaviour,
+// including unhandled rejections, after writing diagnostic metadata.
 installDesktopCrashListeners({
   appTarget: app,
   processTarget: process,
@@ -1890,6 +1819,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   const portOpened = new Promise((resolve) => { resolvePortOpen = resolve; });
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
+    if (message?.type === "sagax:bot-work") return routineWake.setWorking(message.active === true);
     if (message?.type === "offline:submit") return void ownerIdentitySync.submit(message);
     // Only on this computer's own data folder: a named environment that
     // fails while it loads must still fail the boot, so startup falls back
@@ -2329,8 +2259,8 @@ function desktopWorkspaceForEvent(event, create = false) {
   return ensureDesktopWorkspace(owner);
 }
 
-ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
-  event.returnValue = displayMediaGuard.begin(event.senderFrame);
+ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event, displayId) => {
+  event.returnValue = displayMediaGuard.begin(event.senderFrame, "preview", displayId);
 }));
 
 // #4100: listening to a conversation, the computer's sound: the same one-shot
@@ -2378,9 +2308,7 @@ const windowNudger = createWindowNudger(undefined, () => {
     app.focus();
   }
 }, process.platform);
-// Presence (shared/presence.ts): whether the person is at this computer.
-// The main window only, its top frame only; the answer is a state and a
-// number of seconds, so an organization server's page may ask too.
+// Presence (shared/presence.ts) gives only state and idle seconds to the main window top frame, including organization pages.
 ipcMain.handle("desktop:system-idle", (event) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return null;
@@ -2390,8 +2318,7 @@ ipcMain.handle("desktop:system-idle", (event) => {
   return systemIdleSnapshot(powerMonitor);
 });
 
-/** The main window's top frame, the only page that may ask for attention:
- * any account's page (a hidden account still notifies, as a chat app does). */
+/** Only the main window's top frame may request attention, including hidden accounts on saved servers. */
 function fromMainWindowTop(event) {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed() || !isMainWindowPage(event.sender)) return false;
@@ -2399,9 +2326,12 @@ function fromMainWindowTop(event) {
   const mainFrame = event.sender?.mainFrame;
   return !(frame && mainFrame && frame !== mainFrame);
 }
+ipcMain.handle("desktop:retry-delay", (event, ms) => {
+  if (!fromMainWindowTop(event) || !Number.isInteger(ms) || ms < 500 || ms > 10_000) throw new Error("Invalid desktop retry request");
+  return new Promise((resolve) => setTimeout(resolve, ms));
+});
 
-/** Which account's page asked for each notification still on screen, so a
- * click opens that account and tells its page (bounded, oldest first). */
+/** Track on-screen notifications by account so clicks open and notify its page. Evict oldest first. */
 const notificationAccounts = new Map();
 function rememberNotificationAccount(event, request) {
   const id = typeof request?.id === "string" ? request.id : null;
@@ -2471,10 +2401,13 @@ function notificationSettingsUrl() {
   return null;
 }
 
-// Native notifications, the Dock bounce and the taskbar flash
-// (electron/desktop-attention.mjs). A click brings the window forward and
-// tells the page which conversation to open. An inline reply (macOS/Windows)
-// sends the text into that chat.
+const bannerDelivery = createBannerDelivery({
+  ipc: ipcMain,
+  pages: () => pageContexts,
+  syncBundle: syncBundledUi,
+  answering: (origin) => origin !== rendererOrigin() || serverReady,
+  allowed: (origin) => !desktopShutdownStarted && notificationOrigins(environmentsState, rendererOrigin(), Boolean(desktopRemoteAccess)).has(origin),
+});
 const desktopAttention = createDesktopAttention({
   platform: process.platform,
   app,
@@ -2490,6 +2423,11 @@ const desktopAttention = createDesktopAttention({
     if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
   },
+  onAction: bannerDelivery.deliver,
+  localAccount: () => ({
+    key: desktopRemoteAccess ? `companion:${desktopRemoteAccess.endpoint}` : runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()),
+    origin: rendererOrigin(),
+  }),
 });
 
 // A nudge on this computer, received or sent: bring the window to the very
@@ -2544,7 +2482,7 @@ ipcMain.on("desktop:notify-withdraw", (event, withdrawKey) => {
 // The app switches by loading the chosen server's own UI (electron/menu.mjs).
 // Only {id, name, origin} is stored here; the session credential is the
 // HttpOnly cookie /pair set for that origin, kept by Chromium's cookie jar.
-const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
+const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, notificationOrigins, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
 let computerSharing;
 const sharingPrompts = new Set();
@@ -2859,6 +2797,7 @@ function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
       quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
+      pointItem: quickBar.pointItem(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -2883,15 +2822,8 @@ function refreshApplicationMenu() {
 }
 
 // ── this app's own UI on an organization server (electron/bundled-ui.cjs) ──
-// While an organization server is on screen, every page request to its
-// origin is answered from this app's bundle and its API is passed through
-// untouched: the same UI as on this computer, the server's session and
-// authorization. The handler takes a whole scheme (protocol.handle), so it is
-// installed only while such a server is on screen: Personal and every other
-// page then reach the network natively (measured: the passthrough cost main
-// CPU and latency, and stopped an embedded YouTube video). A hidden
-// organization page keeps its loaded app; it is opened, never prepared
-// hidden, so it always loads through the bundle.
+// protocol.handle intercepts a whole scheme. Serve the active organization
+// and temporarily a hidden one loading for Deny, keeping UI trust active-only.
 const bundledSchemes = new Set();
 let currentBundledOrigin = null;
 let bundledOriginsNow = [];
@@ -2937,6 +2869,9 @@ const watchBriefs = createBriefWatcher({
 function syncBundledUi() {
   const onScreen = bundledOrigin(environmentsState);
   const origins = onScreen ? [onScreen] : [];
+  for (const origin of environmentsModule.bundledOrigins(environmentsState)) {
+    if (origin !== onScreen && bannerDelivery.loading.has(origin)) origins.push(origin);
+  }
   const schemes = new Set(origins.map((origin) => new URL(origin).protocol.slice(0, -1)));
   for (const scheme of bundledSchemes) {
     if (schemes.has(scheme)) continue;
@@ -2957,6 +2892,7 @@ function syncBundledUi() {
   currentBundledOrigin = active && bundledOriginsNow.includes(active) ? active : null;
   setBundledOrigin(currentBundledOrigin);
   watchBriefs(currentBundledOrigin);
+  return origins.every(origin => bundledOriginsNow.includes(origin));
 }
 
 // The floating bots and the Hibou 98 assistant draw from the local server's
@@ -3884,7 +3820,7 @@ function createWindow({ deferNavigation = false } = {}) {
   const stayHidden = hiddenForPageLink || quietLogin;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
-  const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
+  const restored = resolveWindowState(readWindowState(app), displays.map((display) => display.workArea));
   const win = new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
@@ -3967,7 +3903,13 @@ function createWindow({ deferNavigation = false } = {}) {
     win.once("show", clearSkinSyncFallback);
     win.once("closed", clearSkinSyncFallback);
   }
-  installWindowStatePersistence(win);
+  installWindowStatePersistence(win, {
+    app,
+    slog,
+    accountPages: () => win === mainWindow && pageContexts
+      ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin))
+      : [],
+  });
   applyUnreadBadge(win);
   if (restored.maximized) win.maximize();
   win.once("closed", () => {
@@ -4130,8 +4072,7 @@ function createWindow({ deferNavigation = false } = {}) {
     contexts.setHome(rendererOrigin());
     win.loadURL(DEV_URL);
   }
-  // The other accounts' pages open hidden once this one is up, so the first
-  // switch to them is as instant as the next ones.
+  bannerDelivery.resume();
   win.webContents.once("did-finish-load", () => {
     const timer = setTimeout(() => prepareOtherAccounts(contexts), 3_000);
     timer.unref?.();
@@ -4139,11 +4080,7 @@ function createWindow({ deferNavigation = false } = {}) {
   return win;
 }
 
-/** Open Personal's page hidden when this computer's server runs, so the
- * first switch to it is instant too. An organization server's page is never
- * prepared hidden: it must load through this app's bundle, which is served
- * only while that server is on screen (syncBundledUi). Never in companion
- * client mode (its one page is the remote desktop). */
+/** Only Personal is warmed speculatively. A Deny opens its own page on demand. */
 function prepareOtherAccounts(contexts) {
   if (contexts !== pageContexts || desktopRemoteAccess || desktopShutdownStarted) return;
   const accounts = serverReady || !app.isPackaged ? [rendererOrigin()] : [];
@@ -4802,7 +4739,7 @@ const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: 
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
-  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  Tray, nativeImage, menuChanged: () => refreshApplicationMenu(),
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });
@@ -5729,8 +5666,8 @@ app.whenReady().then(async () => {
   // First thing once ready: no session but the app window's reaches the server.
   serverSessionGuard = { defaultSession: session.defaultSession, serverPort: () => SERVER_PORT };
   installSessionBlock(session.defaultSession, (line) => slog(`network: ${line}`));
-  // The bots' temporary folders of the previous run (#2828), named under
-  // its key: removed now, in the background.
+  installDesktopStallMonitor({ app, powerMonitor, record: recordDesktopCrash, focused: () => !!BrowserWindow.getFocusedWindow() });
+  // Sweep the previous run's bot folders in the background (#2828).
   void sweepBotTmpRoot().catch(() => {});
   // screen is only safe after ready; keep the secondary cursor in sync with layout changes.
   screen.on("display-added", resyncAgentCursorOverlay);
@@ -5883,7 +5820,8 @@ app.whenReady().then(async () => {
     session.defaultSession.setDisplayMediaRequestHandler(
       (request, callback) => {
         displayMediaRequestCount += 1;
-        const kind = displayMediaGuard.consumeKind(request, rendererOrigin());
+        const intent = displayMediaGuard.consumeIntent(request, rendererOrigin());
+        const kind = intent?.kind;
         if (kind === "listen") {
           desktopCapturer
             .getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } })
@@ -5917,6 +5855,7 @@ app.whenReady().then(async () => {
             const source = selectCaptureSource({
               sources,
               host: captureHost,
+              displayId: intent.displayId,
               primaryDisplayId:
                 process.platform === "linux" && captureHost === "x11"
                   ? screen.getPrimaryDisplay().id

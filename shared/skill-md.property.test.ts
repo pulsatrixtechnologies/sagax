@@ -270,6 +270,18 @@ describe("yamlFrontmatterValue round-trips through readSkillFrontmatter (#6173)"
 
   const backslashValue = fc.constantFrom('say "hi"', "a\\b", 'trail\\');
 
+  it("round-trips a description containing a carriage return", () => {
+    const description = "a\rb";
+    const written = yamlFrontmatterValue(description);
+    expect(written).toBe('"a\\rb"');
+    expect(written).not.toContain("\r");
+    const raw = `---\nname: round-trip\ndescription: ${written}\n---\n`;
+    expect(readSkillFrontmatter(raw)?.fields.description).toBe(description);
+    // A description is one line wherever it is shown: the carriage return
+    // survives the file, and the reader folds it to a space.
+    expect(parseSkillMd(raw)).toMatchObject({ name: "round-trip", description: "a b" });
+  });
+
   it("reads a plain-written value back unchanged", () => {
     fc.assert(
       fc.property(singleLine, (value) => {

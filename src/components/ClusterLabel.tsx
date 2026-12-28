@@ -11,12 +11,12 @@ import { NeutralPartyIcon, isNeutralParty } from "./PartyAvatar";
  * conversation, where the person's lines go in a 1:1), so its label does too.
  * `partyId`: a party with no mascot (an outside agent, the person's phone
  * line, PartyAvatar) is drawn with its neutral icon instead. */
-export function ClusterLabel({ bot, name, color, end = false, partyId }: { bot?: Bot; name: string; color: string; end?: boolean; partyId?: string }) {
+export function ClusterLabel({ bot, name, color, end = false, partyId, nameOnly = false }: { bot?: Bot; name: string; color: string; end?: boolean; partyId?: string; nameOnly?: boolean }) {
   "use memo";
   const botColor = (bot?.color ?? color) as Bot["color"];
   return (
     <div className={cn("-mb-1.5 mt-3 flex items-center gap-1.5 px-1.5", end ? "me-1.5 justify-end" : "ms-1.5")}>
-      {isNeutralParty(partyId) ? <NeutralPartyIcon id={partyId} size={16} /> : (
+      {nameOnly ? null : isNeutralParty(partyId) ? <NeutralPartyIcon id={partyId} size={16} /> : (
         <BotAvatar
           bot={bot ?? { name, color: botColor }}
           state={normalizeState(bot?.mascotExpression) ?? "happy"}

@@ -29,7 +29,9 @@ afterEach(() => {
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
 function Toolbar({ caps }: { caps: readonly string[] }) {
   const [actual, setActual] = useState(false);
-  return createElement(RemoteTakeoverToolbar, { caps, actual, onActualChange: setActual });
+  return createElement(RemoteTakeoverToolbar, { caps, actual, onActualChange: setActual,
+    picker: { screens: [{ id: "a", name: "Left" }, { id: "b", name: "Right" }], current: "all", select() {} },
+  });
 }
 const mount = (caps: readonly string[]) =>
   act(() => root.render(createElement(Toolbar, { caps })));

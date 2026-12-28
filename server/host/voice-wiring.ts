@@ -315,7 +315,7 @@ export function buildVoiceModeDeps({
   return voiceModeDeps;
 }
 
-export function buildListeningSessions({ ListeningSessions, listeningDir, store, broadcast, listeningEndedTurn, startMeetingSummary, personSpeaker }: Record<string, any>) {
+export function buildListeningSessions({ ListeningSessions, listeningDir, store, broadcast, listeningEndedTurn, startMeetingSummary, personSpeaker, outsideVoice }: Record<string, any>) {
   const listeningSessions = new ListeningSessions({
     dir: listeningDir,
     appendRow: (threadId, row) => {
@@ -327,7 +327,7 @@ export function buildListeningSessions({ ListeningSessions, listeningDir, store,
     // at the person's stop the bot gets the transcript as data, in one turn
     // that speaks for that person (server/listening/listening-turn.ts)
     onEnded: listeningEndedTurn({
-      startTurn: ({ botId, threadId, prompt, principalId }) => startMeetingSummary(botId, threadId, prompt, { speaker: personSpeaker(principalId), what: "the answer to the conversation you listened to" }),
+      startTurn: ({ botId, threadId, prompt, transcript, principalId, heard }) => startMeetingSummary(botId, threadId, prompt, { listeningTranscript: transcript, confined: outsideVoice(heard), speaker: personSpeaker(principalId) }),
     }),
     log: (line) => console.warn(line),
   });

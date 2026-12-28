@@ -30,25 +30,46 @@ import { acceptWidgetOpen } from "@/lib/sandboxed-open";
 import { ASK_QUIET_BUTTON } from "./AskCard";
 import { BlockActions } from "./BlockActions";
 import { WidgetHost } from "./WidgetHost";
-import { readWidgetTheme, WIDGET_THEME_MESSAGE, widgetFontFace, type WidgetTheme } from "@/lib/widget-kit";
+import { observeContentTheme } from "@/lib/content-theme-observer";
+import { readWidgetTheme, WIDGET_CORE_TOKENS, WIDGET_THEME_MESSAGE, widgetFontFace, type WidgetTheme } from "@/lib/widget-kit";
 
 const DEFAULT_HEIGHT = 120;
 const FONT_FACE = widgetFontFace(geistLatin);
+
+/** What tells one look from another where content is drawn: the skin's core
+ * tokens there and what the app as a whole wears. Reading every token is for
+ * when this changed. */
+function widgetThemeKey(element: Element): string {
+  const style = getComputedStyle(element);
+  return JSON.stringify([WIDGET_CORE_TOKENS.map((name) => style.getPropertyValue(name)), { ...document.documentElement.dataset }]);
+}
 
 /** The widget theme of the skin `ref` sits in, kept current: a skin change
  * anywhere (data-skin, class or data-theme) is read again. */
 export function useWidgetTheme(ref: RefObject<Element | null>): WidgetTheme {
   const [theme, setTheme] = useState<WidgetTheme>(() => readWidgetTheme(typeof document === "undefined" ? null : document.documentElement));
   useEffect(() => {
+    let last = "";
     const read = () => {
+      const key = ref.current ? widgetThemeKey(ref.current) : "";
+      if (key && key === last) return;
+      last = key;
       const next = readWidgetTheme(ref.current);
-      setTheme((current) => current.css === next.css ? current : next);
+      setTheme((current) => current.css === next.css && JSON.stringify(current.tokens) === JSON.stringify(next.tokens) ? current : next);
     };
     read();
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin", "class", "data-theme"] });
-    return () => observer.disconnect();
+    // A palette, shadow or spacing edit need not change any core token.
+    const stop = observeContentTheme(document, () => {
+      last = "";
+      read();
+    });
+    return () => {
+      stop();
+      observer.disconnect();
+    };
   }, [ref]);
   return theme;
 }

@@ -429,7 +429,7 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html.indexOf("data-usage-cycle-turns")).toBeLessThan(html.indexOf("data-usage-period"));
     expect(html).not.toContain("data-usage-rest");
     expect(html).toContain('role="group" class=');
-    expect(html.match(/aria-pressed=/g)).toHaveLength(3);
+    expect(html.match(/<button\b[^>]* aria-pressed="(?:true|false)"/g)).toHaveLength(3);
     expect(html.indexOf(">By provider<")).toBeLessThan(html.indexOf(">By bot<"));
     expect(html.indexOf(">By bot<")).toBeLessThan(html.indexOf(">By model<"));
     // the coloured share bar, then a legend row per group with its share, then the chart
@@ -437,8 +437,18 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain('data-usage-list="provider"');
     expect(html).toContain("Engine one");
     expect(html.indexOf("data-usage-share-bar")).toBeLessThan(html.indexOf("data-usage-chart-card"));
-    // one thin bar; the legend in equal columns (two when narrow, three otherwise), a coloured square per group
+    // one thin bar; the legend in equal columns (one to three as the card grows), a coloured square per group
     expect(html).toMatch(/data-usage-share-bar="" class="[^"]*\bh-1\.5\b/);
+    const segments = html.match(/data-usage-segments="provider" class="([^"]*)"/)?.[1]?.split(" ");
+    expect.soft(segments).toContain("max-w-full");
+    expect.soft(segments).not.toContain("[&amp;&gt;div]:flex-wrap");
+    expect.soft(segments).toContain("min-w-0");
+    expect.soft(html).toContain("[&amp;&gt;[data-ui-movable-block]]:basis-full");
+    // #10776: a narrow card cannot fit two indented turn counts and shares.
+    expect.soft(html.match(/data-usage-list="provider" class="([^"]*)"/)?.[1]).toContain("grid-cols-1 @[280px]:grid-cols-2 gap-x-3");
+    expect.soft(segments).not.toContain("touch:[&amp;_button]:h-11");
+    expect.soft(segments).toContain("touch:[&amp;_button]:after:-inset-y-3");
+    expect.soft(segments).toContain("touch:[&amp;&gt;div]:h-11");
     expect(html).toMatch(/data-usage-list="provider" class="[^"]*grid-cols-2[^"]*@\[520px\]:grid-cols-3/);
     expect(html).toMatch(/data-usage-swatch="" class="[^"]*rounded-\[2px\]/);
     // the period's chart is an area on the shared chart's grid, with day labels; no bars
@@ -464,7 +474,9 @@ describe("the reference's Usage page (#4095)", () => {
     expect(html).toContain("xAI Voice");
     expect(html).toContain(">Pi<");
     expect(html).toContain("OpenAI-compatible");
-    expect(html).toContain("5 turns · 10%");
+    expect.soft(html).toMatch(/class="[^"]*\bflex-wrap\b[^"]*"><span class="whitespace-nowrap">5 turns/);
+    expect.soft(html).toMatch(/class="whitespace-nowrap">5 turns · 10%<\/span>/);
+    expect.soft(html).toMatch(/class="whitespace-nowrap text-ink-secondary"> · \$30\.00<\/span>/);
     expect(html).toContain("$30.00");
     expect(html).not.toContain("$25.00");
     expect(html).toContain("38 turns");

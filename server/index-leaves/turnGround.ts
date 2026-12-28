@@ -1,7 +1,7 @@
 /** Where what a turn asks is done, for the reader of what an email's turn may change (workspace/engine-settings-reach.ts):
  * on another machine, or on this one, and in which project. What cannot be told is read as this machine. */
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
 import type { Ground } from "../workspace/engine-settings-reach.ts";
@@ -14,7 +14,13 @@ const PARENTS_MAX = 32;
 /** The folder this conversation works in when the person gave it one, then those above it up to its repository's. */
 function projectsOf(host: Host, bot: any, threadId: string): string[] {
   const folder = host.store?.taskByThread?.(bot.id, threadId)?.cwd ?? bot.cwd;
-  if (typeof folder !== "string" || !folder || `${resolve(folder)}/`.startsWith(`${resolve(DATA_DIR)}/`)) return [];
+  return projectFolders(folder);
+}
+
+export function projectFolders(folder: unknown): string[] {
+  if (typeof folder !== "string" || !folder) return [];
+  const rel = relative(DATA_DIR, folder);
+  if (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) return [];
   const folders = [resolve(folder)];
   while (folders.length < PARENTS_MAX && !existsSync(join(folders.at(-1)!, ".git")) && dirname(folders.at(-1)!) !== folders.at(-1)) folders.push(dirname(folders.at(-1)!));
   return existsSync(join(folders.at(-1)!, ".git")) ? folders : folders.slice(0, 1);

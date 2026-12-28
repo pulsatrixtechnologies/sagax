@@ -130,6 +130,8 @@ describe("the screen's state and words", () => {
     expect(remoteControllable(view)).toBe(true);
     expect(remoteControllable({ ...view, os: "macos" })).toBe(false);
     expect(remoteControllable({ ...view, osKnown: false })).toBe(false);
+    expect(remoteControllable({ ...view, os: "linux", client: "app", screenReadOnly: true })).toBe(false);
+    expect(remoteControllable({ ...view, os: "macos", client: "app", screenDenied: true })).toBe(false);
     expect(remoteHasScreen(view)).toBe(true);
     expect(remoteHasScreen({ ...view, headless: true })).toBe(false);
     expect(remoteHasScreen({ ...view, state: "ended" })).toBe(false);
@@ -167,7 +169,20 @@ describe("the chat screen card", () => {
     expect($("[data-remote-screen-card]")!.className).toContain("max-w-md");
   });
 
-  it("has no Take control on a Mac (view only), and says why when the screen is not there", async () => {
+  it.each(["macos", "linux"] as const)("offers control over an enrolled %s app picture but not a script picture", async (os) => {
+    const render = (client: "app" | "script") => act(() => root.render(createElement(RemoteScreenCard, {
+      botId: "wren", view: { ...view, os, client },
+    })));
+    render("script");
+    await flush();
+    expect($("[data-remote-session-shot]")).not.toBeNull();
+    expect($("[data-take-control]")).toBeNull();
+    render("app");
+    await flush();
+    expect($("[data-take-control]")).not.toBeNull();
+  });
+
+  it("says why a Mac without a tunnel has no picture", async () => {
     screenOk = false;
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "macos", inventory: "no-tunnel" } })));
     await flush();
@@ -184,8 +199,9 @@ describe("the chat screen card", () => {
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "macos", screenDenied: true } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
-    expect($("[data-computer-screen]")!.textContent).toContain(t("remoteSession.screenDenied"));
+    expect($("[data-screen-empty] [role=status]")!.textContent).toBe("Le Mac refuse la capture : deux permissions manquent.");
     expect($("[data-screen-hint]")!.textContent).toBe(t("remoteSession.screenDeniedHint"));
+    expect($("[data-computer-screen] [data-controls]")!.className).not.toContain("aspect-[16/10]");
     const settings = button(t("remoteSession.openMacSettings"));
     expect(settings).toBeDefined();
     await act(async () => { settings!.click(); });
@@ -193,15 +209,20 @@ describe("the chat screen card", () => {
     (window as unknown as { ogb?: unknown }).ogb = undefined;
   });
 
-  it("shows Read only with Retry on a Wayland-only computer (mockup B)", async () => {
+  it.each([false, true])("shows Read only with Retry on Wayland (asks each time: %s)", async (screenAsks) => {
     screenOk = false;
-    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "linux", screenReadOnly: true } })));
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "linux", screenReadOnly: true, screenAsks } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
     expect($("[data-power=custom]")!.textContent).toContain(t("remoteSession.readOnlyState"));
     expect(document.body.textContent).toContain(t("remoteSession.screenReadOnlyHint"));
     const before = requests.filter((request) => request.url.endsWith("/screen")).length;
     await act(async () => { button(t("remoteSession.retry"))!.click(); });
+    expect(requests).toContainEqual({ url: `/api/bots/wren/remote-sessions/${view.id}/os`, method: "POST" });
+    if (screenAsks) {
+      expect(requests.some((request) => request.url.endsWith("/screen"))).toBe(false);
+      return;
+    }
     await flush();
     expect(requests.filter((request) => request.url.endsWith("/screen")).length).toBeGreaterThan(before);
   });
@@ -273,7 +294,7 @@ describe("Take control: the bot computer's window over the live control socket",
     expect(socket.url).toBe(`ws://${window.location.host}/api/bots/wren/remote-sessions/${view.id}/control`);
     await act(async () => { socket.open(); });
     // the v4 handshake goes out first, then the grant
-    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
+    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed", "screens"] }), JSON.stringify({ t: "grant", on: true })]);
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("none");
     await act(async () => { socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
@@ -305,7 +326,16 @@ describe("Take control: the bot computer's window over the live control socket",
       socket.open();
       socket.onmessage?.({ data: JSON.stringify({ t: "caps", caps: ["typed", "screens", "clip", "audio"] }) });
     });
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).toBeNull();
+    await act(async () => {
+      socket.onmessage?.({ data: JSON.stringify({
+        t: "meta", w: 800, h: 600, screen: "left",
+        screens: [{ id: "left", name: "Left" }, { id: "right", name: "Right" }],
+      }) });
+    });
     expect(toolbar.querySelector("[data-remote-screen-picker]")).not.toBeNull();
+    await click("[data-remote-screen-picker] button:last-child");
+    expect(socket.sent.at(-1)).toBe(JSON.stringify({ t: "screen", id: "right" }));
     expect(toolbar.querySelector("[data-remote-clipboard-chip]")).not.toBeNull();
     expect(toolbar.querySelector("[data-remote-sound-button]")).not.toBeNull();
   });
@@ -342,8 +372,8 @@ describe("a computer whose person accepts each viewing", () => {
     expect(pictures()).toBe(0);
   });
 
-  it("keeps Take control on the card without a picture, and opens the window with it", async () => {
-    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+  it.each(["windows", "macos", "linux"] as const)("opens Take control on %s without requesting a picture first", async (os) => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...asks, os } })));
     await flush();
     expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
     expect($("[data-remote-session-shot]")).toBeNull();

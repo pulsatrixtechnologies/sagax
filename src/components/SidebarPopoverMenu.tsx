@@ -349,8 +349,9 @@ export function SidebarPopoverMenu({
   /** "above" stretches over the trigger's width and opens upward (the
    * sidebar's bottom menus); "below" hangs under the trigger's right edge
    * and sizes to its labels (a header icon). A clipped header slot needs
-   * the list on the body, below its start. */
-  placement?: "above" | "below" | "below-start";
+   * the list on the body, below its start; "beside" the same, at the
+   * trigger's side while the window has the room (#10941). */
+  placement?: "above" | "below" | "below-start" | "beside";
   /** The menu stays open in the page's flow above its trigger, with the same
    * rows and second levels, instead of floating over it (Settings > Appearance
    * "Show the account menu above my name"). The trigger still opens and
@@ -452,7 +453,7 @@ export function SidebarPopoverMenu({
       observer?.disconnect();
     };
   }, [sub, subShown]);
-  const floating = placement === "below-start" && !docked;
+  const floating = (placement === "below-start" || placement === "beside") && !docked;
   const panelRef = useRef<HTMLDivElement>(null);
   const dismissRef = useRef({
     contains: (target: unknown) => Boolean(
@@ -464,7 +465,7 @@ export function SidebarPopoverMenu({
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(key)}"] [role="menuitem"]:not([disabled])`)?.focus());
   };
   const motion = useMenuMotion(open);
-  useAnchoredPopover(floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start" });
+  useAnchoredPopover(floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
   useLayoutEffect(() => {
     if (floating && open) focusFirstMenuItem(panelRef.current);
   }, [floating, open]);

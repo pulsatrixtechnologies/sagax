@@ -32,6 +32,8 @@ export function autoUnranked(host: Host, instance: Host, switches: unknown) {
       ...(option.localNetwork ? { localNetwork: true as const } : {}),
       ...(option.loaded ? { loaded: true as const } : {}),
       ...(option.images === true || option.images === false ? { images: option.images } : {}),
+      // #5658: the levels the row announced, which the automatic effort is chosen among
+      ...(option.effortLevels ? { effortLevels: option.effortLevels } : {}),
     }));
 }
 

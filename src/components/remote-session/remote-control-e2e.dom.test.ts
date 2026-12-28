@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
-// The whole control path in one run, with generated pictures instead of a
-// real screen: the viewer (the real useRemoteControl hook, in a DOM) talks
-// over a real WebSocket to the real route, the real session relays to a real
-// process where the tunnel would put the remote computer
-// (server/testing/synthetic-control-agent.mjs), and that process draws its
-// pictures and takes the input. Only the tunnel itself is absent. Every
-// message the parts exchange lands in one transcript.
+// Set SAGAX_REMOTE_AGENT_SOURCE to a sagax-remote-access checkout to run
+// the production app stream with a generated desktop. Without it the original
+// Windows script protocol fixture still runs on machines without Go.
+import { buildControlAgent } from "../../../server/testing/build-control-agent.ts";
+import { tmpdir } from "node:os";
+import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket as NetSocket } from "node:net";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { WebSocket as NodeWebSocket } from "ws";
 
@@ -29,6 +28,11 @@ vi.mock("@/state/store", () => ({ api, ApiError: class extends Error {} }));
 // The DOM environment gives import.meta.url an http scheme, so the agent is
 // found from the run's folder (vitest runs from the repository root).
 const AGENT = resolve(process.cwd(), "server/testing/synthetic-control-agent.mjs");
+const source = process.env.SAGAX_REMOTE_AGENT_SOURCE;
+const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+let buildDir: string | undefined;
+let binary: string | undefined;
+let exited: Promise<number | null> | undefined;
 const SESSION = "a1b2c3d4e5f6";
 const BOT = "bot-e2e";
 const PATH = `/api/bots/${BOT}/remote-sessions/${SESSION}/control`;
@@ -43,9 +47,15 @@ const agentLines = () => transcript.filter((entry) => entry.dir === "server->age
 /** The remote computer: a real process on real pipes, started where the
  * session would start tailcat. Its bytes are watched on the way in and out. */
 function spawnAgent(): ControlProcess {
-  const child = spawn(process.execPath, [AGENT], {
-    stdio: ["pipe", "pipe", "ignore"],
+  const child = spawn(binary ?? process.execPath, binary ? [] : [AGENT], {
+    windowsHide: true,
+    stdio: "pipe",
     env: { ...process.env, SYNTHETIC_AGENT_WIDTH: String(SIZE.w), SYNTHETIC_AGENT_HEIGHT: String(SIZE.h), SYNTHETIC_AGENT_FRAME_MS: "120" },
+  });
+  exited = new Promise((done) => child.once("close", done));
+  createInterface({ input: child.stderr }).on("line", (line) => {
+    const [kind, ...detail] = line.split(" ");
+    record("agent", kind!, detail.join(" "));
   });
   let buffered = Buffer.alloc(0);
   return {
@@ -91,7 +101,7 @@ const route = createRemoteControlRoutes({
   openControl(input) {
     record("viewer<->server", "open", `session ${input.id}`);
     return sessions.open({
-      session: { id: input.id, os: "windows", endAt: new Date(Date.now() + 600_000).toISOString() },
+      session: { id: input.id, ...(binary ? { client: "app" as const, os } : { os: "windows" as const }), endAt: new Date(Date.now() + 600_000).toISOString() },
       tunnel: { keyPath: "/unused-key", address: "unused" },
       bin: "tailcat",
       principalId: input.principalId,
@@ -138,6 +148,7 @@ class Socket {
     this.ws.on("message", (data: Buffer, isBinary: boolean) => {
       if (isBinary) {
         const bytes = new Uint8Array(data);
+        if (bytes[0] === HELPER_FRAME_JPEG) firstPicture ??= bytes.subarray(1);
         record("server->viewer", "binary", `${bytes[0]} + ${bytes.length - 1} bytes`);
         this.onmessage?.({ data: bytes.buffer });
       } else {
@@ -153,6 +164,7 @@ class Socket {
   close() { this.ws.close(); }
 }
 
+let firstPicture: Uint8Array | undefined;
 let live: ReturnType<typeof useRemoteControl>;
 let giveControl: (on: boolean) => void = () => {};
 let root: Root;
@@ -161,7 +173,9 @@ let host: HTMLElement;
 function Viewer(): ReactNode {
   const [granted, setGranted] = useState(false);
   giveControl = setGranted;
-  live = useRemoteControl(BOT, SESSION, { live: true, granted });
+  // The stand-in pipe is the script session. The viewer is told the computer
+  // is Linux, so Command leaves as Control on the way to the agent.
+  live = useRemoteControl(BOT, SESSION, { live: true, granted, os: "linux" });
   return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
 }
 
@@ -174,6 +188,10 @@ async function until(check: () => boolean, what: string) {
 }
 
 beforeAll(async () => {
+  if (source) {
+    buildDir = mkdtempSync(join(tmpdir(), "control-agent-"));
+    binary = buildControlAgent(source, buildDir);
+  }
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
@@ -187,13 +205,16 @@ beforeAll(async () => {
   root = createRoot(host);
   root.render(createElement(Viewer));
   await until(() => live?.phase === "active", "the first picture");
-  await until(() => transcript.filter((entry) => entry.kind === "frame").length > 1, "a second picture");
+  await until(() => transcript.filter((entry) => entry.kind === "binary").length > 1, "a second picture");
   live.surfaceRef.current?.focus();
-});
+}, 150_000);
 
-afterAll(() => {
-  root.unmount();
-  host.remove();
+afterAll(async () => {
+  root?.unmount();
+  host?.remove();
+  sessions.closeSession(SESSION);
+  await exited;
+  if (buildDir) rmSync(buildDir, { recursive: true, force: true });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   server.close();
@@ -210,12 +231,18 @@ it("carries the screen size and the generated pictures from the agent to the vie
   expect(live.frameUrl).toBe("blob:synthetic");
   expect(closed).toEqual([]);
   const meta = transcript.filter((entry) => entry.kind === "meta");
-  expect(meta).toHaveLength(1);
+  if (binary) {
+    expect(meta.length).toBeGreaterThanOrEqual(2); // size then v4 hello
+    expect(firstPicture?.slice(0, 2)).toEqual(new Uint8Array([0xff, 0xd8]));
+    expect(firstPicture?.slice(-2)).toEqual(new Uint8Array([0xff, 0xd9]));
+  } else {
+    expect(meta).toHaveLength(2); // size then negotiated screens
+  }
   expect(meta[0]!.detail).toBe(`${JSON.stringify({ w: SIZE.w, h: SIZE.h }).length} bytes`);
   // Every picture the agent drew reached the viewer tagged as a JPEG frame.
   const pictures = transcript.filter((entry) => entry.dir === "server->viewer" && entry.kind === "binary" && entry.detail.startsWith(`${HELPER_FRAME_JPEG} + `));
   expect(pictures.length).toBeGreaterThan(1);
-  expect(agentLines()).toHaveLength(1); // the delivered program, nothing else: no control was granted
+  expect(agentLines()).toHaveLength(binary ? 0 : 1); // only the script session delivers a program
 });
 
 it("sends nothing until control is granted, then the pointer, the wheel and the keys", async () => {
@@ -225,7 +252,7 @@ it("sends nothing until control is granted, then the pointer, the wheel and the 
   live.onPointerDown({ clientX: 80, clientY: 50, button: 0, preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 100));
   // The viewer holds the input back itself while control is not granted.
-  expect(agentLines()).toHaveLength(1);
+  expect(agentLines()).toHaveLength(binary ? 0 : 1);
 
   giveControl(true);
   await until(() => audit.some((event) => event.kind === "control.grant"), "the grant");
@@ -237,13 +264,30 @@ it("sends nothing until control is granted, then the pointer, the wheel and the 
   live.onPointerDown({ clientX: 80, clientY: 50, button: 0, preventDefault() {} });
   live.onPointerUp({ button: 0, preventDefault() {} });
   live.onWheel({ deltaY: -100, preventDefault() {} });
-  await until(() => agentLines().includes("d 0"), "the click");
+  await until(() => agentLines().some((line) => line.startsWith("w ")), "the wheel");
+  expect(agentLines()).toContain("d 0");
   expect(agentLines()).toContain("u 0");
   expect(agentLines().some((line) => /^w -?\d+$/.test(line))).toBe(true);
 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
   await until(() => agentLines().includes('x "a"'), "the typed letter");
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true }));
+
+  // Command itself never arrives (focus landed while it was already held).
+  // Select-all and copy still leave as one Control chord each, and a repeat does not.
+  const chord = (type: "keydown" | "keyup", key: string, repeat = false) => {
+    window.dispatchEvent(new KeyboardEvent(type, { key, code: `Key${key.toUpperCase()}`, metaKey: true, repeat, bubbles: true, cancelable: true }));
+  };
+  chord("keydown", "a");
+  chord("keydown", "a", true);
+  chord("keyup", "a");
+  chord("keydown", "c");
+  chord("keyup", "c");
+  await until(() => agentLines().filter((line) => line.startsWith("k ")).length >= 8, "Control+A and Control+C");
+  expect(agentLines().filter((line) => line.startsWith("k "))).toEqual([
+    "k 17 1", "k 65 1", "k 65 0", "k 17 0",
+    "k 17 1", "k 67 1", "k 67 0", "k 17 0",
+  ]);
 });
 
 it("lifts a held button when the window loses focus", async () => {
@@ -253,9 +297,29 @@ it("lifts a held button when the window loses focus", async () => {
   await until(() => agentLines().at(-1) === "u 0", "the lifted button");
 });
 
+it.skipIf(source)("receives the selected desktop and clicks it through the same session", async () => {
+  expect(live.picker?.screens.map(screen => screen.id)).toEqual(["left", "right"]);
+  expect(live.picker?.current).toBe("left");
+  live.picker!.select("right");
+  await until(() => live.picker?.current === "right" && !live.picker.pending, "the right display");
+  const picture = vi.mocked(URL.createObjectURL).mock.calls.at(-1)![0] as Blob;
+  expect(Buffer.from(await picture.arrayBuffer()).includes(Buffer.from("Screen\0right"))).toBe(true);
+  live.onPointerDown({ clientX: 160, clientY: 50, button: 0, preventDefault() {} });
+  live.onPointerUp({ button: 0, preventDefault() {} });
+  await until(() => transcript.some(entry => entry.kind === "click" && entry.detail === "right 160 50"), "the right desktop click");
+  expect(closed).toEqual([]);
+});
+
 it("ends the agent when the viewer leaves", async () => {
   root.unmount();
   await until(() => closed.length > 0, "the session to close");
   expect(closed).toEqual(["closed"]);
   expect(audit.at(-1)?.kind).toBe("control.stop");
+});
+it.runIf(source)("applies the relayed input through the agent guard and stops on EOF", async () => {
+  expect(await exited).toBe(0);
+  const applied = transcript.filter((entry) => entry.kind === "applied").map((entry) => entry.detail);
+  expect(applied).toContain("m 2500 2500");
+  expect(applied).toEqual(agentLines());
+  expect(transcript).toContainEqual({ dir: "agent", kind: "audit", detail: "control.stop" });
 });

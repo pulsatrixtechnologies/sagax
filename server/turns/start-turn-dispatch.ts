@@ -21,7 +21,7 @@ import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { personOwnAccount } from "../usage/limit-failover.ts";
 import { callLineMarksTurn } from "../voice/call-line-check.ts";
-import { confinementInput, receptionTurn } from "./unproven-turn.ts";
+import { confinementInput } from "./unproven-turn.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -200,6 +200,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       ...(engineCommand ? { harnessCommand: { name: engineCommand.command.name, args: engineCommand.args, ...(engineCommand.command.path ? { path: engineCommand.command.path } : {}) } } : {}),
       ...(state.recalled && !state.warmOnly && !engineCommand ? { recalled: state.recalled } : {}),
       images: modelImages,
+      ...(state.resolvedAudio?.length ? { audios: state.resolvedAudio } : {}),
       // #5089: a Heavy expert asks for everything, and the server refuses it (server/heavy-team.ts)
       approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId))),
       approvalModeNow: () => (heavyExpert ? "ask" : liveApprovalMode(state.bot, state.threadId, state.commsDepth > 0)),
@@ -207,7 +208,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
       ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
-      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId), state.engineConfinement === "confined" && receptionTurn(host, state)),
+      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId)),
       model: state.model,
       ...(subagentModel ? { subagentModel } : {}),
       ...(state.routineEffort ? { subagentEffort: turnEffort } : {}),

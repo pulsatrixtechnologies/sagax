@@ -37,6 +37,7 @@ import { TechnicalDetails } from "./ApprovalParts";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
 import { CardRecordWords } from "./CardRecordText";
 import { ExpandableText } from "./ExpandableText";
+import { AppQuestionForm } from "./AppQuestionForm";
 import { QuestionForm } from "./QuestionForm";
 import {
   picksInAnswer,
@@ -258,7 +259,7 @@ function QuestionBody({
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
     [card],
   );
-  const form = isFormCard(questions);
+  const form = card?.personOnly || isFormCard(questions);
   const { draftKey, kept, drafts, setDrafts, active, setActive } = useKeptDrafts(threadId, card, form);
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
@@ -304,7 +305,16 @@ function QuestionBody({
   const problemTitle = card.askKey?.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) ? card.title?.trim() : undefined;
 
   // #4490: a form or a checklist: rows with their controls, then the actions
-  if (isFormCard(questions)) {
+  if (card.personOnly && !settled) {
+    return <AppQuestionForm title={card.title} context={card.subtitle} questions={questions}
+      embedded={embedded} draftKey={draftKey} failed={Boolean(failed)} readOnly={forOther || !card.requestId}
+      onSend={deliver} onDecline={() => {
+        if (!card.requestId || forOther) return;
+        dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "deny",
+          settle: { answered: "deny" }, onError: () => setFailed(true) });
+      }} />;
+  }
+  if (form) {
     const answer = skipped ? null : card.answeredText ?? sent;
     const closed = skipped || (!answer && card.expired === true) || (!answer && Boolean(card.answered) && card.answered !== "answer");
     return (
@@ -622,9 +632,23 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
     const keys = question.options.map((option) => option.id ?? option.label);
     return { question, ...picksInAnswer(value, keys) };
   });
+  const summary = parts.map(({ question, picked, rest }) => {
+    const labels = question.options.filter(option => picked.includes(option.id ?? option.label)).map(option => option.label);
+    return [...labels, rest].filter(Boolean).join(", ");
+  }).filter(Boolean).join(" · ");
   const firstIsTitle = !problemTitle && single && questions[0]!.question.length <= TITLE_MAX;
   return (
-    <QuestionSheet ariaLabel={t("question.aria.card")} settled title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
+    <QuestionSheet question ariaLabel={t("question.aria.card")} settled
+      summary={answer && !closed ? { label: questions.map(q => q.question).join(" · "), text: summary } : undefined}
+      footer={<>
+        {/* #4438: what the server did with the answer at once, in one line */}
+        {answerNote && <SheetNote>{answerNote}</SheetNote>}
+        {technical && <TechnicalDetails text={technical} />}
+        {/* #4219: a keyed card of a room says who answered it, in its one note */}
+        {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
+          : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
+      </>}
+      title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
       {parts.map(({ question, picked, rest }, index) => (
         <div key={`${index}-${question.question}`} className={cn(index > 0 && "mt-3")}>
           {!firstIsTitle && <ExpandableText text={question.question} markdown draftId={draftId} className="mb-1.5 text-[13.5px] font-medium leading-relaxed text-ink" />}
@@ -635,12 +659,6 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
       {/* an answer the questions cannot be read back from is shown whole */}
       {fallback && parts.every((part) => !part.picked.length && !part.rest) && <SheetNote>{fallback}</SheetNote>}
       {closed && <SheetNote closed>{closedNote ?? t("question.status.closed")}</SheetNote>}
-      {/* #4438: what the server did with the answer at once, in one line */}
-      {answerNote && <SheetNote>{answerNote}</SheetNote>}
-      {technical && <TechnicalDetails text={technical} />}
-      {/* #4219: a keyed card of a room says who answered it, in its one note */}
-      {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
-        : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
     </QuestionSheet>
   );
 }

@@ -9,6 +9,7 @@ export function buildTerminalFeature({
   terminalDesktopAllowed, localVmTargetForStatus, containerComputerStatus, bridgeTerminal,
   containerRuntimeStatus, spawnScriptPty, VM_WORKSPACE_GUEST, augmentedPath, DESKTOP_MANAGED, hostname,
   loginShellArgv, homedir,
+  localVmTerminalPlace,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   const terminalFeature = installTerminalFeature({
     dataDir: DATA_DIR,
@@ -86,10 +87,7 @@ export function buildTerminalFeature({
           if (!ctx.botId) return null;
           const target = localVmTargetForStatus(ctx.botId, ctx.threadId);
           const status = await containerComputerStatus(undefined, undefined, target, { probeDesktop: false }).catch(() => null);
-          if (!status?.runtime || status.container === "missing") return null;
-          return status.container === "running"
-            ? { hostLabel: target.containerName, status: "online" }
-            : { hostLabel: target.containerName, status: "offline", statusNote: "La VM locale est arrêtée; démarre-la avant d'ouvrir le terminal." };
+          return status && localVmTerminalPlace(status, target.containerName);
         },
         async open(ctx) {
           if (IDENTITY.kind === "perspicax") return bridgeTerminal(ctx, "vm");

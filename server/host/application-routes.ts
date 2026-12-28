@@ -64,6 +64,7 @@ export function registerBotAvatarGenerateRoutesGroup({
   settingsStepUpGate, speakerFor, standingGrantsAllowed, storedAvatarExists, serverImageReach, getLeafHost,
   stricterApprovalStopError, supportsApprovalMode, terminalPrincipalId, threadBusy, threadFollowsFullGrant,
   threadsShownTo, toolScopeWidens, viewerBotLevel, viewerForApproval, z,
+  mcpPolicyRefusal, mcpOAuth,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   ROUTES.push(createBotAvatarGenerateRoutes({
     store, ownerOrAdminOf, requesterPrincipal: imageRequester, orgAvatarImageConfig, orgXaiRefusal,
@@ -174,7 +175,7 @@ export function registerBotAvatarGenerateRoutesGroup({
     lockedLookRefusal,
     maySetBotHost,
     releaseMachineTurnsForBot,
-    mcpServerNameError,
+    mcpServerNameError, mcpPolicyRefusal, mcpOAuth,
     memberAutoRefused,
     memberBotFieldRefusal,
     memberBotFieldViolation,

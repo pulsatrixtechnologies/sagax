@@ -1302,9 +1302,9 @@ private struct GroupPanelUpcoming: View {
             .accessibilityIdentifier("group-panel.routine-rename-save")
             Button(String(localized: "Cancel"), role: .cancel) {}
         }
-        .confirmationDialog(Text("Delete this routine?"), isPresented: Binding(
+        .themedConfirmation(Text("Delete this routine?"), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-        ), titleVisibility: .visible, presenting: deleting) { routine in
+        ), presenting: deleting) { routine in
             Button(String(localized: "Delete"), role: .destructive) {
                 Task { await delete(routine) }
             }

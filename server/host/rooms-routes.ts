@@ -59,6 +59,7 @@ export function registerInboxRoute({
   openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson, routineNeedsWatch, inboxViewer, inboxPending,
   inboxHistory, inboxLostAccess, inboxJournal, inboxTestRule, inboxRequestSettled, managedTeamIds, principals,
   answerInboxCard,
+  roomInbox, messageSender, groupVisible, channelFilterViewerId, projectMessages, viewerForApproval,
 }: Record<string, any>) {
   /** "Tester cette règle": the draft among the person's rules (it replaces
    * the saved rule it edits), each past action read by the real matcher. */
@@ -70,6 +71,11 @@ export function registerInboxRoute({
     openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
     recheckRoutineCards: () => routineNeedsWatch.pass(),
     viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+    messages: (auth, viewer, open) => roomInbox({
+      store, reader: viewer.principalId, senderId: messageSender(auth)?.id,
+      visible: room => groupVisible(room, channelFilterViewerId(auth)),
+      project: (threadId, lines) => projectMessages(threadId, lines, viewerForApproval(auth)),
+    }, open),
     lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
     journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
     scopes: (_auth, viewer) => ({

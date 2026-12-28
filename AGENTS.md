@@ -87,7 +87,6 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Chat and the one conversation
 
-- A web URL pasted over words links them in one undo (2026-12-28, #10566).
 - Unified chat: a bot is one continuous conversation. Never Open thread, a side thread panel, Open beside, Go to conversation, or a routine thread of its own (2026-10-28, 2026-11-05, #2098).
 - Only `shared/single-stream.ts` chooses threads. Call `conversationThreadFor`, never add a chooser (2026-10-28).
 - Thread mode is off by default; never seed the key at first run or in onboarding (2026-10-17).

@@ -67,7 +67,7 @@ export { USAGE_LIMIT };
  * so the turn goes to a backup engine instead of retrying this one. */
 export const MODEL_NO_ROUTE = /\bunsupported package for\b|\bprovider\.no-route\b/i;
 /** The same failure in the plain words a person is shown, which stay as final as the raw ones. */
-const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b/i;
+const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b|\bhas shut down the model\b/i;
 
 /** A provider or model that is not enabled for this account. Mentions of
  * billing here only say it will not be used (#1758); that is config/auth,
@@ -128,6 +128,9 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   // person is shown reads the same way, so a second turn does not retry it either.
   { pattern: MODEL_NO_ROUTE, reason: "unknown_model" },
   { pattern: MODEL_NO_ROUTE_PLAIN, reason: "unknown_model" },
+  // A 400 or 404 that names model_not_found is the model. A 429 or 503 that
+  // carries the same code is only a busy gateway, and stays transient below.
+  { pattern: /\bHTTP 40[04]\b[\s\S]{0,800}\bmodel_not_found\b/i, reason: "unknown_model" },
   // "unexpected status" alone is not a reason: its code decides (upstream #5273).
   { pattern: /\b400\b|\b422\b|\binvalid request\b|\bmalformed\b/i, reason: "invalid_request" },
   { pattern: /\b404\b|\bno such thread\b|\bthread gone\b/i, reason: "not_found" },

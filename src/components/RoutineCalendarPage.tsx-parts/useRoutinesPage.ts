@@ -53,6 +53,18 @@ function roomOpener(groups: readonly { id: string }[], onOpenRoom: (id: string) 
   };
 }
 
+/** A scoped listing can narrow the bots further than the person's webhook snapshot. */
+function useScopedTriggers(hooks: ReturnType<typeof selectRoutinesPage>["webhooks"] | undefined,
+  scoped: ReturnType<typeof useRoutineScope>, bots: readonly { id: string }[], botFilter: string) {
+  const { live, routines, prefs: { status } } = scoped;
+  return useMemo(() => {
+    if (!hooks) return [];
+    const included = new Set(live ? bots.map(bot => bot.id) : routines.map(row => row.botId));
+    return hooks.filter(hook => included.has(hook.botId) && (botFilter === "all" || hook.botId === botFilter)
+      && (!status || routineScopeStatuses(hook).includes(status)));
+  }, [hooks, live, status, routines, botFilter, bots]);
+}
+
 // `profile`: drawn inside My profile's frame (#6129, #6476). A routine opens the existing side panel and the list stays (D-20261207-078).
 export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = false }: RoutinesPageProps, profile = false) {
   const confirm = useConfirm();
@@ -188,13 +200,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const running = inFlightRuns.length;
   const unseenFailures = scopedRuns.filter((run) => isRoutineProblemRun(run) && !run.seenAt).length;
   const filteredRoutines = useMemo(() => scopedRoutines.filter((routine) => botFilter === "all" || routine.botId === botFilter), [scopedRoutines, botFilter]);
-  // A scoped listing can narrow the bots further than the person's webhook snapshot.
-  const filedTriggers = useMemo(() => {
-    if (routinesOnly) return [];
-    const included = new Set(scoped.live ? visibleBots.map(bot => bot.id) : scopedRoutines.map(row => row.botId));
-    return state.webhooks?.filter(hook => included.has(hook.botId) && (botFilter === "all" || hook.botId === botFilter)
-      && (!scoped.prefs.status || routineScopeStatuses(hook).includes(scoped.prefs.status)));
-  }, [routinesOnly, scoped.live, scoped.prefs.status, scopedRoutines, state.webhooks, botFilter, visibleBots]);
+  const filedTriggers = useScopedTriggers(routinesOnly ? undefined : state.webhooks, scoped, visibleBots, botFilter);
   const upcoming = useMemo(() => upcomingRoutines(filteredRoutines), [filteredRoutines]);
   const filteredRuns = scopedRuns.filter((run) => botFilter === "all" || run.botId === botFilter);
   const routineOwnerOf = (run: RoutineRun) => scopedRoutines.find((routine) => routine.id === run.routineId);

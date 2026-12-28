@@ -16,6 +16,8 @@ export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
 
+export const SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -71,7 +73,7 @@ export const USER_PREFERENCE_KEYS = [
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
   "openmausbot.sidebarCollapsedSections.v1",
-  "openmausbot.sidebarSectionOrder.v1",
+  SIDEBAR_SECTION_ORDER_KEY,
   "openmausbot.sidebarAttentionPinned.v1",
   // what the person hid from their sidebar (src/lib/sidebar-hidden.ts)
   "sagax.sidebarHidden.v1",

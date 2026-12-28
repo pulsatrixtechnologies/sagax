@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { projectDepartments, revision, type Departments, type DepartmentUndo } from "./department-plan.ts";
 import { z } from "zod";
 import { soulDiffLines } from "../../shared/line-diff.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
@@ -42,10 +43,14 @@ const fieldsSchema = z.object({
 const planSchema = z.object({
   reason: z.string().trim().min(1).max(500),
   newTeams: z.array(teamName).max(8).default([]),
+  renameTeams: z.array(z.object({ from: teamName, to: teamName }).strict()).default([]),
+  deleteEmptyTeams: z.array(teamName).default([]),
+  sectionOrder: z.array(teamName).default([]),
+  undoDepartments: z.boolean().optional(),
   operations: z.array(z.discriminatedUnion("action", [
     z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields: fieldsSchema }).strict(),
     z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields: fieldsSchema }).strict(),
-  ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
+  ])).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`).default([]),
 }).strict();
 
 /** The keys the object at `path` takes. Undefined below the levels a call spells out. */
@@ -157,10 +162,12 @@ interface SetupStore {
   messagesFor(threadId: string): Array<{ id: string; card?: OptionCardData }>;
   appendMessage(threadId: string, message: { role: "bot"; kind: "options"; card: OptionCardData; from?: { botId: string; name: string; color: string } }): { id: string };
   patchMessage(threadId: string, messageId: string, patch: { card: OptionCardData }): unknown;
-  applyTeamSetup(request: TeamSetupRequest): TeamSetupResult;
+  applyTeamSetup(request: TeamSetupRequest, undo?: DepartmentUndo): TeamSetupResult;
 }
 
 interface Options {
+  departments?: Departments;
+  french?(chief: BotRecord): boolean;
   store: SetupStore;
   /** #2045: teams of this owner only (display names). Another person's
    * same name must not block or authorize a proposal. */
@@ -305,6 +312,31 @@ export class TeamSetupRequestService {
     return result;
   }
 
+  departmentCatalog(botId: string) {
+    return this.options.departments?.read(this.chief(botId)).rows.map(row => ({ name: row.name, empty: !row.items.length }));
+  }
+
+  private departmentChange(chief: BotRecord, request: TeamSetupRequest, prepare = false) {
+    const adapter = this.options.departments;
+    const plan = request.departments;
+    const fail = (message: string): never => { throw new TeamSetupError(message, 409); };
+    if (!adapter || !plan || !chief.chiefOfStaff) throw new TeamSetupError("Only a Primary Bot can organize departments", 403);
+    const owner = this.options.store.botOwnerKey?.(chief) ?? chief.ownerUserId ?? "";
+    const before = adapter.read(chief);
+    const current = revision(before);
+    const saved = chief.lastTeamSetupReceipt?.undo;
+    const pin = current + ":" + owner + ":" + (chief.lastTeamSetupReceipt?.requestId ?? "");
+    if (prepare) plan.revision = pin;
+    if (plan.revision !== pin) fail("Departments changed. Review a new plan.");
+    if (plan.undoDepartments) {
+      if (!saved || saved.owner !== owner || saved.revision !== current) throw new TeamSetupError("No unchanged department plan to undo", 409);
+      plan.renameTeams = saved.renames.map(({ from, to }) => ({ from: to, to: from }));
+      plan.sectionOrder = saved.before.rows.map(row => row.name);
+      return { before, next: saved.before, adapter, owner };
+    }
+    return { before, next: projectDepartments(before, plan, fail), adapter, owner };
+  }
+
   private validate(request: TeamSetupRequest, confirming: boolean, immediate = false, byRule = false): void {
     const chief = this.requester(request.botId, request);
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
@@ -318,6 +350,7 @@ export class TeamSetupRequestService {
     // #2045: "exists" means this Primary Bot's person already has that team.
     // Another person's same display name must not block the proposal.
     const ownerOf = (bot: BotRecord) => this.options.store.botOwnerKey?.(bot) ?? (bot.ownerUserId?.trim().toLowerCase() || "");
+    if (request.departments) this.departmentChange(chief, request);
     const existingTeams = new Set(this.options.teams(ownerOf(chief)).map(section));
     if (new Set([...(chief.managedSections ?? []), ...request.newTeams]).size > 100) throw new TeamSetupError("A Primary Bot may coordinate at most 100 additional teams", 409);
     for (const name of request.newTeams) if (existingTeams.has(name)) throw new TeamSetupError(`Team ${JSON.stringify(name)} now exists. Review a new proposal.`, 409);
@@ -425,6 +458,15 @@ export class TeamSetupRequestService {
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
       newTeams: [...new Set(parsed.data.newTeams)], operations, ...(args.suggestion ? { suggestion: true as const } : {}) };
+    const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments } = parsed.data;
+    const edits = renameTeams.length + deleteEmptyTeams.length + sectionOrder.length;
+    if (edits || undoDepartments) {
+      if (operations.length || request.newTeams.length || args.suggestion || (undoDepartments && edits)) {
+        throw new TeamSetupError("Submit department changes together, separate from bot setup or undo");
+      }
+      request.departments = { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, revision: "" };
+      this.departmentChange(chief, request, true);
+    } else if (!operations.length) throw new TeamSetupError("Include at least one operation or department change");
     this.validate(request, false);
     return request;
   }
@@ -505,7 +547,15 @@ export class TeamSetupRequestService {
     const permission = this.options.canPersist(request.botId, request.threadId);
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
     const chief = this.requester(request.botId, request);
-    const lines = [`Why: ${request.reason}`];
+    const fr = request.departments && this.options.french?.(chief);
+    const lines = [fr ? request.reason : `Why: ${request.reason}`];
+    if (request.departments) {
+      const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments } = request.departments;
+      if (undoDepartments) lines.push(fr ? "Rétablir les départements et leur ordre." : "Restore the previous departments and their order.");
+      for (const { from, to } of renameTeams) lines.push(`${fr ? "Renommer" : "Rename department"} ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
+      for (const name of deleteEmptyTeams) lines.push(`${fr ? "Retirer le département vide" : "Remove empty department"} ${JSON.stringify(name)}`);
+      if (sectionOrder.length) lines.push(`${fr ? "Ordre des départements" : "Department order"}: ${sectionOrder.map(name => JSON.stringify(name)).join(" → ")}`);
+    }
     if (request.suggestion) lines.push(`@${chief.name} is suggesting this. You did not ask for it.`);
     if (request.pluginImport) {
       const imported = request.pluginImport;
@@ -558,7 +608,7 @@ export class TeamSetupRequestService {
         }
       }
     }
-    if (!request.deletion && !request.pluginImport) {
+    if (!request.deletion && !request.pluginImport && !request.departments) {
       lines.push("\nThe new model applies across this bot's conversations. Existing permissions stay unchanged.");
       // Informed consent: creation locks the new bot down, and the owner
       // signs off on that whole state, not just the two facts named before.
@@ -567,14 +617,17 @@ export class TeamSetupRequestService {
       }
       lines.push("Existing execution permissions are unchanged.");
     }
-    lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
-    const title = request.deletion ? `Delete @${request.deletion.name}?`
+    if (fr) lines.push(immediate ? "Le niveau d’approbation permet ce changement immédiat." : "Le bot principal reprendra après ta décision.");
+    else lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
+    const title = fr ? (request.departments?.undoDepartments ? "Annuler les changements aux départements?" : "Réorganiser les départements?")
+      : request.departments ? (request.departments.undoDepartments ? "Undo department changes?" : "Organize departments?")
+      : request.deletion ? `Delete @${request.deletion.name}?`
       : request.pluginImport ? `Import ${request.pluginImport.plugin} as the team ${request.pluginImport.team}?`
       : request.suggestion ? `Add @${request.operations[0]?.fields.name} to the team?`
         : `Apply setup for ${request.operations.length} ${request.operations.length === 1 ? "bot" : "bots"}?`;
     const detail = lines.join("\n");
     return {
-      title, subtitle: detail, options: request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
+      title, subtitle: detail, options: fr ? ["Appliquer", "Annuler"] : request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
       tool: request.deletion ? "delete_bot" : request.pluginImport ? "import_plugin_team" : "set_up_team", teamSetupRequest: request,
       // #2091: what Always allow keeps on this card
       ownerRule: teamSetupRuleCandidate(request),
@@ -603,6 +656,23 @@ export class TeamSetupRequestService {
       if (request.pluginImport) {
         if (!this.options.importPlugin) throw new TeamSetupError("This server cannot import plugins as teams", 404);
         return await this.options.importPlugin(request);
+      }
+      if (request.departments) {
+        const chief = this.chief(request.botId);
+        const { before, next, adapter, owner } = this.departmentChange(chief, request);
+        const renames = request.departments.renameTeams;
+        adapter.write(chief, next, renames);
+        try {
+          const result = this.options.store.applyTeamSetup(request, request.departments.undoDepartments ? undefined :
+            { before, revision: revision(next), owner, renames });
+          adapter.settled?.(request.departments);
+          return result;
+        } catch (error) {
+          if (this.options.store.bot(chief.id)?.lastTeamSetupReceipt?.requestId !== request.requestId) {
+            adapter.write(chief, before, renames.map(({ from, to }) => ({ from: to, to: from })));
+          }
+          throw error;
+        }
       }
       if (!request.deletion) return this.options.store.applyTeamSetup(request);
       await this.options.deleteBot(request.deletion.botId, revalidate, request);

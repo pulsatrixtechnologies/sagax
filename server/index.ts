@@ -867,6 +867,7 @@ import { buildBotOverview } from "./bots/bot-overview.ts";
 import { ProfileRequestService } from "./profiles/profile-requests.ts";
 import { ModelRequestService } from "./models/model-requests.ts";
 import { RuleRequestService } from "./rules/rule-requests.ts";
+import { createDepartmentAdapter } from "./team/department-adapter.ts";
 import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply } from "./team/team-setup-requests.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import { profileRevision, profileSnapshot } from "./profiles/profile-revision.ts";
@@ -20454,6 +20455,18 @@ const teamSetupTeams = (ownerKey: string) => {
 };
 const teamSetupRequests = new TeamSetupRequestService({
   store, teams: teamSetupTeams,
+  french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),
+  departments: createDepartmentAdapter({
+    store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
+    owner: effectiveBotOwner, teams: teamSetupTeams,
+    settled(plan) {
+      broadcast({ kind: "sections", sections: store.sections, departmentPlan: plan });
+      for (const { from, to } of plan.renameTeams) {
+        remoteHostTeams.renameSection(from, to);
+        renamePublishedTeam(from, to);
+      }
+    },
+  }),
   canAccessTeam: (bot, name, sectionId) => {
     const owner = effectiveBotOwner(bot);
     const resolve = (label: string) => sectionChannels?.byNameForOwner(label, owner)?.id ?? null;

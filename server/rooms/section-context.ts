@@ -320,3 +320,23 @@ export function sectionContextSystemPrompt(section?: string | null, label?: stri
     "\n--- END SHARED SECTION CONTEXT ---"
   );
 }
+
+/** Solo plans keep briefs and defaults with the department, including on undo. */
+export function departmentRegistry() {
+  const data = loadFile(true);
+  return data.sections.map(name => ({ name, context: data.contexts[name], defaults: data.defaults?.[name] }));
+}
+
+export function saveDepartmentRegistry(rows: ReturnType<typeof departmentRegistry>): void {
+  const data = loadFile(true);
+  for (const name of data.sections) {
+    delete data.contexts[name];
+    if (data.defaults) delete data.defaults[name];
+  }
+  data.sections = rows.map(row => row.name);
+  for (const row of rows) {
+    if (row.context) data.contexts[row.name] = row.context;
+    if (row.defaults) (data.defaults ??= Object.create(null))[row.name] = row.defaults;
+  }
+  saveFile(data);
+}

@@ -1702,9 +1702,46 @@
               "maxLength": 60
             }
           },
+          "renameTeams": {
+            "type": "array",
+            "description": "Department plan: rename departments from list_team_setup. Combine with removal and order without bot operations.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "deleteEmptyTeams": {
+            "type": "array",
+            "description": "Remove only empty departments.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sectionOrder": {
+            "type": "array",
+            "description": "Final department names first, in order.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undoDepartments": {
+            "type": "boolean",
+            "description": "Use alone to undo the last department plan."
+          },
           "operations": {
             "type": "array",
-            "minItems": 1,
             "maxItems": 40,
             "items": {
               "type": "object",
@@ -1817,8 +1854,7 @@
           }
         },
         "required": [
-          "reason",
-          "operations"
+          "reason"
         ]
       }
     },

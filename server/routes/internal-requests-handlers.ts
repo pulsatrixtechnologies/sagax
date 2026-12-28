@@ -247,6 +247,7 @@ export interface InternalRequestsDeps {
   peerInScope(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   archivedAgent(bot: InternalRequestsBot): boolean;
   /** #2045: display names of this owner's teams only. */
+  departmentCatalog?(botId: string): Array<{ name: string; empty: boolean }> | undefined;
   teamSetupTeams(ownerKey: string): string[];
   canAccessTeam(bot: InternalRequestsBot, name: string, sectionId?: string): boolean;
   orgOfferedEngines<T extends { instanceId: string }>(instances: readonly T[], person?: string | null): readonly T[];
@@ -911,6 +912,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     const coveredTeams = new Set(covered.map((bot) => bot.section?.trim() || ""));
     const ownerId = deps.effectiveBotOwner(chief);
     return json(res, 200, {
+      departments: deps.departmentCatalog?.(chief.id),
       teams: deps.teamSetupTeams(ownerId).filter((name) => deps.canAccessTeam(chief!, name) || coveredTeams.has(name.trim())),
       // 2026-10-20: every bot of the person (canAccessBot), whatever its
       // team; an archived bot or temporary agent is not listed

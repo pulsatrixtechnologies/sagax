@@ -22,7 +22,7 @@ import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
-import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
+import { departmentRegistry, saveDepartmentRegistry, ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
 import { soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
@@ -1477,6 +1477,57 @@ export class Store {
     })));
   }
 
+  soloDepartments(computers: TeamComputers): import("./team/department-plan.ts").DepartmentState {
+    const registry = departmentRegistry();
+    return {
+      rows: registry.map(({ name }) => ({ name, items: [
+        ...this.bots.filter(bot => sectionKey(bot.section) === name).map(bot => "bot:" + bot.id),
+        ...this.groups.filter(room => sectionKey(room.section) === name).map(room => "group:" + room.id),
+        ...(computers.forSection(name) ? ["computer"] : []),
+      ] })),
+      registry,
+      grants: this.bots.filter(bot => bot.managedSections).map(bot => [bot.id, bot.managedSections!]),
+    };
+  }
+
+  saveSoloDepartments(next: import("./team/department-plan.ts").DepartmentState,
+    renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers) {
+    if (!next.registry) throw new Error("Missing department registry");
+    const rename = new Map(renames.map(({ from, to }) => [from, to]));
+    const grants = new Map(next.grants);
+    const bots = this.bots.map(bot => {
+      const section = rename.get(sectionKey(bot.section));
+      const managedSections = grants.get(bot.id);
+      if (!section && !managedSections) return bot;
+      if ((section || bot.managedSections?.some(name => rename.has(name))) && (bot.busy || bot.tasks?.some(task => task.busy))) {
+        throw new Error("Wait for active work before renaming a department");
+      }
+      return { ...bot, ...(section ? { section } : {}), ...(managedSections ? { managedSections } : {}) };
+    });
+    const groups = this.groups.map(room => {
+      const section = rename.get(sectionKey(room.section));
+      if (!section) return room;
+      if (room.busyBotId) throw new Error("Wait for the room before renaming its department");
+      return { ...room, section };
+    });
+    const moved: typeof renames = [];
+    try {
+      this.saveBots(bots, false);
+      this.saveGroups(groups, false);
+      for (const entry of renames) if (computers.renameSection(entry.from, entry.to)) moved.push(entry);
+      saveDepartmentRegistry(next.registry);
+    } catch (error) {
+      for (const { from, to } of moved.reverse()) computers.renameSection(to, from);
+      this.saveBots(this.bots, false);
+      this.saveGroups(this.groups, false);
+      throw error;
+    }
+    bots.forEach((bot, i) => { if (bot !== this.bots[i]) Object.assign(this.bots[i], bot); });
+    groups.forEach((group, i) => { if (group !== this.groups[i]) Object.assign(this.groups[i], group); });
+    for (const bot of bots) if (grants.has(bot.id) || renames.some(entry => entry.to === bot.section)) this.emit({ type: "bot", botId: bot.id });
+    for (const room of groups) if (renames.some(entry => entry.to === room.section)) this.emit({ type: "group", groupId: room.id });
+  }
+
   get sections(): string[] { return readSections(); }
 
   private rememberSections(names: (string | undefined)[]) {
@@ -2711,7 +2762,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** All setup fields and the Primary Bot's receipt commit before publishing any
    * mutation. A new model moves the threads that follow the bot, never a
    * thread's own model. */
-  applyTeamSetup(request: TeamSetupRequest): TeamSetupResult {
+  applyTeamSetup(request: TeamSetupRequest, undo?: import("./team/department-plan.ts").DepartmentUndo): TeamSetupResult {
     const chief = this.bot(request.botId);
     if (!chief) throw new Error("The requesting Primary Bot no longer exists");
     if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
@@ -2770,7 +2821,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
     const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);
-    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result } };
+    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result, undo } };
     // Only the newly-created teams explicitly named in the human review may
     // extend this Primary Bot's reach. Existing teams require owner settings.
     if (request.newTeams.length && nextChief.chiefOfStaff) {

@@ -6,21 +6,21 @@ Nested `AGENTS.md` wins in its directory.
 
 ## How to add to this file
 
-- Per domain, end each one- or two-line rule with date and issue: `(2026-11-10, #3292)`.
+- Per domain, end each 1-2 line rule with date and issue `(2026-11-10, #3292)`.
 - Keep dated sections, fix logs and history in PRs and issues.
 - Update rules in place. Avoid conflicts.
 - `scripts/testing/agents-md.guard.test.ts` checks rules and size.
 
 ## Precedence
 
-- When two texts disagree, the owner's standing rules win, then the most recent text; a case neither settles goes to the owner (2026-11-10, #3292).
-- A rule here beats a description in `docs/code/`; fix the description, not the rule (2026-11-10, #3292).
+- Conflicts follow the owner's standing rules, then recency. Ask the owner about ties (2026-11-10, #3292).
+- These rules override `docs/code/`. Fix conflicting descriptions (2026-11-10, #3292).
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
+- Work only in `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
 - The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
@@ -183,7 +183,8 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Bots
 
-- One team plan sets multiple bots' backup AIs after server checks (2026-12-27, #11166).
+- One undoable Primary Bot plan renames and reorders departments and removes empty ones (2026-12-27, #11180).
+- One server-checked team plan sets several bots' backup AIs (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).

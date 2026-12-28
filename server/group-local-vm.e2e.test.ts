@@ -885,7 +885,9 @@ describe("Group Local VM ownership on the real isolated server", () => {
     });
     const { run } = await api("POST", `/api/routines/${routine.id}/run`);
     try {
-      const dispatch = await dump();
+      const dispatch = await dump() as {
+        mcpConfig: { mcpServers: { agents: { env: { SAGAX_THREAD_ID: string } } } };
+      };
       const mounted = computer(dispatch);
       const actions = () => JSON.parse(readFileSync(stateFile, "utf8")).actions ?? [];
       expect(actions()).toEqual([]);

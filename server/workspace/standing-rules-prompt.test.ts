@@ -27,8 +27,9 @@ describe("standing rules said in chat", () => {
     for (const prompt of [PROFILE_PROMPT, PROFILE_CREATOR_PROMPT]) {
       expect(prompt).toContain("rules_update");
       expect(prompt).toMatch(/backup/);
-      expect(onDemandPromptText(prompt, true)).toContain("rules_update");
-      expect(onDemandPromptText(prompt, true)).toMatch(/backup/);
+      expect(onDemandPromptText(prompt, true)).toContain(
+        " Work rules go to rules_update, not SOUL.md. Keep a banned AI off the backup.",
+      );
     }
     expect(DEF_RULES_UPDATE.description).toMatch(/rule for how you work/);
     expect(DEF_RULES_UPDATE.description).toMatch(/backup/);

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { isReservedSectionName, validPersonalSectionName } from "../../shared/personal-sections.ts";
 import type { DepartmentPlan } from "../../shared/team-setup.ts";
-import type { BotRecord } from "../store.ts";
 
 export interface DepartmentState {
   rows: Array<{ name: string; items: string[] }>;
@@ -14,11 +13,6 @@ export interface DepartmentUndo {
   revision: string;
   owner: string;
   renames: DepartmentPlan["renameTeams"];
-}
-export interface Departments {
-  read(chief: BotRecord): DepartmentState;
-  settled?(plan: DepartmentPlan): void;
-  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"]): void;
 }
 export const revision = (state: DepartmentState) => createHash("sha256").update(JSON.stringify(state)).digest("hex");
 

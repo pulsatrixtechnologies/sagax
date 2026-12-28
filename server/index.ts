@@ -867,7 +867,7 @@ import { buildBotOverview } from "./bots/bot-overview.ts";
 import { ProfileRequestService } from "./profiles/profile-requests.ts";
 import { ModelRequestService } from "./models/model-requests.ts";
 import { RuleRequestService } from "./rules/rule-requests.ts";
-import { createDepartmentAdapter } from "./team/department-adapter.ts";
+import { createDepartmentAdapter, setupTeamNames } from "./team/department-adapter.ts";
 import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply } from "./team/team-setup-requests.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import { profileRevision, profileSnapshot } from "./profiles/profile-revision.ts";
@@ -20415,42 +20415,7 @@ const ruleRequests = new RuleRequestService({
   autoApply: appliesDirectly,
   canPersist: proposalPersistence
 });
-/** #2045: display names this person already holds (bots, rooms, section channels).
- * Solo keeps the shared registry: one person owns every name. */
-const teamSetupTeams = (ownerKey: string) => {
-  const owner = ownerKey.trim().toLowerCase();
-  const names = new Set<string>([""]);
-  if (!sectionChannels) {
-    for (const name of readSections()) if (name) names.add(name);
-    for (const bot of store.bots) {
-      const name = sectionKey(bot.section);
-      if (name) names.add(name);
-    }
-    for (const group of store.groups) {
-      const name = sectionKey(group.section);
-      if (name) names.add(name);
-    }
-    return [...names];
-  }
-  for (const bot of store.bots) {
-    if (store.botOwnerKey(bot) !== owner) continue;
-    const name = sectionKey(bot.section);
-    if (name) names.add(name);
-  }
-  for (const group of store.groups) {
-    if (group.dm || group.peopleDm) continue;
-    const name = sectionKey(group.section);
-    if (!name) continue;
-    const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot));
-    if (members.length && members.every((bot) => store.botOwnerKey(bot) === owner)) names.add(name);
-  }
-  if (owner) {
-    for (const record of sectionChannels.list()) {
-      if (record.ownerPrincipalId.trim().toLowerCase() === owner) names.add(record.name);
-    }
-  }
-  return [...names];
-};
+const teamSetupTeams = (owner: string) => setupTeamNames(store, sectionChannels, owner);
 const teamSetupRequests = new TeamSetupRequestService({
   store, teams: teamSetupTeams,
   french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),

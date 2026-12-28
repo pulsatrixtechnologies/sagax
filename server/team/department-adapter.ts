@@ -2,8 +2,54 @@ import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPerso
 import { parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
-import type { BotRecord, Store } from "../store.ts";
-import type { Departments } from "./department-plan.ts";
+import { sectionKey, type BotRecord, type Store } from "../store.ts";
+import type { DepartmentState } from "./department-plan.ts";
+import type { DepartmentPlan } from "../../shared/team-setup.ts";
+
+export interface Departments {
+  read(chief: BotRecord): DepartmentState;
+  settled?(plan: DepartmentPlan): void;
+  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"]): void;
+}
+
+/** #2045: display names this person already holds (bots, rooms, section channels).
+ * Solo keeps the shared registry: one person owns every name. */
+export function setupTeamNames(store: Store, sectionChannels: {
+  list(): Iterable<{ ownerPrincipalId: string; name: string }>;
+} | null | undefined, ownerKey: string) {
+  const owner = ownerKey.trim().toLowerCase();
+  const names = new Set<string>([""]);
+  if (!sectionChannels) {
+    for (const name of store.sections) if (name) names.add(name);
+    for (const bot of store.bots) {
+      const name = sectionKey(bot.section);
+      if (name) names.add(name);
+    }
+    for (const group of store.groups) {
+      const name = sectionKey(group.section);
+      if (name) names.add(name);
+    }
+    return [...names];
+  }
+  for (const bot of store.bots) {
+    if (store.botOwnerKey(bot) !== owner) continue;
+    const name = sectionKey(bot.section);
+    if (name) names.add(name);
+  }
+  for (const group of store.groups) {
+    if (group.dm || group.peopleDm) continue;
+    const name = sectionKey(group.section);
+    if (!name) continue;
+    const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot));
+    if (members.length && members.every((bot) => store.botOwnerKey(bot) === owner)) names.add(name);
+  }
+  if (owner) {
+    for (const record of sectionChannels.list()) {
+      if (record.ownerPrincipalId.trim().toLowerCase() === owner) names.add(record.name);
+    }
+  }
+  return [...names];
+}
 
 /** On an organization server departments are the person's sidebar folders.
  * Changing one must never rename a shared channel or change its grants. */

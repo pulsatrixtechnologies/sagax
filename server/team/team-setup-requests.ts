@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { projectDepartments, revision, type Departments, type DepartmentUndo } from "./department-plan.ts";
+import type { Departments } from "./department-adapter.ts";
+import { projectDepartments, revision, type DepartmentUndo } from "./department-plan.ts";
 import { z } from "zod";
 import { soulDiffLines } from "../../shared/line-diff.ts";
 import { newId, type ModelSelection } from "../contracts.ts";

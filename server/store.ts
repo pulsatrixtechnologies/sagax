@@ -23,7 +23,8 @@ import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
-import { departmentRegistry, saveDepartmentRegistry, ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
+import { SoloDepartments } from "./team/solo-departments.ts";
+import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
 import { soulFile, soulHash, writeSoulMirror } from "./bots/bot-folder.ts";
@@ -1478,55 +1479,23 @@ export class Store {
     })));
   }
 
-  soloDepartments(computers: TeamComputers): import("./team/department-plan.ts").DepartmentState {
-    const registry = departmentRegistry();
-    return {
-      rows: registry.map(({ name }) => ({ name, items: [
-        ...this.bots.filter(bot => sectionKey(bot.section) === name).map(bot => "bot:" + bot.id),
-        ...this.groups.filter(room => sectionKey(room.section) === name).map(room => "group:" + room.id),
-        ...(computers.forSection(name) ? ["computer"] : []),
-      ] })),
-      registry,
-      grants: this.bots.filter(bot => bot.managedSections).map(bot => [bot.id, bot.managedSections!]),
-    };
+  private departmentStore() {
+    return new SoloDepartments({
+      bots: this.bots, groups: this.groups, sectionKey,
+      saveBots: bots => this.saveBots(bots, false),
+      saveGroups: groups => this.saveGroups(groups, false),
+      changeEmptySection: (name, next) => this.changeEmptySection(name, next),
+      emit: event => this.emit(event),
+    });
+  }
+
+  soloDepartments(computers: TeamComputers) {
+    return this.departmentStore().read(computers);
   }
 
   saveSoloDepartments(next: import("./team/department-plan.ts").DepartmentState,
     renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers) {
-    if (!next.registry) throw new Error("Missing department registry");
-    const rename = new Map(renames.map(({ from, to }) => [from, to]));
-    const grants = new Map(next.grants);
-    const bots = this.bots.map(bot => {
-      const section = rename.get(sectionKey(bot.section));
-      const managedSections = grants.get(bot.id);
-      if (!section && !managedSections) return bot;
-      if ((section || bot.managedSections?.some(name => rename.has(name))) && (bot.busy || bot.tasks?.some(task => task.busy))) {
-        throw new Error("Wait for active work before renaming a department");
-      }
-      return { ...bot, ...(section ? { section } : {}), ...(managedSections ? { managedSections } : {}) };
-    });
-    const groups = this.groups.map(room => {
-      const section = rename.get(sectionKey(room.section));
-      if (!section) return room;
-      if (room.busyBotId) throw new Error("Wait for the room before renaming its department");
-      return { ...room, section };
-    });
-    const moved: typeof renames = [];
-    try {
-      this.saveBots(bots, false);
-      this.saveGroups(groups, false);
-      for (const entry of renames) if (computers.renameSection(entry.from, entry.to)) moved.push(entry);
-      saveDepartmentRegistry(next.registry);
-    } catch (error) {
-      for (const { from, to } of moved.reverse()) computers.renameSection(to, from);
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      throw error;
-    }
-    bots.forEach((bot, i) => { if (bot !== this.bots[i]) Object.assign(this.bots[i], bot); });
-    groups.forEach((group, i) => { if (group !== this.groups[i]) Object.assign(this.groups[i], group); });
-    for (const bot of bots) if (grants.has(bot.id) || renames.some(entry => entry.to === bot.section)) this.emit({ type: "bot", botId: bot.id });
-    for (const room of groups) if (renames.some(entry => entry.to === room.section)) this.emit({ type: "group", groupId: room.id });
+    this.departmentStore().write(next, renames, computers);
   }
 
   get sections(): string[] { return readSections(); }
@@ -1540,48 +1509,8 @@ export class Store {
     }
   }
 
-  /** Rename the same team, preserving its members and existing access grants. */
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such team";
-    nextName = nextName.trim();
-    if (!nextName || nextName.length > 60 || [...nextName].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return "Team name must be 1 to 60 characters without control characters";
-    if (name === nextName) return undefined;
-    if (this.sections.includes(nextName) || computers?.forSection(nextName)) return "A team with that name already exists";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    const affected = this.bots.filter(bot => members.includes(bot) || bot.managedSections?.some(section => sectionKey(section) === name));
-    if (affected.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this team's active work before renaming the team";
-    }
-    // Keep the established empty-team lifecycle: old grants are revoked when
-    // an empty identity is removed, so recreating it cannot restore access.
-    if (!members.length && !rooms.length && !computers?.forSection(name)) return this.changeEmptySection(name, nextName);
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(members.includes(bot) ? { section: nextName } : {}),
-      ...(bot.managedSections ? { managedSections: [...new Set(bot.managedSections.map(section => sectionKey(section) === name ? nextName : section))] } : {}),
-    }));
-    const nextGroups = this.groups.map(group => rooms.includes(group) ? { ...group, section: nextName } : group);
-    let computerChanged = false;
-    try {
-      // Register the new name only after saving the records; otherwise the
-      // registry's duplicate-name check would reject this same rename.
-      this.saveBots(nextBots, false);
-      this.saveGroups(nextGroups, false);
-      computerChanged = computers?.renameSection(name, nextName) ?? false;
-      changeEmptySection(name, nextName);
-    } catch (error) {
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      if (computerChanged) computers!.renameSection(nextName, name);
-      throw error;
-    }
-    // Preserve identities held by the schedulers and other store consumers.
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return this.departmentStore().renameSection(name, nextName, computers);
   }
 
   /** Empty-only changes cannot merge teams or silently change anybody's access. */

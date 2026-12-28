@@ -246,8 +246,8 @@ export interface InternalRequestsDeps {
   peerAllowed(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   peerInScope(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   archivedAgent(bot: InternalRequestsBot): boolean;
-  /** #2045: display names of this owner's teams only. */
   departmentCatalog?(botId: string): Array<{ name: string; empty: boolean }> | undefined;
+  /** #2045: display names of this owner's teams only. */
   teamSetupTeams(ownerKey: string): string[];
   canAccessTeam(bot: InternalRequestsBot, name: string, sectionId?: string): boolean;
   orgOfferedEngines<T extends { instanceId: string }>(instances: readonly T[], person?: string | null): readonly T[];
@@ -901,9 +901,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     if (!chief || !chief.chiefOfStaff || chief.hidden) return json(res, 403, { error: "Only an active Primary Bot may plan team setup" });
     const covered = deps.bots().filter((bot) => !bot.hidden && !deps.archivedAgent(bot) && (bot.id === chief!.id || (deps.canAccessBot(chief!, bot) && deps.peerAllowed(chief!, bot) && deps.peerInScope(chief!, bot))));
     const setupBots = covered.map((bot) => ({
-      id: bot.id,
-      name: bot.name,
-      title: bot.title,
+      id: bot.id, name: bot.name, title: bot.title,
       section: bot.section ?? "",
       modelSelection: bot.modelSelection, fallback: bot.fallback ?? [],
       chiefOfStaff: Boolean(bot.chiefOfStaff),

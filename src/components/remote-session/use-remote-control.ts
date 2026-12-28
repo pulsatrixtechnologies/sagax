@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { parseViewerBinary, type ControlEvent } from "../../../shared/remote-control";
+import { parseViewerBinary, type ControlEvent, type HelperMeta } from "../../../shared/remote-control";
 import type { RemoteSessionOs } from "../../../shared/remote-session";
 import { t } from "@/lib/i18n";
 import {
@@ -18,7 +18,14 @@ import { checkControlTarget, type ControlTarget } from "./remote-control-resume"
 type Phase = "idle" | "connecting" | "active" | "reconnecting" | "lost" | "expired";
 
 /** The caps this interface can serve; a lot adds one when its control lands. */
-const UI_CAPS = ["typed"] as const;
+const UI_CAPS = ["typed", "screens"] as const;
+
+export interface ScreenPickerState {
+  screens: NonNullable<HelperMeta["screens"]>;
+  current: string;
+  pending?: string;
+  select: (id: string) => void;
+}
 
 /** Opens the control WebSocket for a session, draws its frames, and forwards
  * the technician's mouse and keyboard while control is granted. Input leaves
@@ -45,6 +52,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   const [targetId, setTargetId] = useState<string | undefined>(sessionId);
   // The caps the server agreed to after the handshake; hidden until they land.
   const [caps, setCaps] = useState<readonly string[]>([]);
+  const [picker, setPicker] = useState<ScreenPickerState>();
+  const switching = useRef(false);
   const capsRef = useRef(caps);
   const ready = useRef(false);
   const frameTime = useRef(0);
@@ -59,6 +68,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   const detach = useCallback(() => {
     ready.current = false;
     pending.current = [];
+    switching.current = false;
+    setPicker(undefined);
     capsRef.current = [];
     setCaps(capsRef.current);
     if (flushTimer.current) { clearInterval(flushTimer.current); flushTimer.current = null; }
@@ -97,7 +108,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
 
   const queue = useCallback((event: ControlEvent) => {
     // watching only: nothing the person does reaches the computer
-    if (!ready.current || !grantedRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return;
+    if (switching.current || !ready.current || !grantedRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return;
     pending.current.push(event);
     if (event.t !== "m") flush(); // send clicks and keys at once; moves batch
   }, [flush]);
@@ -114,10 +125,12 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     let delay = 250;
     let deadline: ReturnType<typeof setTimeout> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let switchTimer: ReturnType<typeof setTimeout> | undefined;
     let firstFrame: ReturnType<typeof setTimeout> | undefined;
     let until = 0;
 
     function disconnect() {
+      clearTimeout(switchTimer);
       clearTimeout(firstFrame);
       detach();
     }
@@ -181,6 +194,30 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       socket.binaryType = "arraybuffer";
       socketRef.current = socket;
       firstFrame = setTimeout(() => reconnect(), 12_000);
+      let screens: ScreenPickerState["screens"] = [];
+      let current = "all";
+      let requested: string | undefined;
+      function updatePicker() {
+        setPicker(screens.length > 1 ? { screens, current, pending: requested, select } : undefined);
+      }
+      function select(id: string) {
+        if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN || switching.current ||
+          id === current || (id !== "all" && !screens.some(screen => screen.id === id))) return;
+        // Release held buttons and flush moves on the old display.
+        if (grantedRef.current) sendRelease();
+        try { socket.send(JSON.stringify({ t: "screen", id })); } catch { reconnect(); return; }
+        requested = id;
+        switching.current = true;
+        updatePicker();
+        // The relay can drop a rate-limited request without a reply.
+        switchTimer = setTimeout(() => {
+          // Only a confirmed change with no picture needs stream recovery.
+          if (current === requested) return reconnect();
+          requested = undefined;
+          switching.current = false;
+          updatePicker();
+        }, 12_000);
+      }
       socket.onopen = () => {
         if (socketRef.current !== socket) return;
         try {
@@ -199,6 +236,13 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
             setCaps(capsRef.current);
           } else if (obj.t === "meta" && typeof obj.w === "number" && typeof obj.h === "number" && obj.h > 0) {
             setAspect(obj.w / obj.h);
+            if (capsRef.current.includes("screens") && Array.isArray(obj.screens)) {
+              // The relay validates screen ids and reserves "all" for the desktop.
+              screens = obj.screens;
+              current = typeof obj.screen === "string" ? obj.screen : "all";
+              if (requested && requested !== "all" && !screens.some(screen => screen.id === requested)) requested = current;
+              updatePicker();
+            }
           } else if (obj.t === "closed" && obj.reason === "helper_exit") {
             reconnect();
           } else if (obj.t === "closed" && obj.reason === "deadline") {
@@ -213,6 +257,14 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
         }
         const view = parseViewerBinary(new Uint8Array(message.data as ArrayBuffer), capsRef.current.includes("typed"));
         if (!view || view.kind !== "frame" || !view.bytes.length) return;
+        // Metadata precedes the new pixels. Ignore old frames in flight.
+        if (requested) {
+          if (current !== requested) return;
+          clearTimeout(switchTimer);
+          switching.current = false;
+          requested = undefined;
+          updatePicker();
+        }
         if (!ready.current) {
           clearTimeout(firstFrame);
           clearTimeout(deadline);
@@ -244,7 +296,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       setPhase("connecting");
       connect();
     }
-  }, [botId, sessionId, detach, flush, stop]);
+  }, [botId, sessionId, detach, flush, sendRelease, stop]);
 
   useEffect(() => {
     setError(null);
@@ -360,6 +412,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     phase,
     granted,
     caps,
+    picker,
     frameUrl,
     invitation,
     // the session this viewer is on now (a renewal replaces it)

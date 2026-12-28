@@ -152,6 +152,10 @@ describe("command allowlist", () => {
 
 describe("a command in the owner's own sandbox (#1098)", () => {
   it("is the exact line in the sandbox's folder, never the same text on another computer", () => {
+    if (process.platform === "win32") {
+      expect(commandAllowlistCandidate({ ...candidate(), cwd: "/workspace" })).toBeNull();
+      expect(commandAllowlistCandidate({ ...candidate(), cwd: "/other", providerInstanceId: "claude@sagax-environment" })).toBeNull();
+    }
     const saved = sandboxCommandCandidate("mcp__sagax-environment__run_command", JSON.stringify({ command: "npm test" }), "claude");
     expect(saved).toEqual({ command: "npm test", cwd: "/workspace", providerInstanceId: "claude@sagax-environment" });
     const store = new CommandAllowlistStore(filename);

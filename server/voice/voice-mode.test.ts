@@ -843,6 +843,20 @@ describe("voice mode routes", () => {
     expect(out.body).toMatchObject(result);
   });
 
+  it("restores compressed speech to mono PCM before transcription and enforces the decoded limit", async () => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    const send = (raw: Uint8Array) => call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw, contentType: "audio/x-ima-adpcm" });
+    expect((await send(new Uint8Array([3, 0, 0, 0, 247, 7]))).status).toBe(200);
+    const [audio, mime] = xai.transcribe.mock.calls[0]!;
+    expect(mime).toBe("audio/wav");
+    expect(audio.subarray(44)).toEqual(new Uint8Array([11, 0, 237, 255, 44, 0]));
+    expect((await send(new Uint8Array([4, 0, 0, 0, 247]))).status).toBe(400);
+    const large = new Uint8Array(524292);
+    large[2] = 16;
+    expect((await send(large)).status).toBe(413);
+    expect(xai.transcribe).toHaveBeenCalledTimes(1);
+  });
+
   it("transcribes a recorded turn with the language hint", async () => {
     const { call, xai, usage } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=pt-BR&threadId=t-ada", raw: WAV, contentType: "audio/wav" });

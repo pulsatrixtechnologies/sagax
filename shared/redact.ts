@@ -50,6 +50,9 @@ function maskRanges(text: string, ranges: [number, number][], replacement?: stri
 // credentials match.
 
 const SK_KEY = /sk-[A-Za-z0-9_-]{16,}/g;
+/** A JWT, or the rest of a run that starts like one and is none: stepping over
+ * the whole run keeps each `eyJ` in it from reading the same run again. */
+const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b|\beyJ[A-Za-z0-9_-]*/g;
 const SK_PROVIDER_PREFIXES = ["sk-proj-", "sk-ant-", "sk-live-", "sk-test-", "sk-svcacct-", "sk-or-", "sk-admin-"];
 const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
@@ -75,7 +78,7 @@ const KEY_PREFIXES: RegExp[] = [
   /\bntn_[A-Za-z0-9]{46}(?![A-Za-z0-9_-])/g, // notion integration tokens (upstream #5428)
   /\bpplx-[A-Za-z0-9]{48}(?![A-Za-z0-9_-])/g, // perplexity api keys (upstream #5510)
   /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sendgrid api keys
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, // jwt
+  JWT,
 ];
 
 function* credentialMatches(text: string) {
@@ -87,6 +90,7 @@ function* credentialMatches(text: string) {
         !/[A-Z0-9]/.test(match[0]) &&
         !SK_PROVIDER_PREFIXES.some((prefix) => match[0].startsWith(prefix))
       ) continue;
+      if (re === JWT && !match[0].includes(".")) continue;
       yield match;
     }
   }
@@ -126,20 +130,25 @@ function collectPemBodies(text: string, ranges: [number, number][]): void {
     PEM_BEGIN.lastIndex = PEM_END.lastIndex;
   }
 }
+// The name in front of a value can be long, and a text can hold many places
+// where such a name could start. The patterns below therefore find the fixed
+// word that ends the name first (`token`, `_key=`, `://`) and look at what
+// stands before it once, so the time stays in proportion to the text.
+
 /** key=value / key: value / key="value" where the key is secret-shaped.
  * The value must be a single token of some length; prose after a colon
  * ("password: leave blank…") has spaces and does not match. */
 const KEY_VALUE =
-  /\b((?:[A-Za-z0-9_-]*_)?(?:api[_-]?key|apikey|secret|token|password|passwd|authorization|auth[_-]?token|access[_-]?key|private[_-]?key)s?)(["']?\s*[=:]\s*)(["']?)([A-Za-z0-9._~+/=-]{8,})\3/gi;
+  /(?:\b|_)(?:api[_-]?key|apikey|secret|token|password|passwd|authorization|auth[_-]?token|access[_-]?key|private[_-]?key)s?["']?\s*[=:]\s*(["']?)([A-Za-z0-9._~+/=-]{8,})\1/gi;
 /** `X_KEY=value`, `xai-key=value`: an assignment to a name that ENDS in key
  * is a credential whatever the value looks like, so no length floor. The
  * separator before `key` is what keeps `hotkey=` and `keyboard=` out. */
-const KEY_SUFFIX_ASSIGNMENT = /\b([A-Za-z][A-Za-z0-9_-]*[_-]key)s?(=)(["']?)([A-Za-z0-9._~+/=-]+)\3/gi;
+const KEY_SUFFIX_ASSIGNMENT = /[_-]keys?=(?<=\b[A-Za-z][A-Za-z0-9_-]*[_-]keys?=)(["']?)([A-Za-z0-9._~+/=-]+)\1/gi;
 /** `--token abc`, `--password=abc`: the flag names a secret; the value is
  * whatever single token follows, never another flag. */
 const SECRET_FLAG = /(--(?:token|password|passwd|api-key|apikey|secret|access-key|auth-token)(?:=|\s+))(["']?)(?!-)([A-Za-z0-9._~+/=-]+)\2/gi;
 /** `scheme://user:secret@host`: the password in a URL's userinfo. */
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:)([^\s/@'"«»]+)(@)/gi;
+const URL_USERINFO = /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@'"]+:([^\s/@'"«»]+)@/gi;
 
 /** A key shape cut by a "…": what a title or a preview kept of a key once
  * it was shortened. Too short for KEY_PREFIXES, still part of the key.
@@ -259,7 +268,7 @@ const valuePatterns = (patterns: readonly ValuePattern[]): ValuePattern[] =>
 const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BEARER_HEADER, 2], [BASIC_AUTH, 2]]);
 /** Values known by the name they are assigned to. In page source such an
  * assignment can be ordinary code, so redactKnownSecrets leaves them. */
-const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 4], [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2]]);
+const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 2], [KEY_SUFFIX_ASSIGNMENT, 2], [SECRET_FLAG, 3], [URL_USERINFO, 1]]);
 const ALL_VALUE_PATTERNS = [...KNOWN_VALUE_PATTERNS, ...ASSIGNED_VALUE_PATTERNS];
 
 function redactWith(text: string, patterns: readonly ValuePattern[]): string {

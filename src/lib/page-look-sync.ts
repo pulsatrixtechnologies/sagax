@@ -12,17 +12,11 @@ import { autoPairs, tintsBySkin } from "./skin-families";
 import { PAGE_LOOK_TOKENS, sanitizeLookTokens, type PageLook, type PageLookTokens } from "./page-look";
 import { encodeSkinTokens, skinTokensFit, themeRevision } from "./page-theme";
 import type { WidgetTheme } from "./widget-kit";
+import { observeContentTheme } from "./content-theme-observer";
 import { WIDGET_TOKEN_FAMILIES } from "./widget-tokens.generated";
 
-const SKIN_ATTRIBUTES = ["data-skin", "data-skin-tint", "data-skin-depth", "data-skin-texture", "data-font"];
-
-const { spacing, radius, typography, shadow, background, identity } = WIDGET_TOKEN_FAMILIES;
-/** Set on the app as a whole, the same in light and dark: read where the
- * app wears them, so a chosen font or scale goes with the look. */
+const { spacing, radius, typography, identity, motion } = WIDGET_TOKEN_FAMILIES;
 const SHARED_TOKENS = [...spacing, ...radius, ...typography] as const;
-/** The rest of the skin worn now that is not a color of its text or
- * surfaces: those stay the skin's own, without the reader's contrast switch. */
-const WORN_TOKENS = [...shadow, ...background, ...identity] as const;
 
 function readTokens(doc: Document, element: Element, names: readonly string[]): PageLookTokens {
   const style = doc.defaultView?.getComputedStyle(element);
@@ -34,6 +28,8 @@ function readTokens(doc: Document, element: Element, names: readonly string[]): 
 export function probeLookTokens(doc: Document, skin: string, extra: { tint?: string; depth?: string; texture?: string }): PageLookTokens {
   const probe = doc.createElement("div");
   probe.dataset.skin = skin;
+  const theme = doc.documentElement.dataset.theme;
+  if (theme) probe.dataset.theme = theme;
   if (extra.tint) probe.dataset.skinTint = extra.tint;
   if (extra.depth) probe.dataset.skinDepth = extra.depth;
   if (extra.texture) probe.dataset.skinTexture = extra.texture;
@@ -62,10 +58,21 @@ export function currentPageLook(doc: Document, botAccent: boolean): PageLook | n
   });
   const look: PageLook = { skin: worn, ...(botAccent ? { botAccent: true } : {}) };
   const shared = readTokens(doc, doc.documentElement, SHARED_TOKENS);
+  // A palette or motion scale set explicitly on the root belongs to both
+  // schemes. Keep each sibling's own defaults for the other entries.
+  const inline = doc.documentElement.style;
+  const overrides = readTokens(doc, doc.documentElement, [...identity, ...motion].filter((name) => inline.getPropertyValue(name)));
+  const active = readTokens(doc, doc.documentElement, PAGE_LOOK_TOKENS);
+  // High contrast is local to this device. Preserve the underlying skin
+  // colors for other readers and the contrast override in the preview URL.
+  if (root.contrast === "high") {
+    for (const name of WIDGET_TOKEN_FAMILIES.color) delete active[name];
+  }
   const read = (skin: string) => ({
     ...probeLookTokens(doc, skin, extra(skin)),
     ...shared,
-    ...(skin === worn ? readTokens(doc, doc.documentElement, WORN_TOKENS) : {}),
+    ...overrides,
+    ...(skin === worn ? active : {}),
   });
   if (pair) {
     look.light = read(pair[0]);
@@ -112,6 +119,9 @@ export async function sendPageLook(look: PageLook | null, put: (body: string) =>
     if (answer.status === 403 || answer.status === 404) refused = true;
     else if (!answer.ok) lastSent = "";
     else {
+      // Only the current pair is guaranteed by this write. Older revisions
+      // may have been evicted, including by another device.
+      kept.clear();
       for (const tokens of [look.light, look.dark]) if (tokens) kept.add(themeRevision(tokens));
       for (const listener of listeners) listener();
     }
@@ -135,10 +145,9 @@ export function usePageLookSync(enabled: boolean): void {
       timer = setTimeout(() => void sendPageLook(currentPageLook(document, botAccent), putLook), delay);
     };
     schedule(1500);
-    const observer = new MutationObserver(() => schedule(1000));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: SKIN_ATTRIBUTES });
+    const stop = observeContentTheme(document, () => schedule(1000));
     return () => {
-      observer.disconnect();
+      stop();
       if (timer) clearTimeout(timer);
     };
   }, [enabled, botAccent]);

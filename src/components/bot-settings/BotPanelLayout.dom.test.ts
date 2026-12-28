@@ -125,13 +125,13 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     // the focus moved with the section, on the button that moved it
     expect(document.activeElement?.closest("[data-ui-movable]")?.getAttribute("data-ui-movable")).toBe("taskList");
     expect(document.activeElement?.getAttribute("data-ui-movable-step")).toBe("up");
-    // the store holds nothing until Save
-    expect(botPanelSectionOrder(getUiLayout().zones.botPanelSections).indexOf("taskList")).toBeGreaterThan(3);
+    // the store holds nothing until Save: Tasks stays after Voice chat
+    expect(botPanelSectionOrder(getUiLayout().zones.botPanelSections).indexOf("taskList")).toBe(5);
     click(host.querySelector('[data-ui-movable="remoteSessions"] [data-ui-movable-hide]'));
     flushSync(() => api!.save());
     const saved = getUiLayout().zones.botPanelSections;
-    // Computer, not drawn here, kept its place: the step went over it
-    expect(botPanelSectionOrder(saved).slice(0, 5)).toEqual(["routines", "suggestions", "computer", "taskList", "voiceChat"]);
+    // Computer and the folder section, not drawn here, kept their places: the step went over them
+    expect(botPanelSectionOrder(saved).slice(0, 6)).toEqual(["routines", "suggestions", "computer", "desktopFolders", "taskList", "voiceChat"]);
     expect(saved.hidden).toEqual(["remoteSessions"]);
     expect(host.querySelector("[data-ui-movable-block]")).toBeNull();
   });

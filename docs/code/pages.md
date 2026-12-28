@@ -216,7 +216,8 @@ read refuses every edit (`board_unreadable`) and is never replaced.
 
 A bot's edits go through `PageBoards.editSelection`: an operation on a shape
 the person did not select, a new shape included, answers `outside` and changes
-nothing. The person's route refuses a bot acting for them (`selection_only`).
+nothing. Even if the selection names a prospective ID, creation conflicts
+and cancels the selected batch. The person's route refuses a bot acting for them (`selection_only`).
 
 **Shared board** in the page editor opens `PageBoard` (#9676, #9677).
 A board event stream on the same address keeps its editor presence and
@@ -229,7 +230,11 @@ only their polylines and the request, without tools. The server pairs the
 returned lines with the original IDs and versions. Reject discards the
 preview locally. Accept submits the reviewed operations with the selection.
 A version conflict cancels the whole proposal without discarding other edits.
-Tests live in `server/routes/page-board.test.ts`, `server/pages/published-pages.e2e.test.ts`
+While the board stays open, a network failure keeps each pending write
+in memory. Reopening the stream, coming online or choosing Retry resends
+the original operation IDs, versions and selection. The server checks access
+again. A refusal or conflict ends that attempt.
+Tests live in `server/routes/page-board.test.ts`, `server/pages/page-board.e2e.test.ts`, `server/pages/published-pages.e2e.test.ts`
 and beside the editor in `src/components/page-mode-panels`.
 
 ## Page view (2026-10-28; lot 5 layout 2026-10-31, stage default after native audit)
@@ -471,6 +476,11 @@ random id (`x-sagax-reader`), shown as Anonyme. The page's person clears it
 The tokens a frame receives are generated from the app's stylesheet
 (`pnpm gen:widget-tokens`, src/lib/widget-tokens.generated.ts), by family:
 color, typography, radius, spacing, shadow, motion, identity, background.
+Both frame stylesheets expose the sanitized tokens under their original
+names as well as the kit aliases. The active scheme comes from the app root.
+The sibling probe wears the same theme id over the opposite skin, with
+shared geometry, type and explicit palette and motion overrides. Mounted
+frames refresh after root edits and after a custom tint sheet loads.
 The kit draws with them: `--radius-card` and `--radius-pill` (0 for a skin
 with square corners), `--space-unit` under every padding, margin and gap of
 4px or more, the skin's shadows, and `--chart-2` to `--chart-5` from the

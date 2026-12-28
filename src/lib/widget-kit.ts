@@ -202,7 +202,7 @@ export function contentThemeVars(tokens: WidgetThemeTokens, surface: ContentSurf
     "--input": mix(hairline, 60),
     "--ring": token("--color-focus"),
     // the skin's own scales, by the app's names, so a page can draw with them
-    ...Object.fromEntries([...radius, ...typography, ...shadow, ...motion, ...identity].map((name) => [name, token(name)])),
+    ...Object.fromEntries(WIDGET_THEME_TOKENS.map((name) => [name, name === "--code-color-scheme" ? scheme : token(name)])),
     "--radius": token("--radius-xl"),
     "--radius-card": `calc(${token("--radius-xl")}*4/3)`,
     "--radius-pill": square ? "0px" : "999px",

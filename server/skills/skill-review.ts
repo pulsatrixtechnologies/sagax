@@ -477,8 +477,9 @@ export interface SkillReviewDeps {
    * a review neither starts nor applies now. */
   busy: (botId: string) => boolean;
   /** The conversation's active path, or null when it no longer belongs to
-   * the bot (deleted, left the room). */
-  transcript: (botId: string, threadId: string) => { messages: readonly ReviewMessage[]; room: boolean } | null;
+   * the bot (deleted, left the room). `narrowerRoom`: someone who sees the
+   * bot cannot see this room, so its words stay out of the bot's skills. */
+  transcript: (botId: string, threadId: string) => { messages: readonly ReviewMessage[]; room: boolean; narrowerRoom?: boolean } | null;
   skills: (botId: string) => ReviewSkill[];
   /** The current SKILL.md hash of a skill, or null when it is gone. */
   currentSha: (botId: string, name: string) => string | null;
@@ -655,14 +656,21 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
     return { state: "failed", applied: [], note: `the review call failed (${message})` };
   };
 
+  const roomIsNarrower = (botId: string, threadId: string, steps: number): ReviewReport => {
+    settleCounter(botId, threadId, steps);
+    return { state: "skipped", applied: [], note: "the room has a narrower audience than the bot" };
+  };
+
   const applyPending = (botId: string, pending: PendingApply): ReviewReport => {
     waiting.delete(botId);
     if (!deps.enabled(botId) || !deps.bot(botId)) return { state: "skipped", applied: [], note: "switched off" };
-    if (!deps.transcript(botId, pending.threadId)) {
+    const conversation = deps.transcript(botId, pending.threadId);
+    if (!conversation) {
       counters.delete(key(botId, pending.threadId));
       save();
       return { state: "skipped", applied: [], note: "the conversation is gone" };
     }
+    if (conversation.narrowerRoom) return roomIsNarrower(botId, pending.threadId, pending.steps);
     const applied: string[] = [];
     for (const change of pending.changes) {
       if (change.action === "update" && deps.currentSha(botId, change.name) !== change.baseSha256) {
@@ -689,6 +697,7 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       save();
       return { state: "skipped", applied: [], note: "the conversation is gone" };
     }
+    if (conversation.narrowerRoom) return roomIsNarrower(botId, threadId, steps);
     const engine = deps.engine(botId);
     if (!engine) return failed(botId, threadId, "this bot's engine cannot run a background review");
     const transcript = reviewTranscript(conversation.messages, bot, conversation.room);

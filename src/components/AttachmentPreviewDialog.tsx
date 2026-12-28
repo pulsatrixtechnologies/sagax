@@ -61,7 +61,10 @@ export function AttachmentPreviewDialog({
     dialogRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       const action = previewKeyAction(event.key, items.length);
-      if (action) {
+      // Cmd/Ctrl with + - or 0 is the window zoom. Leave that chord alone.
+      const windowZoom = (event.metaKey || event.ctrlKey)
+        && (action === "zoom-in" || action === "zoom-out" || action === "zoom-reset");
+      if (action && !windowZoom) {
         event.preventDefault();
         event.stopPropagation();
         if (action === "close") closeRef.current();

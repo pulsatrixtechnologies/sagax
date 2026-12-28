@@ -641,6 +641,14 @@ public struct VoiceTranscription: Equatable, Sendable {
     }
 }
 
+private actor VoiceUploadFormats {
+    static let shared = VoiceUploadFormats()
+    private var wavOnly = Set<URL>()
+
+    func supportsCompression(_ server: URL) -> Bool { !wavOnly.contains(server) }
+    func rememberRejection(_ server: URL) { wavOnly.insert(server) }
+}
+
 extension CompanionClient {
     private static func voiceBase(_ botId: String) throws -> String {
         guard validRouteID(botId) else { throw APIError.badURL }
@@ -823,7 +831,7 @@ extension CompanionClient {
         return request
     }
 
-    /// One whole turn uploaded (16 kHz mono WAV): a speech to text of the
+    /// One whole turn uploaded (compressed 16 kHz mono, WAV fallback): a speech to text of the
     /// person's on the server, the words and the key that heard them. `stt`:
     /// the provider the call resolved (nil: the person's choice).
     public func voiceModeTranscription(botId: String, wav: Data, language: String, threadId: String?, stt: String? = nil) async throws -> VoiceTranscription {
@@ -834,12 +842,27 @@ extension CompanionClient {
         }
         if let threadId, Self.validRouteID(threadId) { query.append(URLQueryItem(name: "threadId", value: threadId)) }
         var request = try makeRequest("POST", "\(Self.voiceBase(botId))/transcribe", query: query)
-        request.setValue("audio/wav", forHTTPHeaderField: "Content-Type")
-        request.httpBody = wav
         request.timeoutInterval = 30
         struct Body: Decodable { var text: String? }
-        let (body, key) = try await sendVoice(request, as: Body.self)
-        return VoiceTranscription(text: body.text ?? "", key: key)
+        func upload(_ data: Data, mime: String) async throws -> VoiceTranscription {
+            var upload = request
+            upload.setValue(mime, forHTTPHeaderField: "Content-Type")
+            upload.httpBody = data
+            let (body, key) = try await sendVoice(upload, as: Body.self)
+            return VoiceTranscription(text: body.text ?? "", key: key)
+        }
+        if let server = connection.baseURL,
+           await VoiceUploadFormats.shared.supportsCompression(server),
+           let packed = VoiceNoteRecording.compressedTurn(wav) {
+            try Task.checkCancellation()
+            do {
+                return try await upload(packed, mime: "audio/x-ima-adpcm")
+            } catch APIError.status(415, _) {
+                await VoiceUploadFormats.shared.rememberRejection(server)
+                try Task.checkCancellation()
+            }
+        }
+        return try await upload(wav, mime: VoiceNoteRecording.mime)
     }
 
     /// The words only (voiceModeTranscription).

@@ -23,6 +23,7 @@ describe("rich table rendering", () => {
     expect(html).toContain("2 rows");
     expect(html).toContain('scope="col"');
     expect(html).toContain('data-table-scroll');
+    expect(html).toContain('data-block-title');
     expect(html).toContain("bg-panel");
     expect(html).toContain("text-ink");
     expect(html).toContain("ui-code-chip");

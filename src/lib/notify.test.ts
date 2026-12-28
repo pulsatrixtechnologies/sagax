@@ -27,6 +27,7 @@ import {
   decisionBannerBody,
   DESKTOP_CONTEXT_MAX,
   requestNotificationPermission,
+  listenForBannerDenials,
   resetNotificationPendingCounts,
   showNotification,
   type NotifyFrame,
@@ -288,6 +289,79 @@ describe("notifications that stay", () => {
     expect(decisionBannerBody({ kind: "approval" })).toBeUndefined();
     expect(decisionBannerBody({ kind: "approval", ask: "Publier la version 2.4 ?", context: "La version 2.4 est prête." })).toBe("Publier la version 2.4 ?\n\nLa version 2.4 est prête.");
     expect(decisionBannerBody({ kind: "needs-you", context: "y".repeat(2000) })!.length).toBe(DESKTOP_CONTEXT_MAX);
+  });
+
+  it.each(["darwin", "win32"])("offers only Deny without opening chat on %s", (platform) => {
+    const sent: Array<Record<string, unknown>> = [];
+    let act: ((id: string, action: string, target?: unknown) => void) | undefined;
+    vi.stubGlobal("document", { hasFocus: () => false });
+    vi.stubGlobal("window", {
+      focus: vi.fn(),
+      ogb: {
+        platform,
+        notify: (request: Record<string, unknown>) => sent.push(request),
+        onNotificationClick: () => () => {},
+        onNotificationAction: (cb: (id: string, action: string, target?: unknown) => void) => { act = cb; return () => {}; },
+      },
+    });
+    const onOpen = vi.fn();
+    const onDeny = vi.fn();
+    listenForBannerDenials(onDeny);
+    act?.("reposted", "deny", { threadId: "old", requestId: "previous" });
+    expect(onDeny).toHaveBeenCalledWith(expect.objectContaining({ requestId: "previous" }));
+    onDeny.mockClear();
+    const approval: NotifyFrame = {
+      ...frame,
+      kind: "approval",
+      requestId: "r1",
+      title: "Allow Scout to run a command?",
+      body: "echo hi",
+    };
+    showNotification(approval, onOpen, null, null, { denyLabel: "Refuser" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.actions).toEqual([{ type: "button", text: "Refuser" }]);
+    expect(JSON.stringify(sent[0]!.actions)).not.toMatch(/Allow|Approve|always/i);
+    act?.(sent[0]!.id as string, "deny", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+    expect(onDeny).toHaveBeenCalledWith(expect.objectContaining({ threadId: "thread-1", requestId: "r1" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    act?.(sent[0]!.id as string, "deny", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+    act?.(sent[0]!.id as string, "allow", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+  });
+
+  it("Customize hides Deny without suppressing the approval", async () => {
+    const { bannerDeny } = await import("./approval-appearance");
+    const notify = vi.fn();
+    vi.stubGlobal("document", { hasFocus: () => false });
+    vi.stubGlobal("window", { ogb: { platform: "win32", notify, onNotificationAction: vi.fn() } });
+    bannerDeny.set("off");
+    try {
+      showNotification({ ...frame, kind: "approval", requestId: "hidden" }, vi.fn(), null);
+      expect(notify).toHaveBeenCalledOnce();
+      expect(notify.mock.calls[0]![0].actions).toBeUndefined();
+    } finally {
+      bannerDeny.set("on");
+    }
+  });
+
+  it("a question or a chat banner has no Deny action", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("document", { hasFocus: () => false });
+    vi.stubGlobal("window", {
+      focus: vi.fn(),
+      ogb: {
+        platform: "win32",
+        notify: (request: Record<string, unknown>) => sent.push(request),
+        onNotificationClick: () => () => {},
+        onNotificationAction: vi.fn(),
+      },
+    });
+    showNotification({ ...frame, kind: "question", requestId: "q1" }, vi.fn(), null, null, { denyLabel: "Refuser" });
+    showNotification({ ...frame, kind: "approval" }, vi.fn(), null, null, { denyLabel: "Refuser" });
+    showNotification(frame, vi.fn(), null, null, { denyLabel: "Refuser" });
+    expect(sent.every((request) => request.actions === undefined)).toBe(true);
   });
 
   it("the desktop shell is not asked while the person reads that conversation", () => {

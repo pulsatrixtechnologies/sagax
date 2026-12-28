@@ -54,11 +54,29 @@ const EVERYTHING = {
 
 const GROUPS_ON = { SAGAX_CATALOG_GROUPS: "1" };
 
+describe("instructions in the direct catalog (#11031)", () => {
+  const tools = availableTools(catalogProfileFromEnv({ SAGAX_BOT_ID: "bot-a", SAGAX_CHIEF_OF_STAFF: "1" }));
+  const description = (name: string) => tools.find((tool) => tool.name === name)?.description;
+
+  it("teaches private HTML refresh and source readback", () => {
+    expect(description("propose_page")).toContain("To refresh it from a source while private (html): source, interval_seconds.");
+    expect(description("propose_page")).toContain("Read back with page_comments action source.");
+  });
+
+  it("tracks each skill step and waits for the person's restart point", () => {
+    expect(description("task_list")).toContain("Multi-step skills: call step after each step with skill name, same title, step number from 1, label, status, optional note. On failure or pause, wait for the person, then resume at the requested step.");
+  });
+
+  it("describes a pinnable comparison and its empty state", () => {
+    expect(description("show_widget")).toContain("For comparisons to pin on the home screen, propose a ListView with up to two ListViewItem rows of two Text children each (label then value). If empty, use Caption.");
+  });
+});
+
 describe("agents catalog budget strategy (#1703)", () => {
   it("matches the measured chat-completions tool count limit", () => {
     expect(AGENTS_CATALOG_TOOL_COUNT_LIMIT).toBe(DEFAULT_TOOL_LIMIT);
     expect(AGENTS_CATALOG_TOOL_COUNT_LIMIT).toBe(128);
-    expect(AGENTS_CATALOG_BYTES_SOFT_CEILING).toBe(164_000);
+    expect(AGENTS_CATALOG_BYTES_SOFT_CEILING).toBe(165_000);
   });
 
   it("puts every non-core offered tool in exactly one group", () => {

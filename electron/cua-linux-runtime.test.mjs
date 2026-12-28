@@ -14,6 +14,7 @@ const {
   createLinuxCuaRuntime,
   createUnavailableLinuxRuntime,
   probePrivateDaemon,
+  probeWaylandHealth,
   validateDaemonMetadata,
   validateToolSurface,
   validateWaylandHealthReport,
@@ -537,6 +538,31 @@ describe.skipIf(process.platform === "win32")("Linux CUA opt-in and lifecycle", 
     });
   });
 
+  it("keeps Wayland ready across isolated timeouts but stops after two in a row", async () => {
+    const timeout = Object.assign(new Error("Health check timed out"), { code: "handshake-timeout" });
+    const healthProbe = vi.fn().mockRejectedValueOnce(timeout).mockResolvedValueOnce({ overall: "ok" }).mockRejectedValue(timeout);
+    const setRecurring = vi.fn(() => ({ unref: vi.fn() }));
+    const { runtime, child } = harness({
+      session: "wayland",
+      runtimeOptions: { healthCheckIntervalMs: 30_000, healthProbe, setRecurring, clearRecurring: vi.fn() },
+    });
+    await runtime.enable();
+    const tick = setRecurring.mock.calls[0][0];
+    for (let count = 1; count <= 3; count++) {
+      tick();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(healthProbe).toHaveBeenCalledTimes(count);
+      expect(runtime.getConnection().status).toBe("ready");
+      expect(child.stdin.end).not.toHaveBeenCalled();
+    }
+    tick();
+    await vi.waitFor(() => expect(runtime.getConnection()).toMatchObject({
+      status: "error",
+      reasonCode: "handshake-timeout",
+    }));
+    expect(child.stdin.end).toHaveBeenCalledOnce();
+  });
+
   it("revokes Wayland readiness when a prompt-free health recheck fails", async () => {
     let healthTick = null;
     const timer = { unref: vi.fn() };
@@ -665,6 +691,12 @@ describe("Linux CUA handshake validation", () => {
     ).toThrowError(expect.objectContaining({ code: "invalid-health-report" }));
   });
 
+  it("allows five seconds for a recurring Wayland health check", async () => {
+    const request = vi.fn(async () => healthyWaylandHealth());
+    await probeWaylandHealth("/tmp/cua.sock", { request });
+    expect(request.mock.calls[0][2]).toEqual({ timeoutMs: 5_000 });
+  });
+
   it("calls health_report during the private daemon handshake only on Wayland", async () => {
     const calls = [];
     const request = vi.fn(async (_socket, payload) => {
@@ -691,6 +723,9 @@ describe("Linux CUA handshake validation", () => {
         timeoutMs: 100,
       }),
     ).resolves.toMatchObject({ health: { overall: "ok" } });
+    const budget = request.mock.calls.at(-1)[2]?.timeoutMs;
+    expect(budget).toBeGreaterThan(0);
+    expect(budget).toBeLessThanOrEqual(100);
     expect(calls.at(-1)).toEqual({ method: "call", name: "health_report", args: {} });
   });
 });

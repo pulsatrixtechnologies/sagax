@@ -42,7 +42,6 @@ import { addDays, atLocalTime, calendarRangeLabel } from "@/lib/routine-calendar
 import { scheduleLabel } from "@/lib/schedule-label";
 import { PillSelect } from "../SettingsPrimitives";
 import { t } from "@/lib/i18n";
-import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import { folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
 import { LimitMoveMenu } from "@/components/automations/LimitMoveMenu";
 import type { Routine } from "@/lib/routines";
@@ -60,7 +59,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
   const { CalendarGrid, RoutineWakeBar } = chrome;
   const {
     onBack, embedded, fill,
-    state, dispatch, advanced, routinesOnly,
+    state, dispatch, advanced, routinesOnly, filedTriggers,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
     section, setSection, scheduleView, setScheduleView, scoped, viewDays,
     anchor, setAnchor, botFilter, setBotFilter, routineFilter, setRoutineFilter,
@@ -179,7 +178,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
             <div className="flex" data-routines-views="">
               <PageSegment label={t("routines.view.label")} value={tab} onChange={selectTab} data-routines-tabs="" options={[
                 { value: "overview", label: t("routinesOverview.tab.overview"), icon: LayoutList, data: { "data-page-tab": "overview" } },
-                ...(ROUTINES_CALENDAR_ENABLED ? [{ value: "calendar" as const, label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } }] : []),
+                ...(m.calendarEnabled ? [{ value: "calendar" as const, label: t("connectApps.capabilities.calendar"), icon: CalendarDays, data: { "data-page-tab": "calendar" } }] : []),
                 { value: "logs", label: t("routines.logs"), title: t("routines.logsHint"), icon: ScrollText, data: { "data-page-tab": "logs" }, badge: unseenFailures, badgeLabel: t("routineCalendar.openProblemLogs"), onBadge: openProblemLogs },
                 ...(routinesOnly ? [] : [{ value: "webhooks" as const, label: t("routines.webhooks"), title: t("triggers.subtitle"), icon: Webhook, data: { "data-page-tab": "webhooks" } }]),
               ]} />
@@ -221,7 +220,7 @@ export function RoutinesPageView({ m, chrome }: { m: RoutinesPageModel; chrome: 
         <div className="min-h-0 flex-1 overflow-y-auto"><RoutineLogs key={state.routinesFocus.nonce} botId={botFilter === "all" ? "" : botFilter} onBotChange={(next) => { setBotFilter(next || "all"); setRoutineFilter(undefined); }} scopeActive={logScopeFilters} scopeControl={scopeShown ? (part) => <RoutineScopeBar only={part} stacked={part === "fields"} prefs={scoped.prefs} allowed={scoped.allowed} teams={scoped.facets.teams} owners={scoped.facets.owners} advanced={advanced} hideStatus={hideStatus} viewerPrincipalId={state.config?.viewer?.principalId ?? null} onChange={(next) => { scoped.setPrefs(next); setRoutineFilter(undefined); }} /> : undefined} botChoices={botChoices} initialPeriod={state.routinesFocus.period} onMarkAllSeen={() => dispatch({ type: "markAllRoutineRunsSeen" })} runs={filteredRuns} bots={state.bots} ownerOf={routineOwnerOf} viewerPrincipalId={state.config?.viewer?.principalId ?? null} loading={(scoped.live ? state.routinesLoadState === "loading" : scoped.loading) && filteredRuns.length === 0} error={scoped.live ? state.routinesLoadState === "error" : scoped.error} routineId={routineFilter} status={statusFilter} onStatusChange={setStatusFilter} onClearRoutine={() => setRoutineFilter(undefined)} onRoutineChange={setRoutineFilter} onClearLogs={clearLogs} onOpen={openRun} /></div>
       ) : scheduleView === "list" ? (
         <div className={PAGE_SCROLL}><div className={PAGE_FULL}>
-          <RoutinesOverview trendRuns={state.routineTrendRuns} routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} bots={state.bots} viewerPrincipalId={viewerId}
+          <RoutinesOverview webhooks={filedTriggers} trendRuns={state.routineTrendRuns} routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} bots={state.bots} viewerPrincipalId={viewerId}
             loading={(scoped.live ? state.routinesLoadState === "loading" : scoped.loading) && filteredRoutines.length === 0} error={scoped.live ? state.routinesLoadState === "error" : scoped.error}
             filtersMenu={filtersMenu}
             onOpen={openRoutine} onRowMenu={(routine, at, trigger) => setRowMenu({ routine, x: at.x, y: at.y, trigger })}

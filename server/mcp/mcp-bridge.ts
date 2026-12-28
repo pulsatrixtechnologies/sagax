@@ -150,7 +150,7 @@ export interface BridgeOptions {
    * driver's helper), so the agent's connection stays up: calls that were
    * waiting are answered with `stopped`, and the next call starts a new child
    * past the same initialize handshake. Absent: the bridge ends with its child. */
-  respawn?: { stopped: string };
+  respawn?: { stopped: string; discover?: (method: string, params?: { protocolVersion?: string; uri?: string }) => unknown };
 }
 
 /** How long a call waits, in steps, for a dead child to come back before the
@@ -281,7 +281,9 @@ export function runMcpBridge(options: BridgeOptions): void {
     proc.stderr.pipe(process.stderr, { end: false });
     return proc;
   };
-  let child = spawnChild();
+  const discover = respawn?.discover;
+  if (discover && !options.gate) throw new Error("Deferred computer tools require a control gate");
+  let child = discover ? undefined : spawnChild();
 
   const client = options.gate
     ? createControlClient({ url: options.gate.url, token: options.gate.token })
@@ -291,7 +293,7 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   // Respawn bookkeeping: the agent's initialize (replayed to a new child), and
   // the requests a child has not answered yet (answered for it if it dies).
-  let childGone = false;
+  let childGone = !child;
   let stopping = false;
   let revival: Promise<boolean> | null = null;
   let initializeParams: unknown;
@@ -368,7 +370,19 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   const send = async (line: string) => {
     const frame = parseFrame(line);
-    if (!(await childAlive())) {
+    // Discovery must work while the container is stopped. Only a call
+    // admitted by the gate below may replay initialize into a new driver.
+    if (discover && childGone && frame?.method !== "tools/call") {
+      if (frame?.method === "initialize") initializeParams = frame.params;
+      if (frame?.id == null) return;
+      const result = discover(frame.method, frame.params);
+      answer(toolLists.rewriteResponse(JSON.stringify({
+        jsonrpc: "2.0", id: frame.id,
+        ...(result ? { result } : { error: { code: -32601, message: "Method not found" } }),
+      })));
+      return;
+    }
+    if (!(await childAlive()) || !child) {
       if (frame) answerStopped(frame);
       return;
     }
@@ -377,7 +391,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   };
   let sending: Promise<void> = Promise.resolve();
   const forward = (line: string): void | Promise<void> => {
-    if (!respawn) {
+    if (!respawn && child) {
       child.stdin.write(line + "\n");
       return;
     }
@@ -399,21 +413,21 @@ export function runMcpBridge(options: BridgeOptions): void {
   }, () => {
     // A final tools/call can still be awaiting the control endpoint. Do not
     // close the far end before the serialized gate has forwarded it.
-    void Promise.all([pendingInput, sending]).finally(() => child.stdin.end()).catch(reportBackgroundError);
+    void pendingInput.then(() => sending).finally(() => child?.stdin.end()).catch(reportBackgroundError);
   });
 
   // Injected responses and refusals must never land inside one of the
   // child's half-written frames, so the child's stdout is re-emitted through
   // the shared reader (#6093), including the output of a replacement child.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
-  const wireChildOutput = (proc: typeof child, take: (line: string) => boolean) => {
+  const wireChildOutput = (proc: ReturnType<typeof spawnChild>, take: (line: string) => boolean) => {
     wireBridgeOutput(proc.stdout, (line) => {
       if (take(line)) return undefined;
       if (respawn) noteResponse(line);
       return rewrite(toolLists.rewriteResponse(line));
     }, (text) => process.stdout.write(text));
   };
-  wireChildOutput(child, () => false);
+  if (child) wireChildOutput(child, () => false);
 
   const detach = () => {
     inbound.close();
@@ -421,7 +435,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   };
 
   let watchdog: WatchdogHandle | null = null;
-  if (options.liveness) {
+  if (options.liveness && child) {
     const liveness = options.liveness;
     watchdog = createInactivityWatchdog({
       inactivityMs: BRIDGE_INACTIVITY_MS,
@@ -432,7 +446,7 @@ export function runMcpBridge(options: BridgeOptions): void {
         );
         process.exitCode = 1;
         detach();
-        child.kill("SIGKILL");
+        child?.kill("SIGKILL");
         // A docker wedged on a dead ssh connection may never deliver close.
         // Nothing can be buffered on stdout after 45 quiet seconds, so this
         // hard exit — unlike the close-handler one this file exists to avoid —
@@ -449,7 +463,7 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   /** With respawn, a dead child ends no connection: what it still owed the
    * agent is answered here, and the next frame starts a new one. */
-  const childLost = (proc: typeof child) => {
+  const childLost = (proc: ReturnType<typeof spawnChild>) => {
     if (proc !== child || childGone) return;
     childGone = true;
     for (const waiting of waitingOnChild.values()) answerStopped(waiting);
@@ -457,7 +471,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     process.stderr.write(`${options.label}: its helper stopped; a new one starts on the next call\n`);
     if (stopping) detach();
   };
-  function watchChild(proc: typeof child) {
+  function watchChild(proc: ReturnType<typeof spawnChild>) {
     proc.on("error", (error) => {
       process.stderr.write(`could not connect to ${options.label}: ${error.message}\n`);
       if (respawn) {
@@ -480,13 +494,13 @@ export function runMcpBridge(options: BridgeOptions): void {
       detach();
     });
   }
-  watchChild(child);
+  if (child) watchChild(child);
 
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
       stopping = true;
       if (childGone) process.exit(0);
-      child.kill(signal);
+      child?.kill(signal);
     });
   }
 }

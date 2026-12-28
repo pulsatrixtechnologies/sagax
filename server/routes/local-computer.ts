@@ -18,7 +18,7 @@
 import { z } from "zod";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { checkSharedFolder, type FolderChange } from "../computer/desktop-shared-folder.ts";
+import { checkSharedFolder, desktopBusy, type DesktopBusy, type FolderChange } from "../computer/desktop-shared-folder.ts";
 import { localVmMemberView } from "../desktop/desktop-viewer-targets.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -70,7 +70,7 @@ export interface LocalComputerRouteDeps {
     auth: RequestAuth,
   ): Promise<LocalComputerActionResult>;
   /** Shares a folder with a bot's own desktop, or with the shared one. */
-  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange, busy?: boolean): Promise<LocalComputerActionResult>;
+  shareFolder(botId: string | null, folder: string | null, auth: RequestAuth, change?: FolderChange, busy?: DesktopBusy): Promise<LocalComputerActionResult>;
   sharedScreenshot(): Promise<unknown>;
   touchSharedIdle(): void;
   cancelSharedIdle(): void;
@@ -141,13 +141,12 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
   // signed-in member reaches a bot's Local VM only while that mode isolates it.
   const ownBotVm = (who: RequestAuth) => who.kind === "loopback" || who.scopes.includes("admin") || deps.mode() === "per-bot";
   // the refusal keeps its code: the app says it in the person's language
-  const shareOrRefuse = async (bot: string | null, folder: string | null, auth: RequestAuth, change: FolderChange | undefined, busy: boolean): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
+  const shareOrRefuse = async (bot: string | null, folder: string | null, auth: RequestAuth, change: FolderChange | undefined, busy: DesktopBusy | undefined): Promise<{ status: LocalComputerActionResult } | { refused: number; body: { error: string; code: string } }> => {
     try {
       if (busy) {
-        if (folder === null || change === "remove" || change === "read") {
-          await deps.shareFolder(bot, folder, auth, change, true);
-        }
-        return { refused: 409, body: { error: "The Local VM is busy. Stop the turn first", code: "in_use" } };
+        // Only "edit" never ends a right. Any other change saves that part now.
+        if (change !== "edit") await deps.shareFolder(bot, folder, auth, change, busy);
+        throw desktopBusy(busy);
       }
       return { status: await deps.shareFolder(bot, folder, auth, ...change ? [change] as const : []) };
     } catch (error) {
@@ -230,8 +229,8 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      const busy = deps.setupBusy() || deps.sharedLifecycleBusy() ||
-        deps.sharedInUse() || deps.sharedActiveThread();
+      const busy = deps.sharedInUse() || deps.sharedActiveThread() ? "turn"
+        : deps.setupBusy() || deps.sharedLifecycleBusy() ? "setup" : undefined;
       const shared = await shareOrRefuse(null, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, {
@@ -323,8 +322,8 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       const checked = folderRequest(await readBody(req, 10_000));
       if (!checked.ok) return json(res, 400, { error: checked.error, code: checked.code });
-      const busy = deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy() ||
-        deps.botInUse(bot.id) || deps.botActiveThread(bot.id);
+      const busy = deps.botInUse(bot.id) || deps.botActiveThread(bot.id) ? "turn"
+        : deps.boatLifecycleBusy(bot.id) || deps.botSetupBusy(bot.id) || deps.botLifecycleBusy(bot.id) || deps.botProvisionBusy() ? "setup" : undefined;
       const shared = await shareOrRefuse(bot.id, checked.folder, auth, checked.change, busy);
       if ("refused" in shared) return json(res, shared.refused, shared.body);
       return json(res, 200, localVmMemberView({

@@ -175,7 +175,12 @@ it("a broken link at the file's name is not followed", async () => {
 
 it("two files with one name from two folders both come back, each to its folder", async () => {
   const made = world();
-  const maple = asleep(made, { "one/README.md": "first\n", "two/README.md": "second\n" });
+  const maple = asleep(made, { "one/README.md": "first\n", "two/README.md": "second\n" }, desk(made, "Maple", process.platform === "win32" ? "win32" : "darwin"));
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([
+    { to: maple.path("one/README.md"), workingDirectory: maple.path("one") },
+    { to: maple.path("two/README.md"), workingDirectory: maple.path("two") },
+  ]);
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["one/README.md", "two/README.md"]);
@@ -211,7 +216,7 @@ it("bytes sent in base64 and text holding a null byte come back exact", async ()
 it("a file the computer refuses is said once and stays on the server, and the next ones still arrive", async () => {
   const made = world();
   const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
-  const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
+  const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" }, desk(made, "Maple", process.platform === "win32" ? "win32" : "darwin"));
   maple.chunked = false; // legacy desktop
   maple.connect();
   await maple.work();
@@ -223,7 +228,7 @@ it("a file the computer refuses is said once and stays on the server, and the ne
   const [bundle] = bundlesOnServer(made);
   expect(bundle).toBeDefined();
   const kept = readLidHandoff(bundle!.directory)!;
-  expect(kept.bundle.returns).toEqual([{ path: "f1", to: maple.path("big.txt") }]);
+  expect(kept.bundle.returns).toEqual([{ path: "f1", to: maple.path("big.txt"), workingDirectory: maple.path() }]);
   expect(kept.workspace).toEqual([{ path: "f1", text: big }]);
   // The file that is back does not stay on the server with it.
   expect(serverText(made)).not.toContain("small, back on the computer");

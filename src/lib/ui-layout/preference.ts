@@ -52,6 +52,7 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      teamMenu: { order: defaultZoneOrder("teamMenu"), hidden: [] },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
       inbox: { order: defaultZoneOrder("inbox"), hidden: [] },
       appForm: { order: defaultZoneOrder("appForm"), hidden: [] },
@@ -79,6 +80,7 @@ export function defaultUiLayout(): LoadedLayout {
       keptTools: { order: defaultZoneOrder("keptTools"), hidden: [] },
       keptBulk: { order: defaultZoneOrder("keptBulk"), hidden: [] },
       keptRow: { order: defaultZoneOrder("keptRow"), hidden: [] },
+      pdfTools: { order: defaultZoneOrder("pdfTools"), hidden: [] },
       diagramTools: { order: defaultZoneOrder("diagramTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),

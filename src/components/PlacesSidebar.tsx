@@ -40,9 +40,11 @@ export function PlacesSidebar(props: Parameters<typeof PlacesColumn>[0]) {
   return <PlacesOrganizer key={viewer} viewer={viewer}><PlacesColumn {...props} /></PlacesOrganizer>;
 }
 
-function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
+function PlacesColumn({ unreadFilter, filteredRows, rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
   /** the collapsed sidebar: the places as icons */
   rail: boolean;
+  unreadFilter?: ReactNode;
+  filteredRows?: ReactNode;
   /** Collapse sidebar, where the window has room for the column (null in the drawer and the automatic rail) */
   onCollapse: (() => void) | null;
   /** the drawer closes on a place, the one on screen included */
@@ -61,6 +63,7 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
       <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto">
         {nav}
+        {filteredRows ?? unreadFilter}
       </div>
     </>;
   }
@@ -68,10 +71,11 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
     <PlacesTitleBar onCollapse={onCollapse} />
     <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
       {nav}
-      <PlacesSections
+      {filteredRows ?? <PlacesSections
+        unreadFilter={unreadFilter}
         pinned={<PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />}
         recents={<ConversationHistory showAll={showAll} />}
-        renderThread={entry => <SectionThread entry={entry} />} />
+        renderThread={entry => <SectionThread entry={entry} />} />}
     </div>
   </>;
 }

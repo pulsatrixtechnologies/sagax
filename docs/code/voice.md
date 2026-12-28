@@ -949,6 +949,12 @@ credits included). The watch has no speech recognizer of its own (no Speech
 framework on watchOS). Tests: `ios/Tests/CompanionCoreTests/WatchTalkTests.swift`.
 Debug captures: `-watch-demo chat -watch-demo-talk <step>`.
 
+## Apple Watch cards (2026-12-08, #6826)
+
+The watch draws what a bot or the phone fills, in a stack in front of the
+kept bot's hub, in that bot's accent. An unknown template still shows its
+title.
+
 ## Apple Watch: the inbox is a card stack, the wait shows typing (2026-12-08, #6915)
 
 The watch inbox (`ios/WatchCards/WatchWaitingInbox.swift`) shows one pending

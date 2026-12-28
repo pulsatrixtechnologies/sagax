@@ -28,6 +28,7 @@ import {
   diagnosticsFileName,
   formatDesktopCrashRecord,
   installDesktopCrashListeners,
+  installDesktopStallMonitor,
   readSafeLogTail,
 } from "./diagnostics.mjs";
 import { createScreenCaptureToBot } from "./capture-screen-to-bot.mjs";
@@ -1103,9 +1104,8 @@ const recordDesktopCrash = createDesktopCrashRecorder({
   formatRecord: formatDesktopCrashRecord,
 });
 
-// uncaughtExceptionMonitor observes Node's fatal path without converting it
-// into a handled exception. In particular, an unhandled rejection still
-// follows Node's normal exit behaviour after its metadata is persisted.
+// uncaughtExceptionMonitor preserves Node's fatal exit behaviour,
+// including unhandled rejections, after writing diagnostic metadata.
 installDesktopCrashListeners({
   appTarget: app,
   processTarget: process,
@@ -5666,8 +5666,8 @@ app.whenReady().then(async () => {
   // First thing once ready: no session but the app window's reaches the server.
   serverSessionGuard = { defaultSession: session.defaultSession, serverPort: () => SERVER_PORT };
   installSessionBlock(session.defaultSession, (line) => slog(`network: ${line}`));
-  // The bots' temporary folders of the previous run (#2828), named under
-  // its key: removed now, in the background.
+  installDesktopStallMonitor({ app, powerMonitor, record: recordDesktopCrash, focused: () => !!BrowserWindow.getFocusedWindow() });
+  // Sweep the previous run's bot folders in the background (#2828).
   void sweepBotTmpRoot().catch(() => {});
   // screen is only safe after ready; keep the secondary cursor in sync with layout changes.
   screen.on("display-added", resyncAgentCursorOverlay);

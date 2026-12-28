@@ -74,6 +74,8 @@ export interface NotificationBotIdentity {
 interface PendingClick {
   open: () => void;
   reply?: (text: string) => void;
+  /** Deny from the banner. Does not open the chat. */
+  deny?: () => void;
 }
 
 const pendingClicks = createNotificationTargets<PendingClick>();
@@ -85,6 +87,24 @@ let clicksWired = false;
 let openByTarget: ((target: NotificationTarget) => void) | null = null;
 /** Sends an inline reply into the open chat (wired by the shell effects). */
 let replyByTarget: ((target: NotificationTarget, text: string) => void) | null = null;
+/** Denies the approval the banner names, without opening the chat. */
+let denyByTarget: ((target: NotificationTarget) => void) | null = null;
+/** Request ids this page already denied from a banner. The first tap is the one sent. */
+const deniedFromBanner = new Set<string>();
+
+/** Test seam: the next showNotification wires the current window's listeners. */
+export function resetDesktopNotificationWiring(): void {
+  clicksWired = false;
+  denyByTarget = null;
+  deniedFromBanner.clear();
+}
+
+function claimBannerDeny(requestId: string): boolean {
+  if (deniedFromBanner.has(requestId)) return false;
+  deniedFromBanner.add(requestId);
+  if (deniedFromBanner.size > 200) deniedFromBanner.delete(deniedFromBanner.keys().next().value!);
+  return true;
+}
 
 function targetFromShell(raw: unknown): NotificationTarget | null {
   if (!raw || typeof raw !== "object") return null;
@@ -142,6 +162,20 @@ function wireDesktopClicks(): void {
       openByTarget?.(resolved);
       replyByTarget?.(resolved, reply);
     }
+  });
+  window.ogb?.onNotificationAction?.((id, action, target) => {
+    // Allow is not a banner action. A second Deny for the same request is dropped.
+    if (action !== "deny") return;
+    const resolved = targetFromShell(target);
+    const requestId = resolved?.requestId ?? "";
+    if (requestId && !claimBannerDeny(requestId)) return;
+    const pending = pendingClicks.take(id);
+    if (pending?.deny) {
+      clearPendingForTarget(resolved ?? undefined);
+      pending.deny();
+      return;
+    }
+    if (resolved) denyByTarget?.(resolved);
   });
 }
 
@@ -214,6 +248,10 @@ export function presentNotification(input: {
   replyPlaceholder?: string;
   icon?: string;
   onReply?: (text: string) => void;
+  /** One button. The shell keeps the first and treats it as Deny. */
+  actions?: Array<{ type: "button"; text: string }>;
+  /** Runs for that button. Does not open the window. */
+  onDeny?: () => void;
 }): boolean {
   // Settings > Notifications > Notification sound: a chosen tone is played
   // here and the notification itself is sent silent.
@@ -223,6 +261,7 @@ export function presentNotification(input: {
     const id = pendingClicks.add({
       open: input.open,
       ...(input.onReply ? { reply: input.onReply } : {}),
+      ...(input.onDeny ? { deny: input.onDeny } : {}),
     });
     window.ogb.notify({
       id,
@@ -238,6 +277,7 @@ export function presentNotification(input: {
       ...(input.replaceId ? { replaceId: input.replaceId } : {}),
       ...(input.groupKey ? { groupKey: input.groupKey } : {}),
       ...(input.hasReply ? { hasReply: true, replyPlaceholder: input.replyPlaceholder ?? "Reply" } : {}),
+      ...(input.actions?.length ? { actions: input.actions } : {}),
       ...(input.icon ? { icon: input.icon } : {}),
     });
     if (plan.tone) playNotificationSound(plan.tone);
@@ -290,6 +330,10 @@ export interface ShowNotificationContext {
   groupName?: string | null;
   /** When set, an inline reply is posted through this callback. */
   onReply?: (target: NotificationTarget, text: string) => void;
+  /** Deny an approval from the banner, without opening the chat. */
+  onDeny?: (target: NotificationTarget) => void;
+  /** Label of that one button. The shell shows no second button. */
+  denyLabel?: string;
 }
 
 /** Show one unless the exact destination conversation is already visible
@@ -354,6 +398,9 @@ export function showNotification(
 
   openByTarget = onOpen;
   if (context?.onReply) replyByTarget = context.onReply;
+  if (context?.onDeny) denyByTarget = context.onDeny;
+  const denyText = (context?.denyLabel ?? "").trim();
+  const offerDeny = Boolean(frame.kind === "approval" && frame.requestId && frame.threadId && context?.onDeny);
   const target: NotificationTarget = {
     botId: frame.botId,
     threadId: frame.threadId,
@@ -378,6 +425,10 @@ export function showNotification(
     groupKey: payload.groupKey,
     hasReply: payload.hasReply,
     replyPlaceholder: "Reply",
+    ...(offerDeny ? {
+      actions: [{ type: "button" as const, text: denyText || "Deny" }],
+      onDeny: () => context?.onDeny?.(target),
+    } : {}),
     ...(icon ? { icon } : {}),
     attention: frame.silent ? { ...attention, sound: false } : attention,
     open: () => {

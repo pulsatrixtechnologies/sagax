@@ -30,6 +30,8 @@ import { receiveThreadReadFrame } from "@/lib/read-receipts-feed";
 import { ARTIFACTS_EVENT } from "@/lib/artifact-events";
 import { BOT_TASKS_EVENT } from "@/lib/bot-task-events";
 import { blockedDmSender, notifyReportsChanged } from "@/lib/moderation";
+import { t } from "@/lib/i18n";
+import { notificationDenyAction } from "@/lib/notification-deny";
 import { approvalWithdrawKey, showNotification, withdrawNotification } from "@/lib/notify";
 import { speaker } from "@/lib/tts";
 import { botShowsUnread } from "@/lib/bot-unread";
@@ -236,6 +238,11 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
                     dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                   }
                 },
+                onDeny: (target) => {
+                  const action = notificationDenyAction(stateRef.current, target);
+                  if (action) dispatch(action);
+                },
+                denyLabel: t("approval.action.deny"),
               },
             );
           }

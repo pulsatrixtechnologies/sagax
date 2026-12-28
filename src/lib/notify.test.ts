@@ -27,6 +27,7 @@ import {
   decisionBannerBody,
   DESKTOP_CONTEXT_MAX,
   requestNotificationPermission,
+  resetDesktopNotificationWiring,
   resetNotificationPendingCounts,
   showNotification,
   type NotifyFrame,
@@ -61,6 +62,7 @@ function installNotification(permission: NotificationPermission, focused = false
 afterEach(() => {
   vi.unstubAllGlobals();
   resetNotificationPendingCounts();
+  resetDesktopNotificationWiring();
   sounds.enabled = true;
   sounds.persistent = true;
   sounds.bots = true;
@@ -288,6 +290,60 @@ describe("notifications that stay", () => {
     expect(decisionBannerBody({ kind: "approval" })).toBeUndefined();
     expect(decisionBannerBody({ kind: "approval", ask: "Publier la version 2.4 ?", context: "La version 2.4 est prête." })).toBe("Publier la version 2.4 ?\n\nLa version 2.4 est prête.");
     expect(decisionBannerBody({ kind: "needs-you", context: "y".repeat(2000) })!.length).toBe(DESKTOP_CONTEXT_MAX);
+  });
+
+  it("an approval banner offers Deny only, and that tap does not open the chat", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    let act: ((id: string, action: string, target?: unknown) => void) | undefined;
+    vi.stubGlobal("document", { hasFocus: () => false });
+    vi.stubGlobal("window", {
+      focus: vi.fn(),
+      ogb: {
+        platform: "darwin",
+        notify: (request: Record<string, unknown>) => sent.push(request),
+        onNotificationClick: () => () => {},
+        onNotificationAction: (cb: (id: string, action: string, target?: unknown) => void) => { act = cb; return () => {}; },
+      },
+    });
+    const onOpen = vi.fn();
+    const onDeny = vi.fn();
+    const approval: NotifyFrame = {
+      ...frame,
+      kind: "approval",
+      requestId: "r1",
+      title: "Allow Scout to run a command?",
+      body: "echo hi",
+    };
+    showNotification(approval, onOpen, null, null, { onDeny, denyLabel: "Refuser" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.actions).toEqual([{ type: "button", text: "Refuser" }]);
+    expect(JSON.stringify(sent[0]!.actions)).not.toMatch(/Allow|Approve|always/i);
+    act?.(sent[0]!.id as string, "deny", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+    expect(onDeny).toHaveBeenCalledWith(expect.objectContaining({ threadId: "thread-1", requestId: "r1" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    act?.(sent[0]!.id as string, "deny", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+    act?.(sent[0]!.id as string, "allow", sent[0]!.target);
+    expect(onDeny).toHaveBeenCalledOnce();
+  });
+
+  it("a question or a chat banner has no Deny action", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("document", { hasFocus: () => false });
+    vi.stubGlobal("window", {
+      focus: vi.fn(),
+      ogb: {
+        platform: "win32",
+        notify: (request: Record<string, unknown>) => sent.push(request),
+        onNotificationClick: () => () => {},
+      },
+    });
+    const onDeny = vi.fn();
+    showNotification({ ...frame, kind: "question", requestId: "q1" }, vi.fn(), null, null, { onDeny, denyLabel: "Refuser" });
+    showNotification({ ...frame, kind: "approval" }, vi.fn(), null, null, { onDeny, denyLabel: "Refuser" });
+    showNotification(frame, vi.fn(), null, null, { onDeny, denyLabel: "Refuser" });
+    expect(sent.every((request) => request.actions === undefined)).toBe(true);
   });
 
   it("the desktop shell is not asked while the person reads that conversation", () => {

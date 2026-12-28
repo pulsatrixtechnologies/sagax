@@ -191,6 +191,90 @@ test("macOS never uses critical urgency (no critical-alerts entitlement)", () =>
   assert.equal(made[0].options.urgency, "normal");
 });
 
+test("an approval banner carries one Deny action and that tap does not open the window", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const { win, calls } = fakeWindow();
+  const acted = [];
+  const attention = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: FakeNotification,
+    getWindow: () => win,
+    onClick: () => {},
+    onAction: (id, action, target) => acted.push({ id, action, target }),
+  });
+  attention.notify({
+    id: "n1",
+    title: "Scout",
+    body: "Run echo hi",
+    actions: [{ type: "button", text: "Refuser" }, { type: "button", text: "Allow" }],
+    target: { botId: "scout", threadId: "t1", requestId: "r1" },
+  });
+  assert.deepEqual(made[0].options.actions, [{ type: "button", text: "Refuser" }]);
+  made[0].handlers.action(null, 0);
+  assert.deepEqual(acted, [{ id: "n1", action: "deny", target: { botId: "scout", threadId: "t1", requestId: "r1" } }]);
+  assert.deepEqual(calls, []);
+  made[0].handlers.action(null, 0);
+  assert.equal(acted.length, 1);
+});
+
+test("a chat banner has no action buttons", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const attention = createDesktopAttention({
+    platform: "win32",
+    app: fakeApp().app,
+    Notification: FakeNotification,
+    getWindow: () => null,
+    onClick: () => {},
+    onAction: () => {},
+  });
+  attention.notify({ id: "n1", title: "Scout", body: "hello" });
+  assert.equal(made[0].options.actions, undefined);
+});
+
+test("a relaunch reposts the Deny action and a tap still denies without opening the window", async () => {
+  const { MacNote, made } = macNotificationClass([]);
+  const store = memoryStore();
+  const first = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: MacNote,
+    getWindow: () => null,
+    onClick: () => {},
+    onAction: () => {},
+    store,
+    setTimeout: () => {},
+  });
+  first.notify({
+    id: "n1",
+    title: "Scout",
+    body: "Run echo hi",
+    replaceId: "sagax:chat:t1",
+    actions: [{ type: "button", text: "Deny" }],
+    target: { botId: "scout", threadId: "t1", requestId: "r1" },
+  });
+  assert.deepEqual(store.value.records["sagax:chat:t1"].actions, [{ type: "button", text: "Deny" }]);
+  const { MacNote: Again, made: reposted } = macNotificationClass([]);
+  const { win, calls } = fakeWindow();
+  const acted = [];
+  const second = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: Again,
+    getWindow: () => win,
+    onClick: () => {},
+    onAction: (id, action, target) => acted.push({ id, action, target }),
+    store,
+    setTimeout: () => {},
+  });
+  assert.deepEqual(await second.adoptDelivered(), { adopted: 0, reposted: 1 });
+  assert.deepEqual(reposted[0].options.actions, [{ type: "button", text: "Deny" }]);
+  reposted[0].handlers.action({ actionIndex: 0 });
+  assert.deepEqual(acted, [{ id: "n1", action: "deny", target: { botId: "scout", threadId: "t1", requestId: "r1" } }]);
+  assert.deepEqual(calls, []);
+  assert.equal(made.length >= 1, true);
+});
+
 test("macOS carries subtitle, replace id, avatar icon and hasReply", () => {
   const { FakeNotification, made } = fakeNotificationClass();
   const replies = [];

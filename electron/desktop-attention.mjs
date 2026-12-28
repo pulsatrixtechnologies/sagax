@@ -36,6 +36,27 @@ const MAX_REPOST = 30;
 /** How long after a banner macOS is asked whether it was delivered. */
 const PROBE_MS = 4000;
 
+/** One button only. A second button would be an approve, which the banner does not offer. */
+function normalizeActions(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const action of value) {
+    if (!action || typeof action !== "object" || action.type !== "button") continue;
+    const text = clip(action.text, 40);
+    if (!text) continue;
+    out.push({ type: "button", text });
+    break;
+  }
+  return out;
+}
+
+/** Electron passes the index as a deprecated second argument, or on the event. */
+function actionIndexOf(event, index) {
+  if (Number.isInteger(index)) return index;
+  if (event && Number.isInteger(event.actionIndex)) return event.actionIndex;
+  return -1;
+}
+
 /** Text shown in a notification: a string, trimmed and capped. */
 function clip(value, max) {
   if (typeof value !== "string") return "";
@@ -91,6 +112,7 @@ export function normalizeAttentionRequest(value) {
     groupId,
     hasReply: value.hasReply === true,
     replyPlaceholder: clip(value.replyPlaceholder, 80) || "Reply",
+    actions: normalizeActions(value.actions),
     icon,
     // the account page that asked (set by main, never by the page): a click
     // after a restart still opens the right account
@@ -130,6 +152,7 @@ export function notificationUrgency(platform, persistent) {
  *   getWindow: () => any,
  *   onClick: (id: string, target: object | null, origin?: string | null) => void,
  *   onReply?: (id: string, reply: string, target: object | null, origin?: string | null) => void,
+ *   onAction?: (id: string, action: "deny", target: object | null, origin?: string | null) => void,
  *   icon?: string,
  *   ensureAuthorized?: () => boolean | Promise<boolean>,
  *   store?: { read(): unknown, write(value: object): void },
@@ -176,6 +199,7 @@ export function createDesktopAttention(deps) {
         if (typeof nid !== "string" || nid.length > MAX_ID * 2 || !rec || typeof rec !== "object") continue;
         const title = clip(rec.title, MAX_TITLE);
         if (!title) continue;
+        const actions = normalizeActions(rec.actions);
         out.set(nid, {
           id: typeof rec.id === "string" && rec.id.length <= MAX_ID ? rec.id : "",
           target: normalizeTarget(rec.target),
@@ -186,6 +210,7 @@ export function createDesktopAttention(deps) {
           withdrawKey: typeof rec.withdrawKey === "string" && rec.withdrawKey.length <= MAX_ID * 3 ? rec.withdrawKey : "",
           origin: typeof rec.origin === "string" && rec.origin.length <= 500 ? rec.origin : "",
           at: Number.isFinite(rec.at) ? rec.at : 0,
+          ...(actions.length ? { actions } : {}),
         });
       }
       return out;
@@ -251,6 +276,15 @@ export function createDesktopAttention(deps) {
         focusWindow();
         const text = typeof reply === "string" ? reply.trim() : "";
         if (text && rec?.id) deps.onReply(rec.id, text, rec.target ?? null, rec.origin || null);
+      });
+    }
+    const actions = Array.isArray(rec?.actions) ? rec.actions : [];
+    if (actions.length > 0 && typeof deps.onAction === "function") {
+      note.on("action", (event, index) => {
+        if (actionIndexOf(event, index) !== 0) return;
+        // The person answered from the banner. The window stays where it is.
+        if (!forget(nid, note)) return;
+        if (rec?.id) deps.onAction(rec.id, "deny", rec.target ?? null, rec.origin || null);
       });
     }
     note.on("close", () => forget(nid, note));
@@ -340,6 +374,7 @@ export function createDesktopAttention(deps) {
         : { timeoutType: "default", urgency }),
       ...(icon ? { icon } : {}),
       ...(request.hasReply ? { hasReply: true, replyPlaceholder: request.replyPlaceholder } : {}),
+      ...(request.actions.length ? { actions: request.actions } : {}),
     });
     const rec = {
       id: request.id,
@@ -351,6 +386,7 @@ export function createDesktopAttention(deps) {
       withdrawKey: request.withdrawKey,
       origin: request.origin,
       at: now(),
+      ...(request.actions.length ? { actions: request.actions } : {}),
     };
     // Held until it is clicked, closed, replaced or withdrawn (a bounded
     // number, oldest first): letting it go would take it out of
@@ -401,6 +437,7 @@ export function createDesktopAttention(deps) {
           silent: true,
           timeoutType: "default",
           urgency: notificationUrgency(deps.platform, false),
+          ...(rec.actions?.length ? { actions: rec.actions } : {}),
         });
         hold(nid, note, rec, false);
         records.set(nid, rec);

@@ -2351,7 +2351,7 @@ function accountIdForOrigin(origin) {
 function deliverNotificationToPage(channel, id, ...payload) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const origin = notificationAccounts.get(id) ?? null;
-  if (channel === "desktop:notification-click") notificationAccounts.delete(id);
+  if (channel === "desktop:notification-click" || channel === "desktop:notification-action") notificationAccounts.delete(id);
   const account = accountIdForOrigin(origin);
   if (!origin || account === null) {
     mainPage()?.send(channel, id, ...payload);
@@ -2417,6 +2417,12 @@ const desktopAttention = createDesktopAttention({
   onReply: (id, reply, target, origin) => {
     if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
+  },
+  // Deny from the banner. The window is not brought forward.
+  onAction: (id, action, target, origin) => {
+    if (action !== "deny") return;
+    if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
+    deliverNotificationToPage("desktop:notification-action", id, action, target);
   },
 });
 

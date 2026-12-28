@@ -19,6 +19,7 @@ function monitor(record = vi.fn()) {
       active = value;
       app.emit(value ? "browser-window-focus" : "browser-window-blur");
     },
+    block(ms) { time += ms; },
     tick(ms) {
       time += ms;
       vi.advanceTimersByTime(1000);
@@ -81,6 +82,20 @@ it("skips long standby gaps and bounds repeated events per hour", ({ onTestFinis
   m.tick(3000);
   expect(m.record).toHaveBeenCalledTimes(21);
   m.stop();
+});
+
+it("keeps the final delay when blur arrives before the next timer", ({ onTestFinished }) => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  const m = monitor();
+  m.focus(true);
+  m.block(4000);
+  m.focus(false);
+  m.tick(3000);
+  m.focus(true);
+  m.tick(1000);
+  m.stop();
+  expect(m.record.mock.calls).toEqual([[{ kind: "stall", ms: 3000, cpuMs: 2000 }]]);
 });
 
 it("rejects nonnumeric stall details", () => {

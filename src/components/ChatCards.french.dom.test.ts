@@ -121,6 +121,16 @@ describe("the other conversation cards in French", () => {
     expect(outcome({})).toBe("Équipe mise en place");
   });
 
+  it("says how a department plan ended, and its undo", () => {
+    const outcome = (departments: object, card: object = { answered: "allow" }, result?: object) =>
+      approvalCardOutcome({ ...card, teamSetupRequest: { departments, result } } as never);
+    expect(outcome({})).toBe("Départements réorganisés");
+    expect(outcome({ undoDepartments: true })).toBe("Départements rétablis");
+    expect(outcome({}, { expired: true }, { state: "cancelled" })).toBe("Changements aux départements non appliqués");
+    expect(outcome({}, { expired: true })).toBe("Expirée. Demande une nouvelle proposition");
+    expect(outcome({}, { answered: "deny" })).toBe("Annulé");
+  });
+
   it("words the buttons of a product, and leaves a label the bot wrote", async () => {
     const parsed = parseWidgetInput({ type: "Card", children: [{ type: "Carousel", children: [
       { type: "Product", title: "Casque", url: "https://shop.example.com/a" },

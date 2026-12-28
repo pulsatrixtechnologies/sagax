@@ -14,6 +14,9 @@ import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupResult } from "../../shared/team-setup.ts";
 
+/** Department refusals the card says in the app's language. */
+const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo"] as const;
+const heldCodeOf = (error?: string) => DEPARTMENT_REFUSALS.find(key => en[key] === error);
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", section: "Section", cwd: "Working folder" };
@@ -330,11 +333,13 @@ export class TeamSetupRequestService {
     const saved = chief.lastTeamSetupReceipt?.undo;
     const pin = current + ":" + owner + ":" + (chief.lastTeamSetupReceipt?.requestId ?? "");
     if (prepare) plan.revision = pin;
-    if (plan.revision !== pin) fail("Departments changed. Review a new plan.");
+    if (plan.revision !== pin) fail(en["approval.departments.changed"]);
     if (plan.undoDepartments) {
-      if (!saved || saved.owner !== owner || saved.revision !== current) throw new TeamSetupError("No unchanged department plan to undo", 409);
+      if (!saved || saved.owner !== owner || saved.revision !== current) throw new TeamSetupError(en["approval.departments.noUndo"], 409);
       plan.renameTeams = saved.renames.map(({ from, to }) => ({ from: to, to: from }));
       plan.sectionOrder = saved.before.rows.map(row => row.name);
+      const kept = new Set(before.rows.map(row => saved.renames.find(({ to }) => to === row.name)?.from ?? row.name));
+      plan.restoreTeams = plan.sectionOrder.filter(name => !kept.has(name));
       return { before, next: saved.before, adapter, owner };
     }
     return { before, next: projectDepartments(before, plan, fail), adapter, owner };
@@ -551,15 +556,18 @@ export class TeamSetupRequestService {
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
     const chief = this.requester(request.botId, request);
     const fr = request.departments && this.options.french?.(chief);
+    const words = fr ? frCatalog : en;
+    const quoted = (name: string) => fr ? `«\u00a0${name}\u00a0»` : JSON.stringify(name);
     const lines = [fr ? request.reason : `Why: ${request.reason}`];
     if (request.departments) {
-      const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments } = request.departments;
+      const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, restoreTeams = [] } = request.departments;
       // ProposalBody separates its summary from expandable details at a blank line.
       lines.push("");
-      if (undoDepartments) lines.push(fr ? "Rétablir les départements et leur ordre." : "Restore the previous departments and their order.");
-      for (const { from, to } of renameTeams) lines.push(`${fr ? "Renommer" : "Rename department"} ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
-      for (const name of deleteEmptyTeams) lines.push(`${fr ? "Retirer le département vide" : "Remove empty department"} ${JSON.stringify(name)}`);
-      if (sectionOrder.length) lines.push(`${fr ? "Ordre des départements" : "Department order"}: ${sectionOrder.map(name => JSON.stringify(name)).join(" → ")}`);
+      if (undoDepartments) lines.push(words["approval.departments.undoSummary"]);
+      for (const { from, to } of renameTeams) lines.push(`${words["approval.departments.rename"]} ${quoted(from)} → ${quoted(to)}`);
+      for (const name of restoreTeams) lines.push(`${words["approval.departments.recreate"]} ${quoted(name)}`);
+      for (const name of deleteEmptyTeams) lines.push(`${words["approval.departments.remove"]} ${quoted(name)}`);
+      if (sectionOrder.length) lines.push(`${words["approval.departments.order"]} ${sectionOrder.map(quoted).join(" → ")}`);
     }
     if (request.suggestion) lines.push(`@${chief.name} is suggesting this. You did not ask for it.`);
     if (request.pluginImport) {
@@ -624,15 +632,15 @@ export class TeamSetupRequestService {
     }
     if (fr) lines.push(immediate ? "Le niveau d’approbation permet ce changement immédiat." : "Le bot principal reprendra après ta décision.");
     else lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
-    const title = fr ? (request.departments?.undoDepartments ? "Annuler les changements aux départements?" : "Réorganiser les départements?")
-      : request.departments ? (request.departments.undoDepartments ? "Undo department changes?" : "Organize departments?")
+    const undo = request.departments?.undoDepartments;
+    const title = request.departments ? words[undo ? "approval.departments.undoTitle" : "approval.departments.title"]
       : request.deletion ? `Delete @${request.deletion.name}?`
       : request.pluginImport ? `Import ${request.pluginImport.plugin} as the team ${request.pluginImport.team}?`
       : request.suggestion ? `Add @${request.operations[0]?.fields.name} to the team?`
         : `Apply setup for ${request.operations.length} ${request.operations.length === 1 ? "bot" : "bots"}?`;
     const detail = lines.join("\n");
     return {
-      title, subtitle: detail, options: fr ? ["Appliquer", "Annuler"] : request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
+      title, subtitle: detail, options: request.departments ? [words[undo ? "approval.departments.undo" : "approval.departments.apply"], words["approval.action.cancel"]] : request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
       tool: request.deletion ? "delete_bot" : request.pluginImport ? "import_plugin_team" : "set_up_team", teamSetupRequest: request,
       // #2091: what Always allow keeps on this card
       ownerRule: teamSetupRuleCandidate(request),
@@ -697,13 +705,14 @@ export class TeamSetupRequestService {
     const card = this.cardData(request, true);
     const words = request.departments && this.options.french?.(this.requester(request.botId, request)) ? frCatalog : en;
     let result = await this.apply(request, true, canCommit, Boolean(byRule));
-    const title = request.departments ? words[result.state === "applied" ? "approval.status.departmentsApplied" : "approval.status.departmentsNotApplied"]
+    const title = request.departments ? words[result.state !== "applied" ? "approval.status.departmentsNotApplied"
+      : request.departments.undoDepartments ? "approval.status.departmentsRestored" : "approval.status.departmentsApplied"]
       : result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : request.pluginImport ? `Imported ${request.pluginImport.team}` : "Team setup applied") : "Team setup not applied";
     let messageId: string | undefined;
     try {
       // the settled receipt of an applied or expired proposal; full-access: exempt
       messageId = this.options.store.appendMessage(request.threadId, { role: "bot", kind: "options", ...(from ? { from } : {}), card: {
-        ...card, title, options: [], ...(result.state === "applied" ? { answered: "allow" as const } : { expired: true }), held: result.error,
+        ...card, title, options: [], ...(result.state === "applied" ? { answered: "allow" as const } : { expired: true }), held: result.error, heldCode: heldCodeOf(result.error),
         ...(byRule ? { ruleSaved: byRule } : {}),
         teamSetupRequest: { ...request, result, resumed: true },
       } }).id;
@@ -739,7 +748,7 @@ export class TeamSetupRequestService {
       // expired with its options removed, so it stops looking actionable and
       // the one-line held note says to review a fresh proposal.
       const dead = result.state !== "applied" && result.state !== "denied";
-      this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, teamSetupRequest: { ...request, result } } });
+      this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, heldCode: heldCodeOf(result.error), teamSetupRequest: { ...request, result } } });
       return { result, request: { ...request, result }, messageId: message.id, duplicate: false };
     } finally { this.resolving.delete(request.requestId); }
   }

@@ -96,13 +96,15 @@ function reachChannelName(channel: string | undefined): string {
 }
 
 export function approvalCardOutcome(card: OptionCardData): string | undefined {
-  if (card.expired === true) return t("approval.status.expired");
+  const departments = card.teamSetupRequest?.departments;
+  if (card.expired === true) return t(departments && card.teamSetupRequest?.result ? "approval.status.departmentsNotApplied" : "approval.status.expired");
   // #3471: skipped is not a refusal: nothing ran, and it says so
   if (card.skipped === true) return t("approval.status.skipped");
   if (!card.answered) return undefined;
   if (card.undone === true) return t("approval.status.undone");
   const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.rulesChangeRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
+  if (departments) return t(departments.undoDepartments ? "approval.status.departmentsRestored" : "approval.status.departmentsApplied");
   if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");

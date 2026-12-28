@@ -945,6 +945,33 @@ describe("department review", () => {
     expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
     expect(h.rows()).toEqual(before);
   });
+  it("says on the undo card which departments come back, without a second Cancel", async () => {
+    for (const french of [false, true]) {
+      const h = setup(french);
+      await h.resolve(h.propose().requestId);
+      const undo = h.propose({ reason: "Restore", undoDepartments: true });
+      const card = h.messages.at(-1)!.card!;
+      expect(undo.title).toBe(french ? "Rétablir les départements d'avant ?" : "Restore previous departments?");
+      expect(card.options).toEqual(french ? ["Rétablir", "Annuler"] : ["Restore", "Cancel"]);
+      expect(undo.detail.split("\n").filter(line => line.includes("Empty") && !line.includes("→")))
+        .toEqual([french ? "Recréer le département «\u00a0Empty\u00a0»" : 'Recreate department "Empty"']);
+    }
+  });
+  it("titles an immediate undo as a restore", async () => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    const submit = (input: unknown) => h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await submit(plan);
+    await submit({ reason: "Restore", undoDepartments: true });
+    expect(h.messages.at(-1)?.card?.title).toBe("Départements rétablis");
+  });
+  it("gives the stale-plan reason a code the card can translate", async () => {
+    const h = setup(true);
+    const card = h.propose();
+    h.rows()[2].items.push("bot:New");
+    await h.resolve(card.requestId);
+    expect(h.messages[0].card).toMatchObject({ expired: true, heldCode: "approval.departments.changed" });
+  });
   it("cancels the entire plan when an empty department gains a room", async () => {
     const h = setup();
     const card = h.propose();

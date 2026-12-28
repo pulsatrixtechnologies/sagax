@@ -18589,5 +18589,17 @@
   "library.view.list": "Liste",
   "library.empty": "Rien ici pour l'instant.",
   "approval.status.departmentsApplied": "Départements réorganisés",
-  "approval.status.departmentsNotApplied": "Changements aux départements non appliqués"
+  "approval.status.departmentsNotApplied": "Changements aux départements non appliqués",
+  "approval.status.departmentsRestored": "Départements rétablis",
+  "approval.departments.title": "Réorganiser les départements ?",
+  "approval.departments.undoTitle": "Rétablir les départements d'avant ?",
+  "approval.departments.apply": "Appliquer",
+  "approval.departments.undo": "Rétablir",
+  "approval.departments.undoSummary": "Rétablir les départements et leur ordre.",
+  "approval.departments.rename": "Renommer le département",
+  "approval.departments.recreate": "Recréer le département",
+  "approval.departments.remove": "Retirer le département vide",
+  "approval.departments.order": "Ordre des départements :",
+  "approval.departments.changed": "Les départements ont changé. Demande un nouveau plan.",
+  "approval.departments.noUndo": "Les départements ont changé depuis ce plan. Il ne peut plus être défait."
 }

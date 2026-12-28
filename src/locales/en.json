@@ -18589,5 +18589,17 @@
   "library.view.list": "List",
   "library.empty": "Nothing here yet.",
   "approval.status.departmentsApplied": "Departments reorganized",
-  "approval.status.departmentsNotApplied": "Department changes not applied"
+  "approval.status.departmentsNotApplied": "Department changes not applied",
+  "approval.status.departmentsRestored": "Departments restored",
+  "approval.departments.title": "Organize departments?",
+  "approval.departments.undoTitle": "Restore previous departments?",
+  "approval.departments.apply": "Apply setup",
+  "approval.departments.undo": "Restore",
+  "approval.departments.undoSummary": "Restore the previous departments and their order.",
+  "approval.departments.rename": "Rename department",
+  "approval.departments.recreate": "Recreate department",
+  "approval.departments.remove": "Remove empty department",
+  "approval.departments.order": "Department order:",
+  "approval.departments.changed": "Departments changed. Review a new plan.",
+  "approval.departments.noUndo": "No unchanged department plan to undo"
 }

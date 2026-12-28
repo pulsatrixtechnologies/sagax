@@ -158,6 +158,8 @@ beforeEach(() => {
   setLocale("en");
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
+  // Saved scope choices also live in module memory, which clearing storage leaves alone.
+  resetRoutineScopePrefsForTests();
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(typeof input === "string" || input instanceof URL ? input : input.url);
@@ -799,7 +801,6 @@ describe("Webhooks in My profile", () => {
   });
 
   it("keeps only the owner's filed triggers even without a routine", async () => {
-    resetRoutineScopePrefsForTests();
     await mount("routines", { routines: [], webhooks: filed.map((hook, i) => i ? { ...hook, botId: "nimbus" } : hook),
       routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
     await choose("[data-routines-group-by]", "folder");
@@ -820,7 +821,6 @@ describe("Webhooks in My profile", () => {
   it("keeps trigger-only folders visible and respects the saved Customize choice", async () => {
     const block = '[data-routine-group-folder="Clients"]';
     const webhooks = filed.map(hook => ({ ...hook, folder: "Clients" }));
-    resetRoutineScopePrefsForTests();
     await mount("routines", { webhooks, routines: [] });
     await choose("[data-routines-group-by]", "folder");
     expect(all(block + " [data-trigger-folder]")).toHaveLength(2);

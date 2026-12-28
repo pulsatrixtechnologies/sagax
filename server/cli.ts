@@ -49,6 +49,7 @@ import { runFleetCommand, type FleetInput } from "./fleet/fleet-cli.ts";
 import { startFleetAgent } from "./fleet/fleet-agent.ts";
 import { fleetLayout } from "./fleet/fleet.ts";
 import { browserSignInLines, desktopOwnedRefusal, pairingBlock } from "./cli/cli-pairing.ts";
+import { serveNotReadyWithin, serveReadyTimeoutMs } from "./cli/serve-ready-timeout.ts";
 import { explainTailscaleFailure, tailscaleServe, tailscaleServeOff, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli/cli-prompts.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./phone/cli-phone-setup.ts";
@@ -1006,7 +1007,10 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   process.on("SIGTERM", onSignal);
 
   try {
-    const deadline = Date.now() + 60_000;
+    // A restore runs before the server listens. A minute is not long enough:
+    // stopping it makes the next launch start that restore over.
+    const readyForMs = serveReadyTimeoutMs(env);
+    const deadline = Date.now() + readyForMs;
     while (Date.now() < deadline && exited === null && !stopping) {
       if (await serverUp(options.port, child.pid)) break;
       await new Promise((r) => setTimeout(r, 250));
@@ -1017,7 +1021,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     if (stopping) return await childExit;
     if (!(await serverUp(options.port, child.pid))) {
-      console.error(`Sagax did not become ready within a minute.${logPath ? ` Details: ${logPath}` : " See its output above."}`);
+      console.error(`Sagax did not become ready within ${serveNotReadyWithin(readyForMs)}.${logPath ? ` Details: ${logPath}` : " See its output above."}`);
       await stop();
       return 1;
     }

@@ -251,7 +251,7 @@ try {
     // process started earlier may not list it yet: never replace it.
     if (support.fallbackModel && offered.length && !skipSubscriptionAuthForLocalInject(turn.model)
         && !staleProcess && (!wanted || !offered.includes(wanted))) {
-      const fallback = support.fallbackModel(session.sessionConfigResult, models.default, wanted);
+      const fallback = support.fallbackModel(session.sessionConfigResult, models.default, wanted, models);
       if (fallback && fallback !== wanted && offered.includes(fallback)) {
         const notice = wanted ? `${wanted}\n${fallback}` : null;
         if (notice && session.fallbackNotice !== notice) {

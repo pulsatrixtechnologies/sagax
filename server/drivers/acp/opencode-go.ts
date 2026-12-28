@@ -90,12 +90,12 @@ function localModelRecord(record: Record<string, unknown>): boolean {
 }
 
 /** Whether a model costs nothing to run: Zen's own price when `models
- * --verbose` reported one on this catalog, else the `-free` suffix. */
+ * --verbose` reported one on this catalog, else a separated `free` suffix. */
 export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
   const prices = catalog && catalogPrices.get(catalog);
   if (prices?.free.includes(id)) return true;
   if (prices?.paid.includes(id)) return false;
-  return /(?:^|[-_/])free$/iu.test(id);
+  return /(?:^|[-_/:])free$/iu.test(id);
 }
 
 /** The model Sagax runs when nobody chose one, or when the chosen one is
@@ -903,11 +903,11 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   selectModel: { configId: "model" },
   // Keep recovery for retired free previews and empty picks. For paid or
   // unknown models let OpenCode confirm the exact choice before prompting.
-  fallbackModel: (sessionConfig, catalogDefault, wanted) => {
-    if (wanted && !isFreeOpenCodeModel(wanted)) return null;
+  fallbackModel: (sessionConfig, catalogDefault, wanted, catalog) => {
+    if (wanted && !isFreeOpenCodeModel(wanted, catalog)) return null;
     const offered = offeredModels(sessionConfig, "model");
     if (catalogDefault && offered.includes(catalogDefault)) return catalogDefault;
-    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current) || null;
+    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog) || null;
   },
   modelVariants: true,
   resolveTurnModel: (model, env) => model ? ensureOpenCodeInjectModel(model, env) : model,

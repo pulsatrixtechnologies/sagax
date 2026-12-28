@@ -1401,10 +1401,14 @@ describe("OpenCode session variants", () => {
     { ...variantConfig(ids, currentValue), type: "select", category: "thought_level" },
   ];
   const fixtures: Array<{ scratch: string; instance: ProviderInstance; recorder: EventRecorder }> = [];
-  const fixture = async (variants: Record<string, unknown>, environment: Record<string, string> = {}) => {
+  const fixture = async (
+    variants: Record<string, unknown>,
+    environment: Record<string, string> = {},
+    models = catalog(model, secondModel, plainModel),
+  ) => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-variants-"));
     const dump = join(scratch, "rpc");
-    const driver = createOpenCodeDriver(async () => catalog(model, secondModel, plainModel));
+    const driver = createOpenCodeDriver(async () => models);
     const instance = await driver.create({
       instanceId: "opencode-variant-test", displayName: "OpenCode", enabled: true,
       config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
@@ -1575,10 +1579,25 @@ describe("OpenCode session variants", () => {
     },
   );
 
+  it.each([["opencode/preview", 0], ["openrouter/vendor/paid:free", 1]] as const)(
+    "uses the catalog price for %s when the session no longer offers it",
+    async (saved, price) => {
+      const priced = parseOpenCodeModelsOutput([
+        model, JSON.stringify({ cost: { input: 0, output: 0 } }),
+        saved, JSON.stringify({ cost: { input: price, output: price } }),
+      ].join("\n"));
+      const f = await fixture({}, {}, priced!);
+      const { done, events } = await f.run({ model: saved });
+      expect(done).toMatchObject({ ok: price === 0 });
+      expect(f.prompted()).toBe(price === 0);
+      expect(events.some((event) => event.type === "runtime.notice")).toBe(price === 0);
+    },
+  );
+
   // Zen retired x-preview-f-free (and the Ox Alpha preview before it);
   // OpenCode answers -32602 "model not found", so a bot that saved it failed
   // every turn in about half a second.
-  it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free"])(
+  it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free", "openrouter/vendor/model:free"])(
     "runs a retired saved model %s on the catalog default and says so once",
     async (retired) => {
       const f = await fixture({ [model]: variantConfig(["low", "high"]) });

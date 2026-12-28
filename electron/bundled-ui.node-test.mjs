@@ -395,11 +395,14 @@ test("a CRLF checkout of main.mjs still matches the bundled-ui wiring", () => {
   assert.match(sourceText(crlf), /function syncBundledUi\(\) \{\n  const onScreen = bundledOrigin\(environmentsState\);/);
 });
 
-test("main draws the bundle for the organization server on screen only, and trusts it for the desktop-UI channels", () => {
+test("main bundles the active organization and a pending Deny, keeping desktop-UI trust active-only", () => {
   const main = sourceText(readFileSync(new URL("./main.mjs", import.meta.url), "utf8"));
-  // only the organization server on screen: protocol.handle takes the whole scheme, Personal never pays for it
+  // Avoid speculative organization loads: protocol.handle takes the whole scheme.
   assert.match(main, /function syncBundledUi\(\) \{\n  const onScreen = bundledOrigin\(environmentsState\);\n  const origins = onScreen \? \[onScreen\] : \[\];/);
-  assert.match(main, /const accounts = serverReady \|\| !app\.isPackaged \? \[rendererOrigin\(\)\] : \[\];/, "no organization page is prepared hidden");
+  assert.match(main, /const accounts = serverReady \|\| !app\.isPackaged \? \[rendererOrigin\(\)\] : \[\];/, "no organization page is warmed speculatively");
+  assert.match(main, /if \(origin !== onScreen && bannerDelivery\.loading\.has\(origin\)\) origins\.push\(origin\);/);
+  assert.match(main, /onAction: bannerDelivery\.deliver,/);
+  assert.match(main, /contexts\.setHome\(rendererOrigin\(\)\);[\s\S]*bannerDelivery\.resume\(\);/);
   assert.match(main, /origin: \(\) => bundledOriginsNow,/);
   // the desktop-UI bridge answers the active one only
   assert.match(main, /currentBundledOrigin = active && bundledOriginsNow\.includes\(active\) \? active : null;\n  setBundledOrigin\(currentBundledOrigin\);/);

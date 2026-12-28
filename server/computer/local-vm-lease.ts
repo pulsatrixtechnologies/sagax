@@ -17,15 +17,15 @@ export class LocalVmLease {
     this.ttlMs = ttlMs;
   }
 
-  current(isBotBusy: (botId: string) => boolean, now = Date.now()): LocalVmLeaseRecord | null {
-    if (this.record && (this.record.expiresAt <= now || !isBotBusy(this.record.botId))) this.record = null;
+  current(isBotBusy: (botId: string, threadId: string) => boolean, now = Date.now()): LocalVmLeaseRecord | null {
+    if (this.record && (this.record.expiresAt <= now || !isBotBusy(this.record.botId, this.record.threadId))) this.record = null;
     return this.record ? { ...this.record } : null;
   }
 
   claim(
     threadId: string,
     botId: string,
-    isBotBusy: (ownerBotId: string) => boolean,
+    isBotBusy: (ownerBotId: string, ownerThreadId: string) => boolean,
     now = Date.now(),
   ): boolean {
     const current = this.current(isBotBusy, now);

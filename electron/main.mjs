@@ -65,6 +65,7 @@ import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
 import { installWindowStatePersistence, readWindowState } from "./window-state-persistence.mjs";
 import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
+import { createBannerDelivery } from "./banner-delivery.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
@@ -863,6 +864,7 @@ const serverSupervisor = createServerSupervisor({
         slog(`recovered server window failed to load: ${error?.message ?? error}`);
       });
     }
+    bannerDelivery.resume();
   },
   onUnavailable() {
     serverReady = false;
@@ -2399,10 +2401,13 @@ function notificationSettingsUrl() {
   return null;
 }
 
-// Native notifications, the Dock bounce and the taskbar flash
-// (electron/desktop-attention.mjs). A click brings the window forward and
-// tells the page which conversation to open. An inline reply (macOS/Windows)
-// sends the text into that chat.
+const bannerDelivery = createBannerDelivery({
+  ipc: ipcMain,
+  pages: () => pageContexts,
+  syncBundle: syncBundledUi,
+  answering: (origin) => origin !== rendererOrigin() || serverReady,
+  allowed: (origin) => !desktopShutdownStarted && notificationOrigins(environmentsState, rendererOrigin(), Boolean(desktopRemoteAccess)).has(origin),
+});
 const desktopAttention = createDesktopAttention({
   platform: process.platform,
   app,
@@ -2418,6 +2423,11 @@ const desktopAttention = createDesktopAttention({
     if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
   },
+  onAction: bannerDelivery.deliver,
+  localAccount: () => ({
+    key: desktopRemoteAccess ? `companion:${desktopRemoteAccess.endpoint}` : runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()),
+    origin: rendererOrigin(),
+  }),
 });
 
 // A nudge on this computer, received or sent: bring the window to the very
@@ -2472,7 +2482,7 @@ ipcMain.on("desktop:notify-withdraw", (event, withdrawKey) => {
 // The app switches by loading the chosen server's own UI (electron/menu.mjs).
 // Only {id, name, origin} is stored here; the session credential is the
 // HttpOnly cookie /pair set for that origin, kept by Chromium's cookie jar.
-const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
+const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, notificationOrigins, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
 let computerSharing;
 const sharingPrompts = new Set();
@@ -2812,15 +2822,8 @@ function refreshApplicationMenu() {
 }
 
 // ── this app's own UI on an organization server (electron/bundled-ui.cjs) ──
-// While an organization server is on screen, every page request to its
-// origin is answered from this app's bundle and its API is passed through
-// untouched: the same UI as on this computer, the server's session and
-// authorization. The handler takes a whole scheme (protocol.handle), so it is
-// installed only while such a server is on screen: Personal and every other
-// page then reach the network natively (measured: the passthrough cost main
-// CPU and latency, and stopped an embedded YouTube video). A hidden
-// organization page keeps its loaded app; it is opened, never prepared
-// hidden, so it always loads through the bundle.
+// protocol.handle intercepts a whole scheme. Serve the active organization
+// and temporarily a hidden one loading for Deny, keeping UI trust active-only.
 const bundledSchemes = new Set();
 let currentBundledOrigin = null;
 let bundledOriginsNow = [];
@@ -2866,6 +2869,9 @@ const watchBriefs = createBriefWatcher({
 function syncBundledUi() {
   const onScreen = bundledOrigin(environmentsState);
   const origins = onScreen ? [onScreen] : [];
+  for (const origin of environmentsModule.bundledOrigins(environmentsState)) {
+    if (origin !== onScreen && bannerDelivery.loading.has(origin)) origins.push(origin);
+  }
   const schemes = new Set(origins.map((origin) => new URL(origin).protocol.slice(0, -1)));
   for (const scheme of bundledSchemes) {
     if (schemes.has(scheme)) continue;
@@ -2886,6 +2892,7 @@ function syncBundledUi() {
   currentBundledOrigin = active && bundledOriginsNow.includes(active) ? active : null;
   setBundledOrigin(currentBundledOrigin);
   watchBriefs(currentBundledOrigin);
+  return origins.every(origin => bundledOriginsNow.includes(origin));
 }
 
 // The floating bots and the Hibou 98 assistant draw from the local server's
@@ -4065,8 +4072,7 @@ function createWindow({ deferNavigation = false } = {}) {
     contexts.setHome(rendererOrigin());
     win.loadURL(DEV_URL);
   }
-  // The other accounts' pages open hidden once this one is up, so the first
-  // switch to them is as instant as the next ones.
+  bannerDelivery.resume();
   win.webContents.once("did-finish-load", () => {
     const timer = setTimeout(() => prepareOtherAccounts(contexts), 3_000);
     timer.unref?.();
@@ -4074,11 +4080,7 @@ function createWindow({ deferNavigation = false } = {}) {
   return win;
 }
 
-/** Open Personal's page hidden when this computer's server runs, so the
- * first switch to it is instant too. An organization server's page is never
- * prepared hidden: it must load through this app's bundle, which is served
- * only while that server is on screen (syncBundledUi). Never in companion
- * client mode (its one page is the remote desktop). */
+/** Only Personal is warmed speculatively. A Deny opens its own page on demand. */
 function prepareOtherAccounts(contexts) {
   if (contexts !== pageContexts || desktopRemoteAccess || desktopShutdownStarted) return;
   const accounts = serverReady || !app.isPackaged ? [rendererOrigin()] : [];

@@ -794,7 +794,7 @@ describe("Webhooks in My profile", () => {
   it("opens the selected app trigger from its folder", async () => {
     await mount("routines", { webhooks: filed });
     await choose("[data-routines-group-by]", "folder");
-    await click('[data-open-trigger="hook-1"]');
+    await click('[data-filed-trigger="hook-1"] [data-card-row-open]');
     expect(view()).toBe("routines-webhooks");
     expect(find('[data-trigger-row="hook-1"] [data-trigger-folder]')).not.toBeNull();
     expect(find('[data-trigger-row="hook-0"] [data-trigger-folder]')).toBeNull();
@@ -830,6 +830,138 @@ describe("Webhooks in My profile", () => {
     await choose("[data-routines-group-by]", "folder");
     expect(find(block + " [data-trigger-folder]")).toBeNull();
     expect(find(block + " [data-routine-folder-empty]")).not.toBeNull();
+  });
+
+  const byFolder = async (extra: Partial<AppState> = {}) => {
+    await mount("routines", { webhooks: filed, ...extra });
+    await choose("[data-routines-group-by]", "folder");
+  };
+  const group = (folder: string) => `[data-routine-group-folder="${folder}"]`;
+  /** Answers PATCH /api/webhooks/:id as the server does, or refuses it. */
+  const answerMoves = (ok = true) => {
+    const patch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.includes("/api/webhooks/")) return new Response("{}", { headers: { "content-type": "application/json" } });
+      if (!ok) return new Response(JSON.stringify({ error: "refused" }), { status: 500, headers: { "content-type": "application/json" } });
+      const hook = state.webhooks.find((item) => url.endsWith(item.id))!;
+      const { folder } = JSON.parse(String(init?.body)) as { folder: string | null };
+      return new Response(JSON.stringify({ webhook: { ...hook, folder: folder ?? undefined } }), { headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", patch);
+    return patch;
+  };
+  const frames = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 60)); }); };
+
+  it("keeps the keyboard on the trigger's select after a move, in the folder it went to", async () => {
+    await byFolder();
+    answerMoves();
+    const select = '[data-trigger-folder="hook-0"]';
+    find(select)!.focus();
+    await choose(select, "Clients");
+    await frames();
+    const moved = find(`${group("Clients")} ${select}`);
+    expect(moved).not.toBeNull();
+    expect(document.activeElement).toBe(moved);
+  });
+
+  it("puts the keyboard on the folder's header when the folder it went to is folded", async () => {
+    await byFolder({ routines: [routines[0]!, routine("c", "Client check", { folder: "Clients" })] });
+    await click(`${group("Clients")} [data-group-toggle]`);
+    answerMoves();
+    find('[data-trigger-folder="hook-0"]')!.focus();
+    await choose('[data-trigger-folder="hook-0"]', "Clients");
+    await frames();
+    expect(document.activeElement).toBe(find(`${group("Clients")} [data-group-toggle]`));
+  });
+
+  it("does not disable the select while it saves", async () => {
+    await byFolder();
+    let answer!: (response: Response) => void;
+    vi.stubGlobal("fetch", () => new Promise<Response>((done) => { answer = done; }));
+    await choose('[data-trigger-folder="hook-0"]', "Clients");
+    const select = find<HTMLSelectElement>('[data-trigger-folder="hook-0"]')!;
+    expect(select.disabled).toBe(false);
+    expect(select.getAttribute("aria-busy")).toBe("true");
+    expect(select.value).toBe("Clients");
+    await act(async () => { answer(new Response("{}", { status: 500 })); });
+    await settle();
+  });
+
+  it("names the trigger's own folder even when the folder list does not hold it yet", async () => {
+    await byFolder({ webhooks: filed.map((hook) => ({ ...hook, folder: "Weekly digests" })) });
+    expect(all("[data-trigger-folder]").map((node) => (node as HTMLSelectElement).value)).toEqual(["Weekly digests", "Weekly digests"]);
+  });
+
+  it("says a failed save once, beside the control, in the folder view and in the options", async () => {
+    await byFolder();
+    answerMoves(false);
+    await choose('[data-trigger-folder="hook-0"]', "Clients");
+    expect(find('[data-filed-trigger="hook-0"] [role="alert"]')?.textContent).toBe("Could not change the folders.");
+    expect(find<HTMLSelectElement>('[data-trigger-folder="hook-0"]')?.value).toBe("Reports");
+    expect(sent.filter((action) => action.type === "error")).toEqual([]);
+    answerMoves();
+    await choose('[data-trigger-folder="hook-0"]', "Clients");
+    expect(find('[data-filed-trigger="hook-0"] [role="alert"]')).toBeNull();
+
+    await mount("routines-webhooks", { webhooks: filed });
+    await click('[data-trigger-row="hook-0"] [data-card-row-open]');
+    answerMoves(false);
+    await choose('[data-trigger-row="hook-0"] [data-trigger-folder]', "Clients");
+    expect(find('[data-trigger-row="hook-0"] [role="alert"]')?.textContent).toBe("Could not change the folders.");
+  });
+
+  it("draws triggers as rows of the routines' card, before or after them as Customize says", async () => {
+    await byFolder();
+    const rows = () => [...find(`${group("Reports")} [data-routine-rows-card]`)!.children].map((row) => row.getAttribute("data-filed-trigger") ?? row.getAttribute("data-routine-id"));
+    expect(rows()).toEqual(["hook-1", "hook-0", "r1"]);
+    expect(find('[data-filed-trigger="hook-1"] [data-bot-profile-state]')?.textContent).toMatch(/ · Ada$/);
+    localStorage.setItem("sagax.triggerFolders.position.v1", "end");
+    await byFolder();
+    expect(rows()).toEqual(["r1", "hook-1", "hook-0"]);
+  });
+
+  it("counts routines and triggers in words", async () => {
+    await byFolder({ webhooks: [filed[0]!, { ...filed[1]!, folder: "Clients" }] });
+    expect(find(`${group("Reports")} [data-group-count]`)?.textContent).toBe("1 routine · 1 trigger");
+    expect(find(`${group("Clients")} [data-group-count]`)?.textContent).toBe("1 trigger");
+    await byFolder();
+    expect(find(`${group("Reports")} [data-group-count]`)?.textContent).toBe("1 routine · 2 triggers");
+  });
+
+  it("offers pause and resume only in a folder that holds a routine", async () => {
+    await byFolder({ webhooks: filed.map((hook) => ({ ...hook, folder: "Clients" })) });
+    await click(`${group("Clients")} [data-group-menu]`);
+    expect(all("[data-routine-folder-action]").map((item) => item.dataset.routineFolderAction)).toEqual(["rename", "delete"]);
+    await byFolder();
+    await click(`${group("Reports")} [data-group-menu]`);
+    expect(all("[data-routine-folder-action]").map((item) => item.dataset.routineFolderAction)).toEqual(["rename", "pause", "delete"]);
+  });
+
+  it("lists a trigger taken out of its folder under No folder", async () => {
+    await byFolder();
+    answerMoves();
+    await choose('[data-trigger-folder="hook-0"]', "");
+    expect(find(`${group("")} [data-filed-trigger="hook-0"]`)).not.toBeNull();
+  });
+
+  it("says that a deleted folder's triggers have no folder now", async () => {
+    await byFolder();
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ folders: ["Clients"], routines: [], undo: { botId: "ada", folders: ["Reports", "Clients"], routines: [], triggers: { folder: "Reports", ids: ["hook-0"] } } }), { headers: { "content-type": "application/json" } }));
+    await click(`${group("Reports")} [data-group-menu]`);
+    await click('[data-routine-folder-action="delete"]');
+    expect(find("[data-routine-folder-notice]")?.textContent).toContain("Its routines and triggers have no folder now.");
+  });
+
+  it("finds triggers by their bot's name, as it finds its routines", async () => {
+    await byFolder({ webhooks: [filed[0]!, { ...filed[1]!, botId: "nimbus" }], routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
+    await type("[data-routines-search]", "nimbus");
+    expect(all("[data-filed-trigger]").map((row) => row.dataset.filedTrigger)).toEqual(["hook-1"]);
+  });
+
+  it("does not call a folder empty when a search hides its triggers", async () => {
+    await byFolder({ webhooks: filed.map((hook) => ({ ...hook, folder: "Clients" })) });
+    await type("[data-routines-search]", "morning");
+    expect(find("[data-routine-folder-empty]")).toBeNull();
+    expect(find(group("Clients"))).toBeNull();
   });
 
   it("offers each trigger its own bot's folders in advanced options", async () => {

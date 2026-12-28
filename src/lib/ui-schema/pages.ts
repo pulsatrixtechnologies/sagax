@@ -1,11 +1,11 @@
 import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
 
 export const PAGE_MAP = {
-  chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "appForm", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptParts", "keptTools", "keptBulk", "keptRow", "diagramTools"],
+  chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "appForm", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptParts", "keptTools", "keptBulk", "keptRow", "diagramTools", "pdfTools"],
   shell: ["sidebar", "places", "inbox"],
   bot: ["page", "sections", "buttons", "folders"],
   settings: ["rail", "general", "header", "security", "account", "usage", "apps", "applicationGrant"],
-  work: ["routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
+  work: ["teamMenu", "routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
   windows: ["record", "connections"],
   surfaces: ["page", "browser", "computer"],
   phone: ["chat", "sidebar", "bot"],
@@ -24,6 +24,7 @@ export const ZONE_AREAS = {
   appConnections: "windows.connections",
   drawing: "surfaces.page",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
+  teamMenu: "work.teamMenu",
   routineNotice: "chat.routineNotice",
   inbox: "shell.inbox",
   waitingActions: "chat.waitingActions", appForm: "chat.appForm",
@@ -33,7 +34,7 @@ export const ZONE_AREAS = {
   keptTools: "chat.keptTools",
   keptBulk: "chat.keptBulk",
   keptRow: "chat.keptRow",
-  videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
+  videoTools: "chat.videoTools", diagramTools: "chat.diagramTools", pdfTools: "chat.pdfTools",
   composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library",
   conversationHeader: "chat.header",
   sidebar: "shell.sidebar",

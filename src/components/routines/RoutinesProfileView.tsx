@@ -51,7 +51,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
   // the page keeps the name of its place in a column of places (#10941)
   const places = useInterfaceLayout().left === "places";
   const {
-    onOpenRoom, state, dispatch, advanced, routinesOnly, newMenuRef, navMenuRef, section, scoped,
+    onOpenRoom, state, dispatch, advanced, routinesOnly, filedTriggers, newMenuRef, navMenuRef, section, scoped,
     botFilter, setBotFilter, routineFilter, setRoutineFilter, statusFilter, setStatusFilter, calls, setSelected,
     error, setError, visibleBots, scopedRoutines, scopedRuns, botChoices, running, unseenFailures,
     filteredRoutines, inFlightRuns, filteredRuns, routineOwnerOf, clearLogs, rowMenu, setRowMenu, renamingId, setRenamingId, viewerId,
@@ -204,7 +204,7 @@ export function RoutinesProfileView({ m, chrome }: { m: RoutinesPageModel; chrom
         <PageBody data-routines-body="list">
           <RoutineAwayBanner routines={state.routines} dispatch={dispatch} />
           <RoutineFolderMenuNotice control={folders} />
-          <RoutinesProfileList routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} allRoutines={state.routines} trendRuns={state.routineTrendRuns}
+          <RoutinesProfileList webhooks={filedTriggers} routines={filteredRoutines} runs={botFilter === "all" ? scopedRuns : scopedRuns.filter((run) => run.botId === botFilter)} allRoutines={state.routines} trendRuns={state.routineTrendRuns}
             bots={state.bots} viewerPrincipalId={viewerId} loading={loading && filteredRoutines.length === 0} error={loadError}
             inFlightRuns={inFlightRuns} query={query} period={period} groupBy={groupBy} calls={shownCalls}
             onOpen={openRoutine} onOpenRun={openRun} onOpenCall={openCall} onRowMenu={(routine, at, trigger) => setRowMenu({ routine, x: at.x, y: at.y, trigger })}

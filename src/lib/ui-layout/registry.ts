@@ -214,6 +214,17 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  teamMenu: {
+    id: "teamMenu",
+    labelKey: "teamMap.addAria",
+    components: [
+      { id: "create", labelKey: "team.create", hideable: true, fixed: false },
+      { id: "import", labelKey: "pluginTeam.menu", hideable: true, fixed: false },
+      { id: "computer", labelKey: "teamMap.unattendedComputer", hideable: true, fixed: false },
+      { id: "vm", labelKey: "teamMap.localVm", hideable: true, fixed: false },
+      { id: "removeEmpty", labelKey: "team.removeEmpty", hideable: true, fixed: false },
+    ],
+  },
   routineNotice: {
     id: "routineNotice",
     labelKey: "routines.status.missed",
@@ -525,6 +536,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "keptRow", labelKey: "kept.keptRow",
     components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
   },
+  pdfTools: {
+    id: "pdfTools",
+    labelKey: "attach.pdfDocument",
+    components: [
+      { id: "print", labelKey: "pdf.print" },
+      { id: "open", labelKey: "pdf.openDefault" },
+      { id: "save", labelKey: "pdf.save" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",
@@ -586,6 +606,7 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
+  if (zoneId === "teamMenu") return ZONE_REGISTRY.teamMenu.components.map(item => item.id);
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

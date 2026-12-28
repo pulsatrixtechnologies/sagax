@@ -6,7 +6,7 @@ vi.mock("@/state/store", () => ({ api }));
 
 import { PERSONAL_SECTIONS_KEY, parsePersonalSections, readPersonalSections, writePersonalSections, EMPTY_PERSONAL_SECTIONS } from "./personal-sections";
 import { SECTION_PARENTS_KEY, parentOf, readSectionParents, writeSectionParents, EMPTY_SECTION_PARENTS } from "./section-tree";
-import { createTeam, deleteTeam, moveBotToTeam, setTeamParent, teamNames, type TeamWriteContext } from "./team-writes";
+import { createTeam, deleteEmptyTeams, emptyTeams, deleteTeam, moveBotToTeam, setTeamParent, teamNames, type TeamWriteContext } from "./team-writes";
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -130,4 +130,44 @@ describe("team writes: move bot (#2045)", () => {
     expect(await moveBotToTeam(ctx, "a1", "Equipe B")).toBeNull();
     expect(api).not.toHaveBeenCalled();
   });
+});
+
+it("keeps rooms, archived bots and assigned computers out of cleanup", () => {
+  expect(emptyTeams(["A", "B", "C", "D"], {}, [{ section: " A " }], [{ section: "B" }], [{ section: "C" }])).toEqual(["D"]);
+});
+
+it("rechecks personal folders and repairs nesting in one edit", async () => {
+  writePersonalSections({ sections: [
+    { name: "A", items: [] }, { name: "B", items: [] }, { name: "C", items: ["group:g"] },
+  ] });
+  writeSectionParents({ parents: { B: "A", C: "B" } });
+  await deleteEmptyTeams(context(), ["A", "B", "C"]);
+  expect(readPersonalSections()?.sections).toEqual([{ name: "C", items: ["group:g"] }]);
+  expect(readSectionParents().parents).toEqual({});
+  expect(api).not.toHaveBeenCalled();
+});
+
+it("only detaches teams actually removed by the server", async () => {
+  const ctx = context({ orgMode: false });
+  writeSectionParents({ parents: { A: "Root", B: "Root" } });
+  api.mockResolvedValueOnce({ removed: ["A"], sections: ["Root", "B"] });
+  await deleteEmptyTeams(ctx, ["A", "B"]);
+  expect(readSectionParents().parents).toEqual({ B: "Root" });
+  expect(ctx.dispatch).toHaveBeenCalledWith({ type: "sections", sections: ["Root", "B"] });
+});
+
+it("offers no cleanup for teams with only cloud computers, shared content or settings", () => {
+  expect(emptyTeams(["Desk", "Brief", "Notes", "Tuned"], {
+    Desk: { computer: true }, Brief: { instructions: true }, Notes: { memory: true }, Tuned: { settings: true },
+  })).toEqual([]);
+});
+
+it("keeps the personal folder and parent when the server finds new instructions", async () => {
+  writePersonalSections({ sections: [{ name: "A", items: [] }, { name: "B", items: [] }] });
+  writeSectionParents({ parents: { A: "Root" } });
+  api.mockResolvedValueOnce({ removed: [], sections: ["A"], occupancy: { A: { instructions: true } } });
+  const result = await deleteEmptyTeams(context({ serverSections: ["A"] }), ["A", "B"]);
+  expect(result.removed).toEqual(["B"]);
+  expect(readPersonalSections()?.sections).toEqual([{ name: "A", items: [] }]);
+  expect(readSectionParents().parents).toEqual({ A: "Root" });
 });

@@ -4,6 +4,7 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  teamMenu: { create: [6, 6, 214, 32], import: [6, 40, 214, 32], computer: [6, 74, 214, 32], vm: [6, 108, 214, 32], removeEmpty: [6, 142, 214, 32] },
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
   inbox: { requests: [8, 0, 404, 312], messages: [8, 318, 404, 88], work: [8, 412, 404, 64], empty: [8, 0, 404, 64] },
   appForm: {
@@ -31,6 +32,7 @@ export const boxes = {
   keptTools: { resend: [0, 0, 78, 28], download: [82, 0, 28, 28], remove: [114, 0, 62, 28] },
   keptBulk: { choose: [0, 0, 62, 28], download: [70, 0, 126, 28], resend: [204, 0, 100, 28] },
   keptRow: { name: [0, 0, 430, 20], cause: [0, 20, 430, 18] },
+  pdfTools: { print: [0, 0, 28, 28], open: [32, 0, 140, 28], save: [176, 0, 110, 28] },
   diagramTools: { expand: [0, 0, 70, 20], source: [74, 0, 98, 20], save: [176, 0, 88, 20], copy: [268, 0, 50, 20] },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],

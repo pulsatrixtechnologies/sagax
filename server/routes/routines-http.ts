@@ -14,7 +14,7 @@ import type { RunAsChooser, RunAsPerson } from "../routines/routine-run-as.ts";
 import { runAsOptions } from "../routines/routine-run-as.ts";
 import {
   redactRun, sharedRun,
-  parseRoutineScopeQuery,
+  matchesFacts, parseRoutineScopeQuery,
   routineRunClearable,
   routineRunsSeenAnswer,
   routineScopeRefusal,
@@ -52,6 +52,8 @@ export interface RoutinesHttpDeps {
    * the run's record keeps only its start. */
   fullReport?(run: RoutineRun): string | undefined;
   listFolders(): Record<string, string[]>;
+  /** The bots that have a webhook or an app trigger, filed or not. */
+  triggerBots?(): string[];
   /** #4098: each bot's stored outcomes in order. Absent on older managers. */
   listOutcomes?(): Record<string, import("../../shared/outcomes.ts").OutcomeRecord[]>;
   normalizeBody?(body: unknown, routine: { id: string; botId: string; runAs?: string }): Promise<unknown>;
@@ -165,13 +167,14 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       const placeOf = (listed: Routine) => {
         try { return deps.runPlace?.(listed) ?? null; } catch { return null; }
       };
+      const scope = deps.scopeDeps(auth, visible, viewerId);
       const listing = scopedRoutineListing(
         query,
         caller,
         deps.listRoutines(),
         runs,
         {
-          ...deps.scopeDeps(auth, visible, viewerId),
+          ...scope,
           invited,
           // #3581: only the run window requests the full report alongside the clipped output.
           fullReport: url.searchParams.get("run") ? deps.fullReport : undefined,
@@ -179,11 +182,12 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         },
       );
       const listedBots = new Set(listing.routines.map((row) => row.bot.id));
-      const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) =>
-        (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));
-      const outcomes = Object.fromEntries(Object.entries(deps.listOutcomes?.() ?? {}).filter(([botId]) =>
-        (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));
-      return json(res, 200, { ...listing, folders, ...(Object.keys(outcomes).length ? { outcomes } : {}) });
+      const shownBot = (botId: string) => (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId));
+      const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) => shownBot(botId)));
+      const outcomes = Object.fromEntries(Object.entries(deps.listOutcomes?.() ?? {}).filter(([botId]) => shownBot(botId)));
+      // Triggers come from the viewer's own feed. Match the bot itself, independently of any routine's runAs.
+      const triggerBotIds = [...new Set([...Object.keys(folders), ...(deps.triggerBots?.() ?? []).filter(shownBot)])].filter(botId => matchesFacts(query, botId, scope.facts({ botId })));
+      return json(res, 200, { ...listing, folders, triggerBotIds, ...(Object.keys(outcomes).length ? { outcomes } : {}) });
     }
 
     if (path === "/api/routines" && method === "POST") {

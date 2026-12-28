@@ -700,8 +700,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         if (!prefix && !inline && excluded(name)) { reconnect.path(name); continue; }
         if (!prefix && current && name === "bots.json") continue;
         const path = prefix ? `${prefix}/${name}` : inline ? "bots.json" : name;
-        // At-rest replacement files never enter backups. A save's own temp file
-        // is renamed onto the real name a moment later, so it is not a copy.
+        // At-rest replacements and a save's temp file never enter a backup.
         if (isAtRestTemp(name) || isAtomicSaveTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
@@ -723,11 +722,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         if (confidentialBackupPath(path, confidential, confidentialAttachments) || confidentialPagePath(path, keptPages)) continue;
         if (confidentialEngineSessionPath(path, engineKeys)) continue;
         if (!validRelative(path)) throw new Error("A workspace filename cannot be safely restored on supported platforms.");
-        let source = join(directory, name);
-        // Listed, then removed or renamed by a save before this look.
-        const found = lstatSync(source, { throwIfNoEntry: false });
-        if (!found) continue;
-        let stat = found;
+        let source = join(directory, name), stat = lstatSync(source, { throwIfNoEntry: false });
+        if (!stat) continue;
         // an engine database is copied as a scrubbed snapshot (below), which
         // already holds what its journal committed
         const sidecarOf = engineKeys.size || forgotten ? databaseSidecarOf(path) : null;

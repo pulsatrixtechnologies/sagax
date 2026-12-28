@@ -58,11 +58,16 @@ export function effectiveRoomTurnTimeoutMinutes(
  * Requests pair opened→resolved per thread, but resolves can also arrive
  * for cards this turn never opened (stale cleanup after an interrupt), so
  * the count clamps at zero instead of trusting perfect pairing.
+ * Each request id is one card: answering one leaves the others holding the
+ * clock, and the same id opened twice is still one card.
  */
 export class RoomTurnDeadline {
   private remainingMs: number;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private openRequests = 0;
+  /** In-process waits with no request id (setWaitingOnHuman). */
+  private anonymous = 0;
+  /** Open cards by request id. */
+  private requestIds = new Set<string>();
   private stopped = false;
   private fired = false;
   private armedAt = 0;
@@ -81,18 +86,42 @@ export class RoomTurnDeadline {
     this.arm();
   }
 
-  /** request.opened → true (a person is deciding; hold however long they take),
-   * request.resolved → false (the budget resumes where it left off). */
+  /** A wait with no request id. true opens one, false closes one. The budget
+   * resumes where it left off only when no card remains. */
   setWaitingOnHuman(waiting: boolean): void {
     if (this.stopped || this.fired) return;
-    if (waiting) {
-      const wasIdle = this.openRequests === 0;
-      this.openRequests += 1;
-      if (wasIdle) this.hold();
-    } else if (this.openRequests > 0) {
-      this.openRequests -= 1;
-      if (this.openRequests === 0) this.arm();
-    }
+    const before = this.held();
+    if (waiting) this.anonymous += 1;
+    else if (this.anonymous > 0) this.anonymous -= 1;
+    else return;
+    this.apply(before);
+  }
+
+  /** One open card. The same id sent again does not add a second wait. */
+  requestOpened(requestId: string): void {
+    if (this.stopped || this.fired) return;
+    const before = this.held();
+    this.requestIds.add(requestId);
+    this.apply(before);
+  }
+
+  /** This card was answered. A card this turn never opened changes nothing. */
+  requestSettled(requestId: string): void {
+    if (this.stopped || this.fired) return;
+    if (!this.requestIds.has(requestId)) return;
+    const before = this.held();
+    this.requestIds.delete(requestId);
+    this.apply(before);
+  }
+
+  private held(): boolean {
+    return this.anonymous > 0 || this.requestIds.size > 0;
+  }
+
+  private apply(before: boolean): void {
+    const now = this.held();
+    if (!before && now) this.hold();
+    else if (before && !now) this.arm();
   }
 
   /** The turn settled — cancel whatever remains. Idempotent. */
@@ -117,7 +146,7 @@ export class RoomTurnDeadline {
   }
 
   private arm(): void {
-    if (this.stopped || this.fired || this.openRequests > 0) return;
+    if (this.stopped || this.fired || this.held()) return;
     if (this.remainingMs <= 0) {
       this.expired();
       return;

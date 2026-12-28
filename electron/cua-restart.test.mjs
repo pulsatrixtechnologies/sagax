@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHelperRestarts, followLinuxConnection, HELPER_KEEPS_CRASHING, HELPER_RESTARTING, RESTART_WAITS_MS } from "./cua-restart.mjs";
+import { createHelperRestarts, followLinuxConnection, linuxRestartResult, HELPER_KEEPS_CRASHING, HELPER_RESTARTING, RESTART_WAITS_MS } from "./cua-restart.mjs";
 
 afterEach(() => vi.useRealTimers());
 
@@ -82,6 +82,27 @@ describe("restarting a helper that dies", () => {
 
 describe("following the Linux runtime", () => {
   const spies = () => ({ started: vi.fn(), exited: vi.fn() });
+
+  it("cancels a queued restart when the helper becomes ready", async () => {
+    const { keeper, calls } = restarts();
+    keeper.exited("exit 1");
+    followLinuxConnection(keeper, { status: "ready" });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("restarts on handshake timeout and stops when the portal needs attention", async () => {
+    const { keeper, calls } = restarts({
+      back: (attempt) => linuxRestartResult({
+        status: "error",
+        reasonCode: attempt === 1 ? "daemon-start-timeout" : "wayland-portal-unavailable",
+      }),
+    });
+    followLinuxConnection(keeper, { status: "error", reasonCode: "handshake-timeout" });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(calls).toHaveLength(2);
+    expect(linuxRestartResult({ status: "ready" })).toBe(true);
+  });
 
   it("counts a died daemon as an exit and a ready one as started", () => {
     const restarts = spies();

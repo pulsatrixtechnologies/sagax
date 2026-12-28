@@ -30,6 +30,7 @@ import { acceptWidgetOpen } from "@/lib/sandboxed-open";
 import { ASK_QUIET_BUTTON } from "./AskCard";
 import { BlockActions } from "./BlockActions";
 import { WidgetHost } from "./WidgetHost";
+import { observeContentTheme } from "@/lib/content-theme-observer";
 import { readWidgetTheme, WIDGET_CORE_TOKENS, WIDGET_THEME_MESSAGE, widgetFontFace, type WidgetTheme } from "@/lib/widget-kit";
 
 const DEFAULT_HEIGHT = 120;
@@ -42,10 +43,6 @@ function widgetThemeKey(element: Element): string {
   const style = getComputedStyle(element);
   return JSON.stringify([WIDGET_CORE_TOKENS.map((name) => style.getPropertyValue(name)), { ...document.documentElement.dataset }]);
 }
-
-/** What else changes the look of the whole app: the color, its intensity and
- * texture, the font, more contrast. */
-const ROOT_LOOK_ATTRIBUTES = ["data-skin-tint", "data-skin-depth", "data-skin-texture", "data-font", "data-contrast", "data-reduced-motion"];
 
 /** The widget theme of the skin `ref` sits in, kept current: a skin change
  * anywhere (data-skin, class or data-theme) is read again. */
@@ -63,8 +60,16 @@ export function useWidgetTheme(ref: RefObject<Element | null>): WidgetTheme {
     read();
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin", "class", "data-theme", ...ROOT_LOOK_ATTRIBUTES] });
-    return () => observer.disconnect();
+    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin", "class", "data-theme"] });
+    // A palette, shadow or spacing edit need not change any core token.
+    const stop = observeContentTheme(document, () => {
+      last = "";
+      read();
+    });
+    return () => {
+      stop();
+      observer.disconnect();
+    };
   }, [ref]);
   return theme;
 }

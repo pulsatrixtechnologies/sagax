@@ -9,6 +9,11 @@
 // one grid decided once per tick, carried while on time like the engine's own
 // waits, so the motion and its rate do not change.
 
+// Wake early enough to request the next display frame. Subtracting this
+// margin from every interval instead makes the clock run at 34 Hz (#10874).
+export const SMALL_FRAME_S = 1 / 30;
+const WAKE_LEAD_S = 0.004;
+
 export interface SmallCadence {
   /** Whether the small mascots draw on the clock's tick at `time`: the first of them the tick reaches decides for all. */
   draws(time: number, now: number): boolean;
@@ -67,7 +72,7 @@ export function createSmallCadence(frameS: number, earlyS: number, clock: SmallC
         timer: clock.setTimer(() => {
           wake = null;
           clock.wake();
-        }, Math.max(0, (at - clock.now()) * 1000)),
+        }, Math.max(0, (at - WAKE_LEAD_S - clock.now()) * 1000)),
       };
     },
   };

@@ -1,3 +1,4 @@
+import { ADPCM_MIME, compressTurn } from "../../../shared/voice-adpcm";
 import { transcriptWords } from "../../../shared/voice-note-words";
 // The voice bar's calls to the server (server/voice/voice-mode.ts). Same origin,
 // session cookie: the xAI key stays on the server and never reaches here.
@@ -491,6 +492,8 @@ export function voiceModeListenUrl(botId: string, language: string, threadId?: s
  * transcriber tries once more, then tells the person). */
 export const TRANSCRIBE_TIMEOUT_MS = 20_000;
 
+const wavOnlyOrigins = new Set<string>();
+
 export async function transcribeVoiceMode(...args: Parameters<typeof transcribeVoiceClip>): Promise<string> {
   return (await transcribeVoiceClip(...args)).text;
 }
@@ -513,12 +516,21 @@ export async function transcribeVoiceClip(
   else signal?.addEventListener("abort", forward, { once: true });
   const timer = setTimeout(() => controller.abort(new Error("the voice service did not answer")), timeoutMs);
   try {
-    const res = await fetch(`${base(botId)}/transcribe?${query}`, {
+    const send = (body: Blob) => fetch(`${base(botId)}/transcribe?${query}`, {
       method: "POST",
-      headers: { "content-type": audio.type || "audio/wav" },
-      body: audio,
+      headers: { "content-type": body.type || "audio/wav" },
+      body,
       signal: controller.signal,
     });
+    const origin = globalThis.location?.origin ?? "http://localhost";
+    const packed = !wavOnlyOrigins.has(origin) && audio.type === "audio/wav" && audio.size > 44 && typeof audio.arrayBuffer === "function"
+      ? compressTurn(await audio.arrayBuffer()) : null;
+    controller.signal.throwIfAborted();
+    let res = await send(packed ? new Blob([packed], { type: ADPCM_MIME }) : audio);
+    if (packed && res.status === 415) {
+      wavOnlyOrigins.add(origin);
+      res = await send(audio);
+    }
     if (!res.ok) throw await failure(res);
     noteVoiceKeyHeaders(res.headers);
     const body = (await res.json()) as { text?: string; words?: unknown };

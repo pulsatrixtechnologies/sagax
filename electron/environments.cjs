@@ -612,6 +612,15 @@ function allowedOrigins(state, localOrigin) {
   return new Set([localOrigin, ...state.environments.map((e) => e.origin).filter(Boolean)]);
 }
 
+/** The accounts whose own notification may be answered: those this app opens
+ * in its current mode. Server mode keeps Personal and its server (withActive);
+ * a companion window only has the computer it mirrors, at the local address. */
+function notificationOrigins(state, localOrigin, companion = false) {
+  if (companion) return new Set([localOrigin]);
+  const locked = serverModeEnvironment(state);
+  return locked ? new Set([localOrigin, locked.origin]) : allowedOrigins(state, localOrigin);
+}
+
 /** Remote environment the desktop bridge should serve: server-mode org, or
  * the active paired non-organization workspace (#4856). Never Local. */
 function bridgeEnvironment(environmentsState) {
@@ -632,6 +641,7 @@ module.exports = {
   activeLocalDataDir,
   activeRemote,
   allowedOrigins,
+  notificationOrigins,
   bootEnvironmentDir,
   bundledOrigin,
   bundledOrigins,

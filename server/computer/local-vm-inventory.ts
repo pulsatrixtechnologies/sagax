@@ -7,6 +7,7 @@ import {
   type Runtime,
 } from "./container-computer.ts";
 import { desktopSharedFolder } from "./desktop-shared-folder.ts";
+import { desktopExists } from "./local-vm-target.ts";
 
 export type LocalVmDestination = "auto" | "cloud" | "vm" | "local" | "browser" | "off";
 
@@ -26,13 +27,14 @@ export interface LocalVmInventoryEntry {
   name: string;
   destination: LocalVmDestination;
   /** missing: only the folder saved for the desktop remains (#9879). */
-  container: "running" | "stopped" | "missing";
+  container: "running" | "stopped" | "missing" | "unknown";
   managed: boolean;
   ready: boolean;
   problem: string | null;
   inUse: boolean;
   /** The one host path here: the folder the person chose for this desktop. */
   sharedFolder: string | null;
+  sharedMount?: { guest: string; access: "read" | "edit" };
 }
 
 /** Idle cleanup is destructive. An exact derived name alone is not ownership:
@@ -105,10 +107,13 @@ export function localVmInventoryEntry(
     name: bot.name,
     destination: bot.computer ?? "auto",
     container: status.container,
-    managed: status.managed || status.container === "missing",
+    managed: status.managed || !desktopExists(status),
     ready: status.ready,
     problem: status.problem,
     inUse,
     sharedFolder: status.shared_folder ?? null,
+    ...(status.shared_folders?.[0] ? { sharedMount: {
+      guest: status.shared_folders[0].guest, access: status.shared_folders[0].access,
+    } } : {}),
   };
 }

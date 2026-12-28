@@ -30,7 +30,7 @@ describe("resolveTailcatBinary", () => {
   });
 
   it("prefers the shipped binary over Homebrew, and Homebrew when the app did not ship one", () => {
-    const bundled = "/Applications/Sagax.app/Contents/Resources/tailcat/tailcat";
+    const bundled = join("/Applications/Sagax.app/Contents/Resources", "tailcat", "tailcat");
     const homebrew = "/opt/homebrew/bin/tailcat";
     const present = new Set([bundled, homebrew]);
     const found = resolveTailcatBinary({
@@ -77,7 +77,7 @@ describe("resolveTailcatBinary", () => {
   });
 
   it("uses a staged checkout copy before PATH, and an absolute override before either", () => {
-    const staged = "/repo/dist-native/tailcat/darwin-arm64/tailcat";
+    const staged = join("/repo", "dist-native", "tailcat", "darwin-arm64", "tailcat");
     const override = "/opt/sagax/tailcat";
     expect(resolveTailcatBinary({
       env: { PATH: `${GUI_PATH}:/opt/homebrew/bin`, SAGAX_TAILCAT_PATH: override },

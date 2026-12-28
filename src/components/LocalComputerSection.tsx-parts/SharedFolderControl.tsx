@@ -61,22 +61,22 @@ export function SharedFolderControl({ folder, busy, disabled, desktop, onSave }:
 }
 
 /** What the desktop may read now, in words. */
-export function SharedFolderText({ folder, guestPath }: { folder: string | null; guestPath: string }) {
+export function SharedFolderText({ folder, guestPath, editable }: { folder: string | null; guestPath: string; editable?: boolean }) {
   if (!folder) return <>{t("vm.sharedFolder.none")}</>;
   return (
     <>
       <span className="block break-all font-mono text-ink" data-shared-folder-path="">{folder}</span>
-      <span className="block">{t("vm.sharedFolder.on", { path: guestPath })}</span>
+      <span className="block">{t(editable ? "desktopFolders.writable" : "vm.sharedFolder.on", { path: guestPath })}</span>
     </>
   );
 }
 
-export function SharedFolderRow({ guestPath, ...control }: Parameters<typeof SharedFolderControl>[0] & { guestPath: string }) {
+export function SharedFolderRow({ editable, guestPath, ...control }: Parameters<typeof SharedFolderControl>[0] & { guestPath: string; editable?: boolean }) {
   return (
     <DescribedRow
       label={t("vm.sharedFolder.title")}
       rowId="localVmSharedFolder"
-      description={<SharedFolderText folder={control.folder} guestPath={guestPath} />}
+      description={<SharedFolderText editable={editable} folder={control.folder} guestPath={guestPath} />}
     >
       <SharedFolderControl {...control} />
     </DescribedRow>

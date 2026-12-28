@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef } from "react";
 
+import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -10,7 +11,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { PLACES, type PlaceId } from "@/lib/places";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions";
+import { layoutPieces, visibilityOnly, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -32,8 +33,14 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchTiles: "settings.searchTiles",
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
+  triggerFolders: "routines.group.folder",
   routineStatistics: "settings.routineStatistics",
+  routineCalendarView: "connectApps.capabilities.calendar",
+  calendarWaits: "settings.calendarWaits",
+  calendarCheckBacks: "settings.calendarCheckBacks",
+  dockQuestions: "settings.dockQuestions.title",
   approvalLine: "settings.approvalLine",
+  bannerDeny: "settings.bannerDeny",
   jumpLatest: "settings.jumpLatest",
   followUpSuggestions: "widget.aria.suggestions",
 };
@@ -41,15 +48,15 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
-  const vertical = id === "searchFilters" || id === "routineStatistics";
+  const vertical = id === "searchFilters" || id === "routineStatistics" || id === "triggerFolders";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(PIECE_LABELS[id])}
+    {id === "triggerFolders" ? `${t("routines.webhooks")} · ` : ""}{t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
-      <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      <option value="start">{id === "dockQuestions" ? t("settings.dockQuestions.docked") : visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
       {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
-      <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
-      <option value="hidden">{t("ui.customize.hidden")}</option>
+      {!visibilityOnly(id) && <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>}
+      <option value="hidden">{id === "dockQuestions" ? t("settings.dockQuestions.inline") : t("ui.customize.hidden")}</option>
     </select>
   </label>;
 }
@@ -82,7 +89,9 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.
+  const dialog = useActiveDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!api.active || typeof document === "undefined") return;
     const root = document.documentElement;
@@ -97,7 +106,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       delete root.dataset.uiCustomizeActive;
       root.style.removeProperty("--ui-customize-chrome");
     };
-  }, [api.active]);
+  }, [api.active, dialog]);
 
   if (!api.active) return null;
   const split = layout.search === "split";
@@ -112,7 +121,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
       <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · {t("routines.title")} · </>}{t("settings.group.conversation")}</summary>
+        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
         {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
       </details>
       {hiddenEntries.length > 0 && (
@@ -131,7 +140,12 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
                 <button
                   type="button"
                   data-ui-customize-restore={row.id}
-                  onClick={() => api.restore(row.zoneId, row.id)}
+                  onClick={event => {
+                    api.restore(row.zoneId, row.id);
+                    if (row.zoneId === "teamMenu" && event.detail === 0) {
+                      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus());
+                    }
+                  }}
                   className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
                 >
                   {t("ui.customize.restore")}
@@ -148,9 +162,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         )}
       >
         <button
+          ref={resetRef}
           type="button"
           data-ui-customize-reset=""
-          onClick={() => api.requestReset()}
+          onClick={() => api.requestReset(resetRef)}
           className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
         >
           {t("ui.customize.reset")}
@@ -173,6 +188,6 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         </button>
       </div>
     </div>,
-    document.body,
+    dialog ?? document.body,
   );
 }

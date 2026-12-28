@@ -1,6 +1,7 @@
 // Turn browser pointer and keyboard events into the wire events of
 // shared/remote-control. Pure helpers so the mapping is tested without a DOM.
 import { NORM_MAX, type ControlEvent } from "../../shared/remote-control";
+import type { RemoteSessionOs } from "../../shared/remote-session";
 
 export interface Rect {
   left: number;
@@ -47,9 +48,6 @@ const NAMED_VK: Record<string, number> = {
   Insert: 0x2d, Delete: 0x2e,
   ShiftLeft: 0x10, ShiftRight: 0x10, ControlLeft: 0x11, ControlRight: 0x11,
   AltLeft: 0x12, AltRight: 0x12,
-  // Mac Command maps to Ctrl so Cmd+C and friends work on Windows; we never
-  // send VK_LWIN implicitly (an explicit Win button is a separate affordance).
-  MetaLeft: 0x11, MetaRight: 0x11,
   CapsLock: 0x14,
   F1: 0x70, F2: 0x71, F3: 0x72, F4: 0x73, F5: 0x74, F6: 0x75,
   F7: 0x76, F8: 0x77, F9: 0x78, F10: 0x79, F11: 0x7a, F12: 0x7b,
@@ -69,6 +67,88 @@ export function keyToVk(code: string): number | null {
 export function isForwardedKey(code: string, modifiers: { ctrl: boolean; alt: boolean; meta: boolean }): boolean {
   if (keyToVk(code) !== null) return true;
   return modifiers.ctrl || modifiers.alt || modifiers.meta;
+}
+
+/** Control. Command on the technician's keyboard is this key on Windows and Linux. */
+const VK_CONTROL = 0x11;
+const COMMAND_CODE = new Set(["MetaLeft", "MetaRight"]);
+/** Select-all and copy are one tap: macOS can omit the letter's keyup while Command is held. */
+const TAP_ONCE_VK = new Set([0x41, 0x43]);
+
+export interface TranslateHostKeyInput {
+  action: "down" | "up";
+  code: string;
+  key: string;
+  ctrl: boolean;
+  alt: boolean;
+  meta: boolean;
+  shift: boolean;
+  repeat: boolean;
+  /** The remote computer. A Mac keeps Command off this wire. Unknown follows Windows and Linux. */
+  os?: RemoteSessionOs;
+  /** Control is already down because Command is held. */
+  commandAsControlHeld: boolean;
+}
+
+export interface TranslateHostKeyResult {
+  events: ControlEvent[];
+  commandAsControlHeld: boolean;
+  /** The letter's keyup was already sent, or must not be sent. */
+  swallowUp: boolean;
+  handled: boolean;
+}
+
+function hostKeyResult(held: boolean, events: ControlEvent[] = [], swallowUp = false, handled = false): TranslateHostKeyResult {
+  return { events, commandAsControlHeld: held, swallowUp, handled };
+}
+
+/** One browser key, as the events the remote computer should receive.
+ * On Windows and Linux, Command is Control at send time, including when the
+ * Command key itself never arrived: Command+A and Command+C are one Control
+ * chord, pressed and released, so a missing keyup cannot hold the letter.
+ * On a Mac, Command is not sent as Control and not as the Windows key. */
+export function translateHostKey(input: TranslateHostKeyInput): TranslateHostKeyResult {
+  const commandIsControl = input.os !== "macos";
+  const held = input.commandAsControlHeld;
+
+  if (COMMAND_CODE.has(input.code)) {
+    if (!commandIsControl) return hostKeyResult(false, [], true, true);
+    if (input.action === "down") {
+      const events: ControlEvent[] = held ? [] : [{ t: "k", k: VK_CONTROL, d: 1 }];
+      return hostKeyResult(true, events, false, true);
+    }
+    const events: ControlEvent[] = held ? [{ t: "k", k: VK_CONTROL, d: 0 }] : [];
+    return hostKeyResult(false, events, false, true);
+  }
+
+  // Command on a Mac has no wire key. Drop the chord rather than type the letter.
+  if (!commandIsControl && input.meta && !input.ctrl) return hostKeyResult(false, [], true, true);
+
+  const forwarded = {
+    ctrl: input.ctrl || (commandIsControl && input.meta),
+    alt: input.alt,
+    meta: commandIsControl ? false : input.meta,
+  };
+  const vk = keyToVk(input.code) ?? charVk(input.key);
+  if (vk !== null && commandIsControl && input.meta && !input.ctrl && !input.alt && !input.shift && TAP_ONCE_VK.has(vk)) {
+    if (input.repeat || input.action === "up") return hostKeyResult(held, [], true, true);
+    const events: ControlEvent[] = [];
+    const inject = !held && !input.ctrl;
+    if (inject) events.push({ t: "k", k: VK_CONTROL, d: 1 });
+    events.push({ t: "k", k: vk, d: 1 }, { t: "k", k: vk, d: 0 });
+    if (inject) events.push({ t: "k", k: VK_CONTROL, d: 0 });
+    return hostKeyResult(inject ? false : held, events, true, true);
+  }
+
+  if (!isForwardedKey(input.code, forwarded)) {
+    if (input.action === "down" && input.key.length === 1) {
+      return hostKeyResult(held, [{ t: "x", s: input.key }], false, true);
+    }
+    return hostKeyResult(held);
+  }
+  if (vk === null) return hostKeyResult(held, [], false, true);
+  const down: 0 | 1 = input.action === "down" ? 1 : 0;
+  return hostKeyResult(held, [{ t: "k", k: vk, d: down }], false, true);
 }
 
 /** The single-character VK for A-Z and 0-9, used for Ctrl/Alt shortcuts. */

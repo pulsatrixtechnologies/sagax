@@ -5059,6 +5059,20 @@ and light. The capture sets are in `docs/screenshots/my-profile/browse-bots`.
 Run `node scripts/capture/my-profile.mjs --gallery browse-bots --out DIR`
 for the page, import and filter menus, card menu and detail.
 
+### 8.15.21 Outils d'un tableau long dans un message (#10175, #11005)
+
+Dans la disposition Grok Bot, à la souris, les outils d'un tableau s'ouvrent
+sous les titres de colonnes. Quand ils restent ouverts (filtre, ou focus au
+clavier), une bande de 38 px leur est réservée. Au-delà de 80 lignes, le
+tableau défile dans sa boîte et la bande reste accrochée à chaque titre
+(`data-block-title`), avec la ligne des titres à son bord supérieur. Sa
+hauteur ne change jamais : une rangée qui la dépasse reste visible et
+cliquable sous elle. En mode personnalisation, les outils ont leur propre
+rangée et aucune bande n'est réservée. Un lien atteint au clavier
+s'arrête sous la bande. Au toucher, et dans les autres
+dispositions, les outils gardent leur propre rangée. Code :
+`src/components/RichTable.tsx`, `src/styles.css` (`data-reveal-tools`).
+
 ### 8.16 Recherche sur iPhone (#6012)
 
 - La recherche reste une feuille SwiftUI plein écran, avec le clavier ouvert,

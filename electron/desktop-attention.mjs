@@ -36,6 +36,27 @@ const MAX_REPOST = 30;
 /** How long after a banner macOS is asked whether it was delivered. */
 const PROBE_MS = 4000;
 
+/** One button only. A second button would be an approve, which the banner does not offer. */
+function normalizeActions(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const action of value) {
+    if (!action || typeof action !== "object" || action.type !== "button") continue;
+    const text = clip(action.text, 40);
+    if (!text) continue;
+    out.push({ type: "button", text });
+    break;
+  }
+  return out;
+}
+
+/** Electron passes the index as a deprecated second argument, or on the event. */
+function actionIndexOf(event, index) {
+  if (Number.isInteger(index)) return index;
+  if (event && Number.isInteger(event.actionIndex)) return event.actionIndex;
+  return -1;
+}
+
 /** Text shown in a notification: a string, trimmed and capped. */
 function clip(value, max) {
   if (typeof value !== "string") return "";
@@ -91,6 +112,7 @@ export function normalizeAttentionRequest(value) {
     groupId,
     hasReply: value.hasReply === true,
     replyPlaceholder: clip(value.replyPlaceholder, 80) || "Reply",
+    actions: normalizeActions(value.actions),
     icon,
     // the account page that asked (set by main, never by the page): a click
     // after a restart still opens the right account
@@ -130,6 +152,8 @@ export function notificationUrgency(platform, persistent) {
  *   getWindow: () => any,
  *   onClick: (id: string, target: object | null, origin?: string | null) => void,
  *   onReply?: (id: string, reply: string, target: object | null, origin?: string | null) => void,
+ *   onAction?: (id: string, action: "deny", target: object | null, address: () => string | null, signal: AbortSignal) => Promise<boolean> | boolean,
+ *   localAccount?: () => { key: string, origin: string },  this computer's own space now, and its address
  *   icon?: string,
  *   ensureAuthorized?: () => boolean | Promise<boolean>,
  *   store?: { read(): unknown, write(value: object): void },
@@ -145,6 +169,8 @@ export function createDesktopAttention(deps) {
   /** native id → what a click needs after a restart ({id, target, ...}),
    * mirrored to deps.store so the next launch can re-attach or re-post it. */
   const records = new Map();
+  /** native id → the Deny on its way to its account ({nid, controller}). */
+  const delivering = new Map();
   let bounceId = null;
   let authAsked = false;
   let seq = 0;
@@ -176,6 +202,7 @@ export function createDesktopAttention(deps) {
         if (typeof nid !== "string" || nid.length > MAX_ID * 2 || !rec || typeof rec !== "object") continue;
         const title = clip(rec.title, MAX_TITLE);
         if (!title) continue;
+        const actions = normalizeActions(rec.actions);
         out.set(nid, {
           id: typeof rec.id === "string" && rec.id.length <= MAX_ID ? rec.id : "",
           target: normalizeTarget(rec.target),
@@ -185,7 +212,9 @@ export function createDesktopAttention(deps) {
           groupId: typeof rec.groupId === "string" && rec.groupId.length <= MAX_ID * 2 ? rec.groupId : "",
           withdrawKey: typeof rec.withdrawKey === "string" && rec.withdrawKey.length <= MAX_ID * 3 ? rec.withdrawKey : "",
           origin: typeof rec.origin === "string" && rec.origin.length <= 500 ? rec.origin : "",
+          ...(typeof rec.local === "string" && rec.local ? { local: rec.local } : {}),
           at: Number.isFinite(rec.at) ? rec.at : 0,
+          ...(actions.length ? { actions } : {}),
         });
       }
       return out;
@@ -194,12 +223,38 @@ export function createDesktopAttention(deps) {
     }
   }
 
+  /** The posting account's address today: this computer's server may answer
+   * on another port since. Null when another local space is open instead, or
+   * when this computer's server took a saved server's address. */
+  function accountOrigin(rec) {
+    const local = deps.localAccount?.();
+    if (local && rec?.local) return local.key === rec.local ? local.origin : null;
+    return local && rec?.origin === local.origin ? null : rec?.origin || null;
+  }
+
+  /** A newer notification takes this one's id while its Deny is on its way:
+   * the Deny keeps its record, under an id of its own. */
+  function moveDelivery(nid) {
+    const job = delivering.get(nid);
+    if (!job) return null;
+    const note = kept.get(nid);
+    const rec = records.get(nid);
+    job.nid = `sagax:deny:${now().toString(36)}:${(++seq).toString(36)}`;
+    for (const [map, value] of [[delivering, job], [kept, note], [records, rec]]) {
+      map.delete(nid);
+      if (value) map.set(job.nid, value);
+    }
+    return note;
+  }
+
   /** Let go of one notification: clicked, closed, replaced or withdrawn.
    * `note` guards against a late close event of an object already replaced
    * under the same id. */
   const forget = (nid, note) => {
     if (note && kept.get(nid) !== note) return null;
     const held = kept.get(nid);
+    delivering.get(nid)?.controller.abort();
+    delivering.delete(nid);
     kept.delete(nid);
     if (records.delete(nid)) persist();
     return held;
@@ -243,17 +298,37 @@ export function createDesktopAttention(deps) {
     note.on("click", () => {
       forget(nid, note);
       focusWindow();
-      if (rec?.id) deps.onClick(rec.id, rec.target ?? null, rec.origin || null);
+      if (rec?.id) deps.onClick(rec.id, rec.target ?? null, accountOrigin(rec) ?? (rec.origin || null));
     });
     if (hasReply && typeof deps.onReply === "function") {
       note.on("reply", (_event, reply) => {
         forget(nid, note);
         focusWindow();
         const text = typeof reply === "string" ? reply.trim() : "";
-        if (text && rec?.id) deps.onReply(rec.id, text, rec.target ?? null, rec.origin || null);
+        if (text && rec?.id) deps.onReply(rec.id, text, rec.target ?? null, accountOrigin(rec) ?? (rec.origin || null));
       });
     }
-    note.on("close", () => forget(nid, note));
+    const actions = Array.isArray(rec?.actions) ? rec.actions : [];
+    if (actions.length > 0 && typeof deps.onAction === "function") {
+      note.on("action", async (event, index) => {
+        if (actionIndexOf(event, index) !== 0 || kept.get(nid) !== note || delivering.has(nid)) return;
+        const job = { nid, controller: new AbortController() };
+        delivering.set(nid, job);
+        let received = false;
+        try {
+          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, () => accountOrigin(rec), job.controller.signal);
+        } catch { /* Restore the banner below. */ }
+        if (delivering.get(job.nid) !== job) return;
+        delivering.delete(job.nid);
+        // A newer notification of the same request already offers its Deny.
+        const offered = rec.withdrawKey && [...records].some(([other, held]) => other !== job.nid && held.withdrawKey === rec.withdrawKey);
+        if (received || offered) forget(job.nid, note);
+        else repost(job.nid, rec);
+      });
+    }
+    note.on("close", () => {
+      if (!delivering.has(nid)) forget(nid, note);
+    });
   }
 
   /** The ids macOS still lists in Notification Center, or null when it
@@ -282,7 +357,7 @@ export function createDesktopAttention(deps) {
           // restart does not bring it back
           let changed = false;
           for (const [held, rec] of records) {
-            if (!ids.has(held) && held !== nid && now() - rec.at > PROBE_MS) { records.delete(held); changed = true; }
+            if (!delivering.has(held) && !ids.has(held) && held !== nid && now() - rec.at > PROBE_MS) { records.delete(held); changed = true; }
           }
           if (changed) persist();
         }
@@ -315,7 +390,7 @@ export function createDesktopAttention(deps) {
     // and a restart can find it again.
     const nid = request.replaceId || `sagax:n:${request.id || "notice"}:${now().toString(36)}:${(++seq).toString(36)}`;
     if (request.replaceId) {
-      const old = forget(request.replaceId);
+      const old = moveDelivery(request.replaceId) ?? forget(request.replaceId);
       try { old?.close?.(); } catch { /* already gone */ }
       if (typeof Notification.remove === "function") {
         try { Notification.remove(request.replaceId); } catch { /* older Electron */ }
@@ -340,7 +415,9 @@ export function createDesktopAttention(deps) {
         : { timeoutType: "default", urgency }),
       ...(icon ? { icon } : {}),
       ...(request.hasReply ? { hasReply: true, replyPlaceholder: request.replyPlaceholder } : {}),
+      ...(request.actions.length ? { actions: request.actions } : {}),
     });
+    const local = deps.localAccount?.();
     const rec = {
       id: request.id,
       target: request.target,
@@ -350,7 +427,9 @@ export function createDesktopAttention(deps) {
       groupId: request.groupId,
       withdrawKey: request.withdrawKey,
       origin: request.origin,
+      ...(local && request.origin === local.origin ? { local: local.key } : {}),
       at: now(),
+      ...(request.actions.length ? { actions: request.actions } : {}),
     };
     // Held until it is clicked, closed, replaced or withdrawn (a bounded
     // number, oldest first): letting it go would take it out of
@@ -361,6 +440,26 @@ export function createDesktopAttention(deps) {
     note.show();
     void probe(nid);
     return true;
+  }
+
+  function repost(nid, rec) {
+    try {
+      const note = new deps.Notification({
+        id: nid,
+        ...(rec.groupId ? { groupId: rec.groupId } : {}),
+        title: rec.title,
+        ...(rec.subtitle ? { subtitle: rec.subtitle } : {}),
+        body: rec.body,
+        silent: true,
+        timeoutType: "default",
+        urgency: notificationUrgency(deps.platform, false),
+        ...(rec.actions?.length ? { actions: rec.actions } : {}),
+      });
+      hold(nid, note, rec, false);
+      records.set(nid, rec);
+      note.show();
+      return true;
+    } catch { return false; }
   }
 
   /** At launch (macOS): take back what Notification Center still lists from
@@ -391,22 +490,7 @@ export function createDesktopAttention(deps) {
       .slice(0, MAX_REPOST);
     let reposted = 0;
     for (const [nid, rec] of missing) {
-      try {
-        const note = new deps.Notification({
-          id: nid,
-          ...(rec.groupId ? { groupId: rec.groupId } : {}),
-          title: rec.title,
-          ...(rec.subtitle ? { subtitle: rec.subtitle } : {}),
-          body: rec.body,
-          silent: true,
-          timeoutType: "default",
-          urgency: notificationUrgency(deps.platform, false),
-        });
-        hold(nid, note, rec, false);
-        records.set(nid, rec);
-        note.show();
-        reposted++;
-      } catch { /* skip this one */ }
+      if (repost(nid, rec)) reposted++;
     }
     persist();
     return { adopted, reposted };

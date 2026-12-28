@@ -37,6 +37,10 @@ const SKINS = [
 ];
 const WIDTH = 390;
 
+/** Questions wait in the conversation by default (#11162); the band belongs to
+ * the docked card, so these pages opt into docking. */
+const dockQuestions = () => localStorage.setItem("sagax.dockQuestions.v1", "on");
+
 /** The band's own computed style, read in the browser: its ground, its mask and
  * where it sits against the card. */
 const band = () => {
@@ -86,6 +90,7 @@ suite("the band a waiting card fades the thread into", () => {
     browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
     // a throwaway load: Vite optimizes dependencies on the first visit
     const warm = await browser.newPage();
+    await warm.addInitScript(dockQuestions);
     warm.setDefaultTimeout(300_000);
     await warm.goto(`${base}&skin=daylight`, { waitUntil: "load" });
     await warm.waitForSelector("[data-pinned-waiting]").catch(async () => {
@@ -105,6 +110,7 @@ suite("the band a waiting card fades the thread into", () => {
     it(`covers the thread outright where it meets the card, and fades toward it, in the ${skin.label} skin at ${WIDTH} px`, async () => {
       const context = await browser!.newContext({ viewport: { width: WIDTH, height: 844 }, deviceScaleFactor: 2, colorScheme: skin.label });
       context.setDefaultTimeout(120_000);
+      await context.addInitScript(dockQuestions);
       try {
         const page = await context.newPage();
         await page.goto(`${base}&skin=${skin.id}`, { waitUntil: "load" });

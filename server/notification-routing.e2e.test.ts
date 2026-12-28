@@ -589,8 +589,8 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
       expect(frame.notification).toMatchObject({
         kind: "question",
         botId: peer.id,
-        threadId: peerThreadId,
-        title: "Sage has a question",
+        threadId: peer.threadId,
+        title: "Which color?",
       });
       // the card is really open in the peer's thread — the banner is not
       // announcing something the person cannot act on (a new bot's onboarding
@@ -600,6 +600,11 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
         (message: { kind: string; card?: { title?: string } }) => message.kind === "options" && Boolean(message.card),
       );
       expect(card?.card).toMatchObject({ title: "Your bot has a question", subtitle: "Which color?" });
+      const mirror = (await threadMessages(peer.threadId)).find(row => row.id === frame.notification.cardId);
+      expect(mirror?.card).toMatchObject({
+        requestId: frame.notification.requestId,
+        approvalOrigin: { threadId: peerThreadId, messageId: card.id, requestId: card.card.requestId },
+      });
 
     } finally {
       stream.close();
@@ -706,12 +711,9 @@ describe("an approval in an AI client's conversation", () => {
 });
 
 describe("an approval during a routine run (#1743)", () => {
-  // A bot routine runs in a hidden execution thread and reports into the
-  // person's visible conversation (resultsThreadId). The banner must name
-  // the execution thread: iPhone/Watch Allow posts to that threadId, and
-  // notify-withdraw must match the same key. Naming the results thread
-  // made Allow land as unavailable and left the banner up.
-  it("names the execution card thread so Allow and withdraw hit the card", async () => {
+  // #2901: the phone opens the visible copy. Its request must still
+  // reach the exact execution card (#1743) and retire both notices.
+  it("routes Allow from the visible notification to the execution card and withdraws both", async () => {
     const bot = await createBot("Routine Asker", "asking", "fake-model");
     expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { approvalMode: "ask" })).status).toBe(200);
@@ -740,13 +742,16 @@ describe("an approval during a routine run (#1743)", () => {
       };
 
       const frame = await approvalNotice(stream, bot.id);
-      expect(frame.notification.threadId).toBe(run.threadId);
-      expect(frame.notification.threadId).not.toBe(run.resultsThreadId);
+      expect(frame.notification.threadId).toBe(run.resultsThreadId);
       const requestId = frame.notification.requestId as string;
       expect(requestId).toBeTruthy();
+      const mirror = (await threadMessages(run.resultsThreadId)).find(row => row.id === frame.notification.cardId);
+      expect(mirror?.card).toMatchObject({ requestId, approvalOrigin: { threadId: run.threadId } });
+      const origin = mirror.card.approvalOrigin;
+      const original = (await threadMessages(run.threadId)).find(row => row.id === origin.messageId);
+      expect(original?.card).toMatchObject({ requestId: origin.requestId, requestType: "permission" });
 
-      // The phone posts to notification.threadId (execution), not the report.
-      const answered = await api("POST", `/api/threads/${run.threadId}/respond`, {
+      const answered = await api("POST", `/api/threads/${frame.notification.threadId}/respond`, {
         requestId,
         behavior: "allow",
       });
@@ -757,7 +762,12 @@ describe("an approval during a routine run (#1743)", () => {
         (candidate) => candidate.kind === "notify-withdraw" && candidate.requestId === requestId,
         20_000,
       );
-      expect(withdrawn.threadId).toBe(run.threadId);
+      expect(withdrawn.threadId).toBe(run.resultsThreadId);
+      const executionWithdrawal = await stream.until(
+        candidate => candidate.kind === "notify-withdraw" && candidate.requestId === origin.requestId,
+        20_000,
+      );
+      expect(executionWithdrawal.threadId).toBe(run.threadId);
 
       const report = await api("GET", `/api/threads/${run.resultsThreadId}/messages?limit=40`);
       expect(report.status).toBe(200);

@@ -6,6 +6,13 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Desktop freezes (#11207)
+
+While a desktop window has focus, electron/diagnostics.mjs samples the main
+loop every second. The existing desktop log timestamps recovery and records
+the delay and CPU time in milliseconds. Lock and sleep pause sampling.
+Test with electron/desktop-stalls.test.mjs.
+
 ## Desktop app icon on macOS
 
 `electron/app-icon.mjs` saves the choice in the desktop profile's

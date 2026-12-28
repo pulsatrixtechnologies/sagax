@@ -90,12 +90,13 @@ describe("reading files", () => {
 
 describe("reading a command on this machine", () => {
   it("captures output and exit code, caps the output, kills at the deadline", async () => {
-    const ok = await spawnLocalWatch("printf 'one\\ntwo'; exit 3", dir, { timeoutMs: 5_000, maxOutputBytes: 1_000 });
+    const windows = process.platform === "win32";
+    const ok = await spawnLocalWatch(windows ? "[Console]::Write('one' + [char]10 + 'two'); exit 3" : "printf 'one\\ntwo'; exit 3", dir, { timeoutMs: 5_000, maxOutputBytes: 1_000 });
     expect(ok).toMatchObject({ exitCode: 3, stdout: "one\ntwo", truncated: false, timedOut: false });
-    const big = await spawnLocalWatch("yes x | head -c 50000", dir, { timeoutMs: 5_000, maxOutputBytes: 1_000 });
+    const big = await spawnLocalWatch(windows ? "[Console]::Write('x' * 50000)" : "yes x | head -c 50000", dir, { timeoutMs: 5_000, maxOutputBytes: 1_000 });
     expect(big.stdout).toHaveLength(1_000);
     expect(big.truncated).toBe(true);
-    const slow = await spawnLocalWatch("sleep 5", dir, { timeoutMs: 200, maxOutputBytes: 1_000 });
+    const slow = await spawnLocalWatch(windows ? "Start-Sleep -Seconds 5" : "sleep 5", dir, { timeoutMs: 200, maxOutputBytes: 1_000 });
     expect(slow.timedOut).toBe(true);
   });
 
@@ -399,7 +400,7 @@ describe("the evaluator", () => {
 
   it("Check now reads without keeping any state", async () => {
     const d = deps({ kind: "host", cwd: dir });
-    const preview = await previewWatch(d, routine, command("echo hi", { condition: { test: "contains", text: "hi" } }));
+    const preview = await previewWatch(d, routine, command(process.platform === "win32" ? "[Console]::Write('hi' + [char]10)" : "echo hi", { condition: { test: "contains", text: "hi" } }));
     expect(preview).toMatchObject({ ok: true, summary: "1 line · exit code 0", excerpt: "hi\n", condition: { holds: true } });
     expect(d.states.get(routine.id)).toBeNull();
   });

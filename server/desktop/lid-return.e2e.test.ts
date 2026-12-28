@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { startOrgServer } from "../testing/org-server-harness.ts";
@@ -123,3 +124,74 @@ it("returns five MiB after a disk refusal through an isolated server and fake de
     await server.close();
   }
 }, 240000);
+
+it("addresses the return card to the person whose computer it is", async () => {
+  const ada = { sub: "01JAZROOMINBOXADA0000000AD", name: "Ada", preferred_username: "ada", role: "admin" as const };
+  const bea = { sub: "01JAZROOMINBOXBEA0000000BE", name: "Bea", preferred_username: "bea", role: "employee" as const };
+  const server = await startOrgServer({
+    user: ada, directory: [ada, bea], startMs: 90000,
+    env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key", FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: join(tmpdir(), randomUUID()) },
+    instances: { claude: { driver: "claudeAgent", access: "api",
+      config: { cli: join(process.cwd(), "server/testing/fake-claude-cli.ts"), fullAuto: true, requireApiKey: true } } },
+  });
+  try {
+    const owner = await server.signIn(ada);
+    const user = await server.signIn(bea);
+    const { api } = server;
+    const post = async (path: string, body: unknown, auth = user) => {
+      const result = await api("POST", path, auth, body, path.startsWith("/api/desktop-bridge/") ? { "x-sagax-bridge-secret": "a".repeat(64) } : {});
+      expect(result.status, path).toBeGreaterThanOrEqual(200);
+      expect(result.status, path).toBeLessThan(300);
+      return result.body;
+    };
+    const connect = () => post("/api/desktop-bridge/connect", {
+      id: randomUUID(), name: "Maple", platform: "linux", attachmentsDir: "/work/attachments",
+      capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: false, exclusiveWrite: true },
+    });
+    const { person, computerId } = await connect();
+    const directory = async () => (await api("GET", "/api/org/directory", owner)).body.people as { principalId: string }[];
+    await expect.poll(directory).toHaveLength(2);
+    const humanIds = (await directory()).map(p => p.principalId);
+    const modelSelection = { instanceId: "claude", model: "fake-model" };
+    const { bot } = await post("/api/bots", { name: "Scribe", modelSelection }, owner);
+    expect((await api("PUT", `/api/bots/${bot.id}/grants`, owner, { target: `user:${person}`, level: "use" })).status).toBe(200);
+    const { task } = await post(`/api/bots/${bot.id}/tasks`, { title: "Reports" });
+    const { bot: helper } = await post("/api/bots", { name: "Nimbus", modelSelection }, owner);
+    expect((await api("PATCH", `/api/bots/${helper.id}`, owner, { modelSelection })).status).toBe(200);
+    const { group } = await post("/api/groups", { name: "Reports", humanIds, memberIds: [bot.id, helper.id] }, owner);
+    await post("/api/custom-rules", { when: "writing files in /work/reports", behavior: "ask", botId: null, riskScope: [] });
+    const busy = async () => (await api("GET", "/api/groups", owner)).body.groups.find((g: { id: string }) => g.id === group.id).busyBotId;
+    for (const [i, threadId] of [task.threadId, group.threadId, group.threadId].entries()) {
+      if (i === 1) expect(await busy()).toBeFalsy();
+      if (i === 2) {
+        await post(`/api/groups/${group.id}/messages`, { text: "@Nimbus prepare a summary" }, owner);
+        await expect.poll(busy, { timeout: 10000 }).toBe(helper.id);
+      }
+      const path = `/work/reports/${i}.txt`;
+      captureSleepWork({
+        handoffRoot: join(server.home, ".sagax", "lid-handoff"), person, computerId, sequence: i + 1,
+        jobs: [{ id: randomUUID(), botId: bot.id, threadId, sent: false, operation: { action: "write_file", path, content: "report" } }],
+      });
+      await connect();
+      const url = `/api/threads/${threadId}`;
+      const current = async () => (await api("GET", url + "/messages", user)).body.messages.find((m: { card?: Card }) => m.card?.toolInput === JSON.stringify({ path }));
+      await expect.poll(current, { message: path, timeout: 5000 }).toBeTruthy();
+      if (i === 2) expect(await busy()).toBe(helper.id);
+      const row = await current();
+      expect(row.from?.botId).toBe(bot.id);
+      expect(row.card.destinationAnswerer).toBe(person);
+      const inbox = async (auth: typeof user) => JSON.stringify((await api("GET", "/api/approvals", auth)).body);
+      expect(await inbox(user), path).toContain(row.card.requestId);
+      expect(await inbox(owner)).not.toContain(row.card.requestId);
+      const other = await api("GET", url + "/messages", owner);
+      if (i) expect(other.status).toBe(200);
+      expect(JSON.stringify(other.body)).not.toContain(path);
+      const reply = { requestId: row.card.requestId, behavior: "deny" };
+      expect([403, 404]).toContain((await api("POST", url + "/respond", owner, reply)).status);
+      await post(url + "/respond", reply);
+      expect((await current()).card.answered).toBeTruthy();
+    }
+  } finally {
+    await server.close();
+  }
+}, 180000);

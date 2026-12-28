@@ -308,9 +308,11 @@ export function createSetupStartTurn(host: StartTurnHost) {
         listNativeSkillsForTurn(state.bot, state.threadId, state.instance).filter((skill: { name: string }) =>
           !resolveBotSkills(state.bot.id, assignedForTurn).some((entry: { name: string; enabled: boolean }) => entry.name === skill.name && !entry.enabled)),
         state.bot.id,
+        state.queuedCommandPrefix !== undefined ? state.resolvedImages.text : undefined,
       );
+    const commandText = state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText;
     const repliedText = promptWithReply(
-      state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText,
+      (state.queuedCommandPrefix ?? "") + commandText,
       state.opts?.replyTo,
       botUserName(state.bot),
     );

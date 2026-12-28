@@ -29,9 +29,9 @@ describe("withAbsolutePaths", () => {
   const cwd = "/data/task-workspaces/bot/thread";
   it("resolves a file tool's relative path against the engine cwd, leaving the input itself untouched", () => {
     const input = { file_path: "notes.txt", content: "x" };
-    expect(withAbsolutePaths("Write", input, cwd)).toEqual({ file_path: "/data/task-workspaces/bot/thread/notes.txt", content: "x" });
+    expect(withAbsolutePaths("Write", input, cwd)).toEqual({ file_path: resolve(cwd, "notes.txt"), content: "x" });
     expect(input.file_path).toBe("notes.txt");
-    expect(withAbsolutePaths("Read", { file_path: "out/report.md" }, cwd)).toEqual({ file_path: "/data/task-workspaces/bot/thread/out/report.md" });
+    expect(withAbsolutePaths("Read", { file_path: "out/report.md" }, cwd)).toEqual({ file_path: resolve(cwd, "out/report.md") });
   });
   it("keeps absolute, home and invalid paths, other tools and an unknown cwd as they were", () => {
     const absolute = { file_path: "/etc/hosts" };

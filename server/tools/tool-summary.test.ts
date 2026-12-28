@@ -171,3 +171,28 @@ describe("toolFailureSource (#1988)", () => {
     expect(toolFailurePreview(toolFailureSource({}, result))).toContain("params_invalid");
   });
 });
+
+describe("a command with a very long run of spaces", () => {
+  it("is summarized quickly", () => {
+    const command = `echo a${" ".repeat(60_000)}b`;
+    const start = performance.now();
+    commandSummary({ command });
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
+
+describe("joining the lines of a command", () => {
+  it("gives the same summary as the plain pattern on generated commands", () => {
+    const units = [" ", " ", "\t", "\n", "\r", "\r\n", "\u00a0", "\u2028", "a", "echo", "-n", "|", "é"];
+    let seed = 1;
+    const next = (bound: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % bound;
+    };
+    for (let i = 0; i < 5_000; i++) {
+      const command = Array.from({ length: next(40) }, () => units[next(units.length)]).join("");
+      const plain = command.replace(/\s*[\r\n]+\s*/g, " ").trim().slice(0, 200);
+      expect(commandSummary({ command }), JSON.stringify(command)).toBe(plain);
+    }
+  });
+});

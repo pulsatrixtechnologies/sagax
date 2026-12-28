@@ -303,7 +303,7 @@ interface MarkdownLinkSpan {
   /** exact source text of the run */
   raw: string;
   /** a markdown link to a thread: label plus parsed address when valid */
-  link?: { label: string; destination: string; address: ThreadRefAddress | null };
+  link?: { image: boolean; label: string; destination: string; address: ThreadRefAddress | null };
   /** inline or fenced code: quoted text, never rewritten */
   code?: boolean;
 }
@@ -399,7 +399,7 @@ function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
     if (open && tail) {
       flush();
       const raw = rest.slice(0, open[0].length + tail.tail);
-      spans.push({ raw, link: { label: open[1], destination: tail.destination, address: parseThreadRefUrl(tail.destination) } });
+      spans.push({ raw, link: { image: text[at - 1] === "!", label: open[1], destination: tail.destination, address: parseThreadRefUrl(tail.destination) } });
       at += raw.length;
       continue;
     }
@@ -442,7 +442,7 @@ export function splitThreadRefsForDisplay(text: string, threads: ThreadRefCandid
         continue;
       }
       const ref = span.link.address ? resolveThreadRefAddress(threads, span.link.address, currentBotId) : null;
-      const href = ref ? null : webLinkHref(destination);
+      const href = ref || span.link.image ? null : webLinkHref(destination);
       const text = unescapeThreadLabel(label);
       spans.push(ref ? { text, ref } : href ? { text, href } : { text: span.raw });
     } else if (span.code) {

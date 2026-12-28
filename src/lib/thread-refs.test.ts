@@ -238,6 +238,12 @@ describe("canonical thread links", () => {
       .toEqual([{ text: "run " }, { text: "`#Release notes`" }, { text: " now" }]);
   });
 
+  it("keeps typed image markup intact beside a web link", () => {
+    const image = "![alt](https://example.test/photo.png)";
+    expect(splitThreadRefsForDisplay(image + " [docs](https://example.test/a)", threads)
+      .map(span => span.href ?? span.text).join("")).toBe(image + " https://example.test/a");
+  });
+
   it("shows a web address as a link beside a thread, and keeps unsafe destinations as text", () => {
     const thread = threadRefUrl({ botId: "ada", threadId: "release" });
     expect(splitThreadRefsForDisplay(`See [the docs](https://example.test/a) and [Release notes](${thread})`, threads)).toEqual([

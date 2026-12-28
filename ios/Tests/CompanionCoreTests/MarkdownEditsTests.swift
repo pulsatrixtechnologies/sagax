@@ -74,8 +74,9 @@ final class MarkdownEditsTests: XCTestCase {
     func testPaste() {
         XCTAssertEqual(E.linkFromPaste(selected: "the docs", pasted: "https://example.com/a"), "[the docs](https://example.com/a)")
         XCTAssertEqual(E.linkFromPaste(selected: "the docs", pasted: " https://example.com/a \n"), "[the docs](https://example.com/a)")
-        XCTAssertEqual(E.linkFromPaste(selected: "a]b", pasted: "https://example.com/a"), "[a\\]b](https://example.com/a)")
-        XCTAssertEqual(E.linkFromPaste(selected: "a\\b", pasted: "https://example.com/a"), "[a\\\\b](https://example.com/a)")
+        for label in ["`items[0]`", "`C:\\temp`", "a\\*b", "a\\b"] {
+            XCTAssertEqual(E.linkFromPaste(selected: label, pasted: "https://example.com/a"), "[\(label)](https://example.com/a)")
+        }
         XCTAssertNil(E.linkFromPaste(selected: "", pasted: "https://example.com"))
         XCTAssertNil(E.linkFromPaste(selected: "docs", pasted: "not a url"))
         XCTAssertNil(E.linkFromPaste(selected: "https://a.example", pasted: "https://b.example"))

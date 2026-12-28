@@ -363,9 +363,9 @@ export function indentList(state: TextSelection, direction: 1 | -1): TextSelecti
 export function linkFromPaste(selected: string, pasted: string, mode: "editor" | "chat" = "editor"): string | null {
   if (!selected.trim() || selected.includes("\n") || isUrl(selected)) return null;
   const url = pasted.trim();
-  if (mode === "chat") {
-    if (!webLinkHref(url) || webLinkHref(selected.trim())) return null;
-  } else if (!isUrl(url)) return null;
+  // Editor selections already contain Markdown, including code and escapes.
+  if (mode === "editor") return isUrl(url) ? `[${selected}](${url})` : null;
+  if (!webLinkHref(url) || webLinkHref(selected.trim())) return null;
   // Angle brackets keep parentheses inside the destination.
   const destination = /[()]/.test(url) ? `<${url}>` : url;
   return `[${escapeLinkLabel(selected)}](${destination})`;

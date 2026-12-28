@@ -131,9 +131,13 @@ describe("paste", () => {
     expect(linkFromPaste("the docs", " https://example.com/a \n")).toBe("[the docs](https://example.com/a)");
   });
 
-  it("escapes brackets in the selected words so the link still closes", () => {
-    expect(linkFromPaste("a]b", "https://example.com/a")).toBe("[a\\]b](https://example.com/a)");
-    expect(linkFromPaste("a\\b", "https://example.com/a")).toBe("[a\\\\b](https://example.com/a)");
+  it.each(["`items[0]`", "`C:\\temp`", "a\\*b"])("preserves Markdown source in editor labels: %s", (label) => {
+    expect(linkFromPaste(label, "https://example.com/a")).toBe(`[${label}](https://example.com/a)`);
+  });
+
+  it("escapes brackets and backslashes in plain chat labels", () => {
+    expect(linkFromPaste("a]b", "https://example.com/a", "chat")).toBe("[a\\]b](https://example.com/a)");
+    expect(linkFromPaste("a\\b", "https://example.com/a", "chat")).toBe("[a\\\\b](https://example.com/a)");
   });
 
   it("pastes plainly when there is no selection, the paste is not a URL or the selection is one", () => {

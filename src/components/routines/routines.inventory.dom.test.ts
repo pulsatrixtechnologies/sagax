@@ -790,6 +790,20 @@ describe("Webhooks in My profile", () => {
     expect(all(block + " [data-trigger-folder]")).toHaveLength(0);
   });
 
+  it("keeps trigger-only folders visible and respects the saved Customize choice", async () => {
+    const block = '[data-routine-group-folder="Clients"]';
+    const webhooks = filed.map(hook => ({ ...hook, folder: "Clients" }));
+    await mount("routines", { webhooks, routines: [] });
+    await choose("[data-routines-group-by]", "folder");
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(2);
+    expect(find(block + " [data-routine-folder-empty]")).toBeNull();
+    localStorage.setItem("sagax.triggerFolders.v1", "off");
+    await mount("routines", { webhooks });
+    await choose("[data-routines-group-by]", "folder");
+    expect(find(block + " [data-trigger-folder]")).toBeNull();
+    expect(find(block + " [data-routine-folder-empty]")).not.toBeNull();
+  });
+
   it("offers each trigger its own bot's folders in advanced options", async () => {
     await mount("routines-webhooks", { webhooks: filed, routineFolders: { ada: ["Reports", "Clients"] } });
     for (const hook of filed) {
@@ -798,6 +812,15 @@ describe("Webhooks in My profile", () => {
       const select = find<HTMLSelectElement>(row + " [data-trigger-folder]");
       expect(select?.value).toBe("Reports");
       expect(Array.from(select!.options, option => option.value)).toEqual(["", "Reports", "Clients"]);
+      const patch = vi.fn(async (_url: string, init: RequestInit) =>
+        new Response(JSON.stringify({ webhook: { ...hook, ...JSON.parse(String(init.body)) } }), {
+          headers: { "content-type": "application/json" },
+        }));
+      vi.stubGlobal("fetch", patch);
+      await choose(row + " [data-trigger-folder]", "Clients");
+      expect(patch).toHaveBeenCalledWith(expect.stringContaining("/api/webhooks/" + hook.id),
+        expect.objectContaining({ method: "PATCH", body: JSON.stringify({ folder: "Clients" }) }));
+      expect(state.webhooks.find(item => item.id === hook.id)?.folder).toBe("Clients");
     }
   });
 

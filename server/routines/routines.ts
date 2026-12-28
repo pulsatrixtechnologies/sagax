@@ -692,6 +692,7 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
   /** #4250: whose ledger a bot's notice goes in (the run's person, else the
    * bot's owner). */
   personOf?: (who: { botId: string; runAs?: string }) => string | undefined;
+  onFolderChanged?: (botId: string, from: string, to: string | null) => void;
   /** A routine that starts from a webhook or an email was removed, or its
    * schedule stopped being a trigger. The owned webhook is deleted with it. */
   onTriggerRoutineRemoved?: (routine: Routine) => void;
@@ -5326,25 +5327,29 @@ export class RoutineManager {
     if (!clean) throw new RoutineInputError("Give the folder a name");
     const other = this.foldersOf(botId).find((folder) => folder !== current && routineFolderKey(folder) === routineFolderKey(clean));
     const target = other ?? clean;
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const order = this.foldersOf(botId);
       this.folderOrder.set(botId, other ? order.filter((folder) => folder !== current) : order.map((folder) => folder === current ? target : folder));
       const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
       for (const routine of moved) routine.folder = target;
       return moved;
     });
+    this.options.onFolderChanged?.(botId, current, target);
+    return result;
   }
 
   /** Remove a folder: its routines go back to no folder; none is deleted. */
   deleteFolder(botId: string, name: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, name);
     if (!current) return null;
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
       for (const routine of moved) delete routine.folder;
       this.folderOrder.set(botId, this.foldersOf(botId).filter((folder) => folder !== current));
       return moved;
     });
+    this.options.onFolderChanged?.(botId, current, null);
+    return result;
   }
 
   /** The person's order. Names the bot does not have are ignored; folders

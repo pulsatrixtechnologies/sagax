@@ -20618,6 +20618,7 @@ const graphTokens: GraphTokenSource = {
   }
 };
 const webhooks = new WebhookManager({
+  foldersOf: (botId) => routines?.foldersOf(botId) ?? [],
   emit: broadcast,
   pollerCredentialsSet: (id) => {
     const poller = webhooks.automationTargetFor(id)?.source.poller;

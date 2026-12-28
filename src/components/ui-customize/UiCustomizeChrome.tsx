@@ -32,6 +32,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchTiles: "settings.searchTiles",
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
+  triggerFolders: "routines.group.folder",
   routineStatistics: "settings.routineStatistics",
   routineCalendarView: "connectApps.capabilities.calendar",
   calendarWaits: "settings.calendarWaits",
@@ -45,9 +46,9 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
-  const vertical = id === "searchFilters" || id === "routineStatistics";
+  const vertical = id === "searchFilters" || id === "routineStatistics" || id === "triggerFolders";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(PIECE_LABELS[id])}
+    {id === "triggerFolders" ? `${t("routines.webhooks")} · ` : ""}{t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{id === "dockQuestions" ? t("settings.dockQuestions.docked") : visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>

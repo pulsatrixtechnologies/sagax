@@ -18,6 +18,7 @@ import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { PageEmpty, PageHeader, PageMenuItem, PageMenuSeparator, PageSection, PAGE_PRIMARY_BUTTON, useProfileLook } from "./content-page";
+import { TriggerDetails } from "./routines/TriggerFolder";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { PROFILE_CARD_ROWS } from "./profile-card";
 import { routineWebhookUrl } from "./routines/RoutineWebhookPanel";
@@ -420,6 +421,7 @@ function TriggerRow({
             )}
           </div>;
   const details = <div className="mt-3 space-y-3 pb-2 text-[12px] leading-relaxed text-ink-secondary">
+        <TriggerDetails hook={webhook}>
           {profile && <>{tokenHint}{deliveries}</>}
           <div className="rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
             {t("triggers.requestTask")} <code className="text-ink">{JSON.stringify({ task: t("triggers.sampleTask") })}</code>. {t(profile ? "triggers.profileKeepsSetup" : "triggers.keepsSetup")}
@@ -449,6 +451,7 @@ function TriggerRow({
             </button>
           </div>}
           {!profile && deliveries}
+        </TriggerDetails>
         </div>;
 
   if (expansion) return <ProfileWebhookRow expansion={expansion} id={webhook.id} name={webhook.name} label={`${webhook.name} → ${botName}`}

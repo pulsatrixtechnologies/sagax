@@ -1,3 +1,4 @@
+import { cleanRoutineFolder, routineFolderKey } from "../../shared/routine-folders.ts";
 import { defang } from "../../shared/defang.ts";
 export { defang } from "../../shared/defang.ts";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -114,6 +115,7 @@ export interface WebhookReceiveResult {
 }
 
 export interface WebhookManagerOptions {
+  foldersOf?: (botId: string) => readonly string[];
   file?: string;
   now?: () => number;
   emit?: (event: WebhookManagerEvent) => void;
@@ -310,7 +312,7 @@ const triggerInputSchema = z.object({
   /** Typed trigger: the provider's signing secret (write only). */
   signingSecret: signingSecretSchema.optional(),
 });
-const triggerPatchSchema = triggerInputSchema.partial();
+const triggerPatchSchema = triggerInputSchema.partial().extend({ folder: z.string().nullable().optional() });
 const verificationSampleSchema = z.object({
   receivedAt: z.number().finite().nonnegative(),
   eventName: z.string().optional(),
@@ -318,6 +320,7 @@ const verificationSampleSchema = z.object({
   preview: z.string(),
 });
 const storedWebhookSchema = z.object({
+  folder: z.string().optional().catch(undefined),
   id: z.string().min(1),
   endpointId: z.string().min(1),
   name: z.string(),
@@ -590,7 +593,7 @@ function parseTriggerInput(value: JsonValue): WebhookTriggerInput {
   return parsed.data;
 }
 
-function parseTriggerPatch(value: JsonValue): Partial<WebhookTriggerInput> {
+function parseTriggerPatch(value: JsonValue) {
   const parsed = triggerPatchSchema.safeParse(value);
   if (!parsed.success) invalidInput(parsed.error);
   return parsed.data;
@@ -1032,11 +1035,39 @@ export class WebhookManager {
     return { webhook: this.toPublic(trigger), secret, ...(generated ? { signingSecret: generated } : {}) };
   }
 
+  /** Follow a routine folder rename, merge or deletion without restarting pollers. */
+  refileFolder(botId: string, from: string, to: string | null): void {
+    const moved = this.webhooks.filter(hook => hook.botId === botId && hook.folder && routineFolderKey(hook.folder) === routineFolderKey(from));
+    if (!moved.length) return;
+    this.assertWritable();
+    for (const hook of moved) {
+      if (to) hook.folder = to;
+      else delete hook.folder;
+    }
+    this.save();
+    for (const hook of moved) this.emit(hook);
+  }
+
   update(id: string, value: JsonValue): WebhookTrigger | null {
     this.assertWritable();
     const trigger = this.webhooks.find((candidate) => candidate.id === id);
     if (!trigger) return null;
     const patch = parseTriggerPatch(value);
+    const botId = patch.botId ?? trigger.botId;
+    let folder = botId === trigger.botId ? trigger.folder : undefined;
+    if (patch.folder !== undefined) {
+      if (trigger.routineId) fail(400, "Move the routine that owns this webhook");
+      const key = routineFolderKey(cleanRoutineFolder(patch.folder) ?? "");
+      folder = this.options.foldersOf?.(botId).find(name => routineFolderKey(name) === key);
+      if (patch.folder !== null && !folder) fail(400, "No such folder for this bot");
+      if (Object.keys(patch).length === 1) {
+        if (folder) trigger.folder = folder;
+        else delete trigger.folder;
+        this.save();
+        this.emit(trigger);
+        return this.toPublic(trigger);
+      }
+    }
     if (patch.signingSecret !== undefined && !trigger.source) fail(400, "Only a trigger with a source takes a signing secret");
     if (patch.signingSecret !== undefined && trigger.source && isRelaySource(trigger.source.type)) fail(400, RELAY_NO_SECRET);
     const clean = cleanInput({
@@ -1058,6 +1089,8 @@ export class WebhookManager {
     // The provider is what the endpoint and its secret are for: changing it
     // means a new trigger, never a silent switch of the signature scheme.
     if ((trigger.source?.type ?? null) !== (clean.source?.type ?? null)) fail(400, "The source of a trigger cannot change; create a new trigger");
+    if (folder) trigger.folder = folder;
+    else delete trigger.folder;
     const scopeBefore = pollerScope(trigger.source?.poller);
     Object.assign(trigger, clean, { updatedAt: this.now(), madeFrom: workSource() ? (clean.prompt !== trigger.prompt ? keptSource(workSource(), trigger.madeFrom) : trigger.madeFrom) : patch.prompt === undefined ? trigger.madeFrom : undefined });
     if (trigger.source) {

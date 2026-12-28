@@ -310,6 +310,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   };
   const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getHost);
   const routinesArea = new RoutineManager({
+    onFolderChanged: (botId, from, to) => host().webhooks.refileFolder(botId, from, to),
     postsEachResult: (run) => host().routineEffectivePostResults(run),
     readiness: (routine, run, mode) => host().checkRoutineReadiness(routine, run, routineReadinessDeps, mode),
     prepareTurn: async (run) => {

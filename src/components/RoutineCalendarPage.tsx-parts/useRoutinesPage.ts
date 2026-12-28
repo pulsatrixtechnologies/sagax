@@ -4,6 +4,7 @@ import { useRightRailOpen } from "@/components/RightRail";
 import { useDismissMenus } from "@/components/content-page";
 import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
+import { routineScopeStatuses } from "../../../shared/routine-scope";
 import { useRoutineScope } from "@/lib/use-routine-scope";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { upcomingRoutines } from "@/lib/routine-display";
@@ -94,7 +95,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const { calls, setCalls, waits, loadCalls } = useCalendarFeed(routinesOnly, setError);
   const showWaits = usePiecePosition("calendarWaits") !== "hidden";
   const showCheckBacks = usePiecePosition("calendarCheckBacks") !== "hidden";
-  const visibleBots = state.bots.filter((bot) => !bot.hidden);
+  const visibleBots = useMemo(() => state.bots.filter((bot) => !bot.hidden), [state.bots]);
   const rangeStart = viewDays === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, viewDays);
   useRoutineRunsFrom(rangeStart);
@@ -187,6 +188,10 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const running = inFlightRuns.length;
   const unseenFailures = scopedRuns.filter((run) => isRoutineProblemRun(run) && !run.seenAt).length;
   const filteredRoutines = useMemo(() => scopedRoutines.filter((routine) => botFilter === "all" || routine.botId === botFilter), [scopedRoutines, botFilter]);
+  const filedTriggers = useMemo(() => routinesOnly || !scoped.live ? [] : state.webhooks?.filter(hook =>
+    (botFilter === "all" || hook.botId === botFilter)
+    && (!scoped.prefs.status || routineScopeStatuses(hook).includes(scoped.prefs.status))
+    && visibleBots.some(bot => bot.id === hook.botId)), [routinesOnly, scoped.live, scoped.prefs.status, state.webhooks, botFilter, visibleBots]);
   const upcoming = useMemo(() => upcomingRoutines(filteredRoutines), [filteredRoutines]);
   const filteredRuns = scopedRuns.filter((run) => botFilter === "all" || run.botId === botFilter);
   const routineOwnerOf = (run: RoutineRun) => scopedRoutines.find((routine) => routine.id === run.routineId);
@@ -432,7 +437,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
 
   return {
     onOpenRoom, onBack, embedded, fill,
-    confirm, state, dispatch, capabilities, advanced, routinesOnly,
+    confirm, state, dispatch, capabilities, advanced, routinesOnly, filedTriggers,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
     section, setSection, calendarEnabled, scheduleView, setScheduleView, scoped, viewDays, setViewDays,
     anchor, setAnchor, botFilter, setBotFilter, setBotFilterState, routineFilter, setRoutineFilter,

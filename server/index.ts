@@ -18146,7 +18146,7 @@ const reviewAnswerThreads = new Set<string>();
 const personAskAt = new Map<string, number>();
 let routines: RoutineManager | null = null;
 let calendarCalls: CalendarCallManager | null = null;
-const localVmOwnerBusy = (botId: string) => store.bot(botId)?.busy === true;
+const localVmOwnerBusy = (botId: string, threadId: string) => store.bot(botId)?.busy === true || threadBusy(botId, threadId);
 const localVmLeases = new LocalVmLeasePool(30 * 60_000);
 // Pool mode (issue #1654) keeps the lease pool as the ownership fence and
 // uses this table only to decide WHICH seat a conversation addresses: a
@@ -32874,7 +32874,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   computerPrompt,
   computerToolsRefusal,
   confinedWhy,
-  containerComputerMcp,
+  autoVmClaims, containerComputerMcp, containerComputerStatus,
   controlIntegration,
   coordinator,
   directCoordinationSettlers,

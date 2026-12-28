@@ -4,7 +4,7 @@ Rules only. Code: `docs/code/<domain>.md` (index: `docs/code/repository.md`).
 Appearance: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` wins in its directory.
 
-## Adding rules
+## How to add to this file
 
 - Per domain, end each one- or two-line rule with date and issue: `(2026-11-10, #3292)`.
 - Keep dated sections, fix logs and history in PRs and issues.
@@ -20,11 +20,11 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
+- Only `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
-- The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
+- Public repo: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
-- Business features go in `business/`, Apple app features in `ios/`, both under the repo license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+- Business features go in `business/`, Apple app features in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
 ## Issues, labels, milestones
 

@@ -693,6 +693,8 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
    * bot's owner). */
   personOf?: (who: { botId: string; runAs?: string }) => string | undefined;
   onFolderChanged?: (botId: string, from: string | string[], to: string | null) => string[];
+  /** The folders this bot's webhooks and app triggers sit in. */
+  triggerFoldersOf?: (botId: string) => string[];
   /** A routine that starts from a webhook or an email was removed, or its
    * schedule stopped being a trigger. The owned webhook is deleted with it. */
   onTriggerRoutineRemoved?: (routine: Routine) => void;
@@ -5289,13 +5291,11 @@ export class RoutineManager {
   private folderChange(botId: string, mutate: () => Routine[], undo?: RoutineFolderUndo): RoutineFolderResult {
     this.assertWritable();
     let changed: Routine[] = [];
-    let foldersChanged = false;
-    this.commitMutation(() => {
-      changed = mutate();
-      foldersChanged = this.settleFolders(botId);
-    });
+    // Read before: a change writes the order itself, so settling it finds nothing left to do.
+    const before = JSON.stringify(this.foldersOf(botId));
+    this.commitMutation(() => { changed = mutate(); this.settleFolders(botId); });
     for (const routine of changed) this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(botId);
+    if (JSON.stringify(this.foldersOf(botId)) !== before) this.emitFolders(botId);
     return { folders: this.foldersOf(botId), routines: changed.map((routine) => this.routineWithHealth(routine)), ...(undo ? { undo } : {}) };
   }
 
@@ -5424,13 +5424,11 @@ export class RoutineManager {
         else delete routine.folder;
         changed.push(routine);
       }
-      const saved = undo.folders.flatMap((name) => {
-        const folder = cleanRoutineFolder(name);
-        return folder ? [folder] : [];
-      });
-      // Drop empty folders created by Sort by prefix.
-      const used = new Set(this.botRoutines(botId).flatMap((routine) => routine.folder ? [routineFolderKey(routine.folder)] : []));
-      const kept = orderedRoutineFolders(saved, this.botRoutines(botId)).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
+      const saved = undo.folders.flatMap((name) => cleanRoutineFolder(name) ?? []);
+      // Drop the folders Sort by prefix made, unless a routine or a trigger is in one.
+      const held = [...this.botRoutines(botId), ...(this.options.triggerFoldersOf?.(botId) ?? []).map((folder) => ({ folder }))];
+      const used = new Set(held.flatMap((item) => item.folder ? [routineFolderKey(item.folder)] : []));
+      const kept = orderedRoutineFolders(saved, held).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
       this.folderOrder.set(botId, kept.slice(0, ROUTINE_FOLDERS_PER_BOT));
       return changed;
     });

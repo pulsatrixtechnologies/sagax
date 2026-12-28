@@ -31329,7 +31329,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   listRoutines: () => routines!.listRoutines(),
   // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
   listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,
-  listFolders: () => routines!.listFolders(),
+  listFolders: () => routines!.listFolders(), triggerBots: () => webhooks.list().map((hook) => hook.botId),
   listOutcomes: () => routines!.listOutcomes(),
   fullReport: (run) => routineFullReport(run),
   normalizeBody: normalizeRoutineBody,

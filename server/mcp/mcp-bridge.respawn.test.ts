@@ -45,8 +45,8 @@ runMcpBridge({ command: process.execPath, args: [${JSON.stringify(helper)}], lab
   return { home, log, entry, helper };
 }
 
-function startBridge(entry: string, env: NodeJS.ProcessEnv = {}) {
-  const bridge = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", entry], { stdio: ["pipe", "pipe", "pipe"], cwd: resolve("."), env: { ...process.env, PATH: process.env.PATH ?? "", ...env } });
+function startBridge(entry: string, env: NodeJS.ProcessEnv = {}, args: string[] = []) {
+  const bridge = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", entry, ...args], { stdio: ["pipe", "pipe", "pipe"], cwd: resolve("."), env: { ...process.env, PATH: process.env.PATH ?? "", ...env } });
   bridges.push(bridge);
   let buffered = "";
   const frames: any[] = [];
@@ -80,7 +80,7 @@ function startBridge(entry: string, env: NodeJS.ProcessEnv = {}) {
     write({ jsonrpc: "2.0", method: "notifications/initialized" });
   };
   const call = (id: number, name: string) => write({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
-  return { bridge, reply, call, initialize };
+  return { bridge, reply, call, initialize, write };
 }
 
 const CRASHES = `
@@ -191,3 +191,33 @@ describe("stoppedAnswer", () => {
     expect(stoppedAnswer({ method: "notifications/initialized" }, STOPPED)).toBeNull();
   });
 });
+
+it.skipIf(process.platform === "win32")("discovers a deferred Local VM without a runtime and connects only after control is granted", async () => {
+  const { home, log, helper } = bridgeHome(CRASHES);
+  writeFileSync(join(home, "docker"), `#!/bin/sh\nexec "${process.execPath}" "${helper}"\n`, { mode: 0o700 });
+  let held = true;
+  const gate = createServer((_request, response) => response.end(JSON.stringify({ held, helpOpen: false })));
+  await new Promise<void>(resolve => gate.listen(0, "127.0.0.1", resolve));
+  try {
+    const { initialize, call, write, reply, bridge } = startBridge(resolve("server/container-mcp.ts"), {
+      SAGAX_EXTRA_PATH: home,
+      SAGAX_CONTROL_URL: `http://127.0.0.1:${(gate.address() as AddressInfo).port}/`,
+      SAGAX_CONTROL_TOKEN: "fixture",
+    }, ["docker", "desktop", "/run/user/1000/test", "--defer"]);
+    await initialize(1);
+    expect(existsSync(log)).toBe(false);
+    write({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    expect((await reply(2)).result.tools).toContainEqual(expect.objectContaining({ name: "get_desktop_state" }));
+    call(3, "get_desktop_state");
+    expect((await reply(3)).result.isError).toBe(true);
+    expect(existsSync(log)).toBe(false);
+    held = false;
+    call(4, "get_desktop_state");
+    expect((await reply(4)).result.content[0].text).toBe("ok");
+    expect(readFileSync(log, "utf8")).toMatch(/^start\ninitialize .*\ninitialized\n$/);
+    bridge.stdin.end();
+    await new Promise(resolve => bridge.once("close", resolve));
+  } finally {
+    await new Promise(resolve => gate.close(resolve));
+  }
+}, 30_000);

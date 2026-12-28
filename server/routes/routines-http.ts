@@ -52,6 +52,8 @@ export interface RoutinesHttpDeps {
    * the run's record keeps only its start. */
   fullReport?(run: RoutineRun): string | undefined;
   listFolders(): Record<string, string[]>;
+  /** The bots that have a webhook or an app trigger, filed or not. */
+  triggerBots?(): string[];
   /** #4098: each bot's stored outcomes in order. Absent on older managers. */
   listOutcomes?(): Record<string, import("../../shared/outcomes.ts").OutcomeRecord[]>;
   normalizeBody?(body: unknown, routine: { id: string; botId: string; runAs?: string }): Promise<unknown>;
@@ -180,12 +182,11 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         },
       );
       const listedBots = new Set(listing.routines.map((row) => row.bot.id));
-      const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) =>
-        (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));
-      const outcomes = Object.fromEntries(Object.entries(deps.listOutcomes?.() ?? {}).filter(([botId]) =>
-        (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));
+      const shownBot = (botId: string) => (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId));
+      const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) => shownBot(botId)));
+      const outcomes = Object.fromEntries(Object.entries(deps.listOutcomes?.() ?? {}).filter(([botId]) => shownBot(botId)));
       // Triggers come from the viewer's own feed. Match the bot itself, independently of any routine's runAs.
-      const triggerBotIds = Object.keys(folders).filter(botId => matchesFacts(query, botId, scope.facts({ botId })));
+      const triggerBotIds = [...new Set([...Object.keys(folders), ...(deps.triggerBots?.() ?? []).filter(shownBot)])].filter(botId => matchesFacts(query, botId, scope.facts({ botId })));
       return json(res, 200, { ...listing, folders, triggerBotIds, ...(Object.keys(outcomes).length ? { outcomes } : {}) });
     }
 

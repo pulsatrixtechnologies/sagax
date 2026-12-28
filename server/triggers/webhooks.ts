@@ -991,6 +991,11 @@ export class WebhookManager {
     return { webhook: this.toPublic(trigger), secret, ...(generated ? { signingSecret: generated } : {}) };
   }
 
+  /** The folders this bot's standalone triggers sit in. */
+  foldersInUse(botId: string): string[] {
+    return this.webhooks.flatMap(hook => hook.botId === botId && !hook.routineId && hook.folder ? [hook.folder] : []);
+  }
+
   /** Move a folder's triggers or restore the deleted folder's still-unfiled IDs without restarting pollers. */
   refileFolder(botId: string, from: string | string[], to: string | null): string[] {
     const ids = Array.isArray(from) ? new Set(from) : undefined;

@@ -64,6 +64,7 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "search",
   "new",
   "pinnedTiles",
+  "unreadFilter",
   "projects",
   "dots-work",
   "dots-work-date",

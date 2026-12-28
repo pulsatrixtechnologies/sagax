@@ -1,7 +1,8 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
+import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -58,28 +59,6 @@ function PiecePosition({ id }: { id: Piece }) {
   </label>;
 }
 
-// Native modal dialogs make the rest of the document inert. Follow dialogs
-// opened or removed while the person is already customizing.
-function useCustomizeDialog(active: boolean) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
-  useLayoutEffect(() => {
-    if (!active) return;
-    const update = () => {
-      const focused = document.activeElement?.closest<HTMLDialogElement>("dialog[open]");
-      setDialog(focused ?? Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1) ?? null);
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
-    document.addEventListener("focusin", update);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("focusin", update);
-    };
-  }, [active]);
-  return dialog;
-}
-
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
   const layout = useInterfaceLayout();
@@ -108,8 +87,9 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.
-  const dialog = useCustomizeDialog(api.active);
+  const dialog = useActiveDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!api.active || typeof document === "undefined") return;
     const root = document.documentElement;
@@ -175,9 +155,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         )}
       >
         <button
+          ref={resetRef}
           type="button"
           data-ui-customize-reset=""
-          onClick={() => api.requestReset()}
+          onClick={() => api.requestReset(resetRef)}
           className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
         >
           {t("ui.customize.reset")}

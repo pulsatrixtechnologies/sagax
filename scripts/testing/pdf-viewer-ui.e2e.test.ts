@@ -63,4 +63,76 @@ describe.runIf(required || existsSync(executablePath))("PDF file actions (#11187
       }
     }, 120_000);
   }
+
+  it("asks about Reset to defaults above the viewer, and follows the dialogs", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await page.route("**/api/threads/demo/messages/demo/file", route => route.fulfill({ body: pdf, contentType: "application/pdf" }));
+      await page.goto(server.resolvedUrls!.local[0] + "src/gallery/pdf-viewer.html?layout=sagax&lang=en");
+      const viewer = page.locator("dialog[data-work-preview], dialog:has(canvas)").first();
+      await viewer.locator("canvas[data-rendered]").first().waitFor({ timeout: 60_000 });
+      await viewer.locator("[data-ui-movable=print] button").click({ button: "right" });
+      await viewer.locator("[data-ui-customize-menu-id=print] [role=menuitem]").click({ timeout: 5000 });
+      await viewer.locator("[data-ui-movable-hide=print]").click();
+      const reset = page.locator("[data-ui-customize-reset]");
+      const asked = page.getByRole("alertdialog");
+      const cancel = asked.locator("button:not([data-confirm-action])");
+      const restore = page.locator("[data-ui-customize-restore=print]");
+      const focused = (target: typeof cancel) => target.evaluate(node => node === document.activeElement);
+
+      // Cancel, by the button then by Escape: nothing changes, the viewer stays.
+      await reset.click();
+      await expect.poll(() => focused(cancel)).toBe(true);
+      await cancel.click({ timeout: 5000 });
+      expect(await asked.count()).toBe(0);
+      expect(await focused(reset)).toBe(true);
+      expect(await restore.isVisible()).toBe(true);
+      await reset.click();
+      await page.keyboard.press("Tab");
+      expect(await focused(asked.locator("[data-confirm-action]"))).toBe(true);
+      await page.keyboard.press("Escape");
+      expect(await asked.count()).toBe(0);
+      expect(await viewer.isVisible()).toBe(true);
+      expect(await restore.isVisible()).toBe(true);
+
+      // A second dialog opens above, then goes away, while the question is asked.
+      await reset.click();
+      await page.evaluate(() => {
+        const above = document.createElement("dialog");
+        above.id = "above";
+        document.body.append(above);
+        above.showModal();
+      });
+      await page.locator("#above [role=alertdialog]").waitFor();
+      await expect.poll(() => focused(cancel)).toBe(true);
+      await cancel.click({ trial: true, timeout: 5000 });
+      await page.evaluate(() => document.getElementById("above")!.remove());
+      await viewer.locator("[role=alertdialog]").waitFor();
+      expect(await asked.count()).toBe(1);
+      await expect.poll(() => focused(cancel)).toBe(true);
+      await cancel.click({ timeout: 5000 });
+      expect(await asked.count()).toBe(0);
+      expect(await focused(reset)).toBe(true);
+
+      // Confirm: the hidden action is back.
+      await reset.click();
+      await asked.locator("[data-confirm-action]").click({ timeout: 5000 });
+      expect(await asked.count()).toBe(0);
+      expect(await restore.count()).toBe(0);
+      expect(await viewer.locator("[data-ui-movable=print]").isVisible()).toBe(true);
+
+      // The viewer closes while the question is asked: it moves to the page, alone.
+      await reset.click();
+      await viewer.evaluate(node => (node as HTMLDialogElement).close());
+      await page.locator("body > div > [role=alertdialog]").waitFor();
+      expect(await asked.count()).toBe(1);
+      await expect.poll(() => focused(cancel)).toBe(true);
+      await cancel.click({ timeout: 5000 });
+      expect(await asked.count()).toBe(0);
+      expect(await reset.count()).toBe(1);
+      expect(await focused(reset)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
 });

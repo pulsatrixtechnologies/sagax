@@ -439,6 +439,12 @@ describe("tools that ask a person", () => {
     expect(autoVerdict("full", "mcp_agents_ask_user", { resolvedTool: "ask_user" }).approve).toBeNull();
   });
 
+  it("preserves an explicit question even when a server name contains a double underscore", () => {
+    expect(autoVerdict("full", "mcp__a__b__ask_user", { resolvedTool: "b__ask_user" }).approve).toBeNull();
+    expect(autoVerdict("full", "other", { summary: "Run mcp_team_docs_ask_user" }).approve).toBeNull();
+    expect(autoVerdict("full", "other", { mcpTool: "mcp_team_AskUserQuestion" }).approve).toBeNull();
+  });
+
   it("still answers an ordinary tool under Full access", () => {
     expect(autoVerdict("full", "Read").approve).toBeTruthy();
   });

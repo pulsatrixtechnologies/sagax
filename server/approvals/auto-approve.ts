@@ -171,13 +171,10 @@ function bareToolName(tool: string): string {
  * is not a question. Every layer that must keep such a question out of a
  * rule or an auto-approval uses this one test. */
 export function asksAPerson(tool: string | undefined, options?: { summary?: string; resolvedTool?: string }): boolean {
-  if (options?.resolvedTool !== undefined) {
-    const resolved = options.resolvedTool.trim();
-    return resolved.length > 0 && ASKS_A_PERSON.has(bareToolName(resolved));
-  }
   const reported = reportedMcpName(tool, options?.summary);
   if (!reported) return false;
   if (ASKS_A_PERSON.has(bareToolName(reported))) return true;
+  if (options?.resolvedTool !== undefined) return ASKS_A_PERSON.has(bareToolName(options.resolvedTool.trim()));
   return flatMcpTail(reported, [...ASKS_A_PERSON]) !== undefined;
 }
 

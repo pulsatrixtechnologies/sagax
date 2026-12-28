@@ -790,7 +790,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const strictOutside: string | false = fromOutside ? askedBy : false;
       // 2026-10-20 (security review): never on a turn that is not the
       // person's own (a routine, a webhook, another bot)
-      const strictRule = !questionForPerson && strictAsk && (strictCall || strictOutside) && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && (strictOutside || host.ownEnvironmentOrigin(asker, event.threadId) === "owner")
+      const strictRule = strictAsk && (strictCall || strictOutside) && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && (strictOutside || host.ownEnvironmentOrigin(asker, event.threadId) === "owner")
         ? host.strictCardRule(asker, event.threadId, strictAsk, adminApproval ? "admin" : "holder", {
           tool: event.tool,
           ...(event.mcpTool ? { mcpTool: event.mcpTool } : {}),

@@ -14,7 +14,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
-import { waitForExit } from "./testing/cleanup.ts";
+import { stopGracefully } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { splitLaunchNote } from "./testing/launch-note.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
@@ -66,7 +66,7 @@ const chipText = (message: any): string => [message.tool?.name, message.tool?.ou
 async function scenario(test: (f: any) => Promise<void>) {
   // The runtime path, through launchVerificationServer's passthrough; the
   // same env restarts the fixture server on the same data.
-  const parentEnv: NodeJS.ProcessEnv = { ...process.env };
+  const parentEnv: NodeJS.ProcessEnv = { ...process.env, SAGAX_TEST_DESKTOP_IPC: "1" };
   const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, { scripted: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
@@ -135,14 +135,14 @@ async function scenario(test: (f: any) => Promise<void>) {
     const open = (name: string) => writeFileSync(gate(name), "open");
     const ready = (name: string) => join(dataDir, `${name}.ready`);
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-    /** Stop this server as a quit or update would (SIGTERM) and start it
+    /** Stop this server as a quit or update would (desktop IPC) and start it
      * again on the same data and port. */
-    const restart = async (signal: NodeJS.Signals, beforeStart?: () => void) => {
-      await waitForExit(server, { signal });
+    const restart = async (beforeStart?: () => void) => {
+      await stopGracefully(server);
       beforeStart?.();
       const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
       const log = openSync(session.info.logPath, "a", 0o600);
-      server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
+      server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log, "ipc"] });
       restarted = true;
       closeSync(log);
       await expect.poll(async () => {
@@ -171,7 +171,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     // dispatch, no resume nobody expected.
     expect(turns().filter((record) => record.unplanned).map((record) => own(record).slice(0, 300))).toEqual([]);
   } finally {
-    if (restarted) await waitForExit(server, { signal: "SIGTERM" });
+    if (restarted) await stopGracefully(server);
     await session.close();
   }
 }
@@ -393,7 +393,7 @@ it("S2b resumes the Chief once with a parked question, keeps one question card a
     .find((bot) => bot.id === botId)?.tasks.find((task: any) => task.threadId === threadId)?.unread === true;
   expect((await f.api("POST", `/api/bots/${f.clive.id}/read`, { threadId: job })).status).toBe(200);
   expect((await f.api("POST", `/api/bots/${f.mira.id}/read`, { threadId: work })).status).toBe(200);
-  await f.restart("SIGTERM");
+  await f.restart();
   await expect.poll(() => f.eventsOf(parked.id).some((event: any) => event.kind === "restart_reconciled"), { timeout: 15_000 }).toBe(true);
   await f.settle(500);
   expect(f.children()[0]).toMatchObject({ status: "needs_input", question: expect.stringContaining("which repository?") });
@@ -445,7 +445,7 @@ it("S2d re-parks a question during an early boot store write without a listener 
   expect(created.status, JSON.stringify(created.body)).toBeLessThan(300);
   const routinesPath = join(f.dataDir, "routines.json");
   const before = readFileSync(f.logPath, "utf8").length;
-  await f.restart("SIGTERM", () => {
+  await f.restart(() => {
     const file = JSON.parse(readFileSync(routinesPath, "utf8"));
     for (const routine of file.routines) if (routine.name === "Nightly") routine.resultsThreadId = results.threadId;
     writeFileSync(routinesPath, JSON.stringify(file));
@@ -492,7 +492,7 @@ it("S3 runs a cut teammate turn again once after a restart and resumes the Chief
   await expect.poll(() => f.roots()[0]?.status, { timeout: 15_000 }).toBe("waiting");
   const cut = f.children()[0];
 
-  await f.restart("SIGTERM");
+  await f.restart();
   f.open("mira");
 
   // Mira ran again exactly once, opening on the restart note.

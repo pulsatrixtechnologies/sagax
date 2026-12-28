@@ -111,13 +111,13 @@ const __BUILD_DATE__: string;
     code?: "load-failed" | "renderer-gone";
   }
 
-  /** Whether the desktop is holding this computer awake for routines. */
+  /** Whether the desktop is holding this computer awake for bots and routines. */
   interface DesktopRoutineWake {
     /** the toggle */
     keepAwake: boolean;
     /** a power assertion is held right now */
     hold: boolean;
-    /** "due" | "running" while held; "off" | "battery" | "idle" | "stopped" otherwise */
+    /** "due" | "running" | "working" | "finishing" while held; "off" | "battery" | "idle" | "stopped" otherwise */
     reason: string;
     /** the due routine's time, when the hold is for a due routine */
     at: number | null;
@@ -297,7 +297,7 @@ const __BUILD_DATE__: string;
         pair(endpoint: string, code: string): Promise<DesktopRemoteClientState>;
         disconnect(): Promise<DesktopRemoteClientState>;
       };
-      /** Keep this computer awake for scheduled routines; absent on remote
+      /** Keep this computer awake for bots and routines; absent on remote
        * server pages and in older desktop builds. */
       routines?: {
         wakeState(): Promise<DesktopRoutineWake>;

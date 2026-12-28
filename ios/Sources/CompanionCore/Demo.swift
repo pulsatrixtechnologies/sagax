@@ -56,6 +56,8 @@ public final class DemoServer: @unchecked Sendable {
     private var handled: [String] = []
     /// Atlas's made-up page (DemoPages.swift), in memory only.
     var demoPage: DemoPage
+    /// Atlas's task list (DemoTasks.swift), in memory only.
+    var tasks: [BotTodo] = []
     /// Synthetic Library files for demo threads (DemoFiles.swift).
     var threadFiles: [DemoThreadFile] = []
     /// In-memory resumable / one-shot upload sessions (DemoFiles.swift).
@@ -78,6 +80,7 @@ public final class DemoServer: @unchecked Sendable {
         rooms = fixture.rooms
         routines = fixture.routines
         runs = fixture.runs
+        tasks = Self.demoTasks(language: language, now: now)
         demoPage = DemoPage(language: language, at: (now.timeIntervalSince1970 * 1000).rounded() - 11 * 60_000)
         // A made-up organization (serverEnvironmentId marks a server pairing)
         // so Share is offered on the pinned bot, the same gate as a real one.
@@ -220,6 +223,8 @@ public final class DemoServer: @unchecked Sendable {
             return accountSession()
         case (_, ["api", "bots"]) where parts.count >= 4 && parts[3] == "grants":
             return shareGrants(method: method, botId: parts[2], target: parts.count > 4 ? parts[4] : nil, json: json)
+        case (_, ["api", "bots"]) where parts.count >= 4 && parts[3] == "task-list":
+            return taskList(method: method, parts: parts, json: json)
         case (_, ["api", "pages"]):
             return pages(method: method, parts: parts, json: json)
         case ("GET", ["api", "org"]) where parts.count == 3 && parts[2] == "directory":
@@ -468,7 +473,7 @@ public final class DemoServer: @unchecked Sendable {
 
     /// A moment after the newest message, so new lines sort last even with
     /// a fixed clock.
-    private func stamp() -> Double {
+    func stamp() -> Double {
         lock.lock(); defer { lock.unlock() }
         counter += 1
         return now.timeIntervalSince1970 * 1000 + Double(counter) * 1000

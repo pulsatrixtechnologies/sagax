@@ -119,7 +119,7 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
-        if zones.contains(.duetHeader) || zones.contains(.appearanceChoices) { return "Customize" }
+        if zones.contains(.duetHeader) || zones.contains(.duetTasks) || zones.contains(.appearanceChoices) { return "Customize" }
         return zones == [.composerBar] || zones == [.grokBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
@@ -326,6 +326,24 @@ struct UILayoutEditor: View {
         case "callMenu": "Call menu"
         case "drawerSearch": "Search in the drawer"
         case "drawerSettings": "Settings in the drawer"
+        case "important": "Important"
+        case "active": "duetTasks.active"
+        case "suggested": "Suggested"
+        case "canWait": "duetTasks.canWait"
+        case "archived": "Archived"
+        case "taskSearch": "Search"
+        case "taskFilter": "Filter"
+        case "taskHeading": "duetTasks.part.heading"
+        case "taskAge": "duetTasks.part.age"
+        case "taskState": "duetTasks.part.state"
+        case "taskDocument": "duetTasks.part.document"
+        case "taskAdd": "duetTasks.part.add"
+        case "taskAddMic": "duetTasks.part.addMic"
+        case "taskPageIcon": "duetTasks.part.pageIcon"
+        case "taskPageTick": "duetTasks.part.pageTick"
+        case "taskPagePlus": "duetTasks.part.pagePlus"
+        case "taskPageMic": "duetTasks.part.pageMic"
+        case "taskPageJump": "duetTasks.part.pageJump"
         case "photos": "Photo or video"
         case "camera": "Take Photo"
         case "scan": "Scan document"
@@ -374,6 +392,9 @@ private extension UILayout.Zone {
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
         case .duetParts, .grokParts: "Other parts"
+        case .duetTasks: "duetTasks.zone.sections"
+        case .duetTaskTools: "duetTasks.zone.tools"
+        case .duetTaskParts: "duetTasks.zone.parts"
         case .grokCard: "Plus menu"
         case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
@@ -400,8 +421,11 @@ extension UILayout.Zone {
 
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] + duetTasks : Theme.isGrok ? grok : [.composerBar]
     }
+
+    /// What the Tasks place's own editor lists.
+    static var duetTasks: [UILayout.Zone] { [.duetTasks, .duetTaskTools, .duetTaskParts] }
 
     private static var grok: [UILayout.Zone] {
         [.grokBar, .grokCard] + (UIDevice.current.userInterfaceIdiom == .phone ? [.grokSearch] : []) + [.grokParts, .appearanceChoices, .reviewChoices]

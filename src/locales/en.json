@@ -18111,6 +18111,7 @@
   "ui.customize.item.collapse": "Collapse sidebar",
   "ui.customize.item.search": "Search",
   "ui.customize.item.new": "New",
+  "ui.customize.item.unreadFilter": "Unread",
   "ui.customize.item.pinnedTiles": "Pinned bots",
   "ui.customize.item.accountUsage": "Account menu Usage",
   "ui.customize.item.section": "Section",

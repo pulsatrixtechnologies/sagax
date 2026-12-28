@@ -54,7 +54,7 @@ export const boxes = {
     "create-project": [37, 130, 234, 36], "create-markdown": [37, 168, 234, 36],
     "create-presentation": [37, 206, 234, 36], "create-design": [37, 244, 234, 36],
     "dots-work": [13, 148, 254, 170], "dots-work-date": [45, 196, 116, 28], "dots-roster": [13, 318, 254, 36],
-    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
+    pinnedTiles: [13, 61, 254, 35], unreadFilter: [13, 100, 254, 36], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
     placesPinned: [8, 302, 304, 66], placesRecents: [8, 386, 304, 168],
     placesMore: [8, 556, 304, 32], placesAll: [8, 590, 304, 32],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],

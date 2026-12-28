@@ -108,6 +108,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.search` | `sidebar.search` | `ui.customize.item.search` | no | yes | 187, 13, 36, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.new` | `sidebar.new` | `ui.customize.item.new` | no | yes | 231, 13, 36, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.pinnedTiles` | `sidebar.pinnedTiles` | `ui.customize.item.pinnedTiles` | no | yes | 13, 61, 254, 35 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.unreadFilter` | `sidebar.unreadFilter` | `ui.customize.item.unreadFilter` | no | yes | 13, 100, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.projects` | `sidebar.projects` | `projects.title` | no | yes | 13, 107, 254, 94 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.dots-work` | `sidebar.dots-work` | `ui.customize.item.dotsWork` | no | yes | 13, 148, 254, 170 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.dots-work-date` | `sidebar.dots-work-date` | `approval.fact.date` | no | yes | 45, 196, 116, 28 | 28 x 28 | 1440 x 900 |

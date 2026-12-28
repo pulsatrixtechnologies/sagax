@@ -570,6 +570,8 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "placesPinned",
+      "unreadFilter",
       "dots-work",
       "dots-work-date",
       "dots-roster",

@@ -1,6 +1,6 @@
 import { killCliTree, spawnCli } from "../procs.ts";
 import { scrubHeldSecrets } from "../../shared/redact.ts";
-import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, networkBlockNote, OBSERVE_PAGE_SCRIPT, PAGE_ACTIONS, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, lostDaemonCall, networkBlockNote, OBSERVE_PAGE_SCRIPT, PAGE_ACTIONS, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
 import { randomBytes } from "node:crypto";
 import { aimOf, FILL_CREDENTIAL_TOOL, FILL_CREDENTIAL_TOOL_SPEC, formPostsOnly, formStaysOnOrigin, LOGIN_MODE, parseEvalArray, parseEvalObject, parseFillArguments, parseProbe, parseWrite, probeScript, problemText, SecretRedactor, writeScript, type FillRequest, type LoginRequest } from "../vault/credential-fill.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
@@ -81,18 +81,6 @@ export function ownsBrowserViewport(env: NodeJS.ProcessEnv): boolean {
 }
 
 export class TransportError extends Error {}
-
-/** A completed MCP exchange can still leave the daemon action unconfirmed. */
-function lostDaemonCall(result: unknown): boolean {
-  const reply = result as {
-    isError?: boolean;
-    structuredContent?: { response?: { success?: boolean; code?: unknown; error?: unknown } };
-  } | null;
-  const response = reply?.structuredContent?.response;
-  if (reply?.isError !== true || response?.success !== false) return false;
-  return response.code === "outcome_unknown" ||
-    (typeof response.error === "string" && /^Failed to (?:read|send|connect): .*\(os error 10060\)/u.test(response.error));
-}
 
 /** The vault as one turn's browser sees it (server/vault/credential-vault.ts
  * fillResolverFor), built per call by the caller, which knows the bot, the

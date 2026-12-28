@@ -60,6 +60,8 @@ final class DuetTasksUITests: XCTestCase {
             tap("duet-task.todo:task_demo_review", in: app)
             XCTAssertTrue(element("duet-task-need", in: app).waitForExistence(timeout: 10), "what the bot needs, in its words")
             ParityShots.save("task-waiting-\(look)", app, ready: element("duet-task-title", in: app))
+            XCTAssertLessThan(element("duet-task-answer", in: app).frame.maxY, element("duet-task-reply", in: app).frame.minY,
+                              "the way to answer stands over the field, never behind it")
             app.terminate()
         }
     }

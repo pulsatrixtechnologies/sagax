@@ -77,11 +77,12 @@ struct DuetTaskPage: View {
                             DuetWorkingPill(words: Text("Working…")).padding(.top, 17)
                         }
                         need(task, chat: chat, messages: messages, writes: writes)
-                        Color.clear.frame(height: 1).id(Self.end)
+                        // the room the field takes is part of the end: what is
+                        // scrolled to stands over the field, never behind it
+                        Color.clear.frame(height: writes ? DuetBarMetrics.field + 42 + 24 : 60).id(Self.end)
                     }
                     .padding(.horizontal, Duet.edge)
                     .padding(.top, Duet.headerHeight + 18)
-                    .padding(.bottom, writes ? DuetBarMetrics.field + 42 + 24 : 60)
                     .frame(maxWidth: .infinity, minHeight: screen.size.height, alignment: .top)
                 }
                 .scrollAnchorCompat(.bottom)
@@ -91,7 +92,6 @@ struct DuetTaskPage: View {
                 .modifier(DuetScrollPlace { place in
                     if settling {
                         if place.left > 1 { proxy.scrollTo(Self.end, anchor: .bottom) }
-                        return
                     }
                     let near = place.left < 60
                     guard near != atEnd else { return }

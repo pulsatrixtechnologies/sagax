@@ -146,3 +146,64 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
     rmSync(scratch, { recursive: true, force: true });
   }
 }, 90_000);
+
+it("reviews a room only when everyone who sees the bot can see the room", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "omb-skill-review-room-"));
+  const routes = join(scratch, "routes.json");
+  const textLog = join(scratch, "text-prompts.jsonl");
+  writeFileSync(textLog, "");
+  writeFileSync(routes, JSON.stringify({ [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [], note: "Nothing to save." }) }));
+  const fixture = await launchVerificationServer({
+    ...process.env,
+    FAKE_CLAUDE_TEXT_ROUTES: routes,
+    FAKE_CLAUDE_TEXT_LOG: textLog,
+    FAKE_CLAUDE_TOOL_CALLS: JSON.stringify(["a", "b", "c"].map((path) => ({ name: "Read", input: { file_path: `notes/${path}.md` }, ok: true, output: "notes" }))),
+  });
+  const { url } = fixture.info;
+  const api = async <T = any>(path: string, method = "GET", body?: unknown): Promise<T> => {
+    const response = await fetch(url + path, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const result = await response.json() as T;
+    expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
+    return result;
+  };
+  const reviewed = () => readFileSync(textLog, "utf8").split("\n").filter(Boolean)
+    // SAFETY: the fake CLI appends exactly this shape, one object per line
+    .map((line) => (JSON.parse(line) as { prompt?: string }).prompt ?? "")
+    .filter((prompt) => prompt.includes(SKILL_REVIEW_MARKER));
+  const counter = (threadId: string) => {
+    try {
+      return (JSON.parse(readFileSync(join(fixture.info.dataDir, "skill-review.json"), "utf8")).counters as Array<{ threadId: string; steps: number }>)
+        .find((entry) => entry.threadId === threadId)?.steps;
+    } catch {
+      return undefined;
+    }
+  };
+  try {
+    await api("/api/config", "PATCH", { features: { skillReview: true, skillReviewSteps: 3 } });
+    const { bot: lead } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Lead", visibility: { people: ["ada@example.com"] } });
+    const { bot: peer } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Peer", visibility: { people: ["ada@example.com"] } });
+    const room = async (name: string) => (await api<{ group: { id: string; threadId: string } }>("/api/groups", "POST", {
+      name, memberIds: [lead.id, peer.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
+    })).group;
+    const say = async (group: { id: string; threadId: string }, text: string) => {
+      await api(`/api/groups/${group.id}/messages`, "POST", { text });
+      await runControlOmb(["wait", "--bot", lead.id, "--timeout", "30", "--url", url]);
+      await expect.poll(() => counter(group.threadId), { timeout: 20_000 }).toBe(0);
+    };
+    // A room keeps the narrowest audience it ever had, when its bots are shared more widely later.
+    const small = await room("Small room");
+    for (const bot of [lead, peer]) await api(`/api/bots/${bot.id}`, "PATCH", { visibility: "everyone" });
+    await say(small, "Lead, the small room's note.");
+    await say(await room("Open room"), "Lead, the open room's note.");
+    expect(reviewed()).toHaveLength(1);
+    expect(reviewed()[0]).toContain("the open room's note");
+  } finally {
+    await fixture.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 120_000);

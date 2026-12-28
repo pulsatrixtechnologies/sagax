@@ -210,6 +210,8 @@ lines.on('line', line => {
   // BUSY_FILE models agent-browser's one daemon per session, shared by every
   // MCP process: a hung command keeps it busy, and a read waits behind it.
   else if (m.params.name === 'hang') { if (process.env.BUSY_FILE) fs.writeFileSync(process.env.BUSY_FILE, 'busy'); return; }
+  else if (m.params.name === 'daemon-error') result = { isError:true, structuredContent:{ response:{ success:false, ...m.params.arguments } } };
+  else if (m.params.name === 'agent_browser_get_url' && process.env.URL_ERROR) result = { isError:true, content:[{type:'text',text:'http://fixture.test/error'}] };
   else if (m.params.name === 'agent_browser_get_url') {
     const answer = () => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:'http://fixture.test/after'}]}})+'\\n');
     const wait = () => process.env.BUSY_FILE && fs.existsSync(process.env.BUSY_FILE) ? setTimeout(wait, 20) : answer();
@@ -487,6 +489,35 @@ describe("server-owned browser MCP runtime", () => {
       daemon.cleanup();
     }
   });
+  it.each([
+    [{ code: "outcome_unknown" }, true],
+    [{ error: "Failed to read: timed out (os error 10060)" }, true],
+    [{ error: "Failed to send: timed out (os error 10060)" }, true],
+    [{ error: "Failed to connect: timed out (os error 10060)" }, true],
+    [{ code: "invalid_input" }, false],
+    [{ error: "Page failed (os error 10060)" }, false],
+  ] as const)("classifies completed daemon errors %j as lost only when uncertain", async (response, lost) => {
+    const value = runtime();
+    const result = await value.agentRpc("s", spec(), "tools/call", { name: "daemon-error", arguments: response });
+    expect(value.interrupted("s")).toBe(lost);
+    if (lost) expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("may already have taken effect") }] });
+    else expect(result).toMatchObject({ isError: true, structuredContent: { response } });
+  });
+
+  it("keeps a lost call blocked when the URL check returns an error with a URL", async () => {
+    const value = runtime();
+    const daemon = daemonSpec();
+    daemon.spec.env.URL_ERROR = "1";
+    try {
+      await value.agentRpc("s", daemon.spec, "tools/call", { name: "crash" });
+      expect(value.interrupted("s")).toBe(true);
+      const result = await value.agentRpc("s", daemon.spec, "tools/call", { name: "echo" });
+      expect(daemon.calls()).toEqual(["crash", "agent_browser_get_url"]);
+      expect(value.interrupted("s")).toBe(true);
+      expect(result).toMatchObject({ isError: true });
+    } finally { daemon.cleanup(); }
+  });
+
   it("does not assume an MCP timeout stopped an accepted daemon action", async () => {
     // The real daemon detaches from its MCP parent: transport exit is not
     // proof that a navigation or submission stopped. Nothing reaches the

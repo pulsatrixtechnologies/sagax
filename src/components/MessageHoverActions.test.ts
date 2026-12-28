@@ -8,10 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 
 const copied: string[] = [];
+let copyResult: "copied" | "failed" | "empty" = "copied";
 vi.mock("@/lib/copy-text", () => ({
   copyText: async (text: string) => {
     copied.push(text);
-    return "copied";
+    return copyResult;
   },
 }));
 
@@ -53,6 +54,7 @@ async function render(side: "user" | "bot" = "bot", extra = vi.fn()) {
 beforeEach(() => {
   setLocale("en");
   copied.length = 0;
+  copyResult = "copied";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -158,6 +160,20 @@ describe("MessageHoverActions: the … menu", () => {
     expect(q("[data-message-menu]")?.getAttribute("aria-hidden") ?? null).not.toBe("false");
     expect(q("[data-more-button]")!.getAttribute("aria-expanded")).toBe("false");
     expect(host.textContent).toContain("Request ID copied");
+  });
+
+  it("announces a refused copy of the message and of the request ID", async () => {
+    copyResult = "failed";
+    await render();
+    const live = () => q("[data-hover-actions] [aria-live=polite]")!;
+    await act(async () => q("[data-more-button]")!.click());
+    await act(async () => all('[data-message-menu] [role="menuitem"]').find((row) => row.textContent === "Copy")!.click());
+    expect(live().textContent).toBe("Copy failed");
+    expect(live().textContent).not.toContain("Copied");
+    await act(async () => q("[data-more-button]")!.click());
+    await act(async () => all('[data-message-menu] [role="menuitem"]').find((row) => row.textContent === "Copy request ID")!.click());
+    expect(live().textContent).toBe("Copy failed");
+    expect(host.textContent).not.toContain("Request ID copied");
   });
 
   it("copies the text, replies and reacts from the menu", async () => {

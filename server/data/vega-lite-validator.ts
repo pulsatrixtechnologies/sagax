@@ -66,6 +66,23 @@ function refuseInlineData(node: unknown, path: string): void {
   }
 }
 
+/** `usermeta.embedOptions` is read by the chart's embedder, not by Vega-Lite,
+ * and would replace the options the app draws every chart with. */
+function refuseEmbedOptions(node: unknown, path: string): void {
+  if (Array.isArray(node)) {
+    node.forEach((item, i) => refuseEmbedOptions(item, `${path}[${i}]`));
+    return;
+  }
+  if (!isRecord(node)) return;
+  for (const [key, value] of Object.entries(node)) {
+    const here = path ? `${path}.${key}` : key;
+    if (key === "usermeta" && isRecord(value) && "embedOptions" in value) {
+      fail(`${here}.embedOptions: a chart spec carries no embed options`, "Remove usermeta.embedOptions; the app sets its own");
+    }
+    refuseEmbedOptions(value, here);
+  }
+}
+
 /** Vega-Lite and Vega both log through this during the check; a warning
  * about a default is not a failure, and the test output stays clean. */
 const silent = logger(None);
@@ -79,6 +96,7 @@ export const validateVegaLite: VegaLiteValidator = async (input) => {
   if (("mark" in spec || "layer" in spec) && spec.width === undefined) spec.width = "container";
 
   refuseInlineData(spec, "");
+  refuseEmbedOptions(spec, "");
 
   const validate = schemaValidator();
   if (!validate(spec)) fail(firstProblem(validate.errors));

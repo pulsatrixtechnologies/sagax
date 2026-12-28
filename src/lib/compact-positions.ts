@@ -3,11 +3,11 @@ import { approvalLine, bannerDeny } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
-import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches } from "./routine-appearance";
+import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches, triggerFolders } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
 export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "off");
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, bannerDeny, jumpLatest, followUpSuggestions, dockQuestions };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, bannerDeny, jumpLatest, followUpSuggestions, dockQuestions, triggerFolders };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
@@ -17,7 +17,7 @@ export function visibilityOnly(id: Piece) {
   return id === "bannerDeny" || id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny"];
+  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"];
 }
 
 export function defaultPosition(id: Piece) {
@@ -33,6 +33,7 @@ export const positions = {
   searchFilters: positionChoice("searchFilters"),
   searchTiles: positionChoice("searchTiles"),
   searchDates: positionChoice("searchDates"),
+  triggerFolders: positionChoice("triggerFolders"),
   routineSwitches: positionChoice("routineSwitches"),
   routineStatistics: positionChoice("routineStatistics"),
   routineCalendarView: positionChoice("routineCalendarView"),

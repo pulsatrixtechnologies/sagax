@@ -129,12 +129,14 @@ describe("trust controls in the real renderer", () => {
     // #11065: an entry now opens the full note editor (#11052 replaced the
     // inline detail field), so the smoke edits through that editor.
     const openNote = async () => {
-      await evaluate(`(() => {
-        const row = [...document.querySelectorAll('[data-team-memory-panel] button')].find(node => node.textContent?.includes('MCHQ'));
-        if (!row) throw new Error('No MCHQ row');
+      // The API can already reflect the write while the renderer is still
+      // waiting for the POST or PATCH response before showing the list.
+      await expect.poll(() => evaluate(`(() => {
+        const row = [...document.querySelectorAll('[data-team-memory-panel] button:enabled')].find(node => node.textContent?.includes('MCHQ'));
+        if (!row) return false;
         row.click();
         return true;
-      })()`);
+      })()`), { timeout: 10_000, message: "Open the MCHQ row" }).toBe(true);
       await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-memory-panel] textarea'))"), { timeout: 10_000 }).toBe(true);
     };
     await openNote();

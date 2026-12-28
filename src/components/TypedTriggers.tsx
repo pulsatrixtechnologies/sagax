@@ -41,6 +41,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { Switch } from "./SettingsPrimitives";
 import { PageMenuItem, PageMenuSeparator } from "./content-page";
+import { TriggerDetails } from "./routines/TriggerFolder";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { outcomeLabel, outcomeTone, relativeTime, statusFor, webhookActivity } from "./WebhooksPanel";
 import { readableError } from "@/lib/plain-error";
@@ -681,6 +682,7 @@ export function TypedTriggerRow({
             )}
           </div>;
   const details = <div className="mt-3 space-y-3 pb-2 text-[11.5px] leading-relaxed text-ink-secondary">
+        <TriggerDetails hook={webhook}>
           {profile && events}
           {relay ? (
             <section data-typed-setup className="space-y-2 rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
@@ -757,6 +759,7 @@ export function TypedTriggerRow({
             </button>}
           </div>
           {!profile && events}
+        </TriggerDetails>
         </div>;
 
   if (expansion) return <>

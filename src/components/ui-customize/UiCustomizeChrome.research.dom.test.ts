@@ -4,7 +4,7 @@
 import { createElement, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
@@ -71,7 +71,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(13);
+  expect(positions()).toHaveLength(14);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -79,8 +79,9 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny"]);
-  for (const control of [...positions()].slice(1)) {
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"]);
+  expect([...positions()[6]!.options].map(option => option.value)).toEqual(["start", "end", "hidden"]);
+  for (const control of [...positions()].slice(1, 6)) {
     expect([...control.options].map(option => option.value)).toEqual(["start", "hidden"]);
   }
   expect(positions()[1]?.value).toBe("hidden");
@@ -89,7 +90,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.position("bannerDeny", "hidden"));
   flushSync(() => api.save());
   flushSync(() => api.begin());
-  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden"]);
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start"]);
   flushSync(() => api.position("routineCalendarView", "hidden"));
   flushSync(() => api.position("calendarWaits", "start"));
   flushSync(() => api.position("bannerDeny", "start"));
@@ -101,7 +102,7 @@ it("shows keyboard focus on each position choice (#10096)", async () => {
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(13);
+  expect(selects).toHaveLength(14);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen
@@ -185,4 +186,15 @@ it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and
   mount();
   await new Promise(resolve => setTimeout(resolve));
   expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
+});
+
+it("moves the active toolbar into a new dialog and back when it closes", async () => {
+  mount();
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  dialog.showModal();
+  const toolbar = "[data-ui-customize-toolbar]";
+  await vi.waitFor(() => expect(dialog.querySelector(toolbar)).toBeTruthy());
+  dialog.close();
+  await vi.waitFor(() => expect(document.querySelector(toolbar)?.closest("dialog")).toBeNull());
+  expect(document.querySelector(toolbar)).toBeTruthy();
 });

@@ -130,6 +130,7 @@ const LEDGER: Record<string, string> = {
   "server/grok-bridge/store.ts": "grok-bridge",
   "server/heartbeat/heartbeat.ts": "bot",
   "server/host/mcp-servers-host.ts": "bot",
+  "server/host/workspace-routes.ts": "nothing", // local CLI sign-in marker, timestamp only
   "server/index-leaves/agentApiStageFiles.ts": "uploads bot",
   "server/index-leaves/ingestEngineHook.ts": "deletion",
   "server/index-leaves/noteSandboxClusterWait.ts": "nothing",

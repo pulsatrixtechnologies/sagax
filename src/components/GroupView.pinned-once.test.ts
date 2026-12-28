@@ -59,6 +59,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  localStorage.removeItem("sagax.dockQuestions.v1");
   flushSync(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -66,6 +67,7 @@ afterEach(() => {
 
 describe("a room's waiting ask is drawn once (#3681)", () => {
   it("keeps one live card in the dock overlay and retains the transcript and its dock padding", async () => {
+    localStorage.setItem("sagax.dockQuestions.v1", "on");
     flushSync(() => root.render(createElement(GroupView, { group: { ...room, messages: [words] } })));
     const log = host.querySelector<HTMLElement>("[role=log]")!;
     const preceding = log.querySelector('[data-mid="words"]');

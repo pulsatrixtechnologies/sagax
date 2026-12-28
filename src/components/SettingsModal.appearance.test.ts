@@ -229,7 +229,7 @@ describe("Settings → Appearance", () => {
         "personalize.sidePanelLibrary", "allHistory", "usagePillShape.menuBar",
       ] },
       { id: "conversation", title: "Conversation", rows: [
-        "messageBar", "messageBarLayout", "personalize.lightModelMenu", "usagePillInBar", "usagePillPlacement",
+        "messageBar", "messageBarLayout", "dockQuestions", "personalize.lightModelMenu", "usagePillInBar", "usagePillPlacement",
         "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
         "personalize.composerSuggestions", "threadsView", "freshTopic", "streamReplies", "toolCalls",
       ] },

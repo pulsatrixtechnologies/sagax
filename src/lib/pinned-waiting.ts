@@ -15,7 +15,7 @@
 // The list is read again when a card, a question in words or an offer opens
 // or closes in one of the conversations (their live frames), after missed
 // frames, and on a slow safety timer (#3542).
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type Message } from "@/state/store";
 import { listenLiveFrames } from "@/lib/live-events";
 import { pendingApprovals, type Pending } from "@/components/PendingApproval";
@@ -257,11 +257,19 @@ export function pinnedJumpTarget(messages: readonly Message[], askId: string, he
   return askId;
 }
 
+type InlineQuestion = Extract<PinnedItem, { kind: "question" }>;
+const NO_QUESTIONS: readonly InlineQuestion[] = [];
+
 /** The pinned card's hold, shared by one view's composer (which writes it)
  * and its conversation (which reads it). A view with no pinned card (no
  * composer, a read-only conversation, a side panel, the Approvals page)
  * provides none, and its conversation draws every card as before. */
 export interface PinnedHold {
+  nearby: () => ReadonlySet<string>;
+  earlier: () => ReadonlySet<string>;
+  mountRows: (live: boolean, ids: string[]) => () => void;
+  questions: () => readonly InlineQuestion[];
+  setQuestions: (items: readonly InlineQuestion[]) => void;
   get: () => ReadonlySet<string>;
   set: (ids: ReadonlySet<string>) => void;
   subscribe: (listener: () => void) => () => void;
@@ -288,14 +296,43 @@ function showHeld(hold: PinnedHold, ids: ReadonlySet<string>): void {
 
 export function createPinnedHold(): PinnedHold {
   let held = NOTHING_HELD;
+  let questions = NO_QUESTIONS;
   const listeners = new Set<() => void>();
+  let nearby = NOTHING_HELD;
+  let earlier = NOTHING_HELD;
+  let liveLists = 0;
+  const publish = () => {
+    nearby = liveLists && questions.length ? new Set([...held, ...questions.map(q => q.message.id)]) : held;
+    showHeld(hold, nearby);
+    for (const listener of listeners) listener();
+  };
   const hold: PinnedHold = {
+    nearby: () => nearby,
+    earlier: () => earlier,
+    mountRows: (live, ids) => {
+      // A loaded earlier topic owns its questions. Only the live list
+      // fills in missing rows. A task window without a list keeps its head.
+      if (live) liveLists++;
+      else earlier = new Set([...earlier, ...ids]);
+      publish();
+      return () => {
+        if (live) liveLists--;
+        else earlier = new Set([...earlier].filter(id => !ids.includes(id)));
+        publish();
+      };
+    },
     get: () => held,
+    questions: () => questions,
+    setQuestions: (next) => {
+      if (questions.length === next.length && next.every((item, i) =>
+        item.key === questions[i]!.key && item.message === questions[i]!.message)) return;
+      questions = next;
+      publish();
+    },
     set: (ids) => {
       if (ids.size === held.size && [...ids].every((id) => held.has(id))) return;
       held = ids.size ? ids : NOTHING_HELD;
-      showHeld(hold, held);
-      for (const listener of listeners) listener();
+      publish();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -324,6 +361,44 @@ export function usePinnedHeld(): ReadonlySet<string> {
   return useSyncExternalStore(hold?.subscribe ?? noSubscribe, hold?.get ?? nothingHeld, hold?.get ?? nothingHeld);
 }
 
+const noQuestions = () => NO_QUESTIONS;
+export function useInlineWaitingQuestions() {
+  const hold = use(PinnedHoldContext);
+  return useSyncExternalStore(hold?.subscribe ?? noSubscribe, hold?.questions ?? noQuestions, noQuestions);
+}
+
+/** A parallel task or an older topic can ask outside the mounted window.
+ * Keep the original message where present and route each answer to its asker. */
+export function useQuestionRows(windowRows: Message[], live = true) {
+  const hold = use(PinnedHoldContext);
+  const questions = useInlineWaitingQuestions();
+  const earlier = useSyncExternalStore(hold?.subscribe ?? noSubscribe, hold?.earlier ?? nothingHeld, nothingHeld);
+  const key = live || !questions.length ? "" : questions.filter(q =>
+    windowRows.some(row => row.id === q.message.id)).map(q => q.message.id).join("\0");
+  useLayoutEffect(() => {
+    if (live || key) return hold?.mountRows(live, key ? key.split("\0") : []);
+  }, [hold, live, key]);
+  return useMemo(() => {
+    const threads = new Map<string, string>();
+    if (!live || !questions.length) return { messages: windowRows, threads };
+    const seen = new Set(windowRows.map(row => row.id));
+    const extra: Message[] = [];
+    for (const { message, threadId } of questions) {
+      if (threadId) threads.set(message.id, threadId);
+      if (seen.has(message.id) || earlier.has(message.id)) continue;
+      seen.add(message.id);
+      extra.push(message);
+    }
+    if (!extra.length) return { messages: windowRows, threads };
+    const messages = [...windowRows];
+    for (const row of extra) {
+      const index = messages.findIndex(other => other.at > row.at);
+      messages.splice(index < 0 ? messages.length : index, 0, row);
+    }
+    return { messages, threads };
+  }, [questions, windowRows, earlier, live]);
+}
+
 /** #4204: what a "Waiting on you" head leaves to a pinned card. Inside a
  * view (a window over the chat, whose composer and pinned card stay below
  * it, or a window with its own composer), the view's own hold; beside the
@@ -332,7 +407,7 @@ export function usePinnedHeld(): ReadonlySet<string> {
  * second rule. */
 export function usePinnedHeldNearby(): ReadonlySet<string> {
   const hold = use(PinnedHoldContext);
-  const own = usePinnedHeld();
+  const own = useSyncExternalStore(hold?.subscribe ?? noSubscribe, hold?.nearby ?? nothingHeld, nothingHeld);
   const anywhere = useSyncExternalStore(subscribeOnScreen, getOnScreen, getOnScreen);
   return hold ? own : anywhere;
 }
@@ -340,14 +415,18 @@ export function usePinnedHeldNearby(): ReadonlySet<string> {
 /** The composer tells its view what its pinned card holds; nothing once it
  * is gone (the view then draws its cards again). Before paint, so the card
  * never shows twice for a frame. */
-export function usePublishPinnedHold(items: readonly PinnedItem[]): void {
+export function usePublishPinnedHold(items: readonly PinnedItem[], questions = NO_QUESTIONS): void {
   const hold = use(PinnedHoldContext);
   const ids = pinnedHeldIds(items);
   const key = [...ids].join("\u0000");
   useLayoutEffect(() => {
     hold?.set(key ? new Set(key.split("\u0000")) : NOTHING_HELD);
   }, [hold, key]);
-  useLayoutEffect(() => () => hold?.set(NOTHING_HELD), [hold]);
+  useLayoutEffect(() => hold?.setQuestions(questions), [hold, questions]);
+  useLayoutEffect(() => () => {
+    hold?.set(NOTHING_HELD);
+    hold?.setQuestions(NO_QUESTIONS);
+  }, [hold]);
 }
 
 /** What makes a bot's or a room's waiting list worth reading again: its

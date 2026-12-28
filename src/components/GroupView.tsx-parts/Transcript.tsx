@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo } from "react";
-import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
+import { pinnedJumpTarget, usePinnedHeld, useQuestionRows } from "@/lib/pinned-waiting";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openThread, type Bot, type Group, type Message } from "@/state/store";
@@ -61,7 +61,7 @@ function roomItemMessages(item: RoomItem): readonly Message[] {
 export const Transcript = memo(function Transcript({
   group,
   members,
-  messages,
+  messages: windowRows,
   transcript,
   emergingId,
   unreadDividerId = null,
@@ -99,6 +99,7 @@ export const Transcript = memo(function Transcript({
   const showToolCalls = showToolCallRows(state.config);
   const owners = useMemo(() => ({ bots: state.bots, groups: state.groups }), [state.bots, state.groups]);
   const showThreads = useShowThreads();
+  const { messages, threads } = useQuestionRows(windowRows);
   const accessPlaces = useAccessNoticePlaces(messages, transcript, state.config?.viewer?.principalId ?? null, true);
   const memberOf = (id?: string) => members.find((b) => b.id === id);
   const mentionPeers = useMemo<MentionPeer[]>(
@@ -415,6 +416,7 @@ export const Transcript = memo(function Transcript({
             newDay={newDay}
             divider={divider}
             group={group}
+            questionThreadId={threads.get(message.id)}
             members={members}
             mentionPeers={mentionPeers}
             transcript={transcript}

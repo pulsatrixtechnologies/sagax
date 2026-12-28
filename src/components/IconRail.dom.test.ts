@@ -187,19 +187,31 @@ describe("the Dots layout's left column", () => {
     }
   });
 
-  it("moves and hides work independently of Projects in Customize", async () => {
+  it.each([false, true])("moves and hides work independently of Projects in Customize (Unread row: %s)", async (unread) => {
     interfaceLayoutChoice.set("dots");
     projectsSwitch.set("on");
+    const iris = state.bots[1];
+    iris.unread = iris.tasks![0].unread = unread;
     await draw();
     act(() => customize.begin());
-    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")].map(node => node.dataset.uiMovable);
-    expect(blocks()).toContain("dots-work");
-    expect(blocks().indexOf("dots-work")).toBeGreaterThan(blocks().indexOf("projects"));
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] [data-ui-movable-step="up"]')!.click());
-    expect(blocks().indexOf("dots-work")).toBeLessThan(blocks().indexOf("projects"));
+    const drawn = ["projects", "unreadFilter", "dots-work"].filter(id => unread || id !== "unreadFilter");
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")]
+      .map(node => node.dataset.uiMovable!).filter(id => ["projects", "unreadFilter", "dots-work"].includes(id));
+    const moveWorkUp = () => act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] > [data-ui-movable-bar] [data-ui-movable-step="up"]')!.click());
+    expect(blocks()).toEqual(drawn);
+    // One press passes one drawn neighbour, the Unread row included.
+    if (unread) {
+      moveWorkUp();
+      expect(blocks()).toEqual(["projects", "dots-work", "unreadFilter"]);
+    }
+    moveWorkUp();
+    expect(blocks()).toEqual(["dots-work", ...drawn.filter(id => id !== "dots-work")]);
     act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work"]')!.click());
     expect(host.querySelector("[data-dots-work]")).toBeNull();
     expect(host.querySelector("[data-sidebar-projects]")).not.toBeNull();
+    if (!unread) return;
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="unreadFilter"]')!.click());
+    expect(blocks()).toEqual(["projects"]);
   });
 
   it("draws the two groups in place of the roster, which waits in a folded Bots and rooms", async () => {

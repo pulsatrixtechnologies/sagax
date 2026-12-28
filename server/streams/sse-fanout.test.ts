@@ -189,6 +189,19 @@ describe("record addresses in streamed text (#4507)", () => {
 });
 
 describe("deliverSseFrame", () => {
+  it("writes multibyte messages as bytes so a slow screen can resume on drain", () => {
+    const client = fakeClient({ write: () => false });
+    const write = vi.spyOn(client.res, "write");
+    const frame = `data: ${"été".repeat(16_000)}\n\n`;
+    expect(deliverSseFrame(client, "message", frame)).toBe("sent");
+    const chunk = write.mock.calls[0]?.[0];
+    expect(Buffer.isBuffer(chunk)).toBe(true);
+    expect(chunk?.toString()).toBe(frame);
+    expect(deliverSseFrame(client, "screen", "before")).toBe("dropped");
+    client.drains[0]!();
+    expect(deliverSseFrame(client, "screen", "after")).toBe("sent");
+  });
+
   it("sends normally while write() returns true", () => {
     const client = fakeClient();
     expect(deliverSseFrame(client, "message", "frame-a")).toBe("sent");
@@ -204,8 +217,8 @@ describe("deliverSseFrame", () => {
   it("drops a replaceable screen frame once backpressured, but never drops a durable event", () => {
     const written: string[] = [];
     const client = fakeClient({
-      write: (chunk: string) => {
-        written.push(chunk);
+      write: (chunk) => {
+        written.push(chunk.toString());
         return false; // stays backpressured for every subsequent frame
       },
     });

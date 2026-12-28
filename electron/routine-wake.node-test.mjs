@@ -94,3 +94,40 @@ test("a status request pending at stop cannot reacquire a hold", async () => {
   assert.equal((await pending).reason, "stopped");
   assert.equal(hold.holding(), false);
  });
+
+test("local work holds on battery, bridges short gaps and respects the switch", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let enabled = true;
+  const ids = new Set();
+  const wake = createRoutineWakeHold({
+    fetchStatus: async () => ({ hold: false }),
+    isOnBattery: () => true,
+    settings: () => ({ keepAwake: enabled }),
+    blocker: {
+      start: () => { ids.add(1); return 1; },
+      stop: id => ids.delete(id),
+      isStarted: id => ids.has(id),
+    },
+  });
+  wake.setWorking(true);
+  assert.equal(wake.holding(), true);
+  assert.equal((await wake.poll()).reason, "working");
+  wake.setWorking(false);
+  t.mock.timers.tick(59_999);
+  assert.equal(wake.state().reason, "finishing");
+  wake.setWorking(true);
+  t.mock.timers.tick(1);
+  assert.equal(wake.holding(), true);
+  wake.setWorking(false);
+  t.mock.timers.tick(60_000);
+  assert.equal(wake.holding(), false);
+  wake.setWorking(true);
+  enabled = false;
+  await wake.poll();
+  assert.equal(wake.holding(), false);
+  enabled = true;
+  await wake.poll();
+  assert.equal(wake.holding(), true);
+  wake.stop();
+  assert.equal(wake.holding(), false);
+});

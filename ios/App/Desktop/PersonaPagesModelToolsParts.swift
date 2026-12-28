@@ -399,7 +399,7 @@ struct PersonaRecoveryGroup: View {
                              accessory: AnyView(DesktopHelpTip(help: Text("Applies to direct bot threads, including Primary Bot and delegated work. Channels are not included. Only this thread switches; bot defaults stay unchanged."))),
                              identifier: "botRecovery") {
             DesktopDescribedRow(Text("Use a backup model"),
-                                help: Text("If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed."),
+                                help: Text("If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed."),
                                 identifier: "botRecoveryEnabled") {
                 PanelSwitch(label: "Use a backup model", isOn: value.enabled, disabled: saving,
                             onColor: BubbleColors.user(botColor: bot.color)?.fill.color) { next in

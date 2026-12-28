@@ -341,6 +341,17 @@ describe("Routines in My profile: the toolbar", () => {
     expect(options(`${menu} [data-routine-filter="team"]`)).toEqual(["", "t1"]);
   });
 
+  it("shows active bot work even on battery in the existing switch", async () => {
+    const bridge = window.ogb!.routines!;
+    vi.spyOn(bridge, "wakeState").mockResolvedValue({
+      hold: true, keepAwake: true, onBattery: true, reason: "working", at: null,
+    });
+    await mount();
+    const row = find("[data-routine-wake]");
+    expect(row?.textContent).toContain("A bot is working on this computer");
+    expect(row?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toContain("bots and routines");
+  });
+
   it("the more menu holds Webhooks, the folders (Sort by prefix included), Move to after reset and the keep-awake switch", async () => {
     await mount();
     const menu = "[data-automations-menu]";

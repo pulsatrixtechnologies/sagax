@@ -1,22 +1,23 @@
 // The turn handlers read everything they need from one host object built in
-// server/index.ts. It is untyped, so a name nobody wired is only found when a
+// server/host/events-wiring.ts. It is untyped, so a name nobody wired is only found when a
 // turn reaches it: #9883 shipped a call to stopScreenPoller that did not exist
 // there, and the end of every turn that used a screen threw. Its own test made
 // its own host and passed. This one reads the real wiring.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { hostSource } from "../testing/host-source.ts";
 
 const dir = import.meta.dirname;
 
 const NOT_WIRED_YET: string[] = [];
 
 function wiredNames(): Set<string> {
-  const lines = readFileSync(join(dir, "../index.ts"), "utf8").split("\n");
-  const start = lines.findIndex((line) => line.startsWith("installMainRuntimeEventSubscriber(bus, () => ({"));
-  const end = lines.findIndex((line, index) => index > start && line.startsWith("}"));
+  const lines = hostSource("events-wiring.ts").split("\n");
+  const start = lines.findIndex((line) => line.startsWith("  installMainRuntimeEventSubscriber(bus, () => ({"));
+  const end = lines.findIndex((line, index) => index > start && line.startsWith("  }"));
   expect(start).toBeGreaterThan(0);
-  return new Set(lines.slice(start + 1, end).flatMap((line) => /^ {2}(?:get |async |set )?([A-Za-z_]\w*)(?=[\s(:,])/.exec(line)?.[1] ?? []));
+  return new Set(lines.slice(start + 1, end).flatMap((line) => /^ {4}(?:get |async |set )?([A-Za-z_]\w*)(?=[\s(:,])/.exec(line)?.[1] ?? []));
 }
 
 function usedNames(): Set<string> {

@@ -8,6 +8,7 @@
 // and the vault routes. The stand-ins are the records the server keeps
 // around them (bots, speakers, the lines of a conversation), and the call that
 // hands a run's start to the turn start (server/routines/routine-turn-options.ts).
+import { serverSource } from "../testing/host-source.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -839,7 +840,7 @@ describe("any change by anyone but the creator ends the access, whatever the fie
   const source = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
 
   it("the table names every field a write may send", () => {
-    const declared = source("routines.ts").match(/export interface RoutineInput \{([\s\S]*?)\n\}/)![1]!;
+    const declared = source("routine-definition-types.ts").match(/export interface RoutineInput \{([\s\S]*?)\n\}/)![1]!;
     const fields = [...declared.matchAll(/^  (\w+)\??:/gm)].map((match) => match[1]!);
     expect(fields.length).toBeGreaterThan(30);
     expect([...Object.keys(FIELD_CHANGES), ...FIELDS_NEVER_STORED].sort()).toEqual(fields.sort());
@@ -1318,7 +1319,7 @@ describe("the wiring this file copies", () => {
     expect(read("../request-pipeline/run-internal.ts")).toContain("const confined = confinedInternalCall(host, internalCapability, path, method);\n    if (confined.refusal) {\n      json(res, 403, confined.refusal);\n      return true;");
     expect(read("../request-pipeline/unproven-action.ts")).toContain("const { threadId, generation, kind } = capability;");
     expect(read("../request-pipeline/unproven-action.ts")).toContain("if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {");
-    const index = read("../index.ts");
+    const index = serverSource();
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
     const host = read("../internal-routes/host.ts");

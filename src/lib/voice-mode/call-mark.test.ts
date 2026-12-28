@@ -71,7 +71,7 @@ describe("the call views", () => {
     const route = read("../../../server/voice/voice-mode.ts");
     expect(route).toContain("const link = deps.realtime.session(target, auth, callId);");
     expect(route).toMatch(/new RealtimeCallBridge\(\{\s*callId,/);
-    const server = read("../../../server/index.ts");
+    const server = read("../../../server/host/voice-wiring.ts");
     const start = server.indexOf("  realtime: {");
     const end = server.indexOf("  callSession: {", start);
     expect(start).toBeGreaterThan(0);

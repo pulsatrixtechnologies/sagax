@@ -215,7 +215,8 @@ describe("never the bot's", () => {
     expect(proxy).not.toMatch(/network-debug|browser\/network|BrowserNetworkDebug/);
     const index = readFileSync(join(import.meta.dirname, "..", "index.ts"), "utf8");
     expect(index).not.toMatch(/\/api\/internal\/[^"'`]*network/);
-    expect(index).toContain("ROUTES.push(createBrowserNetworkRoutes(");
+    const workspace = readFileSync(join(import.meta.dirname, "..", "host", "workspace-routes.ts"), "utf8");
+    expect(workspace).toContain("ROUTES.push(createBrowserNetworkRoutes(");
     // the route lives in its module and is POST only
     const route = readFileSync(join(import.meta.dirname, "..", "routes", "browser-network.ts"), "utf8");
     expect(route).toContain("/^\\/api\\/bots\\/([\\w-]+)\\/browser\\/network$/");

@@ -131,6 +131,11 @@ describe("paste", () => {
     expect(linkFromPaste("the docs", " https://example.com/a \n")).toBe("[the docs](https://example.com/a)");
   });
 
+  it("escapes brackets in the selected words so the link still closes", () => {
+    expect(linkFromPaste("a]b", "https://example.com/a")).toBe("[a\\]b](https://example.com/a)");
+    expect(linkFromPaste("a\\b", "https://example.com/a")).toBe("[a\\\\b](https://example.com/a)");
+  });
+
   it("pastes plainly when there is no selection, the paste is not a URL or the selection is one", () => {
     expect(linkFromPaste("", "https://example.com")).toBeNull();
     expect(linkFromPaste("docs", "not a url")).toBeNull();

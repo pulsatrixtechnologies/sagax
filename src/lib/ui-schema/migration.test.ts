@@ -6,6 +6,7 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
+  teamMenu: "work.teamMenu",
   projectTabs: "work.projectTabs",
   creationTools: "work.creationTools",
   creationFilters: "work.creationFilters",

@@ -109,3 +109,27 @@ describe("createSidebarSectionsRoutes", () => {
     expect((ok.sent[0]?.body as { section: string } | undefined)?.section).toBe("New");
   });
 });
+
+describe("remove empty teams", () => {
+  it("checks the current membership, computer and viewer before every deletion", async () => {
+    const names = new Set(["A", "B", "Busy", "Computer", "Later"]);
+    const onSectionRemoved = vi.fn();
+    const route = createSidebarSectionsRoutes(deps({
+      sectionsFor: () => [...names],
+      sectionOccupied: name => name === "Busy",
+      teamComputerForSection: name => name === "Computer",
+      deleteSection: name => { names.delete(name); return null; },
+      onSectionRemoved,
+    }));
+    const call = ctx("/api/sidebar-sections", "DELETE", { sections: ["A", "Busy", "Computer", "Other", "B", "A"] }, "?empty=1");
+    await route(call.context);
+    expect(call.sent).toEqual([{ status: 200, body: { removed: ["A", "B"], sections: ["Busy", "Computer", "Later"] } }]);
+    expect(onSectionRemoved.mock.calls).toEqual([["A", auth], ["B", auth]]);
+  });
+
+  it("requires explicit targets", async () => {
+    const call = ctx("/api/sidebar-sections", "DELETE", { sections: [] }, "?empty=1");
+    await createSidebarSectionsRoutes(deps())(call.context);
+    expect(call.sent[0]?.status).toBe(400);
+  });
+});

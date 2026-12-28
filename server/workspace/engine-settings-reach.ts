@@ -8,7 +8,7 @@
  * KNOWN LIMIT: allowed on that card, such a request can still change one of these files. Holding every form takes a barrier
  * of the operating system around what the turn starts (#10463); until then this reader is all there is. */
 import { readFileSync, statSync } from "node:fs";
-import { basename, isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, resolve, sep } from "node:path";
 
 import { codeTargets } from "./code-targets.ts";
 import { powershellTargets, targetsOf, type Target } from "./command-targets.ts";
@@ -152,7 +152,7 @@ class Reader {
   }
 
   private led(path: string): string {
-    for (const [name, to] of this.links) if (path === name || path.startsWith(`${name}/`)) return to + path.slice(name.length);
+    for (const [name, to] of this.links) if (path === name || path.startsWith(`${name}${sep}`)) return to + path.slice(name.length);
     return path;
   }
 

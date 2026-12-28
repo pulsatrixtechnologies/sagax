@@ -7622,7 +7622,7 @@
   "bot.keepWarm.follow": "Same as Settings ({state})",
   "bot.keepWarm.on": "On",
   "bot.keepWarm.off": "Off",
-  "settings.recovery.help": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.",
+  "settings.recovery.help": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed.",
   "settings.recovery.scope": "Applies to direct bot threads, including Primary Bot and delegated work. Channels are not included. Only this thread switches; bot defaults stay unchanged.",
   "settings.roomTurns.error": "Could not save the group turn limit.",
   "settings.roomTurns.minutes": "minutes",

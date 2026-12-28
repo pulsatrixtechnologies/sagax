@@ -133,7 +133,7 @@ describe("team writes: move bot (#2045)", () => {
 });
 
 it("keeps rooms, archived bots and assigned computers out of cleanup", () => {
-  expect(emptyTeams(["A", "B", "C", "D"], [{ section: " A " }], [{ section: "B" }], [{ section: "C" }])).toEqual(["D"]);
+  expect(emptyTeams(["A", "B", "C", "D"], {}, [{ section: " A " }], [{ section: "B" }], [{ section: "C" }])).toEqual(["D"]);
 });
 
 it("rechecks personal folders and repairs nesting in one edit", async () => {
@@ -154,4 +154,20 @@ it("only detaches teams actually removed by the server", async () => {
   await deleteEmptyTeams(ctx, ["A", "B"]);
   expect(readSectionParents().parents).toEqual({ B: "Root" });
   expect(ctx.dispatch).toHaveBeenCalledWith({ type: "sections", sections: ["Root", "B"] });
+});
+
+it("offers no cleanup for teams with only cloud computers or shared content", () => {
+  expect(emptyTeams(["Desk", "Brief", "Notes"], {
+    Desk: { computer: true }, Brief: { instructions: true }, Notes: { memory: true },
+  })).toEqual([]);
+});
+
+it("keeps the personal folder and parent when the server finds new instructions", async () => {
+  writePersonalSections({ sections: [{ name: "A", items: [] }, { name: "B", items: [] }] });
+  writeSectionParents({ parents: { A: "Root" } });
+  api.mockResolvedValueOnce({ removed: [], sections: ["A"], occupancy: { A: { instructions: true } } });
+  const result = await deleteEmptyTeams(context({ serverSections: ["A"] }), ["A", "B"]);
+  expect(result.removed).toEqual(["B"]);
+  expect(readPersonalSections()?.sections).toEqual([{ name: "A", items: [] }]);
+  expect(readSectionParents().parents).toEqual({ A: "Root" });
 });

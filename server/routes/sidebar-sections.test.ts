@@ -14,6 +14,7 @@ function deps(over: Partial<SidebarSectionsRouteDeps> = {}): SidebarSectionsRout
     bot: (id) => (id === "b1" ? bot : undefined),
     assertTeamComputerChangeIdle: () => undefined,
     teamComputerForSection: () => undefined,
+    sectionContent: () => ({}),
     sectionOccupied: () => false,
     deleteSection: (_section, _auth) => null,
     renameSection: (_section, _next, _auth) => null,
@@ -124,7 +125,7 @@ describe("remove empty teams", () => {
     }));
     const call = ctx("/api/sidebar-sections", "DELETE", { sections: ["A", "Busy", "Computer", "Other", "B", "A"] }, "?empty=1");
     await route(call.context);
-    expect(call.sent).toEqual([{ status: 200, body: { removed: ["A", "B"], sections: ["Busy", "Computer", "Later"] } }]);
+    expect(call.sent).toMatchObject([{ status: 200, body: { occupancy: { Computer: { computer: true }, Busy: { members: true } }, removed: ["A", "B"], sections: ["Busy", "Computer", "Later"] } }]);
     expect(onSectionRemoved.mock.calls).toEqual([["A", auth], ["B", auth]]);
   });
 
@@ -152,4 +153,31 @@ it("protects archived bots, rooms and unattended hosts even if absent from the d
   });
   for (const name of ["Ops", "Room", "Desk"]) expect(sectionOccupied(name, auth)).toBe(true);
   expect(sectionOccupied("Free", auth)).toBe(false);
+});
+
+it("keeps teams with instructions or memory even when submitted directly", async () => {
+  const names = ["Brief", "Notes", "Free"];
+  const route = createSidebarSectionsRoutes(deps({
+    sections: () => names,
+    sectionContent: name => ({ instructions: name === "Brief", memory: name === "Notes" }),
+  }));
+  const call = ctx("/api/sidebar-sections", "DELETE", { sections: names }, "?empty=1");
+  await route(call.context);
+  expect(call.sent[0]?.body).toMatchObject({ removed: ["Free"] });
+});
+
+it("previews only visible teams without looking up another owner's content", async () => {
+  const sectionContent = vi.fn(() => ({ memory: true }));
+  const route = createSidebarSectionsRoutes(deps({
+    sectionsFor: () => ["Shared", "Mine"],
+    sectionOccupied: name => name === "Shared",
+    sectionContent,
+  }));
+  const call = ctx("/api/sidebar-sections", "GET", null, "?empty=1");
+  await route(call.context);
+  expect(sectionContent.mock.calls).toEqual([["Mine", auth]]);
+  expect(call.sent[0]?.body).toEqual({
+    sections: ["Shared", "Mine"],
+    occupancy: { Shared: { members: true }, Mine: { computer: false, memory: true } },
+  });
 });

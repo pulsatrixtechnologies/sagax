@@ -61,6 +61,7 @@ function targetFor(node: Element | null): UiSelection | null {
  * browser's copy and paste in a field, a link's own menu, or a menu of the app
  * that answers the click itself. "Customize" never replaces those. */
 function keepsOwnMenu(node: Element | null): boolean {
+  if (node?.closest('[data-ui-zone="teamMenu"][data-ui-movable]')) return false;
   return node?.closest(OWN_MENU_HOST) != null;
 }
 

@@ -9,6 +9,7 @@
 // - on a solo server, the server's sections (/api/sidebar-sections).
 //
 // Sub-teams (section-tree.ts) follow every rename and delete in both modes.
+import { isEmptyTeam, type TeamOccupancies } from "../../shared/team-occupancy";
 import { api, type Bot } from "@/state/store";
 import {
   assignToPersonalSection,
@@ -138,29 +139,39 @@ export async function deleteTeam(context: TeamWriteContext, name: string): Promi
 
 type Placement = { section?: string | null };
 
-export function emptyTeams(names: readonly string[], ...placements: (readonly Placement[])[]): string[] {
+export function emptyTeams(names: readonly string[], occupancy: TeamOccupancies, ...placements: (readonly Placement[])[]): string[] {
   const occupied = new Set(placements.flatMap(rows => rows.map(row => row.section?.trim())));
-  return names.filter(name => !occupied.has(name));
+  return names.filter(name => {
+    const team = Object.hasOwn(occupancy, name) ? occupancy[name] : {};
+    return isEmptyTeam({ ...team, members: team?.members || occupied.has(name) });
+  });
 }
 
-export async function deleteEmptyTeams(context: TeamWriteContext, names: string[]): Promise<void> {
-  if (!names.length) return;
-  const path = "/api/sidebar-sections?empty=1";
-  const request = (sections: string[]) => ({ method: "DELETE", body: JSON.stringify({ sections }) });
-  let removed: string[];
+export const cleanupPath = "/api/sidebar-sections?empty=1";
+
+export async function deleteEmptyTeams(context: TeamWriteContext, names: string[]) {
+  const targets = new Set(names);
+  const personalTargets = (prefs: PersonalSections) => prefs.sections
+    .filter(row => targets.has(row.name) && isEmptyTeam({ members: row.items.length > 0 }))
+    .map(row => row.name);
+  const candidates = context.orgMode ? personalTargets(readPersonalSections() ?? EMPTY_PERSONAL_SECTIONS) : names;
+  const sections = context.orgMode ? candidates.filter(name => context.serverSections.includes(name)) : candidates;
+  const answer = sections.length ? await api<ServerAnswer & { removed: string[]; occupancy: TeamOccupancies }>(
+    cleanupPath, { method: "DELETE", body: JSON.stringify({ sections }) },
+  ) : null;
+  if (answer) applied(context, answer);
+  let removed = answer?.removed ?? [];
   if (context.orgMode) {
-    const targets = new Set(names);
-    const current = readPersonalSections() ?? EMPTY_PERSONAL_SECTIONS;
-    removed = current.sections.filter(row => !row.items.length && targets.has(row.name)).map(row => row.name);
-    editPersonalSections(prefs => ({ ok: true, prefs: { sections: prefs.sections.filter(row => !removed.includes(row.name)) } }));
-    const shared = removed.filter(name => context.serverSections.includes(name));
-    if (shared.length) echo(context, path, request(shared));
-  } else {
-    const answer = await api<ServerAnswer & { removed: string[] }>(path, request(names));
-    applied(context, answer);
-    removed = answer.removed;
+    // A server refusal keeps the personal row too. Recheck local membership
+    // after the request, including folders that exist only on this device.
+    const accepted = new Set([...removed, ...candidates.filter(name => !sections.includes(name))]);
+    editPersonalSections(prefs => {
+      removed = personalTargets(prefs).filter(name => accepted.has(name));
+      return { ok: true, prefs: { sections: prefs.sections.filter(row => !removed.includes(row.name)) } };
+    });
   }
   if (removed.length) editSectionParents(tree => removed.reduce(removeFromSectionTree, tree));
+  return { removed, occupancy: answer?.occupancy };
 }
 
 /** Adds and removes bots of a team (removed ones go back to Unassigned). */

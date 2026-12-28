@@ -1,4 +1,5 @@
 // Sidebar team sections (#1388 slice P1): list, rename, delete, membership.
+import { isEmptyTeam, type TeamOccupancy } from "../../shared/team-occupancy.ts";
 import { z } from "zod";
 import { botListBound } from "../bots/workspace-bot-limit.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -30,6 +31,7 @@ export interface SidebarSectionsRouteDeps {
   /** Throws Error & { status: 409 } when a team computer change is unsafe. */
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   teamComputerForSection(section: string, auth?: RequestAuth): unknown;
+  sectionContent(section: string, auth: RequestAuth): Pick<TeamOccupancy, "instructions" | "memory">;
   sectionOccupied(section: string, auth: RequestAuth): boolean;
   deleteSection(section: string, auth: RequestAuth): string | null;
   renameSection(section: string, nextName: string, auth: RequestAuth): string | null;
@@ -90,7 +92,18 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       const found = deps.bot(id);
       return Boolean(found && deps.mayFile && !deps.mayFile(auth, found));
     });
+    const occupancy = (name: string): TeamOccupancy => {
+      // A visible shared team may belong to someone else. Do not look up
+      // computer or storage details when the viewer cannot remove it.
+      if (deps.sectionOccupied(name, auth)) return { members: true };
+      return { computer: Boolean(deps.teamComputerForSection(name, auth)), ...deps.sectionContent(name, auth) };
+    };
+    const snapshot = () => {
+      const sections = listed();
+      return { sections, occupancy: Object.fromEntries(sections.map(name => [name, occupancy(name)])) };
+    };
     if (path === "/api/sidebar-sections" && method === "GET") {
+      if (url.searchParams.get("empty") === "1") return json(res, 200, snapshot());
       return json(res, 200, { sections: listed() });
     }
     if (path === "/api/sidebar-sections" && method === "DELETE" && url.searchParams.get("empty") === "1") {
@@ -99,12 +112,12 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       const removed: string[] = [];
       for (const name of new Set(parsed.data.sections)) {
         // Ordinary deletion moves members to General. Never do that on cleanup.
-        if (!mine(name) || deps.sectionOccupied(name, auth) || deps.teamComputerForSection(name, auth)) continue;
+        if (!mine(name) || !isEmptyTeam(occupancy(name))) continue;
         if (deps.deleteSection(name, auth)) continue;
         deps.onSectionRemoved?.(name, auth);
         removed.push(name);
       }
-      return json(res, 200, { sections: listed(), removed });
+      return json(res, 200, { ...snapshot(), removed });
     }
     if (path === "/api/sidebar-sections" && (method === "PATCH" || method === "DELETE")) {
       const section = url.searchParams.get("section")?.trim();

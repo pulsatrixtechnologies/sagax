@@ -189,6 +189,12 @@ export function UiMovable({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (zoneId === "teamMenu" && event.detail === 0) {
+              const menu = event.currentTarget.closest("details");
+              const rows = menu?.querySelectorAll<HTMLElement>("[data-ui-movable]");
+              const index = list?.indexOf(id) ?? 0;
+              (rows?.[index + 1] ?? rows?.[index - 1] ?? menu?.querySelector("summary"))?.focus();
+            }
             api.hide(zoneId, id);
           }}
           onMouseDown={(event) => event.stopPropagation()}

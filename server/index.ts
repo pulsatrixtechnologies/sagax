@@ -31190,6 +31190,12 @@ ROUTES.push(createSidebarSectionsRoutes({
   },
   bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
+  sectionContent: (section, auth) => {
+    // Personal memory belongs to the viewer across teams. Only a team's own
+    // storage key can be affected by deleting that team.
+    const key = teamStorageKeyForAuth(auth, section);
+    return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0 };
+  },
   ...sectionDeletion({
     store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,
     ownedBy: (bot, owner) => samePerson(effectiveBotOwner(bot), owner),

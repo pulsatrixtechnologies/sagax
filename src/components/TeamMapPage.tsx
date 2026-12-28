@@ -39,7 +39,8 @@ import { UiMovable, useUiCustomize, useUiZoneProps } from "./ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import type { LocaleKey } from "@/locales";
 import { zoneComponent } from "@/lib/ui-layout/registry";
-import { deleteEmptyTeams, emptyTeams, deleteTeam, moveBotToTeam, type TeamWriteContext } from "@/lib/team-writes";
+import { useTeamCleanup } from "./team-map/useTeamCleanup";
+import { emptyTeams, deleteTeam, moveBotToTeam, type TeamWriteContext } from "@/lib/team-writes";
 import { viewerActorId } from "@/lib/viewer";
 
 interface SectionContextResponse {
@@ -199,7 +200,8 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
   );
 }
 
-function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, onComputer, onLocalVm, onRemoveEmpty }: {
+function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, onComputer, onLocalVm, onRemoveEmpty, onOpen }: {
+  onOpen: () => void;
   onRemoveEmpty?: () => void;
   canEditTeams: boolean;
   ownComputers: boolean;
@@ -231,7 +233,7 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
     menu.current?.removeAttribute("open");
   };
   return (
-    <details ref={menu} data-team-map-add="" className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
+    <details ref={menu} data-team-map-add="" onToggle={event => { if (event.currentTarget.open) onOpen(); }} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
       onKeyDown={profile ? undefined : (event) => { if (event.key === "Escape") close(); }}>
       <summary aria-label={t("teamMap.addAria")} className={action}><Plus size={15} /> {t("common.add")}</summary>
       <div {...zone} role="menu" aria-label={t("teamMap.addAria")} className={profile ? PAGE_MENU_IN_PAGE : cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")}>
@@ -240,8 +242,8 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
           if (!action) return null;
           const label = t(zoneComponent("teamMenu", id)!.labelKey as LocaleKey);
           return (
-            <UiMovable key={id} zoneId="teamMenu" id={id} list={visible} inertContent label={label}>
-              <button type="button" role="menuitem" className={MENU_ROW} onClick={() => { close(); action.run(); }}
+            <UiMovable key={id} zoneId="teamMenu" id={id} list={visible} className="w-full min-w-0" inertContent label={label}>
+              <button type="button" role="menuitem" className={cn(MENU_ROW, customize.active && "h-auto min-h-8 min-w-0 flex-1 py-1")} onClick={() => { close(); action.run(); }}
                 data-team-map-import-plugin={id === "import" ? "" : undefined}
                 data-team-map-unattended={id === "computer" ? "" : undefined}>
                 <MenuGlyph><action.Icon size={16} /></MenuGlyph>{label}
@@ -344,8 +346,14 @@ export function TeamMapPage() {
       })
       .sort((a, b) => order(a) - order(b));
   }, [bots, personal, sectionParents, state.sections, state.groups, viewerId, orgMode]);
-  const empty = emptyTeams(personal ? personal.sections.filter(row => !row.items.length).map(row => row.name) : state.sections ?? [],
-    laidOut.bots, laidOut.groups, hostAnswer.hosts);
+  const cleanup = useTeamCleanup(canEditTeams, state.sections);
+  const names = personal ? personal.sections.map(row => row.name) : state.sections ?? [];
+  const shared = cleanup.occupancy ? Object.keys(cleanup.occupancy) : state.sections ?? [];
+  const candidates = personal ? personal.sections.filter(row => !row.items.length).map(row => row.name) : names;
+  const empty = cleanup.occupancy ? emptyTeams(
+    candidates.filter(name => !state.sections?.includes(name) || shared.includes(name)),
+    cleanup.occupancy, laidOut.bots, laidOut.groups, hostAnswer.hosts,
+  ) : [];
   const writeContext: TeamWriteContext = { orgMode, dispatch, viewerId, bots: state.bots, serverSections: state.sections ?? [] };
   const pairs = useMemo(() => buildTeamMapPairs(bots, snapshot), [bots, snapshot]);
   // The lead on top of the chart is the viewer's own Primary Bot.
@@ -414,9 +422,10 @@ export function TeamMapPage() {
           {!profile && ownComputers && <button onClick={() => setAddingComputer(true)} aria-label={t("settings.group.computers")} aria-haspopup="dialog" data-team-map-computers="" className={PAGE_HEADER_BUTTON}><Monitor size={16} /></button>}
           {(canEditTeams || ownComputers || (profile && localVm)) && <TeamMapAdd
             canEditTeams={canEditTeams} ownComputers={ownComputers} localVm={localVm}
+            onOpen={cleanup.refresh}
             onRemoveEmpty={empty.length ? () => {
               setError(null);
-              void deleteEmptyTeams(writeContext, empty).catch(cause => setError(teamMapMutationError(cause)));
+              void cleanup.remove({ ...writeContext, serverSections: shared }, empty, names.length).catch(cause => setError(teamMapMutationError(cause)));
             } : undefined}
             onCreate={() => setTeamEditor({})}
             onImport={() => { setTeamEditor(null); setPluginImport(true); }}
@@ -427,9 +436,11 @@ export function TeamMapPage() {
       />
       <div className={profile ? "flex min-w-0 flex-col gap-3" : "content-card-body flex min-h-0 flex-1 flex-col"}>
       {manageTeams === false && !orgMode && !remoteClient && <p data-team-map-admin-only className="shrink-0 border-b border-hairline/40 bg-panel px-6 py-2 text-[12px] text-ink-secondary">{t("team.adminOnly")}</p>}
-      {(error || refreshError) && <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-danger/20 bg-danger/10 px-6 py-2 text-[12px] text-danger">
-        {error || refreshError}
-        <button aria-label={t("common.close")} className="rounded p-1 hover:bg-danger/10" onClick={() => { setError(null); setRefreshError(null); }}><X size={14} /></button>
+      {(error || refreshError || cleanup.result) && <div role={error || refreshError ? "alert" : "status"}
+        className={cn("flex shrink-0 items-center justify-between gap-3 border-b px-6 py-2 text-[12px]",
+          error || refreshError ? "border-danger/20 bg-danger/10 text-danger" : "border-hairline bg-panel text-ink")}>
+        {error || refreshError || cleanup.result}
+        <button aria-label={t("common.close")} className="rounded p-1 hover:bg-menu-hover" onClick={() => { setError(null); setRefreshError(null); cleanup.dismiss(); }}><X size={14} /></button>
       </div>}
       <div data-team-map="" className={profile ? "relative flex min-w-0 flex-col" : "relative flex min-h-0 flex-1"}>
       <TeamMapOrgChart sections={sections} pairs={pairs} leadId={leadId} canManage={canEditTeams} onMove={requestMove}

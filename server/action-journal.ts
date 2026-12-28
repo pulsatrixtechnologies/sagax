@@ -179,7 +179,7 @@ export function buildJournal(input: JournalInput): { rows: JournalRow[]; truncat
   for (const { botId, runs } of input.runs ?? []) {
     for (const run of runs) {
       if (!input.owns(botId, run.threadId)) continue;
-      const candidate = {
+      const candidate: { row: JournalRow; matched: boolean } = {
         matched: false,
         row: {
           key: `run:${run.threadId}:${run.turnId ?? ""}:${run.at}:${run.tool}`,

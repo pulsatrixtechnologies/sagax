@@ -82,3 +82,22 @@ test("Windows publishes no publisherName while the installer is unsigned", () =>
   assert.equal(config.win?.publisherName, undefined);
   assert.equal(config.win?.signtoolOptions?.publisherName, undefined);
 });
+
+test("the installer grants the application package rights Electron needs to read the install folder", () => {
+  // Electron 43 and later abort at launch (STATUS_BREAKPOINT, no window and
+  // no log) when the install folder has an AppContainer package SID and no
+  // ALL APPLICATION PACKAGES entry. Some Windows 11 images never inherit
+  // that entry into a per-user install. Every install and every update
+  // re-runs this macro, so the grant repairs the folder each time.
+  const install = /!macro customInstall\n([\s\S]*?)!macroend/.exec(include)?.[1] ?? "";
+  assert.match(
+    install,
+    /nsExec::ExecToLog '"\$SYSDIR\\icacls\.exe" "\$INSTDIR" \/grant \*S-1-15-2-1:\(OI\)\(CI\)\(RX\) \/T \/C'/,
+  );
+  assert.match(
+    install,
+    /nsExec::ExecToLog '"\$SYSDIR\\icacls\.exe" "\$INSTDIR" \/grant \*S-1-15-2-2:\(OI\)\(CI\)\(RX\) \/T \/C'/,
+  );
+  // A bare name would run an icacls.exe planted next to the installer.
+  assert.deepEqual(install.match(/icacls(?:\.exe)?/g), ["icacls.exe", "icacls.exe"]);
+});

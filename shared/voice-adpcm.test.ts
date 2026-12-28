@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { pcmWav } from "./pcm-wav.ts";
 import { compressTurn, expandTurn } from "./voice-adpcm.ts";
@@ -26,4 +27,16 @@ it("leaves other sample rates and non-PCM files alone", () => {
   const wav = pcmWav(samples, 16000);
   wav[20] = 3;
   expect(compressTurn(wav.buffer)).toBeNull();
+});
+
+it("matches the Apple encoder and its reconstructed samples on an odd turn", () => {
+  const path = new URL("../ios/Tests/CompanionCoreTests/Fixtures/voice-adpcm.json", import.meta.url);
+  const fixture = JSON.parse(readFileSync(path, "utf8"));
+  const pcm = Uint8Array.from(Buffer.from(fixture.pcm, "base64"));
+  const wav = pcmWav(new Int16Array(pcm.buffer), 16000);
+  const packed = compressTurn(wav.buffer)!;
+  expect(Buffer.from(packed).toString("base64")).toBe(fixture.packed);
+  const decoded = expandTurn(packed, wav.length);
+  if (!decoded || decoded === "too-long") throw new Error("expected a WAV");
+  expect(Buffer.from(decoded.subarray(44)).toString("base64")).toBe(fixture.restored);
 });

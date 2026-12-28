@@ -131,7 +131,7 @@ public enum VoiceNoteRecording {
 
     /// IMA ADPCM as in shared/voice-adpcm.ts. The sample count keeps an
     /// odd final sample distinct from padding in the high nibble.
-    static func compressedTurn(_ wav: Data) -> Data? {
+    static func compressedTurn(_ wav: Data, onReconstructedSample: ((Int16) -> Void)? = nil) -> Data? {
         guard wav.count <= maxTranscriptionBytes, let clip = pcm(fromWAV: wav),
               clip.sampleRate == sampleRate, clip.channels == 1, !clip.samples.isEmpty else { return nil }
         let steps = [
@@ -162,6 +162,7 @@ public enum VoiceNoteRecording {
                 if magnitude & 2 != 0 { delta += step >> 1 }
                 if magnitude & 1 != 0 { delta += step >> 2 }
                 prediction = max(-32768, min(32767, prediction + (diff < 0 ? -delta : delta)))
+                onReconstructedSample?(Int16(prediction))
                 index = max(0, min(88, index + changes[magnitude]))
             }
         }

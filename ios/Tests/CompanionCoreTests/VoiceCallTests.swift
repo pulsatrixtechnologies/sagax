@@ -1194,13 +1194,20 @@ final class VoiceModeClientTests: XCTestCase {
         XCTAssertEqual(VoiceStub.requests[2].1, wav)
     }
 
-    func testCompressedTurnUsesFourBitsPerSample() async throws {
-        VoiceStub.body = Data(#"{"text":"hello"}"#.utf8)
-        let wav = VoiceNoteRecording.wav(pcm: Data([232, 3, 24, 252, 232, 3]))
-        _ = try await client.voiceModeTranscription(botId: "ara", wav: wav, language: "fr", threadId: nil)
-        let (request, body) = try XCTUnwrap(VoiceStub.requests.first)
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "audio/x-ima-adpcm")
-        XCTAssertEqual(body, Data([3, 0, 0, 0, 247, 7]))
+    func testCompressedTurnMatchesSharedSamples() throws {
+        struct Fixture: Decodable {
+            let pcm: Data
+            let packed: Data
+            let restored: Data
+        }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "voice-adpcm", withExtension: "json", subdirectory: "Fixtures"))
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+        var restored = Data()
+        let packed = VoiceNoteRecording.compressedTurn(VoiceNoteRecording.wav(pcm: fixture.pcm)) { sample in
+            withUnsafeBytes(of: sample.littleEndian) { restored.append(contentsOf: $0) }
+        }
+        XCTAssertEqual(packed, fixture.packed)
+        XCTAssertEqual(restored, fixture.restored)
     }
 
     func testTheWordsAndTheClipComeWithTheKeyThatServed() async throws {

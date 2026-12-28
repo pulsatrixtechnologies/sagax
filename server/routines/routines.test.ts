@@ -22,6 +22,7 @@ import {
   ROUTINE_UNREACHABLE_RETRIED,
   ROUTINE_UNREACHABLE_RETRY_MS,
   ROUTINE_UNREACHABLE_SKIPPED,
+  ROUTINE_RESTARTED,
   RoutineManager,
   routineAskAction,
   routineEndsOnAnnouncement,
@@ -655,6 +656,81 @@ describe("a run left waiting for the person", () => {
     expect(h.interruptedTurns).toEqual([]);
     expect(h.manager.listRuns().map((run) => run.status)).toEqual(["missed", "waiting"]);
     expect(h.started).toHaveLength(1);
+  });
+
+  it.each(["needs-input", "paused"] as const)("keeps a room goal that is %s waiting through a restart, and still fails one that is working", async (goalStatus) => {
+    const h = harness(monday);
+    const asking = h.manager.create({ ...daily, name: "Team check", target: "room-goal", botId: "chief-1", groupId: "room-1" });
+    const working = h.manager.create({ ...daily, name: "Team build", target: "room-goal", botId: "chief-1", groupId: "room-2" });
+    h.setNow(asking.nextRunAt!);
+    await h.manager.tick();
+    const waiting = h.manager.listRuns().find((run) => run.routineId === asking.id)!;
+    const running = h.manager.listRuns().find((run) => run.routineId === working.id)!;
+    expect(h.manager.finishGoalRun(waiting.id, goalStatus, "Which launch date?")).toMatchObject({ status: "waiting", goalStatus });
+
+    const restarted = new RoutineManager(h.options);
+    expect(restarted.listRuns().find((run) => run.id === waiting.id)).toMatchObject({
+      status: "waiting",
+      goalStatus,
+      attention: "Which launch date?",
+    });
+    expect(restarted.listRuns().find((run) => run.id === running.id)).toMatchObject({
+      status: "failed",
+      goalStatus: "failed",
+      error: ROUTINE_RESTARTED,
+    });
+    expect(h.failed.map((run) => run.id)).toEqual([running.id]);
+  });
+
+  it.each(["needs-input", "paused"] as const)("starts the wait clock once when an older room goal is %s and has no clock yet", async (goalStatus) => {
+    const h = harness(monday);
+    const routine = h.manager.create({
+      ...daily,
+      target: "room-goal",
+      groupId: "room-1",
+      botId: "chief-1",
+      schedule: { type: "interval", everyMinutes: 15, anchorAt: monday },
+    });
+    const first = routine.nextRunAt!;
+    h.setNow(first);
+    await h.manager.tick();
+    const goal = h.manager.listRuns()[0]!;
+    h.manager.finishGoalRun(goal.id, goalStatus, "Which launch date?");
+    // Freeze this manager so its queued pass cannot write the clock back after the file is edited.
+    h.manager.pause();
+    const disk = JSON.parse(readFileSync(h.options.file!, "utf8")) as { runs: Array<{ id: string; waitingSince?: number }> };
+    const stored = disk.runs.find((run) => run.id === goal.id)!;
+    delete stored.waitingSince;
+    writeFileSync(h.options.file!, JSON.stringify(disk));
+
+    const boot = first + minutes(1);
+    h.setNow(boot);
+    const upgraded = new RoutineManager(h.options);
+    expect(upgraded.listRuns()[0]).toMatchObject({
+      status: "waiting",
+      goalStatus,
+      waitingSince: boot,
+      attention: "Which launch date?",
+    });
+    upgraded.pause();
+    h.setNow(first + minutes(10));
+    const restarted = new RoutineManager(h.options);
+    expect(restarted.listRuns()[0]!.waitingSince).toBe(boot);
+
+    h.setNow(first + minutes(15));
+    await restarted.tick();
+    h.setNow(first + minutes(30));
+    await restarted.tick();
+    expect(h.startedGoals).toHaveLength(1);
+    expect(restarted.listRoutines()[0]!.skippedRuns).toBe(2);
+    h.setNow(first + minutes(45));
+    await restarted.tick();
+    expect(restarted.listRuns().find((run) => run.id === goal.id)).toMatchObject({
+      status: "cancelled",
+      goalStatus: "stopped",
+      error: ROUTINE_SUPERSEDED,
+    });
+    expect(h.startedGoals).toHaveLength(2);
   });
 });
 

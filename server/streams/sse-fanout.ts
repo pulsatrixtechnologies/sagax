@@ -12,7 +12,7 @@ import { streamRecordText, withoutRecordLinks } from "../../shared/record-cards.
  * it can't keep up. */
 export interface SseFanoutClient {
   res: {
-    write(chunk: string): boolean;
+    write(chunk: Buffer): boolean;
     writableLength: number;
     once(event: "drain", listener: () => void): unknown;
   };
@@ -222,7 +222,8 @@ export function deliverSseFrame(client: SseFanoutClient, kind: string, frame: st
   }
   if (client.backpressured && kind === "screen") return "dropped";
   try {
-    const writable = client.res.write(frame);
+    // A string can cross the HTTP byte threshold without reaching the socket's character threshold for drain.
+    const writable = client.res.write(Buffer.from(frame));
     if (client.res.writableLength > SSE_MAX_BUFFERED_BYTES) {
       client.abort();
       return "disconnected";

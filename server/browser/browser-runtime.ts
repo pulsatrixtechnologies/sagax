@@ -1,6 +1,6 @@
 import { killCliTree, spawnCli } from "../procs.ts";
 import { scrubHeldSecrets } from "../../shared/redact.ts";
-import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, networkBlockNote, OBSERVE_PAGE_SCRIPT, PAGE_ACTIONS, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, lostDaemonCall, networkBlockNote, OBSERVE_PAGE_SCRIPT, PAGE_ACTIONS, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
 import { randomBytes } from "node:crypto";
 import { aimOf, FILL_CREDENTIAL_TOOL, FILL_CREDENTIAL_TOOL_SPEC, formPostsOnly, formStaysOnOrigin, LOGIN_MODE, parseEvalArray, parseEvalObject, parseFillArguments, parseProbe, parseWrite, probeScript, problemText, SecretRedactor, writeScript, type FillRequest, type LoginRequest } from "../vault/credential-fill.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
@@ -359,6 +359,7 @@ class BrowserClient {
       this.pending.delete(message.id!);
       clearTimeout(pending.timer);
       if (message.error) pending.reject(new Error(message.error.message || "Browser request failed."));
+      else if (lostDaemonCall(message.result)) pending.reject(new TransportError("Browser action outcome unknown."));
       else if (Object.hasOwn(message, "result")) pending.resolve(message.result);
       else pending.reject(new TransportError("Browser response has no result."));
       this.armIdle();
@@ -1092,8 +1093,10 @@ export class BrowserRuntime {
   /** The active page's URL as the engine reads it (location.href, which a
    * page cannot redefine, through agent_browser_get_url), never as a page
    * script reports it in its own answer. Empty when it cannot be read. */
-  private async engineUrl(client: BrowserClient): Promise<string> {
-    const text = firstText(await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} })).trim();
+  private async engineUrl(client: BrowserClient, timeoutMs?: number): Promise<string> {
+    const result = await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, timeoutMs);
+    if ((result as { isError?: unknown } | null)?.isError === true) return "";
+    const text = firstText(result).trim();
     try { return new URL(text).href; } catch { return ""; }
   }
 
@@ -1605,11 +1608,12 @@ export class BrowserRuntime {
     try {
       const { client } = this.connect(session, spec);
       await client.ready;
-      const result = await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, this.options.recoveryCheckMs);
+      const url = await this.engineUrl(client, this.options.recoveryCheckMs);
+      if (!url) return null;
       if (gate.closing || gate.owner !== null || !gate.uncertain || gate.lostCall === null) return null;
       gate.uncertain = false;
       gate.lostCall = null;
-      return firstText(result).trim().slice(0, 500);
+      return url.slice(0, 500);
     } catch {
       return null;
     } finally {

@@ -161,7 +161,7 @@ Nested `AGENTS.md` wins in its directory.
 - A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
-- Compress turns for transcription with WAV fallback (2026-12-27, #11179).
+- Compress transcription turns. Remember WAV fallback per server for the session (2026-12-27, #11179).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; no second watch voice stack (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
 - Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).

@@ -492,6 +492,8 @@ export function voiceModeListenUrl(botId: string, language: string, threadId?: s
  * transcriber tries once more, then tells the person). */
 export const TRANSCRIBE_TIMEOUT_MS = 20_000;
 
+const wavOnlyOrigins = new Set<string>();
+
 export async function transcribeVoiceMode(...args: Parameters<typeof transcribeVoiceClip>): Promise<string> {
   return (await transcribeVoiceClip(...args)).text;
 }
@@ -520,11 +522,15 @@ export async function transcribeVoiceClip(
       body,
       signal: controller.signal,
     });
-    const packed = audio.type === "audio/wav" && audio.size > 44 && typeof audio.arrayBuffer === "function"
+    const origin = globalThis.location?.origin ?? "http://localhost";
+    const packed = !wavOnlyOrigins.has(origin) && audio.type === "audio/wav" && audio.size > 44 && typeof audio.arrayBuffer === "function"
       ? compressTurn(await audio.arrayBuffer()) : null;
     controller.signal.throwIfAborted();
     let res = await send(packed ? new Blob([packed], { type: ADPCM_MIME }) : audio);
-    if (packed && res.status === 415) res = await send(audio);
+    if (packed && res.status === 415) {
+      wavOnlyOrigins.add(origin);
+      res = await send(audio);
+    }
     if (!res.ok) throw await failure(res);
     noteVoiceKeyHeaders(res.headers);
     const body = (await res.json()) as { text?: string; words?: unknown };

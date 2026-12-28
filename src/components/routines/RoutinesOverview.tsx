@@ -16,6 +16,8 @@ import type { Routine, RoutineRun } from "@/lib/routines";
 import type { RoutineGroupBy } from "@/lib/routine-grouping";
 import { RUNS_PERIODS, runFigures, runsInPeriod, type RunsPeriod } from "@/lib/routine-figures";
 import type { Bot } from "@/state/store";
+import type { WebhookTrigger } from "@/lib/webhooks";
+import { useFiledTriggers } from "./TriggerFolder";
 import { RoutineGroupedTable } from "./RoutineGroupedTable";
 import { RoutineTableHead, RoutineTableRowView, type RowMenu } from "./RoutineTable";
 import { useRoutineOverviewData } from "./useRoutineOverviewData";
@@ -79,7 +81,7 @@ function RunsSection({ runs, now, period, onPeriod, loadingFigures, onFailedRuns
   </section>;
 }
 
-export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns, onEmptyCreate }: {
+export function RoutinesOverview({ webhooks, routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns, onEmptyCreate }: {
   /** The routines in the page's scope and bot filter. */
   routines: readonly Routine[];
   /** The runs in the same scope: the figures read them. */
@@ -91,6 +93,7 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
   /** The page's Filters button, drawn on the heading row (New routine is the page header's, as Memory's New note). */
   filtersMenu: ReactNode;
   /** Group by Bot or Folder adds heading rows to the same table (None: no heading). */
+  webhooks?: readonly WebhookTrigger[];
   groupBy?: RoutineGroupBy;
   /** Changes the grouping (None, Bot, Folder): one control on the Routines heading row. */
   onGroupBy?: (groupBy: RoutineGroupBy) => void;
@@ -121,6 +124,7 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
+  const triggers = useFiledTriggers(query, webhooks);
   const { now, rows, loadingFigures } = useRoutineOverviewData({ routines, runs, bots, trendRuns, now: nowGiven, query, period });
   // Row handlers that keep their identity, so a run event redraws only the rows whose data changed.
   const latest = useRef({ onOpen, onOpenRun, onRowMenu, onRenameStart, onRenameSave, onRenameCancel });
@@ -156,9 +160,9 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
       </PageHeading>
       {error && <div role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] text-danger">{t("routines.loadError")}</div>}
       {loading && rows.length === 0 && <p role="status" className="p-3 text-[12px] text-ink-secondary">{t("routines.loading")}</p>}
-      {rows.length > 0
+      {rows.length > 0 || (groupBy === "folder" && triggers.length > 0)
         ? groupBy !== "none" && onCreate && onDuplicate && onViewRuns && onRenameStart && onRenameSave && onRenameCancel
-          ? <RoutineGroupedTable groupBy={groupBy} rows={rows} allRoutines={allRoutines ?? routines} runs={runs} bots={bots} now={now} viewerPrincipalId={viewerPrincipalId ?? null}
+          ? <RoutineGroupedTable triggers={triggers} groupBy={groupBy} rows={rows} allRoutines={allRoutines ?? routines} runs={runs} bots={bots} now={now} viewerPrincipalId={viewerPrincipalId ?? null}
             onOpen={stable.onOpen} onOpenRun={stable.onOpenRun} onCreate={onCreate} onDuplicate={onDuplicate} onViewRuns={onViewRuns} openRoomOf={openRoomOf}
             renamingId={renamingId ?? null} onRenameStart={stable.onRenameStart} onRenameSave={stable.onRenameSave} onRenameCancel={stable.onRenameCancel} />
           : <div role="table" aria-label={t("routines.list")}>

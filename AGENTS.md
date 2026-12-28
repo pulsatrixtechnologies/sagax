@@ -13,24 +13,24 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Precedence
 
-- When two texts disagree, the owner's standing rules win, then the most recent text; a case neither settles goes to the owner (2026-11-10, #3292).
-- A rule here beats a description in `docs/code/`; fix the description, not the rule (2026-11-10, #3292).
+- Conflicts: owner's standing rules first, then newest text. Ask the owner if unresolved (2026-11-10, #3292).
+- These rules override `docs/code/`. Fix conflicting descriptions there (2026-11-10, #3292).
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
+- Only `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
-- The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
+- Public repo: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
-- A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+- Business features go in `business/`, Apple app features in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
 ## Issues, labels, milestones
 
 - Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
 - One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
-- Security reports are handled privately (#9938).
+- Handle security reports privately (#9938).
 
 ## Checks and tests
 
@@ -59,6 +59,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Design
 
+- PDF viewer: print all pages. Customize can hide or move Print (2026-12-27, #11187).
 - Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
@@ -115,6 +116,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Routines
 
+- Folder Undo restores routines and triggers (2026-12-28, #10583).
 - Keep awake covers local bots at work on battery (2026-12-27, #11205).
 - Customize can show the hidden calendar and hide waits or check-backs separately (2026-12-27, #9814).
 - Routines report only in their bot's one conversation (2026-10-29).

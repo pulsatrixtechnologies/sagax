@@ -1,3 +1,5 @@
+import { graphConfigSchema, pollerConfigSchema, graphSubscriptionStateSchema, automationStatusSchema, pollerCursorSchema } from "./webhook-automation-schemas.ts";
+import { cleanRoutineFolder, routineFolderKey } from "../../shared/routine-folders.ts";
 import { defang } from "../../shared/defang.ts";
 export { defang } from "../../shared/defang.ts";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -12,12 +14,9 @@ import type { RoutineRunOn } from "../../shared/routines.ts";
 import { NEWER_SOURCE_TYPES, webhookForApp } from "../../shared/webhooks.ts";
 import { parseJson, schemaIssue, type JsonValue } from "../schema.ts";
 import {
-  POLLER_INTERVAL_MAX,
   POLLER_KINDS_FOR,
-  POLLER_LEAD_MAX,
   TRIGGER_CATALOG_VERSION,
   TRIGGER_FILTER_KEYS,
-  TRIGGER_POLLER_KINDS,
   TRIGGER_RATE_LIMIT_DEFAULT,
   TRIGGER_RATE_LIMIT_MAX,
   TRIGGER_SOURCES,
@@ -114,6 +113,7 @@ export interface WebhookReceiveResult {
 }
 
 export interface WebhookManagerOptions {
+  foldersOf?: (botId: string) => readonly string[];
   file?: string;
   now?: () => number;
   emit?: (event: WebhookManagerEvent) => void;
@@ -236,48 +236,6 @@ const runOnSchema = z.enum(["maus", "cloud"]);
 const deliverySchema = z.enum(["run", "post"]);
 const eventTypesSchema = z.array(z.string()).max(20).optional();
 const filterValuesSchema = z.array(z.string().max(200)).max(20);
-const GRAPH_RESOURCE = /^(?:me|users|teams|chats|groups)[A-Za-z0-9/()'%:@._,-]*$/;
-const graphConfigSchema = z.object({
-  connector: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/, "Choose a connector"),
-  account: z.string().trim().max(32).regex(/^[a-z0-9-]*$/).optional(),
-  resource: z.string().trim().max(300).regex(GRAPH_RESOURCE, "The Graph resource looks like me/events or teams/<id>/channels/<id>/messages").optional(),
-});
-const HOST_NAME = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/;
-const pollerConfigSchema = z.object({
-  kind: z.enum(TRIGGER_POLLER_KINDS),
-  host: z.string().trim().max(253).regex(HOST_NAME, "Enter the mail server's host name").optional(),
-  port: z.number().int().min(1).max(65_535).optional(),
-  // A mailbox name goes inside an IMAP quoted string: no quote, backslash or line break.
-  mailbox: z.string().trim().max(200).regex(/^[^"\\\r\n\0]*$/, "That mailbox name has characters that are not allowed").optional(),
-  username: z.string().trim().max(320).regex(/^[^\r\n\0]*$/).optional(),
-  url: z.string().trim().max(2_000).optional(),
-  intervalMinutes: z.number().int().min(1).max(POLLER_INTERVAL_MAX).optional(),
-  leadMinutes: z.number().int().min(0).max(POLLER_LEAD_MAX).optional(),
-});
-const graphSubscriptionStateSchema = z.object({
-  id: z.string().min(1).max(200),
-  resource: z.string().max(300),
-  connector: z.string().max(64),
-  account: z.string().max(32).optional(),
-  expiresAt: z.number().finite().nonnegative(),
-  /** First 16 hex of SHA-256 of the clientState the subscription was made
-   *  with: a rotated secret means a new subscription. */
-  clientStateHash: z.string().max(64),
-});
-const automationStatusSchema = z.object({
-  kind: z.enum(["graph", "poller"]),
-  state: z.enum(["ok", "error", "pending"]),
-  code: z.string().max(40).optional(),
-  at: z.number().finite().nonnegative(),
-  expiresAt: z.number().finite().nonnegative().optional(),
-});
-const pollerCursorSchema = z.object({
-  /** Which poller config the cursor belongs to (host, mailbox, user). */
-  scope: z.string().max(200),
-  uidValidity: z.string().max(20).optional(),
-  lastUid: z.number().int().nonnegative().optional(),
-  lastPolledAt: z.number().finite().nonnegative().optional(),
-});
 const sourceConfigSchema = z.object({
   type: z.enum(TRIGGER_SOURCE_TYPES),
   events: z.array(z.string().max(100)).max(30).default([]),
@@ -310,7 +268,7 @@ const triggerInputSchema = z.object({
   /** Typed trigger: the provider's signing secret (write only). */
   signingSecret: signingSecretSchema.optional(),
 });
-const triggerPatchSchema = triggerInputSchema.partial();
+const triggerPatchSchema = triggerInputSchema.partial().extend({ folder: z.string().nullable().optional() });
 const verificationSampleSchema = z.object({
   receivedAt: z.number().finite().nonnegative(),
   eventName: z.string().optional(),
@@ -318,6 +276,7 @@ const verificationSampleSchema = z.object({
   preview: z.string(),
 });
 const storedWebhookSchema = z.object({
+  folder: z.string().optional().catch(undefined),
   id: z.string().min(1),
   endpointId: z.string().min(1),
   name: z.string(),
@@ -590,7 +549,7 @@ function parseTriggerInput(value: JsonValue): WebhookTriggerInput {
   return parsed.data;
 }
 
-function parseTriggerPatch(value: JsonValue): Partial<WebhookTriggerInput> {
+function parseTriggerPatch(value: JsonValue) {
   const parsed = triggerPatchSchema.safeParse(value);
   if (!parsed.success) invalidInput(parsed.error);
   return parsed.data;
@@ -1032,11 +991,44 @@ export class WebhookManager {
     return { webhook: this.toPublic(trigger), secret, ...(generated ? { signingSecret: generated } : {}) };
   }
 
+  /** Move a folder's triggers or restore the deleted folder's still-unfiled IDs without restarting pollers. */
+  refileFolder(botId: string, from: string | string[], to: string | null): string[] {
+    const ids = Array.isArray(from) ? new Set(from) : undefined;
+    const key = typeof from === "string" ? routineFolderKey(from) : undefined;
+    const moved = this.webhooks.filter(hook => hook.botId === botId && !hook.routineId && (ids
+      ? !hook.folder && ids.has(hook.id)
+      : hook.folder && routineFolderKey(hook.folder) === key));
+    if (!moved.length) return [];
+    this.assertWritable();
+    for (const hook of moved) {
+      if (to) hook.folder = to;
+      else delete hook.folder;
+    }
+    this.save();
+    for (const hook of moved) this.emit(hook);
+    return moved.map(hook => hook.id);
+  }
+
   update(id: string, value: JsonValue): WebhookTrigger | null {
     this.assertWritable();
     const trigger = this.webhooks.find((candidate) => candidate.id === id);
     if (!trigger) return null;
     const patch = parseTriggerPatch(value);
+    const botId = patch.botId?.trim() ?? trigger.botId;
+    let folder = botId === trigger.botId ? trigger.folder : undefined;
+    if (patch.folder !== undefined) {
+      if (trigger.routineId) fail(400, "Move the routine that owns this webhook");
+      const key = routineFolderKey(cleanRoutineFolder(patch.folder) ?? "");
+      folder = this.options.foldersOf?.(botId).find(name => routineFolderKey(name) === key);
+      if (patch.folder !== null && !folder) fail(400, "No such folder for this bot");
+      if (Object.keys(patch).length === 1) {
+        if (folder) trigger.folder = folder;
+        else delete trigger.folder;
+        this.save();
+        this.emit(trigger);
+        return this.toPublic(trigger);
+      }
+    }
     if (patch.signingSecret !== undefined && !trigger.source) fail(400, "Only a trigger with a source takes a signing secret");
     if (patch.signingSecret !== undefined && trigger.source && isRelaySource(trigger.source.type)) fail(400, RELAY_NO_SECRET);
     const clean = cleanInput({
@@ -1058,6 +1050,8 @@ export class WebhookManager {
     // The provider is what the endpoint and its secret are for: changing it
     // means a new trigger, never a silent switch of the signature scheme.
     if ((trigger.source?.type ?? null) !== (clean.source?.type ?? null)) fail(400, "The source of a trigger cannot change; create a new trigger");
+    if (folder) trigger.folder = folder;
+    else delete trigger.folder;
     const scopeBefore = pollerScope(trigger.source?.poller);
     Object.assign(trigger, clean, { updatedAt: this.now(), madeFrom: workSource() ? (clean.prompt !== trigger.prompt ? keptSource(workSource(), trigger.madeFrom) : trigger.madeFrom) : patch.prompt === undefined ? trigger.madeFrom : undefined });
     if (trigger.source) {

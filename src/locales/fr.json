@@ -10603,6 +10603,7 @@
   "pdf.preview": "Afficher le PDF : {name}",
   "pdf.previousMatch": "Résultat précédent",
   "pdf.previousPage": "Page précédente",
+  "pdf.print": "Imprimer le PDF",
   "pdf.save": "Enregistrer une copie",
   "pdf.saveCopy": "Enregistrer une copie de {name}",
   "pdf.saveCopyHint": "Enregistrer une copie pour l'ouvrir dans une autre application",

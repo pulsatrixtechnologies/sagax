@@ -50,6 +50,7 @@ const name = z.string().min(1).max(ROUTINE_FOLDER_MAX * 2);
 const botId = z.string().min(1).max(200);
 const undoSchema = z.object({
   botId,
+  triggers: z.object({ folder: name, ids: z.array(z.string().min(1).max(128)) }).strict().optional(),
   folders: z.array(name).max(200),
   routines: z.array(z.object({
     id: z.string().min(1).max(128),

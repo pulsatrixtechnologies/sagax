@@ -10634,6 +10634,7 @@
   "pdf.preview": "View PDF: {name}",
   "pdf.previousMatch": "Previous match",
   "pdf.previousPage": "Previous page",
+  "pdf.print": "Print PDF",
   "pdf.save": "Save a copy",
   "pdf.saveCopy": "Save a copy of {name}",
   "pdf.saveCopyHint": "Save a copy to open it in another app",

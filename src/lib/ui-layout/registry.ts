@@ -536,6 +536,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "keptRow", labelKey: "kept.keptRow",
     components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
   },
+  pdfTools: {
+    id: "pdfTools",
+    labelKey: "attach.pdfDocument",
+    components: [
+      { id: "print", labelKey: "pdf.print" },
+      { id: "open", labelKey: "pdf.openDefault" },
+      { id: "save", labelKey: "pdf.save" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",

@@ -1,3 +1,5 @@
+import { escapeLinkLabel, webLinkHref } from "./markdown-links.ts";
+
 // "#QA PR 245" in prose becomes a link to that thread. Bots are asked to
 // write a thread's title as #Title when they mention one, and the person
 // may type the same. Resolution mirrors @mention resolution for bots:
@@ -290,13 +292,11 @@ export function resolveThreadRefAddress(
 // id, so bots and API consumers keep the machine-readable reference. The
 // label keeps the title readable; escapes keep brackets in titles parseable.
 
-const escapeThreadLabel = (title: string): string =>
-  title.replace(/[[\]\\]/g, "\\$&");
 const unescapeThreadLabel = (label: string): string => label.replace(/\\(.)/g, "$1");
 
 /** The markdown shape a thread reference is sent as. */
 export function threadRefMarkdown(ref: ResolvedThreadRef): string {
-  return "[" + escapeThreadLabel(ref.title) + "](" + threadRefUrl(ref) + ")";
+  return "[" + escapeLinkLabel(ref.title) + "](" + threadRefUrl(ref) + ")";
 }
 
 interface MarkdownLinkSpan {
@@ -427,6 +427,7 @@ export function serializeThreadRefs(text: string, threads: ThreadRefCandidate[],
  * raw text) and a #Title mention (the person's own spelling). */
 export interface ThreadRefDisplaySpan {
   documentUrl?: string;
+  href?: string;
   text: string;
   ref?: ResolvedThreadRef;
 }
@@ -441,7 +442,9 @@ export function splitThreadRefsForDisplay(text: string, threads: ThreadRefCandid
         continue;
       }
       const ref = span.link.address ? resolveThreadRefAddress(threads, span.link.address, currentBotId) : null;
-      spans.push(ref ? { text: unescapeThreadLabel(span.link.label), ref } : { text: span.raw });
+      const href = ref ? null : webLinkHref(destination);
+      const text = unescapeThreadLabel(label);
+      spans.push(ref ? { text, ref } : href ? { text, href } : { text: span.raw });
     } else if (span.code) {
       spans.push({ text: span.raw });
     } else {

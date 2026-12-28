@@ -423,9 +423,14 @@ public enum MarkdownEdits {
     // MARK: - Paste
 
     /// A URL pasted over selected text on one line becomes a link.
+    /// Brackets and backslashes in the words would close the link early.
     public static func linkFromPaste(selected: String, pasted: String) -> String? {
         guard !trimmed(selected).isEmpty, !selected.contains("\n"), !isUrl(selected), isUrl(pasted) else { return nil }
-        return "[\(selected)](\(trimmed(pasted)))"
+        let label = selected
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
+        return "[\(label)](\(trimmed(pasted)))"
     }
 
     /// Tab-separated rows (a spreadsheet copy) become a table, first row as

@@ -86,13 +86,14 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Chat and the one conversation
 
+- Paste a web URL over words to link them in one undoable edit (2026-12-28, #10566).
 - Unified chat: a bot is one continuous conversation. Never Open thread, a side thread panel, Open beside, Go to conversation, or a routine thread of its own (2026-10-28, 2026-11-05, #2098).
 - Only `shared/single-stream.ts` chooses threads. Call `conversationThreadFor`, never add a chooser (2026-10-28).
-- Thread mode is off by default; never seed the key at first run or in onboarding (2026-10-17).
+- Thread mode defaults off. Never seed it at first run or onboarding (2026-10-17).
 - Open runs (list, View run, notification) at the run in main chat, never a side panel. Keep Stop on its card (2026-11-05, #2096, #2098).
-- The person can always write: a pending approval never disables the composer, and a send to a working bot is steered, routed or queued, never a 409 (2026-10-29).
-- Show bot replies as replies with full Markdown, never as errors (2026-10-29).
-- A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
+- Approvals never disable writing. Steer, route or queue busy sends, never return 409 (2026-10-29).
+- Show full Markdown bot replies, never as errors (2026-10-29).
+- Continue in a fresh session without showing "context is full" (2026-10-29, #1697).
 - The bot or server routes busy sends without error or chooser (2026-10-18).
 - Chat views and widgets are on request, but for reply follow-ups and a final capture (2026-10-20, #876, D-20261208-094, #9883).
 - Show each question once, inline by default or docked. A covering page takes it temporarily (2026-12-27, #11162).

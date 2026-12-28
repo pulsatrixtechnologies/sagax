@@ -49,6 +49,7 @@ import { isStopIntent } from "../../../shared/stop-intent";
 import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
+import { linkFromPaste } from "@/components/markdown/markdown-edits";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import { goalSubcommandBlock } from "@/lib/composer-commands";
 import { goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-goal";
@@ -554,13 +555,24 @@ export function useComposerSend({
       });
       return;
     }
+    const { selectionStart: start, selectionEnd: end, value } = e.currentTarget;
+    const link = linkFromPaste(value.slice(start, end), pasted, "chat");
+    if (link) {
+      e.preventDefault();
+      const caret = start + link.length;
+      // Let the browser record one native edit so Undo restores the selection.
+      if (!document.execCommand?.("insertText", false, link)) {
+        editText(value.slice(0, start) + link + value.slice(end));
+        requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret));
+      }
+      setCaret(caret);
+      return;
+    }
     // a wall of text becomes a chip instead of burying the input
     if (!isLongPaste(pasted)) return;
     e.preventDefault();
     // Preserve native paste replacement semantics: if text was
     // selected, the attachment replaces that selection.
-    const start = e.currentTarget.selectionStart;
-    const end = e.currentTarget.selectionEnd;
     if (start !== end) {
       editText(`${text.slice(0, start)}${text.slice(end)}`);
       setCaret(start);

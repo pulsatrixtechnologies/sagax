@@ -95,6 +95,12 @@ describe("paste a web address over selected words", () => {
     expect(input.value).toBe("see the [docs](https://example.com/guide) today");
   });
 
+  it("keeps parentheses in a web address inside the destination", () => {
+    const input = field();
+    paste(input, "https://example.test/wiki/A_(B)", DOCS_AT, DOCS_AT + 4);
+    expect(input.value).toBe("see the [docs](<https://example.test/wiki/A_(B)>) today");
+  });
+
   it("leaves any other paste alone, including a thread address", () => {
     const input = field();
     const plain = paste(input, "hello", DOCS_AT, DOCS_AT + "docs".length);

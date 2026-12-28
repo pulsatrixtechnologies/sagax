@@ -1,3 +1,5 @@
+import { parseOpenableExternalUrl } from "./markdown-links.ts";
+export { parseOpenableExternalUrl };
 import { csvCell } from "./csv-cell.ts";
 // Pure helpers behind the chat's rich blocks: email drafts, sandboxed
 // widgets, script-free charts, CSV tables and the GFM table toolbar. Every
@@ -252,22 +254,6 @@ export const WIDGET_MAX_HEIGHT = 1600;
 export function clampWidgetHeight(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   return Math.round(Math.min(Math.max(value, WIDGET_MIN_HEIGHT), WIDGET_MAX_HEIGHT));
-}
-
-/** An absolute http(s) or mailto URL a sandboxed frame may ask to open.
- * Userinfo is refused. Relative and javascript: links stay in the frame. */
-export function parseOpenableExternalUrl(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.username || url.password) return null;
-  if (url.protocol === "https:" || url.protocol === "http:") return url.hostname ? url.href : null;
-  if (url.protocol === "mailto:") return url.href;
-  return null;
 }
 
 /** Read a WIDGET_OPEN_MESSAGE from a sandboxed frame. */

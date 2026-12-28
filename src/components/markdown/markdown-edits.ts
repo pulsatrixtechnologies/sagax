@@ -1,3 +1,5 @@
+import { escapeLinkLabel, webLinkHref } from "../../lib/markdown-links";
+
 // Pure text edits behind the shared markdown editor (MarkdownEditor.tsx):
 // the toolbar actions, list continuation on Enter, Tab and Shift+Tab in
 // lists, link and table paste, the word count and the Format action. Each
@@ -358,10 +360,15 @@ export function indentList(state: TextSelection, direction: 1 | -1): TextSelecti
 // ---- paste ----
 
 /** A URL pasted over selected text on one line becomes a link. */
-export function linkFromPaste(selected: string, pasted: string): string | null {
+export function linkFromPaste(selected: string, pasted: string, mode: "editor" | "chat" = "editor"): string | null {
   if (!selected.trim() || selected.includes("\n") || isUrl(selected)) return null;
-  if (!isUrl(pasted)) return null;
-  return `[${selected}](${pasted.trim()})`;
+  const url = pasted.trim();
+  if (mode === "chat") {
+    if (!webLinkHref(url) || webLinkHref(selected.trim())) return null;
+  } else if (!isUrl(url)) return null;
+  // Angle brackets keep parentheses inside the destination.
+  const destination = /[()]/.test(url) ? `<${url}>` : url;
+  return `[${escapeLinkLabel(selected)}](${destination})`;
 }
 
 function tableCell(value: string): string {

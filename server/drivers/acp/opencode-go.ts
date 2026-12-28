@@ -28,8 +28,8 @@ import {
   refreshOpenCodeModelCache,
   SELF_REFRESH_SETTLE_MS,
 } from "./opencode-go-refresh.ts";
-import { disableOpenCodeAutomations, parseJsonc } from "./opencode-config.ts";
-import { parseVersionTriple, versionFromProbe } from "./helpers.ts";
+import { configureOpenCodeV2, parseJsonc } from "./opencode-config.ts";
+import { parseVersionTriple, versionAtLeast, versionFromProbe } from "./helpers.ts";
 import { titleCaseModelId } from "../../contracts.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
@@ -450,7 +450,7 @@ export async function discoverOpenCodeModels(
   // lock held.
   const listing = settleMs ? environment : { ...environment, OPENCODE_DISABLE_MODELS_FETCH: "1" };
   // OpenCode 2+ would run its own automations from a discovery session too.
-  if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(cli, listing))) disableOpenCodeAutomations(listing);
+  if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(cli, listing))) configureOpenCodeV2(listing);
   const probeSession = () => probeOpenCodeSession(cli, listing, undefined, DISCOVERY_TIMEOUT_MS, settleMs);
   const readMetadata = () => runOpenCodeModelsVerbose(cli, listing).then(parseOpenCodeModels);
   let [session, verbose] = await Promise.allSettled([probeSession(), readMetadata()]);
@@ -914,7 +914,8 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   // OpenCode 2.6+ schedules its own automations unless the config says false;
   // 1.x rejects unknown keys, so the version decides before the child starts.
   resolveCommand: async (env, config) => {
-    if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(config.cli, env))) disableOpenCodeAutomations(env);
+    const version = parseVersionTriple(await probeOpenCodeVersion(config.cli, env) ?? "");
+    if (version && version[0] >= 2) configureOpenCodeV2(env, versionAtLeast(version, [2, 3, 0]));
     return { command: config.cli };
   },
   applyAccess: opencodeApplyAccess,

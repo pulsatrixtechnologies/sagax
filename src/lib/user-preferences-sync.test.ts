@@ -171,7 +171,7 @@ describe("live preferences between a person's devices", () => {
       startPreferenceSync({ fetch: remote.fetch, storage, setInterval: noTimer });
     const sender = (await connect(first))!;
     const receiver = (await connect(second))!;
-    const expected: Record<string, string> = {};
+    const expected: Record<string, string> = { "sagax.dockQuestions.v1": "off" };
     for (const id of pieceIds) {
       // Scheduled entries can only be shown or hidden in Customize.
       if (visibilityOnly(id)) expected[pieces[id].key] = id === "routineCalendarView" ? "on" : "off";

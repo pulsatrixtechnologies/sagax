@@ -1586,8 +1586,7 @@ import { createPluginTeamImporter, createTeamExportImportRoutes, type TeamExport
 import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
-import { sameTeamLink } from "./rooms/section-link.ts";
-import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
+import { createSidebarSectionsRoutes, sectionDeletion } from "./routes/sidebar-sections.ts";
 import { MAX_WORKSPACE_BOTS } from "./bots/workspace-bot-limit.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
@@ -31191,36 +31190,12 @@ ROUTES.push(createSidebarSectionsRoutes({
     // #2045 isolation: the creator stays on record, the evidence of ownership.
     if (!existed) orgAudit({ category: "section", action: "section.create", target: { kind: "section", id: record.id, name: record.name }, actor: orgAuditActor(auth) });
   },
-  sectionIdFor: (section, auth) => {
-    if (!sectionChannels) return undefined;
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    return sectionChannels.byNameForOwner(section, owner)?.id;
-  },
   bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
-  teamComputerForSection: (section, auth) => {
-    if (!sectionChannels || !auth) return teamComputers.forSection(section);
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    const id = sectionChannels.byNameForOwner(section, owner)?.id;
-    return teamComputers.forSection(section, id);
-  },
-  sectionOccupied: (name, auth) => {
-    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-    const record = sectionChannels?.byNameForOwner(name, owner);
-    if (sectionChannels && (!record || record.members.length)) return true;
-    const link = { name, id: record?.id };
-    return store.bots.some(bot => sameTeamLink(bot, link) && (!sectionChannels || samePerson(effectiveBotOwner(bot), owner)))
-      || store.groups.some(group => sameTeamLink(group, link))
-      || [...remoteHostTeams.forPrincipal(owner).values()].some(host => sameTeamLink(host, link));
-  },
-  deleteSection: (section, auth) => {
-    if (sectionChannels) {
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      const id = sectionChannels.byNameForOwner(section, owner)?.id;
-      return store.deleteSectionForOwner(section, owner, id) ?? null;
-    }
-    return store.deleteSection(section) ?? null;
-  },
+  ...sectionDeletion({
+    store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,
+    ownedBy: (bot, owner) => samePerson(effectiveBotOwner(bot), owner),
+  }),
   renameSection: (section, nextName, auth) => {
     if (sectionChannels) {
       const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();

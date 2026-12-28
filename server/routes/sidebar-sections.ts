@@ -2,7 +2,11 @@
 import { z } from "zod";
 import { botListBound } from "../bots/workspace-bot-limit.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { BotRecord } from "../store.ts";
+import type { TeamComputers } from "../computer/team-computers.ts";
+import type { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
+import type { SectionChannels } from "../rooms/section-channels.ts";
+import { sameTeamLink } from "../rooms/section-link.ts";
+import type { BotRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const createSidebarSectionSchema = (bound: number) => z.object({
@@ -46,6 +50,35 @@ export interface SidebarSectionsRouteDeps {
   /** #2045: optional owner so another person's same-named team stays. */
   onSectionRemoved?(section: string, auth: RequestAuth): void;
   onSectionRenamed?(from: string, to: string, auth: RequestAuth): void;
+}
+
+/** Single and bulk deletion resolve the same owner and stable team id. */
+export function sectionDeletion({ store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId, ownedBy }: {
+  store: Pick<Store, "bots" | "groups" | "deleteSection" | "deleteSectionForOwner">;
+  sectionChannels: Pick<SectionChannels, "byNameForOwner"> | null;
+  teamComputers: Pick<TeamComputers, "forSection">;
+  remoteHostTeams: Pick<RemoteHostTeams, "forPrincipal">;
+  localPrincipalId: () => string;
+  ownedBy: (bot: BotRecord, owner: string) => boolean;
+}): Pick<SidebarSectionsRouteDeps, "sectionIdFor" | "teamComputerForSection" | "sectionOccupied" | "deleteSection"> {
+  const principal = (auth: RequestAuth) => auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
+  const sectionIdFor = (name: string, auth: RequestAuth) => sectionChannels?.byNameForOwner(name, principal(auth))?.id;
+  return {
+    sectionIdFor,
+    teamComputerForSection: (name, auth) => teamComputers.forSection(name, auth ? sectionIdFor(name, auth) : undefined),
+    sectionOccupied: (name, auth) => {
+      const owner = principal(auth);
+      const record = sectionChannels?.byNameForOwner(name, owner);
+      if (sectionChannels && (!record || record.members.length)) return true;
+      const link = { name, id: record?.id };
+      return store.bots.some(bot => sameTeamLink(bot, link) && (!sectionChannels || ownedBy(bot, owner)))
+        || store.groups.some(group => sameTeamLink(group, link))
+        || [...remoteHostTeams.forPrincipal(owner).values()].some(host => sameTeamLink(host, link));
+    },
+    deleteSection: (name, auth) => sectionChannels
+      ? store.deleteSectionForOwner(name, principal(auth), sectionIdFor(name, auth)) ?? null
+      : store.deleteSection(name) ?? null,
+  };
 }
 
 export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): RouteHandler {

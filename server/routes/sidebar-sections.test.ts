@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { BotRecord } from "../store.ts";
-import { createSidebarSectionsRoutes, type SidebarSectionsRouteDeps } from "./sidebar-sections.ts";
+import type { BotRecord, GroupRecord } from "../store.ts";
+import { createSidebarSectionsRoutes, sectionDeletion, type SidebarSectionsRouteDeps } from "./sidebar-sections.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
 const auth = { kind: "loopback", trust: "owner", scopes: ["admin"] } as unknown as RequestAuth;
@@ -133,4 +133,23 @@ describe("remove empty teams", () => {
     await createSidebarSectionsRoutes(deps())(call.context);
     expect(call.sent[0]?.status).toBe(400);
   });
+});
+
+it("protects archived bots, rooms and unattended hosts even if absent from the displayed map", () => {
+  const { sectionOccupied } = sectionDeletion({
+    store: {
+      bots: [{ ...bot, archivedAt: 1 } as BotRecord],
+      groups: [{ section: "Room" } as GroupRecord],
+      deleteSection: vi.fn(), deleteSectionForOwner: vi.fn(),
+    },
+    sectionChannels: null,
+    localPrincipalId: () => "owner",
+    ownedBy: () => true,
+    teamComputers: { forSection: () => undefined },
+    remoteHostTeams: { forPrincipal: owner => new Map([
+      ["host", { hostId: "host", section: "Desk", assignedAt: 1, principalId: owner }],
+    ]) },
+  });
+  for (const name of ["Ops", "Room", "Desk"]) expect(sectionOccupied(name, auth)).toBe(true);
+  expect(sectionOccupied("Free", auth)).toBe(false);
 });

@@ -88,7 +88,9 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           const outcome = await deliverFullAccessApproval(instance?.adapter, event.threadId, requestId, event.turnId, isCurrent);
           if (!isCurrent()) return;
           if (outcome !== "allowed-once") {
-            host.watchdog.setWaitingOnHuman(event.threadId, false);
+            // This card only. Another card of the same turn stays open.
+            if (typeof host.watchdog.requestSettled === "function") host.watchdog.requestSettled(event.threadId, requestId);
+            else host.watchdog.setWaitingOnHuman(event.threadId, false);
             if (outcome !== "unavailable") pushMessage({
               role: "bot", kind: "activity",
               tool: outcome === "rejected"

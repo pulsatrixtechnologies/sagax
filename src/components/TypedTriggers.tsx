@@ -42,6 +42,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { Switch } from "./SettingsPrimitives";
 import { PageMenuItem, PageMenuSeparator } from "./content-page";
 import { TriggerDetails } from "./routines/TriggerFolder";
+import { typedSourceLabel } from "@/lib/trigger-source-label";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { outcomeLabel, outcomeTone, relativeTime, statusFor, webhookActivity } from "./WebhooksPanel";
 import { readableError } from "@/lib/plain-error";
@@ -79,15 +80,6 @@ export interface TypedDraft {
 }
 
 export const EMPTY_TYPED_DRAFT: TypedDraft = { events: [], filters: {}, signingSecret: "", tenantId: "", rateLimit: "" };
-
-/** The source's name: a brand as written, or for bot email (2026-10-21)
- * and bot phone (2026-10-26) the translated "Bot email" and "Bot phone". */
-export function typedSourceLabel(type: TriggerSourceType): string {
-  if (type === "botmail") return t("triggers.source.botmail");
-  if (type === "telephony") return t("triggers.source.telephony");
-  if (type === "perspicax") return t("triggers.source.perspicax");
-  return TRIGGER_SOURCES[type].label;
-}
 
 /** Bot email: the bot's own address (from the Perspicax relay) with a Copy
  * button, where other sources show their URL. Nothing while loading. */

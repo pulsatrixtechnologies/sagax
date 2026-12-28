@@ -4,6 +4,7 @@
 // which routines and bots a folder action touches, the rename, the delete with
 // its Undo for every bot, the restore, and the names to choose from.
 import { postFolderAction } from "@/lib/routine-folder-actions";
+import { t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
 import type { Action } from "@/state/store";
 import { orderedRoutineFolders, routineFolderKey, type RoutineFolderUndo } from "../../shared/routine-folders";
@@ -56,6 +57,11 @@ export async function deleteFolderAcrossBots(dispatch: (action: Action) => void,
     if (result.ok) done.push(result.answer.undo ?? snapshot);
   }
   return done;
+}
+
+/** What a delete says: triggers left without a folder are named too. */
+export function deletedFolderText(name: string, undos: readonly RoutineFolderUndo[]): string {
+  return t(undos.some((undo) => undo.triggers?.ids.length) ? "routineFolders.deletedWithTriggers" : "routineFolders.deleted", { name });
 }
 
 /** One Undo for every bot a delete or a sort reached. True when all of them went back. */

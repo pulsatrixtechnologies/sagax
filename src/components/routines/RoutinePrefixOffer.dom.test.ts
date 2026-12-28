@@ -13,7 +13,7 @@ import type { Routine } from "@/lib/routines";
 import { ROUTINE_PREFIX_OFFER_KEY, routinePrefixOfferAnswered, settleRoutinePrefixOffer } from "@/lib/routine-folder-prefs";
 
 const fixture = vi.hoisted(() => ({
-  state: { routinesLoadState: "ready", routineFolders: {} as Record<string, string[]>, config: {} as Record<string, unknown> },
+  state: { routinesLoadState: "ready", routineFolders: {} as Record<string, string[]>, config: {} as Record<string, unknown>, webhooks: [] as unknown[] },
   dispatch: vi.fn(),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -48,6 +48,7 @@ beforeEach(() => {
   localStorage.clear();
   fixture.dispatch.mockReset();
   fixture.state.routineFolders = {};
+  fixture.state.webhooks = [];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -73,6 +74,20 @@ describe("the Sort by prefix banner", () => {
     await flush();
     await act(async () => host.querySelector<HTMLButtonElement>("[data-routine-folder-undo]")!.click());
     expect(JSON.parse(String(send.mock.calls.at(-1)?.[1].body))).toEqual({ action: "restore", botId: bot.id, undo });
+  });
+
+  it("lists the triggers a folder holds in the bot panel, and opens them", async () => {
+    fixture.state.routineFolders = { [bot.id]: ["Reports", "Empty"] };
+    const hook = { id: "hook", endpointId: "demo", name: "Invoices received", botId: bot.id, enabled: true, folder: "Reports" };
+    fixture.state.webhooks = [hook, { ...hook, id: "other", botId: "bot-2" }, { ...hook, id: "owned", routineId: "r1" }];
+    await mount([]);
+    const section = (name: string) => host.querySelector<HTMLElement>(`[data-routine-folder-section="${name}"]`)!;
+    expect(section("Reports").querySelector("[data-routine-folder-count]")?.textContent).toBe("1 trigger");
+    expect(section("Reports").querySelector("[data-routine-folder-empty]")).toBeNull();
+    expect([...section("Reports").querySelectorAll<HTMLElement>("[data-filed-trigger]")].map((row) => row.dataset.filedTrigger)).toEqual(["hook"]);
+    expect(section("Empty").querySelector("[data-routine-folder-empty]")).not.toBeNull();
+    act(() => section("Reports").querySelector<HTMLButtonElement>("[data-card-row-open]")!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showRoutines", section: "webhooks", triggerId: "hook" });
   });
 
   it("a failed try does not consume it", async () => {

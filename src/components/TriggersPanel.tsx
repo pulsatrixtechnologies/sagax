@@ -19,6 +19,7 @@ import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { PageEmpty, PageHeader, PageMenuItem, PageMenuSeparator, PageSection, PAGE_PRIMARY_BUTTON, useProfileLook } from "./content-page";
 import { TriggerDetails } from "./routines/TriggerFolder";
+import { typedSourceLabel } from "@/lib/trigger-source-label";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { PROFILE_CARD_ROWS } from "./profile-card";
 import { routineWebhookUrl } from "./routines/RoutineWebhookPanel";
@@ -33,7 +34,7 @@ import { TRIGGER_SOURCE_TYPES, isRelaySource, isTriggerSourceType, type TriggerS
 
 import { DANGER_PILL, GROUP_CARD, PILL, PillSelect, PRIMARY_PILL, Switch } from "./SettingsPrimitives";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
-import { EMPTY_TYPED_DRAFT, TypedSourceFields, TypedTriggerRow, typedSourceLabel, typedTriggerInput, type TypedDraft } from "./TypedTriggers";
+import { EMPTY_TYPED_DRAFT, TypedSourceFields, TypedTriggerRow, typedTriggerInput, type TypedDraft } from "./TypedTriggers";
 import { readableError } from "@/lib/plain-error";
 import {
   WebhookEditor,

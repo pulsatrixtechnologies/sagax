@@ -8,6 +8,7 @@
 import { preventImeSubmit } from "@/lib/ime-composing";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
+import { setLibraryAssignment } from "@/lib/skills-ui";
 import { skillImportLines } from "@/lib/skill-import";
 import { SkillBlocks } from "./SkillBlocks";
 import type { OrphanSkillSummary, SkillImportSummary } from "../../../shared/skill-import";
@@ -124,13 +125,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
   }, [bot.id, bot.threadId]);
 
   const putAssignments = async (name: string, remove = false) => {
-    const listing = (await api(`/api/bots/${bot.id}/skills`)) as { assignedSkills?: string[] };
-    const current = listing.assignedSkills ?? assignedSkills;
-    const next = remove ? current.filter((skill) => skill !== name) : [...new Set([...current, name])];
-    await api(`/api/bots/${bot.id}/skills-library`, {
-      method: "PUT",
-      body: JSON.stringify({ skills: next }),
-    });
+    await setLibraryAssignment(api, bot.id, name, !remove, assignedSkills);
     await refresh();
   };
 

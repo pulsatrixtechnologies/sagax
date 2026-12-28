@@ -7,7 +7,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
-import { threadRefUrl } from "@/lib/thread-refs";
+import { pasteLinkEdit } from "@/lib/paste-link";
+import { splitThreadRefsForDisplay, threadRefUrl } from "@/lib/thread-refs";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => {
@@ -196,5 +197,114 @@ describe("paste a web address over selected words", () => {
     paste(input, "https://example.org/b", input.value.indexOf("docs"), input.value.indexOf("docs") + 4);
     expect(replaced).toEqual(["(https://old.example.org/a)", "(https://example.org/b)"]);
     expect(input.value).toBe("see the [docs](https://example.org/b) today");
+  });
+});
+
+// The words between « and » are selected; null is the browser's own paste.
+describe("edge cases of a web address pasted over selected words", () => {
+  const NEW = "https://new.example.org";
+
+  function pasted(marked: string, data = NEW): string | null {
+    const start = marked.indexOf("«");
+    const end = marked.indexOf("»") - 1;
+    const text = marked.replace(/[«»]/g, "");
+    const edit = pasteLinkEdit(text, start, end, data);
+    return edit && text.slice(0, edit.from) + edit.insert + text.slice(edit.to);
+  }
+
+  it.each([
+    // an address without a scheme on localhost, a named port or an IP address
+    "open localhost:3000/«TARGET» please",
+    "open localhost/«TARGET» please",
+    "open localhost:«3000» please",
+    "open 192.0.2.1/«TARGET» please",
+    "open 192.0.2.1:8080/a?b=«TARGET» please",
+    "open 192.«0.2».1 please",
+    "open devbox:3000/«TARGET» please",
+    // a line of code indented by four spaces or a tab
+    "run:\n\n    curl «BASE_URL»/health",
+    "    curl «BASE_URL»/health",
+    "run:\n\n\tcurl «BASE_URL»/health",
+    "run:\n\n    one\n\n    curl «BASE_URL»",
+    "- one\n\n      curl «BASE_URL»",
+    // part of a bare domain or of an email address
+    "see «example».com today",
+    "see example.«com» today",
+    "see docs.«example».com today",
+    "see «mont»réal.example today",
+    "write nom@«example».com today",
+    "write «nom»@example.com today",
+    "write nom@«example.com» today",
+    "write prenom.«nom»@example.com today",
+    "see «the example».com today",
+    // part of a link whose words hold brackets, and more
+    "«see [the [docs]» now](https://old.example.org) today",
+    "[the [docs] now](https://old.example.org/«TARGET») today",
+    // code, addresses and images
+    "a «b `c» d` e",
+    "``a «b» ` c``",
+    "~~~\n«docs»",
+    "open <https://example.org/«TARGET»>",
+    "open www.example.org/«TARGET»",
+    "open https://«example».org",
+    "[docs«](https://»old.example.org)",
+    "![a «docs» b](https://example.org/a.png)",
+    "![a [«docs»] b](https://example.org/a.png)",
+    "see «»docs",
+    "«one\ntwo»",
+  ])("leaves the native paste: %j", (marked) => {
+    expect(pasted(marked)).toBeNull();
+  });
+
+  it.each([
+    ["see «example.com» today", `see [example.com](${NEW}) today`],
+    ["see «example.com».", `see [example.com](${NEW}).`],
+    ["see «the example.com site» today", `see [the example.com site](${NEW}) today`],
+    ["write «nom@example.com» today", `write [nom@example.com](${NEW}) today`],
+    ["on «localhost» today", `on [localhost](${NEW}) today`],
+    ["on «192.0.2.1» today", `on [192.0.2.1](${NEW}) today`],
+    ["example.com «docs»", `example.com [docs](${NEW})`],
+    ["see the «docs».", `see the [docs](${NEW}).`],
+    ["version 3.«5»", `version 3.[5](${NEW})`],
+    ["at 16:30/«docs»", `at 16:30/[docs](${NEW})`],
+    // indented, yet not code: the rest of a paragraph, a nested item, a list's paragraph
+    ["one\n    «docs»", `one\n    [docs](${NEW})`],
+    ["- one\n    - «docs»", `- one\n    - [docs](${NEW})`],
+    ["- one\n\n    «docs»", `- one\n\n    [docs](${NEW})`],
+    ["run:\n\n    code\n\nsee «docs»", `run:\n\n    code\n\nsee [docs](${NEW})`],
+    // words typed with brackets that are no link
+    ["see [the «docs»] today", `see [the [docs](${NEW})] today`],
+    ["«a [b] c»", `[a \\[b\\] c](${NEW})`],
+    ["«a (b) c»", `[a (b) c](${NEW})`],
+    ["say «bonjour 👋»", `say [bonjour 👋](${NEW})`],
+    ["קרא «מסמך» היום", `קרא [מסמך](${NEW}) היום`],
+  ])("still links the words: %j", (marked, linked) => {
+    expect(pasted(marked)).toBe(linked);
+  });
+
+  it.each([
+    ["see [the [«docs»] now](https://old.example.org) today", `see [the [docs] now](${NEW}) today`],
+    ["see [«the» [docs] now](https://old.example.org) today", `see [the [docs] now](${NEW}) today`],
+    ["see [[«docs»]](https://old.example.org) today", `see [[docs]](${NEW}) today`],
+    ["see «[the [docs] now](https://old.example.org)» today", `see [the [docs] now](${NEW}) today`],
+    ["see [the \\[«docs»\\] now](https://old.example.org) today", `see [the \\[docs\\] now](${NEW}) today`],
+    ["see [the («docs»)](https://old.example.org) today", `see [the (docs)](${NEW}) today`],
+    ["see [«docs»](<https://old.example.org/a_(b)>) today", `see [docs](${NEW}) today`],
+  ])("replaces the address and never nests a link: %j", (marked, linked) => {
+    expect(pasted(marked)).toBe(linked);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "mailto:nom@example.com", "https://u:p@example.org", "<https://example.org>", "two words"])(
+    "leaves the native paste of %s", (data) => {
+      expect(pasted("see «docs» today", data)).toBeNull();
+    });
+
+  // The bubble reads a backtick that never closes as code to the end of the
+  // message: a link written after it would show its Markdown.
+  it("writes no link after a lone backtick, where the bubble draws none", () => {
+    expect(pasted("a ` then «docs» today")).toBeNull();
+    const drawn = (text: string) => splitThreadRefsForDisplay(text, []).some((span) => span.href);
+    expect(drawn(`a \` then [docs](${NEW}) today`)).toBe(false);
+    expect(drawn(`a then [docs](${NEW}) today`)).toBe(true);
   });
 });

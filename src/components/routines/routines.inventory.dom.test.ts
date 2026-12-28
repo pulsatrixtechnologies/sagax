@@ -774,6 +774,33 @@ describe("One routine in My profile", () => {
 });
 
 describe("Webhooks in My profile", () => {
+  const filed: AppState["webhooks"] = ["Support", "Calendar"].map((name, index) => ({
+    id: "hook-" + index, name, endpointId: "demo-" + index, botId: "ada", prompt: "Summarize.", runOn: "maus",
+    enabled: true, deliveryCount: 0, createdAt: NOW, updatedAt: NOW, folder: "Reports",
+    ...(index ? { source: { type: "calendar" as const, filters: {}, events: ["event.starting"] } } : {}),
+  }));
+
+  it("shows both trigger kinds alongside routines and collapses them together", async () => {
+    await mount("routines", { webhooks: filed });
+    await choose("[data-routines-group-by]", "folder");
+    const block = '[data-routine-group-folder="Reports"]';
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(2);
+    expect(find(block)?.textContent).toContain("Morning brief");
+    await click(block + " [aria-expanded]");
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(0);
+  });
+
+  it("offers each trigger its own bot's folders in advanced options", async () => {
+    await mount("routines-webhooks", { webhooks: filed, routineFolders: { ada: ["Reports", "Clients"] } });
+    for (const hook of filed) {
+      const row = '[data-trigger-row="' + hook.id + '"]';
+      await click(row + " [data-card-row-open]");
+      const select = find<HTMLSelectElement>(row + " [data-trigger-folder]");
+      expect(select?.value).toBe("Reports");
+      expect(Array.from(select!.options, option => option.value)).toEqual(["", "Reports", "Clients"]);
+    }
+  });
+
   it("keeps the builder, row switch, actions, token hint and recent deliveries", async () => {
     await mount("routines-webhooks", {
       webhooks: [{

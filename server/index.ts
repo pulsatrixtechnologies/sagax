@@ -754,7 +754,8 @@ import {
 import { isNativeSkillEnabled } from "./skills/native-skill-choices.ts";
 import { newBotDefaultsSchema } from "./bots/new-bot-defaults.ts";
 import { loadWelcome } from "./bots/welcome.ts";
-import { greetingLanguage, refreshSeedGreeting } from "./bots/new-bot-greeting.ts";
+import { refreshSeedGreeting } from "./bots/refresh-seed-greeting.ts";
+import { greetingLanguage } from "./bots/new-bot-greeting.ts";
 import { SoloGoals, soloGoalSystemPrompt } from "./solo-goal.ts";
 import { soloGoalLineText, type SoloGoalLine } from "../shared/solo-goal-line.ts";
 import { relayAccountLabel } from "./run-with-engine.ts";

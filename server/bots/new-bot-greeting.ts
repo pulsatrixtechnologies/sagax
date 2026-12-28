@@ -2,7 +2,6 @@
 // language (#1075). Server text a person reads, so it follows their language
 // preference like the rest of the app: French or English.
 
-import type { Store } from "../store.ts";
 import type { Welcome } from "./welcome.ts";
 import { introTaskCard } from "../intro-tour.ts";
 
@@ -76,19 +75,4 @@ function untouchedCard(card: unknown, expected: { title: string; subtitle: strin
   const marked = Object.keys(value).some((key) => key !== "title" && key !== "subtitle" && key !== "options" && value[key] !== undefined);
   return !marked && value.title === expected.title && (custom || value.subtitle === expected.subtitle) &&
     JSON.stringify(value.options) === JSON.stringify(expected.options);
-}
-
-export function refreshSeedGreeting(
-  store: Pick<Store, "messagesTail" | "patchMessage">,
-  bot: { threadId: string; name: string },
-  language: "fr" | "en",
-  welcome: Welcome,
-): void {
-  const tail = store.messagesTail(bot.threadId, 2);
-  if (tail.hasMore) return;
-  const patches = seedGreetingPatches(tail.messages, bot.name, language, welcome);
-  if (patches) {
-    store.patchMessage(bot.threadId, patches.greeting.id, { text: patches.greeting.text, operatorWelcome: patches.greeting.operatorWelcome });
-    store.patchMessage(bot.threadId, patches.card.id, { card: patches.card.card });
-  }
 }

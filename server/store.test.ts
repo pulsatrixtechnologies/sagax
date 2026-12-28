@@ -1,4 +1,4 @@
-import { refreshSeedGreeting } from "./bots/new-bot-greeting.ts";
+import { refreshSeedGreeting } from "./bots/refresh-seed-greeting.ts";
 import { savedRoster } from "./testing/saved-roster.ts";
 // The persisted roster survives a restart except for busy state.
 import { REGISTRY_DB } from "./bots/bot-registry.ts";

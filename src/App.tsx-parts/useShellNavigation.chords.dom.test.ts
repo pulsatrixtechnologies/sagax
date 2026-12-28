@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { isScreenPanelOpen, setScreenPanelOpen } from "@/lib/screen-panel";
+import { loadSidebarDensity, setSidebarDensity, SIDEBAR_DENSITY_KEY, SIDEBAR_EXPANDED_DENSITY_KEY } from "@/lib/sidebar-preferences";
 import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -152,4 +153,58 @@ describe("the shell's keys in the grok layout", () => {
     expect(await press("[", { metaKey: true, shiftKey: true })).toBe(false);
     expect(state.selectedId).toBe("atlas");
   });
+});
+
+// A window over the page keeps the sidebar where it is. Cmd+B still collapses
+// it once that window is gone, and a side panel is not such a window.
+it("leaves the sidebar alone when Cmd+B is pressed with a dialog open", async () => {
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+    matches: query.includes("min-width"),
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return false; },
+  }) as MediaQueryList);
+  setSidebarDensity("comfortable");
+  const dialog = document.createElement("dialog");
+  try {
+    await mount("sagax");
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("icons");
+
+    setSidebarDensity("comfortable");
+    dialog.open = true;
+    document.body.append(dialog);
+    expect(dialog.matches("dialog[open]")).toBe(true);
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("comfortable");
+
+    dialog.remove();
+    setSidebarDensity("comfortable");
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    document.body.append(sheet);
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("comfortable");
+    sheet.remove();
+
+    const panel = document.createElement("aside");
+    panel.className = "app-docked-panel";
+    panel.setAttribute("role", "dialog");
+    document.body.append(panel);
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("icons");
+    panel.remove();
+  } finally {
+    dialog.remove();
+    document.querySelector("[aria-modal=true]")?.remove();
+    document.querySelector(".app-docked-panel")?.remove();
+    localStorage.removeItem(SIDEBAR_DENSITY_KEY);
+    localStorage.removeItem(SIDEBAR_EXPANDED_DENSITY_KEY);
+    media.mockRestore();
+  }
 });

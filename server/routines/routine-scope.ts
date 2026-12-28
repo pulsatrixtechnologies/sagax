@@ -126,7 +126,7 @@ export function inRoutineScope(scope: RoutineScope, caller: RoutineScopeCaller, 
 /** Active or paused, and failing (shared/routine-scope.ts). */
 export const routineScopeStatus = routineScopeStatuses;
 
-function matchesFacts(query: RoutineScopeQuery, botId: string, facts: RoutineScopeFacts): boolean {
+export function matchesFacts(query: RoutineScopeQuery, botId: string, facts: RoutineScopeFacts): boolean {
   if (query.botId && botId !== query.botId) return false;
   if (query.ownerId) {
     const wanted = query.ownerId.toLowerCase();

@@ -1317,7 +1317,7 @@ export interface AppState {
   routineTrendRuns: RoutineRun[];
   /** 2026-10-28: each bot's routine folders in order (shared/routine-folders.ts). */
   routineFolders: Record<string, string[]>;
-  routinesFocus: { section?: "schedule" | "logs" | "webhooks"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; /** The run log's period (the Overview's "View failed runs" keeps its cards'). */ period?: "day" | "week" | "month"; runId?: string; /** Opens this routine's editor in the side panel. */ editRoutineId?: string; nonce: number };
+  routinesFocus: { triggerId?: string; section?: "schedule" | "logs" | "webhooks"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; /** The run log's period (the Overview's "View failed runs" keeps its cards'). */ period?: "day" | "week" | "month"; runId?: string; /** Opens this routine's editor in the side panel. */ editRoutineId?: string; nonce: number };
   /** The Code section (src/components/code/CodePage.tsx): the run it opens,
    * or the list when none. */
   codeFocus: { runId?: string; nonce: number };
@@ -1629,7 +1629,7 @@ export type Action =
   | { type: "sidebarHidden"; keys: ReadonlySet<string> }
   | { type: "sections"; sections: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
-  | { type: "showRoutines"; section?: "schedule" | "logs" | "webhooks"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; period?: "day" | "week" | "month"; runId?: string; editRoutineId?: string }
+  | { type: "showRoutines"; triggerId?: string; section?: "schedule" | "logs" | "webhooks"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; period?: "day" | "week" | "month"; runId?: string; editRoutineId?: string }
   | { type: "showTeamMap" }
   | ProfileAction
   /** The Code section: the list, or one run when `runId` is set. */

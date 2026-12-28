@@ -13,7 +13,7 @@
 // answered at every level. Questions never come through here: a bot's
 // question always reaches a human.
 
-import { bareMcpToolName } from "../../shared/mcp-tool-name.ts";
+import { bareMcpToolName, flatMcpTail, reportedMcpName } from "../../shared/mcp-tool-name.ts";
 import { supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { outboundMailNeedsDraftCard } from "../../shared/email-draft-send.ts";
 import { isOutboundTool, type OutboundPolicy } from "../../shared/outbound.ts";
@@ -165,10 +165,17 @@ function bareToolName(tool: string): string {
 }
 
 /** True when the tool is a question for a person (AskUserQuestion, ask_user,
- * from any MCP server, whatever the server is called). Every layer that must
- * keep such a question out of a rule or an auto-approval uses this one test. */
-export function asksAPerson(tool: string | undefined): boolean {
-  return tool !== undefined && ASKS_A_PERSON.has(bareToolName(tool.trim()));
+ * from any MCP server, whatever the server is called, including a flattened
+ * `mcp_<server>_<tool>` report). A tool the server list already resolved is
+ * judged by that tool's own name: one that merely ends with the same words
+ * is not a question. Every layer that must keep such a question out of a
+ * rule or an auto-approval uses this one test. */
+export function asksAPerson(tool: string | undefined, options?: { summary?: string; resolvedTool?: string }): boolean {
+  const reported = reportedMcpName(tool, options?.summary);
+  if (!reported) return false;
+  if (ASKS_A_PERSON.has(bareToolName(reported))) return true;
+  if (options?.resolvedTool !== undefined) return ASKS_A_PERSON.has(bareToolName(options.resolvedTool.trim()));
+  return flatMcpTail(reported, [...ASKS_A_PERSON]) !== undefined;
 }
 
 /** Why a permission request landed where it did — the decision log's "which
@@ -400,12 +407,21 @@ export function autoVerdict(
     ownSandbox?: boolean;
     /** Exact provider/server/tool/config match against a person's saved MCP read grant. */
     toolAllowed?: boolean;
+    /** The engine's MCP name when `tool` is a generic placeholder such as `other`. */
+    mcpTool?: string;
+    /** Prompt summary. A generic ACP report may name the tool only as `Run mcp_…`. */
+    summary?: string;
+    /** The tool name after the mounted server list resolved a flattened report.
+     * Set only when that resolution found exactly one server. */
+    resolvedTool?: string;
   },
 ): AutoVerdict {
   // A question is for a person, whatever channel it arrived on — and
   // whatever the mode: even Full has no answer to give, only an approval
-  // that would run the tool with none.
-  if (ASKS_A_PERSON.has(bareToolName(tool))) {
+  // that would run the tool with none. A resolved tool is judged by its
+  // own name, so a configured tool that merely ends the same way is not held.
+  const askOptions = { summary: context?.summary, resolvedTool: context?.resolvedTool };
+  if (asksAPerson(tool, askOptions) || (context?.mcpTool !== undefined && context.mcpTool !== tool && asksAPerson(context.mcpTool, askOptions))) {
     return { approve: null, source: "no-grant" };
   }
   // #1905 (2026-11-02): the one Full access decision (full-access-gate.ts).

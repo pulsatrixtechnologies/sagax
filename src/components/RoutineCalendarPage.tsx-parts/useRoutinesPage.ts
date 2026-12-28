@@ -56,13 +56,13 @@ function roomOpener(groups: readonly { id: string }[], onOpenRoom: (id: string) 
 /** A scoped listing can narrow the bots further than the person's webhook snapshot. */
 function useScopedTriggers(hooks: ReturnType<typeof selectRoutinesPage>["webhooks"] | undefined,
   scoped: ReturnType<typeof useRoutineScope>, bots: readonly { id: string }[], botFilter: string) {
-  const { live, routines, prefs: { status } } = scoped;
+  const { live, routines, triggerBotIds, prefs: { status } } = scoped;
   return useMemo(() => {
     if (!hooks) return [];
-    const included = new Set(live ? bots.map(bot => bot.id) : routines.map(row => row.botId));
+    const included = new Set(live ? bots.map(bot => bot.id) : triggerBotIds ?? routines.map(row => row.botId));
     return hooks.filter(hook => included.has(hook.botId) && (botFilter === "all" || hook.botId === botFilter)
       && (!status || routineScopeStatuses(hook).includes(status)));
-  }, [hooks, live, status, routines, botFilter, bots]);
+  }, [hooks, live, status, routines, botFilter, bots, triggerBotIds]);
 }
 
 // `profile`: drawn inside My profile's frame (#6129, #6476). A routine opens the existing side panel and the list stays (D-20261207-078).

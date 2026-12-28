@@ -57,10 +57,14 @@ export function TriggerDetails({ hook, children }: { hook: WebhookTrigger; child
 }
 
 export function TriggerRows({ hooks, bots }: { hooks: readonly WebhookTrigger[]; bots: readonly Bot[] }) {
+  const dispatch = useStoreDispatch();
   return hooks.map(hook => <div key={hook.id} role="row">
     <div role="cell" className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px] text-ink">
       <Webhook size={15} aria-hidden="true" className="text-ink-secondary" />
-      <span className="min-w-0 flex-1 truncate">{hook.name} · {bots.find(bot => bot.id === hook.botId)?.name}</span>
+      <button type="button" data-open-trigger={hook.id} className="min-w-0 flex-1 truncate rounded text-left hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+        onClick={() => dispatch({ type: "showRoutines", section: "webhooks", triggerId: hook.id })}>
+        {hook.name} · {bots.find(bot => bot.id === hook.botId)?.name}
+      </button>
       <FolderSelect hook={hook} />
     </div>
   </div>);

@@ -97,7 +97,7 @@ export function TriggersPanel({
   onCreateHandled?: () => void;
   backRef?: Ref<() => boolean>;
 } = {}) {
-  const state = useStoreFields("bots", "webhookIngress", "webhooks");
+  const state = useStoreFields("bots", "webhookIngress", "webhooks", "routinesFocus");
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const profile = useProfileLook();
@@ -118,7 +118,16 @@ export function TriggersPanel({
   // organization never receives them, so they are not offered there (the
   // source already chosen stays listed).
   const linked = usePerspicaxOrg() !== null;
-  const [openTrigger, setOpenTrigger] = useState<string | null>(null);
+  const requested = state.routinesFocus?.triggerId;
+  const [openTrigger, setOpenTrigger] = useState<string | null>(requested ?? null);
+  useEffect(() => {
+    if (!requested) return;
+    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-trigger-row]")).find(node => node.dataset.triggerRow === requested);
+    if (!row) return;
+    const details = row.querySelector("details");
+    if (!profile && details) details.open = true;
+    row.scrollIntoView?.({ block: "nearest" });
+  }, [requested, profile]);
   useImperativeHandle(backRef, () => () => {
     if (editing) { setEditing(null); return true; }
     if (openTrigger) { setOpenTrigger(null); return true; }

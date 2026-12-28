@@ -991,10 +991,14 @@ export class WebhookManager {
     return { webhook: this.toPublic(trigger), secret, ...(generated ? { signingSecret: generated } : {}) };
   }
 
-  /** Follow a routine folder rename, merge or deletion without restarting pollers. */
-  refileFolder(botId: string, from: string, to: string | null): void {
-    const moved = this.webhooks.filter(hook => hook.botId === botId && hook.folder && routineFolderKey(hook.folder) === routineFolderKey(from));
-    if (!moved.length) return;
+  /** Move a folder's triggers or restore the deleted folder's still-unfiled IDs without restarting pollers. */
+  refileFolder(botId: string, from: string | string[], to: string | null): string[] {
+    const ids = Array.isArray(from) ? new Set(from) : undefined;
+    const key = typeof from === "string" ? routineFolderKey(from) : undefined;
+    const moved = this.webhooks.filter(hook => hook.botId === botId && !hook.routineId && (ids
+      ? !hook.folder && ids.has(hook.id)
+      : hook.folder && routineFolderKey(hook.folder) === key));
+    if (!moved.length) return [];
     this.assertWritable();
     for (const hook of moved) {
       if (to) hook.folder = to;
@@ -1002,6 +1006,7 @@ export class WebhookManager {
     }
     this.save();
     for (const hook of moved) this.emit(hook);
+    return moved.map(hook => hook.id);
   }
 
   update(id: string, value: JsonValue): WebhookTrigger | null {

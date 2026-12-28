@@ -168,7 +168,7 @@ beforeEach(() => {
     const body = oneRun ? { runs: served.runs.filter((entry) => entry.id === oneRun).map((entry) => ({ ...entry, ...(wholeReports[oneRun] ? { report: wholeReports[oneRun] } : {}) })) }
       : url.includes("/api/calendar-calls") ? { calls }
       : url.includes("/activity/item") ? { item: { id: "run:x", kind: "routine", botId: "ada", title: "Run", status: "finished", startedAt: NOW, updatedAt: NOW, steps: [], stepsTruncated: false, files: [], children: [], threadId: "run-thread" } }
-      : url.includes("/api/routines") ? { ...served, folders: { ada: ["Reports", "Clients"] }, scope: "mine", allowed: { mine: true, team: true, all: true }, facets: { teams: [{ id: "t1", name: "Research" }], owners: [{ id: "pr_other", name: "Lee Park" }], botChoices: bots.map((bot) => ({ id: bot.id, name: bot.name })) } }
+      : url.includes("/api/routines") ? { ...served, triggerBotIds: ["ada"], folders: { ada: ["Reports", "Clients"] }, scope: "mine", allowed: { mine: true, team: true, all: true }, facets: { teams: [{ id: "t1", name: "Research" }], owners: [{ id: "pr_other", name: "Lee Park" }], botChoices: bots.map((bot) => ({ id: bot.id, name: bot.name })) } }
       : {};
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
@@ -780,6 +780,32 @@ describe("Webhooks in My profile", () => {
     enabled: true, deliveryCount: 0, createdAt: NOW, updatedAt: NOW, folder: "Reports",
     ...(index ? { source: { type: "calendar" as const, filters: {}, events: ["event.starting"] } } : {}),
   }));
+
+  it("filters filed triggers by the bot selected on the page", async () => {
+    await mount("routines", { webhooks: filed.map((hook, i) => i ? { ...hook, botId: "nimbus" } : hook),
+      routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
+    await choose("[data-routines-group-by]", "folder");
+    await choose('[data-routine-filter="bot"]', "ada");
+    expect(all("[data-trigger-folder]").map(node => node.dataset.triggerFolder)).toEqual(["hook-0"]);
+  });
+
+  it("opens the selected app trigger from its folder", async () => {
+    await mount("routines", { webhooks: filed });
+    await choose("[data-routines-group-by]", "folder");
+    await click('[data-open-trigger="hook-1"]');
+    expect(view()).toBe("routines-webhooks");
+    expect(find('[data-trigger-row="hook-1"] [data-trigger-folder]')).not.toBeNull();
+    expect(find('[data-trigger-row="hook-0"] [data-trigger-folder]')).toBeNull();
+  });
+
+  it("keeps only the owner's filed triggers even without a routine", async () => {
+    resetRoutineScopePrefsForTests();
+    await mount("routines", { routines: [], webhooks: filed.map((hook, i) => i ? { ...hook, botId: "nimbus" } : hook),
+      routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
+    await choose("[data-routines-group-by]", "folder");
+    await choose('[data-routine-filter="owner"]', "pr_viewer");
+    expect(all("[data-trigger-folder]").map(node => node.dataset.triggerFolder)).toEqual(["hook-0"]);
+  });
 
   it("shows both trigger kinds alongside routines and collapses them together", async () => {
     await mount("routines", { webhooks: filed });

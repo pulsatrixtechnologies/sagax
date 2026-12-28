@@ -1,5 +1,4 @@
 import { plainTopicTitle } from "../shared/plain-text.ts";
-import { openHeldSecretAt, openPrivateKeyAt, redactCutSecrets } from "../shared/redact.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { toolResultPrefix } from "./tools/tool-results.ts";
 
@@ -18,32 +17,15 @@ export function threadTitleFrom(title?: string): string {
 
 const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
 
-/** How much of a first line its title is read from. */
-const TITLE_SOURCE_MAX = 4_096;
-
-/** The start of a long line, which is all a title needs. The cut leaves no
- * part of a secret behind: a key, a private key block or a held value that it
- * would split no longer looks like one to the redaction that follows. */
-function titleSource(line: string): string {
-  if (line.length <= TITLE_SOURCE_MAX) return line;
-  let head = toolResultPrefix(line, TITLE_SOURCE_MAX);
-  const space = head.lastIndexOf(" ");
-  const atWord = space > TITLE_SOURCE_MAX / 2;
-  if (atWord) head = head.slice(0, space);
-  head = head.slice(0, openHeldSecretAt(head).start);
-  const key = openPrivateKeyAt(head);
-  if (key !== -1) head = head.slice(0, key);
-  return atWord ? head : redactCutSecrets(`${head}…`);
-}
-
 /** A task's name, taken from the first thing you asked it to do. */
 export function titleFromMessage(text: string): string {
   // Redact before cutting: a key cut short no longer looks like a key, and
-  // its start would stay in the title (and in every copy of it).
+  // its start would stay in the title (and in every copy of it). That holds
+  // for any cut, a bound on the work included: the whole line is redacted.
   const lines = text.trim().split("\n");
   // A message that opens with a paste is named by the pasted text, not the wrapper the composer puts around it.
   const opensWithPaste = PASTE_WRAPPER_LINE.test(lines[0]!) && /<\/pasted-text>/i.test(text);
-  const line = plainTopicTitle(redactSecretsInText(titleSource(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim())));
+  const line = plainTopicTitle(redactSecretsInText(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim()));
   return line.length > 48 ? `${toolResultPrefix(line, 47)}…` : line || UNTITLED_TASK;
 }
 

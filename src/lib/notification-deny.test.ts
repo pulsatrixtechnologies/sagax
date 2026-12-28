@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { notificationDenyAction } from "./notification-deny";
 
 const open = {
-  bots: [{ messages: [{ card: { requestId: "r1", tool: "Bash", options: ["Allow", "Deny"] } }] }],
+  bots: [{ threadId: "t1", messages: [{ card: { requestId: "r1", tool: "Bash", options: ["Allow", "Deny"] } }] }],
   groups: [],
 };
 const target = { threadId: "t1", requestId: "r1", botId: "scout" };
@@ -26,19 +26,24 @@ describe("notificationDenyAction", () => {
 
   it("a later answer already on the card is left as it is", () => {
     const allowed = {
-      bots: [{ messages: [{ card: { requestId: "r1", answered: "allow" } }] }],
+      bots: [{ threadId: "t1", messages: [{ card: { requestId: "r1", answered: "allow" } }] }],
       groups: [],
     };
     expect(notificationDenyAction(allowed, target)).toBeNull();
     const denied = {
       bots: [],
-      groups: [{ messages: [{ card: { requestId: "r1", answered: "deny" } }] }],
+      groups: [{ threadId: "t1", messages: [{ card: { requestId: "r1", answered: "deny" } }] }],
     };
     expect(notificationDenyAction(denied, target)).toBeNull();
     expect(notificationDenyAction({
-      bots: [{ messages: [{ card: { requestId: "r1", dismissed: true } }] }],
+      bots: [{ threadId: "t1", messages: [{ card: { requestId: "r1", dismissed: true } }] }],
       groups: [],
     }, target)).toBeNull();
+  });
+
+  it("does not mistake a settled card in a different thread for this one", () => {
+    const other = { threadId: "other", messages: [{ card: { requestId: "r1", answered: "allow" } }] };
+    expect(notificationDenyAction({ bots: [other], groups: [] }, target)?.behavior).toBe("deny");
   });
 
   it("still sends the deny when this screen has not loaded the card", () => {

@@ -102,7 +102,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Approvals and access
 
-- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
+- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096). Desktop banners offer only Deny, hideable in Customize. The first answer stands (#10573).
 - Every card offers Always allow (owner rules in Settings > Security). File and code tools need a separate tool choice (#9780).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
 - Full access has one gate. Fix all surfaces there. Register the surface and test it (`docs/code/approvals.md`, 2026-11-02, #1905).

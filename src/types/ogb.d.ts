@@ -537,7 +537,7 @@ const __BUILD_DATE__: string;
         persistent: boolean;
         bounce: "critical" | "informational" | null;
         flash: boolean;
-        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string };
+        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string; cardId?: string };
         /** Lets withdrawNotification take it down (an approval answered elsewhere). */
         withdrawKey?: string;
         /** macOS subtitle (group name). */

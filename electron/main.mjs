@@ -64,7 +64,7 @@ import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
 import { installWindowStatePersistence, readWindowState } from "./window-state-persistence.mjs";
 import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
-import { createDesktopAttention } from "./desktop-attention.mjs";
+import { createDesktopAttention, deliverBannerAction } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
@@ -2351,7 +2351,7 @@ function accountIdForOrigin(origin) {
 function deliverNotificationToPage(channel, id, ...payload) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const origin = notificationAccounts.get(id) ?? null;
-  if (channel === "desktop:notification-click" || channel === "desktop:notification-action") notificationAccounts.delete(id);
+  if (channel === "desktop:notification-click") notificationAccounts.delete(id);
   const account = accountIdForOrigin(origin);
   if (!origin || account === null) {
     mainPage()?.send(channel, id, ...payload);
@@ -2399,10 +2399,8 @@ function notificationSettingsUrl() {
   return null;
 }
 
-// Native notifications, the Dock bounce and the taskbar flash
-// (electron/desktop-attention.mjs). A click brings the window forward and
-// tells the page which conversation to open. An inline reply (macOS/Windows)
-// sends the text into that chat.
+// Desktop attention handles native banners, Dock bounce and taskbar flash.
+// Click focuses the chat, inline reply sends text there, Deny leaves it hidden.
 const desktopAttention = createDesktopAttention({
   platform: process.platform,
   app,
@@ -2418,12 +2416,7 @@ const desktopAttention = createDesktopAttention({
     if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
   },
-  // Deny from the banner. The window is not brought forward.
-  onAction: (id, action, target, origin) => {
-    if (action !== "deny") return;
-    if (origin && !notificationAccounts.has(id)) notificationAccounts.set(id, origin);
-    deliverNotificationToPage("desktop:notification-action", id, action, target);
-  },
+  onAction: (...args) => deliverBannerAction(pageContexts, ...args),
 });
 
 // A nudge on this computer, received or sent: bring the window to the very

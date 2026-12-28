@@ -497,3 +497,18 @@ export function createDesktopAttention(deps) {
 
   return { notify, withdraw, requestAttention, setBadge, settle, adoptDelivered, deliveryStatus, test, keptCount: () => kept.size };
 }
+
+// Renderer ids restart at one in every account. Only the posting page can
+// answer, even when another account is in front. Never switch or focus it.
+export function deliverBannerAction(pages, id, action, target, origin) {
+  if (action !== "deny" || !origin) return;
+  const page = pages?.contentsFor(origin);
+  if (!page || page.isDestroyed()) return;
+  const send = () => {
+    if (!page.isDestroyed() && pages.contentsFor(origin) === page) {
+      page.send("desktop:notification-action", id, action, target);
+    }
+  };
+  if (page.isLoadingMainFrame()) page.once("did-stop-loading", send);
+  else send();
+}

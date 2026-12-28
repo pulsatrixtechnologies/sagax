@@ -463,3 +463,25 @@ test("the delivery probe reports delivered or not-delivered from Notification Ce
   assert.equal(await found, "delivered");
   assert.equal(attention.deliveryStatus().state, "delivered");
 });
+
+test("a Windows action reaches only the posting account even while its page loads", async () => {
+  const { deliverBannerAction } = await import("./desktop-attention.mjs");
+  const sent = [];
+  let loaded;
+  const page = {
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => true,
+    once: (event, cb) => { assert.equal(event, "did-stop-loading"); loaded = cb; },
+    send: (...args) => sent.push(args),
+  };
+  const pages = { contentsFor: (origin) => origin === "posting" ? page : null };
+  const target = { threadId: "thread", requestId: "request" };
+  deliverBannerAction(pages, "notice", "deny", target, "posting");
+  assert.deepEqual(sent, []);
+  loaded();
+  assert.deepEqual(sent, [["desktop:notification-action", "notice", "deny", target]]);
+  deliverBannerAction(pages, "notice", "deny", target, "posting");
+  pages.contentsFor = () => null;
+  loaded();
+  assert.equal(sent.length, 1);
+});

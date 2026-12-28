@@ -1,5 +1,5 @@
 import { DOCK_QUESTIONS_KEY } from "../../shared/user-preferences";
-import { approvalLine } from "./approval-appearance";
+import { approvalLine, bannerDeny } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
@@ -7,17 +7,17 @@ import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatisti
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
 export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "off");
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions, dockQuestions };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, bannerDeny, jumpLatest, followUpSuggestions, dockQuestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
 // The dock and scheduled entries can only be switched on or off.
 export function visibilityOnly(id: Piece) {
-  return id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
+  return id === "bannerDeny" || id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions"];
+  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny"];
 }
 
 export function defaultPosition(id: Piece) {
@@ -38,6 +38,7 @@ export const positions = {
   routineCalendarView: positionChoice("routineCalendarView"),
   calendarWaits: positionChoice("calendarWaits"),
   calendarCheckBacks: positionChoice("calendarCheckBacks"),
+  bannerDeny: positionChoice("bannerDeny"),
   approvalLine: positionChoice("approvalLine"),
   dockQuestions: positionChoice("dockQuestions"),
   jumpLatest: positionChoice("jumpLatest"),

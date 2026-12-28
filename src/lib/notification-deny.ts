@@ -4,16 +4,11 @@
 // this screen has not loaded yet still goes to the same respond path, which
 // keeps that first answer.
 import type { Action } from "@/state/store/model";
+import type { OptionCardData } from "@/state/store/model-cards";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 
-type CardFace = {
-  requestId?: string;
-  answered?: unknown;
-  dismissed?: boolean;
-  expired?: boolean;
-};
-
-type MessageHolder = { messages?: Array<{ card?: CardFace }> };
+type CardFace = Pick<OptionCardData, "requestId" | "answered" | "dismissed" | "expired">;
+type MessageHolder = { threadId: string; messages?: Array<{ card?: CardFace }> };
 
 export function notificationDenyAction(
   state: { bots: MessageHolder[]; groups: MessageHolder[] },
@@ -22,7 +17,10 @@ export function notificationDenyAction(
   const threadId = target.threadId ?? "";
   const requestId = target.requestId ?? "";
   if (!threadId || !requestId) return null;
-  if (alreadySettled(state, requestId)) return null;
+  const matches = (holder: MessageHolder) => holder.threadId === threadId;
+  const thread = state.groups.find(matches) ?? state.bots.find(matches);
+  const card = thread?.messages?.find(row => row.card?.requestId === requestId)?.card;
+  if (card?.answered || card?.dismissed || card?.expired) return null;
   return {
     type: "decideRequest",
     threadId,
@@ -32,14 +30,4 @@ export function notificationDenyAction(
     settle: { answered: "deny" },
     resumes: true,
   };
-}
-
-function alreadySettled(
-  state: { bots: MessageHolder[]; groups: MessageHolder[] },
-  requestId: string,
-): boolean {
-  const rows = [...state.bots, ...state.groups].flatMap((holder) => holder.messages ?? []);
-  const card = rows.find((row) => row.card?.requestId === requestId)?.card;
-  if (!card) return false;
-  return Boolean(card.answered || card.dismissed || card.expired);
 }

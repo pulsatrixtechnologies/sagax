@@ -11365,6 +11365,7 @@
   "settings.dockQuestions.title": "Question en attente",
   "settings.dockQuestions.docked": "Ancrée",
   "settings.dockQuestions.inline": "Dans la conversation",
+  "settings.bannerDeny": "Refuser depuis la notification",
   "settings.approvalLine": "Ligne d'autorisation en attente",
   "settings.jumpLatest": "Bouton Aller au plus récent",
   "palette.message.sent": "Toi à {name}",

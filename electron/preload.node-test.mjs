@@ -227,3 +227,14 @@ test("desktop retries pass the requested delay to main", async () => {
   await exposed.api.retryDelay(500);
   assert.deepEqual(invocations.slice(before), [["desktop:retry-delay", 500]]);
 });
+
+test("the banner bridge forwards only Deny and detaches its listener", () => {
+  const received = [];
+  const stop = exposed.api.onNotificationAction((...args) => received.push(args));
+  const target = { threadId: "thread", requestId: "request" };
+  emit("desktop:notification-action", "notice", "allow", target);
+  emit("desktop:notification-action", "notice", "deny", target);
+  stop();
+  emit("desktop:notification-action", "notice", "deny", target);
+  assert.deepEqual(received, [["notice", "deny", target]]);
+});

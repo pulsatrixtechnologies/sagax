@@ -10,10 +10,12 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reportBackgroundError } from "../background-error.ts";
+import { killCliTree } from "../procs.ts";
 
 export interface UsageHookConfig {
-  /** The program to run, as a command line; the record arrives on stdin. */
+  /** The executable alone; the record arrives on stdin. */
   command: string;
+  args: string[];
   /** How long it may run before it is killed (ms). */
   timeoutMs: number;
 }
@@ -32,12 +34,13 @@ export function readUsageHook(dataDir: string): UsageHookConfig | null {
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const { command, timeoutMs } = parsed as { command?: unknown; timeoutMs?: unknown };
+  const { command, args = [], timeoutMs } = parsed as Record<string, unknown>;
   if (typeof command !== "string" || !command.trim()) return null;
+  if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) return null;
   const timeout = typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0
     ? Math.min(Math.round(timeoutMs), MAX_TIMEOUT_MS)
     : DEFAULT_TIMEOUT_MS;
-  return { command, timeoutMs: timeout };
+  return { command, args, timeoutMs: timeout };
 }
 
 /** Run the configured hook with one settled record. Never rejects: the
@@ -59,10 +62,9 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
     let child;
     let pid;
     try {
-      // Its own process group, so the timeout reaps the program the command
-      // started and not only the shell (server/procs.ts does the same).
-      child = spawn(config.command, {
-        shell: true,
+      // A separate POSIX group lets the timeout stop descendants too.
+      child = spawn(config.command, config.args, {
+        windowsHide: true,
         stdio: ["pipe", "ignore", "ignore"],
         ...(process.platform === "win32" ? {} : { detached: true }),
       });
@@ -73,11 +75,10 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
       return;
     }
     const finish = () => { clearTimeout(timer); resolve(); };
-    // The shell may be gone while its program is not: the timer settles the
-    // promise either way, so nothing here can hold the turn.
     const timer = setTimeout(() => {
       try {
-        if (pid === undefined || process.platform === "win32") child.kill("SIGKILL");
+        if (process.platform === "win32") void killCliTree(child).catch(reportBackgroundError);
+        else if (pid === undefined) child.kill("SIGKILL");
         else process.kill(-pid, "SIGKILL");
       } catch { /* already gone */ }
       resolve();

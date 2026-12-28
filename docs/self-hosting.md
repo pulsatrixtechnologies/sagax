@@ -1670,16 +1670,22 @@ Optional: a program that receives the usage record of every settled turn,
 for another system's own reports or billing. Create `<data dir>/usage-hook.json`:
 
 ```json
-{ "command": "/usr/local/bin/report-usage", "timeoutMs": 10000 }
+{ "command": "/usr/local/bin/report-usage", "args": ["--account", "Demo Team"], "timeoutMs": 10000 }
 ```
 
-For each settled turn the server runs the command and writes the ledger row
+Set `command` to the executable alone. Move any flags and values into
+`args`, an optional array of strings. Each entry is one literal argument,
+including spaces. The server uses no shell, so leave out shell quoting,
+pipes and redirects. Invalid argument lists disable the hook.
+
+For each settled turn the server starts the program and writes the ledger row
 on its stdin, one line of JSON: the real model and engine, the per-model
 token and cost split, who asked, how long it ran, how it ended. No message
-text. A command that fails, is missing, or runs past `timeoutMs` (default
-10 s) is killed and the turn finishes anyway; its errors go to the
-background error log. No file, no hook. The usage ledger stays the durable
-record; the hook forwards the same row. On a shared server only the
+text. A missing or failing program does not interrupt the turn. At
+`timeoutMs` (default 10 s), the server stops the program and its children.
+Serialization and launch errors go to the background error log.
+Without the file, the hook is off. The usage ledger remains the durable
+record and the hook forwards the same row. On a shared server only the
 administrator can write that file, since it runs a program there. The data
 directory is the server's own and is created for its owner alone, so no other
 account on the machine can reach the file.

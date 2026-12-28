@@ -25,12 +25,12 @@ const record = {
 
 // The command under test: copy stdin to a file, then exit with what the
 // test asks (0 by default).
-function hookCommand(dir: string, { exitCode = 0, sleepMs = 0 }: { exitCode?: number; sleepMs?: number } = {}): string {
+function hookCommand(dir: string, { exitCode = 0, sleepMs = 0 }: { exitCode?: number; sleepMs?: number } = {}) {
   const script = [
     "const fs = require('fs');",
-    `const out = ${JSON.stringify(join(dir, "record.json"))};`,
-    `const exitCode = ${exitCode};`,
-    `const sleepMs = ${sleepMs};`,
+    "const out = process.argv[1];",
+    "const exitCode = Number(process.argv[2]);",
+    "const sleepMs = Number(process.argv[3]);",
     "let data = '';",
     "process.stdin.on('data', (c) => { data += c; });",
     "process.stdin.on('end', () => {",
@@ -39,7 +39,7 @@ function hookCommand(dir: string, { exitCode = 0, sleepMs = 0 }: { exitCode?: nu
     "  else process.exit(exitCode);",
     "});",
   ].join("");
-  return `${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`;
+  return { command: process.execPath, args: ["-e", script, join(dir, "record.json"), String(exitCode), String(sleepMs)] };
 }
 
 const nap = () => new Promise((done) => setTimeout(done, 50));
@@ -50,8 +50,8 @@ describe("usage hook", () => {
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "usage-hook-")); });
   afterEach(() => { removeTempDir(dir); rmSync(dir, { recursive: true, force: true }); });
 
-  const config = (command: string, extra: Record<string, unknown> = {}) =>
-    writeFileSync(join(dir, "usage-hook.json"), JSON.stringify({ command, ...extra }));
+  const config = (hook: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    writeFileSync(join(dir, "usage-hook.json"), JSON.stringify({ ...hook, ...extra }));
   const saved = () => JSON.parse(readFileSync(join(dir, "record.json"), "utf8"));
 
   it("is off without a config file", async () => {
@@ -69,6 +69,23 @@ describe("usage hook", () => {
     expect(readUsageHook(dir)).toBeNull();
     writeFileSync(join(dir, "usage-hook.json"), JSON.stringify({ command: "  " }));
     expect(readUsageHook(dir)).toBeNull();
+  });
+
+  it("accepts a program alone and rejects malformed argument lists", () => {
+    config({ command: process.execPath });
+    expect(readUsageHook(dir)?.args).toEqual([]);
+    for (const args of [null, "one two", ["one", 2]]) {
+      config({ command: process.execPath, args });
+      expect(readUsageHook(dir)).toBeNull();
+    }
+  });
+
+  it("passes spaces, empty arguments and shell syntax literally", async () => {
+    const args = ["two words", "", "$HOME", "a;b", "*", "a'b"];
+    const script = "require('fs').writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))";
+    config({ command: process.execPath, args: ["-e", script, join(dir, "record.json"), ...args] });
+    await fireUsageHook(dir, record);
+    expect(saved()).toEqual(args);
   });
 
   it("hands the settled record to the command on stdin", async () => {
@@ -93,7 +110,7 @@ describe("usage hook", () => {
   });
 
   it("a missing command does not settle as a failure", async () => {
-    config(`${JSON.stringify(join(dir, "no-such-program"))} x`);
+    config({ command: join(dir, "no-such-program"), args: ["x"] });
     await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
   });
 
@@ -104,19 +121,17 @@ describe("usage hook", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
-  // The command runs under a shell: the timeout has to reap the program it
-  // started too, or a slow command outlives the hook meant to kill it.
-  it.skipIf(process.platform === "win32")("the timeout kills the program the command started, not only the shell", async () => {
+  it("kills the hook and its child at the timeout", async () => {
     const fork = [
       "const { spawn } = require('child_process');",
       "const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });",
-      `require('fs').writeFileSync(${JSON.stringify(join(dir, "child.pid"))}, String(child.pid));`,
+      "require('fs').writeFileSync(process.argv[1], String(child.pid));",
       "child.unref();",
       "setTimeout(() => {}, 30000);",
     ].join("");
     // Long enough that the command has started its program before the timer
     // fires, on a busy machine as much as on an idle one.
-    config(`${JSON.stringify(process.execPath)} -e ${JSON.stringify(fork)}`, { timeoutMs: 1500 });
+    config({ command: process.execPath, args: ["-e", fork, join(dir, "child.pid")] }, { timeoutMs: 1500 });
     await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
     const pidFile = join(dir, "child.pid");
     const started = Date.now() + 5000;

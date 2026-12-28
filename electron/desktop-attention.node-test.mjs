@@ -475,7 +475,7 @@ test("a Windows action reaches only the posting account even while its page load
   const ipc = new EventEmitter();
   const delivery = createBannerDelivery({ ipc, pages: () => pages, allowed: () => true });
   const target = { threadId: "thread", requestId: "request" };
-  const deny = () => delivery.deliver("notice", "deny", target, origin, new AbortController().signal);
+  const deny = () => delivery.deliver("notice", "deny", target, () => origin, new AbortController().signal);
   const event = { sender: page, senderFrame: frame };
   const first = deny();
   assert.deepEqual(sent, []);
@@ -498,7 +498,7 @@ function tappedDeny(options = {}) {
   const taps = [];
   const attention = createDesktopAttention({
     platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, onClick: () => {}, store, setTimeout: () => {},
-    onAction: (_id, _action, target, origin, signal) => new Promise((answer) => { taps.push({ target, origin, signal, answer }); }),
+    onAction: (_id, _action, target, address, signal) => new Promise((answer) => { taps.push({ target, origin: address(), signal, answer }); }),
     ...options,
   });
   const ask = (id, requestId) => attention.notify({
@@ -562,7 +562,7 @@ test("a restored Personal Deny follows this computer's server to its new port, n
     const attention = createDesktopAttention({
       platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, store, setTimeout: () => {},
       onClick: (_id, _target, origin) => origins.push(origin),
-      onAction: (_id, _action, _target, origin) => { origins.push(origin); return false; },
+      onAction: (_id, _action, _target, address) => { origins.push(address()); return false; },
       localAccount: () => local,
     });
     return { attention, made, origins };

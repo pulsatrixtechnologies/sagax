@@ -152,7 +152,7 @@ export function notificationUrgency(platform, persistent) {
  *   getWindow: () => any,
  *   onClick: (id: string, target: object | null, origin?: string | null) => void,
  *   onReply?: (id: string, reply: string, target: object | null, origin?: string | null) => void,
- *   onAction?: (id: string, action: "deny", target: object | null, origin: string | null, signal: AbortSignal) => Promise<boolean> | boolean,
+ *   onAction?: (id: string, action: "deny", target: object | null, address: () => string | null, signal: AbortSignal) => Promise<boolean> | boolean,
  *   localAccount?: () => { key: string, origin: string },  this computer's own space now, and its address
  *   icon?: string,
  *   ensureAuthorized?: () => boolean | Promise<boolean>,
@@ -224,11 +224,12 @@ export function createDesktopAttention(deps) {
   }
 
   /** The posting account's address today: this computer's server may answer
-   * on another port since. Null when another local space is open instead. */
+   * on another port since. Null when another local space is open instead, or
+   * when this computer's server took a saved server's address. */
   function accountOrigin(rec) {
-    const local = rec?.local ? deps.localAccount?.() : null;
-    if (!local) return rec?.origin || null;
-    return local.key === rec.local ? local.origin : null;
+    const local = deps.localAccount?.();
+    if (local && rec?.local) return local.key === rec.local ? local.origin : null;
+    return local && rec?.origin === local.origin ? null : rec?.origin || null;
   }
 
   /** A newer notification takes this one's id while its Deny is on its way:
@@ -315,7 +316,7 @@ export function createDesktopAttention(deps) {
         delivering.set(nid, job);
         let received = false;
         try {
-          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, accountOrigin(rec), job.controller.signal);
+          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, () => accountOrigin(rec), job.controller.signal);
         } catch { /* Restore the banner below. */ }
         if (delivering.get(job.nid) !== job) return;
         delivering.delete(job.nid);

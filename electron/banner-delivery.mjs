@@ -1,6 +1,8 @@
 // Keep the action in main until the posting document has installed its
 // store listener. A load event alone can precede that subscription.
-export function createBannerDelivery({ ipc, pages, allowed, syncBundle, timeoutMs = 30_000 }) {
+// `answering`: whether the account's own server runs at its address. Until
+// then nothing is opened or sent there: another program may answer instead.
+export function createBannerDelivery({ ipc, pages, allowed, answering = () => true, syncBundle, timeoutMs = 30_000 }) {
   const ready = new WeakMap();
   const pending = new Map();
   const loading = new Set();
@@ -18,8 +20,11 @@ export function createBannerDelivery({ ipc, pages, allowed, syncBundle, timeoutM
   function attempt(job) {
     const context = pages();
     if (!context?.homeOrigin() || job.frame) return;
-    const { origin } = job;
-    if (!allowed(origin)) return finish(job, false);
+    // The account may have moved, or left its address to another one, meanwhile.
+    const origin = job.address();
+    if (!origin || (job.page && origin !== job.origin) || !allowed(origin)) return finish(job, false);
+    job.origin = origin;
+    if (!answering(origin)) return;
     if (!job.page) {
       job.page = context.contentsFor(origin);
       if (!job.page) {
@@ -55,10 +60,12 @@ export function createBannerDelivery({ ipc, pages, allowed, syncBundle, timeoutM
     if (pages()?.contentsFor(job.origin) === sender && sender.mainFrame === senderFrame) finish(job, true);
   });
 
-  function deliver(id, action, target, origin, signal) {
+  /** `address` answers the posting account's address at that moment, or null. */
+  function deliver(id, action, target, address, signal) {
+    const origin = address();
     if (action !== "deny" || !origin || signal.aborted) return false;
     return new Promise(resolve => {
-      const job = { id, origin, target, resolve, key: ++sequence };
+      const job = { id, origin, address, target, resolve, key: ++sequence };
       pending.set(job.key, job);
       signal.addEventListener("abort", () => finish(job, false), { once: true });
       job.timer = setTimeout(() => finish(job, false), timeoutMs);

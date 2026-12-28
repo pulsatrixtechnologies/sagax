@@ -864,6 +864,7 @@ const serverSupervisor = createServerSupervisor({
         slog(`recovered server window failed to load: ${error?.message ?? error}`);
       });
     }
+    bannerDelivery.resume();
   },
   onUnavailable() {
     serverReady = false;
@@ -2404,6 +2405,7 @@ const bannerDelivery = createBannerDelivery({
   ipc: ipcMain,
   pages: () => pageContexts,
   syncBundle: syncBundledUi,
+  answering: (origin) => origin !== rendererOrigin() || serverReady,
   allowed: (origin) => !desktopShutdownStarted && notificationOrigins(environmentsState, rendererOrigin(), Boolean(desktopRemoteAccess)).has(origin),
 });
 const desktopAttention = createDesktopAttention({
@@ -2422,8 +2424,6 @@ const desktopAttention = createDesktopAttention({
     deliverNotificationToPage("desktop:notification-reply", id, reply, target);
   },
   onAction: bannerDelivery.deliver,
-  // The local address names no account by itself: its port can change at a
-  // restart, and another data folder or a companion's computer can take it.
   localAccount: () => ({
     key: desktopRemoteAccess ? `companion:${desktopRemoteAccess.endpoint}` : runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir()),
     origin: rendererOrigin(),

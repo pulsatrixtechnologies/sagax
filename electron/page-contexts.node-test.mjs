@@ -311,13 +311,22 @@ test("withdrawal cancels a pending Deny without reposting it", async () => {
   assert.equal(record(), undefined);
 });
 
-// The rule main.mjs really hands to createBannerDelivery, run on real account states.
-function mainAllows(state, { localOrigin = PERSONAL, companion = null } = {}) {
+// What main.mjs really hands to its modules, run against a state the test can change.
+function fromMain(pattern, world) {
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const rule = main.match(/createBannerDelivery\(\{[\s\S]*?\n  allowed: ([\s\S]*?),\n\}\);/)?.[1];
-  assert.ok(rule, "main.mjs names the accounts a Deny may reach");
-  const names = { ...environments, environmentsState: state, desktopShutdownStarted: false, desktopRemoteAccess: companion, rendererOrigin: () => localOrigin };
-  return new Function(...Object.keys(names), `return ${rule};`)(...Object.values(names));
+  const source = main.match(pattern)?.[1];
+  assert.ok(source, `main.mjs has ${pattern}`);
+  // Any other part of the app answers nothing.
+  const absent = new Proxy(function () {}, { get: (_target, key) => (key === Symbol.toPrimitive ? () => "" : absent), apply: () => absent });
+  const scope = new Proxy(world, {
+    has: (target, key) => key in target || !(key in globalThis),
+    get: (target, key) => (key === Symbol.unscopables ? undefined : key in target ? target[key] : absent),
+  });
+  return new Function("scope", `with (scope) { return (${source.replace(/^onReady/, "function onReady")}); }`)(scope);
+}
+const deliveryOptions = (world) => fromMain(/createBannerDelivery\((\{\n[\s\S]*?\n\})\);/, world);
+function mainAllows(state, { localOrigin = PERSONAL, companion = null } = {}) {
+  return deliveryOptions({ ...environments, environmentsState: state, desktopShutdownStarted: false, desktopRemoteAccess: companion, rendererOrigin: () => localOrigin }).allowed;
 }
 const SAVED = [{ id: "org", kind: "remote", name: "Org", origin: ORG, org: true }, { id: "other", kind: "remote", name: "Other", origin: OTHER }];
 
@@ -342,7 +351,7 @@ test("server mode: a Deny on Personal's banner reaches Personal, on screen or hi
       const page = f.pages.contentsFor(origin);
       ipc.emit("desktop:notification-ready", { sender: page, senderFrame: page.mainFrame }, true);
     }
-    const deny = (id, origin) => delivery.deliver(id, "deny", { threadId: "t", requestId: "r" }, origin, new AbortController().signal);
+    const deny = (id, origin) => delivery.deliver(id, "deny", { threadId: "t", requestId: "r" }, () => origin, new AbortController().signal);
     assert.equal(await deny("mine", PERSONAL), true, `Personal's Deny is delivered (${activeId} on screen)`);
     assert.equal(await deny("org", ORG), true);
     assert.equal(await deny("other", OTHER), false);
@@ -356,4 +365,130 @@ test("a Deny only reaches the accounts this app opens in its current mode", () =
   assert.deepEqual(reached({ environments: SAVED, activeId: "local" }), [PERSONAL, ORG, OTHER]);
   assert.deepEqual(reached({ environments: SAVED, activeId: "org", serverModeId: "org" }), [PERSONAL, ORG]);
   assert.deepEqual(reached({ environments: SAVED, activeId: "local" }, { companion: {} }), [PERSONAL]);
+});
+
+/** The main process around one restored banner, wired by main.mjs's own code.
+ * Every page acknowledges at once, whoever answers at its address. */
+async function restoredInMain(notice, state, changes = {}) {
+  const f = fixture();
+  f.pages.show(ORG);
+  const ipc = new EventEmitter();
+  const sent = [];
+  const notes = [];
+  let records = { notice: { title: "Review", withdrawKey: "request", target: { threadId: "t", requestId: "r" },
+    actions: [{ type: "button", text: "Deny" }], id: "n1", ...notice } };
+  const world = {
+    ...environments, environmentsState: state, desktopShutdownStarted: false, desktopRemoteAccess: null, serverReady: false,
+    rendererOrigin: () => world.localOrigin, localOrigin: PERSONAL, runningDataDir: "/data/a", desktopDataDir: () => "/data/a",
+    ipcMain: ipc, pageContexts: f.pages, syncBundledUi: () => true, process: { platform: "darwin" }, mainWindow: f.win,
+    Notification: class extends EventEmitter {
+      static async getHistory() { return []; }
+      show() { notes.push(this); }
+    },
+    deliveredNotificationStore: { read: () => ({ records }), write: (value) => { records = value.records; } },
+    BrowserWindow: { getAllWindows: () => [] }, localPage: () => null,
+    ...changes,
+  };
+  world.bannerDelivery = createBannerDelivery(deliveryOptions(world));
+  const attention = createDesktopAttention(fromMain(/createDesktopAttention\((\{\n[\s\S]*?\n\})\);/, world));
+  await attention.adoptDelivered();
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  return {
+    world, f, notes, sent, record: () => records.notice,
+    tap: async () => { notes.at(-1).emit("action", null, 0); await settled(); },
+    /** createServerSupervisor's onReady, as main.mjs wrote it. */
+    ready: async () => { fromMain(/\n  (onReady\(proc\) \{\n[\s\S]*?\n  \}),\n/, world)({ pid: 1 }); await settled(); },
+    subscribe: async (origin) => {
+      const page = f.pages.contentsFor(origin);
+      page.mainFrame = { url: `${origin}/`, send: (...args) => {
+        sent.push([origin, args[1]]);
+        ipc.emit("desktop:notification-received", { sender: page, senderFrame: page.mainFrame }, args[4]);
+      } };
+      ipc.emit("desktop:notification-ready", { sender: page, senderFrame: page.mainFrame }, true);
+      await settled();
+    },
+  };
+}
+const SERVER_MODE = { environments: SAVED, activeId: "org", serverModeId: "org" };
+const MINE = { origin: PERSONAL, local: "/data/a" };
+
+test("a Personal Deny opens no page while this computer's server is not running, then goes out when it is ready", async () => {
+  const m = await restoredInMain(MINE, SERVER_MODE);
+  await m.tap();
+  assert.equal(m.f.pages.contentsFor(PERSONAL), null, "whatever answers at the local address is not Personal");
+  assert.ok(m.record());
+  await m.ready();
+  await m.subscribe(PERSONAL);
+  assert.deepEqual(m.sent, [[PERSONAL, "n1"]]);
+  assert.equal(m.record(), undefined);
+});
+
+test("a Personal page already open gets no Deny while this computer's server is down", async () => {
+  const m = await restoredInMain(MINE, SERVER_MODE);
+  m.f.pages.show(PERSONAL);
+  await m.subscribe(PERSONAL);
+  await m.tap();
+  assert.deepEqual(m.sent, []);
+  assert.ok(m.record());
+});
+
+test("a Personal Deny whose server never starts comes back as a banner", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const m = await restoredInMain(MINE, SERVER_MODE);
+  await m.tap();
+  t.mock.timers.tick(30_000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(m.f.pages.contentsFor(PERSONAL), null);
+  assert.equal(m.notes.length, 2);
+  assert.ok(m.record());
+});
+
+test("a waiting Personal Deny follows the port its server starts on", async () => {
+  const moved = "http://127.0.0.1:8800";
+  const m = await restoredInMain(MINE, SERVER_MODE);
+  await m.tap();
+  m.world.localOrigin = moved;
+  await m.ready();
+  assert.equal(m.f.pages.contentsFor(PERSONAL), null);
+  await m.subscribe(moved);
+  assert.deepEqual(m.sent, [[moved, "n1"]]);
+  assert.equal(m.record(), undefined);
+});
+
+for (const [when, serverReady] of [["waiting for the server", false], ["waiting for its page", true]]) {
+  test(`a Personal Deny ${when} never reaches another data folder at the same address`, async () => {
+    const m = await restoredInMain(MINE, { environments: SAVED, activeId: "org" }, { serverReady });
+    await m.tap();
+    m.world.runningDataDir = "/data/b";
+    await m.ready();
+    if (m.f.pages.contentsFor(PERSONAL)) await m.subscribe(PERSONAL);
+    assert.deepEqual(m.sent, []);
+    assert.ok(m.record());
+    assert.equal(m.notes.length, 2, "the banner is back");
+  });
+}
+
+test("a saved server's Deny never reaches Personal when this computer's server took its address", async () => {
+  const state = { environments: [...SAVED, { id: "near", kind: "remote", name: "Near", origin: PERSONAL }], activeId: "org" };
+  const m = await restoredInMain({ origin: PERSONAL }, state, { serverReady: true });
+  m.f.pages.show(PERSONAL);
+  await m.subscribe(PERSONAL);
+  await m.tap();
+  assert.deepEqual(m.sent, []);
+  assert.ok(m.record());
+});
+
+test("a companion window delivers its own Deny only, once its relay runs", async () => {
+  const companion = { desktopRemoteAccess: { endpoint: "one" } };
+  const state = { environments: SAVED, activeId: "local" };
+  const mine = { origin: PERSONAL, local: "companion:one" };
+  for (const [notice, serverReady, sent] of [[mine, true, 1], [mine, false, 0], [{ ...mine, local: "companion:two" }, true, 0], [{ origin: ORG }, true, 0]]) {
+    const m = await restoredInMain(notice, state, { ...companion, serverReady });
+    m.f.pages.show(PERSONAL);
+    await m.subscribe(ORG);
+    await m.subscribe(PERSONAL);
+    await m.tap();
+    assert.equal(m.sent.length, sent);
+    assert.equal(Boolean(m.record()), !sent);
+  }
 });

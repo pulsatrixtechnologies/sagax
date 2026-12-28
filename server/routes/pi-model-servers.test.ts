@@ -279,6 +279,24 @@ describe("pi own model servers", () => {
     expect((await probeModelServer("http://h/v1", undefined, down)).ok).toBe(false);
   });
 
+  it("reads max_input_tokens as the window when no other window is published", async () => {
+    // lab@chat is an id the catalog reader skips, so the probe has to read the row itself.
+    const fetchImpl = (async () => new Response(JSON.stringify({ data: [
+      { id: "lab@chat", max_input_tokens: 200000, max_tokens: 8192 },
+      { id: "lab@info", model_info: { max_input_tokens: 128000, max_tokens: 4096 } },
+      { id: "length-wins", context_length: 32768, max_input_tokens: 200000 },
+      { id: "ranked", max_model_len: 4096, max_input_tokens: 200000 },
+      { id: "budget", max_tokens: 8192 },
+    ] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, fetchImpl)).toEqual({ ok: true, models: [
+      { id: "lab@chat", contextWindow: 200000 },
+      { id: "lab@info", contextWindow: 128000 },
+      { id: "length-wins", contextWindow: 32768 },
+      { id: "ranked", contextWindow: 4096 },
+      { id: "budget" },
+    ] });
+  });
+
   it("rejects an oversized model list before keeping it, and cancels a body it will not read", async () => {
     // A server that answers with a list far past what a picker can use is
     // rejected instead of having its whole body held in memory.

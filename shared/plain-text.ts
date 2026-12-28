@@ -52,6 +52,70 @@ export function replaceAttachmentTags(text: string, labels: AttachmentLabels = E
   });
 }
 
+// Quoted code and image markup stay as typed; the address may sit in angle
+// brackets (what a paste over words with parentheses writes) or hold one
+// balanced pair of its own.
+const WEB_ADDRESS = String.raw`<https?:\/\/[^<>\s]+>|https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+`;
+const linkTail = (address: string) => new RegExp(String.raw`\]\((?:${address})(?:[ \t]+"[^"]*")?\)`, "iy");
+const WEB_LINK_TAIL = linkTail(WEB_ADDRESS);
+/** What a person's bubble draws as a link: a web, conversation or document address. */
+const CHAT_LINK_TAIL = linkTail(String.raw`${WEB_ADDRESS}|sagax:\/\/thread\/[^\s()<>]+|\/api\/threads\/[^/\s()<>]+\/files\/[^/\s()<>]+`);
+const CODE_OR_BRACKET = /`[^`]*`|\[/g;
+const LINK_LABEL = /(?:\\.|[^\\[\]])+/y;
+
+interface LinkSpan { start: number; end: number; label: string }
+
+/** Each link of a typed text whose address `tail` accepts. One pass: a label
+ * that opens no link is stepped over, not read again for each bracket in it. */
+function linkSpans(text: string, tail: RegExp): LinkSpan[] {
+  const spans: LinkSpan[] = [];
+  let labelEnd = 0;
+  CODE_OR_BRACKET.lastIndex = 0;
+  for (let found = CODE_OR_BRACKET.exec(text); found; found = CODE_OR_BRACKET.exec(text)) {
+    const start = found.index;
+    if (found[0] !== "[" || start < labelEnd || text[start - 1] === "!") continue;
+    LINK_LABEL.lastIndex = start + 1;
+    if (!LINK_LABEL.test(text)) continue;
+    labelEnd = LINK_LABEL.lastIndex;
+    tail.lastIndex = labelEnd;
+    if (!tail.test(text)) continue;
+    const end = tail.lastIndex;
+    spans.push({ start, end, label: text.slice(start + 1, labelEnd).replace(/\\(.)/g, "$1") });
+    CODE_OR_BRACKET.lastIndex = end;
+  }
+  return spans;
+}
+
+function linksAsLabels(text: string, tail: RegExp): string {
+  let out = "";
+  let copied = 0;
+  for (const span of linkSpans(text, tail)) {
+    out += text.slice(copied, span.start) + span.label;
+    copied = span.end;
+  }
+  return out + text.slice(copied);
+}
+
+/** Chat text whose web links read as their labels, everything else as typed:
+ * for the places that show a person's words without drawing links. */
+export function webLinksAsLabels(text: string): string {
+  return linksAsLabels(text, WEB_LINK_TAIL);
+}
+
+/** A person's message as its bubble words it, on surfaces that draw no link
+ * or attachment: labels in their place, every other character as typed. */
+export function typedTextAsShown(text: string, labels: AttachmentLabels = ENGLISH_ATTACHMENT_LABELS): string {
+  return linksAsLabels(replaceAttachmentTags(text, labels), CHAT_LINK_TAIL);
+}
+
+/** Where the link or attachment tag that holds `at` starts, or `at` itself:
+ * the shown words that stand for a place inside an address begin there. */
+export function shownPlace(text: string, at: number): number {
+  for (const span of linkSpans(text, CHAT_LINK_TAIL)) if (span.start <= at && at < span.end) return span.start;
+  for (const tag of text.matchAll(ATTACHMENT_TAG)) if (tag.index <= at && at < tag.index + tag[0].length) return tag.index;
+  return at;
+}
+
 /** One line of plain text: Markdown gone, whitespace collapsed. */
 export function markdownToPlainText(raw: string, options: PlainTextOptions = {}): string {
   // #4507: a record link reads as its label, its address never
@@ -284,17 +348,6 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/(\d+)/g, (_match, index: string) => escaped[Number(index)] ?? "");
   out = out.replace(/\uE004(\d+)\uE005/g, (_, index: string) => markers[Number(index)] ?? "");
   return out.replace(/\s+/g, " ").trim();
-}
-
-// Quoted code and image markup stay as typed; the address may sit in angle
-// brackets (what a paste over words with parentheses writes) or hold one
-// balanced pair of its own.
-const WEB_LINK = /`[^`]*`|(?<!!)\[((?:\\.|[^\\[\]])+)\]\((?:<https?:\/\/[^<>\s]+>|https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[ \t]+"[^"]*")?\)/gi;
-
-/** Chat text whose web links read as their labels, everything else as typed:
- * for the places that show a person's words without drawing links. */
-export function webLinksAsLabels(text: string): string {
-  return text.replace(WEB_LINK, (run: string, label?: string) => label === undefined ? run : label.replace(/\\(.)/g, "$1"));
 }
 
 /** A title reads a web link as its label, and a document link too, even in

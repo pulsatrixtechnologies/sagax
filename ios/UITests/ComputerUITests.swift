@@ -182,27 +182,37 @@ final class ComputerUITests: XCTestCase {
         }
     }
 
+    /// The landscape bars hide after four seconds. A tap on a hidden bar
+    /// reveals it without opening the menu, so wait for the action itself.
+    @MainActor
+    private func choose(_ action: String, from button: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let item = app.buttons[action]
+        button.tap()
+        if !item.waitForExistence(timeout: 2) {
+            button.tap()
+        }
+        XCTAssertTrue(item.waitForExistence(timeout: 5), action)
+        item.tap()
+    }
+
     @MainActor
     func testClipboardGoesBothWays() throws {
         let app = try launch()
-        UIPasteboard.general.string = "texte du téléphone"
         let clipboard = app.buttons["computer-clipboard"]
-        XCTAssertTrue(clipboard.waitForExistence(timeout: 5))
-
-        clipboard.tap()
-        app.buttons["Send clipboard to computer"].tap()
-        // iOS asks before an app reads what another app copied.
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, try record().clipboardWrites.isEmpty { Thread.sleep(forTimeInterval: 0.3) }
-        XCTAssertEqual(try record().clipboardWrites, ["texte du téléphone"])
-
-        clipboard.tap()
-        app.buttons["Copy computer clipboard"].tap()
+        // Seed the device through the foreground app. A background test
+        // runner's pasteboard write can leave the device clipboard empty.
+        let expected = try record().clipboard
+        XCTAssertFalse(expected.isEmpty)
+        choose("Copy computer clipboard", from: clipboard, in: app)
         let notice = app.staticTexts["computer-notice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertEqual(notice.label, "Copied the computer's clipboard.")
+
+        choose("Send clipboard to computer", from: clipboard, in: app)
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, try record().clipboardWrites.isEmpty { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertEqual(try record().clipboardWrites, [expected])
     }
 
     /// Release control: input then needs control again, and the menu says so.
@@ -214,8 +224,7 @@ final class ComputerUITests: XCTestCase {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: toast)
         wait(for: [gone], timeout: 10)
         let more = app.buttons["computer-more"]
-        more.tap()
-        app.buttons["Release control"].tap()
+        choose("Release control", from: more, in: app)
         // Without control a tap asks first instead of clicking.
         app.descendants(matching: .any)["computer-trackpad"].tap()
         let take = app.alerts.buttons["Take control"]

@@ -1,7 +1,8 @@
-import type { api } from "@/state/store";
+/** The app's request helper, typed here so the server can read this file too. */
+type Request = <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
 
 // The installation library replaces a bot's whole list. Read it at click time.
-export async function setLibraryAssignment(request: typeof api, botId: string, name: string, on: boolean, fallback: string[] = []) {
+export async function setLibraryAssignment(request: Request, botId: string, name: string, on: boolean, fallback: string[] = []) {
   const base = `/api/bots/${encodeURIComponent(botId)}`;
   const listing = await request<{ assignedSkills?: string[] }>(`${base}/skills`);
   const current = listing.assignedSkills ?? fallback;

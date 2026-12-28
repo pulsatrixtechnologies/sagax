@@ -43,6 +43,11 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "create-markdown" ? "botPanel.library.kind.document"
     : id === "create-presentation" ? "pages.kind.presentation"
     : id === "create-design" ? "pages.kind.design"
+    : id === "placesPinned" ? "sidebar.section.pinned"
+    : id === "placesMore" ? "sidebar.places.more"
+    : id === "placesAll" ? "sidebar.places.showAll"
+    : id === "placesRecents" ? "sidebar.recents.title"
+    : id === "dots-work-date" ? "approval.fact.date"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
@@ -87,6 +92,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   routines: "routines.upcoming.title",
   suggestions: "botPanel.suggestions.title",
   computer: "botPanel.tab.computer",
+  desktopFolders: "desktopFolders.title",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
   unfinishedWork: "botWork.title",
@@ -110,6 +116,7 @@ export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",
+  dotsDeleteTask: "task.deleteAria",
   dotsPlan: "dots.checkPlan",
   dotsVisit: "dots.visit",
   gear: "botPanel.editPersona",
@@ -241,6 +248,18 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
       { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
       { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
+  },
+  desktopFolderControls: {
+    id: "desktopFolderControls",
+    labelKey: "desktopFolders.title",
+    components: [
+      { id: "heading", labelKey: "desktopFolders.title", fixed: false, hideable: true },
+      { id: "desktop", labelKey: "place.view.vm.short", fixed: false, hideable: true },
+      { id: "folders", labelKey: "vm.sharedFolder.title", fixed: false, hideable: true },
+      { id: "permission", labelKey: "desktopFolders.edit", fixed: false, hideable: true },
+      { id: "revoke", labelKey: "botProfile.share.remove", fixed: false, hideable: true },
+      { id: "shareFolder", labelKey: "desktopFolders.add", fixed: false, hideable: true },
     ],
   },
   appearanceChoices: {
@@ -519,7 +538,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",
-    components: Object.freeze(placeComponents),
+    components: Object.freeze([...placeComponents, { id: "more", labelKey: "chat.more" as const, hideable: true, fixed: false }]),
   },
 };
 
@@ -551,7 +570,10 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "placesPinned",
+      "unreadFilter",
       "dots-work",
+      "dots-work-date",
       "dots-roster",
       "library",
       GENERAL_SECTION_ID,
@@ -565,6 +587,5 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
-  if (zoneId === "places") return [...LISTED_PLACE_IDS];
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

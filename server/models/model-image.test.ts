@@ -132,7 +132,9 @@ describe("model image fit", () => {
   });
 
   it("puts the copy of a picture in a subfolder beside it", () => {
-    expect(modelImageCopyPath("/data/att", "/data/att/.office/up/1.png")).toBe("/data/att/.office/up/1.png.fit.png");
+    const root = join(tmpdir(), "att");
+    const original = join(root, ".office", "up", "1.png");
+    expect(modelImageCopyPath(root, original)).toBe(original + ".fit.png");
   });
 });
 

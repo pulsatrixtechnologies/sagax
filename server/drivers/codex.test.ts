@@ -2012,7 +2012,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       pinnedSuffixes: ["_action", "_query", "_write"],
     });
     expect(upstream.args).toEqual([SPAWNED_PROXIES.perspicax]);
-    expect(argv).toContain(SPAWNED_PROXIES.mcpGate);
+    expect(argv).toContain(JSON.stringify(SPAWNED_PROXIES.mcpGate));
     expect(argv).toContain('mcp_servers.perspicax.default_tools_approval_mode="prompt"');
     expect(argv).not.toContain("SAGAX_PERSPICAX_PROFILE");
   });

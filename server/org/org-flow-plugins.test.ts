@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { OrgFlowPlugins } from "./org-flow-plugins.ts";
@@ -151,11 +151,11 @@ describe("Pulsatrix Flow for every member, from Perspicax's private marketplace"
 
     // the sanitized copies load for a member, after the bot's own, never twice
     const dirs = flow.dirsFor("member", []);
-    expect(dirs.map((d) => d.split("/").pop())).toEqual(["pulsatrix-flow", "pulsatrix-flow-acme"]);
+    expect(dirs.map((d) => basename(d))).toEqual(["pulsatrix-flow", "pulsatrix-flow-acme"]);
     expect(existsSync(join(dirs[0]!, "skills", "entry", "SKILL.md"))).toBe(true);
     expect(existsSync(join(dirs[0]!, "hooks"))).toBe(false);
     expect(existsSync(join(dirs[0]!, "bin", "compute.py"))).toBe(true);
-    expect(flow.dirsFor("member", ["/bots/b1/pulsatrix-flow"]).map((d) => d.split("/").pop())).toEqual(["pulsatrix-flow-acme"]);
+    expect(flow.dirsFor("member", ["/bots/b1/pulsatrix-flow"]).map((d) => basename(d))).toEqual(["pulsatrix-flow-acme"]);
     expect(flow.dirsFor("someone-else", [])).toEqual([]);
     expect(flow.dirsFor(undefined, [])).toEqual([]);
   });

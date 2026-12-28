@@ -132,9 +132,15 @@ describe.skipIf(process.platform === "win32")("sealed logs with a key service ou
   const busy = async (server: OrgServer, who?: Auth) => ((await server.api("GET", "/api/bots", who)).body.bots as Array<{ id: string; busy?: boolean }> | undefined)?.some((row) => row.busy === true) ?? false;
   /** One turn with a tool call in a conversation, to its end. */
   async function turn(server: OrgServer, botId: string, threadId: string, who?: Auth): Promise<number> {
+    // The bot can go idle before the event bus finishes its disk append.
+    // A reused thread may already contain completed turns from before a restart.
+    const completed = () => blocksOf(join(server.home, ".sagax"), `events/${threadId}.ndjson`)
+      .flatMap((block) => JSON.parse(block!.projection) as Array<{ type: string }>)
+      .filter((event) => event.type === "turn.completed").length;
+    const previous = completed();
     const sent = await server.api("POST", `/api/bots/${botId}/messages`, who, { threadId, sendId: randomUUID(), text: "List the folder" });
     if (sent.status >= 300) return sent.status;
-    await expect.poll(() => blocksOf(join(server.home, ".sagax"), `events/${threadId}.ndjson`).length + plainLines(join(server.home, ".sagax")).length, { timeout: 90_000 }).toBeGreaterThan(0);
+    await expect.poll(completed, { timeout: 90_000 }).toBeGreaterThan(previous);
     await expect.poll(() => busy(server, who), { timeout: 90_000 }).toBe(false);
     return sent.status;
   }

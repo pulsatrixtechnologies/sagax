@@ -6,6 +6,7 @@
  * this supervisor uses it as liveness, owns reconnects itself, and carries an
  * explicit replay cursor whenever it replaces the native EventSource.
  */
+import { isLoopbackHost } from "../../shared/loopback-host";
 import type { ServerFrame } from "../../shared/wire";
 
 export const LIVE_EVENTS_PATH = "/api/events";
@@ -183,6 +184,12 @@ export function liveEventsVisible(doc: Pick<Document, "visibilityState"> | undef
   return desktop || !doc || doc.visibilityState === "visible";
 }
 
+/** Browsers report the computer offline once only loopback is left. Loopback still reaches the server that served this page. */
+function pageServerOnThisComputer(): boolean {
+  const hostname = globalThis.window?.location?.hostname ?? "";
+  return hostname.length > 0 && isLoopbackHost(hostname);
+}
+
 function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlatform | null {
   const NativeEventSource = globalThis.EventSource;
   const createEventSource =
@@ -226,7 +233,7 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
         : undefined),
     isVisible:
       overrides.isVisible ?? (() => liveEventsVisible(browserDocument, desktopShell())),
-    isOnline: overrides.isOnline ?? (() => globalThis.navigator?.onLine !== false),
+    isOnline: overrides.isOnline ?? (() => pageServerOnThisComputer() || globalThis.navigator?.onLine !== false),
     now: overrides.now ?? Date.now,
   };
 }
@@ -293,11 +300,18 @@ export function openLiveEvents(
     const exponent = Math.min(retryAttempt, 20);
     const delay = Math.min(retryMaxMs, retryMinMs * 2 ** exponent);
     retryAttempt += 1;
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      if (!platform.isVisible()) return;
-      connect();
-    }, delay);
+    const retry = () => {
+      if (stopped || retryTimer !== timer) return;
+      clearRetry();
+      if (platform.isVisible()) connect();
+    };
+    const timer = setTimeout(retry, delay);
+    retryTimer = timer;
+    // Desktop stays eligible while hidden, but Chromium can suspend the page timer.
+    if (globalThis.document?.visibilityState === "hidden" &&
+        delay >= LIVE_EVENTS_RETRY_MIN_MS && delay <= LIVE_EVENTS_RETRY_MAX_MS) {
+      void globalThis.window?.ogb?.retryDelay?.(delay).then(retry, () => {});
+    }
   };
 
   const connectionLost = (current: LiveEventSourceLike) => {

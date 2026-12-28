@@ -632,9 +632,23 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
     const keys = question.options.map((option) => option.id ?? option.label);
     return { question, ...picksInAnswer(value, keys) };
   });
+  const summary = parts.map(({ question, picked, rest }) => {
+    const labels = question.options.filter(option => picked.includes(option.id ?? option.label)).map(option => option.label);
+    return [...labels, rest].filter(Boolean).join(", ");
+  }).filter(Boolean).join(" · ");
   const firstIsTitle = !problemTitle && single && questions[0]!.question.length <= TITLE_MAX;
   return (
-    <QuestionSheet ariaLabel={t("question.aria.card")} settled title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
+    <QuestionSheet question ariaLabel={t("question.aria.card")} settled
+      summary={answer && !closed ? { label: questions.map(q => q.question).join(" · "), text: summary } : undefined}
+      footer={<>
+        {/* #4438: what the server did with the answer at once, in one line */}
+        {answerNote && <SheetNote>{answerNote}</SheetNote>}
+        {technical && <TechnicalDetails text={technical} />}
+        {/* #4219: a keyed card of a room says who answered it, in its one note */}
+        {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
+          : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
+      </>}
+      title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
       {parts.map(({ question, picked, rest }, index) => (
         <div key={`${index}-${question.question}`} className={cn(index > 0 && "mt-3")}>
           {!firstIsTitle && <ExpandableText text={question.question} markdown draftId={draftId} className="mb-1.5 text-[13.5px] font-medium leading-relaxed text-ink" />}
@@ -645,12 +659,6 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
       {/* an answer the questions cannot be read back from is shown whole */}
       {fallback && parts.every((part) => !part.picked.length && !part.rest) && <SheetNote>{fallback}</SheetNote>}
       {closed && <SheetNote closed>{closedNote ?? t("question.status.closed")}</SheetNote>}
-      {/* #4438: what the server did with the answer at once, in one line */}
-      {answerNote && <SheetNote>{answerNote}</SheetNote>}
-      {technical && <TechnicalDetails text={technical} />}
-      {/* #4219: a keyed card of a room says who answered it, in its one note */}
-      {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
-        : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
     </QuestionSheet>
   );
 }

@@ -62,12 +62,14 @@ export type TurnState = {
   placedText: any;
   plan: any;
   profile: any;
+  queuedCommandPrefix?: string;
   providerText: any;
   /** The clock note providerText carries, read again at dispatch (server/turns/turn-clock.ts). */
   turnClock: TurnClock | null;
   recoveryUserMessageId: any;
   requestMessageId: any;
   resolvedImages: any;
+  resolvedAudio: any;
   resourceOwner: any;
   selection: any;
   smallTalk: any;
@@ -262,6 +264,7 @@ export function createTurnState(init: {
     recoveryUserMessageId: undefined,
     requestMessageId: undefined,
     resolvedImages: undefined,
+    resolvedAudio: undefined,
     resourceOwner: undefined,
     selection: undefined,
     smallTalk: undefined,

@@ -99,8 +99,8 @@ function rowFromEvent(value: unknown, token: string, now: string): Record<string
     if (keys.length !== 1 || keys[0] !== "name" || !isInsightFeatureName((payload as Record<string, unknown>).name)) return null;
     row.d = { name: (payload as Record<string, unknown>).name };
   } else if (event.d !== undefined) {
-    // `answer.copied` carries no payload at all: a field here is outside
-    // the catalog for this event.
+    // `answer.copied`, `answer.shared` and `action.taken` carry no payload
+    // at all: a field here is outside the catalog for this event.
     return null;
   }
   return row;

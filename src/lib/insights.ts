@@ -109,6 +109,16 @@ export function trackAnswerCopied(): void {
   note({ n: "answer.copied", ...shape() }, "answer:copied");
 }
 
+/** A bot answer was shared. No text, no link, no thread: the count only. */
+export function trackAnswerShared(): void {
+  note({ n: "answer.shared", ...shape() }, "answer:shared");
+}
+
+/** The person took an action. No name, no text, no thread: the count only. */
+export function trackActionTaken(): void {
+  note({ n: "action.taken", ...shape() }, "action:taken");
+}
+
 /** Test helper: reset the module state between tests. */
 export function resetInsightsForTest(): void {
   enabled = false;

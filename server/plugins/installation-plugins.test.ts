@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { InstallationPlugins } from "./installation-plugins.ts";
 import { PluginMarketplaces } from "./plugin-marketplaces.ts";
 import { selectPluginScopes, pluginSpecOnComputer } from "../capabilities/capability-plugin-mounts.ts";
@@ -30,7 +30,9 @@ describe("complete organization plugin copies", () => {
     expect(folders).toEqual([{ name: "packing", dir: copy.dir, scope: "organization" }]);
     const server = plugins.mcpServers()[0]!;
     expect(server.name).toBe("parcel");
-    expect(pluginSpecOnComputer(server.spec, copy)).toMatchObject({ command: "node", args: [join(copy.dir, "bin/server.js")] });
+    const spec = pluginSpecOnComputer(server.spec, copy);
+    expect(spec).toMatchObject({ command: "node" });
+    expect("args" in spec && spec.args.map(arg => normalize(arg))).toEqual([join(copy.dir, "bin/server.js")]);
     for (const driverKind of ["codex", "pi", "opencodeGo"]) {
       const prompt = pluginTurnPrompt({ driverKind, files: pluginTurnFiles([copy.dir]) });
       expect(prompt).toContain("check"); expect(prompt).toContain("ship"); expect(prompt).toContain("clerk");

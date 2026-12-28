@@ -102,7 +102,7 @@ export function PageEmpty({ icon: Icon, title, children, action }: { icon?: Luci
     );
   }
   return (
-    <div className={PAGE_EMPTY}>
+    <div data-page-empty="" className={PAGE_EMPTY}>
       {Icon ? <Icon size={18} className="mx-auto mb-2 text-ink-tertiary" aria-hidden="true" /> : null}
       {heading}
       {children}

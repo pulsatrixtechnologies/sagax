@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadPaletteRecents, PALETTE_RECENTS_KEY, rememberPaletteRecent } from "./palette-commands";
-import { positions } from "./compact-positions";
+import { pieceIds, pieces, positions, visibilityOnly } from "./compact-positions";
 import { applyPreferences, PREFERENCES_PATH, preferenceChanges, readPreferences, startPreferenceSync } from "./user-preferences-sync";
 
 function memory(initial: Record<string, string> = {}) {
@@ -171,11 +171,16 @@ describe("live preferences between a person's devices", () => {
       startPreferenceSync({ fetch: remote.fetch, storage, setInterval: noTimer });
     const sender = (await connect(first))!;
     const receiver = (await connect(second))!;
-    const keys = Object.values(positions).map((choice) => choice.key);
-    for (const key of keys) first.setItem(key, "end");
+    const expected: Record<string, string> = {};
+    for (const id of pieceIds) {
+      // Scheduled entries can only be shown or hidden in Customize.
+      if (visibilityOnly(id)) expected[pieces[id].key] = id === "routineCalendarView" ? "on" : "off";
+      else expected[positions[id].key] = "end";
+    }
+    for (const [key, value] of Object.entries(expected)) first.setItem(key, value);
     await sender.check();
     receiver.receive({ preferences: remote.record() });
-    expect(Object.fromEntries(second.values)).toEqual(Object.fromEntries(keys.map((key) => [key, "end"])));
+    expect(Object.fromEntries(second.values)).toEqual(expected);
   });
 
   it("lists what changed: the keys to set and the keys to remove", () => {

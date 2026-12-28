@@ -331,13 +331,32 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ kind: "move", botId: h.peer.id, team: "Engineering" }]))
       .toThrow(/^operations\.0\.action: .+\. It takes action, key \(create\) or botId \(update\), fields\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id }]))
-      .toThrow(/^operations\.0\.fields: .+\. It takes chiefOfStaff, name, title, description, soul, soulAppend, cwd, section, modelSelection\.$/);
+      .toThrow(/^operations\.0\.fields: .+\. It takes chiefOfStaff, name, title, description, soul, soulAppend, cwd, section, modelSelection, fallback\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex" } } }]))
       .toThrow(/^operations\.0\.fields\.modelSelection\.model: .+\. It takes instanceId, model, effort, variant, auto\.$/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }] } }))
       .toThrow(/^reason: .+\. It takes reason, newTeams, operations\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { section: "x".repeat(61) } }]))
       .toThrow(/^operations\.0\.fields\.section: [^.]+$/);
+  });
+  it("checks ordered backups against the target's permissions and cancels stale edits", async () => {
+    const h = harness();
+    const first = { instanceId: "codex", model: "gpt-fixture" };
+    const second = { instanceId: "claude", model: "opus" };
+    const update = (fallback: typeof first[]) => h.propose([{ action: "update", botId: h.peer.id, fields: { fallback } }]);
+    h.peer.approvalMode = "full";
+    expect(() => update([first])).toThrow(/@Ada: .*incompatible/);
+    h.peer.approvalMode = "ask";
+    expect(() => update([second, second])).toThrow(/duplicate/i);
+    expect(() => update([second, { ...first, model: "missing" }])).toThrow(/@Ada: .*catalog/);
+    const card = update([first, second]);
+    expect(card.detail).toContain("codex/gpt-fixture, then claude/opus");
+    h.peer.fallback = [second];
+    expect((await h.resolve(card.requestId))?.result.state).toBe("cancelled");
+    expect(h.apply).not.toHaveBeenCalled();
+    const clear = update([]);
+    expect(clear.detail).toContain("claude/opus → none");
+    expect((await h.resolve(clear.requestId))?.result.state).toBe("applied");
   });
   it("lists every refused model or effort of a plan together, each with its bot, before anything is written", async () => {
     const h = harness(); h.autoApply.mockReturnValue(true);

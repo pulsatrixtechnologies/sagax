@@ -61,10 +61,10 @@ describe("packages", () => {
   it("loads a preinstalled package from the image, else the source", () => {
     const root = tempDir();
     mkdirSync(join(root, "example-pi-package"));
-    const kitDir = "/opt/kit";
+    const kitDir = join(root, "kit");
     expect(piKitPackageArg("npm:example-pi-package@1.2.3", kitDir, { SAGAX_PI_PACKAGES_DIR: root })).toBe(join(root, "example-pi-package"));
     expect(piKitPackageArg("npm:missing@1", kitDir, { SAGAX_PI_PACKAGES_DIR: root })).toBe("npm:missing@1");
-    expect(piKitPackageArg("./local-pkg", kitDir, {})).toBe("/opt/kit/local-pkg");
+    expect(piKitPackageArg("./local-pkg", kitDir, {})).toBe(join(kitDir, "local-pkg"));
   });
 });
 

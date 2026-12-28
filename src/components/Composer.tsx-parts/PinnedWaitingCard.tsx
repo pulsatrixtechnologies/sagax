@@ -25,8 +25,10 @@
 // same list Today and the connector read: the app builds none from the
 // conversation. An item of a kind this app does not know is drawn with its
 // text, and "See in the conversation" opens its conversation.
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ChevronDown, ChevronUp, CornerLeftUp } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -172,9 +174,12 @@ export function PinnedWaitingCard({
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const showThreads = useShowThreads();
+  const { questionBubble } = useInterfaceLayout();
+  const widths = useChatBubbleWidthClasses();
   const { groups, index, current, go, collapsed, setCollapsed } = pinned;
   const folded = current ? groups[index]?.folded ?? [] : [];
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const focusFold = useRef(false);
   if (!current) return null;
   const groupOpen = openKey === current.key;
   const app = current.kind === "question" && current.message.card?.personOnly ? current.message.card.title : undefined;
@@ -191,7 +196,16 @@ export function PinnedWaitingCard({
   const foldButton = (
     <button
       type="button"
-      onClick={() => setCollapsed(!collapsed)}
+      ref={(button) => {
+        if (button && focusFold.current) {
+          focusFold.current = false;
+          button.focus({ preventScroll: true });
+        }
+      }}
+      onClick={(event) => {
+        focusFold.current = event.detail === 0;
+        setCollapsed(!collapsed);
+      }}
       aria-expanded={!collapsed}
       aria-label={collapsed ? t("pinned.expand") : t("pinned.collapse")}
       data-pinned-fold=""
@@ -271,7 +285,7 @@ export function PinnedWaitingCard({
       aria-label={t("pinned.aria", { name })}
       ref={dockPinned}
       data-pinned-waiting="open"
-      className={openFrame}
+      className={cn(openFrame, questionBubble && current.kind === "question" && widths.fit)}
     >
       {current.kind === "other" ? (
         // #3543: a kind this app does not know: its text, and its

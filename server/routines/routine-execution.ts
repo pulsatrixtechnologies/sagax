@@ -28,6 +28,11 @@ export function supersededBy(dueAt: number, run: Pick<RoutineRun, "status" | "wa
     !(run.threadId && handedOffWorkLive?.(run.threadId));
 }
 
+/** A room goal that asked the person, or that was paused, is waiting on purpose. The next occurrence replaces the wait. */
+export function roomGoalAwaitsPerson(run: Pick<RoutineRun, "target" | "goalStatus">): boolean {
+  return run.target === "room-goal" && (run.goalStatus === "needs-input" || run.goalStatus === "paused");
+}
+
 /** Once per wait: the first occurrence skipped after the waiting run blocking it passed the notice window. */
 export function skipNeedsNotice(dueAt: number, waitingSince: number, previousSkipAt: number | undefined): boolean {
   const staleAt = waitingSince + ROUTINE_DEFERRAL_NOTICE_MS;

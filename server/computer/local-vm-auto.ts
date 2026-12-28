@@ -24,6 +24,7 @@
 // Pure: every effect is a dependency, so the rules are tested with fakes
 // (local-vm-auto.test.ts).
 import type { ContainerComputerStatus } from "./container-computer.ts";
+import { desktopExists } from "./local-vm-target.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 export type LocalVmAutoReason = "launch" | "bot" | "person" | "retry";
@@ -86,7 +87,7 @@ class AutoFailure extends Error {
 /** A managed container that only a recreate fixes (older image, missing
  * safety limits or durable folder). Its workspace folder is kept. */
 export function localVmNeedsRecreate(status: ContainerComputerStatus): boolean {
-  return status.container !== "missing" && status.managed && (
+  return desktopExists(status) && status.managed && (
     !status.imageMatches || status.network === "unsafe" || status.security === "unsafe" || status.persistence === "unsafe"
   );
 }
@@ -163,10 +164,13 @@ export class LocalVmAutoStarter {
         if (!status.image) throw new AutoFailure("image_failed", status.problem, false);
       }
       if (this.deps.mode() !== "shared") return this.succeed();
-      if (status.container !== "missing" && !status.managed) throw new AutoFailure("foreign", status.problem, false);
+      if (desktopExists(status) && !status.managed) throw new AutoFailure("foreign", status.problem, false);
       if (localVmNeedsRecreate(status)) {
         this.set({ phase: "starting", step: "container" });
-        status = await this.deps.remove();
+        await this.deps.remove();
+        // The removal also asks the other engines: one that is stopped is no
+        // reason to stay without a desktop here.
+        status = await this.deps.status();
       }
       if (status.container === "missing") {
         if (!status.create_supported) throw new AutoFailure("unsupported", status.problem, false);

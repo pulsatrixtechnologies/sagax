@@ -5,9 +5,10 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
 import { scrollMotion } from "@/lib/motion";
-import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
+import { readInChat, reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { ConversationApproval, type ApprovalLineProps } from "./ConversationApproval";
 import { CardCloseButton } from "./AskCard";
 import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
@@ -178,7 +179,8 @@ export function fitsApprovalLine(pending: Pending): boolean {
   return !(isRuleApproval(pending) || pending.message.card?.skillRequest?.batch?.length || heldXDraftOf(pending.message));
 }
 
-export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false, line, fold }: {
+export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false, line, fold, conversationLine }: {
+  conversationLine?: ApprovalLineProps;
   pending: Pending;
   threadId: string;
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
@@ -250,9 +252,12 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   // Out of reach with the answers, but its place on the title row is kept: a
   // copy whose title wraps to one line less while the other copy has the card
   // hands it back and forth at each frame.
+  const skipRequest = () => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true });
   const skip = seconds !== 0 && !message.card?.adminApproval && (
     <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
-      <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+      {conversationLine
+        ? <button type="button" className="rounded-lg px-2 text-xs text-ink-secondary hover:bg-raised-hover" onClick={skipRequest}>{t("waitingCard.skipAria")}</button>
+        : <CardCloseButton label={t("waitingCard.skipAria")} onClick={skipRequest} />}
     </div>
   );
   const controls = fold ? <>
@@ -263,10 +268,15 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     </button>
     {skip}
   </> : skip;
-  return (
-    <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
-      ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
-      : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
+  const quick = conversationLine && seconds !== 0 && !message.card?.adminApproval && fitsApprovalLine(pending)
+    && !readInChat(message.card) && !message.card?.teamSetupRequest && !message.card?.skillRequest && !message.card?.routineRequest && !message.card?.profileRequest;
+  const answers = (needsDetail?: () => boolean) => (
+    heldXDraftOf(message)
+      ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
+      : <PendingApprovalActions needsDetail={needsDetail} variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />
+  );
+  const detail = (
+    <>
       <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
         messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
           expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
@@ -296,12 +306,24 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
           // the line's answers sit at its end, without the card's padding
           line && "ms-auto max-w-full pt-1.5 [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
         )}>
-          {heldXDraftOf(message)
-            ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-            : <PendingApprovalActions variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+          {answers()}
         </div>
       )}
       {more && canAnswer && !covered && <MoreAnswers card={ref} />}
+    </>
+  );
+  return (
+    <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={conversationLine ? "w-full min-w-0 scroll-m-4" : embedded
+      ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
+      : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
+      {conversationLine ? (
+        <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}>
+          <ConversationApproval {...conversationLine} status={seconds === 0 ? t("approval.pill.expired") : conversationLine.status}
+            actions={quick ? answers : undefined}>
+            {detail}
+          </ConversationApproval>
+        </div>
+      ) : detail}
     </div>
   );
 }

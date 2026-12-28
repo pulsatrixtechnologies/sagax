@@ -134,6 +134,27 @@ afterEach(async () => {
 });
 
 describe("an ask that waits is drawn once (#3681)", () => {
+  it("sizes only the pinned question as a bubble and keeps the full approval command (#9892)", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");
+    interfaceLayoutChoice.set("grok");
+    try {
+      const command = "echo " + "report ".repeat(36) + "final";
+      await render([person, words, question(), approval({ subtitle: command, toolInput: JSON.stringify({ command }) }), after]);
+      expect(pinned()?.textContent).toContain(QUESTION);
+      // the approval is one line in this layout (#9890): its sheet holds the whole command
+      const line = transcript().querySelector<HTMLButtonElement>("[data-inline-approval] [data-approval-detail]")!;
+      act(() => line.click());
+      expect(document.querySelector("[data-approval-sheet]")?.textContent).toContain(command);
+      expect(document.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+      act(() => document.querySelector<HTMLElement>("[data-approval-sheet]")!.click());
+      expect(document.querySelector("[data-approval-sheet]")).toBeNull();
+      expect(pinned()?.className).toContain(chatBubbleWidthClasses().fit);
+    } finally {
+      act(() => interfaceLayoutChoice.set("sagax"));
+    }
+  });
+
   it("keeps the question pinned and the approval actionable only in the conversation", async () => {
     await render([person, words, question(), approval(), after]);
     expect(pinned()).not.toBeNull();
@@ -487,7 +508,7 @@ describe("the foremost approval surface", () => {
 // is never left under it.
 describe("the floating strip and the cards that wait in the thread", () => {
   const DOCK_TOP = 644;
-  const STRIP = 300;
+  let stripHeight: number;
   const second = (): Message => ({
     id: "a2", role: "bot", kind: "options", at: 4_500, text: "", from,
     card: { title: "Send an email", subtitle: "team@example.com", options: ["Allow", "Deny"], requestId: "req-a2", tool: "mcp__example__send_mail", toolInput: JSON.stringify({ to: "team@example.com" }) },
@@ -501,6 +522,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
   let toastBand: [number, number];
   /** How tall the log is: 800 px ends with the pane, more runs past its end. */
   let logHeight: number;
+  /** The dock has its own box, and with it the ground it draws. */
+  let ground: boolean;
 
   const viewport = () => host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
   const strip = () => host.querySelector<HTMLElement>("[data-composer-waiting-overlay]")!;
@@ -534,6 +557,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
     toast = null;
     toastBand = [0, DOCK_TOP];
     logHeight = 800;
+    ground = false;
+    stripHeight = 300;
     vi.stubGlobal("ResizeObserver", class {
       private readonly entry: { callback: () => void; targets: Element[] };
       constructor(callback: () => void) { this.entry = { callback, targets: [] }; resizes.push(this.entry); }
@@ -547,7 +572,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
     const rectOf = function (this: HTMLElement) {
       if (this.matches("[data-approval-column], [data-transcript-viewport]")) return new DOMRect(0, 0, 1200, 800);
       if (this.matches('[role="log"]')) return new DOMRect(0, -viewport().scrollTop, 1200, logHeight);
-      if (this.matches("[data-composer-waiting-overlay]")) return held() ? new DOMRect(0, DOCK_TOP - STRIP, 400, STRIP) : new DOMRect(0, DOCK_TOP, 400, 0);
+      if (ground && this.matches("[data-composer-dock]")) return new DOMRect(0, DOCK_TOP, 1200, 800 - DOCK_TOP);
+      if (this.matches("[data-composer-waiting-overlay]")) return held() ? new DOMRect(0, DOCK_TOP - stripHeight, 400, stripHeight) : new DOMRect(0, DOCK_TOP, 400, 0);
       const card = this.closest<HTMLElement>(inThread);
       if (!card) return new DOMRect(0, 0, 0, 0);
       const top = tops[card.getAttribute("data-inline-approval")!]! - viewport().scrollTop;
@@ -562,7 +588,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
           const rect = element.getBoundingClientRect();
           return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
         }).sort((a, b) => Number(a.contains(b)) - Number(b.contains(a)));
-      const over = [toast && y >= toastBand[0] && y < toastBand[1] ? toast : null, held() && y >= DOCK_TOP - STRIP ? held() : null].filter((element): element is HTMLElement => element !== null);
+      const over = [toast && y >= toastBand[0] && y < toastBand[1] ? toast : null, held() && y >= DOCK_TOP - stripHeight ? held() : null].filter((element): element is HTMLElement => element !== null);
       return [...over, ...under];
     } });
   });
@@ -590,14 +616,14 @@ describe("the floating strip and the cards that wait in the thread", () => {
     expect(answerable("a2")).toBe(true);
     // one reserve, as tall as the strip: the log's own pad stays the dock's
     expect((transcript() as HTMLElement).style.paddingBottom).toBe("calc(64px + 0.75rem)");
-    expect(spacer().style.height).toBe(`${STRIP}px`);
+    expect(spacer().style.height).toBe(`${stripHeight}px`);
     // the pane moved by what kept the card under the strip, inside that room
     const card = host.querySelector<HTMLElement>('[role="log"] [data-inline-approval="a2"]')!;
-    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(DOCK_TOP - STRIP);
+    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(DOCK_TOP - stripHeight);
     expect(viewport().scrollTop).toBeGreaterThan(0);
-    expect(viewport().scrollTop).toBeLessThanOrEqual(STRIP);
+    expect(viewport().scrollTop).toBeLessThanOrEqual(stripHeight);
     // a jump to a card lands clear of the composer and of the strip
-    expect(viewport().style.scrollPaddingBottom).toBe(`calc(calc(64px + 0.75rem) + ${STRIP}px)`);
+    expect(viewport().style.scrollPaddingBottom).toBe(`calc(calc(64px + 0.75rem) + ${stripHeight}px)`);
   });
 
   it("hands a card back to the thread once the only thing over it is the strip itself", async () => {
@@ -647,7 +673,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
     // a row settles while the reader follows the end: the card goes above the window
     tops = { a1: 200, a2: 500 };
     viewport().scrollTop = 10_000;
-    expect(viewport().scrollTop).toBe(STRIP);
+    expect(viewport().scrollTop).toBe(stripHeight);
     toast.remove();
     toast = null;
     await scrollFrame();
@@ -656,6 +682,28 @@ describe("the floating strip and the cards that wait in the thread", () => {
     expect(answerable("a1")).toBe(true);
     expect(spacer().style.height).toBe("0px");
     expect(viewport().scrollTop).toBe(0);
+  });
+
+  it("keeps a tall reminder when removing it would drop the answers behind the dock", async () => {
+    ground = true;
+    tops = { a1: DOCK_TOP - 60 };
+    await render([person, approval()]);
+    scrollsLikeABrowser();
+    await scrollFrame();
+    expect(heldIds()).toEqual(["a1"]);
+    // At the end of the extra space the buttons are above the pane.
+    // Without that space their centres would clear the dock by just 2 px.
+    stripHeight = DOCK_TOP - 4;
+    await stripResized();
+    viewport().scrollTop = 10_000;
+    expect(viewport().scrollTop).toBe(DOCK_TOP - 4);
+    const first = host.querySelector<HTMLElement>(`${inThread} [data-approval-buttons] button`)!;
+    expect(first.getBoundingClientRect().top).toBe(-8);
+    const reminder = held()!;
+    await scrollFrame();
+    expect(reminder.isConnected).toBe(true);
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a1")).toBe(false);
   });
 
   it("leaves a reader who scrolled away where they are", async () => {
@@ -668,6 +716,42 @@ describe("the floating strip and the cards that wait in the thread", () => {
     // the card under the strip is answered from the strip, as before; the pane stays put
     expect(heldIds()).toEqual(["a1", "a2"]);
     expect(viewport().scrollTop).toBe(0);
+  });
+
+  // The dock draws the chat's own ground behind the message box, and that
+  // ground takes no pointer: a hit test alone reads through it (#10936).
+  it("gives a card to the strip when its answers go under the ground of the message box", async () => {
+    ground = true;
+    logHeight = 1_200;
+    tops = { a1: 900 };
+    const hits = document.elementsFromPoint;
+    // the answers are found under the ground, beside and below the message box
+    Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number, y: number) =>
+      y < DOCK_TOP ? hits.call(document, x, y) : Array.from(host.querySelectorAll<HTMLElement>(`${inThread} [data-approval-buttons] button`)).filter((button) => {
+        const rect = button.getBoundingClientRect();
+        return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+      }) });
+    await render([person, approval()]);
+    scrollsLikeABrowser();
+    // at the end of the conversation, the card is answered in the thread
+    viewport().scrollTop = 400;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    // the answers end right on the edge of the ground: they are whole
+    viewport().scrollTop = 900 + 68 - DOCK_TOP;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    expect(answerable("a1")).toBe(true);
+    // half of them is under it, then all of them
+    for (const under of [10, 100]) {
+      viewport().scrollTop = 900 + 68 - DOCK_TOP - under;
+      await scrollFrame();
+      await stripResized();
+      expect(heldIds()).toEqual(["a1"]);
+      expect(answerable("a1")).toBe(false);
+    }
   });
 
   it("gives the last card to the strip when the reader scrolls up by less than the strip's height", async () => {

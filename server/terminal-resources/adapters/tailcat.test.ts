@@ -41,14 +41,19 @@ describe("tailcat terminal adapter", () => {
     const root = mkdtempSync(path.join(tmpdir(), "sagax-tailcat-pty-"));
     roots.push(root);
     const home = path.join(root, "flow");
-    const bundled = path.join(root, "resources", "tailcat", "tailcat");
+    const bundled = path.join(root, "resources", "tailcat", process.platform === "win32" ? "tailcat.exe" : "tailcat");
     mkdirSync(path.dirname(bundled), { recursive: true });
     writeFileSync(bundled, "fixture");
     const tunnel = path.join(home, "tailcat", ID);
     mkdirSync(tunnel, { recursive: true });
     writeFileSync(path.join(tunnel, "address"), `${ADDRESS}\n`);
     writeFileSync(path.join(tunnel, "client.private.json"), "{}\n");
-    process.env.PATH = GUI_PATH;
+    if (process.platform === "win32") {
+      const system = path.join(root, "system");
+      mkdirSync(system);
+      writeFileSync(path.join(system, "ssh.exe"), "fixture");
+      process.env.PATH = system;
+    } else process.env.PATH = GUI_PATH;
     process.env.SAGAX_RESOURCES_PATH = path.join(root, "resources");
     delete process.env.SAGAX_TAILCAT_PATH;
     delete process.env.SAGAX_DATA_DIR;

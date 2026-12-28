@@ -655,10 +655,12 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         if (completion.finishReason && completion.finishReason !== "stop") {
           throw new ChatProtocolError(providerReplyCutMessage("generic"));
         }
-        if (!nudged && tools.definitions.length && (
-          (options.nudgeAnnouncedAction && announcesAction(completion.text)) ||
-          (options.localModel && endsWithAnnouncement(completion.text, true))
-        )) {
+        // A local model gets this one retry even when its driver left the
+        // flag unset. A question is not an announcement.
+        const announcedWithoutTool =
+          ((options.nudgeAnnouncedAction || options.localModel) && announcesAction(completion.text))
+          || (options.localModel && endsWithAnnouncement(completion.text, true));
+        if (!nudged && tools.definitions.length && announcedWithoutTool) {
           // The last allowed step cannot take another round for a nudge.
           if (turnEntry.ending) {
             stopReason = "incomplete_action";

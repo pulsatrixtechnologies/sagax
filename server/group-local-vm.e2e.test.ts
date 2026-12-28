@@ -874,6 +874,29 @@ describe("Group Local VM ownership on the real isolated server", () => {
     }
   }, 45_000);
 
+  it.each(["direct", "room"])("starts a stopped VM only at a %s routine's first gated call", async kind => {
+    const { bots, group } = await room();
+    vmState({ containers: ["shared"], stopped: ["shared"] });
+    const { routine } = await api("POST", "/api/routines", {
+      botId: bots[0].id, name: "Morning review", prompt: "Review the plan.",
+      ...(kind === "room" ? { target: "room-goal", groupId: group.id, durationMinutes: 30 } : {}),
+      schedule: { type: "once", at: Date.now() + 600_000 }, enabled: false,
+    });
+    const { run } = await api("POST", `/api/routines/${routine.id}/run`);
+    try {
+      const mounted = computer(await dump());
+      const actions = () => JSON.parse(readFileSync(stateFile, "utf8")).actions ?? [];
+      expect(actions()).toEqual([]);
+      expect(mounted.args).toContain("--defer");
+      expect((await check(mounted)).held).toBe(false);
+      expect((await check(mounted)).held).toBe(false);
+      expect(actions()).toEqual([{ action: "start", target: "shared" }]);
+    } finally {
+      await api("POST", `/api/routine-runs/${run.id}/cancel`);
+      await api("DELETE", `/api/routines/${routine.id}`);
+    }
+  }, 60_000);
+
   it("releases a failed readiness claim so the bot and room can run again", async () => {
     const { bots, group } = await room();
     vmState({ failed: true });

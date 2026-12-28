@@ -21,6 +21,9 @@ import {
 } from "./messages/message-db.ts";
 import type { Message } from "./store.ts";
 
+/** #11262: what the bubble shows of a person's words, the search shows. */
+const TYPED_SEARCHES = JSON.parse(readFileSync(new URL("./messages/typed-search.vectors.json", import.meta.url), "utf8")) as Array<{ text: string; needle: string; snippet: string; marked: string }>;
+
 const msg = (id: string, text: string, extra: Partial<Message> = {}): Message => ({ id, role: "user", kind: "text", text, at: 1_000, ...extra });
 const legacy = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 const file = () => join(DATA_DIR, "messages.db");
@@ -385,13 +388,23 @@ describe("search and recall over sealed rows", () => {
     insertMessage("a", msg("m4", "café crème", { at: 4, role: "bot", kind: "digest" }));
   });
 
-  it("shows a sealed row's words, never its Markdown (#11262)", () => {
-    insertMessage("a", msg("m5", "keyboard only [guide](https://example.test/keys) **now**", { at: 5 }));
+  it("reads a sealed reply's Markdown as words, and stays near an address it hides (#11262)", () => {
+    insertMessage("a", msg("m5", "keyboard only [guide](https://example.test/keys) **now**", { at: 5, role: "bot" }));
     const [hit] = searchMessages("keyboard only");
     expect(hit?.snippet).toBe("keyboard only guide now");
     expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("keyboard only");
     // a match in the address alone still finds the message, and marks no words
     expect(searchMessages("example.test/keys")).toMatchObject([{ messageId: "m5", snippet: "keyboard only guide now", matchLength: 0 }]);
+    insertMessage("a", msg("m6", "**intro** words. ".repeat(40) + "Read the [manual](https://example.test/deep) first", { at: 6, role: "bot" }));
+    expect(searchMessages("example.test/deep")[0]?.snippet).toMatch(/^….*Read the manual first$/);
+  });
+
+  for (const role of ["user", "outside"] as const) it.each(TYPED_SEARCHES)(`shows a sealed ${role} line as typed around the match: $needle (#11262)`, ({ text, needle, snippet, marked }) => {
+    insertMessage("typed", msg("m1", text, { role }));
+    const [hit] = searchMessages(needle);
+    expect(hit?.snippet).toBe(snippet);
+    expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe(marked);
+    if (!marked) expect(hit?.snippet.slice(hit.matchStart)).toMatch(/^(?:docs|QA notes|File)\b/);
   });
 
   it("finds substrings (text, tool names, short needles) the same way, in the worker too", async () => {

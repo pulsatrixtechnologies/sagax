@@ -5,7 +5,7 @@ import { BlindTokenizer, ContentSealError, bloomHas, deriveSubkey, gramCodesOf, 
 import { outsideWriter, readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
 import { serverAttachmentLabels } from "../approvals/approval-words.ts";
-import { markdownToPlainText } from "../../shared/plain-text.ts";
+import { markdownToPlainText, shownPlace, typedTextAsShown } from "../../shared/plain-text.ts";
 
 /** Whose line a stored row is, and its author: an outside one always has a name. */
 export function recalledAuthor(row: { role: string; from_name: string | null }): { role: MessageRole; from?: string } {
@@ -183,13 +183,25 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
     from_name: string | null;
     webhook_post: number | null;
   }>;
-  return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : wordsOf(row.text ?? ""), needle));
+  return rows.map((row) => hitOf(row, (row.kind === "activity" ? row.tool_name : row.text) ?? "", needle));
 }
 
-/** #10224: a snippet reads as words, never as Markdown marks or a raw
- * attachment tag; the match ran on the stored text, the snippet re-finds the
- * needle inside the words it becomes. Plain and sealed rows read the same. */
-const wordsOf = (text: string): string => markdownToPlainText(text, { attachmentLabels: serverAttachmentLabels() });
+/** #10224, #11262: a snippet reads as the bubble does. A reply is Markdown, so
+ * its marks go; a person's line is shown as typed, only its links and
+ * attachment tags read as their labels. The match ran on the stored text, the
+ * snippet re-finds the needle in these words. Plain and sealed rows alike. */
+function wordsOf(row: HitRow, text: string): string {
+  if (row.kind === "activity") return text;
+  const attachmentLabels = serverAttachmentLabels();
+  return readMessageRole(row.role) === "bot" ? markdownToPlainText(text, { attachmentLabels }) : typedTextAsShown(text, attachmentLabels);
+}
+
+/** Where to cut when the shown words lack the needle (it was in a link's
+ * address): at the words that stand for the place it was found. */
+function hiddenPlace(row: HitRow, stored: string, shown: string, needle: string): number {
+  const found = matchSpan(stored, needle);
+  return found ? Math.min(shown.length, wordsOf(row, stored.slice(0, shownPlace(stored, found.start))).length) : 0;
+}
 
 interface HitRow {
   thread_id: string;
@@ -201,8 +213,9 @@ interface HitRow {
   webhook_post: number | null;
 }
 
-function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
-  const hit = matchSpan(haystack, needle) ?? { start: 0, length: 0 };
+function hitOf(row: HitRow, stored: string, needle: string): SearchHit {
+  const haystack = wordsOf(row, stored);
+  const hit = matchSpan(haystack, needle) ?? { start: hiddenPlace(row, stored, haystack, needle), length: 0 };
   let start = Math.max(0, hit.start - 60);
   let end = Math.min(haystack.length, hit.start + hit.length + 90);
   // A code point above the BMP spans the proposed cut if it starts one unit before it.
@@ -220,8 +233,8 @@ function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
     at: row.at,
     kind: row.kind,
     snippet,
-    matchStart: match?.start ?? head.length,
-    // A defensive fallback must not mark arbitrary snippet text as the hit.
+    // Nothing to mark: the place alone, so a narrow row still cuts around it.
+    matchStart: match?.start ?? Math.min(snippet.length, head.length + haystack.slice(start, hit.start).replace(/\s+/g, " ").trimStart().length),
     matchLength: match?.length ?? 0,
     ...recalledAuthor(row),
     ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
@@ -265,7 +278,7 @@ function sealedHits(database: DatabaseSync, needle: string, limit: number, threa
     catch (error) { if (error instanceof ContentSealError || error instanceof SyntaxError) continue; throw error; }
     const haystack = row.kind === "activity" ? (typeof message.tool?.name === "string" ? message.tool.name : "") : (typeof message.text === "string" ? message.text : "");
     if (!haystack.toLowerCase().includes(needle)) continue;
-    out.push(hitOf(row, row.kind === "activity" ? haystack : wordsOf(haystack), needle));
+    out.push(hitOf(row, haystack, needle));
     if (out.length >= limit) break;
   }
   return out;

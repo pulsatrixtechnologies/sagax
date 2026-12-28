@@ -4,6 +4,7 @@
 // ProviderSessionDirectory, recipe step 6, persisted from day one). Once
 // those rows hold the roster, bots.json is only a marker that no release
 // reads as bots (#8007). messages.db holds the transcripts.
+import { watchBotWork } from "./bot-wake.ts";
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
 import { redactSkillBatch } from "./skills/skill-batch.ts";
@@ -3152,31 +3153,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return bot;
   }
 
-  /** Local desktop only. A waiting task can mask a working room in the
-   * bot-wide badge, and routine tasks are deliberately absent from it. */
   watchBotWork(report: (active: boolean) => void): () => void {
-    const working = (activity?: BotActivity) =>
-      activity !== undefined && activity !== "waiting-on-you" && ACTIVITY_BUSY.has(activity);
-    let active = false;
-    let pending: NodeJS.Immediate | undefined;
-    const check = () => {
-      pending = undefined;
-      const next = this.bots.some(bot => working(this.legacyActivities.get(bot.id))
-        || bot.tasks?.some(task => !task.closedBy && task.busy && working(task.activity)));
-      if (active === next) return;
-      active = next;
-      report(active);
-    };
-    check();
-    const unsubscribe = this.onChange(change => {
-      if (change.type === "bot" || change.type === "bot.deleted" || change.type === "thread.deleted") {
-        pending ??= setImmediate(check);
-      }
-    });
-    return () => {
-      unsubscribe();
-      if (pending) clearImmediate(pending);
-    };
+    return watchBotWork(this, this.legacyActivities, ACTIVITY_BUSY, report);
   }
 
   private refreshBotActivity(bot: BotRecord) {
@@ -3185,14 +3163,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     bot.busy = busy;
   }
 
-  /** #2382: whether a room must wait for this bot before its turn. A room
-   * turn already holding it (the room slot) does, and so does a
-   * conversation of its own where a turn is at work. A conversation that
-   * only waits on a person's answer does not: nothing runs there, and that
-   * answer can take hours (or never come), so the whole-bot `bot.busy` fold
-   * left every room the bot was in saying it was finishing another
-   * conversation until the wait cap skipped it. Routine runs stay out, as in
-   * the fold. */
+  /** #2382: A room waits for the room slot or a working conversation.
+   * The whole-bot badge also counts conversations waiting for an answer,
+   * which could block every room indefinitely. Routine turns stay out. */
   busyForRoom(botId: string): boolean {
     const bot = this.bot(botId);
     if (!bot) return false;

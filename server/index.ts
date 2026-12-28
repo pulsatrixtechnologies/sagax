@@ -11757,8 +11757,7 @@ function contentOwnerOf(threadId: string): { owner: string; confidential: boolea
 const store = new Store(
   () => bootSelection,
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
-  newBotApprovalMode,
-  newBotGreetingLanguage,
+  newBotApprovalMode, newBotGreetingLanguage,
   true,
 );
 storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));

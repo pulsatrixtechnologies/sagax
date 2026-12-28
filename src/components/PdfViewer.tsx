@@ -153,7 +153,8 @@ function PdfPrintButton({ doc }: { doc: PDFDocumentProxy }) {
   return (
     <>
       <button type="button" className="table-action" aria-label={t("pdf.print")} title={t("pdf.print")}
-        disabled={requested && !ready} onClick={() => {
+        aria-disabled={requested && !ready} onClick={() => {
+          if (requested && !ready) return;
           setFailed(false);
           if (ready) print();
           else setRequested(true);
@@ -283,7 +284,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
             <button type="button" className="table-action" disabled={!search?.hits.length} onClick={() => stepSearch(-1)} aria-label={t("pdf.previousMatch")} title={t("pdf.previousMatch")}><ChevronUp size={14} /></button>
             <button type="button" className="table-action" disabled={!search?.hits.length} onClick={() => stepSearch(1)} aria-label={t("pdf.nextMatch")} title={t("pdf.nextMatch")}><ChevronDown size={14} /></button>
           </form>
-          <span className="mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
+          <span className="lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
           <button type="button" className="table-action" disabled={current <= 1} onClick={() => goTo(current - 1)} aria-label={t("pdf.previousPage")} title={t("pdf.previousPage")}><ChevronLeft size={15} /></button>
           <form onSubmit={(event) => { event.preventDefault(); goTo(Number(pageInput) || current); }} className="flex items-center gap-1 text-xs text-ink-secondary">
             <input value={pageInput} onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label={t("pdf.page")}
@@ -291,29 +292,31 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
             <span className="tabular-nums">{t("pdf.ofPages", { count: pages })}</span>
           </form>
           <button type="button" className="table-action" disabled={current >= pages} onClick={() => goTo(current + 1)} aria-label={t("pdf.nextPage")} title={t("pdf.nextPage")}><ChevronRight size={15} /></button>
-          <span className="mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
+          <span className="lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
           <button type="button" className="table-action" onClick={() => zoomTo(pdfZoomStep(scale, -1))} aria-label={t("viewer.zoomOut")} title={t("viewer.zoomOut")}><ZoomOut size={15} /></button>
           <output className="min-w-11 text-center text-xs tabular-nums text-ink-secondary" aria-live="polite">{Math.round(scale * 100)} %</output>
           <button type="button" className="table-action" onClick={() => zoomTo(pdfZoomStep(scale, 1))} aria-label={t("viewer.zoomIn")} title={t("viewer.zoomIn")}><ZoomIn size={15} /></button>
           <button type="button" className="table-action" aria-pressed={zoom === "fit"} onClick={() => zoomTo("fit")} aria-label={t("pdf.fitWidth")} title={t("pdf.fitWidth")}><MoveHorizontal size={15} /></button>
-          <span className="mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
+          <span className="lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
         </>
       )}
-      <BlockActions zone="pdfTools">
-        {doc && navigator.pdfViewerEnabled !== false && <PdfPrintButton key="print" doc={doc} />}
-        {openExternally.available && (
-          <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={openExternally.busy} onClick={() => void openExternally.open()}
-            aria-label={t("pdf.openDefaultAria", { name })} title={t("pdf.openDefaultHint")}>
-            {openExternally.busy ? <LoaderCircle size={15} className="animate-spin" /> : <ExternalLink size={15} />}
-            <span className="hidden md:inline">{t("pdf.openDefault")}</span>
+      <div className="flex shrink-0 items-center gap-1">
+        <BlockActions zone="pdfTools">
+          {doc && navigator.pdfViewerEnabled !== false && <PdfPrintButton key="print" doc={doc} />}
+          {openExternally.available && (
+            <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={openExternally.busy} onClick={() => void openExternally.open()}
+              aria-label={t("pdf.openDefaultAria", { name })} title={t("pdf.openDefaultHint")}>
+              {openExternally.busy ? <LoaderCircle size={15} className="animate-spin" /> : <ExternalLink size={15} />}
+              <span className="hidden lg:inline">{t("pdf.openDefault")}</span>
+            </button>
+          )}
+          <button key="save" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={save.state === "saving"} onClick={() => void save.save()}
+            aria-label={t("pdf.saveCopy", { name })} title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : t("pdf.saveCopyHint")}>
+            {save.state === "saving" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
+            <span className="hidden lg:inline">{save.state === "saved" ? t("attach.downloaded") : t("pdf.save")}</span>
           </button>
-        )}
-        <button key="save" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={save.state === "saving"} onClick={() => void save.save()}
-          aria-label={t("pdf.saveCopy", { name })} title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : t("pdf.saveCopyHint")}>
-          {save.state === "saving" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
-          <span className="hidden md:inline">{save.state === "saved" ? t("attach.downloaded") : t("pdf.save")}</span>
-        </button>
-      </BlockActions>
+        </BlockActions>
+      </div>
     </>
   );
 

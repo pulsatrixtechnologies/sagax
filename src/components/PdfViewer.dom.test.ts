@@ -4,9 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { defaultUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
-import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
 import { ConfirmProvider } from "./ConfirmProvider";
-import { UiCustomizeProvider } from "./ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "./ui-customize";
 import { PdfViewer } from "./PdfViewer";
 
 const bytes = new TextEncoder().encode("%PDF-1.7\nfixture");
@@ -31,6 +30,7 @@ async function openPdf() {
   setLocale("en");
   root = createRoot(host);
   await act(async () => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null,
+    createElement(UiCustomizeChrome, {}), createElement(UiCustomizeContextMenu),
     createElement(PdfViewer, { path: "sample.pdf", name: "sample.pdf", message: { threadId: "chat", messageId: "file" }, returnFocus: null, onClose: () => {} }),
   ))));
   await act(async () => { await vi.dynamicImportSettled(); });
@@ -69,9 +69,37 @@ it("prints the whole file on demand and releases it on close", async () => {
 });
 
 it("moves Print after Save and hides it through Customize", async () => {
-  setUiLayout(moveInZone(defaultUiLayout(), "pdfTools", "print", 2));
   await openPdf();
-  expect([...document.querySelectorAll("[data-ui-zone=pdfTools]")].map(node => node.getAttribute("data-ui-movable"))).toEqual(["save", "print"]);
-  await act(async () => setUiLayout(hideInZone(defaultUiLayout(), "pdfTools", "print")));
+  const dialog = document.querySelector("dialog[open]")!;
+  await act(async () => {
+    printButton()!.dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+  });
+  const click = async (selector: string) => {
+    const button = dialog.querySelector<HTMLElement>(selector);
+    expect(button, selector).toBeTruthy();
+    await act(async () => button!.click());
+  };
+  await click("[data-ui-customize-menu-id=print] [role=menuitem]");
+  await act(async () => {
+    dialog.querySelector("[data-ui-movable=print]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  expect([...dialog.querySelectorAll("[data-ui-zone=pdfTools]")].map(node => node.getAttribute("data-ui-movable"))).toEqual(["save", "print"]);
+  await click("[data-ui-movable-hide=print]");
   expect(printButton()).toBeNull();
+  await click("[data-ui-customize-restore=print]");
+  await click("[data-ui-customize-save]");
+  expect(printButton()).toBeTruthy();
+});
+
+it("keeps keyboard focus and ignores repeat presses while the PDF loads", async () => {
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:sample");
+  await openPdf();
+  const button = printButton()!;
+  button.focus();
+  await act(async () => button.click());
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(button);
+  await act(async () => button.click());
+  expect(create).toHaveBeenCalledOnce();
 });

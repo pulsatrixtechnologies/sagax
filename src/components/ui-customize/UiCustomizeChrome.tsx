@@ -1,6 +1,6 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -58,6 +58,28 @@ function PiecePosition({ id }: { id: Piece }) {
   </label>;
 }
 
+// Native modal dialogs make the rest of the document inert. Follow dialogs
+// opened or removed while the person is already customizing.
+function useCustomizeDialog(active: boolean) {
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const update = () => {
+      const focused = document.activeElement?.closest<HTMLDialogElement>("dialog[open]");
+      setDialog(focused ?? Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1) ?? null);
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
+    document.addEventListener("focusin", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", update);
+    };
+  }, [active]);
+  return dialog;
+}
+
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
   const layout = useInterfaceLayout();
@@ -86,6 +108,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.
+  const dialog = useCustomizeDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!api.active || typeof document === "undefined") return;
@@ -101,7 +124,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       delete root.dataset.uiCustomizeActive;
       root.style.removeProperty("--ui-customize-chrome");
     };
-  }, [api.active]);
+  }, [api.active, dialog]);
 
   if (!api.active) return null;
   const split = layout.search === "split";
@@ -177,6 +200,6 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         </button>
       </div>
     </div>,
-    document.body,
+    dialog ?? document.body,
   );
 }

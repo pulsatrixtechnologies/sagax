@@ -10,6 +10,8 @@ export interface DepartmentState {
   collapsed?: string[];
   order?: string[];
   grants?: Array<[string, string[]]>;
+  /** Solo: a device moved or nested departments by hand since the last plan. */
+  edited?: true;
 }
 export interface DepartmentUndo {
   before: DepartmentState;
@@ -17,7 +19,9 @@ export interface DepartmentUndo {
   owner: string;
   renames: DepartmentPlan["renameTeams"];
 }
-export const revision = (state: DepartmentState) => createHash("sha256").update(JSON.stringify(state)).digest("hex");
+/** The one rule for "the departments changed", on a solo and an organization
+ * server. Folding is not a change: an undo keeps what is folded. */
+export const revision = ({ collapsed: _folded, ...state }: DepartmentState) => createHash("sha256").update(JSON.stringify(state)).digest("hex");
 
 export function projectDepartments(before: DepartmentState, plan: DepartmentPlan, fail: (message: string) => never): DepartmentState {
   const names = new Set(before.rows.map(row => row.name));

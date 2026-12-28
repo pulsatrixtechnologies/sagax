@@ -11,7 +11,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { readPublishedTeams, renamePublishedTeam, updatePublishedDepartments } from "../pages/published-teams.ts";
-import type { AppliedDepartmentPlan, DepartmentPlan } from "../../shared/team-setup.ts";
+import type { AppliedDepartmentPlan, DepartmentLayoutReport, DepartmentPlan } from "../../shared/team-setup.ts";
 import { EFFORT_LEVELS, type ModelSelection } from "../../shared/model-selection.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -46,6 +46,8 @@ const MAX_DEPARTMENT_PLANS = 20;
 const departmentPlansSchema = z.array(z.object({
   at: z.number().finite(),
   sections: z.array(z.string()),
+  previous: z.number().finite().optional(),
+  editedBy: z.array(z.string()).optional(),
   plan: z.object({
     renameTeams: z.array(z.object({ from: z.string(), to: z.string() })),
     deleteEmptyTeams: z.array(z.string()),
@@ -347,8 +349,24 @@ export function readDepartmentPlans(): AppliedDepartmentPlan[] {
 export function recordDepartmentPlan(plan: DepartmentPlan, now = Date.now()): void {
   const data = loadFile(true);
   const plans = data.departmentPlans ?? [];
-  const at = Math.max(now, (plans.at(-1)?.at ?? 0) + 1);
-  saveFile({ ...data, departmentPlans: [...plans, { at, plan, sections: data.sections }].slice(-MAX_DEPARTMENT_PLANS) });
+  const previous = plans.at(-1)?.at;
+  const at = Math.max(now, (previous ?? 0) + 1);
+  saveFile({ ...data, departmentPlans: [...plans, { at, plan, sections: data.sections, ...(previous === undefined ? {} : { previous }) }].slice(-MAX_DEPARTMENT_PLANS) });
+}
+
+/** A solo device holds its own layout, so it says when a person changed it by
+ * hand after the latest plan, or put it back. A report on an older plan is late. */
+export function reportDepartmentLayout({ at, device, edited }: DepartmentLayoutReport): void {
+  const data = loadFile(true);
+  const plans = data.departmentPlans ?? [];
+  const last = plans.at(-1);
+  if (!last || last.at !== at || Boolean(last.editedBy?.includes(device)) === edited) return;
+  const editedBy = [...(last.editedBy ?? []).filter(id => id !== device), ...(edited ? [device] : [])].slice(-50);
+  saveFile({ ...data, departmentPlans: [...plans.slice(0, -1), { ...last, editedBy }] });
+}
+
+export function departmentLayoutEdited(): boolean {
+  return Boolean(readDepartmentPlans().at(-1)?.editedBy?.length);
 }
 
 /** Solo plans keep briefs and defaults with the department, including on undo. */

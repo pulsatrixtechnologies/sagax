@@ -3,6 +3,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
+import { SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
+import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { createDepartmentAdapter } from "./department-adapter.ts";
 import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply, teamSetupRuleCandidate } from "./team-setup-requests.ts";
 import { canAccessTeam } from "../peers/peer-roster.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
@@ -956,6 +960,48 @@ describe("department review", () => {
       expect(undo.detail.split("\n").filter(line => line.includes("Empty") && !line.includes("→")))
         .toEqual([french ? "Recréer le département «\u00a0Empty\u00a0»" : 'Recreate department "Empty"']);
     }
+  });
+  it.each([
+    ["folding", { [SIDEBAR_COLLAPSED_SECTIONS_KEY]: ["section:Design"] }, true],
+    ["reordering", { [SIDEBAR_SECTION_ORDER_KEY]: ["section:Studio", "section:Design"] }, false],
+    ["nesting", { [SECTION_PARENTS_KEY]: { parents: { Studio: "Design" } } }, false],
+    ["renaming", { [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Design", items: [] }, { name: "Atelier", items: ["bot:Ada"] }] } }, false],
+    ["creating", { [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Design", items: [] }, { name: "Studio", items: ["bot:Ada"] }, { name: "Mine", items: [] }] } }, false],
+  ] as const)("on an organization server, %s by hand after a plan", async (_name, edit, undoable) => {
+    const text = (values: object) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, JSON.stringify(value)]));
+    let preferences: Record<string, string> = text({
+      [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }] },
+      [SECTION_PARENTS_KEY]: { parents: {} },
+      [SIDEBAR_SECTION_ORDER_KEY]: ["section:Work", "section:Empty", "section:Design"],
+      [SIDEBAR_COLLAPSED_SECTIONS_KEY]: ["section:Work", "section:Empty"],
+    });
+    const departments = createDepartmentAdapter({
+      store: { bots: [], groups: [], bot: () => ({}), group: () => ({}) } as never, computers: {} as never, owner: () => "ada", teams: () => [], settled: vi.fn(),
+      preferences: { get: () => ({ preferences }) as never, merge: (_owner, patch) => { preferences = { ...preferences, ...patch as Record<string, string> }; return {} as never; } },
+    });
+    const h = harness(undefined, { departments });
+    const propose = (input: unknown) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await h.resolve(propose(plan).requestId);
+    const waiting = propose({ reason: "Restore", undoDepartments: true });
+    preferences = { ...preferences, ...text(edit) };
+    const mine = preferences;
+    const result = (await h.resolve(waiting.requestId))?.result;
+    if (!undoable) {
+      expect(result).toMatchObject({ state: "cancelled", error: "Departments changed. Review a new plan." });
+      expect(preferences).toEqual(mine);
+      expect(() => propose({ reason: "Restore", undoDepartments: true })).toThrow("No unchanged department plan to undo");
+      return;
+    }
+    expect(result?.state).toBe("applied");
+    expect(JSON.parse(preferences[SIDEBAR_SECTION_ORDER_KEY]!)).toEqual(["section:Work", "section:Empty", "section:Design"]);
+    // Design as folded by hand, Work as unfolded, Empty as it was when removed.
+    expect(JSON.parse(preferences[SIDEBAR_COLLAPSED_SECTIONS_KEY]!)).toEqual(["section:Design", "section:Empty"]);
+  });
+  it("closes the card's text in the person's language", async () => {
+    const h = setup(true);
+    expect(h.propose().detail.split("\n").at(-1)).toBe("Le bot principal reprendra après ta décision.");
+    h.autoApply.mockReturnValue(true);
+    expect((await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan })).detail.split("\n").at(-1)).toBe("Le niveau d'approbation permet ce changement immédiat.");
   });
   it("titles an immediate undo as a restore", async () => {
     const h = setup(true);

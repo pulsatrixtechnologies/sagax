@@ -717,7 +717,7 @@ import {
   migrateSectionContextKeys,
   readDepartmentPlans, readSectionContext,
   readSections,
-  readTeamDefaults, recordDepartmentPlan,
+  readTeamDefaults, recordDepartmentPlan, reportDepartmentLayout,
   sectionContextKey,
   sectionContextLabel,
   sectionContextSystemPrompt,
@@ -31175,6 +31175,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     const key = teamStorageKeyForAuth(auth, section);
     return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0, settings: readTeamDefaults(key) !== null };
   },
+  reportLayout: sectionChannels ? undefined : reportDepartmentLayout,
   ...sectionDeletion({
     store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,
     ownedBy: (bot, owner) => samePerson(effectiveBotOwner(bot), owner),

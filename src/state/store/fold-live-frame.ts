@@ -1,5 +1,5 @@
 // Fold one SSE server frame into store actions (#1383 live stream).
-import { applyDepartmentPlans } from "@/lib/sidebar-preferences";
+import { applyDepartmentPlans } from "@/lib/department-plans";
 import { settleReplySelection } from "@/lib/kept-reply-selection";
 import { receiveListeningFrame } from "@/lib/listening/listening-session";
 import { startTransition } from "react";

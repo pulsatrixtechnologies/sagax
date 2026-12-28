@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from "vitest";
-import { applyDepartmentPlans, loadSectionOrder, saveSectionOrder, loadCollapsedSections, saveCollapsedSections } from "./sidebar-preferences";
+import { afterEach, expect, it, vi } from "vitest";
+import { applyDepartmentPlans, watchDepartmentLayout } from "./department-plans";
+import { loadSectionOrder, saveSectionOrder, loadCollapsedSections, saveCollapsedSections } from "./sidebar-preferences";
+import type { DepartmentLayoutReport } from "../../shared/team-setup";
 import { readSectionParents, writeSectionParents } from "./section-tree";
 
 afterEach(() => localStorage.clear());
 
 const plan = { revision: "first", renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Studio", "Design"] };
-const undo = { revision: "second", undoDepartments: true, renameTeams: [{ from: "Studio", to: "Work" }], deleteEmptyTeams: [], sectionOrder: ["Work", "Empty", "Design"] };
+const undo = { revision: "second", undoDepartments: true, restoreTeams: ["Empty"], renameTeams: [{ from: "Studio", to: "Work" }], deleteEmptyTeams: [], sectionOrder: ["Work", "Empty", "Design"] };
 const applied = { at: 1, plan, sections: [...plan.sectionOrder, "Root"] };
 const undone = { at: 2, plan: undo, sections: [...undo.sectionOrder, "Root"] };
 const before = { parents: { Work: "Root", Empty: "Work", Design: "Empty" } };
@@ -58,4 +60,90 @@ it("replays every plan a closed device missed, once and in order", () => {
   applyDepartmentPlans([applied]);
   applyDepartmentPlans([applied, later]);
   expect(loadCollapsedSections()).toEqual([]);
+});
+
+const handEdits: Array<[string, () => void]> = [
+  ["nesting", () => writeSectionParents({ parents: { ...readSectionParents().parents, Root: "Design" } })],
+  ["reordering", () => saveSectionOrder([...loadSectionOrder()].reverse())],
+];
+
+it.each(handEdits)("says %s by hand after a plan, and keeps it if an undo still arrives", async (_name, edit) => {
+  layout();
+  const reports: DepartmentLayoutReport[] = [];
+  const stop = watchDepartmentLayout(async report => { reports.push(report); });
+  applyDepartmentPlans([applied]);
+  await new Promise(resolve => setTimeout(resolve));
+  expect(reports).toEqual([]);
+  edit();
+  const tree = readSectionParents().parents;
+  const mine = loadSectionOrder();
+  await vi.waitFor(() => expect(reports).toMatchObject([{ at: 1, edited: true }]));
+  // Applied from elsewhere before the server heard it: only the names follow.
+  applyDepartmentPlans([applied, undone]);
+  const renamed = (name: string) => name === "Studio" ? "Work" : name;
+  expect(readSectionParents().parents).toEqual(Object.fromEntries(Object.entries(tree).map(([a, b]) => [renamed(a), renamed(b)])));
+  expect(loadSectionOrder()).toEqual(mine.map(key => key === "section:Studio" ? "section:Work" : key));
+  stop();
+});
+
+it("takes the report back when the person puts the departments back", async () => {
+  layout();
+  applyDepartmentPlans([applied]);
+  const send = vi.fn(async (_report: DepartmentLayoutReport) => {});
+  const stop = watchDepartmentLayout(send);
+  const was = loadSectionOrder();
+  saveSectionOrder([...was].reverse());
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  saveSectionOrder(was);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]![0]).toEqual({ ...send.mock.calls[0]![0], edited: false });
+  stop();
+});
+
+it("does not call folding a change, and an undo keeps what is folded", async () => {
+  layout();
+  applyDepartmentPlans([applied]);
+  const send = vi.fn(async () => {});
+  const stop = watchDepartmentLayout(send);
+  saveCollapsedSections(["section:Design"]);
+  await new Promise(resolve => setTimeout(resolve));
+  expect(send).not.toHaveBeenCalled();
+  applyDepartmentPlans([applied, undone]);
+  expect(readSectionParents()).toEqual(before);
+  expect(loadSectionOrder()).toEqual(order);
+  // Design as folded by hand, Work as unfolded, Empty as it was when removed.
+  expect(loadCollapsedSections()).toEqual(["section:Design", "section:Empty"]);
+  stop();
+});
+
+it("compares a reopened device with its own layout after the plans it missed", async () => {
+  layout();
+  const send = vi.fn(async () => {});
+  applyDepartmentPlans([applied]);
+  let stop = watchDepartmentLayout(send);
+  await new Promise(resolve => setTimeout(resolve));
+  expect(send).not.toHaveBeenCalled();
+  stop();
+  // Changed while the server was unreachable, then opened again.
+  saveSectionOrder([...loadSectionOrder()].reverse());
+  stop = watchDepartmentLayout(send);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ at: 1, edited: true })));
+  stop();
+});
+
+it("takes the departments as they are when the server dropped plans it missed", () => {
+  layout();
+  // "Work" was renamed twice; only the second rename is still listed.
+  const kept = { at: 9, previous: 8, sections: ["Atelier", "Design", "Root"],
+    plan: { revision: "x", renameTeams: [{ from: "Studio", to: "Atelier" }], deleteEmptyTeams: [], sectionOrder: [] } };
+  applyDepartmentPlans([kept]);
+  expect(loadSectionOrder()).toEqual(["section:Atelier", "builtin:bots", "section:Design", "section:Root"]);
+  expect(readSectionParents().parents).toEqual({});
+  expect(loadCollapsedSections()).toEqual([]);
+  // A device that applied the plan just before has no gap.
+  localStorage.clear();
+  writeSectionParents({ parents: { Design: "Studio" } });
+  localStorage.setItem("sagax.departmentOrderUndo.v1", JSON.stringify({ at: 8 }));
+  applyDepartmentPlans([kept]);
+  expect(readSectionParents().parents).toEqual({ Design: "Atelier" });
 });

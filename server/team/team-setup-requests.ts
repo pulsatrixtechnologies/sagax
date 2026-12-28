@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { Departments } from "./department-adapter.ts";
 import { projectDepartments, revision, type DepartmentUndo } from "./department-plan.ts";
 import { z } from "zod";
+import { undoCollapsed } from "../../shared/section-tree.ts";
 import { soulDiffLines } from "../../shared/line-diff.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { fitsOnOneLine, parseBotProfilePatch } from "../bots/bot-profile.ts";
@@ -340,7 +341,8 @@ export class TeamSetupRequestService {
       plan.sectionOrder = saved.before.rows.map(row => row.name);
       const kept = new Set(before.rows.map(row => saved.renames.find(({ to }) => to === row.name)?.from ?? row.name));
       plan.restoreTeams = plan.sectionOrder.filter(name => !kept.has(name));
-      return { before, next: saved.before, adapter, owner };
+      const collapsed = before.collapsed && undoCollapsed(before.collapsed, saved.before.collapsed, plan);
+      return { before, next: { ...saved.before, collapsed }, adapter, owner };
     }
     return { before, next: projectDepartments(before, plan, fail), adapter, owner };
   }
@@ -630,7 +632,7 @@ export class TeamSetupRequestService {
       }
       lines.push("Existing execution permissions are unchanged.");
     }
-    if (fr) lines.push(immediate ? "Le niveau d’approbation permet ce changement immédiat." : "Le bot principal reprendra après ta décision.");
+    if (request.departments) lines.push(words[immediate ? "approval.departments.immediate" : "approval.departments.resumes"]);
     else lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
     const undo = request.departments?.undoDepartments;
     const title = request.departments ? words[undo ? "approval.departments.undoTitle" : "approval.departments.title"]

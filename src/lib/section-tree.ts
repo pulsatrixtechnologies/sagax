@@ -162,7 +162,7 @@ function onStorage(event: StorageEvent) {
   notify();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeSectionParents(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1 && typeof window !== "undefined") window.addEventListener("storage", onStorage);
   return () => {
@@ -172,5 +172,5 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useSectionParents(): SectionParents {
-  return useSyncExternalStore(subscribe, readSectionParents, () => EMPTY_SECTION_PARENTS);
+  return useSyncExternalStore(subscribeSectionParents, readSectionParents, () => EMPTY_SECTION_PARENTS);
 }

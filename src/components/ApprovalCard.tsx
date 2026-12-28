@@ -554,6 +554,7 @@ function ApprovalReceipt({ message, bot, expanded = false }: { message: Message;
   // summary, the complete text and a skill's SKILL.md open under it.
   if (!open) {
     const done = settled === "allow" && !expired;
+    const refusedPlan = expired && Boolean(card.teamSetupRequest?.departments);
     return (
       <StepRow defaultOpen={expanded}
         testId="proposal-receipt"
@@ -563,12 +564,14 @@ function ApprovalReceipt({ message, bot, expanded = false }: { message: Message;
         keepLabel
         target={proposalTarget(card)}
         extra={byVoice}
+        // #11180: why the departments did not change, without opening the line
+        below={refusedPlan && heldNote ? <div data-refused-plan="" className="w-full min-w-0 pl-[19px] text-[12.5px] text-ink-secondary">{heldNote}</div> : undefined}
       >
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
             {!batchMany && <div className="text-ink">{proposalTitle}</div>}
             {body}
-            {insets}
+            {!refusedPlan && insets}
           </div>
         )}
       </StepRow>

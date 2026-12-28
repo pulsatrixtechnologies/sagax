@@ -17,7 +17,7 @@ vi.mock("@/lib/diagram-frame", () => ({
 
 const { SecretRequestCard } = await import("./SecretRequestCard");
 const { ApprovalFacts } = await import("./ApprovalFacts");
-const { approvalCardOutcome } = await import("./ApprovalCard");
+const { ApprovalCard, approvalCardOutcome } = await import("./ApprovalCard");
 const { WidgetMessage } = await import("./widget/WidgetMessage");
 const { ChartBlock } = await import("./ChartBlock");
 const { MermaidDiagram } = await import("./ChatMarkdown");
@@ -129,6 +129,17 @@ describe("the other conversation cards in French", () => {
     expect(outcome({}, { expired: true }, { state: "cancelled" })).toBe("Changements aux départements non appliqués");
     expect(outcome({}, { expired: true })).toBe("Expirée. Demande une nouvelle proposition");
     expect(outcome({}, { answered: "deny" })).toBe("Annulé");
+  });
+
+  it("shows why a department undo was refused without opening the receipt", async () => {
+    const text = "approval.departments.changed";
+    await show(createElement(ApprovalCard, { threadId: "thread", message: { id: "undo", role: "bot", kind: "options", at: 1, card: {
+      title: "", subtitle: "Ranger", options: [], requestId: "r", tool: "set_up_team", expired: true, held: en[text], heldCode: text,
+      teamSetupRequest: { departments: { undoDepartments: true }, operations: [], newTeams: [], result: { state: "cancelled" } },
+    } } as unknown as Message }));
+    expect(host.textContent).toContain("Changements aux départements non appliqués");
+    expect(host.textContent?.split(t(text))).toHaveLength(2);
+    expect(t(text)).not.toBe(en[text]);
   });
 
   it("words the buttons of a product, and leaves a label the bot wrote", async () => {

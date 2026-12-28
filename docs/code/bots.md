@@ -35,8 +35,16 @@ other team plans in between included.
 - Solo: sub-departments, folded state and order live on each device. The
   server keeps the last 20 applied plans in `section-contexts.json`
   (`recordDepartmentPlan`) and sends them in `GET /api/bots` and in the
-  `sections` frame; `applyDepartmentPlans` (`src/lib/sidebar-preferences.ts`)
+  `sections` frame; `applyDepartmentPlans` (`src/lib/department-plans.ts`)
   replays, once and in order, those the device has not applied.
+  A device that missed more than the server kept takes the current departments
+  instead, and drops the links and folds of names that are gone.
+- Undo has one rule on both, `revision` in `department-plan.ts`: departments
+  renamed, created, removed, moved or nested by hand since the plan refuse it,
+  and nothing is overwritten. Folding does not count, and an undo keeps what is
+  folded now. A solo device compares its own layout, after its missed plans,
+  with what the plan left there, and tells the server
+  (`PUT /api/sidebar-sections?layout=1`) when that changes.
 
 ## Edit several bots at once (2026-10-29)
 

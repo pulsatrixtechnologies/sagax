@@ -18607,6 +18607,8 @@
   "approval.departments.recreate": "Recreate department",
   "approval.departments.remove": "Remove empty department",
   "approval.departments.order": "Department order:",
+  "approval.departments.immediate": "This conversation's approval level applies this request in the current turn without another confirmation.",
+  "approval.departments.resumes": "After this decision the Primary Bot continues once with the result.",
   "approval.departments.changed": "Departments changed. Review a new plan.",
   "approval.departments.noUndo": "No unchanged department plan to undo"
 }

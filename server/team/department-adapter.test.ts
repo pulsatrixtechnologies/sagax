@@ -9,7 +9,7 @@ import { readSectionContext, writeSectionContext } from "../rooms/section-contex
 import { createUserPreferenceStore } from "../people/user-preferences.ts";
 import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
-import { readDepartmentPlans, recordDepartmentPlan } from "../rooms/section-context.ts";
+import { departmentLayoutEdited, readDepartmentPlans, recordDepartmentPlan, reportDepartmentLayout } from "../rooms/section-context.ts";
 import { createDepartmentAdapter } from "./department-adapter.ts";
 import { projectDepartments, revision } from "./department-plan.ts";
 
@@ -86,6 +86,8 @@ it("keeps solo plans in order for clients that were closed, across a restart and
   for (let i = 0; i < 30; i++) recordDepartmentPlan({ ...plan, revision: String(i) }, 5);
   expect(readDepartmentPlans()).toHaveLength(20);
   expect(readDepartmentPlans().at(-1)?.plan.revision).toBe("29");
+  // The oldest one kept says another came before it.
+  expect(readDepartmentPlans()[0].previous).toBe(readDepartmentPlans()[0].at - 1);
 });
 
 it("treats a folder that holds only deleted bots and rooms as empty", () => {
@@ -111,4 +113,23 @@ it("can still undo a department plan after another team plan", () => {
   expect(store.bot(chief.id)?.lastTeamSetupReceipt).toMatchObject({ requestId: "models", undo: { revision: "after" } });
   store.applyTeamSetup(request("undo", { departments: { ...plan, undoDepartments: true } }));
   expect(store.bot(chief.id)?.lastTeamSetupReceipt?.undo).toBeUndefined();
+});
+
+it("reads a solo device's hand changes as changed departments, until each device puts them back", () => {
+  const store = new Store(selection);
+  const chief = store.createBot({ section: "Work" });
+  const adapter = createDepartmentAdapter({ store, computers: computers(), owner: () => "", teams: () => [], settled: vi.fn() });
+  recordDepartmentPlan(plan, 5);
+  const left = revision(adapter.read(chief));
+  reportDepartmentLayout({ at: 4, device: "late", edited: true });
+  expect(revision(adapter.read(chief))).toBe(left);
+  reportDepartmentLayout({ at: 5, device: "one", edited: true });
+  reportDepartmentLayout({ at: 5, device: "two", edited: true });
+  reportDepartmentLayout({ at: 5, device: "one", edited: false });
+  expect(revision(adapter.read(chief))).not.toBe(left);
+  reportDepartmentLayout({ at: 5, device: "two", edited: false });
+  expect(revision(adapter.read(chief))).toBe(left);
+  reportDepartmentLayout({ at: 5, device: "one", edited: true });
+  recordDepartmentPlan(plan, 6);
+  expect(departmentLayoutEdited()).toBe(false);
 });

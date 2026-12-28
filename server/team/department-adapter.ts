@@ -1,6 +1,7 @@
 import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPersonalSections, serializePersonalSections } from "../../shared/personal-sections.ts";
 import { parseSectionParents, SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { departmentLayoutEdited } from "../rooms/section-context.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
@@ -64,7 +65,7 @@ export function createDepartmentAdapter(deps: {
 }): Departments {
   const { store, computers, preferences } = deps;
   if (!preferences) return {
-    read: () => store.soloDepartments(computers),
+    read: () => ({ ...store.soloDepartments(computers), ...(departmentLayoutEdited() ? { edited: true as const } : {}) }),
     write: (_, next, renames) => store.saveSoloDepartments(next, renames, computers),
     settled: deps.settled,
   };

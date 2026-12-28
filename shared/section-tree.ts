@@ -61,6 +61,13 @@ export function projectSectionTree(tree: SectionParents, plan: DepartmentPlan): 
   return tree;
 }
 
+/** An undo keeps what is folded now, whoever folded it. Only a department it
+ * creates again takes back the state it had. */
+export function undoCollapsed(current: string[], before: string[] = [], plan: DepartmentPlan): string[] {
+  const recreated = new Set((plan.restoreTeams ?? []).map(name => "section:" + name));
+  return [...new Set([...mapSectionKeys(current, plan), ...before.filter(key => recreated.has(key))])];
+}
+
 export function mapSectionKeys(keys: string[], plan: DepartmentPlan): string[] {
   const renamed = new Map(plan.renameTeams.map(({ from, to }) => ["section:" + from, "section:" + to]));
   const removed = new Set(plan.deleteEmptyTeams.map(name => "section:" + name));

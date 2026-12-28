@@ -69,6 +69,13 @@ export interface DepartmentPlan {
   revision: string;
 }
 
+/** What a solo device says about its own layout since the latest plan. */
+export interface DepartmentLayoutReport {
+  at: number;
+  device: string;
+  edited: boolean;
+}
+
 /** A plan the solo server applied. A client replays, in order, those later
  * than the last one it applied, so one that was closed catches up. */
 export interface AppliedDepartmentPlan {
@@ -77,4 +84,8 @@ export interface AppliedDepartmentPlan {
   plan: DepartmentPlan;
   /** Every department after the plan, in order. */
   sections: string[];
+  /** The plan before this one. A device that never applied it has a gap. */
+  previous?: number;
+  /** Devices whose departments were moved or nested by hand since the plan. */
+  editedBy?: string[];
 }

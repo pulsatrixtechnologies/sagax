@@ -264,3 +264,15 @@ export function cleanUserPreferences(input: unknown): UserPreferences {
   }
   return out;
 }
+
+export function parseStringList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
+      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
+    return [...new Set(parsed)].slice(0, 100);
+  } catch {
+    return [];
+  }
+}

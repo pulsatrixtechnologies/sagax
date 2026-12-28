@@ -551,6 +551,8 @@ export class TeamSetupRequestService {
     const lines = [fr ? request.reason : `Why: ${request.reason}`];
     if (request.departments) {
       const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments } = request.departments;
+      // ProposalBody separates its summary from expandable details at a blank line.
+      lines.push("");
       if (undoDepartments) lines.push(fr ? "Rétablir les départements et leur ordre." : "Restore the previous departments and their order.");
       for (const { from, to } of renameTeams) lines.push(`${fr ? "Renommer" : "Rename department"} ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
       for (const name of deleteEmptyTeams) lines.push(`${fr ? "Retirer le département vide" : "Remove empty department"} ${JSON.stringify(name)}`);

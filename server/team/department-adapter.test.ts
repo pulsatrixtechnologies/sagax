@@ -56,4 +56,6 @@ it("keeps the other person's same-named folders and automatic slots intact", () 
   expect(preferences.get(other).preferences).toMatchObject(prefs);
   adapter.write(chief, before, []);
   expect(preferences.get(owner).preferences).toMatchObject(prefs);
+  preferences.merge(owner, { [SIDEBAR_SECTION_ORDER_KEY]: "invalid" }, []);
+  expect(adapter.read(chief).order).toEqual([]);
 });

@@ -928,6 +928,8 @@ describe("department review", () => {
     const h = setup();
     const before = structuredClone(h.rows());
     const card = h.propose();
+    // The review card exposes the full plan only after a paragraph break.
+    expect(card.detail).toContain("Why: Tidy\n\nRename department");
     expect(card.detail).toContain("Studio");
     expect(card.detail).toContain("Empty");
     expect(h.departments.write).not.toHaveBeenCalled();

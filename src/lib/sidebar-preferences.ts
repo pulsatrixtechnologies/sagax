@@ -15,7 +15,7 @@ export const SIDEBAR_DENSITY_KEY = "openmausbot.sidebarDensity";
 export const SIDEBAR_WIDTH_KEY = "openmausbot.sidebarWidth";
 export const SIDEBAR_ATTENTION_PINNED_KEY = "openmausbot.sidebarAttentionPinned.v1";
 export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
-import { SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
+import { parseStringList, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
 export { SIDEBAR_SECTION_ORDER_KEY };
 /** The density to return to when the collapsed (icons) sidebar is expanded
  * again by dragging or double-clicking its edge. */
@@ -442,18 +442,6 @@ export function setUniversalPins(enabled: boolean): void {
 
 export function useUniversalPins(): boolean {
   return useSyncExternalStore(subscribeUniversalPins, loadUniversalPins, () => false);
-}
-
-function parseStringList(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
-      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
-    return [...new Set(parsed)].slice(0, 100);
-  } catch {
-    return [];
-  }
 }
 
 function loadStringList(

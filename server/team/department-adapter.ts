@@ -1,5 +1,5 @@
 import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPersonalSections, serializePersonalSections } from "../../shared/personal-sections.ts";
-import { MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -33,8 +33,7 @@ export function createDepartmentAdapter(deps: {
         })),
         sections: deps.teams(owner), viewerId: owner,
       });
-      const saved: unknown = JSON.parse(prefs[SIDEBAR_SECTION_ORDER_KEY] || "[]");
-      const order: string[] = Array.isArray(saved) ? saved.filter(key => typeof key === "string") : [];
+      const order = parseStringList(prefs[SIDEBAR_SECTION_ORDER_KEY] ?? null);
       const rank = (name: string) => {
         const index = order.indexOf("section:" + name);
         return index < 0 ? order.length : index;

@@ -849,7 +849,7 @@ describe("voice mode routes", () => {
     expect((await send(new Uint8Array([3, 0, 0, 0, 247, 7]))).status).toBe(200);
     const [audio, mime] = xai.transcribe.mock.calls[0]!;
     expect(mime).toBe("audio/wav");
-    expect([...audio.slice(44)]).toEqual([11, 0, 237, 255, 44, 0]);
+    expect(audio.subarray(44)).toEqual(new Uint8Array([11, 0, 237, 255, 44, 0]));
     expect((await send(new Uint8Array([4, 0, 0, 0, 247]))).status).toBe(400);
     const large = new Uint8Array(524292);
     large[2] = 16;

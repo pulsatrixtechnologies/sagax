@@ -79,6 +79,7 @@ export function defaultUiLayout(): LoadedLayout {
       keptTools: { order: defaultZoneOrder("keptTools"), hidden: [] },
       keptBulk: { order: defaultZoneOrder("keptBulk"), hidden: [] },
       keptRow: { order: defaultZoneOrder("keptRow"), hidden: [] },
+      pdfTools: { order: defaultZoneOrder("pdfTools"), hidden: [] },
       diagramTools: { order: defaultZoneOrder("diagramTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),

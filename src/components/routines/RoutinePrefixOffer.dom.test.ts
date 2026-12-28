@@ -62,6 +62,19 @@ afterEach(() => {
 const prefixed = [routine("r1", "[Reports] Morning"), routine("r2", "[Reports] Weekly"), routine("r3", "Loose")];
 
 describe("the Sort by prefix banner", () => {
+  it("returns trigger membership on Undo in the bot panel", async () => {
+    const undo = { botId: bot.id, folders: ["Reports"], routines: [], triggers: { folder: "Reports", ids: ["hook"] } };
+    const send = vi.fn(async (_url: string, _init: RequestInit) => json(200, { folders: [], routines: [], undo }));
+    vi.stubGlobal("fetch", send);
+    fixture.state.routineFolders = { [bot.id]: ["Reports"] };
+    await mount([]);
+    act(() => host.querySelector<HTMLButtonElement>("[data-routine-folder-more]")!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-routine-folder-action="delete"]')!.click());
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-routine-folder-undo]")!.click());
+    expect(JSON.parse(String(send.mock.calls.at(-1)?.[1].body))).toEqual({ action: "restore", botId: bot.id, undo });
+  });
+
   it("a failed try does not consume it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(500, { error: "boom" })));
     await mount(prefixed);

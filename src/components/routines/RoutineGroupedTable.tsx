@@ -15,6 +15,9 @@ import { Bot as BotIcon, ChevronLeft, ChevronRight, Folder, FolderInput, FolderP
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import type { WebhookTrigger } from "@/lib/webhooks";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
+import { TriggerRows } from "./TriggerFolder";
 import { BotAvatar } from "@/components/Avatar";
 import { MENU_ROW, MenuDivider, menuRow } from "@/components/menu-look";
 import { t } from "@/lib/i18n";
@@ -59,7 +62,8 @@ interface DeleteNotice { text: string; undos: RoutineFolderUndo[] }
 
 const settled = (runs: readonly RoutineRun[], routines: readonly Routine[]) => routines.filter((routine) => runs.some((run) => run.routineId === routine.id && run.status === "running")).length;
 
-export function RoutineGroupedTable({ groupBy, onCollapseChange, rows, allRoutines, runs, bots, ...shared }: Shared & {
+export function RoutineGroupedTable({ triggers = [], groupBy, onCollapseChange, rows, allRoutines, runs, bots, ...shared }: Shared & {
+  triggers?: readonly WebhookTrigger[];
   groupBy: Exclude<RoutineGroupBy, "none">;
   onCollapseChange?: (collapsed: Set<string>) => void;
   rows: readonly RoutineTableRow[];
@@ -82,7 +86,12 @@ export function RoutineGroupedTable({ groupBy, onCollapseChange, rows, allRoutin
   const byId = useMemo(() => new Map(rows.map((row) => [row.routine.id, row])), [rows]);
   const routines = useMemo(() => rows.map((row) => row.routine), [rows]);
   const byBot = useMemo(() => groupBy === "bot" ? groupRoutinesByBot(routines, bots, shared.viewerPrincipalId) : [], [groupBy, routines, bots, shared.viewerPrincipalId]);
-  const byFolder = useMemo(() => groupBy === "folder" ? groupRoutinesAcrossFolders(routines, bots, folderOrders, shared.viewerPrincipalId) : [], [groupBy, routines, bots, folderOrders, shared.viewerPrincipalId]);
+  const byFolder = useMemo(() => groupBy === "folder" ? groupRoutinesAcrossFolders([...routines, ...triggers], bots, folderOrders, shared.viewerPrincipalId)
+    .map(group => ({
+      folder: group.folder,
+      routines: group.routines.filter((item): item is Routine => !("endpointId" in item)),
+      hooks: group.routines.filter((item): item is WebhookTrigger => "endpointId" in item),
+    })) : [], [groupBy, routines, triggers, bots, folderOrders, shared.viewerPrincipalId]);
   const columns: ColumnsMode = groupBy === "bot" ? "folder" : "bot";
   const rowOf = (routine: Routine) => byId.get(routine.id)!;
   // A folder of the person's own bots that holds no routine at all is an empty block (nothing invisible), whatever a
@@ -101,7 +110,7 @@ export function RoutineGroupedTable({ groupBy, onCollapseChange, rows, allRoutin
     }
     return out;
   }, [groupBy, byFolder, bots, folderOrders, allRoutines]);
-  const folderBlocks = [...byFolder.filter((group) => group.folder !== null), ...emptyFolders.map((folder) => ({ folder, routines: [] as Routine[] })), ...byFolder.filter((group) => group.folder === null)];
+  const folderBlocks = [...byFolder.filter((group) => group.folder !== null), ...emptyFolders.map((folder) => ({ folder, routines: [] as Routine[], hooks: [] as WebhookTrigger[] })), ...byFolder.filter((group) => group.folder === null)];
   // The person's own bots only: a routine of another person's bot, shown in a wider scope, is never theirs to change.
   const own = useCallback((routine: Routine) => ownsRoutine(routine, bots, shared.viewerPrincipalId), [bots, shared.viewerPrincipalId]);
   const undo = async () => {
@@ -119,7 +128,7 @@ export function RoutineGroupedTable({ groupBy, onCollapseChange, rows, allRoutin
       {groupBy === "bot"
         ? byBot.map((group, index) => <BotBlock key={group.botId} first={index === 0} bot={bots.find((candidate) => candidate.id === group.botId)} rows={group.routines.map(rowOf)} allRoutines={allRoutines} runs={runs}
           order={folderOrders?.[group.botId] ?? []} collapsed={collapsed.has(botGroupKey(group.botId))} onToggle={() => toggle(botGroupKey(group.botId))} {...shared} />)
-        : folderBlocks.map((group, index) => <FolderBlock key={folderGroupKey(group.folder)} first={index === 0} folder={group.folder} rows={group.routines.map(rowOf)} allRoutines={allRoutines} runs={runs} bots={bots} folderOrders={folderOrders}
+        : folderBlocks.map((group, index) => <FolderBlock hooks={group.hooks} key={folderGroupKey(group.folder)} first={index === 0} folder={group.folder} rows={group.routines.map(rowOf)} allRoutines={allRoutines} runs={runs} bots={bots} folderOrders={folderOrders}
           own={own} onDeleted={setNotice} collapsed={collapsed.has(folderGroupKey(group.folder))} onToggle={() => toggle(folderGroupKey(group.folder))} {...shared} />)}
       {groupBy === "folder" && <NewFolderRow bots={bots} />}
     </div>
@@ -270,14 +279,16 @@ function KnownBotBlock({ className, bot, name, lead, rows, sorted, allRoutines, 
 
 /** One folder's block across the person's bots (a folder is a name; each bot keeps its own): its band, then its rows. Its menu
  * renames, pauses or deletes that folder in every one of the person's bots that has it, whatever a search or filter hides. */
-function FolderBlock({ first, folder, rows, allRoutines, runs, bots, folderOrders, own, onDeleted, collapsed, onToggle, ...shared }: Shared & {
-  first: boolean; folder: string | null; rows: RoutineTableRow[]; allRoutines: readonly Routine[]; runs: readonly RoutineRun[]; bots: readonly Bot[]; folderOrders: Readonly<Record<string, readonly string[]>> | undefined;
+function FolderBlock({ hooks, first, folder, rows, allRoutines, runs, bots, folderOrders, own, onDeleted, collapsed, onToggle, ...shared }: Shared & {
+  hooks: WebhookTrigger[]; first: boolean; folder: string | null; rows: RoutineTableRow[]; allRoutines: readonly Routine[]; runs: readonly RoutineRun[]; bots: readonly Bot[]; folderOrders: Readonly<Record<string, readonly string[]>> | undefined;
   own: (routine: Routine) => boolean; onDeleted: (notice: DeleteNotice) => void; collapsed: boolean; onToggle: () => void;
 }) {
   const routines = useMemo(() => rows.map((row) => row.routine), [rows]);
   const sorted = useMemo(() => [...rows].sort((a, b) => a.routine.name.localeCompare(b.routine.name)), [rows]);
   const { setMenu, close, portal, dispatch, onRowMenu, menuItems } = useRowMenu((routine) => orderedRoutineFolders(folderOrders?.[routine.botId] ?? [], []), bots, shared);
   const [renaming, setRenaming] = useState(false);
+  const position = usePiecePosition("triggerFolders");
+  const triggerRows = !collapsed && <TriggerRows hooks={hooks} bots={bots} />;
   const name = folder ?? t("routines.group.noFolder");
   // Every routine of this folder the person owns (not only the rows shown), and the person's bots that have it.
   const { scope, botIds } = useMemo(() => folder === null ? { scope: [], botIds: [] } : folderReach(folder, [...allRoutines, ...routines], bots, folderOrders, own), [folder, allRoutines, routines, bots, folderOrders, own]);
@@ -293,11 +304,13 @@ function FolderBlock({ first, folder, rows, allRoutines, runs, bots, folderOrder
     {renaming && folder !== null
       ? <div role="row" className="rounded-lg bg-inset px-3 py-1.5"><FolderNameInput initial={folder} label={t("routineFolders.renameLabel")} onCancel={() => setRenaming(false)}
         onSave={async (to) => { await renameFolderAcrossBots(dispatch, botIds, folder, to); setRenaming(false); }} /></div>
-      : <GroupBand data-routine-group-header={name} lead={<Folder size={16} data-routine-folder-icon="" />} name={name} count={rows.length} running={settled(runs, routines)} failing={routineGroupHealth(routines, runs).failing} collapsed={collapsed} onToggle={onToggle}
+      : <GroupBand data-routine-group-header={name} lead={<Folder size={16} data-routine-folder-icon="" />} name={name} count={rows.length + hooks.length} countLabel={hooks.length ? String(rows.length + hooks.length) : undefined} running={settled(runs, routines)} failing={routineGroupHealth(routines, runs).failing} collapsed={collapsed} onToggle={onToggle}
         menuLabel={editable ? t("routineFolders.folderMenu", { name }) : undefined} onMenu={editable ? (at, trigger) => setMenu({ kind: "band", x: at.x, y: at.y, trigger }) : undefined} />}
+    {position === "start" && triggerRows}
     <RoutineRowsCard>{(collapsed ? [] : sorted).map((row) => <RoutineRow key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "bot", menuItems)}
       renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}</RoutineRowsCard>
-    {!collapsed && folder !== null && rows.length === 0 && <div role="row"><div role="cell" data-routine-folder-empty="" className="py-2.5 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</div></div>}
+    {position === "end" && triggerRows}
+    {!collapsed && folder !== null && rows.length + hooks.length === 0 && <div role="row"><div role="cell" data-routine-folder-empty="" className="py-2.5 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</div></div>}
     {portal((_menu) => folder === null ? null : <>
       <button type="button" role="menuitem" autoFocus data-routine-folder-action="rename" className={menuRow("idle")} onClick={() => { close(false); setRenaming(true); }}><Pencil size={14} aria-hidden="true" />{t("routineFolders.rename")}</button>
       <button type="button" role="menuitem" data-routine-folder-action={anyOn ? "pause" : "resume"} className={menuRow("idle")}

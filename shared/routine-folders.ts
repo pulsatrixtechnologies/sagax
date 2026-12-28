@@ -108,6 +108,7 @@ export interface RoutineFolderUndo {
   botId: string;
   folders: string[];
   routines: RoutineFolderUndoEntry[];
+  triggers?: { folder: string; ids: string[] };
 }
 
 /** POST /api/routines/folders: one action on one bot's folders. */

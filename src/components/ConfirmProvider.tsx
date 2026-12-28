@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { t } from "@/lib/i18n";
@@ -23,6 +24,8 @@ export type ConfirmRequest = {
   tone?: ConfirmTone;
   icon?: ReactNode;
   extra?: ReactNode;
+  /** Focused on close when the control that asked is no longer in the page. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 /** Accepts a structured request, or a single title string (legacy message). */
@@ -117,6 +120,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           tone={pending.tone}
           icon={pending.icon}
           extra={pending.extra}
+          returnFocusRef={pending.returnFocusRef}
           onCancel={() => settle(false)}
           onConfirm={() => settle(true)}
         />

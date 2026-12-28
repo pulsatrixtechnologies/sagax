@@ -150,7 +150,7 @@ export interface BridgeOptions {
    * driver's helper), so the agent's connection stays up: calls that were
    * waiting are answered with `stopped`, and the next call starts a new child
    * past the same initialize handshake. Absent: the bridge ends with its child. */
-  respawn?: { stopped: string; deferredTools?: readonly unknown[] };
+  respawn?: { stopped: string; discover?: (method: string, params?: { protocolVersion?: string; uri?: string }) => unknown };
 }
 
 /** How long a call waits, in steps, for a dead child to come back before the
@@ -281,9 +281,9 @@ export function runMcpBridge(options: BridgeOptions): void {
     proc.stderr.pipe(process.stderr, { end: false });
     return proc;
   };
-  const deferredTools = respawn?.deferredTools;
-  if (deferredTools && !options.gate) throw new Error("Deferred computer tools require a control gate");
-  let child = deferredTools ? undefined : spawnChild();
+  const discover = respawn?.discover;
+  if (discover && !options.gate) throw new Error("Deferred computer tools require a control gate");
+  let child = discover ? undefined : spawnChild();
 
   const client = options.gate
     ? createControlClient({ url: options.gate.url, token: options.gate.token })
@@ -372,12 +372,10 @@ export function runMcpBridge(options: BridgeOptions): void {
     const frame = parseFrame(line);
     // Discovery must work while the container is stopped. Only a call
     // admitted by the gate below may replay initialize into a new driver.
-    if (deferredTools && childGone && frame?.method !== "tools/call") {
+    if (discover && childGone && frame?.method !== "tools/call") {
       if (frame?.method === "initialize") initializeParams = frame.params;
       if (frame?.id == null) return;
-      const result = frame.method === "initialize"
-        ? { protocolVersion: frame.params?.protocolVersion ?? "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: options.label, version: "1" } }
-        : frame.method === "tools/list" ? { tools: deferredTools } : undefined;
+      const result = discover(frame.method, frame.params);
       answer(toolLists.rewriteResponse(JSON.stringify({
         jsonrpc: "2.0", id: frame.id,
         ...(result ? { result } : { error: { code: -32601, message: "Method not found" } }),

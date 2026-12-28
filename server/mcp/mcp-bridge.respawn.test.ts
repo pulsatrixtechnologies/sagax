@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -196,8 +197,12 @@ describe("stoppedAnswer", () => {
 
 it.skipIf(process.platform === "win32").each([false, true])("discovers a deferred Local VM and connects only after control is granted (EOF on call=%s)", async endOnCall => {
   expect(linuxDriver.version).toBe(CUA_DRIVER_VERSION);
+  expect(linuxDriver.initialize.serverInfo.version).toBe(CUA_DRIVER_VERSION);
+  expect(linuxDriver.initialize.instructions).toBeTruthy();
+  expect(linuxDriver.resources).toHaveLength(11);
+  expect(linuxDriver.skills[0].resources).toHaveLength(11);
   const { home, log, helper } = bridgeHome(`
-    if (frame.method === "tools/list") send({ jsonrpc: "2.0", id: frame.id, result: { tools: ${JSON.stringify(linuxDriver.tools)} } });
+    if (frame.method === "tools/list") send({ jsonrpc: "2.0", id: frame.id, result: ${JSON.stringify({ ...linuxDriver.toolMetadata, tools: linuxDriver.tools })} });
     ${CRASHES}
   `);
   writeFileSync(join(home, "docker"), `#!/bin/sh\nexec "${process.execPath}" "${helper}"\n`, { mode: 0o700 });
@@ -211,9 +216,21 @@ it.skipIf(process.platform === "win32").each([false, true])("discovers a deferre
       SAGAX_CONTROL_TOKEN: "fixture",
     }, ["docker", "desktop", "/run/user/1000/test", "--defer"]);
     await initialize(1);
+    expect((await reply(1)).result).toEqual(linuxDriver.initialize);
+    write({ jsonrpc: "2.0", id: 6, method: "resources/list" });
+    expect((await reply(6)).result).toEqual({ resources: linuxDriver.resources });
+    write({ jsonrpc: "2.0", id: 7, method: "skills/list" });
+    expect((await reply(7)).result).toEqual({ skills: linuxDriver.skills });
+    for (const [i, { uri, size }] of linuxDriver.resources.entries()) {
+      write({ jsonrpc: "2.0", id: 10 + i, method: "resources/read", params: { uri } });
+      const { contents } = (await reply(10 + i)).result;
+      expect(contents[0].uri).toBe(uri);
+      const digest = "sha256:" + createHash("sha256").update(contents[0].text).digest("hex");
+      expect(linuxDriver.skills[0].resources).toContainEqual({ uri, size, digest });
+    }
     expect(existsSync(log)).toBe(false);
     write({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    const stopped = (await reply(2)).result.tools;
+    const stopped = (await reply(2)).result;
     call(3, "get_desktop_state");
     expect((await reply(3)).result.isError).toBe(true);
     expect(existsSync(log)).toBe(false);
@@ -227,9 +244,8 @@ it.skipIf(process.platform === "win32").each([false, true])("discovers a deferre
       return;
     }
     write({ jsonrpc: "2.0", id: 5, method: "tools/list" });
-    const running = (await reply(5)).result.tools;
-    expect(running).toHaveLength(65);
-    expect(stopped.length).toBe(running.length);
+    const running = (await reply(5)).result;
+    expect(running.tools).toHaveLength(65);
     expect(stopped).toEqual(running);
     expect(readFileSync(log, "utf8")).toMatch(/^start\ninitialize .*\ninitialized\n$/);
     bridge.stdin.end();

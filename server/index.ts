@@ -753,7 +753,9 @@ import {
 } from "./skills/native-skills.ts";
 import { isNativeSkillEnabled } from "./skills/native-skill-choices.ts";
 import { newBotDefaultsSchema } from "./bots/new-bot-defaults.ts";
-import { greetingLanguage, seedGreetingPatches } from "./bots/new-bot-greeting.ts";
+import { loadWelcome } from "./bots/welcome.ts";
+import { refreshSeedGreeting } from "./bots/refresh-seed-greeting.ts";
+import { greetingLanguage } from "./bots/new-bot-greeting.ts";
 import { SoloGoals, soloGoalSystemPrompt } from "./solo-goal.ts";
 import { soloGoalLineText, type SoloGoalLine } from "../shared/solo-goal-line.ts";
 import { relayAccountLabel } from "./run-with-engine.ts";
@@ -11755,11 +11757,13 @@ function contentOwnerOf(threadId: string): { owner: string; confidential: boolea
   const owner = task?.ownerPrincipalId ?? (bot && IDENTITY.kind === "perspicax" ? recordedBotOwner(bot) : undefined) ?? WORKSPACE_OWNER;
   return { owner, confidential: task?.confidential === true };
 }
+const serverWelcome = loadWelcome(DATA_DIR, process.env.SAGAX_WELCOME_FILE);
 const store = new Store(
   () => bootSelection,
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
   newBotApprovalMode, newBotGreetingLanguage,
   true,
+  serverWelcome,
 );
 storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
 if (utilityParentPort) store.watchBotWork(active => postDesktopPrivateMessage({ type: "sagax:bot-work", active }));
@@ -20592,7 +20596,7 @@ const graphTokens: GraphTokenSource = {
   }
 };
 const webhooks = new WebhookManager({
-  emit: broadcast,
+  emit: broadcast, foldersOf: (botId) => routines?.foldersOf(botId) ?? [],
   pollerCredentialsSet: (id) => {
     const poller = webhooks.automationTargetFor(id)?.source.poller;
     return poller ? triggerPollerCredentials.has(id, poller.kind === "ics" ? "url" : "password") : false;
@@ -25789,11 +25793,7 @@ function localizeSeedGreeting(botId: string, askedIn: string): null {
     if (!bot) return null;
     const saved = IDENTITY.kind === "perspicax" && bot.ownerUserId ? userPreferenceStore.get(bot.ownerUserId).preferences["omb-language"] : undefined;
     const language = greetingLanguage([saved, askedIn]);
-    const patches = seedGreetingPatches(store.messagesFor(bot.threadId), bot.name, language);
-    if (patches) {
-      store.patchMessage(bot.threadId, patches.greeting.id, { text: patches.greeting.text });
-      store.patchMessage(bot.threadId, patches.card.id, { card: patches.card.card });
-    }
+    refreshSeedGreeting(store, bot, language, serverWelcome);
   } catch (error) {
     console.warn(`[greeting] could not say the first greeting again: ${error instanceof Error ? error.message : String(error)}`);
   }

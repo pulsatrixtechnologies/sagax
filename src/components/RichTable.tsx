@@ -353,7 +353,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
         >
         <table dir={dir} className={cn("border-collapse text-[12.5px] text-ink", fit ? "w-full table-auto" : "w-max min-w-full")}>
-          {/* The head wears a name so rules after :has() end on a named element (#11017). */}
+          {/* The head and each title wear a name so a rule after :has() ends on a named element (#11017, #11005). */}
           <thead data-block-head>
             <tr ref={headRow}>
               {model.header.map((cell, column) => {
@@ -369,10 +369,12 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
                       !fit && "whitespace-nowrap",
                       align === "right" ? "text-end" : align === "center" ? "text-center" : "text-start",
                     )}
+                    data-block-title=""
                   >
                     <div className={fit ? "break-words [overflow-wrap:anywhere]" : undefined} style={fit ? { minWidth: minimums[column] } : undefined}>
                     <button
                       type="button"
+                      data-block-sort=""
                       onClick={() => setSort((current) => nextSort(current, column))}
                       title={t("rich.table.sort", { column: cell.text || String(column + 1) })}
                       className={cn(

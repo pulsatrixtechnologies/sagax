@@ -1,5 +1,6 @@
 // A clause spoken over POST /voice/stream never hangs the call: no answer,
 // or no next chunk, for SPEECH_STALL_MS errors the request (and aborts it).
+import { pcmWav } from "../../../shared/pcm-wav";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -88,6 +89,28 @@ describe("streamVoiceModeSpeech stalls", () => {
 });
 
 describe("transcribeVoiceMode", () => {
+  it("compresses a minute of speech and retries the original WAV only on HTTP 415", async () => {
+    vi.stubGlobal("location", { origin: "https://legacy.example" });
+    const samples = new Int16Array(960000);
+    samples.set([1000, -1000, 1000, -1000]);
+    const wav = new Blob([pcmWav(samples, 16000)], { type: "audio/wav" });
+    const uploads: Blob[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      uploads.push(init.body as Blob);
+      return uploads.length === 1 ? new Response("", { status: 415 }) : Response.json({ text: "hello" });
+    }));
+    expect(await transcribeVoiceMode("b-1", wav, "fr")).toBe("hello");
+    expect(uploads[0]!.type).toBe("audio/x-ima-adpcm");
+    expect(uploads[0]!.size).toBe(480004);
+    expect([...new Uint8Array(await uploads[0]!.slice(0, 6).arrayBuffer())]).toEqual([0, 166, 14, 0, 247, 247]);
+    expect(uploads[1]).toBe(wav);
+    await transcribeVoiceMode("b-2", wav, "fr");
+    expect(uploads[2] === wav).toBe(true);
+    vi.stubGlobal("location", { origin: "https://current.example" });
+    await transcribeVoiceMode("b-2", wav, "fr");
+    expect(uploads[3]!.type).toBe("audio/x-ima-adpcm");
+  });
+
   it("an upload with no answer is aborted after its timeout", async () => {
     vi.useFakeTimers();
     let signal: AbortSignal | undefined;

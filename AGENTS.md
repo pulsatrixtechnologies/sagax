@@ -6,31 +6,31 @@ Nested `AGENTS.md` wins in its directory.
 
 ## How to add to this file
 
-- Per domain, end each 1-2 line rule with date and issue `(2026-11-10, #3292)`.
+- Per domain, end each one- or two-line rule with date and issue: `(2026-11-10, #3292)`.
 - Keep dated sections, fix logs and history in PRs and issues.
 - Update rules in place. Avoid conflicts.
 - `scripts/testing/agents-md.guard.test.ts` checks rules and size.
 
 ## Precedence
 
-- Conflicts follow the owner's standing rules, then recency. Ask the owner about ties (2026-11-10, #3292).
-- These rules override `docs/code/`. Fix conflicting descriptions (2026-11-10, #3292).
+- Conflicts: owner's standing rules first, then newest text. Ask the owner if unresolved (2026-11-10, #3292).
+- These rules override `docs/code/`. Fix conflicting descriptions there (2026-11-10, #3292).
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
 ## Where work goes
 
-- Work only in `pulsatrixtechnologies` repos. No upstream PR, issue or push.
+- Only `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
-- The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
+- Public repo: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
-- A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+- Business features go in `business/`, Apple app features in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
 ## Issues, labels, milestones
 
 - Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
 - One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
-- Security reports are handled privately (#9938).
+- Handle security reports privately (#9938).
 
 ## Checks and tests
 
@@ -59,6 +59,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Design
 
+- PDF viewer: print all pages. Customize can hide or move Print (2026-12-27, #11187).
 - Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
@@ -115,6 +116,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Routines
 
+- Folder Undo restores routines and triggers (2026-12-28, #10583).
 - Keep awake covers local bots at work on battery (2026-12-27, #11205).
 - Customize can show the hidden calendar and hide waits or check-backs separately (2026-12-27, #9814).
 - Routines report only in their bot's one conversation (2026-10-29).
@@ -145,14 +147,15 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Capabilities
 
-- One resolved list per bot feeds every screen; add fields, never rename one without saying so in the PR (2026-10-30).
+- One resolved list per bot feeds all screens. Add fields. Disclose renames in the PR (2026-10-30).
 - No Capabilities tab in the bot panel: the resolved list lives in Plugins > Installed (2026-11-01).
 - References past the prompt budget are named with their route, never dropped; never restore the plugin scanner's silent 40-file cutoff (2026-10-31, #3295).
 - A person's or a bot's root never goes through the installation bridge (2026-11-01).
-- A person and a bot's owner manage their own plugins, skills and connections without an admin permission (2026-10-30).
-- A bot reaches every connector of the person from its own turn; another engine is never a relay to a connector (#3356).
-- An outward connector card offers Always allow like every card (#3294).
-- A bot receives only the plugin skills of the products its Perspicax connection serves it; one place, never a filter per engine (2026-11-20, #5105).
+- People and bot owners manage their own plugins, skills and connections without admin rights (2026-10-30).
+- Skill pages and bot lists share assignments, separate from approval (2026-12-27, #11167).
+- Bots reach all their person's connectors directly on their turn. Never relay via another engine (#3356).
+- Outward connector cards offer Always allow like all cards (#3294).
+- Give bots plugin skills only for products their Perspicax connection serves them. Filter once across engines (2026-11-20, #5105).
 
 ## Voice
 
@@ -161,9 +164,9 @@ Nested `AGENTS.md` wins in its directory.
 - A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
+- Compress transcription turns. Remember WAV fallback per server for the session (2026-12-27, #11179).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
-- Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
-- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).
+- Apple Watch cards: an unknown template still shows its title (`docs/code/voice.md`, 2026-12-08, #6826).
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers
@@ -185,8 +188,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Bots
 
-- One undoable Primary Bot plan renames and reorders departments and removes empty ones (2026-12-27, #11180).
-- One server-checked team plan sets several bots' backup AIs (2026-12-27, #11166).
+- One team plan sets multiple bots' backup AIs after server checks (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).

@@ -35,7 +35,9 @@ export function validateCommandAllowlistCandidate(value: unknown): CommandAllowl
     throw invalid("The working directory must be an absolute path without parent-directory segments.");
   }
   // On Windows, `\work` is rooted but still depends on the current drive.
-  if (process.platform === "win32" && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+(?:[\\/]|$))/.test(cwd)) {
+  // The sandbox runs in a fixed Linux directory regardless of the host.
+  const sandbox = cwd === "/workspace" && typeof providerInstanceId === "string" && providerInstanceId.endsWith(SANDBOX_COMMAND_SUFFIX);
+  if (!sandbox && process.platform === "win32" && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+(?:[\\/]|$))/.test(cwd)) {
     throw invalid("The working directory must include its drive or network share.");
   }
   if (typeof providerInstanceId !== "string" || !providerInstanceId || providerInstanceId.trim() !== providerInstanceId ||

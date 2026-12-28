@@ -28,8 +28,8 @@ import {
   refreshOpenCodeModelCache,
   SELF_REFRESH_SETTLE_MS,
 } from "./opencode-go-refresh.ts";
-import { disableOpenCodeAutomations, parseJsonc } from "./opencode-config.ts";
-import { parseVersionTriple, versionFromProbe } from "./helpers.ts";
+import { configureOpenCodeV2, parseJsonc } from "./opencode-config.ts";
+import { parseVersionTriple, versionAtLeast, versionFromProbe } from "./helpers.ts";
 import { titleCaseModelId } from "../../contracts.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
@@ -90,12 +90,12 @@ function localModelRecord(record: Record<string, unknown>): boolean {
 }
 
 /** Whether a model costs nothing to run: Zen's own price when `models
- * --verbose` reported one on this catalog, else the `-free` suffix. */
+ * --verbose` reported one on this catalog, else a separated `free` suffix. */
 export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
   const prices = catalog && catalogPrices.get(catalog);
   if (prices?.free.includes(id)) return true;
   if (prices?.paid.includes(id)) return false;
-  return /(?:^|[-_/])free$/iu.test(id);
+  return /(?:^|[-_/:])free$/iu.test(id);
 }
 
 /** The model Sagax runs when nobody chose one, or when the chosen one is
@@ -450,7 +450,7 @@ export async function discoverOpenCodeModels(
   // lock held.
   const listing = settleMs ? environment : { ...environment, OPENCODE_DISABLE_MODELS_FETCH: "1" };
   // OpenCode 2+ would run its own automations from a discovery session too.
-  if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(cli, listing))) disableOpenCodeAutomations(listing);
+  if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(cli, listing))) configureOpenCodeV2(listing);
   const probeSession = () => probeOpenCodeSession(cli, listing, undefined, DISCOVERY_TIMEOUT_MS, settleMs);
   const readMetadata = () => runOpenCodeModelsVerbose(cli, listing).then(parseOpenCodeModels);
   let [session, verbose] = await Promise.allSettled([probeSession(), readMetadata()]);
@@ -901,12 +901,13 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   statusLog: { path: openCodeLogPath, parse: parseOpenCodeLogLine, shared: true },
   credentialEnv: ["OPENCODE_API_KEY", ...OPENCODE_PROVIDER_ENV],
   selectModel: { configId: "model" },
-  // A retired id (x-preview-f-free, the Ox Alpha preview) or none at all:
-  // the catalog default when this session offers it, else the session's own.
-  fallbackModel: (sessionConfig, catalogDefault) => {
+  // Keep recovery for retired free previews and empty picks. For paid or
+  // unknown models let OpenCode confirm the exact choice before prompting.
+  fallbackModel: (sessionConfig, catalogDefault, wanted, catalog) => {
+    if (wanted && !isFreeOpenCodeModel(wanted, catalog)) return null;
     const offered = offeredModels(sessionConfig, "model");
     if (catalogDefault && offered.includes(catalogDefault)) return catalogDefault;
-    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current) || null;
+    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog) || null;
   },
   modelVariants: true,
   resolveTurnModel: (model, env) => model ? ensureOpenCodeInjectModel(model, env) : model,
@@ -914,7 +915,8 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   // OpenCode 2.6+ schedules its own automations unless the config says false;
   // 1.x rejects unknown keys, so the version decides before the child starts.
   resolveCommand: async (env, config) => {
-    if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(config.cli, env))) disableOpenCodeAutomations(env);
+    const version = parseVersionTriple(await probeOpenCodeVersion(config.cli, env) ?? "");
+    if (version && version[0] >= 2) configureOpenCodeV2(env, versionAtLeast(version, [2, 3, 0]));
     return { command: config.cli };
   },
   applyAccess: opencodeApplyAccess,

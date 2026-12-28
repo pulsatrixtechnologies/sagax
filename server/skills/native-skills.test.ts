@@ -109,3 +109,13 @@ describe("skills the engine loads by itself", () => {
     expect(nativeSkills(claude, { claudeUserSkills: false, cwd, home: HOME })).toEqual([]);
   });
 });
+
+it("expands a queued native command under the turn clock without losing the clock", () => {
+  plant(SHARED, "review");
+  const skills = nativeSkills(claude, { claudeUserSkills: false, cwd: join(TASK_WORKSPACES_DIR, "bot-y", "main"), home: HOME });
+  const line = "/review invoices";
+  const prompt = `[Current time: noon]\n\n${line}`;
+  const expanded = expandNativeSkillCommand(prompt, skills, undefined, line);
+  expect(expanded).toContain("[Current time: noon]\n\nThe user ran your review skill");
+  expect(expanded).toContain("Request: invoices");
+});

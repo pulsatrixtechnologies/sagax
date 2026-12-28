@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { BOTTOM_FOLLOW_THRESHOLD } from "@/lib/bottom-follow";
+import { composerFloor } from "@/lib/composer-floor";
 import type { Message } from "@/state/store";
 
 const blocked = '[inert], [aria-hidden="true"], [hidden]';
@@ -19,8 +20,9 @@ const modalOverlay = "[data-modal-overlay]";
 // moment, and a pane carried to its new end in that moment never gave it back
 // (#10796).
 const drawer = '[data-sidebar-layout="drawer"], [data-drawer-scrim]';
-/** What says nothing of a card's own place in the chat. */
-const passesOver = (candidate: Element) => Boolean(candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
+/** The detail sheet still answers through its row. Probe behind it so
+ * opening it never transfers a waiting approval to the floating reminder. */
+const passesOver = (candidate: Element) => Boolean(candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
 
 // The overlay mounts and unmounts while the chat stays mounted, so its
 // presence is watched on its own: the cards behind it are painted but must
@@ -181,10 +183,13 @@ function onScreen(element: HTMLElement, aside = false) {
   // height is the pane's, whichever copy has the card, so this never turns back
   const request = element.querySelector<HTMLElement>("[data-request-text]");
   if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
+  // The dock paints over the thread even where it lets pointer events
+  // through. A hit at the centre alone can miss a covered answer (#10936).
+  const floor = composerFloor(element) ?? Infinity;
   const inert = group.hasAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {
-    return Array.from(buttons).every((button) => button.contains(hit(button, aside)));
+    return Array.from(buttons).every((button) => button.getBoundingClientRect().bottom <= floor && button.contains(hit(button, aside)));
   } finally {
     if (inert) group.setAttribute("inert", "");
   }
@@ -202,8 +207,10 @@ function freeWithoutStrip(element: HTMLElement) {
   const below = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
   const fall = overlay.getBoundingClientRect().height - Math.max(0, below);
   if (fall <= 0) return true;
+  const floor = composerFloor(element) ?? Infinity;
   return Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)")).every((button) => {
-    const { left, top, width, height } = button.getBoundingClientRect();
+    const { left, top, bottom, width, height } = button.getBoundingClientRect();
+    if (bottom + fall > floor) return false;
     const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
       .find((candidate) => !passesOver(candidate) && !candidate.closest(strip));
     return !over || viewport.contains(over);
@@ -229,9 +236,10 @@ function returnsWithoutStrip(element: HTMLElement) {
   const fall = Math.min(viewport.scrollTop, view.bottom - log.bottom);
   const buttons = Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)"));
   if (fall <= BOTTOM_FOLLOW_THRESHOLD || !buttons.length || buttons[0]!.getBoundingClientRect().top >= view.top) return false;
+  const floor = Math.min(view.bottom, composerFloor(element) ?? Infinity);
   return buttons.every((button) => {
-    const { left, top, width, height } = button.getBoundingClientRect();
-    if (top + fall < view.top || top + height + fall > view.bottom) return false;
+    const { left, top, bottom, width, height } = button.getBoundingClientRect();
+    if (top + fall < view.top || bottom + fall > floor) return false;
     const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
       .find((candidate) => !passesOver(candidate) && !candidate.closest(strip));
     return !over || viewport.contains(over);
@@ -258,6 +266,7 @@ function holdsFocus(element: HTMLElement) {
 
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
+  if (element.querySelector('[data-approval-detail][aria-expanded="true"]')) return true;
   if (holdsFocus(element)) return true;
   if (returnsWithoutStrip(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;

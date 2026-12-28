@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureInsights, resetInsightsForTest, trackAnswerCopied, trackFeatureUsed } from "./insights";
+import { configureInsights, resetInsightsForTest, trackActionTaken, trackAnswerCopied, trackAnswerShared, trackFeatureUsed } from "./insights";
 
 const sent = (): Array<{ url: string; body: unknown }> =>
   vi.mocked(globalThis.fetch).mock.calls.map(([url, init]) => ({
@@ -62,6 +62,34 @@ describe("the insights client sends the catalog batch", () => {
     expect(typeof events[0]!.v).toBe("string");
     // no person, no thread, no text, no time on the wire
     expect(Object.keys(events[0]!).sort()).toEqual(["d", "n", "s", "v"]);
+  });
+
+  it("sends a shared answer and a taken action with no payload at all", async () => {
+    configureInsights({ features: { productInsights: true } });
+    trackAnswerShared();
+    trackActionTaken();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const events = (sent()[0]!.body as { events: Array<Record<string, unknown>> }).events;
+    expect(events.map((event) => event.n)).toEqual(["answer.shared", "action.taken"]);
+    for (const event of events) {
+      expect(event.d).toBeUndefined();
+      // the count only: no text, no thread, no person, no time on the wire
+      expect(Object.keys(event).sort()).toEqual(["n", "s", "v"]);
+    }
+  });
+
+  it("notes a share and an action once per page load, and none while the flag is off", async () => {
+    configureInsights({ features: { productInsights: false } });
+    trackAnswerShared();
+    trackActionTaken();
+    configureInsights({ features: { productInsights: true } });
+    trackAnswerShared();
+    trackActionTaken();
+    trackAnswerShared();
+    trackActionTaken();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const events = (sent()[0]!.body as { events: Array<{ n: string }> }).events;
+    expect(events.map((event) => event.n)).toEqual(["answer.shared", "action.taken"]);
   });
 
   it("notes a feature once per page load and copies once", async () => {

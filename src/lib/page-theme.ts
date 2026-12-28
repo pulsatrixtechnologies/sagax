@@ -82,7 +82,7 @@ function pageFrameVars(from: WidgetThemeTokens): string {
   const xl = safeTokenValue(from["--radius-xl"]) ?? "0.75rem";
   const unit = spacingUnitPx(from);
   const steps = [1, 2, 3, 4, 5, 6, 8, 10, 12].map((step) => `--space-${step}:${Number((unit * step).toFixed(3))}px`).join(";");
-  return `--radius:${lg};--radius-card:${xl};--radius-lg:${lg};--radius-xl:${xl};--radius-sm:${lg};${steps}`;
+  return `--radius:${lg};--radius-card:${xl};${steps}`;
 }
 
 /** Unlayered, and only while the page wears the application style: the

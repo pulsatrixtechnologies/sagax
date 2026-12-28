@@ -55,7 +55,7 @@ export function VoiceModeBarAlerts({
         </div>
       )}
       {(note || notice) && !refusal && (
-        <div className={cn("my-1 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12.5px]", note ? "bg-warning/10 text-warning" : "bg-raised/60 text-ink-secondary")} role={note ? "alert" : "status"}>
+        <div className={cn("my-1 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12.5px]", note ? "bg-warning/10 text-ink" : "bg-raised/60 text-ink-secondary")} role={note ? "alert" : "status"}>
           <span>{note ?? notice}</span>
           {note && noteRetry && (
             <button type="button" onClick={onRetry} className="shrink-0 rounded-full border border-warning/40 px-2.5 py-0.5 text-[12px] hover:bg-warning/10">

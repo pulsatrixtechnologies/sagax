@@ -20,7 +20,7 @@ import * as tar from "tar";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { isStoreId } from "./store-id.ts";
 import { readBackupMetadata, TAG_BYTES } from "./backup/workspace-backup-metadata.ts";
-import { writeFileAtomic } from "./atomic.ts";
+import { isAtomicSaveTemp, writeFileAtomic } from "./atomic.ts";
 import { confidentialPageIds, confidentialPagePath, confidentialResearchCopy } from "./backup/confidential-research-backup.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
@@ -700,8 +700,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         if (!prefix && !inline && excluded(name)) { reconnect.path(name); continue; }
         if (!prefix && current && name === "bots.json") continue;
         const path = prefix ? `${prefix}/${name}` : inline ? "bots.json" : name;
-        // At-rest replacement files never enter backups.
-        if (isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
+        // At-rest replacements and a save's temp file never enter a backup.
+        if (isAtRestTemp(name) || isAtomicSaveTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
         if (excludedWorkspaceAuthPath(path)) { reconnect.path(path); continue; }
@@ -722,8 +722,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         if (confidentialBackupPath(path, confidential, confidentialAttachments) || confidentialPagePath(path, keptPages)) continue;
         if (confidentialEngineSessionPath(path, engineKeys)) continue;
         if (!validRelative(path)) throw new Error("A workspace filename cannot be safely restored on supported platforms.");
-        let source = join(directory, name);
-        let stat = lstatSync(source);
+        let source = join(directory, name), stat = lstatSync(source, { throwIfNoEntry: false });
+        if (!stat) continue;
         // an engine database is copied as a scrubbed snapshot (below), which
         // already holds what its journal committed
         const sidecarOf = engineKeys.size || forgotten ? databaseSidecarOf(path) : null;
@@ -1805,5 +1805,5 @@ export function removeWorkspaceBackupJob(dataDir: string, id: string): void {
  * rules as the export walk (cloud-move.ts sizes a move with it). Symbolic
  * links are the caller's to skip. */
 export function omittedFromWorkspaceBackup(path: string): boolean {
-  return excluded(path.split("/")[0]) || excludedWorkspaceAuthPath(path) || ephemeralWorkspaceTokenPath(path) || redownloadedOrgLibraryPath(path) || restoredLibraryIndexPath(path) || liveDataEnginePath(path) || confidentialDataScopePath(path) || savedSignInPath(path) || disposableEngineHomePath(path);
+  return excluded(path.split("/")[0]) || isAtomicSaveTemp(path) || excludedWorkspaceAuthPath(path) || ephemeralWorkspaceTokenPath(path) || redownloadedOrgLibraryPath(path) || restoredLibraryIndexPath(path) || liveDataEnginePath(path) || confidentialDataScopePath(path) || savedSignInPath(path) || disposableEngineHomePath(path);
 }

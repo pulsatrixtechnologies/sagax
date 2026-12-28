@@ -10,7 +10,7 @@ import { ZONE_REGISTRY } from "@/lib/ui-layout/registry";
 import type { LocaleKey } from "@/locales";
 import { useStoreDispatch } from "@/state/store-selector";
 import { ASK_CARD_SURFACE, ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskSettledLine } from "./AskCard";
-import { TrayTick } from "./approvals/InboxTrayCard";
+import { TrayTick } from "./approvals/TrayTick";
 import { BlockActions } from "./BlockActions";
 import { FileGlyph } from "./bot-settings/LibraryGlyph";
 import { UiMovableBlock, useUiCustomize } from "./ui-customize";

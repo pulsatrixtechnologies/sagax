@@ -1,12 +1,15 @@
 /** Isolated gallery for headless screenshots of the Team map page (the org
  * chart). Neutral fictional bots and teams; a mocked fetch answers the page's
  * reads so nothing connects. Not shipped in the app.
- * ?width=<px>&height=<px>&lang=<code>&skin=<id>&bots=24|60&dialog=computers or ?profile=1 */
+ * ?width=<px>&height=<px>&lang=<code>&skin=<id>&bots=24|60&dialog=computers or ?profile=1
+ * &empty=1 adds teams for Add > Remove empty teams, with Customize around the page */
 import { StrictMode, useEffect, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
 import { PersonaEditorModal } from "../components/persona/PersonaEditorModal";
 import { TeamMapPage } from "../components/TeamMapPage";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { ConfirmProvider } from "../components/ConfirmProvider";
 import { loadLocale } from "../lib/i18n";
 import { isProfilePage } from "../lib/profile-views";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -80,6 +83,11 @@ const profileBots = [
 const profilePairs: typeof smallPairs = [["ada", "nimbus", 6, false], ["nimbus", "orion", 2, true]];
 const data = profile ? { bots: profileBots, pairs: profilePairs } : count > 30 ? large() : { bots: small, pairs: smallPairs };
 const sections = [...new Set(data.bots.map((item) => item.section ?? "").filter(Boolean))];
+const empty = params.get("empty") === "1";
+let extras = empty ? ["North", "South", "Handbook"] : [];
+sections.push(...extras);
+const occupancy = () => Object.fromEntries([...sections.filter((name) => !["North", "South", "Handbook"].includes(name)), ...extras]
+  .map((name) => [name, name === "Handbook" ? { instructions: true } : {}]));
 const state: AppState = { ...initialState, bots: data.bots, sections } as AppState;
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);
@@ -92,6 +100,11 @@ window.fetch = async (input, init) => {
       collaborations: [], queued: [{ sourceBotId: "echo", targetBotId: "fjord", reason: "Escalate the backup failure" }],
       running: [{ sourceBotId: "atlas", targetBotId: "boreas", threadId: "boreas-thread" }, { sourceBotId: "boreas", targetBotId: "echo", threadId: "echo-thread" }, { sourceBotId: "juno", targetBotId: "kestrel", threadId: "kestrel-thread" }],
     });
+  }
+  if (empty && url.includes("/api/sidebar-sections?empty=1")) {
+    const removed = init?.method === "DELETE" ? extras.filter((name) => name !== "Handbook") : [];
+    extras = extras.filter((name) => !removed.includes(name));
+    return json({ sections: Object.keys(occupancy()), occupancy: occupancy(), removed });
   }
   if (url.includes("/api/auth/session")) return json({ kind: "session", id: "s", label: "Mac", scopes: ["client", "admin"], expiresAt: 1 });
   if (url.includes("/api/remote-hosts")) return json({ available: true, hosts: profile ? [
@@ -134,6 +147,19 @@ function MorphGallery() {
 
 const host = profile ? (await import("../components/my-profile/MyProfileHost")).MyProfileHost : null;
 
+/** The page under the app's one Customize entry, as the shell mounts it. */
+function EmptyTeamsGallery() {
+  const [current, dispatch] = useReducer(reducer, state);
+  return (
+    <ConfirmProvider><UiCustomizeProvider>
+      <BotEditorStore value={{ ...value, state: current, dispatch }}>
+        <main className="app-content-frame relative flex h-dvh min-w-0 flex-col bg-app"><TeamMapPage /></main>
+        <UiCustomizeChrome /><UiCustomizeContextMenu />
+      </BotEditorStore>
+    </UiCustomizeProvider></ConfirmProvider>
+  );
+}
+
 function ProfileGallery() {
   const Host = host!;
   const [current, dispatch] = useReducer(reducer, state, (initial) => reducer({
@@ -153,7 +179,7 @@ function ProfileGallery() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {params.has("morph") ? <MorphGallery /> : profile ? <ProfileGallery /> : <BotEditorStore value={value}>
+    {empty ? <EmptyTeamsGallery /> : params.has("morph") ? <MorphGallery /> : profile ? <ProfileGallery /> : <BotEditorStore value={value}>
       <div data-gallery-sample="team-map" className="flex overflow-hidden bg-app text-ink" style={{ width, height }}>
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
           <TeamMapPage /><OpenComputers />

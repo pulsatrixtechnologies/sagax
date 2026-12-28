@@ -245,3 +245,12 @@ it("refreshes the open board for a direct selection edit and closes it on deleti
   w.pages.forgetPerson("pr_ada");
   expect(w.live.isOpen("board:" + w.pageId, "pr_ada")).toBe(false);
 });
+
+it("refuses a new shape even when a selection names its prospective id", async () => {
+  const w = await drawn();
+  const result = await w.call("pr_bo", "POST", "board", {
+    selection: ["extra"], operations: [create("extra", 1)],
+  });
+  expect(result.body).toMatchObject({ statuses: ["conflict"], revision: 2 });
+  expect(w.open().read(w.pageId)).toMatchObject({ board: { revision: 2 } });
+});

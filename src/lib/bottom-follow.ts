@@ -49,8 +49,8 @@ interface BottomFollowScroller {
 }
 
 /** Glide while a live reply is on screen and the reader has not asked for less motion. */
-export function smoothBottomFollow(streaming: string | undefined, reduced: boolean): boolean {
-  return Boolean(streaming) && !reduced;
+export function smoothBottomFollow(streaming: boolean, reduced: boolean): boolean {
+  return streaming && !reduced;
 }
 
 /** Closes a gap under the snap share in about a second, then stops on the last line. */
@@ -60,7 +60,7 @@ const SNAP_SHARE = 0.75;
 
 interface Chase {
   pos: number;
-  seen: number;
+  before?: number;
   frames: number;
   raf: number;
 }
@@ -84,39 +84,38 @@ export function haltBottomChase(scroller: object): void {
   chases.delete(scroller);
 }
 
-function land(scroller: BottomFollowScroller): void {
+function land(scroller: BottomFollowScroller, height = scroller.scrollHeight): void {
   haltBottomChase(scroller);
-  scroller.scrollTo({ top: scroller.scrollHeight });
+  scroller.scrollTo({ top: height });
 }
 
 function glide(scroller: BottomFollowScroller & { scrollTop: number; clientHeight: number }, chase: Chase): void {
   const step = () => {
     const current = chases.get(scroller);
     if (!current) return;
-    const max = scroller.scrollHeight - scroller.clientHeight;
-    if (Math.abs(scroller.scrollTop - current.seen) > 1) {
+    const height = scroller.scrollHeight;
+    const max = height - scroller.clientHeight;
+    // Check the previous write with this frame's read, before writing again.
+    const top = scroller.scrollTop;
+    if (top === current.before) {
+      land(scroller, height);
+      return;
+    }
+    if (Math.abs(top - current.pos) > 1) {
       chases.delete(scroller);
       return;
     }
     const remain = max - current.pos;
-    if (remain <= 0.5 || current.frames >= MAX_CHASE_FRAMES) {
-      land(scroller);
+    const move = Math.min(remain, Math.max(devicePixel(), remain / CHASE_RATE));
+    // Land instead of taking a last small step and then scrolling again.
+    if (remain - move <= 0.5 || current.frames >= MAX_CHASE_FRAMES) {
+      land(scroller, height);
       return;
     }
-    const move = Math.min(remain, Math.max(devicePixel(), remain / CHASE_RATE));
-    const before = scroller.scrollTop;
+    current.before = top;
     current.pos += move;
     scroller.scrollTop = current.pos;
-    if (scroller.scrollTop === before) {
-      land(scroller);
-      return;
-    }
-    current.seen = scroller.scrollTop;
     current.frames += 1;
-    if (max - current.pos <= 0.5) {
-      land(scroller);
-      return;
-    }
     current.raf = raf(step);
   };
   chase.raf = raf(step);
@@ -133,17 +132,10 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
     land(scroller);
     return true;
   }
-  if (typeof scroller.scrollTop !== "number" || typeof scroller.clientHeight !== "number") {
-    haltBottomChase(scroller);
-    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-    return true;
-  }
-  const laidOut = scroller as BottomFollowScroller & { scrollTop: number; clientHeight: number };
-  const max = laidOut.scrollHeight - laidOut.clientHeight;
-  const gap = max - laidOut.scrollTop;
   const existing = chases.get(scroller);
   if (existing) {
-    if (Math.abs(laidOut.scrollTop - existing.seen) > 1) {
+    const top = scroller.scrollTop;
+    if (top !== existing.before && Math.abs((top ?? 0) - existing.pos) > 1) {
       haltBottomChase(scroller);
       return true;
     }
@@ -151,12 +143,20 @@ export function followBottomGrowth(scroller: BottomFollowScroller, following: bo
     existing.frames = 0;
     return true;
   }
+  if (typeof scroller.scrollTop !== "number" || typeof scroller.clientHeight !== "number") {
+    haltBottomChase(scroller);
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+    return true;
+  }
+  const laidOut = scroller as BottomFollowScroller & { scrollTop: number; clientHeight: number };
+  const height = laidOut.scrollHeight;
+  const gap = height - laidOut.clientHeight - laidOut.scrollTop;
   if (gap > laidOut.clientHeight * SNAP_SHARE) {
-    land(laidOut);
+    land(laidOut, height);
     return true;
   }
   if (gap <= 0.5) return true;
-  const chase: Chase = { pos: laidOut.scrollTop, seen: laidOut.scrollTop, frames: 0, raf: 0 };
+  const chase: Chase = { pos: laidOut.scrollTop, frames: 0, raf: 0 };
   chases.set(scroller, chase);
   glide(laidOut, chase);
   return true;
@@ -204,6 +204,12 @@ export function useBottomFollowResize(
     let settled = read();
     const paneChanged = () => scroller.clientWidth !== settled.width || scroller.clientHeight !== settled.height;
     const settle = () => {
+      // The glide measures its target on the next frame. Its own scroll and
+      // resize events need only record that the reader is still in transit.
+      if (followingRef.current && chases.has(scroller)) {
+        settled = { width: scroller.clientWidth, height: scroller.clientHeight, top: scroller.scrollTop, atEnd: false };
+        return;
+      }
       settled = read();
     };
     // A resize reaches the rows and the message box over a few frames, each one

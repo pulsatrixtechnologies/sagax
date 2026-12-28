@@ -200,6 +200,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       ...(engineCommand ? { harnessCommand: { name: engineCommand.command.name, args: engineCommand.args, ...(engineCommand.command.path ? { path: engineCommand.command.path } : {}) } } : {}),
       ...(state.recalled && !state.warmOnly && !engineCommand ? { recalled: state.recalled } : {}),
       images: modelImages,
+      ...(state.resolvedAudio?.length ? { audios: state.resolvedAudio } : {}),
       // #5089: a Heavy expert asks for everything, and the server refuses it (server/heavy-team.ts)
       approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId))),
       approvalModeNow: () => (heavyExpert ? "ask" : liveApprovalMode(state.bot, state.threadId, state.commsDepth > 0)),

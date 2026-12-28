@@ -44,6 +44,19 @@ describe("markdownToPlainText", () => {
   it("drops a rich fence the caller names", () => {
     expect(markdownToPlainText("Voici.\n```widget\n<div>x</div>\n```", { isRichFence: (info) => info.trim() === "widget" })).toBe("Voici.");
   });
+
+  // An empty fence is the opener and its closer on the next line. The closer
+  // is not code, and the sentence after it is what a list shows.
+  it.each([
+    ["```\n```\nThe answer is 42", "The answer is 42"],
+    ["```\n```", ""],
+    ["```ts\n```\n**See** [report](https://example.com/report).", "See report."],
+    ["before\r\n~~~js\r\n  ~~~~\r\n_after_", "before after"],
+    ["~~~\n~~~\n**between**\n~~~\n**literal**\n~~~", "between **literal**"],
+    ["````\n```\n**literal**\n````\n**after**", "``` **literal** after"],
+  ])("closes an empty fence before the next line in %j", (input, expected) => {
+    expect(markdownToPlainText(input)).toBe(expected);
+  });
 });
 
 describe("clipAtWord", () => {
@@ -63,6 +76,10 @@ describe("plainPreviewLine", () => {
     const line = plainPreviewLine(CAPTURE_MARKDOWN, 140);
     expect(line).not.toMatch(/\||---|\*\*/);
     expect(line).toContain("Source : Nova");
+  });
+
+  it("keeps the sentence after an empty code block", () => {
+    expect(plainPreviewLine("```\n```\nThe answer is 42", 80)).toBe("The answer is 42");
   });
 });
 

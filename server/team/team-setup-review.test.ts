@@ -27,7 +27,7 @@ const create = (name: string, fields: Record<string, unknown> = {}): TeamSetupOp
 describe("a member applies team setup on their own bots (#1058)", () => {
   it("lets the owner create bots beside their Primary Bot and change their own bots' profile and model", () => {
     expect(memberTeamSetupRefusal(request([create("Ana"), create("Ben"), create("Cy")]), context())).toBeNull();
-    expect(memberTeamSetupRefusal(request([{ action: "update", botId: "mine", fields: { title: "Writer", modelSelection: selection, section: "Ops" } }]), context())).toBeNull();
+    expect(memberTeamSetupRefusal(request([{ action: "update", botId: "mine", fields: { title: "Writer", fallback: [selection], modelSelection: selection, section: "Ops" } }]), context())).toBeNull();
   });
 
   it("lets the owner create a team, change the Primary Bot role among their bots and delete their own bot (2026-10-26)", () => {

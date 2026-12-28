@@ -65,6 +65,9 @@ test("Windows recovers inherited empty DACLs and still validates the original le
     const recordPath = join(dir, recordName);
     const oldRecord = JSON.parse(readFileSync(recordPath, "utf8"));
     assert.equal(lease.release(), true);
+    // The released SQLite lock would also inherit the empty DACL. Let
+    // acquire recreate it under the restored policy before reading the lease.
+    rmSync(`${recordPath}.lock`, { force: true });
     const sid = ps("[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value").trim();
     execFileSync(join(system, "icacls.exe"), [dir, "/grant:r", `*${sid}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]);
     execFileSync(join(system, "icacls.exe"), [dir, "/inheritance:r"]);

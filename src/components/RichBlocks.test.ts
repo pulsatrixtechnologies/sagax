@@ -126,6 +126,10 @@ describe("chart", () => {
     const done = render('```chart\n{"type":"bar","labels":["Mon","Tue"],"series":[{"name":"A","data":[1,2]}]}\n```');
     expect(done).toContain('viewBox="0 0 640 280"');
     expect(done).not.toContain("aspect-[640/280]");
+    // Reading clientWidth lays out the SVG before its narrow viewBox is set.
+    // A shorter first layout clamps the scroll position away from the end.
+    expect(live).toContain("min-h-[200px]");
+    expect(done).toMatch(/<svg[^>]*role="img"[^>]*min-h-\[200px\]/);
   });
 
   it("offers the same numbers as a table", () => {

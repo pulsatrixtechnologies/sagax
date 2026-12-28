@@ -11,6 +11,8 @@ export interface TeamSetupFields {
   cwd?: string;
   section?: string;
   modelSelection?: ModelSelection;
+  /** Existing bots only. An empty list clears the ordered backups. */
+  fallback?: Array<{ instanceId: string; model: string }>;
   chiefOfStaff?: boolean;
 }
 

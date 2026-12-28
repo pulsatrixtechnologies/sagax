@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { useConfirm } from "../ConfirmProvider";
@@ -58,8 +59,9 @@ export type UiCustomizeApi = {
   selected: UiSelection | null;
   save: () => void;
   cancel: () => void;
-  /** Opens ConfirmDialog; on confirm resets draft (and persisted on save path via resetDefaults). */
-  requestReset: () => void;
+  /** Opens ConfirmDialog; on confirm resets draft (and persisted on save path via resetDefaults).
+   * `returnFocusRef` gets the focus back when the bar was redrawn meanwhile. */
+  requestReset: (returnFocusRef?: RefObject<HTMLElement | null>) => void;
   /** Persist defaults immediately and leave mode (after confirm). */
   resetAndLeave: () => void;
   hide: (zoneId: ZoneId, id: string) => void;
@@ -155,12 +157,13 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setActive(false);
   }, [home]);
 
-  const requestReset = useCallback(() => {
+  const requestReset = useCallback((returnFocusRef?: RefObject<HTMLElement | null>) => {
     void confirm({
       title: t("ui.customize.resetConfirm.title"),
       body: t("ui.customize.resetConfirm.body"),
       confirmLabel: t("ui.customize.resetConfirm.confirm"),
       tone: "neutral",
+      returnFocusRef,
     }).then((ok) => {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.

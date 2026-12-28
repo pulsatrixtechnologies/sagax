@@ -1,9 +1,11 @@
 import { storedAttachmentSize, readStoredAttachment } from "../attachments/attachment-reader.ts";
 import type { SendTurnInput } from "../contracts.ts";
 
+import type { ChatAudioPart } from "./chat-audio.ts";
+
 export interface ChatImagePart { type: "image_url"; image_url: { url: string } }
 export interface ChatTextPart { type: "text"; text: string }
-export type ChatContentPart = ChatTextPart | ChatImagePart;
+export type ChatContentPart = ChatTextPart | ChatImagePart | ChatAudioPart;
 const IMAGE_BYTES = 20 * 1024 * 1024;
 const MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 export const CHAT_IMAGE_BUDGET = 32 * 1024 * 1024;
@@ -13,7 +15,7 @@ export function chatImageBudget() {
   let used = 0;
   return (parts: string | ChatContentPart[] | null) => {
     if (!Array.isArray(parts)) return;
-    const added = parts.reduce((total, part) => total + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+    const added = parts.reduce((total, part) => total + (part.type === "image_url" ? part.image_url.url.length : part.type === "input_audio" ? part.input_audio.data.length : 0), 0);
     if (used + added > CHAT_IMAGE_BUDGET) throw new Error("Turn image budget exceeded (32 MiB encoded); screenshot cannot be retained. An operation may already have taken effect; inspect its state before retrying.");
     used += added;
   };

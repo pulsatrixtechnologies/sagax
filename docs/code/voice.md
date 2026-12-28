@@ -865,6 +865,12 @@ config at its new id. Tests: `scripts/voice-probe/probe.test.ts`.
 
 ## Voice notes, microphone choice, logs and feedback (2026-10-16)
 
+- Whole 16 kHz mono PCM turns for `/voice/transcribe` travel as 64 kbit/s
+  IMA ADPCM on the web and Apple clients. The server checks the decoded
+  size before expanding to WAV for the selected provider. HTTP 415 from an
+  older server prompts one retry with the original WAV. Later turns to that
+  server use WAV directly for the rest of the session. Streaming audio,
+  local playback and the attached recording keep their original formats.
 - Voice notes (+ > Record a voice note, `src/components/useVoiceNoteRecorder.ts`,
   `src/lib/voice-note.ts`): a 16 kHz WAV from the window's own microphone,
   uploaded through `/api/files` like any audio file (`<attached-file>`, name
@@ -948,6 +954,12 @@ for that bot, xAI or OpenAI (`WatchTalk.offersHold`: `available` of
 credits included). The watch has no speech recognizer of its own (no Speech
 framework on watchOS). Tests: `ios/Tests/CompanionCoreTests/WatchTalkTests.swift`.
 Debug captures: `-watch-demo chat -watch-demo-talk <step>`.
+
+## Apple Watch cards (2026-12-08, #6826)
+
+The watch draws what a bot or the phone fills, in a stack in front of the
+kept bot's hub, in that bot's accent. An unknown template still shows its
+title.
 
 ## Apple Watch: the inbox is a card stack, the wait shows typing (2026-12-08, #6915)
 

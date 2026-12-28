@@ -45,7 +45,7 @@ export function Composer({
   onRetryLast,
   suggestions,
 }: ComposerProps) {
-  const session = useComposerSession({ profile, group, members });
+  const session = useComposerSession({ profile, group, members, pageCover: aboutPage !== undefined });
   const { bot, threadId } = session;
   const acceptsPinnedAnswer = pinnedFreeTextQuestion(session.pinned.current) !== null;
 

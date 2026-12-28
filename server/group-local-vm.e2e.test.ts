@@ -874,7 +874,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
     }
   }, 45_000);
 
-  it.each(["direct", "room"])("starts a stopped VM only at a %s routine's first gated call", async kind => {
+  it.each(["direct", "room", "screenless"])("defers startup until a desktop action in a %s routine", async kind => {
     const { bots, group } = await room();
     vmState({ containers: ["shared"], stopped: ["shared"] });
     const { routine } = await api("POST", "/api/routines", {
@@ -888,11 +888,20 @@ describe("Group Local VM ownership on the real isolated server", () => {
       const actions = () => JSON.parse(readFileSync(stateFile, "utf8")).actions ?? [];
       expect(actions()).toEqual([]);
       expect(mounted.args).toContain("--defer");
-      expect((await check(mounted)).held).toBe(false);
-      expect((await check(mounted)).held).toBe(false);
+      if (kind === "screenless") {
+        writeFileSync(finishFile, "finish");
+        await until(() => api("GET", "/api/routines"), result =>
+          result.runs.find((item: { id: string }) => item.id === run.id)?.status === "completed");
+        expect(actions()).toEqual([]);
+        return;
+      }
+      const first = await check(mounted);
+      expect(first.held, first.blockedReason).toBe(false);
+      expect(await check(mounted)).toMatchObject({ held: false });
       expect(actions()).toEqual([{ action: "start", target: "shared" }]);
     } finally {
-      await api("POST", `/api/routine-runs/${run.id}/cancel`);
+      writeFileSync(finishFile, "finish");
+      await idle(bots[0].id);
       await api("DELETE", `/api/routines/${routine.id}`);
     }
   }, 60_000);

@@ -52,6 +52,7 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      teamMenu: { order: defaultZoneOrder("teamMenu"), hidden: [] },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
       inbox: { order: defaultZoneOrder("inbox"), hidden: [] },
       appForm: { order: defaultZoneOrder("appForm"), hidden: [] },

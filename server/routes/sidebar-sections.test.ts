@@ -14,6 +14,7 @@ function deps(over: Partial<SidebarSectionsRouteDeps> = {}): SidebarSectionsRout
     bot: (id) => (id === "b1" ? bot : undefined),
     assertTeamComputerChangeIdle: () => undefined,
     teamComputerForSection: () => undefined,
+    sectionOccupied: () => false,
     deleteSection: (_section, _auth) => null,
     renameSection: (_section, _next, _auth) => null,
     updateTeamMembers: () => ({ ok: true, bots: [bot] }),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Loader2, Puzzle, Monitor, MonitorSmartphone, Network, Plus, Save, Users, X } from "lucide-react";
+import { BookOpen, Loader2, Puzzle, Monitor, MonitorSmartphone, Network, Plus, Save, Trash2, Users, X } from "lucide-react";
 
 import { api, type Bot } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
@@ -35,7 +35,11 @@ import { readableError } from "@/lib/plain-error";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { EMPTY_PERSONAL_SECTIONS, personalSectionNames, usePersonalSections, withPersonalSections } from "@/lib/personal-sections";
 import { orderSectionTree, useSectionParents } from "@/lib/section-tree";
-import { deleteTeam, moveBotToTeam, type TeamWriteContext } from "@/lib/team-writes";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "./ui-customize";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import type { LocaleKey } from "@/locales";
+import { zoneComponent } from "@/lib/ui-layout/registry";
+import { deleteEmptyTeams, emptyTeams, deleteTeam, moveBotToTeam, type TeamWriteContext } from "@/lib/team-writes";
 import { viewerActorId } from "@/lib/viewer";
 
 interface SectionContextResponse {
@@ -195,7 +199,8 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
   );
 }
 
-function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, onComputer, onLocalVm }: {
+function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, onComputer, onLocalVm, onRemoveEmpty }: {
+  onRemoveEmpty?: () => void;
   canEditTeams: boolean;
   ownComputers: boolean;
   localVm: boolean;
@@ -206,8 +211,21 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
 }) {
   const profile = useProfileLook();
   const action = usePageActionButton();
+  const zone = useUiZoneProps("teamMenu");
+  const customize = useUiCustomize();
+  const layout = useUiLayout();
+  const { order } = (customize.active ? customize.draft : layout).zones.teamMenu;
+  const actions = new Map([
+    ["create", canEditTeams && { Icon: Users, run: onCreate }],
+    ["import", canEditTeams && { Icon: Puzzle, run: onImport }],
+    ["computer", ownComputers && { Icon: MonitorSmartphone, run: onComputer }],
+    ["vm", localVm && { Icon: Monitor, run: onLocalVm }],
+    ["removeEmpty", canEditTeams && onRemoveEmpty && { Icon: Trash2, run: onRemoveEmpty }],
+  ]);
+  const visible = order.filter(id => actions.get(id));
   const menu = useRef<HTMLDetailsElement>(null);
   useDismissMenus(profile ? [menu] : []);
+  if (!visible.length) return null;
   const close = () => {
     menu.current?.querySelector("summary")?.focus();
     menu.current?.removeAttribute("open");
@@ -216,11 +234,21 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
     <details ref={menu} data-team-map-add="" className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
       onKeyDown={profile ? undefined : (event) => { if (event.key === "Escape") close(); }}>
       <summary aria-label={t("teamMap.addAria")} className={action}><Plus size={15} /> {t("common.add")}</summary>
-      <div role="menu" aria-label={t("teamMap.addAria")} className={profile ? PAGE_MENU_IN_PAGE : cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")} onClick={close}>
-        {canEditTeams && <button type="button" role="menuitem" className={MENU_ROW} onClick={onCreate}><MenuGlyph><Users size={16} /></MenuGlyph>{t("team.create")}</button>}
-        {canEditTeams && <button type="button" role="menuitem" data-team-map-import-plugin="" className={MENU_ROW} onClick={onImport}><MenuGlyph><Puzzle size={16} /></MenuGlyph>{t("pluginTeam.menu")}</button>}
-        {ownComputers && <button type="button" role="menuitem" data-team-map-unattended="" className={MENU_ROW} onClick={onComputer}><MenuGlyph><MonitorSmartphone size={16} /></MenuGlyph>{t("teamMap.unattendedComputer")}</button>}
-        {localVm && <button type="button" role="menuitem" className={MENU_ROW} onClick={onLocalVm}><MenuGlyph><Monitor size={16} /></MenuGlyph>{t("teamMap.localVm")}</button>}
+      <div {...zone} role="menu" aria-label={t("teamMap.addAria")} className={profile ? PAGE_MENU_IN_PAGE : cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")}>
+        {visible.map(id => {
+          const action = actions.get(id);
+          if (!action) return null;
+          const label = t(zoneComponent("teamMenu", id)!.labelKey as LocaleKey);
+          return (
+            <UiMovable key={id} zoneId="teamMenu" id={id} list={visible} inertContent label={label}>
+              <button type="button" role="menuitem" className={MENU_ROW} onClick={() => { close(); action.run(); }}
+                data-team-map-import-plugin={id === "import" ? "" : undefined}
+                data-team-map-unattended={id === "computer" ? "" : undefined}>
+                <MenuGlyph><action.Icon size={16} /></MenuGlyph>{label}
+              </button>
+            </UiMovable>
+          );
+        })}
       </div>
     </details>
   );
@@ -316,6 +344,8 @@ export function TeamMapPage() {
       })
       .sort((a, b) => order(a) - order(b));
   }, [bots, personal, sectionParents, state.sections, state.groups, viewerId, orgMode]);
+  const empty = emptyTeams(personal ? personal.sections.filter(row => !row.items.length).map(row => row.name) : state.sections ?? [],
+    laidOut.bots, laidOut.groups, hostAnswer.hosts);
   const writeContext: TeamWriteContext = { orgMode, dispatch, viewerId, bots: state.bots, serverSections: state.sections ?? [] };
   const pairs = useMemo(() => buildTeamMapPairs(bots, snapshot), [bots, snapshot]);
   // The lead on top of the chart is the viewer's own Primary Bot.
@@ -384,6 +414,10 @@ export function TeamMapPage() {
           {!profile && ownComputers && <button onClick={() => setAddingComputer(true)} aria-label={t("settings.group.computers")} aria-haspopup="dialog" data-team-map-computers="" className={PAGE_HEADER_BUTTON}><Monitor size={16} /></button>}
           {(canEditTeams || ownComputers || (profile && localVm)) && <TeamMapAdd
             canEditTeams={canEditTeams} ownComputers={ownComputers} localVm={localVm}
+            onRemoveEmpty={empty.length ? () => {
+              setError(null);
+              void deleteEmptyTeams(writeContext, empty).catch(cause => setError(teamMapMutationError(cause)));
+            } : undefined}
             onCreate={() => setTeamEditor({})}
             onImport={() => { setTeamEditor(null); setPluginImport(true); }}
             onComputer={() => setAddingComputer(true)}

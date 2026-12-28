@@ -21,6 +21,7 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "teamMenu",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
   "waitingActions", "appForm", "inbox",

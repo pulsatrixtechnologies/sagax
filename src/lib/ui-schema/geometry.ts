@@ -4,6 +4,7 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  teamMenu: { create: [4, 4, 240, 32], import: [4, 36, 240, 32], computer: [4, 68, 240, 32], vm: [4, 100, 240, 32], removeEmpty: [4, 132, 240, 32] },
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
   inbox: { requests: [8, 0, 404, 312], messages: [8, 318, 404, 88], work: [8, 412, 404, 64], empty: [8, 0, 404, 64] },
   appForm: {

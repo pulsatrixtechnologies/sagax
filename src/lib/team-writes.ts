@@ -136,6 +136,33 @@ export async function deleteTeam(context: TeamWriteContext, name: string): Promi
   editSectionParents((tree) => removeFromSectionTree(tree, name));
 }
 
+type Placement = { section?: string | null };
+
+export function emptyTeams(names: readonly string[], ...placements: (readonly Placement[])[]): string[] {
+  const occupied = new Set(placements.flatMap(rows => rows.map(row => row.section?.trim())));
+  return names.filter(name => !occupied.has(name));
+}
+
+export async function deleteEmptyTeams(context: TeamWriteContext, names: string[]): Promise<void> {
+  if (!names.length) return;
+  const path = "/api/sidebar-sections?empty=1";
+  const request = (sections: string[]) => ({ method: "DELETE", body: JSON.stringify({ sections }) });
+  let removed: string[];
+  if (context.orgMode) {
+    const targets = new Set(names);
+    const current = readPersonalSections() ?? EMPTY_PERSONAL_SECTIONS;
+    removed = current.sections.filter(row => !row.items.length && targets.has(row.name)).map(row => row.name);
+    editPersonalSections(prefs => ({ ok: true, prefs: { sections: prefs.sections.filter(row => !removed.includes(row.name)) } }));
+    const shared = removed.filter(name => context.serverSections.includes(name));
+    if (shared.length) echo(context, path, request(shared));
+  } else {
+    const answer = await api<ServerAnswer & { removed: string[] }>(path, request(names));
+    applied(context, answer);
+    removed = answer.removed;
+  }
+  if (removed.length) editSectionParents(tree => removed.reduce(removeFromSectionTree, tree));
+}
+
 /** Adds and removes bots of a team (removed ones go back to Unassigned). */
 export async function setTeamBots(context: TeamWriteContext, section: string, addBotIds: readonly string[], removeBotIds: readonly string[]): Promise<string | null> {
   if (context.orgMode) {

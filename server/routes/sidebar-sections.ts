@@ -26,6 +26,7 @@ export interface SidebarSectionsRouteDeps {
   /** Throws Error & { status: 409 } when a team computer change is unsafe. */
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   teamComputerForSection(section: string, auth?: RequestAuth): unknown;
+  sectionOccupied(section: string, auth: RequestAuth): boolean;
   deleteSection(section: string, auth: RequestAuth): string | null;
   renameSection(section: string, nextName: string, auth: RequestAuth): string | null;
   updateTeamMembers(
@@ -58,6 +59,19 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
     });
     if (path === "/api/sidebar-sections" && method === "GET") {
       return json(res, 200, { sections: listed() });
+    }
+    if (path === "/api/sidebar-sections" && method === "DELETE" && url.searchParams.get("empty") === "1") {
+      const parsed = z.object({ sections: z.array(z.string().trim().min(1).max(60)).nonempty() }).strict().safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Choose the teams to check" });
+      const removed: string[] = [];
+      for (const name of new Set(parsed.data.sections)) {
+        // Ordinary deletion moves members to General. Never do that on cleanup.
+        if (!mine(name) || deps.sectionOccupied(name, auth) || deps.teamComputerForSection(name, auth)) continue;
+        if (deps.deleteSection(name, auth)) continue;
+        deps.onSectionRemoved?.(name, auth);
+        removed.push(name);
+      }
+      return json(res, 200, { sections: listed(), removed });
     }
     if (path === "/api/sidebar-sections" && (method === "PATCH" || method === "DELETE")) {
       const section = url.searchParams.get("section")?.trim();

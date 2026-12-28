@@ -8432,6 +8432,7 @@
   "team.delete": "Delete team",
   "team.deleteAria": "Delete {name} team",
   "team.deleteDescription": "This deletes the empty team and its shared instructions. This cannot be undone.",
+  "team.removeEmpty": "Remove empty teams",
   "team.deleteEmpty": "Delete empty team",
   "team.deleteKeepBotsDescription": "Bots and group chats move to Unassigned with their conversations intact. The team and its shared instructions are deleted. This cannot be undone.",
   "team.deleteTitle": "Delete {name} team?",

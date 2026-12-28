@@ -13237,6 +13237,7 @@
       "team.parentMissing": "c80ef9e903dcab770017ae9ab5ed1de70cdf2b54540083b7ab109b404ce35bd9",
       "team.deleteAria": "7632c51e77d926f1abd7353c3c9a8be54066c96218e2aa375d5446c613abe9d8",
       "team.deleteDescription": "d0bfab352b5d21f5ab7bbcd07a7267605101659f6fc2835a9884fa8bcd126684",
+      "team.removeEmpty": "fb3bffacb34cd315bff7fed48f2339ef5c97b52f98d702f92e21ebc411605f4e",
       "team.deleteEmpty": "a2cb8ae5e15e8f9f32be223e90e02db0d14d6524702881261ab4ad695148264d",
       "team.duplicate": "3b4857a71b9bf47e87d4d4b60f0e008b1d5c4dfb135057ebd839fb7c7bb4ebd1",
       "team.empty": "9c6a97541f3920cede4619749e45e85df1d7979f395980c3e60bc2aa03dae954",

@@ -1586,6 +1586,7 @@ import { createPluginTeamImporter, createTeamExportImportRoutes, type TeamExport
 import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
+import { sameTeamLink } from "./rooms/section-link.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
 import { MAX_WORKSPACE_BOTS } from "./bots/workspace-bot-limit.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
@@ -31202,6 +31203,15 @@ ROUTES.push(createSidebarSectionsRoutes({
     const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
     const id = sectionChannels.byNameForOwner(section, owner)?.id;
     return teamComputers.forSection(section, id);
+  },
+  sectionOccupied: (name, auth) => {
+    const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
+    const record = sectionChannels?.byNameForOwner(name, owner);
+    if (sectionChannels && (!record || record.members.length)) return true;
+    const link = { name, id: record?.id };
+    return store.bots.some(bot => sameTeamLink(bot, link) && (!sectionChannels || samePerson(effectiveBotOwner(bot), owner)))
+      || store.groups.some(group => sameTeamLink(group, link))
+      || [...remoteHostTeams.forPrincipal(owner).values()].some(host => sameTeamLink(host, link));
   },
   deleteSection: (section, auth) => {
     if (sectionChannels) {

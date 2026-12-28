@@ -4,6 +4,7 @@
 import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPersonalSections, writePersonalSections, EMPTY_PERSONAL_SECTIONS } from "@/lib/personal-sections";
 import { initialState } from "@/state/store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,4 +61,22 @@ describe("Team map computer button", () => {
     expect(host.querySelector("[data-add-computer-dialog]")).not.toBeNull();
     act(() => root.unmount());
   });
+});
+
+it("lets a member remove all empty personal teams from one customizable menu item", async () => {
+  writePersonalSections({ sections: [
+    { name: "North", items: [] }, { name: "South", items: [] }, { name: "West", items: ["bot:b1"] },
+  ] });
+  const root = await render();
+  try {
+    const selector = '[data-ui-id="work.teamMenu.removeEmpty"] button';
+    const entry = host.querySelector<HTMLButtonElement>(selector);
+    expect(entry?.textContent).toContain("Remove empty teams");
+    await act(async () => { entry!.click(); });
+    expect(readPersonalSections()?.sections).toEqual([{ name: "West", items: ["bot:b1"] }]);
+    expect(host.querySelector(selector)).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    writePersonalSections(EMPTY_PERSONAL_SECTIONS);
+  }
 });

@@ -9,6 +9,7 @@ import { readSectionContext, writeSectionContext } from "../rooms/section-contex
 import { createUserPreferenceStore } from "../people/user-preferences.ts";
 import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { readDepartmentPlans, recordDepartmentPlan } from "../rooms/section-context.ts";
 import { createDepartmentAdapter } from "./department-adapter.ts";
 import { projectDepartments, revision } from "./department-plan.ts";
 
@@ -72,4 +73,42 @@ it("keeps the other person's same-named folders and automatic slots intact", () 
   expect(preferences.get(owner).preferences).toMatchObject(prefs);
   preferences.merge(owner, { [SIDEBAR_SECTION_ORDER_KEY]: "invalid" }, []);
   expect(adapter.read(chief).order).toEqual([]);
+});
+
+it("keeps solo plans in order for clients that were closed, across a restart and a later edit", () => {
+  const store = new Store(selection);
+  store.createBot({ section: "Work" });
+  recordDepartmentPlan({ ...plan, revision: "one" }, 5);
+  recordDepartmentPlan({ ...plan, revision: "two", undoDepartments: true }, 5);
+  writeSectionContext("Work", "A later edit of the same file");
+  expect(readDepartmentPlans().map(entry => [entry.at, entry.plan.revision])).toEqual([[5, "one"], [6, "two"]]);
+  expect(readDepartmentPlans()[0].sections).toEqual(["Work"]);
+  for (let i = 0; i < 30; i++) recordDepartmentPlan({ ...plan, revision: String(i) }, 5);
+  expect(readDepartmentPlans()).toHaveLength(20);
+  expect(readDepartmentPlans().at(-1)?.plan.revision).toBe("29");
+});
+
+it("treats a folder that holds only deleted bots and rooms as empty", () => {
+  const owner = "pr_00000000-0000-4000-8000-000000000001";
+  const preferences = createUserPreferenceStore(DATA_DIR);
+  const store = new Store(selection);
+  const chief = store.createBot({ ownerUserId: owner });
+  preferences.merge(owner, { [PERSONAL_SECTIONS_KEY]: JSON.stringify({ sections: [
+    { name: "Gone", items: ["bot:deleted", "group:deleted"] }, { name: "Live", items: ["bot:" + chief.id, "bot:deleted-too"] }] }) }, []);
+  const adapter = createDepartmentAdapter({ preferences, store, computers: computers(), owner: () => owner, teams: () => [], settled: vi.fn() });
+  expect(adapter.read(chief).rows).toEqual([{ name: "Gone", items: [] }, { name: "Live", items: ["bot:" + chief.id] }]);
+});
+
+it("can still undo a department plan after another team plan", () => {
+  const store = new Store(selection);
+  const chief = store.createBot({ section: "Work" });
+  store.setPrimaryBot(chief.id);
+  const request = (requestId: string, extra: object = {}) => ({ version: 1 as const, requestId, botId: chief.id, threadId: chief.threadId,
+    reason: "Setup", createdAt: 1, requesterRevision: "", operations: [], newTeams: [], ...extra });
+  const undo = { before: store.soloDepartments(computers()), revision: "after", owner: "", renames: [] };
+  store.applyTeamSetup(request("departments", { departments: plan }), undo);
+  store.applyTeamSetup(request("models"));
+  expect(store.bot(chief.id)?.lastTeamSetupReceipt).toMatchObject({ requestId: "models", undo: { revision: "after" } });
+  store.applyTeamSetup(request("undo", { departments: { ...plan, undoDepartments: true } }));
+  expect(store.bot(chief.id)?.lastTeamSetupReceipt?.undo).toBeUndefined();
 });

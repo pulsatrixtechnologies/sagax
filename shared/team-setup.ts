@@ -64,5 +64,17 @@ export interface DepartmentPlan {
   deleteEmptyTeams: string[];
   sectionOrder: string[];
   undoDepartments?: boolean;
+  /** An undo names the removed departments it creates again. */
+  restoreTeams?: string[];
   revision: string;
+}
+
+/** A plan the solo server applied. A client replays, in order, those later
+ * than the last one it applied, so one that was closed catches up. */
+export interface AppliedDepartmentPlan {
+  /** Strictly increasing. */
+  at: number;
+  plan: DepartmentPlan;
+  /** Every department after the plan, in order. */
+  sections: string[];
 }

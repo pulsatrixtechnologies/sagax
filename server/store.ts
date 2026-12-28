@@ -2750,7 +2750,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
     const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);
-    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result, undo } };
+    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result,
+      // Another team plan leaves the last department plan undoable (its revision still guards it).
+      undo: undo ?? (request.departments ? undefined : chief.lastTeamSetupReceipt?.undo) } };
     // Only the newly-created teams explicitly named in the human review may
     // extend this Primary Bot's reach. Existing teams require owner settings.
     if (request.newTeams.length && nextChief.chiefOfStaff) {
@@ -2849,7 +2851,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!chief || chief.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
       const lastTeamSetupReceipt: NonNullable<BotRecord["lastTeamSetupReceipt"]> = { requestId: setupRequest.requestId, result: { state: "applied", newTeams: [], bots: [
         { id: bot.id, name: bot.name, action: "deleted" },
-      ] } };
+      ] }, undo: chief.lastTeamSetupReceipt?.undo };
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])]; // every task's, not just the open one

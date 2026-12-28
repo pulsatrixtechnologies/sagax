@@ -6,6 +6,7 @@ import { openLiveEvents, publishLiveFrame, publishMissedFrames } from "@/lib/liv
 import { loadServerFeatures, noteRoutinesListing } from "@/lib/server-features";
 import { configureInsights } from "@/lib/insights";
 import { readLastConversation } from "@/lib/last-conversation";
+import { applyDepartmentPlans } from "@/lib/sidebar-preferences";
 import { foldLiveFrame } from "./fold-live-frame";
 import {
   liveCallFromFrame,
@@ -195,8 +196,9 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
         })
         .catch(() => {});
       const chat = (signal: AbortSignal) =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages, departmentPlans }) => {
           if (!alive || signal.aborted) return;
+          applyDepartmentPlans(departmentPlans);
           rawDispatch({
             type: "hydrate",
             bots: bots ?? [],

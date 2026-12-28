@@ -80,6 +80,9 @@ export function createDepartmentAdapter(deps: {
         })),
         sections: deps.teams(owner), viewerId: owner,
       });
+      // A deleted bot or room leaves its key behind; it does not fill a folder.
+      for (const row of personal.sections) row.items = row.items.filter(key =>
+        key.startsWith("bot:") ? store.bot(key.slice(4)) : store.group(key.slice(6)));
       const order = parseStringList(prefs[SIDEBAR_SECTION_ORDER_KEY] ?? null);
       const rank = (name: string) => {
         const index = order.indexOf("section:" + name);

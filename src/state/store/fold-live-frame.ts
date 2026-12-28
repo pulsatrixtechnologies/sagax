@@ -1,5 +1,5 @@
 // Fold one SSE server frame into store actions (#1383 live stream).
-import { applyDepartmentOrder } from "@/lib/sidebar-preferences";
+import { applyDepartmentPlans } from "@/lib/sidebar-preferences";
 import { settleReplySelection } from "@/lib/kept-reply-selection";
 import { receiveListeningFrame } from "@/lib/listening/listening-session";
 import { startTransition } from "react";
@@ -74,7 +74,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
   } = ctx;
       switch (frame.kind) {
         case "sections":
-          if (frame.departmentPlan) applyDepartmentOrder(frame.departmentPlan, frame.sections);
+          applyDepartmentPlans(frame.departmentPlans);
           rawDispatch({ type: "sections", sections: frame.sections });
           break;
         case "bot.queued":

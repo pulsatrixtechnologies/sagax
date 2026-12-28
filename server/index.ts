@@ -715,9 +715,9 @@ import {
 import {
   clearSectionContext,
   migrateSectionContextKeys,
-  readSectionContext,
+  readDepartmentPlans, readSectionContext,
   readSections,
-  readTeamDefaults,
+  readTeamDefaults, recordDepartmentPlan,
   sectionContextKey,
   sectionContextLabel,
   sectionContextSystemPrompt,
@@ -20427,7 +20427,8 @@ const teamSetupRequests = new TeamSetupRequestService({
     store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
     owner: effectiveBotOwner, teams: teamSetupTeams,
     settled(plan) {
-      broadcast({ kind: "sections", sections: store.sections, departmentPlan: plan });
+      recordDepartmentPlan(plan);
+      broadcast({ kind: "sections", sections: store.sections, departmentPlans: readDepartmentPlans() });
       for (const { from, to } of plan.renameTeams) {
         remoteHostTeams.renameSection(from, to);
         renamePublishedTeam(from, to);

@@ -15,6 +15,7 @@ export const SIDEBAR_DENSITY_KEY = "openmausbot.sidebarDensity";
 export const SIDEBAR_WIDTH_KEY = "openmausbot.sidebarWidth";
 export const SIDEBAR_ATTENTION_PINNED_KEY = "openmausbot.sidebarAttentionPinned.v1";
 import { mapSectionKeys, projectSectionTree, readSectionParents, writeSectionParents } from "./section-tree";
+import type { AppliedDepartmentPlan } from "../../shared/team-setup";
 import { parseStringList, SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
 export { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY };
 /** The density to return to when the collapsed (icons) sidebar is expanded
@@ -499,21 +500,27 @@ export function saveSectionOrder(
   saveStringList(SIDEBAR_SECTION_ORDER_KEY, ids, storage);
 }
 
-/** Solo devices may each have a custom order. Restore that device's own
- * slots on undo, leaving automatic sections in place. */
-export function applyDepartmentOrder(plan: import("../../shared/team-setup").DepartmentPlan, names: string[]) {
+/** The last department plan this device applied, with its layout from before. */
+const DEPARTMENT_PLAN_KEY = "sagax.departmentOrderUndo.v1";
+
+/** Solo devices each hold their own layout. Apply, in order, the plans this
+ * one has not applied yet: the live one, or those it missed while closed. */
+export function applyDepartmentPlans(plans: readonly AppliedDepartmentPlan[] = []): void {
+  for (const applied of plans) applyDepartmentPlan(applied);
+}
+
+/** Undo restores this device's own slots; automatic sections stay in place. */
+function applyDepartmentPlan({ at, plan, sections }: AppliedDepartmentPlan) {
   const previous = { order: loadSectionOrder(), tree: readSectionParents(), collapsed: loadCollapsedSections() };
-  const snapshot = "sagax.departmentOrderUndo.v1";
   let restored: typeof previous | undefined;
   try {
-    const value = JSON.parse(localStorage.getItem(snapshot) ?? "null");
-    if (value?.revision === plan.revision) return;
-    const revision = plan.revision;
+    const value = JSON.parse(localStorage.getItem(DEPARTMENT_PLAN_KEY) ?? "null");
+    if (value?.at >= at) return;
     if (plan.undoDepartments && value?.tree && Array.isArray(value.order) && Array.isArray(value.collapsed)) restored = value;
-    localStorage.setItem(snapshot, JSON.stringify(plan.undoDepartments ? { revision } : { revision, ...previous }));
+    localStorage.setItem(DEPARTMENT_PLAN_KEY, JSON.stringify(plan.undoDepartments ? { at } : { at, ...previous }));
   } catch { /* Storage is optional. */ }
   const mapped = mapSectionKeys(previous.order, plan);
-  const ordered = names.map(name => "section:" + name);
+  const ordered = sections.map(name => "section:" + name);
   const next = restored?.order ?? (plan.sectionOrder.length
     ? mapped.flatMap(key => key.startsWith("section:") ? ordered.splice(0, 1) : [key]).concat(ordered)
     : mapped);

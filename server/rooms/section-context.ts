@@ -11,6 +11,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { readPublishedTeams, renamePublishedTeam, updatePublishedDepartments } from "../pages/published-teams.ts";
+import type { AppliedDepartmentPlan, DepartmentPlan } from "../../shared/team-setup.ts";
 import { EFFORT_LEVELS, type ModelSelection } from "../../shared/model-selection.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -37,7 +38,23 @@ interface SectionContextFile {
   contexts: Record<string, SectionContextRecord>;
   /** I2: team model and computer, under the same keys as `contexts`. */
   defaults?: Record<string, TeamDefaultsRecord>;
+  /** The latest department plans, oldest first (solo). */
+  departmentPlans?: AppliedDepartmentPlan[];
 }
+
+const MAX_DEPARTMENT_PLANS = 20;
+const departmentPlansSchema = z.array(z.object({
+  at: z.number().finite(),
+  sections: z.array(z.string()),
+  plan: z.object({
+    renameTeams: z.array(z.object({ from: z.string(), to: z.string() })),
+    deleteEmptyTeams: z.array(z.string()),
+    sectionOrder: z.array(z.string()),
+    undoDepartments: z.boolean().optional(),
+    restoreTeams: z.array(z.string()).optional(),
+    revision: z.string(),
+  }),
+}));
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
 const sectionContextFileSchema = z.object({
@@ -158,7 +175,8 @@ function loadFile(forWrite = false): SectionContextFile {
         if (record) defaults[sectionContextKey(key)] = record;
       }
     }
-    return { version: 1, sections: [...new Set([
+    const plans = departmentPlansSchema.safeParse((input as { departmentPlans?: unknown }).departmentPlans);
+    return { version: 1, ...(plans.success ? { departmentPlans: plans.data } : {}), sections: [...new Set([
       ...(candidate.data.sections ?? []), ...Object.keys(contexts),
     ].map(sectionContextKey).filter(Boolean))], contexts, defaults };
   } catch {
@@ -319,6 +337,18 @@ export function sectionContextSystemPrompt(section?: string | null, label?: stri
     record.text +
     "\n--- END SHARED SECTION CONTEXT ---"
   );
+}
+
+export function readDepartmentPlans(): AppliedDepartmentPlan[] {
+  return loadFile().departmentPlans ?? [];
+}
+
+/** Remember an applied plan for the clients that are closed now. */
+export function recordDepartmentPlan(plan: DepartmentPlan, now = Date.now()): void {
+  const data = loadFile(true);
+  const plans = data.departmentPlans ?? [];
+  const at = Math.max(now, (plans.at(-1)?.at ?? 0) + 1);
+  saveFile({ ...data, departmentPlans: [...plans, { at, plan, sections: data.sections }].slice(-MAX_DEPARTMENT_PLANS) });
 }
 
 /** Solo plans keep briefs and defaults with the department, including on undo. */

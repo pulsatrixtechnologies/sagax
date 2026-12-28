@@ -6,6 +6,7 @@
  * this supervisor uses it as liveness, owns reconnects itself, and carries an
  * explicit replay cursor whenever it replaces the native EventSource.
  */
+import { isLoopbackHost } from "../../shared/loopback-host";
 import type { ServerFrame } from "../../shared/wire";
 
 export const LIVE_EVENTS_PATH = "/api/events";
@@ -183,6 +184,12 @@ export function liveEventsVisible(doc: Pick<Document, "visibilityState"> | undef
   return desktop || !doc || doc.visibilityState === "visible";
 }
 
+/** Browsers report the computer offline once only loopback is left. Loopback still reaches the server that served this page. */
+function pageServerOnThisComputer(): boolean {
+  const hostname = globalThis.window?.location?.hostname ?? "";
+  return hostname.length > 0 && isLoopbackHost(hostname);
+}
+
 function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlatform | null {
   const NativeEventSource = globalThis.EventSource;
   const createEventSource =
@@ -226,7 +233,7 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
         : undefined),
     isVisible:
       overrides.isVisible ?? (() => liveEventsVisible(browserDocument, desktopShell())),
-    isOnline: overrides.isOnline ?? (() => globalThis.navigator?.onLine !== false),
+    isOnline: overrides.isOnline ?? (() => pageServerOnThisComputer() || globalThis.navigator?.onLine !== false),
     now: overrides.now ?? Date.now,
   };
 }

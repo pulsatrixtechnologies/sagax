@@ -115,7 +115,7 @@ export function useRoutineFolders({ bot, routines, allRoutines, onFiledInto }: {
     const inside = botRoutines.filter((routine) => routine.folder && routineFolderKey(routine.folder) === key);
     const undoData: RoutineFolderUndo = { botId: bot.id, folders: [...folders], routines: inside.map((routine) => ({ id: routine.id, name: routine.name, folder: routine.folder })) };
     const answer = await act({ action: "delete", botId: bot.id, name: folder });
-    if (answer) setNotice({ text: t("routineFolders.deleted", { name: folder }), undo: undoData });
+    if (answer) setNotice({ text: t("routineFolders.deleted", { name: folder }), undo: answer.undo ?? undoData });
   };
   const sortByPrefix = async () => {
     const answer = await act({ action: "sort-by-prefix", botId: bot.id });

@@ -116,6 +116,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Routines
 
+- Folder Undo restores routines and triggers (2026-12-28, #10583).
 - Keep awake covers local bots at work on battery (2026-12-27, #11205).
 - Customize can show the hidden calendar and hide waits or check-backs separately (2026-12-27, #9814).
 - Routines report only in their bot's one conversation (2026-10-29).

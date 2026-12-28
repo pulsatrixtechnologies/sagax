@@ -174,10 +174,12 @@ export function buildJournal(input: JournalInput): { rows: JournalRow[]; truncat
 
   // ── tool runs: what ran, and what the engine ran without a card ──
   const runRows: Array<{ row: JournalRow; matched: boolean }> = [];
+  // Each approval looks only at the runs of its own thread and tool, in the same order.
+  const runsByThreadAndTool = new Map<string, Array<{ row: JournalRow; matched: boolean }>>();
   for (const { botId, runs } of input.runs ?? []) {
     for (const run of runs) {
       if (!input.owns(botId, run.threadId)) continue;
-      runRows.push({
+      const candidate = {
         matched: false,
         row: {
           key: `run:${run.threadId}:${run.turnId ?? ""}:${run.at}:${run.tool}`,
@@ -190,15 +192,20 @@ export function buildJournal(input: JournalInput): { rows: JournalRow[]; truncat
           decider: run.outcome === "failed" ? "error" : "no-card",
           ...(run.outcome === "ran" || run.outcome === "failed" ? { ran: run.outcome } : {}),
         },
-      });
+      };
+      runRows.push(candidate);
+      const key = JSON.stringify([run.threadId, run.tool]);
+      const group = runsByThreadAndTool.get(key);
+      if (group) group.push(candidate);
+      else runsByThreadAndTool.set(key, [candidate]);
     }
   }
   for (const entry of rows) {
     if (entry.outcome !== "allowed") continue;
     const askedAt = Date.parse(entry.at);
     let best: { row: JournalRow; matched: boolean } | null = null;
-    for (const candidate of runRows) {
-      if (candidate.matched || candidate.row.threadId !== entry.threadId || candidate.row.tool !== entry.tool) continue;
+    for (const candidate of runsByThreadAndTool.get(JSON.stringify([entry.threadId, entry.tool])) ?? []) {
+      if (candidate.matched) continue;
       const delta = Date.parse(candidate.row.at) - askedAt;
       if (delta < -MATCH_BEFORE_MS || delta > MATCH_AFTER_MS) continue;
       if (!best || Math.abs(delta) < Math.abs(Date.parse(best.row.at) - askedAt)) best = candidate;

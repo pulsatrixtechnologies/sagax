@@ -7,6 +7,8 @@ import { loadServerFeatures, noteRoutinesListing } from "@/lib/server-features";
 import { configureInsights } from "@/lib/insights";
 import { readLastConversation } from "@/lib/last-conversation";
 import { applyDepartmentPlans, watchDepartmentLayout } from "@/lib/department-plans";
+import { listenForBannerDenials } from "@/lib/notify";
+import { notificationDenyAction } from "@/lib/notification-deny";
 import { foldLiveFrame } from "./fold-live-frame";
 import {
   liveCallFromFrame,
@@ -57,6 +59,11 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
     botPatchQueue,
     showThreadsRef,
   } = args;
+
+  useEffect(() => listenForBannerDenials((target) => {
+    const action = notificationDenyAction(stateRef.current, target);
+    if (action) dispatch(action);
+  }), [dispatch, stateRef]);
 
   // ── initial load + SSE fold ──────────────────────────────────────────
   useEffect(() => {

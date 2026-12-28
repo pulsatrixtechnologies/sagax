@@ -11401,6 +11401,7 @@
   "settings.dockQuestions.title": "Waiting question",
   "settings.dockQuestions.docked": "Docked",
   "settings.dockQuestions.inline": "In the conversation",
+  "settings.bannerDeny": "Deny from the notification",
   "settings.approvalLine": "Pending approval line",
   "settings.jumpLatest": "Jump to latest button",
   "palette.message.sent": "You to {name}",

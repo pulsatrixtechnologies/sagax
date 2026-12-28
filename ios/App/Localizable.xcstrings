@@ -40895,7 +40895,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, atteint une limite d'utilisation ou n'a plus de crédit, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
+            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, ou si un fournisseur atteint une limite d'utilisation ou n'a plus de crédit, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
           }
         },
         "pt-BR": {

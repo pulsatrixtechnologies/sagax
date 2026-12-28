@@ -16,7 +16,6 @@ describe("automatic recovery help", () => {
     const fr = help("fr.json");
     expect(en).toMatch(/usage limit/i);
     expect(en).toMatch(/credit/i);
-    expect(fr).toMatch(/limite d'utilisation/);
-    expect(fr).toMatch(/crédit/);
+    expect(fr).toContain("ou si un fournisseur atteint une limite d'utilisation ou n'a plus de crédit");
   });
 });

@@ -29,7 +29,7 @@ class ResponseFixture extends EventEmitter {
   headers: Record<string, string> = {};
   writeHead(_status: number, headers: Record<string, string>) { this.headersSent = true; this.headers = headers; }
   flushHeaders() {}
-  write(value: string) { this.chunks.push(value); return !this.backpressure; }
+  write(value: string | Buffer) { this.chunks.push(value.toString()); return !this.backpressure; }
   end() { this.writableEnded = true; }
   destroy() { this.destroyed = true; this.emit("close"); }
   events(type: string) {
@@ -636,6 +636,21 @@ describe("authenticated browser viewer relay", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(a.res.writableEnded).toBe(false); expect(a.res.destroyed).toBe(false);
     expect(a.socket.messages).toEqual([{ type: "ack", seq: 1 }, { type: "ack", seq }]);
+  });
+  it("writes multibyte tab titles as bytes when the viewer falls behind", async () => {
+    const { socket, res } = await open();
+    const write = vi.spyOn(res, "write");
+    const tabs = Array.from({ length: 90 }, (_, i) => ({
+      tabId: `t${i + 1}`, title: "été".repeat(160), url: "https://example.com/", active: i === 0,
+    }));
+    res.backpressure = true;
+    socket.receive({ type: "tabs", tabs });
+    expect(Buffer.isBuffer(write.mock.calls[0]?.[0])).toBe(true);
+    expect(res.events("tabs").at(-1)).toEqual({ tabs });
+    res.backpressure = false;
+    res.emit("drain");
+    socket.receive({ type: "url", url: "https://example.com/after" });
+    expect(res.events("url").at(-1)).toEqual({ url: "https://example.com/after" });
   });
   it("keeps the newest frame until drain if the last rendered ACK arrives during SSE backpressure", async () => {
     vi.useFakeTimers();

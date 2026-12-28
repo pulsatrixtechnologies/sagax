@@ -1174,6 +1174,15 @@ final class VoiceModeClientTests: XCTestCase {
         }
     }
 
+    func testCompressedTurnUsesFourBitsPerSample() async throws {
+        VoiceStub.body = Data(#"{"text":"hello"}"#.utf8)
+        let wav = VoiceNoteRecording.wav(pcm: Data([232, 3, 24, 252, 232, 3]))
+        _ = try await client.voiceModeTranscription(botId: "ara", wav: wav, language: "fr", threadId: nil)
+        let (request, body) = try XCTUnwrap(VoiceStub.requests.first)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "audio/x-ima-adpcm")
+        XCTAssertEqual(body, Data([3, 0, 0, 0, 247, 7]))
+    }
+
     func testTheWordsAndTheClipComeWithTheKeyThatServed() async throws {
         VoiceStub.headers = ["Content-Type": "application/json", "x-voice-key": "perspicax-key:c0Je", "x-voice-key-skipped": "voice-key:Wez8:quota"]
         VoiceStub.body = Data(#"{"text":"allo","key":{"source":"perspicax-key","last4":"c0Je"}}"#.utf8)

@@ -2,6 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
+import { needsCommandTurn } from "../turns/turn-command.ts";
 import { unprovenLine, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
@@ -317,7 +318,7 @@ async function runSequencedBotSend(input: {
   // After this one: wait in the queue, never joining the running turn. A
   // barge-in's words wait there even once the conversation went idle, so the
   // lines said together drain into the one answering turn (#6627).
-  if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after")) {
+  if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after" || needsCommandTurn(text))) {
     return queueAfter();
   }
   // What a confined turn drew is answered in a confined turn: it waits for

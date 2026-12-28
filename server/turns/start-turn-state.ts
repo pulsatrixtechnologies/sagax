@@ -62,6 +62,7 @@ export type TurnState = {
   placedText: any;
   plan: any;
   profile: any;
+  queuedCommandPrefix?: string;
   providerText: any;
   /** The clock note providerText carries, read again at dispatch (server/turns/turn-clock.ts). */
   turnClock: TurnClock | null;

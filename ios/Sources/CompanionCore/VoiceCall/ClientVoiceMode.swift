@@ -641,6 +641,14 @@ public struct VoiceTranscription: Equatable, Sendable {
     }
 }
 
+private actor VoiceUploadFormats {
+    static let shared = VoiceUploadFormats()
+    private var wavOnly = Set<URL>()
+
+    func supportsCompression(_ server: URL) -> Bool { !wavOnly.contains(server) }
+    func rememberRejection(_ server: URL) { wavOnly.insert(server) }
+}
+
 extension CompanionClient {
     private static func voiceBase(_ botId: String) throws -> String {
         guard validRouteID(botId) else { throw APIError.badURL }
@@ -843,12 +851,14 @@ extension CompanionClient {
             let (body, key) = try await sendVoice(upload, as: Body.self)
             return VoiceTranscription(text: body.text ?? "", key: key)
         }
-        if let packed = VoiceNoteRecording.compressedTurn(wav) {
+        if let server = connection.baseURL,
+           await VoiceUploadFormats.shared.supportsCompression(server),
+           let packed = VoiceNoteRecording.compressedTurn(wav) {
             try Task.checkCancellation()
             do {
                 return try await upload(packed, mime: "audio/x-ima-adpcm")
             } catch APIError.status(415, _) {
-                // Older servers only recognize WAV, Ogg and WebM.
+                await VoiceUploadFormats.shared.rememberRejection(server)
                 try Task.checkCancellation()
             }
         }

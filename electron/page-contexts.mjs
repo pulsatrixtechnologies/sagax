@@ -113,8 +113,8 @@ export function createPageContexts(deps) {
   }
 
   /** Close the least recently shown views past the limit. */
-  function trim() {
-    const open = views.size + (home ? 1 : 0);
+  function trim(reserve = 0) {
+    const open = reserve + views.size + (home ? 1 : 0);
     if (open <= maxPages) return;
     const candidates = [...views.entries()]
       .filter(([origin]) => origin !== active)
@@ -176,11 +176,12 @@ export function createPageContexts(deps) {
 
   /**
    * Open `origin`'s page hidden, so a later switch shows it at once. Nothing
-   * when it is already open or there is no room left for it.
+   * when already open or full. A pending Deny can reclaim an idle view.
    */
-  function prepare(origin, url = origin) {
+  function prepare(origin, url = origin, { makeRoom = false } = {}) {
     const owner = win();
     if (!owner || !origin || contentsFor(origin) || !home) return null;
+    if (makeRoom) trim(1);
     if (views.size + 1 >= maxPages) return null;
     const view = deps.createView();
     const entry = { view, shownAt: 0 };

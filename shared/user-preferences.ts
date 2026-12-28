@@ -161,6 +161,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.routineStatistics.position.v1",
   // the pending approval's line over the composer (#9889)
   "sagax.approvalLine.v1",
+  "sagax.bannerDeny.v1",
   "sagax.approvalLine.position.v1",
   // Dock waiting questions above the message bar or leave them in the conversation.
   DOCK_QUESTIONS_KEY,

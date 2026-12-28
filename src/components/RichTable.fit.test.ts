@@ -163,7 +163,7 @@ describe("a table in a reply", () => {
   // restyle the whole app (#11005, #11017).
   it("hangs the held-open tools' room from each named column title (#11005)", () => {
     const css = mouse();
-    expect(css).toMatch(/\[data-block-title\]::after \{\s*content: "";\s*position: absolute;\s*top: 100%;\s*inset-inline: 0;\s*height: 38px;\s*background: var\(--color-panel\);/);
+    expect(css).toMatch(/\[data-block-title\]::after \{\s*content: "";\s*position: absolute;\s*top: 100%;\s*inset-inline: 0;\s*height: calc\(38px \+ var\(--table-row-cover, 0px\)\);\s*background: var\(--color-panel\);/);
     expect(css).toContain("scroll-padding-top: calc(var(--block-tools-top) + 38px)");
     expect(css).not.toContain("thead th");
   });

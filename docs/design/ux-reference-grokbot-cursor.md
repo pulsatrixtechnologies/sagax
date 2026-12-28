@@ -5065,8 +5065,10 @@ Dans la disposition Grok Bot, à la souris, les outils d'un tableau s'ouvrent
 sous les titres de colonnes. Quand ils restent ouverts (filtre, ou focus au
 clavier), une bande de 38 px leur est réservée. Au-delà de 80 lignes, le
 tableau défile dans sa boîte et la bande reste accrochée à chaque titre
-(`data-block-title`) : aucune ligne ne passe sous les outils, et un lien
-atteint au clavier s'arrête sous la bande. Au toucher, et dans les autres
+(`data-block-title`). Elle descend jusqu'au bas réel de la rangée qu'elle
+coupe, pour qu'aucun trait de cette rangée (soulignement, filet) ne reste
+seul en dessous, à toute position de défilement. Un lien atteint au clavier
+s'arrête sous la bande. Au toucher, et dans les autres
 dispositions, les outils gardent leur propre rangée. Code :
 `src/components/RichTable.tsx`, `src/styles.css` (`data-reveal-tools`).
 

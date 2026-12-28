@@ -48,9 +48,20 @@ function measure(table: HTMLElement) {
       if (row) beneath.add(row.textContent!);
     }
   }
+  const title = table.querySelector<HTMLElement>("[data-block-title]");
+  const painted = title ? parseFloat(getComputedStyle(title, "::after").height) : NaN;
+  // The opaque room under the titles. A row that crosses its bottom leaves a
+  // fragment in view: the link underline, or the row rule (#11005).
+  const bandBottom = head.bottom + (Number.isFinite(painted) ? painted : 0);
+  const sticking = [...table.querySelectorAll("tbody tr")].filter((row) => {
+    const rect = row.getBoundingClientRect();
+    // One pixel is the shared collapsed rule, counted in both rows. A real
+    // fragment (the link underline, the rest of the row) is taller.
+    return rect.height > 0 && rect.top < bandBottom - 2 && rect.bottom > bandBottom + 2;
+  }).map((row) => (row.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40));
   const below = [...table.querySelectorAll("tbody a")].filter((link) => {
     const rect = link.getBoundingClientRect();
-    return rect.top >= toolsBottom - 0.5 && rect.bottom < Math.min(box.bottom, innerHeight);
+    return rect.top >= bandBottom - 0.5 && rect.bottom < Math.min(box.bottom, innerHeight);
   });
   return {
     below: below.length,
@@ -60,6 +71,8 @@ function measure(table: HTMLElement) {
       return !link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     }).map((link) => link.textContent),
     toolsBottom,
+    bandBottom,
+    sticking,
   };
 }
 
@@ -103,7 +116,10 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
 
   const table = () => page.locator('[data-reveal-tools="table"]').first();
   const scrollTo = async (top: number) => {
-    await table().locator("[data-table-scroll]").evaluate((box, value) => { box.scrollTop = value; }, top);
+    await table().locator("[data-table-scroll]").evaluate(async (box, value) => {
+      box.scrollTop = value;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, top);
   };
   const check = async (label: string) => {
     for (const top of [0, 600, 100_000]) {
@@ -116,6 +132,7 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
       expect(state.below, `${label} at ${top}`).toBeGreaterThan(3);
       expect(state.beneath, `${label} at ${top}`).toEqual([]);
       expect(state.blocked, `${label} at ${top}`).toEqual([]);
+      expect(state.sticking, `${label} at ${top}`).toEqual([]);
     }
   };
 
@@ -139,7 +156,9 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     await scrollTo(100_000);
     const link = table().getByRole("link", { name: "Ticket 20", exact: true });
     await link.focus();
-    const { toolsBottom } = await table().evaluate(measure);
-    expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(toolsBottom - 0.5);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const state = await table().evaluate(measure);
+    expect(state.sticking).toEqual([]);
+    expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(state.bandBottom - 0.5);
   }, 60_000);
 });

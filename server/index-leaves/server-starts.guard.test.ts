@@ -38,7 +38,9 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routines/readiness-deps.ts": [6, 2],
   // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends and routines, and wrappers.
-  "index.ts": [28, 6],
+  "index.ts": [9, 2],
+  "host/automation-wiring.ts": [2, 2],
+  "host/engines-wiring.ts": [1, 2],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {
@@ -71,6 +73,10 @@ const MAKES: Record<string, number> = {
 };
 /** The conversation's own state decides, or the trigger of the run; or no turn at all (a warm-up, a type, another `runNow`). */
 const OTHER: Record<string, number> = {
+  // Mixed host registrations formerly counted together in the composition root.
+  "host/administration-routes.ts": 1, "host/calls-wiring.ts": 1, "host/messaging-wiring.ts": 2,
+  "host/organization-wiring.ts": 1, "host/teams-routes.ts": 2, "host/tools-wiring.ts": 5,
+  "host/voice-wiring.ts": 3, "host/workspace-wiring.ts": 1,
   "engines/local-prefix-read.ts": 1, "index-leaves/prewarmThread.ts": 2, // warm-ups
   "index-leaves/outsideVoice.ts": 1, // a meeting's summary: startMeetingSummary.ts asks
   "index-leaves/runGroupGoalStep.ts": 1, "index-leaves/startGroupTurn.ts": 1,

@@ -12,6 +12,7 @@
 // The chosen model's engine always lists a second model the workspace
 // assigns, so the walk also shows the answer is given model by model: a
 // refused model never hides its neighbour, and never rides on it.
+import { serverSource } from "../testing/host-source.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -293,7 +294,10 @@ const PLACES = [
   { file: "server/index-leaves/instancesForViewer.ts", calls: ["summaryChoiceRefusal({ choice, offered, assigned: allows(choice), policyRefusal: policy(choice.instanceId) }) === null", "...summaryMarksOf(instance, writers),"] },
   { file: "server/index-leaves/summary-tasks.ts", calls: ["return summaryChoiceRefusal({", "await writerRefusal(next, owner)", "if (await writerRefusal(summary, bot)) return \"\";", "if (await writerRefusal(summary, bot)) return;"] },
   // the wiring: the save, the compaction and the title after a first reply
-  { file: "server/index.ts", calls: ["offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)", "summaryModel: summaryTasks.route,", "summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)", "get summaryModelFor() { return summaryModelFor; }", "get summaryWriterRefusal() { return summaryTasks.writerRefusal; }"] },
+  { file: "server/host/workspace-wiring.ts", calls: ["offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)"] },
+  { file: "server/host/preferences-routes.ts", calls: ["summaryModel: summaryTasks.route,"] },
+  { file: "server/host/automation-wiring.ts", calls: ["summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)"] },
+  { file: "server/index.ts", calls: ["get summaryModelFor() { return summaryModelFor; }", "get summaryWriterRefusal() { return summaryTasks.writerRefusal; }"] },
   { file: "server/routes/model-switches.ts", calls: ["await deps.summaryModel!.refusal?.(owner, cleanSummary)"] },
   { file: "server/side-jobs.ts", calls: ["deps.summaryRefusal?.(summary, bot)"] },
   { file: "server/threads/owner-title-writer.ts", calls: ["host.summaryModelFor ? host.summaryModelFor(bot) :", "(await host.summaryWriterRefusal(summary, bot)) === null ? [summary] : []"] },
@@ -314,8 +318,8 @@ describe("the places", () => {
   });
 
   it("keeps one stored choice: one route entry, one reader", () => {
-    const index = readFileSync(join(root, "server/index.ts"), "utf8");
-    expect(index.split("\n").filter((line) => /^\s*summaryModel: /.test(line))).toEqual(["  summaryModel: summaryTasks.route,", "  summaryModel: (bot) => summaryModelFor(bot),"].toSorted((a, b) => index.indexOf(a) - index.indexOf(b)));
+    const index = serverSource();
+    expect(index.split("\n").filter((line) => /^\s*summaryModel: /.test(line))).toEqual(["    summaryModel: summaryTasks.route,", "    summaryModel: (bot) => summaryModelFor(bot),"].toSorted((a, b) => index.indexOf(a) - index.indexOf(b)));
     const shared = readFileSync(join(root, "shared/summary-choice.ts"), "utf8");
     expect(shared).toContain("export const cleanSummaryModel: (raw: unknown) => SummaryModel | null = readSummaryModel;");
   });

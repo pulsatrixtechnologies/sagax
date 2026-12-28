@@ -1,4 +1,5 @@
 // Automatic approval levels for members' bots (server/approvals/member-auto-approval.ts).
+import { hostSource } from "../testing/host-source.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -38,10 +39,10 @@ describe("memberRoomTurnLevel (a Primary Bot's handoff in a room)", () => {
     expect(memberRoomTurnLevel("edits", true)).toBe("edits");
   });
 
-  it("is what the server's room turns apply to a member's bot (index.ts delegatedLevel wiring)", () => {
+  it("is what the server's room turns apply to a member's bot (workspace delegatedLevel wiring)", () => {
     const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
     // omb #3470: memberRoomTurnLevel rides createDelegatedLevel's roomTurn hook.
-    expect(source).toMatch(/memberRoomTurnLevel:\s*\(level\)\s*=>\s*memberRoomTurnLevel\(level,\s*memberAutoApprovalAllowed\(cfg\.organization\)\)/);
+    expect(hostSource("workspace-wiring.ts")).toMatch(/memberRoomTurnLevel:\s*\(level\)\s*=>\s*memberRoomTurnLevel\(level,\s*memberAutoApprovalAllowed\(cfg\.organization\)\)/);
     expect(source).toMatch(/function roomTurnApprovalMode\(/);
     expect(source).toMatch(/delegatedLevel\.roomTurn\(/);
   });

@@ -80,9 +80,9 @@ import type { WireBotGrant, WireTurnTiming } from "../shared/wire.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
 import { nextOpenThread } from "../shared/wire.ts";
 import { namesEngine } from "./bots/bot-engine.ts";
-import { introTaskCard } from "./intro-tour.ts";
+import type { Welcome } from "./bots/welcome.ts";
 import { isFirstRunQuizCard } from "../shared/options-card.ts";
-import { newBotGreeting } from "./bots/new-bot-greeting.ts";
+import { welcomeMessages } from "./bots/new-bot-greeting.ts";
 // Re-exported under their historical names so server-side importers keep working.
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
@@ -623,6 +623,7 @@ export class Store {
   /** The approval level every new bot and its first thread start on. */
   private newBotApprovalMode: () => "ask" | "auto" | "full";
   private readonly inheritNewBotApproval: boolean;
+  private readonly welcome: Welcome;
   private greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en";
   private listeners = new Set<(change: StoreChange) => void>();
   /** #5019: every soul write, so what it added is filed out of the soul
@@ -658,10 +659,12 @@ export class Store {
      * it (#1075, server/bots/new-bot-greeting.ts). English when not given. */
     greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en" = () => "en",
     inheritNewBotApproval = false,
+    welcome: Welcome = {},
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
     this.newBotApprovalMode = newBotApprovalMode;
+    this.welcome = welcome;
     this.greetingLanguage = greetingLanguage;
     this.inheritNewBotApproval = inheritNewBotApproval;
     const boot: StoreBootState = {
@@ -2698,13 +2701,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Keep the greeting valid for configured bots and every engine.
     if (opts.seedMessages !== false) {
       const language = opts.language ?? this.greetingLanguage(bot.ownerUserId);
-      this.appendMessage(bot.threadId, {
-        role: "bot",
-        kind: "text",
-        text: newBotGreeting(name, language),
-      });
-      // The first real question, not only the greeting line.
-      this.appendMessage(bot.threadId, introTaskCard(language));
+      for (const message of welcomeMessages(name, language, this.welcome)) {
+        this.appendMessage(bot.threadId, message);
+      }
     }
     return bot;
   }

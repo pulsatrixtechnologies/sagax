@@ -29,12 +29,15 @@ import { copyText } from "@/lib/copy-text";
 import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
 import { enginesLine } from "@/lib/capabilities";
 import { readableError } from "@/lib/plain-error";
+import { BotSwitchList } from "./BotsForView";
+import { setLibraryAssignment } from "@/lib/skills-ui";
 import { Switch } from "../SettingsPrimitives";
 
 export interface SkillPageProps {
   basePath?: "/api/skills-library" | "/api/me/skills-library";
   /** absent: a new skill */
   skill?: SkillsLibrarySkillWire;
+  bots?: readonly { id: string; name: string }[];
   /** why it cannot be changed here (a plugin or the organization brought
    * it, or the viewer is not the owner); absent: it can */
   readOnlyReason?: string;
@@ -65,7 +68,7 @@ function saveTextFile(fileName: string, text: string): void {
 const fieldClass = cn(PLUGINS.field, "min-h-[46px] rounded-[14px] px-[17px] py-3 text-[14px] leading-[22px]");
 const labelClass = "px-2 text-[13px] leading-5 text-ink-secondary";
 
-export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDeleted, sourceLabel, update, basePath = "/api/skills-library" }: SkillPageProps) {
+export function SkillPage({ skill, bots = [], readOnlyReason, onBack, trail, onSaved, onDeleted, sourceLabel, update, basePath = "/api/skills-library" }: SkillPageProps) {
   const confirm = useConfirm();
   const creating = !skill;
   const [loaded, setLoaded] = useState(creating);
@@ -73,25 +76,28 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
   const [description, setDescription] = useState(skill?.description ?? "");
   const [instructions, setInstructions] = useState("");
   const [enabled, setEnabled] = useState(skill?.enabled ?? false);
-  const [busy, setBusy] = useState<"save" | "delete" | "toggle" | null>(null);
+  const [busy, setBusy] = useState<"save" | "delete" | "toggle" | "assign" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<SkillTab>("overview");
   // what was loaded: Save stays off until the text differs from it
   const [baseline, setBaseline] = useState({ name: skill?.name ?? "", description: skill?.description ?? "", instructions: "" });
 
+  // Refreshing recipients replaces the listing. Keep the open draft intact.
+  const savedName = skill?.name;
+  const savedDescription = skill?.description;
   useEffect(() => {
-    if (!skill) return;
+    if (!savedName) return;
     let cancelled = false;
     setLoaded(false);
-    api(`${basePath}/${encodeURIComponent(skill.name)}`)
+    api(`${basePath}/${encodeURIComponent(savedName)}`)
       .then((result) => {
         if (cancelled) return;
         const parsed = parseSkillMd(typeof result.text === "string" ? result.text : "");
         if ("error" in parsed) {
           const text = typeof result.text === "string" ? result.text : "";
           setInstructions(text);
-          setBaseline({ name: skill.name, description: skill.description ?? "", instructions: text });
+          setBaseline({ name: savedName, description: savedDescription ?? "", instructions: text });
         } else {
           setName(parsed.name);
           setDescription(parsed.description);
@@ -104,7 +110,7 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
     return () => {
       cancelled = true;
     };
-  }, [skill, basePath]);
+  }, [savedName, savedDescription, basePath]);
   useEffect(() => setEnabled(skill?.enabled ?? false), [skill?.enabled]);
 
   const readOnly = Boolean(readOnlyReason);
@@ -157,6 +163,27 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
     try {
       await api(`${basePath}/${encodeURIComponent(skill.name)}`, { method: "PATCH", body: JSON.stringify({ enabled: !enabled }) });
       setEnabled(!enabled);
+      await onSaved(skill.name);
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const assigned = new Set(skill?.assignedBots?.map(bot => bot.id));
+  const assign = async (botId: string, on: boolean) => {
+    if (!skill || busy || readOnly) return;
+    setBusy("assign");
+    setError(null);
+    try {
+      if (basePath === "/api/me/skills-library") {
+        await api(`/api/bots/${encodeURIComponent(botId)}/skills/${encodeURIComponent(skill.name)}`, {
+          method: "PATCH", body: JSON.stringify({ personalLink: on ? "attach" : "me" }),
+        });
+      } else {
+        await setLibraryAssignment(api, botId, skill.name, on);
+      }
       await onSaved(skill.name);
     } catch (cause) {
       setError(readableError(cause));
@@ -227,6 +254,16 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
         {skill && !enabled && <p className="text-[12px] text-ink-secondary">{t("connectApps.skill.reviewHint")}</p>}
         {readOnlyReason && <p role="note" className="rounded-[12px] bg-card px-3.5 py-2.5 text-[13px] text-ink-secondary">{readOnlyReason}</p>}
         {skill && skill.warnings.length > 0 && <ul className="list-disc pl-5 text-[12px] text-warning">{skill.warnings.map((warning) => <li key={warning}>{skillScanWarningText(warning)}</li>)}</ul>}
+
+        {skill && !readOnly && bots.length > 0 && (
+          <fieldset className="flex min-w-0 flex-col gap-2.5" aria-busy={busy === "assign"}>
+            <legend className={cn(labelClass, "mb-2.5")}>{t("connectApps.entry.bots")}</legend>
+            <div className="max-h-56 overflow-y-auto">
+              <BotSwitchList name={skill.name} bots={bots.map(({ id, name }) => ({ id, name, on: assigned.has(id) }))}
+                busy={busy !== null || !loaded} onToggle={(id, on) => void assign(id, on)} />
+            </div>
+          </fieldset>
+        )}
 
         <form
           id="skill-form"

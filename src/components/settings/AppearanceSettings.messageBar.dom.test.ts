@@ -64,7 +64,7 @@ it("switches focus in Appearance without replacing the custom panel or page choi
   }
 });
 
-it("finds either question position and saves a change from the default dock", async () => {
+it("finds either question position and saves a change from the inline default", async () => {
   const pane = document.body.appendChild(document.createElement("div"));
   const root = createRoot(pane);
   localStorage.clear();
@@ -72,14 +72,14 @@ it("finds either question position and saves a change from the default dock", as
     act(() => root.render(createElement(QuestionPlacementRow)));
     const row = pane.querySelector('[data-settings-row="dockQuestions"]')!;
     const trigger = row.querySelector("button")!;
-    expect(trigger.textContent).toContain("Docked");
-    expect(applySettingsSearch(pane, "In the conversation")).toBe(row);
+    expect(trigger.textContent).toContain("In the conversation");
+    expect(applySettingsSearch(pane, "Docked")).toBe(row);
     await act(async () => { trigger.click(); });
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitemradio"], [role="menuitem"]')];
     expect(options.map(option => option.textContent?.trim())).toEqual(["Docked", "In the conversation"]);
-    await act(async () => { options[1]!.click(); });
-    expect(trigger.textContent).toContain("In the conversation");
-    expect(localStorage.getItem("sagax.dockQuestions.v1")).toBe("off");
+    await act(async () => { options[0]!.click(); });
+    expect(trigger.textContent).toContain("Docked");
+    expect(localStorage.getItem("sagax.dockQuestions.v1")).toBe("on");
   } finally {
     act(() => root.unmount());
     pane.remove();

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A waiting question has one pinned surface (#3681). A waiting approval
+// A waiting question has one surface (#3681). A waiting approval
 // has one surface in the conversation (D-20261208-096). Exercise the real
 // ChatView, including the composer, transcript and receipts.
 import { createElement, type ComponentProps } from "react";
@@ -136,9 +136,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe.each(["on", "off"])("waiting questions with docking %s (#11162)", (setting) => {
+describe.each([undefined, "on", "off"])("waiting questions with docking %s (#11162)", (setting) => {
   const docked = setting === "on";
-  beforeEach(() => { localStorage.setItem("sagax.dockQuestions.v1", setting); });
+  beforeEach(() => { if (setting) localStorage.setItem("sagax.dockQuestions.v1", setting); });
 
   it("keeps both tabs in one card and leaves approvals alone", async () => {
     const multi = question({ questionRequest: { version: 1, questions: [
@@ -192,6 +192,7 @@ describe.each(["on", "off"])("waiting questions with docking %s (#11162)", (sett
 });
 
 describe("an ask that waits is drawn once (#3681)", () => {
+  beforeEach(() => { localStorage.setItem("sagax.dockQuestions.v1", "on"); });
   it("sizes only the pinned question as a bubble and keeps the full approval command (#9892)", async () => {
     const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
     const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");

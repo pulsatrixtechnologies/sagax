@@ -88,7 +88,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.position("calendarWaits", "hidden"));
   flushSync(() => api.save());
   flushSync(() => api.begin());
-  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "start"]);
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden"]);
   flushSync(() => api.position("routineCalendarView", "hidden"));
   flushSync(() => api.position("calendarWaits", "start"));
   flushSync(() => api.save());

@@ -42,6 +42,9 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
         windowChrome: "win-caption", dictation: { available: false }, screenPreview: { available: false }, localComputer: { available: false },
       }) } });
       localStorage.setItem("omb-skin", "pulsatrix-light");
+      // Questions wait in the conversation by default (#11162); this test
+      // reads the pinned card, so it opts into docking.
+      localStorage.setItem("sagax.dockQuestions.v1", "on");
     });
     const question = "Which day works best?";
     const options = ["Monday", "Friday"];

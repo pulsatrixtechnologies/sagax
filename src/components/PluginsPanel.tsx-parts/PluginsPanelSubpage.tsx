@@ -128,6 +128,7 @@ export function PluginsPanelSubpage({
         key={`${scope}:${page.name ?? "new"}`}
         basePath={skillsRoute}
         skill={pageSkill}
+        bots={s.skillBots}
         readOnlyReason={pageSkill ? skillReadOnly(pageSkill) : undefined}
         sourceLabel={pageSkill ? (/^(local|local-import|upload:|learn:)/.test(pageSkill.source) ? t("connectApps.origin.you") : pluginSourceLabel(pageSkill.source)) : undefined}
         update={pageSkill ? itemUpdate?.("skill", pageSkill.name, items.find((entry) => entry.kind === "skill" && entry.id === pageSkill.name)?.updateKey) : undefined}

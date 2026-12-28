@@ -151,11 +151,11 @@ describe("a table in a reply", () => {
   });
 
   it("keeps a filtered table's rows clear of the tools that stay shown (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-filtered\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/\[data-filtered\]\) \{\s*& \[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   it("keeps the first row clickable when an empty filter or keyboard tool holds focus (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-tools-pinned\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/:is\(\[data-tools-pinned\][^{]*\{\s*& \[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   // The spacer row scrolls away under the sticky titles. The same room hangs
@@ -163,7 +163,8 @@ describe("a table in a reply", () => {
   // restyle the whole app (#11005, #11017).
   it("hangs the held-open tools' room from each named column title (#11005)", () => {
     const css = mouse();
-    expect(css).toMatch(/\[data-block-title\]::after \{\s*content: "";\s*position: absolute;\s*top: 100%;\s*inset-inline: 0;\s*height: calc\(38px \+ var\(--table-row-cover, 0px\)\);\s*background: var\(--color-panel\);/);
+    expect(css).toMatch(/&:not\(:has\(\.ui-movable\)\):is\(\[data-tools-pinned\], \[data-filtered\]\) \{/);
+    expect(css).toMatch(/\[data-block-title\]::after \{[^}]*top: 100%;[^}]*height: 38px;[^}]*border-top: 1px solid var\(--color-hairline\);/);
     expect(css).toContain("scroll-padding-top: calc(var(--block-tools-top) + 38px)");
     expect(css).not.toContain("thead th");
   });

@@ -29,50 +29,45 @@ if (!ready && !required) console.log("skipping long-table-tools ui e2e: it needs
 const outDir = process.env.SAGAX_LONG_TABLE_OUT;
 
 const ROWS = 100;
+/** The room the held-open tools keep under the titles, in styles.css. */
+const ROOM = 38;
+const note = "acme note about an invented repair waiting for a part before the request can close ".repeat(6);
 const reply = "| Ticket | Owner |\n| --- | --- |\n" + Array.from({ length: ROWS }, (_unused, index) =>
-  `| [Ticket ${index + 1}](https://example.com/${index + 1}) | acme ${index + 1} |`).join("\n");
+  `| [Ticket ${index + 1}](https://example.com/${index + 1}) | ${index === 4 ? note : `acme ${index + 1}`} |`).join("\n");
 
-/** The band the tools float over, under the column titles: what lies beneath
- * them there, and whether every row below the band takes a press. */
-function measure(table: HTMLElement) {
+/** The room the tools float over, under the column titles: what lies beneath
+ * them there, how far below the titles the rows come into view, and whether
+ * every link and button below that room takes a press. */
+function measure(table: HTMLElement, room: number) {
   const tools = table.querySelector("[data-block-tools]")!;
   const head = table.querySelector("thead th")!.getBoundingClientRect();
   const box = table.querySelector("[data-table-scroll]")!.getBoundingClientRect();
   const toolsBottom = Math.max(...[...tools.querySelectorAll(":is(button, label, [data-block-label])")]
     .map((chip) => chip.getBoundingClientRect()).filter((rect) => rect.width > 0).map((rect) => rect.bottom));
+  const rowAt = (x: number, y: number) => document.elementsFromPoint(x, y)
+    .find((element) => !tools.contains(element) && table.contains(element))?.closest("tbody tr");
   const beneath = new Set<string>();
   for (let y = head.bottom + 2; y < toolsBottom; y += 4) {
     for (let x = box.left + 4; x < box.right - 4; x += 12) {
-      const under = document.elementsFromPoint(x, y).find((element) => !tools.contains(element));
-      const row = under?.closest("tbody tr");
+      const row = rowAt(x, y);
       if (row) beneath.add(row.textContent!);
     }
   }
-  const title = table.querySelector<HTMLElement>("[data-block-title]");
-  const painted = title ? parseFloat(getComputedStyle(title, "::after").height) : NaN;
-  // The opaque room under the titles. A row that crosses its bottom leaves a
-  // fragment in view: the link underline, or the row rule (#11005).
-  const bandBottom = head.bottom + (Number.isFinite(painted) ? painted : 0);
-  const sticking = [...table.querySelectorAll("tbody tr")].filter((row) => {
-    const rect = row.getBoundingClientRect();
-    // One pixel is the shared collapsed rule, counted in both rows. A real
-    // fragment (the link underline, the rest of the row) is taller.
-    return rect.height > 0 && rect.top < bandBottom - 0.5 && rect.bottom > bandBottom + 0.5;
-  }).map((row) => (row.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40));
-  const below = [...table.querySelectorAll("tbody a")].filter((link) => {
-    const rect = link.getBoundingClientRect();
-    return rect.top >= bandBottom - 0.5 && rect.bottom < Math.min(box.bottom, innerHeight);
+  let rowsFrom = 0;
+  while (rowsFrom < 300 && !rowAt(box.left + 4, head.bottom + rowsFrom + 0.5)) rowsFrom += 1;
+  const below = [...table.querySelectorAll("tbody :is(a, button)")].filter((target) => {
+    const rect = target.getBoundingClientRect();
+    return rect.top >= head.bottom + room - 0.5 && rect.bottom < Math.min(box.bottom, innerHeight);
   });
   return {
     below: below.length,
     beneath: [...beneath],
-    blocked: below.filter((link) => {
-      const rect = link.getBoundingClientRect();
-      return !link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    }).map((link) => link.textContent),
+    blocked: below.filter((target) => {
+      const rect = target.getBoundingClientRect();
+      return !target.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }).map((target) => target.textContent),
     toolsBottom,
-    bandBottom,
-    sticking,
+    rowsFrom,
   };
 }
 
@@ -121,18 +116,47 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, top);
   };
-  const check = async (label: string) => {
-    for (const top of [0, 1, 580, 600, 614, 615, 616, 100_000]) {
-      await scrollTo(top);
-      const state = await table().evaluate(measure);
-      if (outDir) {
-        mkdirSync(outDir, { recursive: true });
-        await table().screenshot({ path: join(outDir, `${label}-${top}.png`) });
+  const look = () => table().evaluate(measure, ROOM);
+  const capture = async (label: string) => {
+    if (!outDir) return;
+    mkdirSync(outDir, { recursive: true });
+    await table().screenshot({ path: join(outDir, `${label}.png`) });
+  };
+  /** The colors met going down across the bottom edge of the first title,
+   * left of its text: the title, its line, then what follows. */
+  const titleEdge = async () => {
+    const title = (await table().locator("thead th").first().boundingBox())!;
+    const strip = await page.screenshot({
+      clip: { x: Math.round(title.x) + 4, y: Math.round(title.y + title.height) - 4, width: 1, height: 9 },
+    });
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const colors: string[] = [];
+      for (let y = 0; y < image.height; y += 1) {
+        const color = [...context.getImageData(0, y, 1, 1).data].join();
+        if (color !== colors.at(-1)) colors.push(color);
       }
-      expect(state.below, `${label} at ${top}`).toBeGreaterThan(3);
-      expect(state.beneath, `${label} at ${top}`).toEqual([]);
-      expect(state.blocked, `${label} at ${top}`).toEqual([]);
-      expect(state.sticking, `${label} at ${top}`).toEqual([]);
+      return colors;
+    }, strip.toString("base64"));
+  };
+  const check = async (label: string) => {
+    for (const top of [0, 1, 200, 580, 600, 614, 615, 616, 100_000]) {
+      await scrollTo(top);
+      const state = await look();
+      await capture(`${label}-${top}`);
+      expect.soft(state.below, `${label} at ${top}`).toBeGreaterThan(3);
+      expect.soft(state.beneath, `${label} at ${top}`).toEqual([]);
+      expect.soft(state.blocked, `${label} at ${top}`).toEqual([]);
+      // The room never grows: a row partly past it stays in view.
+      expect.soft(Math.abs(state.rowsFrom - ROOM), `${label} at ${top}: rows from ${state.rowsFrom}`).toBeLessThanOrEqual(1);
+      expect.soft(await titleEdge(), `${label} at ${top}: the line under the titles`).toHaveLength(3);
     }
   };
 
@@ -152,19 +176,29 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     await page.mouse.move(0, 0);
     expect(await table().getAttribute("data-filtered")).toBe("");
     await check("filtered");
-    // The link itself can fit below the tools while its row is still cut.
-    await scrollTo(580);
-    const cut = table().getByRole("link", { name: "Ticket 15", exact: true });
-    await cut.focus();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    expect((await cut.boundingBox())!.y).toBeGreaterThanOrEqual((await table().evaluate(measure)).bandBottom - 0.5);
-    // a link reached from the keyboard, going up, stops below the tools
+    // A link reached from the keyboard, going up, stops below the tools.
     await scrollTo(100_000);
-    const link = table().getByRole("link", { name: "Ticket 20", exact: true });
-    await link.focus();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const state = await table().evaluate(measure);
-    expect(state.sticking).toEqual([]);
-    expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(state.bandBottom - 0.5);
+    await table().getByRole("link", { name: "Ticket 60", exact: true }).focus();
+    for (let step = 0; step < 40; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const { toolsBottom } = await look();
+      const link = await page.evaluate(() => {
+        const { top } = document.activeElement!.getBoundingClientRect();
+        return { top, name: document.activeElement!.textContent };
+      });
+      expect(link.top, link.name!).toBeGreaterThanOrEqual(toolsBottom - 0.5);
+    }
+  }, 60_000);
+
+  it("keeps no room in Customize mode, where the tools have their own row", async () => {
+    await table().getByRole("button", { name: "Copy as CSV" }).click({ button: "right" });
+    await page.locator("[data-ui-customize-menu] [data-ui-customize-menu-action]").click();
+    await table().locator(".ui-movable").first().waitFor();
+    expect(await table().getAttribute("data-filtered")).toBe("");
+    for (const top of [0, 580, 600]) {
+      await scrollTo(top);
+      await capture(`customize-${top}`);
+      expect.soft((await look()).rowsFrom, `customize at ${top}`).toBeLessThanOrEqual(1);
+    }
   }, 60_000);
 });

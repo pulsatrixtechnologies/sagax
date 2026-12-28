@@ -360,7 +360,8 @@ export class BrowserLive {
     }
     const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+    // Keep Node's HTTP and socket backpressure counts in bytes so multibyte text still triggers drain.
+    try { written = viewer.res.write(Buffer.from(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`)); }
     catch { this.close(viewer); return; }
     if (!written) {
       viewer.blocked = true;

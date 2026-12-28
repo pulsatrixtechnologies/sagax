@@ -69,7 +69,7 @@ export function createInstanceText(deps: InstanceTextDeps) {
       try {
         const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd } as SendTurnInput;
         support.applyTurnEnv?.(env, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [] });
-        const launch = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId) : { command: turnConfig.cli };
+        const launch = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId, turn) : { command: turnConfig.cli };
         // Mark side one-shots so the fake CLI launch counter (and similar
         // harness probes) never treat memory/review as a chat-session
         // relaunch (#1970).

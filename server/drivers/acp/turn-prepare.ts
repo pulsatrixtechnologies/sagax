@@ -168,7 +168,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
     let launch: { command: string; args?: string[]; env?: Record<string, string | undefined> };
     try {
       launch = support.resolveCommand
-        ? await support.resolveCommand(env, turnConfig, instanceId)
+        ? await support.resolveCommand(env, turnConfig, instanceId, turn)
         : { command: turnConfig.cli };
     } catch (error) {
       requireRunning();

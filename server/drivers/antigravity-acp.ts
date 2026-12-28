@@ -2,10 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
+import { syncAntigravityAgentsHome } from "./antigravity-agents-home.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import type { ModelCatalog, ProviderAuthenticationStatus } from "../contracts.ts";
@@ -148,6 +149,8 @@ export const antigravityTokenPath = (directory: string): string => join(director
 export async function prepareAntigravityProfile(input: {
   instanceId: string;
   runtime: AntigravityRuntime;
+  /** A turn's bot: its child gets a home whose ~/.agents/skills holds only the skills on for it. */
+  botId?: string;
   baseEnv?: NodeJS.ProcessEnv;
   baseDir?: string;
   profileDirectory?: string;
@@ -194,6 +197,19 @@ export async function prepareAntigravityProfile(input: {
     PYTHONUNBUFFERED: "1",
     ELECTRON_RUN_AS_NODE: "1",
   });
+  // The engine loads the person's ~/.agents/skills from HOME. A bot's child
+  // runs with a home of its own whose links cover only the skills on for it,
+  // so one switched off is neither discovered nor usable. Windows reads
+  // USERPROFILE; Linux and macOS read HOME. A launch with no bot keeps the
+  // person's home. GEMINI_HOME stays the profile, where the sign-in lives.
+  if (input.botId) {
+    const personHome = (input.platform ?? process.platform) === "win32"
+      ? environment.USERPROFILE ?? environment.HOME ?? homedir()
+      : environment.HOME ?? homedir();
+    const agentsHome = syncAntigravityAgentsHome({ profile: directory, botId: input.botId, personHome });
+    environment.HOME = agentsHome;
+    environment.USERPROFILE = agentsHome;
+  }
   // On Windows the runtime unpacks 0.34-1.26 GB into TEMP on every launch.
   // Keep that in a folder OMB owns and can clean. It is the same folder for
   // every launch of this instance, so the pooled process's spawn contract

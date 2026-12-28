@@ -99,6 +99,9 @@ const LEDGER: Record<string, string> = {
   "server/drivers/acp/grok.ts": "folder",
   "server/drivers/acp/opencode-go.ts": "folder",
   "server/drivers/acp/qwen.ts": "folder",
+  // Engine sign-in settings, plus a bot's skill links inside that profile.
+  // Nothing copied from an account: deletion leaves the profile with the engine.
+  "server/drivers/antigravity-acp.ts": "nothing",
   "server/drivers/claude/instance-api.ts": "nothing",
   "server/drivers/claude/turn-prepare-mcp.ts": "nothing",
   "server/drivers/claude/turn-spawn.ts": "nothing",

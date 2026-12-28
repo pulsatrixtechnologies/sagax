@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Pasting a web address over selected words makes one markdown link.
 // One insertText is the undo entry that restores those words.
+// Captures, before and after: docs/screenshots/paste-link-11262 (#11262).
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";

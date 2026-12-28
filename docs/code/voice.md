@@ -865,6 +865,11 @@ config at its new id. Tests: `scripts/voice-probe/probe.test.ts`.
 
 ## Voice notes, microphone choice, logs and feedback (2026-10-16)
 
+- Whole 16 kHz mono PCM turns for `/voice/transcribe` travel as 64 kbit/s
+  IMA ADPCM on the web and Apple clients. The server checks the decoded
+  size before expanding to WAV for the selected provider. HTTP 415 from an
+  older server prompts one retry with the original WAV. Streaming audio,
+  local playback and the attached recording keep their original formats.
 - Voice notes (+ > Record a voice note, `src/components/useVoiceNoteRecorder.ts`,
   `src/lib/voice-note.ts`): a 16 kHz WAV from the window's own microphone,
   uploaded through `/api/files` like any audio file (`<attached-file>`, name

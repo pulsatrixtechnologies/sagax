@@ -427,3 +427,37 @@ describe("live screens", () => {
     stop();
   });
 });
+
+describe("a page whose server is on this computer", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The browser reports the computer offline once only loopback is left.
+  // Loopback still reaches the server that served this page, so the stream stays up.
+  it.each(["127.0.0.1", "localhost", "[::1]"])("keeps streaming when the browser says %s is offline", (hostname) => {
+    const test = harness();
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal("window", { location: { hostname } });
+    const { isOnline: _online, ...platform } = test.platform;
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, platform);
+    try {
+      expect(test.sources).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it("waits when another computer's page is offline", () => {
+    const test = harness();
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal("window", { location: { hostname: "office.example" } });
+    const { isOnline: _online, ...platform } = test.platform;
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, platform);
+    try {
+      expect(test.sources).toHaveLength(0);
+    } finally {
+      stop();
+    }
+  });
+});

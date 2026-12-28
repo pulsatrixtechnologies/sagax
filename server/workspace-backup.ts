@@ -20,7 +20,7 @@ import * as tar from "tar";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { isStoreId } from "./store-id.ts";
 import { readBackupMetadata, TAG_BYTES } from "./backup/workspace-backup-metadata.ts";
-import { writeFileAtomic } from "./atomic.ts";
+import { ATOMIC_TEMP, writeFileAtomic } from "./atomic.ts";
 import { confidentialPageIds, confidentialPagePath, confidentialResearchCopy } from "./backup/confidential-research-backup.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
@@ -700,8 +700,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         if (!prefix && !inline && excluded(name)) { reconnect.path(name); continue; }
         if (!prefix && current && name === "bots.json") continue;
         const path = prefix ? `${prefix}/${name}` : inline ? "bots.json" : name;
-        // At-rest replacement files never enter backups.
-        if (isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
+        // A save's temp file can vanish after this listing. It, and an at-rest replacement, are never content.
+        if (ATOMIC_TEMP.test(path) || isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
         if (excludedWorkspaceAuthPath(path)) { reconnect.path(path); continue; }
@@ -1805,5 +1805,5 @@ export function removeWorkspaceBackupJob(dataDir: string, id: string): void {
  * rules as the export walk (cloud-move.ts sizes a move with it). Symbolic
  * links are the caller's to skip. */
 export function omittedFromWorkspaceBackup(path: string): boolean {
-  return excluded(path.split("/")[0]) || excludedWorkspaceAuthPath(path) || ephemeralWorkspaceTokenPath(path) || redownloadedOrgLibraryPath(path) || restoredLibraryIndexPath(path) || liveDataEnginePath(path) || confidentialDataScopePath(path) || savedSignInPath(path) || disposableEngineHomePath(path);
+  return ATOMIC_TEMP.test(path) || excluded(path.split("/")[0]) || excludedWorkspaceAuthPath(path) || ephemeralWorkspaceTokenPath(path) || redownloadedOrgLibraryPath(path) || restoredLibraryIndexPath(path) || liveDataEnginePath(path) || confidentialDataScopePath(path) || savedSignInPath(path) || disposableEngineHomePath(path);
 }

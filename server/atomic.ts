@@ -76,6 +76,11 @@ export function renameWithRetry(
   }
 }
 
+/** writeFileAtomic's temp file, `<file>.<pid>.<uuid>.tmp`, exactly. Nothing else is ever taken for one.
+ * An export lists a folder and looks at each name afterwards: this file can vanish in between, when the
+ * rename takes the real name. */
+export const ATOMIC_TEMP = /^(.+)\.([1-9]\d{0,9})\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
+
 export function writeFileAtomic(path: string, data: string | NodeJS.ArrayBufferView, options: AtomicWriteOptions = {}): void {
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   let fd: number | null = null;

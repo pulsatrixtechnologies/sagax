@@ -5,6 +5,7 @@ import { BlindTokenizer, ContentSealError, bloomHas, deriveSubkey, gramCodesOf, 
 import { outsideWriter, readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
 import { serverAttachmentLabels } from "../approvals/approval-words.ts";
+import { drawnWords, type DrawnLine } from "../../shared/peer-line.ts";
 import { markdownToPlainText, shownPlace, typedTextAsShown } from "../../shared/plain-text.ts";
 
 /** Whose line a stored row is, and its author: an outside one always has a name. */
@@ -166,7 +167,8 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
   database.function("sagax_search_lower", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : null);
   const scope = (threadId ? "thread_id = ? AND " : "") + (before === undefined ? "" : "at <= ? AND ");
   const statement = database.prepare(
-    `SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, ${authorNameSql("")} AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages ` +
+    `SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, ${authorNameSql("")} AS from_name, json_extract(json, '$.webhookPost') AS webhook_post, ` +
+      "json_extract(json, '$.peerAsk.name') AS peer_name, json_extract(json, '$.aiClient') AS ai_client, json_extract(json, '$.application') AS application FROM messages " +
       `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND sagax_search_lower(text) LIKE ? ESCAPE '\\') ` +
       "   OR (kind = 'activity' AND tool_name IS NOT NULL AND sagax_search_lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
@@ -182,25 +184,35 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
     tool_name: string | null;
     from_name: string | null;
     webhook_post: number | null;
+    peer_name: string | null;
+    ai_client: number | null;
+    application: string | null;
   }>;
-  return rows.map((row) => hitOf(row, (row.kind === "activity" ? row.tool_name : row.text) ?? "", needle));
+  return rows.map((row) => row.kind === "activity" ? hitOf(row, row.tool_name ?? "", needle) : hitOf(row, row.text ?? "", needle, {
+    ...(row.peer_name ? { peerAsk: { botId: "", name: row.peer_name } } : {}),
+    ...(row.ai_client ? { aiClient: true } : {}),
+    ...(row.application ? { application: row.application } : {}),
+  }));
 }
 
-/** #10224, #11262: a snippet reads as the bubble does. A reply is Markdown, so
- * its marks go; a person's line is shown as typed, only its links and
+/** The fields of a line, beside its role, that change how its bubble draws it. */
+type LineMarks = Omit<DrawnLine, "role" | "text">;
+
+/** #10224, #11262: a snippet reads as the bubble does (drawnWords). Markdown
+ * loses its marks; a line drawn as typed keeps them, only its links and
  * attachment tags read as their labels. The match ran on the stored text, the
  * snippet re-finds the needle in these words. Plain and sealed rows alike. */
-function wordsOf(row: HitRow, text: string): string {
-  if (row.kind === "activity") return text;
+function shownWords(text: string, markdown: boolean): string {
   const attachmentLabels = serverAttachmentLabels();
-  return readMessageRole(row.role) === "bot" ? markdownToPlainText(text, { attachmentLabels }) : typedTextAsShown(text, attachmentLabels);
+  return markdown ? markdownToPlainText(text, { attachmentLabels }) : typedTextAsShown(text, attachmentLabels);
 }
 
 /** Where to cut when the shown words lack the needle (it was in a link's
- * address): at the words that stand for the place it was found. */
-function hiddenPlace(row: HitRow, stored: string, shown: string, needle: string): number {
-  const found = matchSpan(stored, needle);
-  return found ? Math.min(shown.length, wordsOf(row, stored.slice(0, shownPlace(stored, found.start))).length) : 0;
+ * address, or in the note the bubble leaves out): at the words that stand for
+ * the place it was found. */
+function hiddenPlace(body: string, markdown: boolean, shown: string, needle: string): number {
+  const found = matchSpan(body, needle);
+  return found ? Math.min(shown.length, shownWords(body.slice(0, shownPlace(body, found.start)), markdown).length) : 0;
 }
 
 interface HitRow {
@@ -213,9 +225,11 @@ interface HitRow {
   webhook_post: number | null;
 }
 
-function hitOf(row: HitRow, stored: string, needle: string): SearchHit {
-  const haystack = wordsOf(row, stored);
-  const hit = matchSpan(haystack, needle) ?? { start: hiddenPlace(row, stored, haystack, needle), length: 0 };
+/** `marks`: a text row's; without them (a tool's name) `stored` reads as it is. */
+function hitOf(row: HitRow, stored: string, needle: string, marks?: LineMarks): SearchHit {
+  const drawn = marks && drawnWords({ ...marks, role: readMessageRole(row.role), text: stored });
+  const haystack = drawn ? shownWords(drawn.body, drawn.markdown) : stored;
+  const hit = matchSpan(haystack, needle) ?? { start: drawn ? hiddenPlace(drawn.body, drawn.markdown, haystack, needle) : 0, length: 0 };
   let start = Math.max(0, hit.start - 60);
   let end = Math.min(haystack.length, hit.start + hit.length + 90);
   // A code point above the BMP spans the proposed cut if it starts one unit before it.
@@ -273,12 +287,13 @@ function sealedHits(database: DatabaseSync, needle: string, limit: number, threa
     if (!row?.sealed || !row.key_id || (row.kind !== "text" && row.kind !== "activity")) continue;
     const key = byId.get(row.key_id);
     if (!key) continue;
-    let message: { text?: unknown; tool?: { name?: unknown } };
+    let message: LineMarks & { text?: unknown; tool?: { name?: unknown } };
     try { message = JSON.parse(openText(key.dek, row.sealed, messageAad(key.keyId, key.owner, row.thread_id, row.id))) as typeof message; }
     catch (error) { if (error instanceof ContentSealError || error instanceof SyntaxError) continue; throw error; }
     const haystack = row.kind === "activity" ? (typeof message.tool?.name === "string" ? message.tool.name : "") : (typeof message.text === "string" ? message.text : "");
     if (!haystack.toLowerCase().includes(needle)) continue;
-    out.push(hitOf(row, haystack, needle));
+    // the marks come from the message just opened: its cleartext columns do not hold them all
+    out.push(hitOf(row, haystack, needle, row.kind === "activity" ? undefined : message));
     if (out.length >= limit) break;
   }
   return out;

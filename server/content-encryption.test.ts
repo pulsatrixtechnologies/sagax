@@ -23,6 +23,8 @@ import type { Message } from "./store.ts";
 
 /** #11262: what the bubble shows of a person's words, the search shows. */
 const TYPED_SEARCHES = JSON.parse(readFileSync(new URL("./messages/typed-search.vectors.json", import.meta.url), "utf8")) as Array<{ text: string; needle: string; snippet: string; marked: string }>;
+/** One line of each kind and how its bubble words it (src/components/search-line-kinds.dom.test.ts). */
+const LINE_KINDS = JSON.parse(readFileSync(new URL("./messages/line-kinds.vectors.json", import.meta.url), "utf8")) as Array<{ kind: string; line: Partial<Message>; shown: string }>;
 
 const msg = (id: string, text: string, extra: Partial<Message> = {}): Message => ({ id, role: "user", kind: "text", text, at: 1_000, ...extra });
 const legacy = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
@@ -397,6 +399,19 @@ describe("search and recall over sealed rows", () => {
     expect(searchMessages("example.test/keys")).toMatchObject([{ messageId: "m5", snippet: "keyboard only guide now", matchLength: 0 }]);
     insertMessage("a", msg("m6", "**intro** words. ".repeat(40) + "Read the [manual](https://example.test/deep) first", { at: 6, role: "bot" }));
     expect(searchMessages("example.test/deep")[0]?.snippet).toMatch(/^….*Read the manual first$/);
+  });
+
+  it.each(LINE_KINDS)("words a sealed line as its bubble does: $kind (#11262)", ({ line, shown }) => {
+    insertMessage("kinds", msg("k1", line.text!, line));
+    const [hit] = searchMessages("verify");
+    expect(hit?.snippet).toBe(shown);
+    expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("verify");
+  });
+
+  it("finds a sealed peer line by the note its bubble leaves out, and marks nothing (#11262)", () => {
+    const line = LINE_KINDS.find((one) => one.kind === "another bot's request")!;
+    insertMessage("kinds", msg("k1", line.line.text!, line.line));
+    expect(searchMessages("another bot in this")).toMatchObject([{ messageId: "k1", snippet: line.shown, matchLength: 0 }]);
   });
 
   for (const role of ["user", "outside"] as const) it.each(TYPED_SEARCHES)(`shows a sealed ${role} line as typed around the match: $needle (#11262)`, ({ text, needle, snippet, marked }) => {

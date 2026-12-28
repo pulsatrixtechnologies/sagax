@@ -39,10 +39,12 @@ now means the section of that title in one of the files of `docs/code/`.
   `src/components/Composer.pasteLink.test.ts`.
 - The bubble draws the link and shows every other character as typed. Where no
   link is drawn (titles, the waiting row, the quick bar), `webLinksAsLabels`
-  (`shared/plain-text.ts`) reads it as its words. Search snippets use
-  `typedTextAsShown` for a person's line and read Markdown for a bot's reply
-  only (`server/messages/message-search-query.ts`, plain and sealed rows). Test
-  cases: `server/messages/typed-search.vectors.json`.
+  (`shared/plain-text.ts`) reads it as its words. A search snippet
+  reads a line as its bubble does: `drawnWords` (`shared/peer-line.ts`) says
+  Markdown or as typed, from the same `peerLine` the bubble uses
+  (`server/messages/message-search-query.ts`, plain and sealed rows). Test
+  cases: `typed-search.vectors.json` and, one per kind of line, also drawn by
+  the real bubbles, `line-kinds.vectors.json` (both in `server/messages/`).
 
 ## Projects: a project's pages and conversations (2026-12-17, #8195)
 

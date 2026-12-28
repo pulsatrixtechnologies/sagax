@@ -11,6 +11,7 @@ import { act, createElement, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetRoutineScopePrefsForTests } from "@/lib/routine-scope-prefs";
 import { setLocale } from "@/lib/i18n";
 import { profileHashTarget } from "@/lib/profile-views";
 import { dayLabel } from "@/lib/transcript-derivations";
@@ -157,6 +158,8 @@ beforeEach(() => {
   setLocale("en");
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
+  // Saved scope choices also live in module memory, which clearing storage leaves alone.
+  resetRoutineScopePrefsForTests();
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(typeof input === "string" || input instanceof URL ? input : input.url);
@@ -167,7 +170,7 @@ beforeEach(() => {
     const body = oneRun ? { runs: served.runs.filter((entry) => entry.id === oneRun).map((entry) => ({ ...entry, ...(wholeReports[oneRun] ? { report: wholeReports[oneRun] } : {}) })) }
       : url.includes("/api/calendar-calls") ? { calls }
       : url.includes("/activity/item") ? { item: { id: "run:x", kind: "routine", botId: "ada", title: "Run", status: "finished", startedAt: NOW, updatedAt: NOW, steps: [], stepsTruncated: false, files: [], children: [], threadId: "run-thread" } }
-      : url.includes("/api/routines") ? { ...served, folders: { ada: ["Reports", "Clients"] }, scope: "mine", allowed: { mine: true, team: true, all: true }, facets: { teams: [{ id: "t1", name: "Research" }], owners: [{ id: "pr_other", name: "Lee Park" }], botChoices: bots.map((bot) => ({ id: bot.id, name: bot.name })) } }
+      : url.includes("/api/routines") ? { ...served, triggerBotIds: ["ada"], folders: { ada: ["Reports", "Clients"] }, scope: "mine", allowed: { mine: true, team: true, all: true }, facets: { teams: [{ id: "t1", name: "Research" }], owners: [{ id: "pr_other", name: "Lee Park" }], botChoices: bots.map((bot) => ({ id: bot.id, name: bot.name })) } }
       : {};
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
@@ -774,6 +777,81 @@ describe("One routine in My profile", () => {
 });
 
 describe("Webhooks in My profile", () => {
+  const filed: AppState["webhooks"] = ["Support", "Calendar"].map((name, index) => ({
+    id: "hook-" + index, name, endpointId: "demo-" + index, botId: "ada", prompt: "Summarize.", runOn: "maus",
+    enabled: true, deliveryCount: 0, createdAt: NOW, updatedAt: NOW, folder: "Reports",
+    ...(index ? { source: { type: "calendar" as const, filters: {}, events: ["event.starting"] } } : {}),
+  }));
+
+  it("filters filed triggers by the bot selected on the page", async () => {
+    await mount("routines", { webhooks: filed.map((hook, i) => i ? { ...hook, botId: "nimbus" } : hook),
+      routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
+    await choose("[data-routines-group-by]", "folder");
+    await choose('[data-routine-filter="bot"]', "ada");
+    expect(all("[data-trigger-folder]").map(node => node.dataset.triggerFolder)).toEqual(["hook-0"]);
+  });
+
+  it("opens the selected app trigger from its folder", async () => {
+    await mount("routines", { webhooks: filed });
+    await choose("[data-routines-group-by]", "folder");
+    await click('[data-open-trigger="hook-1"]');
+    expect(view()).toBe("routines-webhooks");
+    expect(find('[data-trigger-row="hook-1"] [data-trigger-folder]')).not.toBeNull();
+    expect(find('[data-trigger-row="hook-0"] [data-trigger-folder]')).toBeNull();
+  });
+
+  it("keeps only the owner's filed triggers even without a routine", async () => {
+    await mount("routines", { routines: [], webhooks: filed.map((hook, i) => i ? { ...hook, botId: "nimbus" } : hook),
+      routineFolders: { ada: ["Reports"], nimbus: ["Reports"] } });
+    await choose("[data-routines-group-by]", "folder");
+    await choose('[data-routine-filter="owner"]', "pr_viewer");
+    expect(all("[data-trigger-folder]").map(node => node.dataset.triggerFolder)).toEqual(["hook-0"]);
+  });
+
+  it("shows both trigger kinds alongside routines and collapses them together", async () => {
+    await mount("routines", { webhooks: filed });
+    await choose("[data-routines-group-by]", "folder");
+    const block = '[data-routine-group-folder="Reports"]';
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(2);
+    expect(find(block)?.textContent).toContain("Morning brief");
+    await click(block + " [aria-expanded]");
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(0);
+  });
+
+  it("keeps trigger-only folders visible and respects the saved Customize choice", async () => {
+    const block = '[data-routine-group-folder="Clients"]';
+    const webhooks = filed.map(hook => ({ ...hook, folder: "Clients" }));
+    await mount("routines", { webhooks, routines: [] });
+    await choose("[data-routines-group-by]", "folder");
+    expect(all(block + " [data-trigger-folder]")).toHaveLength(2);
+    expect(find(block + " [data-routine-folder-empty]")).toBeNull();
+    localStorage.setItem("sagax.triggerFolders.v1", "off");
+    await mount("routines", { webhooks });
+    await choose("[data-routines-group-by]", "folder");
+    expect(find(block + " [data-trigger-folder]")).toBeNull();
+    expect(find(block + " [data-routine-folder-empty]")).not.toBeNull();
+  });
+
+  it("offers each trigger its own bot's folders in advanced options", async () => {
+    await mount("routines-webhooks", { webhooks: filed, routineFolders: { ada: ["Reports", "Clients"] } });
+    for (const hook of filed) {
+      const row = '[data-trigger-row="' + hook.id + '"]';
+      await click(row + " [data-card-row-open]");
+      const select = find<HTMLSelectElement>(row + " [data-trigger-folder]");
+      expect(select?.value).toBe("Reports");
+      expect(Array.from(select!.options, option => option.value)).toEqual(["", "Reports", "Clients"]);
+      const patch = vi.fn(async (_url: string, init: RequestInit) =>
+        new Response(JSON.stringify({ webhook: { ...hook, ...JSON.parse(String(init.body)) } }), {
+          headers: { "content-type": "application/json" },
+        }));
+      vi.stubGlobal("fetch", patch);
+      await choose(row + " [data-trigger-folder]", "Clients");
+      expect(patch).toHaveBeenCalledWith(expect.stringContaining("/api/webhooks/" + hook.id),
+        expect.objectContaining({ method: "PATCH", body: JSON.stringify({ folder: "Clients" }) }));
+      expect(state.webhooks.find(item => item.id === hook.id)?.folder).toBe("Clients");
+    }
+  });
+
   it("keeps the builder, row switch, actions, token hint and recent deliveries", async () => {
     await mount("routines-webhooks", {
       webhooks: [{

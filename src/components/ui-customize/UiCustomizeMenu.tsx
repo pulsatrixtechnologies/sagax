@@ -84,8 +84,10 @@ function mayOpenMenu(event: PointerEvent): boolean {
   return event.button === 2 || event.ctrlKey || event.pointerType === "touch";
 }
 
+type CustomizeMenu = { left: number; top: number; target: UiSelection; dialog?: HTMLDialogElement | null };
+
 export function UiCustomizeContextMenu() {
-  const [menu, setMenu] = useState<{ left: number; top: number; target: UiSelection } | null>(null);
+  const [menu, setMenu] = useState<CustomizeMenu | null>(null);
   // Until when the mouse events a browser makes up once a finger lifts
   // (mousedown, mouseup, click) belong to the long press that opened this
   // menu: they neither close it nor press what lies under it, as the link
@@ -119,7 +121,7 @@ export function UiCustomizeContextMenu() {
     const openAt = (left: number, top: number, node: Element | null): boolean => {
       const target = targetFor(node);
       if (!target) return false;
-      setMenu({ left, top, target });
+      setMenu({ left, top, target, dialog: node?.closest("dialog") });
       return true;
     };
 
@@ -249,7 +251,7 @@ export function UiCustomizeContextMenu() {
 
 /** A zone can supply its own actions above the same Customize command. */
 export function useCustomizeMenu(
-  menu: { left: number; top: number; target: UiSelection } | null,
+  menu: CustomizeMenu | null,
   dismiss: () => void,
   { liftUntil, actions, label, opener }: {
     liftUntil?: RefObject<number>;
@@ -334,6 +336,6 @@ export function useCustomizeMenu(
         {t("ui.customize.menu.action")}
       </button>
     </div>,
-    document.body,
+    menu.dialog ?? opener?.closest("dialog") ?? document.body,
   );
 }

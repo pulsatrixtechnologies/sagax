@@ -14,6 +14,8 @@ export interface WebhookTrigger {
   /** Set when this webhook belongs to a routine (it starts that routine).
    * The routine's page and editor manage it (2026-10-29). */
   routineId?: string;
+  /** Standalone triggers share the bot’s routine folders. */
+  folder?: string;
   runOn: RoutineRunOn;
   enabled: boolean;
   createdAt: number;

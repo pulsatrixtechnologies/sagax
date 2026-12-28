@@ -10,7 +10,7 @@ import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 /** The tools of a message or of what it holds, in the order the person gave
  * them and without the ones they hid. Each child's key is its id in the zone. */
 export function BlockActions({ zone, children }: {
-  zone: Extract<ZoneId, "tableTools" | "codeTools" | "widgetTools" | "messageActions" | "videoTools" | "keptTools" | "keptBulk" | "diagramTools"> | undefined;
+  zone: Extract<ZoneId, "tableTools" | "codeTools" | "widgetTools" | "messageActions" | "videoTools" | "keptTools" | "keptBulk" | "diagramTools" | "pdfTools"> | undefined;
   children: ReactNode;
 }) {
   const { draft } = useUiCustomize();

@@ -65,7 +65,7 @@ export const DEF_CREATE_BOT = {
 
 export const DEF_LIST_TEAM_SETUP = {
     name: "list_team_setup",
-    description: "Primary Bot only: list every bot of the person (whatever its team), their teams, and exact engine/model choices for team setup. Call before proposing configuration; never invent model IDs. A new default model: threads following the bot (main, routines) move at their next turn.",
+    description: "Primary Bot only: list every bot of the person (whatever its team), their teams, ordered backup AIs, and exact engine/model choices for team setup. Call before proposing configuration; never invent model IDs. A new default model: threads following the bot (main, routines) move at their next turn.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   };
 
@@ -90,6 +90,9 @@ export const DEF_PROPOSE_TEAM_SETUP = {
               soulAppend: { type: "string", description: "update: text to append instead of rewriting soul." },
               cwd: { type: "string", maxLength: 1024, description: "Create only: absolute path of an existing folder its tools use; omit for a private workspace." },
               section: { type: "string", maxLength: 60, description: "Exact authorized existing team, or a team explicitly named in newTeams. Empty string means General." },
+              fallback: { type: "array", maxItems: 5, description: "Update only: ordered backup AIs, one per engine. [] clears backups without changing the default.",
+                items: { type: "object", additionalProperties: false, required: ["instanceId", "model"],
+                  properties: { instanceId: { type: "string" }, model: { type: "string" } } } },
               modelSelection: { type: "object", additionalProperties: false, properties: {
                 instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, variant: { type: "string" },
               }, required: ["instanceId", "model"] },

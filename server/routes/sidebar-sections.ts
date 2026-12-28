@@ -31,7 +31,7 @@ export interface SidebarSectionsRouteDeps {
   /** Throws Error & { status: 409 } when a team computer change is unsafe. */
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   teamComputerForSection(section: string, auth?: RequestAuth): unknown;
-  sectionContent(section: string, auth: RequestAuth): Pick<TeamOccupancy, "instructions" | "memory">;
+  sectionContent(section: string, auth: RequestAuth): Pick<TeamOccupancy, "instructions" | "memory" | "settings">;
   sectionOccupied(section: string, auth: RequestAuth): boolean;
   deleteSection(section: string, auth: RequestAuth): string | null;
   renameSection(section: string, nextName: string, auth: RequestAuth): string | null;

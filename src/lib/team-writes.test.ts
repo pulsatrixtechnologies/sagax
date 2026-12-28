@@ -156,9 +156,9 @@ it("only detaches teams actually removed by the server", async () => {
   expect(ctx.dispatch).toHaveBeenCalledWith({ type: "sections", sections: ["Root", "B"] });
 });
 
-it("offers no cleanup for teams with only cloud computers or shared content", () => {
-  expect(emptyTeams(["Desk", "Brief", "Notes"], {
-    Desk: { computer: true }, Brief: { instructions: true }, Notes: { memory: true },
+it("offers no cleanup for teams with only cloud computers, shared content or settings", () => {
+  expect(emptyTeams(["Desk", "Brief", "Notes", "Tuned"], {
+    Desk: { computer: true }, Brief: { instructions: true }, Notes: { memory: true }, Tuned: { settings: true },
   })).toEqual([]);
 });
 

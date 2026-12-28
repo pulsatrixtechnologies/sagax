@@ -31194,7 +31194,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     // Personal memory belongs to the viewer across teams. Only a team's own
     // storage key can be affected by deleting that team.
     const key = teamStorageKeyForAuth(auth, section);
-    return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0 };
+    return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0, settings: readTeamDefaults(key) !== null };
   },
   ...sectionDeletion({
     store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,

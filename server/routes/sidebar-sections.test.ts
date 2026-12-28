@@ -155,11 +155,11 @@ it("protects archived bots, rooms and unattended hosts even if absent from the d
   expect(sectionOccupied("Free", auth)).toBe(false);
 });
 
-it("keeps teams with instructions or memory even when submitted directly", async () => {
-  const names = ["Brief", "Notes", "Free"];
+it("keeps teams with instructions, memory or settings even when submitted directly", async () => {
+  const names = ["Brief", "Notes", "Tuned", "Free"];
   const route = createSidebarSectionsRoutes(deps({
     sections: () => names,
-    sectionContent: name => ({ instructions: name === "Brief", memory: name === "Notes" }),
+    sectionContent: name => ({ instructions: name === "Brief", memory: name === "Notes", settings: name === "Tuned" }),
   }));
   const call = ctx("/api/sidebar-sections", "DELETE", { sections: names }, "?empty=1");
   await route(call.context);

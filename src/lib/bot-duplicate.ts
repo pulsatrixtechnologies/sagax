@@ -13,11 +13,12 @@ export function duplicateAccess(source: CopiedAccess, config: ConfigStatus | nul
 } {
   const level = source.approvalMode ?? (source.autoApprove === undefined ? undefined : source.autoApprove ? "auto" : "ask");
   if (level === undefined || !canEditBotField(config, {}, "approvalMode", { draft: true })) return { create: {}, patch: {} };
-  if (level !== "auto") return { create: { settings: { approvalMode: level === "custom" ? "ask" : level } }, patch: {} };
-  // Approve for me on this computer was confirmed for the source, and the copy
-  // is the same pair. The copy names its computer too, so a saved New bot
-  // default never puts it on this computer when its source is elsewhere.
-  const confirmed = source.computer === "local" ? { acknowledgeLocalAuto: true as const } : {};
+  // The copy names its computer at every level, so a saved New bot default
+  // never puts it on this computer when its source is elsewhere.
   const computer = canEditBotField(config, {}, "computer", { draft: true }) ? { computer: source.computer ?? null } : {};
+  if (level !== "auto") return { create: { settings: { approvalMode: level === "custom" ? "ask" : level, ...computer } }, patch: {} };
+  // Approve for me on this computer was confirmed for the source, and the copy
+  // is the same pair.
+  const confirmed = source.computer === "local" ? { acknowledgeLocalAuto: true as const } : {};
   return { create: { settings: { approvalMode: level, ...computer }, ...confirmed }, patch: confirmed };
 }

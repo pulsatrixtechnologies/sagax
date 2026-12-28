@@ -63,6 +63,20 @@ it("a copy keeps its source's level and computer over the saved New bot defaults
   }
 });
 
+it("a copy of a Full access bot elsewhere does not land on this computer through the saved defaults", async () => {
+  const { bot } = await server("POST", "/api/bots", { name: "Full source" });
+  await server("PATCH", `/api/bots/${bot.id}`, { approvalMode: "full" });
+  const source = await readBot(bot.id);
+  await server("PATCH", "/api/config", { newBotDefaults: { profile: { computer: "local" } } });
+  try {
+    const copy = await duplicate(source);
+    expect(copy).toMatchObject({ name: "Full source copy", approvalMode: "full" });
+    expect(copy.computer).not.toBe("local");
+  } finally {
+    await server("PATCH", "/api/config", { newBotDefaults: { profile: {} } });
+  }
+});
+
 it("a copy of a Custom bot starts on Ask, as Custom is set only on the desktop's private channel", async () => {
   const { bot } = await server("POST", "/api/bots", { name: "Custom source" });
   expect(await duplicate({ ...await readBot(bot.id), approvalMode: "custom" })).toMatchObject({ name: "Custom source copy", approvalMode: "ask" });

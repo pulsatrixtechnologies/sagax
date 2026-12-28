@@ -95,27 +95,20 @@ extension WidgetSnapshot {
         return card
     }
 
-    /// Pins a desktop widget may show for `account`.
+    /// The pins to publish for `account` while its session is not live.
     ///
-    /// `current` is that account's content now. `previous` is the file the
-    /// desktop already has. A live session (`trustCurrent`) publishes
-    /// `current` even over another account's file. While the session is not
-    /// live, an update of the same account still replaces the file, and a
-    /// file that belongs to someone else contributes nothing, so the
-    /// previous account's pins never become the new account's. A cleared
-    /// file (`previous == nil`) takes `current`: a switch that already
-    /// removed the old file delivers the new account. Empty `current`
-    /// clears the desktop.
-    public static func pinsShownOnDesktop(
+    /// A file of the same account (`previous`) keeps its own pins: the
+    /// widget refreshes that file by itself, while what the app holds
+    /// (`held`) may be empty, cut short or older until the session is live.
+    /// With no file, which is what an account switch leaves, `held` is all
+    /// there is. A file of another account gives nothing.
+    public static func pinsWhileNotLive(
         account: String,
-        current: [PinnedWidgetContent],
-        previous: WidgetSnapshot?,
-        trustCurrent: Bool
+        held: [PinnedWidgetContent]?,
+        previous: WidgetSnapshot?
     ) -> [PinnedWidgetContent]? {
-        if trustCurrent || previous == nil || previous?.connectionID == account {
-            return current.isEmpty ? nil : current
-        }
-        return nil
+        guard let previous else { return held?.isEmpty == true ? nil : held }
+        return previous.connectionID == account ? previous.pins : nil
     }
 
     /// The snapshot with one answered ask gone, for the moment a widget

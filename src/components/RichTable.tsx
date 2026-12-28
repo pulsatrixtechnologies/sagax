@@ -374,6 +374,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
                     <div className={fit ? "break-words [overflow-wrap:anywhere]" : undefined} style={fit ? { minWidth: minimums[column] } : undefined}>
                     <button
                       type="button"
+                      data-block-sort=""
                       onClick={() => setSort((current) => nextSort(current, column))}
                       title={t("rich.table.sort", { column: cell.text || String(column + 1) })}
                       className={cn(

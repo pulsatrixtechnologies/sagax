@@ -192,6 +192,22 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   }, 60_000);
 
+  it("stays where it is when a column title takes the keyboard focus", async () => {
+    expect(await table().getAttribute("data-filtered")).toBe("");
+    const box = table().locator("[data-table-scroll]");
+    await box.focus();
+    await scrollTo(1500);
+    const positions: number[] = [];
+    for (const title of ["Ticket", "Owner"]) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement!.closest("th")?.textContent)).toBe(title);
+      // The scroll a focus asks for lands with the next frames.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      positions.push(await box.evaluate((element) => element.scrollTop));
+    }
+    expect(positions).toEqual([1500, 1500]);
+  }, 60_000);
+
   it("keeps no room in Customize mode, where the tools have their own row", async () => {
     await table().getByRole("button", { name: "Copy as CSV" }).click({ button: "right" });
     await page.locator("[data-ui-customize-menu] [data-ui-customize-menu-action]").click();

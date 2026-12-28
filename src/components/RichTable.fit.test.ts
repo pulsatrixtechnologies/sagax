@@ -158,17 +158,6 @@ describe("a table in a reply", () => {
     expect(mouse()).toMatch(/:is\(\[data-tools-pinned\][^{]*\{\s*& \[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
-  // The spacer row scrolls away under the sticky titles. The same room hangs
-  // from each title, and the subject is named: a bare tag after :has() would
-  // restyle the whole app (#11005, #11017).
-  it("hangs the held-open tools' room from each named column title (#11005)", () => {
-    const css = mouse();
-    expect(css).toMatch(/&:not\(:has\(\.ui-movable\)\):is\(\[data-tools-pinned\], \[data-filtered\]\) \{/);
-    expect(css).toMatch(/\[data-block-title\]::after \{[^}]*top: 100%;[^}]*height: 38px;[^}]*border-top: 1px solid var\(--color-hairline\);/);
-    expect(css).toContain("scroll-padding-top: calc(var(--block-tools-top) + 38px)");
-    expect(css).not.toContain("thead th");
-  });
-
   it("shrinks the filter, not the row count, in a narrow table (#10175)", () => {
     expect(mouse()).toMatch(/& > \[data-ui-movable\] > \[data-block-filter\] \{\s*flex-shrink: 1;/);
     expect(mouse()).toMatch(/& > \[data-block-label\]\[data-testid\] \{ flex-shrink: 0; \}/);

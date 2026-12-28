@@ -17,7 +17,7 @@ import { createPortal } from "react-dom";
 
 import type { WebhookTrigger } from "@/lib/webhooks";
 import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
-import { TriggerRows } from "./TriggerFolder";
+import { folderCountLabel, TriggerRow, useAllFiledTriggers } from "./TriggerFolder";
 import { BotAvatar } from "@/components/Avatar";
 import { MENU_ROW, MenuDivider, menuRow } from "@/components/menu-look";
 import { t } from "@/lib/i18n";
@@ -26,7 +26,7 @@ import { api, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { flipRoutine } from "@/lib/routine-toggle";
 import { postFolderAction, folderMoveTargets, moveRoutinesToFolder } from "@/lib/routine-folder-actions";
-import { deleteFolderAcrossBots, folderReach, ownsRoutine, renameFolderAcrossBots, restoreFolders } from "@/lib/routine-folders-across-bots";
+import { deletedFolderText, deleteFolderAcrossBots, folderReach, ownsRoutine, renameFolderAcrossBots, restoreFolders } from "@/lib/routine-folders-across-bots";
 import { collapsedRoutineGroups, groupRoutinesAcrossFolders, groupRoutinesByBot, routineGroupHealth, saveCollapsedRoutineGroups, botGroupKey, folderGroupKey, type RoutineGroupBy } from "@/lib/routine-grouping";
 import type { RoutineTableRow } from "@/lib/routine-table";
 import { orderedRoutineFolders, routineFolderKey, type RoutineFolderUndo } from "../../../shared/routine-folders";
@@ -94,7 +94,8 @@ export function RoutineGroupedTable({ triggers = [], groupBy, onCollapseChange, 
     })) : [], [groupBy, routines, triggers, bots, folderOrders, shared.viewerPrincipalId]);
   const columns: ColumnsMode = groupBy === "bot" ? "folder" : "bot";
   const rowOf = (routine: Routine) => byId.get(routine.id)!;
-  // A folder of the person's own bots that holds no routine at all is an empty block (nothing invisible), whatever a
+  const allTriggers = useAllFiledTriggers();
+  // A folder of the person's own bots that holds no routine and no trigger at all is an empty block (nothing invisible), whatever a
   // search or filter hides; "No folder" is always the last block.
   const emptyFolders = useMemo(() => {
     if (groupBy !== "folder") return [];
@@ -103,13 +104,13 @@ export function RoutineGroupedTable({ triggers = [], groupBy, onCollapseChange, 
     for (const bot of bots) {
       for (const name of folderOrders?.[bot.id] ?? []) {
         const key = routineFolderKey(name);
-        if (shown.has(key) || allRoutines.some((routine) => routine.folder && routineFolderKey(routine.folder) === key)) continue;
+        if (shown.has(key) || [...allRoutines, ...allTriggers].some((item) => item.folder && routineFolderKey(item.folder) === key)) continue;
         shown.add(key);
         out.push(name);
       }
     }
     return out;
-  }, [groupBy, byFolder, bots, folderOrders, allRoutines]);
+  }, [groupBy, byFolder, bots, folderOrders, allRoutines, allTriggers]);
   const folderBlocks = [...byFolder.filter((group) => group.folder !== null), ...emptyFolders.map((folder) => ({ folder, routines: [] as Routine[], hooks: [] as WebhookTrigger[] })), ...byFolder.filter((group) => group.folder === null)];
   // The person's own bots only: a routine of another person's bot, shown in a wider scope, is never theirs to change.
   const own = useCallback((routine: Routine) => ownsRoutine(routine, bots, shared.viewerPrincipalId), [bots, shared.viewerPrincipalId]);
@@ -288,7 +289,8 @@ function FolderBlock({ hooks, first, folder, rows, allRoutines, runs, bots, fold
   const { setMenu, close, portal, dispatch, onRowMenu, menuItems } = useRowMenu((routine) => orderedRoutineFolders(folderOrders?.[routine.botId] ?? [], []), bots, shared);
   const [renaming, setRenaming] = useState(false);
   const position = usePiecePosition("triggerFolders");
-  const triggerRows = !collapsed && <TriggerRows hooks={hooks} bots={bots} />;
+  // Triggers are rows of the same card, before or after the routines as Customize says.
+  const triggerRows = hooks.map((hook) => <TriggerRow key={`trigger-${hook.id}`} hook={hook} botName={bots.find((bot) => bot.id === hook.botId)?.name} />);
   const name = folder ?? t("routines.group.noFolder");
   // Every routine of this folder the person owns (not only the rows shown), and the person's bots that have it.
   const { scope, botIds } = useMemo(() => folder === null ? { scope: [], botIds: [] } : folderReach(folder, [...allRoutines, ...routines], bots, folderOrders, own), [folder, allRoutines, routines, bots, folderOrders, own]);
@@ -298,25 +300,27 @@ function FolderBlock({ hooks, first, folder, rows, allRoutines, runs, bots, fold
   const remove = async () => {
     if (folder === null) return;
     const done = await deleteFolderAcrossBots(dispatch, folder, { scope, botIds }, folderOrders, allRoutines);
-    if (done.length) onDeleted({ text: t("routineFolders.deleted", { name: folder }), undos: done });
+    if (done.length) onDeleted({ text: deletedFolderText(folder, done), undos: done });
   };
   return <div role="rowgroup" data-routine-group-folder={folder ?? ""} className={first ? "" : "mt-6"}>
     {renaming && folder !== null
       ? <div role="row" className="rounded-lg bg-inset px-3 py-1.5"><FolderNameInput initial={folder} label={t("routineFolders.renameLabel")} onCancel={() => setRenaming(false)}
         onSave={async (to) => { await renameFolderAcrossBots(dispatch, botIds, folder, to); setRenaming(false); }} /></div>
-      : <GroupBand data-routine-group-header={name} lead={<Folder size={16} data-routine-folder-icon="" />} name={name} count={rows.length + hooks.length} countLabel={hooks.length ? String(rows.length + hooks.length) : undefined} running={settled(runs, routines)} failing={routineGroupHealth(routines, runs).failing} collapsed={collapsed} onToggle={onToggle}
+      : <GroupBand data-routine-group-header={name} lead={<Folder size={16} data-routine-folder-icon="" />} name={name} count={rows.length + hooks.length} countLabel={folderCountLabel(rows.length, hooks.length)} running={settled(runs, routines)} failing={routineGroupHealth(routines, runs).failing} collapsed={collapsed} onToggle={onToggle}
         menuLabel={editable ? t("routineFolders.folderMenu", { name }) : undefined} onMenu={editable ? (at, trigger) => setMenu({ kind: "band", x: at.x, y: at.y, trigger }) : undefined} />}
-    {position === "start" && triggerRows}
-    <RoutineRowsCard>{(collapsed ? [] : sorted).map((row) => <RoutineRow key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "bot", menuItems)}
-      renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />)}</RoutineRowsCard>
-    {position === "end" && triggerRows}
+    <RoutineRowsCard>{collapsed ? [] : [
+      ...(position === "start" ? triggerRows : []),
+      ...sorted.map((row) => <RoutineRow key={row.routine.id} row={row} {...rowProps(shared, onRowMenu, "bot", menuItems)}
+        renaming={shared.renamingId === row.routine.id} onRenameStart={shared.onRenameStart} onRenameSave={shared.onRenameSave} onRenameCancel={shared.onRenameCancel} />),
+      ...(position === "end" ? triggerRows : []),
+    ]}</RoutineRowsCard>
     {!collapsed && folder !== null && rows.length + hooks.length === 0 && <div role="row"><div role="cell" data-routine-folder-empty="" className="py-2.5 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</div></div>}
     {portal((_menu) => folder === null ? null : <>
       <button type="button" role="menuitem" autoFocus data-routine-folder-action="rename" className={menuRow("idle")} onClick={() => { close(false); setRenaming(true); }}><Pencil size={14} aria-hidden="true" />{t("routineFolders.rename")}</button>
-      <button type="button" role="menuitem" data-routine-folder-action={anyOn ? "pause" : "resume"} className={menuRow("idle")}
+      {scope.length > 0 && <button type="button" role="menuitem" data-routine-folder-action={anyOn ? "pause" : "resume"} className={menuRow("idle")}
         onClick={() => { close(); for (const routine of scope) if (routine.enabled === anyOn) void flipRoutine(routine, pending, api, dispatch); }}>
         {anyOn ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}{t(anyOn ? "routineFolders.pauseAll" : "routineFolders.resumeAll")}
-      </button>
+      </button>}
       <MenuDivider />
       <button type="button" role="menuitem" data-routine-folder-action="delete" className={menuRow("danger")} onClick={() => { close(false); void remove(); }}><Trash2 size={14} aria-hidden="true" />{t("routineFolders.delete")}</button>
     </>, name)}

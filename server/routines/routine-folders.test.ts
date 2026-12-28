@@ -172,6 +172,32 @@ describe("routine folders: actions", () => {
     expect(h.manager.routineById(filed.id)).toMatchObject({ name: "[Dev] Already filed", folder: "Kept" });
   });
 
+  it("tells every client the folder list after a rename, a delete, a create and a reorder", () => {
+    const h = harness();
+    h.make("A", { folder: "Reports" });
+    const told = () => h.emitted.filter((event) => event.kind === "routine.folders").at(-1)?.folders;
+    h.manager.renameFolder("bot-a", "Reports", "Digests");
+    expect(told()).toEqual(["Digests"]);
+    h.manager.createFolder("bot-a", "Inbox");
+    expect(told()).toEqual(["Digests", "Inbox"]);
+    h.manager.reorderFolders("bot-a", ["Inbox", "Digests"]);
+    expect(told()).toEqual(["Inbox", "Digests"]);
+    h.manager.deleteFolder("bot-a", "Inbox");
+    expect(told()).toEqual(["Digests"]);
+  });
+
+  it("Undo of a sort keeps the folder a trigger was filed in since, and drops the empty ones", () => {
+    const h = harness();
+    const held: string[] = [];
+    const manager = new RoutineManager({ ...h.options, triggerFoldersOf: () => held });
+    const make = (name: string) => manager.create({ name, prompt: "x", botId: "bot-a", schedule: { type: "daily", time: "08:00", weekdays: [1] } });
+    make("[Daily] Morning summary");
+    make("[Dev] Build check");
+    const sorted = manager.sortByPrefix("bot-a");
+    held.push("Daily");
+    expect(manager.restoreFolders("bot-a", sorted.undo!).folders).toEqual(["Daily"]);
+  });
+
   it("Sort by prefix with nothing to sort changes nothing and offers no Undo", () => {
     const h = harness();
     h.make("Weekly review");

@@ -22,7 +22,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
 /** Repeated controls carry their page id in every row. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
@@ -189,6 +189,12 @@ export function UiMovable({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (zoneId === "teamMenu" && event.detail === 0) {
+              const menu = event.currentTarget.closest("details");
+              const rows = menu?.querySelectorAll<HTMLElement>("[data-ui-movable]");
+              const index = list?.indexOf(id) ?? 0;
+              (rows?.[index + 1] ?? rows?.[index - 1] ?? menu?.querySelector("summary"))?.focus();
+            }
             api.hide(zoneId, id);
           }}
           onMouseDown={(event) => event.stopPropagation()}

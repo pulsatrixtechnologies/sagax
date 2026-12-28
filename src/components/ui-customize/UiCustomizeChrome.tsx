@@ -139,7 +139,12 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
                 <button
                   type="button"
                   data-ui-customize-restore={row.id}
-                  onClick={() => api.restore(row.zoneId, row.id)}
+                  onClick={event => {
+                    api.restore(row.zoneId, row.id);
+                    if (row.zoneId === "teamMenu" && event.detail === 0) {
+                      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus());
+                    }
+                  }}
                   className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
                 >
                   {t("ui.customize.restore")}

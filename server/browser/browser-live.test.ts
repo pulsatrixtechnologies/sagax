@@ -649,6 +649,8 @@ describe("authenticated browser viewer relay", () => {
     expect(res.events("tabs").at(-1)).toEqual({ tabs });
     res.backpressure = false;
     res.emit("drain");
+    socket.receive({ type: "url", url: "https://example.com/after" });
+    expect(res.events("url").at(-1)).toEqual({ url: "https://example.com/after" });
   });
   it("keeps the newest frame until drain if the last rendered ACK arrives during SSE backpressure", async () => {
     vi.useFakeTimers();

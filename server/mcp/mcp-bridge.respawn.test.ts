@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { CUA_DRIVER_VERSION } from "../computer/container-computer.ts";
+import linuxDriver from "../computer/cua-linux-tools.json" with { type: "json" };
 import { COMPUTER_HELPER_STOPPED } from "../computer/local-computer-guidance.ts";
 import { stoppedAnswer } from "./mcp-bridge.ts";
 
@@ -192,8 +194,12 @@ describe("stoppedAnswer", () => {
   });
 });
 
-it.skipIf(process.platform === "win32")("discovers a deferred Local VM without a runtime and connects only after control is granted", async () => {
-  const { home, log, helper } = bridgeHome(CRASHES);
+it.skipIf(process.platform === "win32").each([false, true])("discovers a deferred Local VM and connects only after control is granted (EOF on call=%s)", async endOnCall => {
+  expect(linuxDriver.version).toBe(CUA_DRIVER_VERSION);
+  const { home, log, helper } = bridgeHome(`
+    if (frame.method === "tools/list") send({ jsonrpc: "2.0", id: frame.id, result: { tools: ${JSON.stringify(linuxDriver.tools)} } });
+    ${CRASHES}
+  `);
   writeFileSync(join(home, "docker"), `#!/bin/sh\nexec "${process.execPath}" "${helper}"\n`, { mode: 0o700 });
   let held = true;
   const gate = createServer((_request, response) => response.end(JSON.stringify({ held, helpOpen: false })));
@@ -207,16 +213,27 @@ it.skipIf(process.platform === "win32")("discovers a deferred Local VM without a
     await initialize(1);
     expect(existsSync(log)).toBe(false);
     write({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    expect((await reply(2)).result.tools).toContainEqual(expect.objectContaining({ name: "get_desktop_state" }));
+    const stopped = (await reply(2)).result.tools;
     call(3, "get_desktop_state");
     expect((await reply(3)).result.isError).toBe(true);
     expect(existsSync(log)).toBe(false);
     held = false;
+    const closed = new Promise(resolve => bridge.once("close", resolve));
     call(4, "get_desktop_state");
+    if (endOnCall) bridge.stdin.end();
     expect((await reply(4)).result.content[0].text).toBe("ok");
+    if (endOnCall) {
+      expect(await closed).toBe(0);
+      return;
+    }
+    write({ jsonrpc: "2.0", id: 5, method: "tools/list" });
+    const running = (await reply(5)).result.tools;
+    expect(running).toHaveLength(65);
+    expect(stopped.length).toBe(running.length);
+    expect(stopped).toEqual(running);
     expect(readFileSync(log, "utf8")).toMatch(/^start\ninitialize .*\ninitialized\n$/);
     bridge.stdin.end();
-    await new Promise(resolve => bridge.once("close", resolve));
+    await closed;
   } finally {
     await new Promise(resolve => gate.close(resolve));
   }

@@ -1,6 +1,6 @@
 // A stdio bridge into Cua Driver's MCP server in the Local VM.
 import { cuaExecArgs } from "./computer/container-computer.ts";
-import { localVmComputerCatalog } from "./computer/local-vm-computer.ts";
+import linuxDriver from "./computer/cua-linux-tools.json" with { type: "json" };
 import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 
 const [runtime, container, socket, mode] = process.argv.slice(2);
@@ -40,11 +40,11 @@ function textInputResultLine(line: string): string {
 
 
 runMcpBridge({
-  // The screenshot alias belongs to the desktop app. The driver itself
-  // takes get_desktop_state, which the same catalog already lists.
+  // Refresh via scripts/capture-cua-linux-tools.mjs. Both paths go
+  // through the same provider-specific schema normalization in the bridge.
   ...(mode === "--defer" ? { respawn: {
     stopped: "The Local VM driver did not respond. Try a fresh screen call.",
-    deferredTools: localVmComputerCatalog().filter(tool => tool.name !== "screenshot"),
+    deferredTools: linuxDriver.tools,
   } } : {}),
   rewriteResponse: textInputResultLine,
   command: runtime,

@@ -1,6 +1,7 @@
 // @ts-nocheck
 // #1383: runGroupMemberTurn launch composer. Never imports server/index.ts.
 // Awaits stay in this function so finally still runs on the original return paths.
+import { LOCAL_VM_STARTING } from "../computer/auto-vm-claims.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 import { createFinishGroupMemberTurn } from "./group-member-turn-finish.ts";
@@ -195,8 +196,13 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         if (!seen.runtime) throw new Error(seen.problem ?? "The Local VM runtime is unavailable");
         host.autoVmClaims.set(threadId, {
           owner: resourceOwner, lazy: true, localVm: true, label: "the Local VM", onRejected: failRoomClaim,
+          pendingReason: LOCAL_VM_STARTING,
           claim: async () => {
-            if (!setupIsCurrent() || !await prepare()) throw new Error("The room turn has ended");
+            if (!setupIsCurrent()) throw new Error("The room turn has ended");
+            const vm = await prepare().catch(async error => {
+              throw await asPlaceFailure(error, "vm", "room", readyBot);
+            });
+            if (!vm) throw new Error("The room turn has ended");
           },
         });
         integrations.localComputer = containerComputerMcp(seen.runtime, control(), target, undefined, !seen.ready);

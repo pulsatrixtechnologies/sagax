@@ -2,6 +2,7 @@
 // #1388 wave 4 step 3: startTurn computer helpers (skipComputer, local VM claim/attach).
 // Never imports server/index.ts.
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
+import { LOCAL_VM_STARTING } from "../computer/auto-vm-claims.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
@@ -154,6 +155,9 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
         turnResources.releaseOne(state.resource, state.resourceOwner);
         if (turnComputerResources.get(state.resourceOwner.threadId)?.resource === state.resource) turnComputerResources.delete(state.resourceOwner.threadId);
       };
+      // A queued turn really is waiting for another thread until it owns the lease.
+      const slot = autoVmClaims.get(claimThreadId);
+      if (slot?.owner === state.resourceOwner && slot.localVm) slot.pendingReason = LOCAL_VM_STARTING;
       let localVm: Awaited<ReturnType<typeof readyLocalVmForTurn>>;
       try {
         localVm = await readyLocalVmForTurn(state.bot.id, localVmTarget);
@@ -320,7 +324,12 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
             localVm: true,
             onRejected: state.surfaceLazyClaimRejection("the Local VM"),
             claim: async () => {
-              await state.claimAutoLocalVm(state.threadId, localVmTarget);
+              try {
+                await state.claimAutoLocalVm(state.threadId, localVmTarget);
+              } catch (error) {
+                if (!state.namedPlace || !state.placeSource) throw error;
+                throw await host.asPlaceFailure(error, state.namedPlace, state.placeSource, state.bot, state.cloudBackend);
+              }
               // The dispatch-site poller start saw a null previewCapture
               // (this lazy mount runs before any claim exists), so this
               // turn would publish no live `screen` events and settle no

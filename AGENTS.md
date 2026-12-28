@@ -2,14 +2,14 @@
 
 Rules only. Code: `docs/code/<domain>.md` (index: `docs/code/repository.md`).
 Appearance: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
-Nested `AGENTS.md` files take precedence in their directories.
+Nested `AGENTS.md` wins in its directory.
 
 ## How to add to this file
 
-- A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
+- Per domain, end each one- or two-line rule with date and issue: `(2026-11-10, #3292)`.
 - Keep dated sections, fix logs and history in PRs and issues.
-- Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` checks these rules and file size.
+- Update rules in place. Avoid conflicts.
+- `scripts/testing/agents-md.guard.test.ts` checks rules and size.
 
 ## Precedence
 
@@ -183,6 +183,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Bots
 
+- One team plan sets multiple bots' backup AIs after server checks (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).

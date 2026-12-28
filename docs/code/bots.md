@@ -6,6 +6,15 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Backup AIs in team plans (#11166)
+
+The Primary Bot reads ordered backups from `list_team_setup`. In one
+`propose_team_setup` plan, each existing bot can receive a different
+`fields.fallback` list of up to five distinct engines with their model IDs.
+An empty list clears backups. Omitting it keeps the current list.
+The server rechecks access and model permissions before saving the batch.
+An inaccessible target is identified by the supplied ID alone.
+
 ## Edit several bots at once (2026-10-29)
 
 The sidebar's selection bar has an Edit button (`data-sidebar-select-edit`,

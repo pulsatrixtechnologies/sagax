@@ -95,7 +95,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A turn never shows an engine's "context is full" words: it goes on in a fresh session (2026-10-29, #1697).
 - The bot or server routes busy sends without error or chooser (2026-10-18).
 - Chat views and widgets are on request, but for reply follow-ups and a final capture (2026-10-20, #876, D-20261208-094, #9883).
-- Show each question once, docked by default or inline. A covering page takes it temporarily (2026-12-27, #11162).
+- Show each question once, inline by default or docked. A covering page takes it temporarily (2026-12-27, #11162).
 - A result that needs the person reaches them once, as one card in their conversation with that bot, never guessed from words (2026-11-05, #2014).
 - An AI client's turns go to its own hidden conversation with the bot and notify nobody, except an approval or a question (2026-10-29, #291).
 - Context compaction is Sagax's own and invisible (2026-10-08).

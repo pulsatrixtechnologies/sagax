@@ -6,7 +6,7 @@ import { localChoice } from "./local-choice";
 import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "on");
+export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "off");
 export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions, dockQuestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";

@@ -1561,6 +1561,20 @@ describe("OpenCode session variants", () => {
     expect(f.prompted()).toBe(false);
   });
 
+  it.each(["opencode/demo-free", secondModel])(
+    "does not send a paid model's prompt to %s when the requested model is missing",
+    async (offered) => {
+      const f = await fixture({}, { FAKE_ACP_MODELS: offered });
+      const { done, events } = await f.run({ model: "opencode-go/demo-paid" });
+      expect(f.prompted()).toBe(false);
+      expect(done).toMatchObject({ ok: false });
+      expect(events.find((event) => event.type === "runtime.error")).toMatchObject({
+        message: expect.stringContaining("opencode-go/demo-paid"),
+      });
+      expect(events.some((event) => event.type === "session.model-fallback")).toBe(false);
+    },
+  );
+
   // Zen retired x-preview-f-free (and the Ox Alpha preview before it);
   // OpenCode answers -32602 "model not found", so a bot that saved it failed
   // every turn in about half a second.

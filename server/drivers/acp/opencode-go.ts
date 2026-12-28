@@ -901,9 +901,10 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   statusLog: { path: openCodeLogPath, parse: parseOpenCodeLogLine, shared: true },
   credentialEnv: ["OPENCODE_API_KEY", ...OPENCODE_PROVIDER_ENV],
   selectModel: { configId: "model" },
-  // A retired id (x-preview-f-free, the Ox Alpha preview) or none at all:
-  // the catalog default when this session offers it, else the session's own.
-  fallbackModel: (sessionConfig, catalogDefault) => {
+  // Keep recovery for retired free previews and empty picks. For paid or
+  // unknown models let OpenCode confirm the exact choice before prompting.
+  fallbackModel: (sessionConfig, catalogDefault, wanted) => {
+    if (wanted && !isFreeOpenCodeModel(wanted)) return null;
     const offered = offeredModels(sessionConfig, "model");
     if (catalogDefault && offered.includes(catalogDefault)) return catalogDefault;
     return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current) || null;

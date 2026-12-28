@@ -7265,7 +7265,7 @@
   "settings.mcpCalls.title": "Appels MCP",
   "settings.recovery.charges": "Les permissions restent inchangées ; certains changements de fournisseur demandent une confirmation. La relève peut entraîner des frais.",
   "settings.recovery.error": "Impossible d'enregistrer la reprise automatique. Réessaie.",
-  "settings.recovery.help": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué.",
+  "settings.recovery.help": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, atteint une limite d'utilisation ou n'a plus de crédit, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué.",
   "settings.recovery.scope": "S'applique aux conversations directes, y compris le bot principal et le travail délégué, pas aux canaux. Seule la conversation change de modèle.",
   "settings.routinesInConversation.aria": "Exécuter les routines dans la conversation",
   "settings.routinesInConversation.error": "Impossible d'enregistrer le réglage des routines.",

@@ -40884,24 +40884,24 @@
         }
       }
     },
-    "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.": {
+    "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed."
+            "value": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
+            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, atteint une limite d'utilisation ou n'a plus de crédit, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se um provedor ACP (como Qwen ou OpenCode) falhar antes de começar, tentar um reserva uma vez. O trabalho que já rodou não é repetido."
+            "value": "Se um provedor ACP (como Qwen ou OpenCode) falhar antes de começar, atingir um limite de uso ou ficar sem crédito, tentar um reserva uma vez. O trabalho que já rodou não é repetido."
           }
         }
       }

@@ -911,3 +911,44 @@ describe("bulk team setup (40 bots) and soulAppend", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "Stop at -----END RSA PRIVATE KEY-----." } }])).toThrow(/credential-like text/);
   });
 });
+
+describe("department review", () => {
+  const plan = { reason: "Tidy", renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Design", "Studio"] };
+  function setup() {
+    let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
+    const departments = {
+      read: () => ({ rows }),
+      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }) => { rows = next.rows; }),
+    };
+    const h = harness(undefined, { departments });
+    const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    return { ...h, departments, propose, rows: () => rows };
+  }
+  it("reviews all three edits once and restores the original departments on undo", async () => {
+    const h = setup();
+    const before = structuredClone(h.rows());
+    const card = h.propose();
+    expect(card.detail).toContain("Studio");
+    expect(card.detail).toContain("Empty");
+    expect(h.departments.write).not.toHaveBeenCalled();
+    expect((await h.resolve(card.requestId))?.result.state).toBe("applied");
+    expect(h.rows()).toEqual([{ name: "Design", items: [] }, { name: "Studio", items: ["bot:Ada"] }]);
+    const undo = h.propose({ reason: "Restore", undoDepartments: true });
+    expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
+    expect(h.rows()).toEqual(before);
+  });
+  it("cancels the entire plan when an empty department gains a room", async () => {
+    const h = setup();
+    const card = h.propose();
+    h.rows()[1].items.push("group:room");
+    expect((await h.resolve(card.requestId))?.result.state).toBe("cancelled");
+    expect(h.departments.write).not.toHaveBeenCalled();
+  });
+  it("rejects nonempty departments, collisions, stale names and duplicate positions", () => {
+    const h = setup();
+    for (const change of [{ deleteEmptyTeams: ["Work"] }, { renameTeams: [{ from: "Work", to: "Design" }] },
+      { sectionOrder: ["Work"] }, { sectionOrder: ["Studio", "Studio"] }]) {
+      expect(() => h.propose({ ...plan, ...change })).toThrow(TeamSetupError);
+    }
+  });
+});

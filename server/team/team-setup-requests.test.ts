@@ -914,16 +914,22 @@ describe("bulk team setup (40 bots) and soulAppend", () => {
 
 describe("department review", () => {
   const plan = { reason: "Tidy", renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Design", "Studio"] };
-  function setup() {
+  function setup(french = false) {
     let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
     const departments = {
       read: () => ({ rows }),
       write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }) => { rows = next.rows; }),
     };
-    const h = harness(undefined, { departments });
+    const h = harness(undefined, { departments, french: () => french });
     const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
     return { ...h, departments, propose, rows: () => rows };
   }
+  it("keeps the immediate receipt in French", async () => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
+    expect(h.messages[0].card?.title).toBe("Départements réorganisés");
+  });
   it("reviews all three edits once and restores the original departments on undo", async () => {
     const h = setup();
     const before = structuredClone(h.rows());
@@ -946,9 +952,28 @@ describe("department review", () => {
     expect((await h.resolve(card.requestId))?.result.state).toBe("cancelled");
     expect(h.departments.write).not.toHaveBeenCalled();
   });
-  it("rejects nonempty departments, collisions, stale names and duplicate positions", () => {
+  it("rejects removal of a populated department without a rename", () => {
+    expect(() => setup().propose({ reason: "Tidy", deleteEmptyTeams: ["Work"] })).toThrow(/Only empty departments/);
+  });
+  it("rejects a stale plan even when every edit is still valid", async () => {
     const h = setup();
-    for (const change of [{ deleteEmptyTeams: ["Work"] }, { renameTeams: [{ from: "Work", to: "Design" }] },
+    const card = h.propose();
+    h.rows()[2].items.push("bot:New");
+    expect((await h.resolve(card.requestId))?.result).toMatchObject({ state: "cancelled", error: "Departments changed. Review a new plan." });
+    expect(h.departments.write).not.toHaveBeenCalled();
+  });
+  it("rolls back the written departments when saving the receipt fails", async () => {
+    const h = setup();
+    const before = structuredClone(h.rows());
+    const card = h.propose();
+    h.apply.mockImplementationOnce(() => { throw new Error("Save failed"); });
+    expect((await h.resolve(card.requestId))?.result).toMatchObject({ state: "failed", error: "Save failed" });
+    expect(h.departments.write).toHaveBeenCalledTimes(2);
+    expect(h.rows()).toEqual(before);
+  });
+  it("rejects collisions, stale names and duplicate positions", () => {
+    const h = setup();
+    for (const change of [{ renameTeams: [{ from: "Work", to: "Design" }] },
       { sectionOrder: ["Work"] }, { sectionOrder: ["Studio", "Studio"] }]) {
       expect(() => h.propose({ ...plan, ...change })).toThrow(TeamSetupError);
     }

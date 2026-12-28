@@ -1,3 +1,5 @@
+import en from "../../src/locales/en.json" with { type: "json" };
+import frCatalog from "../../src/locales/fr.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import type { Departments } from "./department-adapter.ts";
 import { projectDepartments, revision, type DepartmentUndo } from "./department-plan.ts";
@@ -693,8 +695,10 @@ export class TeamSetupRequestService {
     // Capture the before/after description before applying. Only a settled
     // receipt is published, so no interactive card or second turn can start.
     const card = this.cardData(request, true);
+    const words = request.departments && this.options.french?.(this.requester(request.botId, request)) ? frCatalog : en;
     let result = await this.apply(request, true, canCommit, Boolean(byRule));
-    const title = result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : request.pluginImport ? `Imported ${request.pluginImport.team}` : "Team setup applied") : "Team setup not applied";
+    const title = request.departments ? words[result.state === "applied" ? "approval.status.departmentsApplied" : "approval.status.departmentsNotApplied"]
+      : result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : request.pluginImport ? `Imported ${request.pluginImport.team}` : "Team setup applied") : "Team setup not applied";
     let messageId: string | undefined;
     try {
       // the settled receipt of an applied or expired proposal; full-access: exempt

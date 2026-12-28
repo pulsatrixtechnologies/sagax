@@ -17,6 +17,7 @@ export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
 
+export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
 export const SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.v1";
 
 export const USER_PREFERENCE_KEYS = [
@@ -73,7 +74,7 @@ export const USER_PREFERENCE_KEYS = [
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
-  "openmausbot.sidebarCollapsedSections.v1",
+  SIDEBAR_COLLAPSED_SECTIONS_KEY,
   SIDEBAR_SECTION_ORDER_KEY,
   "openmausbot.sidebarAttentionPinned.v1",
   // what the person hid from their sidebar (src/lib/sidebar-hidden.ts)

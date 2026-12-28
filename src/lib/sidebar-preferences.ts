@@ -14,9 +14,9 @@ export const SIDEBAR_DENSITIES: readonly SidebarDensity[] = ["comfortable", "com
 export const SIDEBAR_DENSITY_KEY = "openmausbot.sidebarDensity";
 export const SIDEBAR_WIDTH_KEY = "openmausbot.sidebarWidth";
 export const SIDEBAR_ATTENTION_PINNED_KEY = "openmausbot.sidebarAttentionPinned.v1";
-export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
-import { parseStringList, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
-export { SIDEBAR_SECTION_ORDER_KEY };
+import { mapSectionKeys, projectSectionTree, readSectionParents, writeSectionParents } from "./section-tree";
+import { parseStringList, SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
+export { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY };
 /** The density to return to when the collapsed (icons) sidebar is expanded
  * again by dragging or double-clicking its edge. */
 export const SIDEBAR_EXPANDED_DENSITY_KEY = "openmausbot.sidebarExpandedDensity.v1";
@@ -502,23 +502,25 @@ export function saveSectionOrder(
 /** Solo devices may each have a custom order. Restore that device's own
  * slots on undo, leaving automatic sections in place. */
 export function applyDepartmentOrder(plan: import("../../shared/team-setup").DepartmentPlan, names: string[]) {
-  const previous = loadSectionOrder();
+  const previous = { order: loadSectionOrder(), tree: readSectionParents(), collapsed: loadCollapsedSections() };
   const snapshot = "sagax.departmentOrderUndo.v1";
-  let restored: string[] | undefined;
+  let restored: typeof previous | undefined;
   try {
-    if (plan.undoDepartments) {
-      const value = JSON.parse(localStorage.getItem(snapshot) ?? "null");
-      if (Array.isArray(value) && value.every(key => typeof key === "string")) restored = value;
-      localStorage.removeItem(snapshot);
-    } else localStorage.setItem(snapshot, JSON.stringify(previous));
+    const value = JSON.parse(localStorage.getItem(snapshot) ?? "null");
+    if (value?.revision === plan.revision) return;
+    const revision = plan.revision;
+    if (plan.undoDepartments && value?.tree && Array.isArray(value.order) && Array.isArray(value.collapsed)) restored = value;
+    localStorage.setItem(snapshot, JSON.stringify(plan.undoDepartments ? { revision } : { revision, ...previous }));
   } catch { /* Storage is optional. */ }
-  const renamed = new Map(plan.renameTeams.map(({ from, to }) => ["section:" + from, "section:" + to]));
-  const removed = new Set(plan.deleteEmptyTeams.map(name => "section:" + name));
-  const mapped = previous.filter(key => !removed.has(key)).map(key => renamed.get(key) ?? key);
+  const mapped = mapSectionKeys(previous.order, plan);
   const ordered = names.map(name => "section:" + name);
-  const next = restored ?? (plan.sectionOrder.length
+  const next = restored?.order ?? (plan.sectionOrder.length
     ? mapped.flatMap(key => key.startsWith("section:") ? ordered.splice(0, 1) : [key]).concat(ordered)
     : mapped);
+  const collapsed = restored?.collapsed ?? mapSectionKeys(previous.collapsed, plan);
+  writeSectionParents(restored?.tree ?? projectSectionTree(previous.tree, plan));
+  saveCollapsedSections(collapsed);
   saveSectionOrder(next);
+  window.dispatchEvent(new StorageEvent("storage", { key: SIDEBAR_COLLAPSED_SECTIONS_KEY, newValue: JSON.stringify(collapsed) }));
   window.dispatchEvent(new StorageEvent("storage", { key: SIDEBAR_SECTION_ORDER_KEY, newValue: JSON.stringify(next) }));
 }

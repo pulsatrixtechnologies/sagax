@@ -1,5 +1,6 @@
 import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPersonalSections, serializePersonalSections } from "../../shared/personal-sections.ts";
-import { parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { parseSectionParents, SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
+import { SIDEBAR_COLLAPSED_SECTIONS_KEY, parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
@@ -84,14 +85,23 @@ export function createDepartmentAdapter(deps: {
         const index = order.indexOf("section:" + name);
         return index < 0 ? order.length : index;
       };
-      return { rows: personal.sections.sort((a, b) => rank(a.name) - rank(b.name)), order };
+      const tree = parseSectionParents(prefs[SECTION_PARENTS_KEY]) ?? undefined;
+      const collapsed = prefs[SIDEBAR_COLLAPSED_SECTIONS_KEY];
+      return {
+        rows: personal.sections.sort((a, b) => rank(a.name) - rank(b.name)),
+        tree, collapsed: collapsed ? parseStringList(collapsed) : undefined, order,
+      };
     },
     write(chief, next) {
       const personal = { sections: next.rows };
       const order = JSON.stringify(next.order);
-      if (!fitsPreference(personal) || order.length > MAX_PREFERENCE_VALUE) throw new Error("Department preferences are full");
+      const layout = {
+        ...(next.tree && { [SECTION_PARENTS_KEY]: JSON.stringify(next.tree) }),
+        ...(next.collapsed && { [SIDEBAR_COLLAPSED_SECTIONS_KEY]: JSON.stringify(next.collapsed) }),
+      };
+      if (!fitsPreference(personal) || [order, ...Object.values(layout)].some(value => value.length > MAX_PREFERENCE_VALUE)) throw new Error("Department preferences are full");
       preferences.merge(deps.owner(chief), {
-        [PERSONAL_SECTIONS_KEY]: serializePersonalSections(personal), [SIDEBAR_SECTION_ORDER_KEY]: order,
+        ...layout, [PERSONAL_SECTIONS_KEY]: serializePersonalSections(personal), [SIDEBAR_SECTION_ORDER_KEY]: order,
       }, []);
     },
   };

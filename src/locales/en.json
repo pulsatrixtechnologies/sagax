@@ -18586,5 +18586,7 @@
   "library.view": "View",
   "library.view.grid": "Grid",
   "library.view.list": "List",
-  "library.empty": "Nothing here yet."
+  "library.empty": "Nothing here yet.",
+  "approval.status.departmentsApplied": "Departments reorganized",
+  "approval.status.departmentsNotApplied": "Department changes not applied"
 }

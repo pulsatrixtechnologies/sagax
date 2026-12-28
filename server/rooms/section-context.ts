@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
-import { renamePublishedTeam } from "../pages/published-teams.ts";
+import { readPublishedTeams, renamePublishedTeam, updatePublishedDepartments } from "../pages/published-teams.ts";
 import { EFFORT_LEVELS, type ModelSelection } from "../../shared/model-selection.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -324,11 +324,13 @@ export function sectionContextSystemPrompt(section?: string | null, label?: stri
 /** Solo plans keep briefs and defaults with the department, including on undo. */
 export function departmentRegistry() {
   const data = loadFile(true);
-  return data.sections.map(name => ({ name, context: data.contexts[name], defaults: data.defaults?.[name] }));
+  const published = readPublishedTeams();
+  return data.sections.map(name => ({ name, published: published.get(name), context: data.contexts[name], defaults: data.defaults?.[name] }));
 }
 
 export function saveDepartmentRegistry(rows: ReturnType<typeof departmentRegistry>): void {
   const data = loadFile(true);
+  const before = structuredClone(data);
   for (const name of data.sections) {
     delete data.contexts[name];
     if (data.defaults) delete data.defaults[name];
@@ -339,4 +341,10 @@ export function saveDepartmentRegistry(rows: ReturnType<typeof departmentRegistr
     if (row.defaults) (data.defaults ??= Object.create(null))[row.name] = row.defaults;
   }
   saveFile(data);
+  try {
+    updatePublishedDepartments(before.sections, rows);
+  } catch (error) {
+    saveFile(before);
+    throw error;
+  }
 }

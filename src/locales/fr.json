@@ -18586,5 +18586,7 @@
   "library.view": "Affichage",
   "library.view.grid": "Grille",
   "library.view.list": "Liste",
-  "library.empty": "Rien ici pour l'instant."
+  "library.empty": "Rien ici pour l'instant.",
+  "approval.status.departmentsApplied": "Départements réorganisés",
+  "approval.status.departmentsNotApplied": "Changements aux départements non appliqués"
 }

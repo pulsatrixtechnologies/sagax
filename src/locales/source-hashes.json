@@ -22585,7 +22585,9 @@
       "ui.customize.item.memory.choice": "cb99a4afff6e98749d02cf164cac91335ae7b91594a28de5a839beb6b3cdfe5b",
       "ui.customize.item.memory.team": "97daaf749c4f806e6da8d90a5f9226aa8411d9a154df69aad8738734b212f5b7",
       "settings.presets.classic": "d78d5e8da531348cb01ed510f9ff84b6083951a4c4de8874289b25c1f7b99501",
-      "settings.presets.classicHint": "7a52268350e0d9206b406571ba574fed51765902cca7d5c5fa91205980b5d840"
+      "settings.presets.classicHint": "7a52268350e0d9206b406571ba574fed51765902cca7d5c5fa91205980b5d840",
+      "approval.status.departmentsApplied": "e5d6ce24d5b4e81fb8665574cd357bddead8345e9e9760075236e3d732d8b4d2",
+      "approval.status.departmentsNotApplied": "22a12a82d769459fc865e2605ce0d7d4f2fd46643857ecb1f9ac5d08d012dea8"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

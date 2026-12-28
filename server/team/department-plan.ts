@@ -1,3 +1,4 @@
+import { projectSectionTree, mapSectionKeys, type SectionParents } from "../../shared/section-tree.ts";
 import { createHash } from "node:crypto";
 import { isReservedSectionName, validPersonalSectionName } from "../../shared/personal-sections.ts";
 import type { DepartmentPlan } from "../../shared/team-setup.ts";
@@ -5,6 +6,8 @@ import type { DepartmentPlan } from "../../shared/team-setup.ts";
 export interface DepartmentState {
   rows: Array<{ name: string; items: string[] }>;
   registry?: ReturnType<typeof import("../rooms/section-context.ts").departmentRegistry>;
+  tree?: SectionParents;
+  collapsed?: string[];
   order?: string[];
   grants?: Array<[string, string[]]>;
 }
@@ -43,6 +46,8 @@ export function projectDepartments(before: DepartmentState, plan: DepartmentPlan
     next.registry = rows.map(({ name }) => ({ ...records.get(name)!, name }));
   }
   if (before.grants) next.grants = before.grants.map(([id, grants]) => [id, grants.filter(name => !removed.has(name)).map(name => rename.get(name) ?? name)]);
+  if (before.tree) next.tree = projectSectionTree(before.tree, plan);
+  if (before.collapsed) next.collapsed = mapSectionKeys(before.collapsed, plan);
   if (before.order) {
     const positions = rows.map(row => "section:" + row.name);
     next.order = before.order.flatMap(key => key.startsWith("section:") ? positions.splice(0, 1) : [key]).concat(positions);

@@ -431,6 +431,14 @@ describe("tools that ask a person", () => {
     }
   });
 
+  it("keeps a flat engine name for the person, and does not block a resolved tool that only ends the same way", () => {
+    expect(autoVerdict("full", "mcp_agents_ask_user")).toEqual({ approve: null, source: "no-grant" });
+    expect(asksAPerson("mcp_agents_ask_user")).toBe(true);
+    expect(asksAPerson("mcp_agents_weekly_ask_user", { resolvedTool: "weekly_ask_user" })).toBe(false);
+    expect(autoVerdict("full", "mcp_agents_weekly_ask_user", { resolvedTool: "weekly_ask_user" }).approve).toBeTruthy();
+    expect(autoVerdict("full", "mcp_agents_ask_user", { resolvedTool: "ask_user" }).approve).toBeNull();
+  });
+
   it("still answers an ordinary tool under Full access", () => {
     expect(autoVerdict("full", "Read").approve).toBeTruthy();
   });

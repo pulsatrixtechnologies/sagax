@@ -302,11 +302,11 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `work.library.chats` | `library.chats` | `sidebar.places.conversations` | no | yes | 144, 46, 92, 32 | 28 x 28 | 1440 x 900 |
 | `work.library.scheduled` | `library.scheduled` | `sidebar.places.scheduled` | no | yes | 262, 46, 48, 32 | 28 x 28 | 1440 x 900 |
 | `work.library.make` | `library.make` | `library.makeNew` | no | yes | 0, 108, 956, 134 | 28 x 28 | 1440 x 900 |
-| `work.teamMenu.create` | `teamMenu.create` | `team.create` | no | yes | 4, 4, 240, 32 | 28 x 28 | 1440 x 900 |
-| `work.teamMenu.import` | `teamMenu.import` | `pluginTeam.menu` | no | yes | 4, 36, 240, 32 | 28 x 28 | 1440 x 900 |
-| `work.teamMenu.computer` | `teamMenu.computer` | `teamMap.unattendedComputer` | no | yes | 4, 68, 240, 32 | 28 x 28 | 1440 x 900 |
-| `work.teamMenu.vm` | `teamMenu.vm` | `teamMap.localVm` | no | yes | 4, 100, 240, 32 | 28 x 28 | 1440 x 900 |
-| `work.teamMenu.removeEmpty` | `teamMenu.removeEmpty` | `team.removeEmpty` | no | yes | 4, 132, 240, 32 | 28 x 28 | 1440 x 900 |
+| `work.teamMenu.create` | `teamMenu.create` | `team.create` | no | yes | 6, 6, 214, 32 | 28 x 28 | 1440 x 900 |
+| `work.teamMenu.import` | `teamMenu.import` | `pluginTeam.menu` | no | yes | 6, 40, 214, 32 | 28 x 28 | 1440 x 900 |
+| `work.teamMenu.computer` | `teamMenu.computer` | `teamMap.unattendedComputer` | no | yes | 6, 74, 214, 32 | 28 x 28 | 1440 x 900 |
+| `work.teamMenu.vm` | `teamMenu.vm` | `teamMap.localVm` | no | yes | 6, 108, 214, 32 | 28 x 28 | 1440 x 900 |
+| `work.teamMenu.removeEmpty` | `teamMenu.removeEmpty` | `team.removeEmpty` | no | yes | 6, 142, 214, 32 | 28 x 28 | 1440 x 900 |
 | `work.projectTabs.conversations` | `projectTabs.conversations` | `projects.conversations` | no | yes | 0, 0, 97, 44 | 28 x 28 | 1440 x 900 |
 | `work.projectTabs.creations` | `projectTabs.creations` | `projects.creations` | no | yes | 113, 0, 89, 44 | 28 x 28 | 1440 x 900 |
 | `work.creationTools.search` | `creationTools.search` | `projects.creations.search` | no | yes | 0, 0, 748, 44 | 28 x 28 | 1440 x 900 |

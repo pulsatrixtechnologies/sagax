@@ -3152,6 +3152,33 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return bot;
   }
 
+  /** Local desktop only. A waiting task can mask a working room in the
+   * bot-wide badge, and routine tasks are deliberately absent from it. */
+  watchBotWork(report: (active: boolean) => void): () => void {
+    const working = (activity?: BotActivity) =>
+      activity !== undefined && activity !== "waiting-on-you" && ACTIVITY_BUSY.has(activity);
+    let active = false;
+    let pending: NodeJS.Immediate | undefined;
+    const check = () => {
+      pending = undefined;
+      const next = this.bots.some(bot => working(this.legacyActivities.get(bot.id))
+        || bot.tasks?.some(task => !task.closedBy && task.busy && working(task.activity)));
+      if (active === next) return;
+      active = next;
+      report(active);
+    };
+    check();
+    const unsubscribe = this.onChange(change => {
+      if (change.type === "bot" || change.type === "bot.deleted" || change.type === "thread.deleted") {
+        pending ??= setImmediate(check);
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (pending) clearImmediate(pending);
+    };
+  }
+
   private refreshBotActivity(bot: BotRecord) {
     const { activity, busy } = this.activityOf(bot.id, () => true);
     bot.activity = activity;

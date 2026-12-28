@@ -1,12 +1,5 @@
-// Keep this computer awake for scheduled routines.
-//
-// The routine scheduler runs inside the app: a sleeping computer runs
-// nothing, and the app cannot wake a Mac. What it can do is stop the Mac
-// from dozing off in the first place — for the hour before a due routine
-// and while one runs, and only while plugged in, so a laptop on battery is
-// never kept up all night by a 3am digest. The server says when a hold is
-// warranted (/api/routines/wake); this module turns that into one power
-// assertion, and releases it the moment the reason is gone.
+// Share one assertion between local bot work (including on battery) and
+// scheduled routines (plugged in). The display can still sleep.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -25,9 +18,7 @@ export function routineWakeDecision({ enabled, onBattery, status }) {
 }
 
 // ── the remembered toggle ────────────────────────────────────────────────
-// On by default: someone who scheduled a routine wants it to run, and the
-// hold is bounded (an hour before, plugged in). The file lives in the app's
-// own userData like the companion's, because the app owns the toggle.
+// The same saved preference controls both reasons.
 const settingsFile = (userData) => path.join(userData, "routine-wake.json");
 
 export function routineWakeSettings(userData) {
@@ -83,13 +74,30 @@ export function createRoutineWakeHold(deps) {
     last = decision;
   };
 
+  let working = false;
+  let grace = null;
+  let schedule = null;
+  const refresh = () => {
+    const enabled = deps.settings().keepAwake;
+    if (!enabled) {
+      clearTimeout(grace);
+      grace = null;
+    }
+    if (enabled && (working || grace)) {
+      apply({ hold: true, reason: working ? "working" : "finishing", at: null });
+    } else {
+      apply(routineWakeDecision({ enabled, onBattery: deps.isOnBattery(), status: schedule }));
+    }
+  };
+
   const poll = async () => {
-    const current = generation;
+    const current = ++generation;
     const status = await Promise.resolve()
       .then(() => deps.fetchStatus())
       .catch(() => null);
     if (generation !== current) return state();
-    apply(routineWakeDecision({ enabled: deps.settings().keepAwake, onBattery: deps.isOnBattery(), status }));
+    schedule = status;
+    refresh();
     return state();
   };
 
@@ -103,7 +111,25 @@ export function createRoutineWakeHold(deps) {
       timer = setInterval(() => void poll(), deps.pollMs ?? ROUTINE_WAKE_POLL_MS);
       timer.unref?.();
     },
+    setWorking(active) {
+      if (working === active) return;
+      working = active;
+      clearTimeout(grace);
+      grace = null;
+      if (!working && last.reason === "working") {
+        grace = setTimeout(() => {
+          grace = null;
+          refresh();
+        }, 60_000);
+        grace.unref?.();
+      }
+      refresh();
+    },
     stop() {
+      clearTimeout(grace);
+      grace = null;
+      working = false;
+      schedule = null;
       generation++;
       if (timer) clearInterval(timer);
       timer = null;

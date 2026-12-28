@@ -224,7 +224,7 @@ const bridge = {
     browserControl: (deviceId, allowed) => ipcRenderer.invoke("companion:browser-control", deviceId, allowed),
     revoke: (deviceId) => ipcRenderer.invoke("companion:revoke", deviceId),
   },
-  /** Keep this computer awake for scheduled routines. The hold itself lives
+  /** Keep this computer awake for bots and routines. The hold itself lives
    * in the main process; the page reads its state and flips the toggle. */
   routines: {
     wakeState: () => ipcRenderer.invoke("routines:wake-state"),

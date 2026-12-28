@@ -42,7 +42,6 @@ import {
 import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
 import { VERIFICATION_TEMP_KEY, scheduleAntigravityTempSweep } from "./antigravity-temp.ts";
 import { augmentedPath } from "../env-path.ts";
-import { antigravityAgentsSkillsFingerprint } from "./antigravity-agents-home.ts";
 
 export const STATIC_ANTIGRAVITY_MODELS: ModelCatalog = {
   default: "gemini-3.8-flash-high",
@@ -113,14 +112,9 @@ const support: AcpSupport = {
   promptNote: ANTIGRAVITY_WAIT_NOTE,
   quietConnection: "unknown",
 
-  resolveCommand: async (env, config, instanceId, turn) => {
+  resolveCommand: async (env, config, instanceId) => {
     const runtime = await resolveAntigravityRuntime(config.cli, env);
-    const profile = await prepareAntigravityProfile({
-      instanceId,
-      runtime,
-      baseEnv: env,
-      ...(turn?.botId ? { botId: turn.botId } : {}),
-    });
+    const profile = await prepareAntigravityProfile({ instanceId, runtime, baseEnv: env });
     // A process stopped by force since the last launch (an idle close that
     // outlived its grace, a crash) left its unpacked files behind. Reclaim
     // them in the background; live folders are kept.
@@ -131,10 +125,6 @@ const support: AcpSupport = {
       env: profile.environment,
     };
   },
-
-  // The switched-off set lives outside the env: a pooled process that already
-  // scanned ~/.agents/skills must end when that set changes.
-  spawnFingerprint: (env) => antigravityAgentsSkillsFingerprint(env.HOME ?? env.USERPROFILE),
 
   // Fourth argument on the shared callback is a refresh flag for other engines.
   // This driver's probe handle stays on the launch path, not on that flag.

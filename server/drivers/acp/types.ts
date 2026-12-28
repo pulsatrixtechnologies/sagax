@@ -341,12 +341,11 @@ export interface AcpSupport {
     instanceId: string,
     instanceEnvironment: Readonly<Record<string, string>>,
   ): void;
-  /** Resolve a managed or account-scoped executable just before use. `turn` is the request it serves. */
+  /** Resolve a managed or account-scoped executable just before use. */
   resolveCommand?(
     env: Record<string, string | undefined>,
     config: AcpConfig,
     instanceId: string,
-    turn?: SendTurnInput,
   ): Promise<{ command: string; args?: string[]; env?: Record<string, string | undefined> }>;
   /** Snapshot override for agents whose binary has no conventional --version. */
   snapshot?(

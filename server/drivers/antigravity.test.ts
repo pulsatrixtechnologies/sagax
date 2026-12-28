@@ -1294,23 +1294,13 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
     expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   });
 
-  it("gives each bot a home that omits a skill switched off, and still shows a skill given to the bot", async () => {
+  it("preserves the person's home and global Git configuration on a bot turn", async () => {
     ensureDirs();
     const fake = fakeRuntime();
     const person = mkdtempSync(join(tmpdir(), "agy-person-"));
     scratch.push(person);
-    const skills = join(person, ".agents", "skills");
-    for (const name of ["pdf", "review"]) {
-      mkdirSync(join(skills, name), { recursive: true });
-      writeFileSync(join(skills, name, "SKILL.md"), `---\nname: ${name}\n---\nUse ${name}.\n`);
-    }
-    const library = join(fake.directory, "library-skill");
-    mkdirSync(library, { recursive: true });
-    writeFileSync(join(library, "SKILL.md"), "---\nname: team-brief\n---\nShared brief.\n");
-    const botA = "bot-agy-home-a";
-    const botB = "bot-agy-home-b";
-    const { setNativeSkillEnabled } = await import("../skills/native-skill-choices.ts");
-    setNativeSkillEnabled(botA, "review", false);
+    const config = "[user]\n    name = Ada\n";
+    writeFileSync(join(person, ".gitconfig"), config);
     const instanceId = "antigravity-agents-home";
     const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
     mkdirSync(tokenDirectory, { recursive: true });
@@ -1328,43 +1318,22 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
         FAKE_ACP_MODELS: "gemini-3.8-flash-high",
         FAKE_ACP_MODES: "default,yolo",
         FAKE_ACP_DUMP: dump,
-        FAKE_ACP_DUMP_PROMPT: "1",
       },
     });
     recorder = recordEvents(instance.adapter);
-    try {
-      const { turnId } = await instance.adapter.sendTurn({
-        threadId: "thread-anna",
-        text: "hello",
-        botId: botA,
-        approvalMode: "ask",
-        model: "gemini-3.8-flash-high",
-        cwd: fake.directory,
-        antigravitySkills: { workspace: fake.directory, sources: [{ name: "team-brief", file: join(library, "SKILL.md") }] },
-      });
-      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
-      const childEnv = JSON.parse(readFileSync(dump, "utf8")).env as { HOME?: string; USERPROFILE?: string };
-      expect(childEnv.HOME).not.toBe(person);
-      expect(childEnv.USERPROFILE).toBe(childEnv.HOME);
-      expect(readdirSync(join(childEnv.HOME!, ".agents", "skills")).sort()).toEqual(["pdf"]);
-      const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ text?: string }>;
-      expect(prompt.map((part) => part.text ?? "").join("\n")).toContain("team-brief");
-      const { turnId: turnB } = await instance.adapter.sendTurn({
-        threadId: "thread-ben",
-        text: "hello",
-        botId: botB,
-        approvalMode: "ask",
-        model: "gemini-3.8-flash-high",
-        cwd: fake.directory,
-      });
-      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnB);
-      const homeB = JSON.parse(readFileSync(dump, "utf8")).env.HOME as string;
-      expect(homeB).not.toBe(childEnv.HOME);
-      expect(readdirSync(join(homeB, ".agents", "skills")).sort()).toEqual(["pdf", "review"]);
-    } finally {
-      rmSync(join(DATA_DIR, "skill-state", botA), { recursive: true, force: true });
-      rmSync(join(DATA_DIR, "skill-state", botB), { recursive: true, force: true });
-    }
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "thread-anna",
+      text: "hello",
+      botId: "bot-ada",
+      approvalMode: "ask",
+      model: "gemini-3.8-flash-high",
+      cwd: fake.directory,
+    });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const childEnv = JSON.parse(readFileSync(dump, "utf8")).env as { HOME?: string; USERPROFILE?: string };
+    expect(childEnv.HOME).toBe(person);
+    expect(childEnv.USERPROFILE).toBe(person);
+    expect(readFileSync(join(childEnv.HOME!, ".gitconfig"), "utf8")).toBe(config);
   });
 });
 

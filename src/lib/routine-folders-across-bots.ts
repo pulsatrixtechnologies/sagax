@@ -53,7 +53,7 @@ export async function deleteFolderAcrossBots(dispatch: (action: Action) => void,
     const snapshot: RoutineFolderUndo = { botId, folders: orderedRoutineFolders(folderOrders?.[botId] ?? [], allRoutines.filter((routine) => routine.botId === botId)),
       routines: reach.scope.filter((routine) => routine.botId === botId).map((routine) => ({ id: routine.id, name: routine.name, folder: routine.folder })) };
     const result = await postFolderAction(dispatch, { action: "delete", botId, name: folder });
-    if (result.ok) done.push(snapshot);
+    if (result.ok) done.push(result.answer.undo ?? snapshot);
   }
   return done;
 }

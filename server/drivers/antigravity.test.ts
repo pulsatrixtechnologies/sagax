@@ -1293,6 +1293,48 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
     });
     expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   });
+
+  it("preserves the person's home and global Git configuration on a bot turn", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const person = mkdtempSync(join(tmpdir(), "agy-person-"));
+    scratch.push(person);
+    const config = "[user]\n    name = Ada\n";
+    writeFileSync(join(person, ".gitconfig"), config);
+    const instanceId = "antigravity-agents-home";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    const dump = join(fake.directory, "dump.json");
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+      environment: {
+        HOME: person,
+        USERPROFILE: person,
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high",
+        FAKE_ACP_MODES: "default,yolo",
+        FAKE_ACP_DUMP: dump,
+      },
+    });
+    recorder = recordEvents(instance.adapter);
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "thread-anna",
+      text: "hello",
+      botId: "bot-ada",
+      approvalMode: "ask",
+      model: "gemini-3.8-flash-high",
+      cwd: fake.directory,
+    });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const childEnv = JSON.parse(readFileSync(dump, "utf8")).env as { HOME?: string; USERPROFILE?: string };
+    expect(childEnv.HOME).toBe(person);
+    expect(childEnv.USERPROFILE).toBe(person);
+    expect(readFileSync(join(childEnv.HOME!, ".gitconfig"), "utf8")).toBe(config);
+  });
 });
 
 it("skips an oversized skill and keeps staged references readable and protected in a separate project", async () => {

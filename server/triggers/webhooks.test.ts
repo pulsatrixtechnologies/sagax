@@ -114,6 +114,29 @@ afterEach(() => {
 });
 
 describe("WebhookManager", () => {
+  it("files plain and app triggers in existing bot folders across reloads and edits", () => {
+    const h = harness();
+    h.options.foldersOf = (botId) => botId === "sales" ? ["Reports"] : [];
+    for (const source of [undefined, { type: "calendar", events: ["event.starting"] }]) {
+      const { webhook } = h.manager.create({ name: "Digest", prompt: "Prepare notes", botId: "sales", ...(source ? { source } : {}) });
+      expect(h.manager.update(webhook.id, { folder: "reports" })?.folder).toBe("Reports");
+      expect(() => h.manager.update(webhook.id, { folder: "Unknown" })).toThrow();
+      expect(h.manager.update(webhook.id, { name: "Summary" })?.folder).toBe("Reports");
+    }
+    const loaded = new WebhookManager(h.options);
+    expect(loaded.list().map(hook => hook.folder)).toEqual(["Reports", "Reports"]);
+    loaded.refileFolder("other", "Reports", "Private");
+    expect(loaded.list()[0]?.folder).toBe("Reports");
+    loaded.refileFolder("sales", "Reports", "Daily");
+    const [plain, app] = new WebhookManager(h.options).list();
+    expect([plain?.folder, app?.folder]).toEqual(["Daily", "Daily"]);
+    expect(loaded.update(plain!.id, { folder: null })?.folder).toBeUndefined();
+    expect(loaded.update(app!.id, { botId: "other" })?.folder).toBeUndefined();
+    loaded.update(plain!.id, { folder: "Reports" });
+    loaded.refileFolder("sales", "Reports", null);
+    expect(new WebhookManager(h.options).list().every(hook => !hook.folder)).toBe(true);
+  });
+
   it("rejects malformed management input before it reaches stored state", () => {
     const h = harness();
     expect(() => h.manager.create({ name: 42, prompt: "Review it", botId: "maus-1" })).toThrow("name");

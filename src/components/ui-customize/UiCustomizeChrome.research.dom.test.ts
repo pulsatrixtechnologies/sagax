@@ -4,7 +4,7 @@
 import { createElement, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
@@ -184,4 +184,15 @@ it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and
   mount();
   await new Promise(resolve => setTimeout(resolve));
   expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
+});
+
+it("moves the active toolbar into a new dialog and back when it closes", async () => {
+  mount();
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  dialog.showModal();
+  const toolbar = "[data-ui-customize-toolbar]";
+  await vi.waitFor(() => expect(dialog.querySelector(toolbar)).toBeTruthy());
+  dialog.close();
+  await vi.waitFor(() => expect(document.querySelector(toolbar)?.closest("dialog")).toBeNull());
+  expect(document.querySelector(toolbar)).toBeTruthy();
 });

@@ -39,7 +39,7 @@ import { allowSavedPermission, permissionStep } from "../turns/saved-permission-
 import { cardStandingGrants, orgServerExecRouting } from "../exec-target.ts";
 import { HOST_RUN_REASONS } from "../engines/engine-access.ts";
 import { providerLabel } from "../memes/providers.ts";
-import { isFileOrCodeTool, providerMcpTool, providerToolAllowKey, providerToolRule } from "../provider-tool-allow.ts";
+import { isFileOrCodeTool, providerMcpTool, providerRequestTool, providerToolAllowKey, providerToolRule } from "../provider-tool-allow.ts";
 import { ARTIFACT_DATA_TOOL, isArtifactDataTool } from "../../shared/artifact-data-consent.ts";
 import {
   memberEnvironmentAutonomyAllowed,
@@ -600,8 +600,19 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // "other", another member or another member's bot, keeps its card)
       const sendWithoutAsking = Boolean(permission && asker && event.requestId)
         && botSendsWithoutAsking((host.botForThread(asker.id, event.threadId) ?? asker).outbound, { strictCard, guestDriven, foreignDestination, origin: asker ? host.ownEnvironmentOrigin(asker, event.threadId) : "other" });
+      const ownerTool = event.mcpTool ?? event.tool;
+      const summary = typeof event.summary === "string" ? event.summary : undefined;
+      // Only a possible question needs the server list to disambiguate a flat name.
+      const possibleQuestion = asksAPerson(ownerTool, { summary });
+      const resolvedTool = possibleQuestion && asker && typeof host.engineMcpServers === "function"
+        ? providerRequestTool(ownerTool ?? "", summary, host.engineMcpServers(asker, event.threadId) ?? {})?.tool
+        : undefined;
+      const questionForPerson = asksAPerson(ownerTool, { summary, resolvedTool });
       const baseVerdict = permission && asker && event.requestId
         ? autoVerdict(strictCard || foreignDestination ? "ask" : effectiveApprovalMode, event.tool, {
+          summary,
+          mcpTool: typeof event.mcpTool === "string" ? event.mcpTool : undefined,
+          resolvedTool,
           recipientsAllowed: recipientsListed,
           sendWithoutAsking,
           connectorRead,
@@ -676,7 +687,6 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // time, for a card of the owner route only. Never an admin card, a
       // safety hold, a sandbox widening, a question, a guest's turn or a
       // teammate tool (peer review has its own card).
-      const ownerTool = event.mcpTool ?? event.tool;
       // 2026-10-26 (one approval level): the owner's rules are read
       // even when the level already answered (Full access, Approve for me):
       // a deny rule refuses and an ask rule keeps the card whatever the
@@ -687,7 +697,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // layer: its card offers Always allow like every other one (situation
       // "origin", so only a rule saved from such a card answers it)
       const ownerLayer = Boolean(permission && asker && event.requestId && !personAnswered && !strictCard
-        && !asksAPerson(ownerTool) && host.memberOwnScopeTool(ownerTool) !== "conversation");
+        && !questionForPerson && host.memberOwnScopeTool(ownerTool) !== "conversation");
       // 2026-10-21 (review of #938): what a rule reads of this call, the
       // engine's shell line included when it reports one beside no input
       // (Codex, the ACP engines): never an empty scope
@@ -772,7 +782,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // still holds the right and no security key of theirs protects the
       // call. Never a guest's turn or someone else's environment.
       const strictAsk = strictCard && permission && asker && event.requestId && !foreignDestination
-        && !asksAPerson(ownerTool)
+        && !questionForPerson
         ? { botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}) }
         : null;
       const strictCall = guestDriven ? null : strictAsk;
@@ -806,7 +816,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const ownerVerdict = ownerVerdictOver(baseVerdict, owner, event.tool);
       // The person's allow rule, when nothing answered and the owner's own
       // rules did not hold the card (an owner ask rule or an admin card win).
-      const customAllow = permission && asker && event.requestId && !ownerVerdict?.approve && customDecision?.kind === "allow"
+      const customAllow = !questionForPerson && permission && asker && event.requestId && !ownerVerdict?.approve && customDecision?.kind === "allow"
         && (!owner || (owner.kind === "card" && (owner.reason === "no-rule" || owner.reason === "destructive" || (fromOutside && owner.reason === "unproven"))))
         ? autoVerdict(effectiveApprovalMode, event.tool, {
           customRule: { behavior: "allow", id: customDecision.rule.id },
@@ -842,7 +852,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // cross-person or guest card offers its rule like every other one.
       // [M-20261204-039] never an Always allow that the next call would not
       // meet: a rule in words that asks first, or the organization's switch off
-      const holdsBeforeAsk = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
+      const holdsBeforeAsk = !questionForPerson && alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
       const ownerRuleCandidate0 = holdsBeforeAsk && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
         ? askedBy !== null ? unprovenRuleCandidate({ ...ruleCall(event, ownerTool), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }, askedBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({ ...ruleCall(event, ownerTool), ...(offeredApp && !strictCall ? { app: offeredApp } : {}) }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
         : undefined;
@@ -872,7 +882,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : askedBy === MAIL_SOURCE ? mailToolRule(normalizeRuleTool(ownerTool), ownerTool, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
         : fileKey && askedBy === null && !gateAllowKey && ownerRuleCandidate0 ? providerToolRule(ownerRuleCandidate0, providerTool, fileKey, asker.name, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : undefined;
       const ownerRuleToolCandidate = replaces(toolChoice) ? toolChoice : undefined;
-      const alwaysHolds = alwaysAllowHolds({ customDecision, ownerAsk: askRule !== undefined && !ownerRuleCandidate, ownSandbox: ownSandboxCall });
+      const alwaysHolds = !questionForPerson && alwaysAllowHolds({ customDecision, ownerAsk: askRule !== undefined && !ownerRuleCandidate, ownSandbox: ownSandboxCall });
       // Auto's reviewer is the engine's own. Claude accepts `--permission-mode
       // auto` for any model and starts in Manual without a word when auto is
       // unavailable (Haiku 4.5, Sonnet 4.5, an org that disabled it), so the

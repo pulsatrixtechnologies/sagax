@@ -286,12 +286,18 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
+/** Only this much of a title is read for link labels: a title shows far less. */
+const TITLE_LABELS_MAX = 4_096;
+
 /** Read document links even in older titles clipped mid-address. Leave
  * unrelated text alone: a numbered title or an API path can be intentional. */
 export function plainTopicTitle(title: string): string {
-  return title
-    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
-      (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
+  // The second alternative steps over a bracket run that is no link, so each
+  // of its brackets does not read the same run again.
+  const labels = title.slice(0, TITLE_LABELS_MAX)
+    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)|\[(?:\\.|[^\\\]])*/g,
+      (run: string, _marks?: string, label?: string) => label === undefined ? run : label.replace(/\\(.)/g, "$1"));
+  return (labels + title.slice(TITLE_LABELS_MAX))
     .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")
     .trim();
 }

@@ -11,6 +11,7 @@ import { act, createElement, useMemo, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetRoutineScopePrefsForTests } from "@/lib/routine-scope-prefs";
 import { setLocale } from "@/lib/i18n";
 import { profileHashTarget } from "@/lib/profile-views";
 import { dayLabel } from "@/lib/transcript-derivations";
@@ -793,6 +794,7 @@ describe("Webhooks in My profile", () => {
   it("keeps trigger-only folders visible and respects the saved Customize choice", async () => {
     const block = '[data-routine-group-folder="Clients"]';
     const webhooks = filed.map(hook => ({ ...hook, folder: "Clients" }));
+    resetRoutineScopePrefsForTests();
     await mount("routines", { webhooks, routines: [] });
     await choose("[data-routines-group-by]", "folder");
     expect(all(block + " [data-trigger-folder]")).toHaveLength(2);

@@ -188,10 +188,13 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const running = inFlightRuns.length;
   const unseenFailures = scopedRuns.filter((run) => isRoutineProblemRun(run) && !run.seenAt).length;
   const filteredRoutines = useMemo(() => scopedRoutines.filter((routine) => botFilter === "all" || routine.botId === botFilter), [scopedRoutines, botFilter]);
-  const filedTriggers = useMemo(() => routinesOnly || !scoped.live ? [] : state.webhooks?.filter(hook =>
-    (botFilter === "all" || hook.botId === botFilter)
-    && (!scoped.prefs.status || routineScopeStatuses(hook).includes(scoped.prefs.status))
-    && visibleBots.some(bot => bot.id === hook.botId)), [routinesOnly, scoped.live, scoped.prefs.status, state.webhooks, botFilter, visibleBots]);
+  // A scoped listing can narrow the bots further than the person's webhook snapshot.
+  const filedTriggers = useMemo(() => {
+    if (routinesOnly) return [];
+    const included = new Set(scoped.live ? visibleBots.map(bot => bot.id) : scopedRoutines.map(row => row.botId));
+    return state.webhooks?.filter(hook => included.has(hook.botId) && (botFilter === "all" || hook.botId === botFilter)
+      && (!scoped.prefs.status || routineScopeStatuses(hook).includes(scoped.prefs.status)));
+  }, [routinesOnly, scoped.live, scoped.prefs.status, scopedRoutines, state.webhooks, botFilter, visibleBots]);
   const upcoming = useMemo(() => upcomingRoutines(filteredRoutines), [filteredRoutines]);
   const filteredRuns = scopedRuns.filter((run) => botFilter === "all" || run.botId === botFilter);
   const routineOwnerOf = (run: RoutineRun) => scopedRoutines.find((routine) => routine.id === run.routineId);

@@ -5240,8 +5240,7 @@ export class RoutineManager {
 
   // ── routine folders (2026-10-28, shared/routine-folders.ts) ─────────────
 
-  /** A bot's folders in order: its saved order, then any folder a routine
-   * names that the order does not. */
+  /** Saved bot order, then any folders only named by routines. */
   foldersOf(botId: string): string[] {
     return orderedRoutineFolders(this.folderOrder.get(botId) ?? [], this.routines.filter((routine) => routine.botId === botId));
   }
@@ -5257,8 +5256,7 @@ export class RoutineManager {
     return out;
   }
 
-  /** The spelling to store for a folder the caller named: the bot's own one
-   * whatever the case, or a new one while the bot has room for it. */
+  /** Keep the bot's spelling regardless of case, or admit a new folder if space permits. */
   private admitFolder(botId: string, name: string): string {
     const folders = this.foldersOf(botId);
     const canonical = canonicalRoutineFolder(folders, name);
@@ -5268,8 +5266,7 @@ export class RoutineManager {
     return canonical;
   }
 
-  /** Write down a bot's folder order as it now is (a new folder goes last).
-   * True when it changed. */
+  /** Save folder order, new folders last. Return true on change. */
   private settleFolders(botId: string): boolean {
     const before = this.folderOrder.get(botId) ?? [];
     const after = this.foldersOf(botId);
@@ -5318,8 +5315,7 @@ export class RoutineManager {
     });
   }
 
-  /** Rename a folder in place. Renamed onto another folder of the bot, the
-   * two become one, in the other's place. Null when there is no such folder. */
+  /** Rename in place or merge at the target's position. Null for a missing source. */
   renameFolder(botId: string, from: string, to: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, from);
     if (!current) return null;
@@ -5352,8 +5348,7 @@ export class RoutineManager {
     return result;
   }
 
-  /** The person's order. Names the bot does not have are ignored; folders
-   * left out keep their place after the named ones. */
+  /** Ignore unknown names and keep omitted folders in order after the named ones. */
   reorderFolders(botId: string, order: readonly string[]): RoutineFolderResult {
     return this.folderChange(botId, () => {
       const folders = this.foldersOf(botId);

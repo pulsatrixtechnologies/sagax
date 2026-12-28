@@ -20618,8 +20618,7 @@ const graphTokens: GraphTokenSource = {
   }
 };
 const webhooks = new WebhookManager({
-  foldersOf: (botId) => routines?.foldersOf(botId) ?? [],
-  emit: broadcast,
+  emit: broadcast, foldersOf: (botId) => routines?.foldersOf(botId) ?? [],
   pollerCredentialsSet: (id) => {
     const poller = webhooks.automationTargetFor(id)?.source.poller;
     return poller ? triggerPollerCredentials.has(id, poller.kind === "ics" ? "url" : "password") : false;

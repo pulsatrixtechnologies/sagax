@@ -438,8 +438,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       : null,
     onTriggerRoutineRemoved: (routine) => { host().webhooks.removeOwnedRoutine(routine.id); },
     onTriggerRoutineUpdated: (routine) => {
-      // 2026-10-29: a routine switched to "When a webhook arrives" in the app
-      // gets its webhook here (idempotent when it already has one).
+      // 2026-10-29: switching to "When a webhook arrives" binds the webhook here, idempotently.
       host().bindOwnedTrigger(routine);
       host().webhooks.syncOwned({
         id: routine.id,

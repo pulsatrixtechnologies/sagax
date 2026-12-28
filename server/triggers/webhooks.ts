@@ -1,3 +1,4 @@
+import { graphConfigSchema, pollerConfigSchema, graphSubscriptionStateSchema, automationStatusSchema, pollerCursorSchema } from "./webhook-automation-schemas.ts";
 import { cleanRoutineFolder, routineFolderKey } from "../../shared/routine-folders.ts";
 import { defang } from "../../shared/defang.ts";
 export { defang } from "../../shared/defang.ts";
@@ -13,12 +14,9 @@ import type { RoutineRunOn } from "../../shared/routines.ts";
 import { NEWER_SOURCE_TYPES, webhookForApp } from "../../shared/webhooks.ts";
 import { parseJson, schemaIssue, type JsonValue } from "../schema.ts";
 import {
-  POLLER_INTERVAL_MAX,
   POLLER_KINDS_FOR,
-  POLLER_LEAD_MAX,
   TRIGGER_CATALOG_VERSION,
   TRIGGER_FILTER_KEYS,
-  TRIGGER_POLLER_KINDS,
   TRIGGER_RATE_LIMIT_DEFAULT,
   TRIGGER_RATE_LIMIT_MAX,
   TRIGGER_SOURCES,
@@ -238,48 +236,6 @@ const runOnSchema = z.enum(["maus", "cloud"]);
 const deliverySchema = z.enum(["run", "post"]);
 const eventTypesSchema = z.array(z.string()).max(20).optional();
 const filterValuesSchema = z.array(z.string().max(200)).max(20);
-const GRAPH_RESOURCE = /^(?:me|users|teams|chats|groups)[A-Za-z0-9/()'%:@._,-]*$/;
-const graphConfigSchema = z.object({
-  connector: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/, "Choose a connector"),
-  account: z.string().trim().max(32).regex(/^[a-z0-9-]*$/).optional(),
-  resource: z.string().trim().max(300).regex(GRAPH_RESOURCE, "The Graph resource looks like me/events or teams/<id>/channels/<id>/messages").optional(),
-});
-const HOST_NAME = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/;
-const pollerConfigSchema = z.object({
-  kind: z.enum(TRIGGER_POLLER_KINDS),
-  host: z.string().trim().max(253).regex(HOST_NAME, "Enter the mail server's host name").optional(),
-  port: z.number().int().min(1).max(65_535).optional(),
-  // A mailbox name goes inside an IMAP quoted string: no quote, backslash or line break.
-  mailbox: z.string().trim().max(200).regex(/^[^"\\\r\n\0]*$/, "That mailbox name has characters that are not allowed").optional(),
-  username: z.string().trim().max(320).regex(/^[^\r\n\0]*$/).optional(),
-  url: z.string().trim().max(2_000).optional(),
-  intervalMinutes: z.number().int().min(1).max(POLLER_INTERVAL_MAX).optional(),
-  leadMinutes: z.number().int().min(0).max(POLLER_LEAD_MAX).optional(),
-});
-const graphSubscriptionStateSchema = z.object({
-  id: z.string().min(1).max(200),
-  resource: z.string().max(300),
-  connector: z.string().max(64),
-  account: z.string().max(32).optional(),
-  expiresAt: z.number().finite().nonnegative(),
-  /** First 16 hex of SHA-256 of the clientState the subscription was made
-   *  with: a rotated secret means a new subscription. */
-  clientStateHash: z.string().max(64),
-});
-const automationStatusSchema = z.object({
-  kind: z.enum(["graph", "poller"]),
-  state: z.enum(["ok", "error", "pending"]),
-  code: z.string().max(40).optional(),
-  at: z.number().finite().nonnegative(),
-  expiresAt: z.number().finite().nonnegative().optional(),
-});
-const pollerCursorSchema = z.object({
-  /** Which poller config the cursor belongs to (host, mailbox, user). */
-  scope: z.string().max(200),
-  uidValidity: z.string().max(20).optional(),
-  lastUid: z.number().int().nonnegative().optional(),
-  lastPolledAt: z.number().finite().nonnegative().optional(),
-});
 const sourceConfigSchema = z.object({
   type: z.enum(TRIGGER_SOURCE_TYPES),
   events: z.array(z.string().max(100)).max(30).default([]),
@@ -1053,7 +1009,7 @@ export class WebhookManager {
     const trigger = this.webhooks.find((candidate) => candidate.id === id);
     if (!trigger) return null;
     const patch = parseTriggerPatch(value);
-    const botId = patch.botId ?? trigger.botId;
+    const botId = patch.botId?.trim() ?? trigger.botId;
     let folder = botId === trigger.botId ? trigger.folder : undefined;
     if (patch.folder !== undefined) {
       if (trigger.routineId) fail(400, "Move the routine that owns this webhook");

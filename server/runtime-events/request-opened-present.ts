@@ -88,7 +88,9 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           const outcome = await deliverFullAccessApproval(instance?.adapter, event.threadId, requestId, event.turnId, isCurrent);
           if (!isCurrent()) return;
           if (outcome !== "allowed-once") {
-            host.watchdog.setWaitingOnHuman(event.threadId, false);
+            // This card only. Another card of the same turn stays open.
+            if (typeof host.watchdog.requestSettled === "function") host.watchdog.requestSettled(event.threadId, requestId);
+            else host.watchdog.setWaitingOnHuman(event.threadId, false);
             if (outcome !== "unavailable") pushMessage({
               role: "bot", kind: "activity",
               tool: outcome === "rejected"
@@ -255,7 +257,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
               : permission
                 ? "Approval needed"
                 // #4490: a form's own title says what is asked and by which routine
-                : event.harnessAsk && typeof event.askTitle === "string" && event.askTitle.trim() ? event.askTitle.trim() : questionTitle(),
+                : (event.harnessAsk || event.personOnly) && typeof event.askTitle === "string" && event.askTitle.trim() ? event.askTitle.trim() : questionTitle(),
           subtitle: event.summary,
           options: event.choices?.length ? event.choices : permission ? ["Allow", "Deny"] : [],
           requestId: event.requestId,

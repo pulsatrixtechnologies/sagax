@@ -17,6 +17,7 @@ import { installApp, linkAppManifest, useBrowserInstall, useInstallState } from 
 import { cn } from "@/lib/cn";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { setLocale, t } from "@/lib/i18n";
+import { usePageLookSync } from "@/lib/page-look-sync";
 import { readPageWindowFitBridge, startPageWindowFit } from "@/lib/page-window-fit";
 import { PageSurface, type PageSurfaceProps } from "../PageViewer";
 import { pageIdOfWindow, pageWindowId } from "@/lib/page-windows";
@@ -56,6 +57,9 @@ function ArtifactStandaloneBody() {
   const hash = useSyncExternalStore(subscribeHash, currentHash);
   const target = readArtifactWindowTarget(hash);
   const ready = state.hydrated === true && state.config != null;
+
+  // A detached page has its own module state and no main-window PageLookSync.
+  usePageLookSync(ready && !!target && !!windowPageId(target.artifactId));
 
   // This device's language, else the server's, as the main window does.
   const language = effectiveLanguage(useLanguageChoice(), state.config?.language);

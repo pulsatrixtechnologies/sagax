@@ -66,7 +66,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
   it("lists the panel's tabs, sections and buttons and the bar's buttons in today's order", () => {
     mount();
     expect(names("tabs")).toEqual(["panel:activity", "panel:library", "panel:coding"]);
-    expect(names("sections")).toEqual(["routines", "suggestions", "computer", "voiceChat", "taskList", "coding", "remoteSessions", "permissions", "provenance"]);
+    expect(names("sections")).toEqual(["routines", "suggestions", "computer", "desktopFolders", "voiceChat", "taskList", "unfinishedWork", "coding", "remoteSessions", "permissions", "provenance"]);
     expect(names("buttons")).toEqual(["gear", "share", "close"]);
     // the message bar as one line: + left of the field, the rest right of it
     // no Stop: the activity line above the bar holds it (D-20261204-015)
@@ -131,7 +131,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     mount();
     click(row("sections", "taskList").querySelector('[data-layout-move="up"]'));
     await frame();
-    expect(names("sections").slice(2, 5)).toEqual(["computer", "taskList", "voiceChat"]);
+    expect(names("sections").slice(2, 6)).toEqual(["computer", "desktopFolders", "taskList", "voiceChat"]);
     expect(document.activeElement?.closest("[data-layout-item]")?.getAttribute("data-layout-item")).toBe("taskList");
     // the model chip steps over the field to its left, then the split holds + and the chip
     click(row("messageBar", "model").querySelector('[data-layout-move="up"]'));

@@ -100,14 +100,19 @@ export interface ModelPanelProps {
   // M-20261216-012 lot L4b: `light` draws the one-level menu (LightModelMenu,
   // mockup E5 A), `modelsOnly` without its modes (#8701); `onClose` closes it
   // when a choice is made inside it.
+  /** The engine of a saved choice whose model is no longer offered. */
+  homeInstanceId?: string;
   modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; unchecked?: boolean; light?: boolean; modelsOnly?: boolean; onClose?: () => void };
 }
 
 /** The provider the "All models" list opens on: the one that holds the current
- * model, else the first provider. */
-export function initialPanelView(sections: readonly ModelMenuSection[]): ViewKey {
+ * model, else the one with the engine of a saved choice no longer offered,
+ * else the first provider. */
+export function initialPanelView(sections: readonly ModelMenuSection[], homeInstanceId?: string): ViewKey {
   const providers = panelProviders(sections);
-  return (providers.find((section) => section.rows.some((row) => row.current)) ?? providers[0])?.key ?? "";
+  return (providers.find((section) => section.rows.some((row) => row.current))
+    ?? providers.find((section) => homeInstanceId && section.rows.some((row) => row.instanceId === homeInstanceId))
+    ?? providers[0])?.key ?? "";
 }
 
 export function panelProviders(sections: readonly ModelMenuSection[]): ModelMenuSection[] {
@@ -197,7 +202,7 @@ export function ModelPanel(props: ModelPanelProps) {
   // a click or a key moves the focus into the level it opens; a rest of the pointer leaves it where it is
   const [focusLevel, setFocusLevel] = useState(() => Boolean(modes) && openOn === "all");
   const [rest] = useState(() => ({ timer: null as ReturnType<typeof setTimeout> | null }));
-  const [chosen, setView] = useState<ViewKey>(() => initialPanelView(sections));
+  const [chosen, setView] = useState<ViewKey>(() => initialPanelView(sections, props.homeInstanceId));
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
@@ -206,7 +211,7 @@ export function ModelPanel(props: ModelPanelProps) {
   const modelsId = "model-panel-models";
   const [listRef] = useState(() => ({ current: null as HTMLDivElement | null }));
   // a provider that vanished falls back to the one holding the current model
-  const view = providers.some((section) => section.key === chosen) ? chosen : initialPanelView(sections);
+  const view = providers.some((section) => section.key === chosen) ? chosen : initialPanelView(sections, props.homeInstanceId);
 
   // "All models": every provider is a segment (the person's favorites replace the old pinned providers)
   const segments: Array<{ key: ViewKey; label: string; icon: ReactNode; current: boolean }> = providers.map((section) => ({

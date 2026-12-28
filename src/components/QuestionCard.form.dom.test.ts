@@ -3,6 +3,8 @@
 // control), a checklist draws a checkbox per item and its actions as
 // buttons, the answer goes back per row, and the settled card shows what
 // was answered per row, never only "Answer sent".
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { chatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +13,7 @@ import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { formatQuestionAnswers, questionAnswersByQuestion, type AskQuestion } from "../../shared/ask-question";
 import { parseAskChoiceInput } from "../../shared/options-card";
 import { GOOD_DRAFTS_CARD, GOOD_TIME_CARD } from "../../shared/card-rules.fixtures";
+import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { QuestionCard } from "./QuestionCard";
 
@@ -273,5 +276,117 @@ describe("a row in words has no send of its own (#4490 second review)", () => {
     expect(host.querySelector("[data-wizard-body] button")).toBeNull();
     nextStep();
     expect(submit().disabled).toBe(false);
+  });
+});
+
+describe("a connected app's form", () => {
+  it("keeps all answers for retry and delivers typed values only on Send", async () => {
+    const { claudeElicitations } = await import("../../server/drivers/claude/elicitation");
+    const write = vi.fn(async (_frame: unknown) => true);
+    const tool = claudeElicitations(write, event => {
+      if (event.type === "request.opened") mount(event.questions!, {
+        personOnly: event.personOnly, title: event.askTitle, subtitle: event.summary, requestId: event.requestId,
+      });
+    });
+    tool.frame({ type: "control_request", request_id: "book", request: {
+      subtype: "elicitation", display_name: "Room finder", message: "Book tomorrow",
+      requested_schema: { required: ["room", "count", "title"], properties: {
+        room: { type: "string", enum: ["north", "south"], enumNames: ["North", "South"] },
+        count: { type: "integer" }, title: { type: "string" },
+      } },
+    } });
+    expect(host.textContent?.startsWith("Room finder")).toBe(true);
+    const send = () => host.querySelector<HTMLButtonElement>("[data-sheet-send]")!;
+    expect(send().disabled).toBe(true);
+    setValue(host.querySelector('[aria-label="title"]')!, "Workshop");
+    setValue(host.querySelector('input[type="number"]')!, "8");
+    act(() => option("South").click());
+    expect(decides()).toEqual([]);
+    expect(write).not.toHaveBeenCalled();
+    act(() => send().click());
+    act(() => decides()[0].onError());
+    expect(send().textContent).toBe("Retry");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="title"]')!.value).toBe("Workshop");
+    act(() => send().click());
+    const reply = decides()[1];
+    await tool.answer(reply.requestId, reply.behavior, "user", reply.message, true);
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ response: expect.objectContaining({
+      response: { action: "accept", content: { room: "south", count: 8, title: "Workshop" } },
+    }) }));
+  });
+
+  it("moves fields independently and never sends a hidden draft", () => {
+    const layout = defaultUiLayout();
+    try {
+      mount([
+        { question: "City", kind: "text", options: [], optional: true },
+        { question: "Count", kind: "number", options: [] },
+      ], { personOnly: true, title: "Rooms" });
+      setValue(host.querySelector('[aria-label="City"]')!, "North");
+      setValue(host.querySelector('[aria-label="Count"]')!, "2");
+      layout.zones.appForm = { order: ["field2", "field1", "app", "prompt", "send", "decline"], hidden: [] };
+      act(() => setUiLayout(layout));
+      expect(formRow(0).textContent).toBe("Count");
+      act(() => setUiLayout({ ...layout, zones: { ...layout.zones,
+        appForm: { order: ["field2", "send"], hidden: ["field1", "decline", "prompt", "app"] },
+      } }));
+      expect(host.textContent).not.toMatch(/North|City|Rooms|Decline/);
+      act(() => host.querySelector<HTMLButtonElement>("[data-sheet-send]")!.click());
+      expect(decides()[0].message).not.toContain("North");
+    } finally {
+      resetUiLayoutStoreForTests();
+    }
+  });
+
+  it("declines without sending even a single field", () => {
+    mount([{ question: "City", kind: "text", options: [] }], { personOnly: true });
+    const decline = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Decline");
+    expect(decline).toBeDefined();
+    act(() => decline!.click());
+    expect(decides()[0].behavior).toBe("deny");
+    expect(decides()[0].message).toBeUndefined();
+  });
+});
+
+describe("question bubbles (#9892)", () => {
+  const questions = [{ question: "Format?", options: [{ id: "doc", label: "Document" }, { label: "Table" }] }];
+  beforeEach(() => { interfaceLayoutChoice.set("grok"); });
+  afterEach(() => { act(() => interfaceLayoutChoice.set("sagax")); });
+
+  it("uses the message measure while waiting and keeps all choices", () => {
+    mount(questions);
+    expect(host.textContent).toContain("Table");
+    expect(host.querySelector("[data-question-sheet]")?.className).toContain(chatBubbleWidthClasses().fit);
+  });
+
+  it("reads back just the chosen label, keeping the question accessible", () => {
+    mount(questions, { answered: "answer", answeredText: "doc" });
+    expect(host.textContent).toBe("Document");
+    expect(host.querySelectorAll("[data-question-sheet]")).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Format?"]')).not.toBeNull();
+    act(() => interfaceLayoutChoice.set("dots"));
+    expect(host.textContent).toContain("Table");
+  });
+
+  it("keeps all picks and typed words in question order", () => {
+    const set = [{ ...questions[0]!, multiSelect: true }, { question: "Notes?", options: [] }];
+    mount(set, { answered: "answer", answeredText: formatQuestionAnswers(set, [["doc", "Table"], ["First line\nSecond line"]]) });
+    expect(host.textContent).toBe("Document, Table · First line\nSecond line");
+  });
+
+  it("keeps formatted values and skips empty form fields", () => {
+    mount(TIME, { answered: "answer", answeredText: formatQuestionAnswers(TIME, [["Done"], ["90 min"], ["4512"], ["45 min"], ["Travel"], ["yes"], ["(left empty)"]]) });
+    expect(host.textContent).toBe("Done · 1 h 30 min · 4512 · 45 min · Travel · Yes");
+  });
+
+  it("keeps the checklist action with the selected items", () => {
+    mount(DRAFTS, { answered: "answer", answeredText: formatQuestionAnswers(DRAFTS, [["Maintenance reminder"]], "Post selected") });
+    expect(host.textContent).toBe("Maintenance reminder · Post selected");
+  });
+
+  it("does not turn expiry into an answer", () => {
+    mount(questions, { expired: true });
+    expect(host.textContent).toContain("Format?");
+    expect(host.textContent).toContain("Table");
   });
 });

@@ -17,6 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
+import { needsCommandTurn } from "./turn-command.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
@@ -26,7 +27,7 @@ import { SAFE_POINT_NOTE } from "../safe-point-preempt.ts";
 import { spokenLineFields } from "../voice/live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "../peers/peer-provenance.ts";
 import { voiceQueuePrompt } from "../voice/voice-turn.ts";
-import type { ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
+import type { BotQueuedMessages, ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { BotRecord, Message } from "../store.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
@@ -190,12 +191,13 @@ const changed = () => {
 };
 
 /** Public pending chips only: never expose provider prompts or reply context. */
-export function queuedSteerSnapshot(ownsThread: (botId: string, threadId: string) => boolean):
-  Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason }>> {
+export function queuedSteerSnapshot(ownsThread: (botId: string, threadId: string) => boolean): BotQueuedMessages {
   return Object.fromEntries([...queues]
     .filter(([threadId, entry]) => ownsThread(entry.botId, threadId))
     .map(([threadId, entry]) => [threadId, entry.items.filter((item) => !item.existingMessageId).map((item) => ({
-      queueId: item.messageId, text: item.text, ...(item.reason ? { reason: item.reason } : {}),
+      queueId: item.messageId, text: item.text,
+      ...(item.application ? { application: item.application } : {}),
+      ...(item.reason ? { reason: item.reason } : {}),
     }))]));
 }
 
@@ -471,6 +473,7 @@ function coalesceIdentity(item: QueueEntry["items"][number]): string {
   if (item.peerAsk?.incident) return "incident";
   if (item.peerAsk) return `peer:${item.peerAsk.botId}:${item.unattended === true ? "unattended" : "attended"}:${JSON.stringify(item.origin ?? null)}`;
   if (item.unattended === true) return "unattended";
+  if (needsCommandTurn(item.text)) return `command:${item.messageId}`;
   // an unnamed person is never merged into the operator's own words
   const person = item.sender
     ? `person:${item.sender.id ?? item.sender.name}`

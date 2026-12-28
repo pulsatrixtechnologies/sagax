@@ -196,18 +196,27 @@ describe("usesCompactPrompt on a model server of this network (#5927)", () => {
 });
 
 describe("localModelPrompt (#6572)", () => {
-  it("is a compact turn on a local model, never Claude Code on a cloud model nor a turn with the whole list", () => {
-    expect(localModelPrompt({ compact: true, driverKind: "openai-compat", model: "small-local" })).toBe(true);
-    expect(localModelPrompt({ compact: true, driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
-    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
-    expect(localModelPrompt({ compact: true, driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
-    expect(localModelPrompt({ compact: false, driverKind: "openai-compat", model: "small-local" })).toBe(false);
+  it.each(["grokAgent", "codex"])("shortens %s computer rows independently of the tool list", (driverKind) => {
+    const input = { driverKind, model: "llamaserver::demo" };
+    expect(usesCompactPrompt(input)).toBe(false);
+    expect(localModelPrompt(input)).toBe(true);
+    expect(localModelPrompt({ ...input, bot: "full" })).toBe(false);
+    expect(localModelPrompt({ ...input, engine: "full" })).toBe(false);
+    expect(localModelPrompt({ driverKind, model: "remote::demo" })).toBe(false);
+  });
+
+  it("uses local routes only on local models without a full override", () => {
+    expect(localModelPrompt({ localModel: true, driverKind: "openai-compat", model: "small-local" })).toBe(true);
+    expect(localModelPrompt({ driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
+    expect(localModelPrompt({ driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
+    expect(localModelPrompt({ driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
+    expect(localModelPrompt({ localModel: true, bot: "full", driverKind: "openai-compat", model: "small-local" })).toBe(false);
   });
 
   it("#6571: pi on the person's own server of this network leaves the guides out too, through the same compact answer", () => {
     const model = "px-own-sx-0123456789/m";
-    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model, localModel: true }), driverKind: "piAgent", model })).toBe(true);
-    expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(false);
+    expect(localModelPrompt({ driverKind: "piAgent", model, localModel: true })).toBe(true);
+    expect(localModelPrompt({ driverKind: "piAgent", model })).toBe(false);
   });
 });
 
@@ -222,7 +231,7 @@ describe("usesCompactPrompt on pi (#1276)", () => {
     // a local host's row on this machine and a row of the person's own computer
     for (const model of ["omlx::Some-Model", "desk8002::local-35b"]) {
       expect(usesCompactPrompt({ driverKind: "piAgent", model })).toBe(true);
-      expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(true);
+      expect(localModelPrompt({ driverKind: "piAgent", model })).toBe(true);
       expect(usesCompactPrompt({ driverKind: "piAgent", model, bot: "full" })).toBe(false);
       expect(usesCompactPrompt({ driverKind: "piAgent", model, engine: "full" })).toBe(false);
     }

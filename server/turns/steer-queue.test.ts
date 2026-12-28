@@ -9,6 +9,7 @@
 // (system + turn text), which pins both what a drained turn was sent (the
 // queued texts separated by a blank line, in ONE turn) and what it was not (the
 // webhook untrusted-data paragraph an attended turn must never get).
+import { SAVE_RUN_AS_SKILL_LINE } from "../../shared/learn-request.ts";
 import { workingFor } from "../messages/work-source.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -344,6 +345,16 @@ describe("steer-queue module", () => {
     expect(run.mock.calls[0][3].sender).toBeUndefined();
   });
 
+  it("drains each command separately from the same person's nearby messages", () => {
+    const bot = fakeBot("commands", "command-thread", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const lines = ["before", "/setup x", "/swarm y", "/burst z", "/learn", SAVE_RUN_AS_SKILL_LINE, "/review", "/compact", "after"];
+    for (const line of lines) queueSteeredMessage(bot.id, bot.threadId, line);
+    for (const _line of lines) drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(lines);
+  });
+
   it("never coalesces two AI-client prompts: each drains as its own turn (#2575)", () => {
     const bot = fakeBot("bot-ai-client", "thread-ai-client", true);
     const store = fakeStore([bot]);
@@ -557,16 +568,16 @@ describe("steer-queue module", () => {
 
   it("exports owned public receipts without sharing internal queue state", () => {
     const owned = queueSteeredMessage("bot-public", "thread-public", "public words", {
-      prompt: "private provider context", replyToId: "private-reply", sendId: "private-send", reason: "capacity",
+      prompt: "private provider context", replyToId: "private-reply", sendId: "private-send", reason: "capacity", unproven: true, application: "Nimbus",
     });
     const orphan = queueSteeredMessage("bot-orphan", "thread-orphan", "deleted task");
     try {
       const ownsThread = (botId: string, threadId: string) => botId === "bot-public" && threadId === "thread-public";
       const snapshot = queuedSteerSnapshot(ownsThread);
-      expect(snapshot).toEqual({ "thread-public": [{ queueId: owned.id, text: "public words", reason: "capacity" }] });
+      expect(snapshot).toEqual({ "thread-public": [{ queueId: owned.id, text: "public words", reason: "capacity", application: "Nimbus" }] });
       snapshot["thread-public"][0].text = "client mutation";
       snapshot["thread-public"].pop();
-      expect(queuedSteerSnapshot(ownsThread)["thread-public"]).toEqual([{ queueId: owned.id, text: "public words", reason: "capacity" }]);
+      expect(queuedSteerSnapshot(ownsThread)["thread-public"]).toEqual([{ queueId: owned.id, text: "public words", reason: "capacity", application: "Nimbus" }]);
     } finally {
       cancelSteeredMessage("bot-public", owned.id);
       cancelSteeredMessage("bot-orphan", orphan.id);

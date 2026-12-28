@@ -45,8 +45,8 @@ describe("page capabilities in the frame", () => {
     expect(caps).toBeNull();
     const reading = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", reportSize: true, font: "", capabilities: caps });
     const preview = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", font: "", capabilities: caps });
-    expect(sha(reading)).toBe("9d91919b7fe6efe63225bc037b17a3ad3928ec3bbb9403c749c6a4f26914d5b1");
-    expect(sha(preview)).toBe("fefe88abba43a36da1dccc2a7d827ae9a644ae5e5267eaba90c72ebc52700f4b");
+    expect(sha(reading)).toBe("e0695db9d640bc20a328b3f350c0696b779b9257b392a10b0a056c74b1afa564");
+    expect(sha(preview)).toBe("6b874d7f08f4726f60f703636c4998f6a944b31cb7fa3806f775ebe12c12825c");
     expect(stateBridgeSource(null)).toBe(STATE_BRIDGE_SOURCE);
   });
 

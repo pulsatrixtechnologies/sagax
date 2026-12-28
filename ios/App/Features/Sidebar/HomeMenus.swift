@@ -106,13 +106,12 @@ struct BotRowActionsPresenter: ViewModifier {
                 Button(String(localized: "Save")) { actions.commitRename(session) }
                     .accessibilityIdentifier("bot-rename-save")
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.archiving.map { String(localized: "Archive \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.archiving != nil },
                     set: { if !$0 { actions.archiving = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button(String(localized: "Archive")) { actions.confirmArchive(session) }
                     .accessibilityIdentifier("bot-archive-confirm")
@@ -122,13 +121,12 @@ struct BotRowActionsPresenter: ViewModifier {
                     Text(String(localized: "\(bot.name) leaves the sidebar, but every conversation is kept. You can restore it any time from Archived bots."))
                 }
             }
-            .confirmationDialog(
+            .themedConfirmation(
                 actions.deleting.map { String(localized: "Delete \($0.name)?") } ?? "",
                 isPresented: Binding(
                     get: { actions.deleting != nil },
                     set: { if !$0 { actions.deleting = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button(String(localized: "Delete"), role: .destructive) { actions.confirmDelete(session) }
                     .accessibilityIdentifier("bot-delete-confirm")
@@ -451,10 +449,9 @@ struct ArchivedBotsView: View {
         }
         .navigationTitle(String(localized: "Archived bots"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
+        .themedConfirmation(
             deleting.map { String(localized: "Delete \($0.name)?") } ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
             Button(String(localized: "Delete"), role: .destructive) {
                 if let bot = deleting { Task { await session.deleteBot(bot) } }

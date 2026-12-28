@@ -424,6 +424,18 @@ describe("createInternalMemoryRoutes", () => {
     expect(sent).toEqual([{ status: 403, body: { error: "Memory is disabled for this bot." } }]);
   });
 
+  it("routes a validated append to the notebook, falling back locally on failure", async () => {
+    const updateMemory = vi.fn(() => ({ ok: true as const }));
+    const retain = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const route = createInternalMemoryRoutes(deps({ updateMemory, retain }));
+    const append = () => call(route, { path: "/api/internal/memory", body: { action: "append", text: "Blue atlas" } }).run();
+    await append();
+    expect(retain).toHaveBeenCalledWith(bot.id, "t-1", "Blue atlas");
+    expect(updateMemory).not.toHaveBeenCalled();
+    await append();
+    expect(updateMemory).toHaveBeenCalledOnce();
+  });
+
   it("POST /api/internal/memory happy path", async () => {
     const updateMemory = vi.fn(() => ({ ok: true as const, truncated: false, moved: [] }));
     const route = createInternalMemoryRoutes(deps({ updateMemory }));

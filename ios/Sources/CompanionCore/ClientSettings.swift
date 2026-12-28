@@ -195,6 +195,21 @@ public extension CompanionClient {
         try Self.finishGrant(response, data, recipients: false)
     }
 
+    /// `GET /api/approval-rules/default`: how the person's bots without a
+    /// mode of their own ask; nil until one is chosen.
+    func defaultApprovalMode() async throws -> PersonApprovalMode? {
+        try await send(makeRequest("GET", "/api/approval-rules/default"), as: PersonApprovalMode.Answer.self).mode
+    }
+
+    /// `PUT /api/approval-rules/default`. A wider mode may ask for the person's key.
+    func setDefaultApprovalMode(_ mode: PersonApprovalMode, stepUp: String? = nil) async throws -> PersonApprovalMode? {
+        var body: [String: Any] = ["mode": mode.rawValue]
+        if let stepUp, !stepUp.isEmpty { body["stepUp"] = stepUp }
+        let (data, response) = try await perform(try makeRequest("PUT", "/api/approval-rules/default", body: body))
+        try Self.finishGrant(response, data, recipients: false)
+        return try JSONDecoder().decode(PersonApprovalMode.Answer.self, from: data).mode
+    }
+
     /// `PATCH /api/custom-rules/:id` `{enabled}`.
     func setCustomRuleEnabled(id: String, enabled: Bool, stepUp: String? = nil) async throws {
         let (data, response) = try await perform(try setCustomRuleEnabledRequest(id: id, enabled: enabled, stepUp: stepUp))

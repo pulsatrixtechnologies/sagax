@@ -166,7 +166,7 @@ describe("OpenAICompatDriver", () => {
       });
       // No OpenAI key: unavailable, never the workspace key against OpenAI.
       expect((await inst.snapshot()).state).toBe("unavailable");
-      expect(inst.models.default).toBe("gpt-5");
+      expect(inst.models.default).toBe("gpt-6.2-sol");
       await inst.dispose();
       // A custom key variable still falls back, as it always has.
       expect(OpenAICompatDriver.decodeConfig({ apiKeyEnv: "GROQ_KEY" }).model).toBe("meta-llama/llama-3.3-70b-instruct");

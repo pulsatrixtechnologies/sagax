@@ -41,7 +41,7 @@ import { ExpandableText } from "./ExpandableText";
 import { AnswerFailedLine, picksInAnswer, QuestionSheet, SHEET_FIELD, SheetChoices, SheetField, SheetNote, SheetSend, type SheetChoice } from "./QuestionSheet";
 
 /** One row's draft: the picks of a choice, or the words or numbers typed. */
-interface RowDraft {
+export interface RowDraft {
   picked: string[];
   value: string;
   hours: string;
@@ -49,12 +49,12 @@ interface RowDraft {
   /** a choice row's "Other, specify" is open: `value` is an answer of its own */
   other: boolean;
 }
-const EMPTY: RowDraft = { picked: [], value: "", hours: "", minutes: "", other: false };
+export const EMPTY: RowDraft = { picked: [], value: "", hours: "", minutes: "", other: false };
 
 const optionKey = (option: AskQuestion["options"][number]) => option.id ?? option.label;
 
 /** The label an option shows: a yes / no row speaks the person's language. */
-function optionLabel(question: AskQuestion, option: AskQuestion["options"][number]): string {
+export function optionLabel(question: AskQuestion, option: AskQuestion["options"][number]): string {
   if (question.kind === "yes_no" && option.id === "yes") return t("question.form.yes");
   if (question.kind === "yes_no" && option.id === "no") return t("question.form.no");
   return option.label;
@@ -412,7 +412,7 @@ function FormWizard({
   if (readOnly) {
     // a card addressed to someone else: the questions are shown, not answered here
     return (
-      <QuestionSheet ariaLabel={t("question.aria.card")} title={title} embedded={embedded} onDismiss={onDismiss} dismissLabel={dismissLabel}>
+      <QuestionSheet question ariaLabel={t("question.aria.card")} title={title} embedded={embedded} onDismiss={onDismiss} dismissLabel={dismissLabel}>
         {context && <div data-form-context=""><ExpandableText text={context} markdown draftId={draftId} className="-mt-1 mb-2 text-[13px] leading-snug text-ink-secondary" /></div>}
         <div className="flex flex-col">
           {questions.map((question, index) => (
@@ -435,7 +435,7 @@ function FormWizard({
   const emptyOptional = !needs && rowsOf(step).every((row) => answers[row]!.length === 0);
 
   return (
-    <QuestionSheet
+    <QuestionSheet question
       ariaLabel={t("question.aria.card")}
       title={title}
       meta={review ? t("question.progress", { answered: answeredCount, count: steps.length }) : t("question.wizard.step", { step: at + 1, count: steps.length })}
@@ -603,8 +603,17 @@ export function QuestionForm({
   if (settled) {
     const byQuestion = answer ? questionAnswersByQuestion(answer, questions) : {};
     const pressed = answer ? answeredAction(answer) : undefined;
+    const values = questions.map((question) => {
+      const value = byQuestion[question.question]?.trim();
+      return value && value !== LEFT_EMPTY && value !== NOTHING_PICKED ? shownAnswer(question, value) : "";
+    });
+    const summary = [...values, pressed].filter(Boolean).join(" · ");
     return (
-      <QuestionSheet ariaLabel={t("question.aria.card")} settled title={title} embedded={embedded}>
+      <QuestionSheet question ariaLabel={t("question.aria.card")} settled title={title} embedded={embedded}
+        summary={!closed ? { label: title, text: summary } : undefined}
+        footer={answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
+          : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
+      >
         {contextLine && <ExpandableText text={contextLine} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" />}
         {checklist ? (
           <div data-form-list="" className="max-h-[360px] overflow-y-auto">
@@ -634,8 +643,6 @@ export function QuestionForm({
         )}
         {pressed && <div data-form-action-sent=""><SheetNote>{t("question.form.actionSent", { action: pressed })}</SheetNote></div>}
         {closed && <SheetNote closed>{closedNote ?? t("question.status.closed")}</SheetNote>}
-        {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
-          : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
       </QuestionSheet>
     );
   }
@@ -646,7 +653,7 @@ export function QuestionForm({
     const actions = only.actions ?? [];
     const send = (action: string) => onSend(formatQuestionAnswers(questions as AskQuestion[], [picked], action));
     return (
-      <QuestionSheet
+      <QuestionSheet question
         ariaLabel={t("question.aria.card")}
         title={title}
         meta={t("question.form.selected", { count: picked.length, total: only.options.length })}

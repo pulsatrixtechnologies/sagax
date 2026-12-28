@@ -87,6 +87,8 @@ export interface WidgetSettled {
 }
 
 export interface WidgetPayload {
+  /** Last replacement time in milliseconds, independent of transcript order. */
+  updatedAt?: number;
   v: 1;
   root: WidgetRoot;
   /** How many times update_widget has replaced the tree (absent: never). An

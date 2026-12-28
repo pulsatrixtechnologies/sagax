@@ -79,7 +79,9 @@ export function levelOfNotification(note: Pick<Notification, "kind" | "botId"> &
  * that the level allows. */
 export type LevelChannels = Readonly<Record<"card" | "urgent", readonly ReachChannelId[]>>;
 
-/** Person preference, JSON { card: [...], urgent: [...] }; absent is every channel for both. */
+/** Person preference, JSON { card: [...], urgent: [...], known: [...] }; absent is every channel for both.
+ * `known` is the channels that existed when it was saved: a channel missing from
+ * a level was turned off only if the person could see it. */
 export const NOTIFY_CHANNELS_KEY = "sagax.notifyChannels.v1";
 
 export const DEFAULT_LEVEL_CHANNELS: LevelChannels = Object.freeze({ card: [...REACH_CHANNELS], urgent: [...REACH_CHANNELS] });
@@ -93,16 +95,22 @@ function channelList(value: unknown): ReachChannelId[] | null {
   return out;
 }
 
-/** The stored choice, or the default for a level it does not name. */
+/** What a value saved without `known` could name. */
+const KNOWN_BEFORE: readonly ReachChannelId[] = ["push", "sms", "teams", "telegram", "whatsapp"];
+
+/** The stored choice, or the default for a level it does not name. A channel
+ * that did not exist when the choice was saved keeps the default: on. */
 export function readLevelChannels(value: string | null | undefined): LevelChannels {
   if (!value) return DEFAULT_LEVEL_CHANNELS;
   try {
     const parsed = JSON.parse(value) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return DEFAULT_LEVEL_CHANNELS;
-    return {
-      card: channelList(parsed.card) ?? DEFAULT_LEVEL_CHANNELS.card,
-      urgent: channelList(parsed.urgent) ?? DEFAULT_LEVEL_CHANNELS.urgent,
+    const known = channelList(parsed.known) ?? KNOWN_BEFORE;
+    const level = (name: "card" | "urgent") => {
+      const saved = channelList(parsed[name]);
+      return saved ? REACH_CHANNELS.filter((channel) => saved.includes(channel) || !known.includes(channel)) : DEFAULT_LEVEL_CHANNELS[name];
     };
+    return { card: level("card"), urgent: level("urgent") };
   } catch {
     return DEFAULT_LEVEL_CHANNELS;
   }
@@ -110,7 +118,7 @@ export function readLevelChannels(value: string | null | undefined): LevelChanne
 
 /** The JSON the preference keeps. */
 export function levelChannelsValue(channels: LevelChannels): string {
-  return JSON.stringify({ card: [...channels.card], urgent: [...channels.urgent] });
+  return JSON.stringify({ card: [...channels.card], urgent: [...channels.urgent], known: [...REACH_CHANNELS] });
 }
 
 /** The channels a level reaches the person by: the bot's (none saved: a

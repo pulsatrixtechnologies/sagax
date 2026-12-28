@@ -20,6 +20,7 @@ import type { HarnessClient } from "../drivers/agents-client.ts";
 import type { Message } from "../store.ts";
 import {
   answererIdentity,
+  createRoomCardAccess,
   resolveAddressee,
   roomAskAnswer,
   roomAskAudience,
@@ -348,4 +349,19 @@ describe("#4219 points 4 and 5: notification per person, isolation whole", () =>
     verdict.mockReturnValueOnce({ kind: "allowed" });
     expect(refusal({ kind: "session", scopes: [], session: {} }, ROOM.threadId, "r1", "answer")).toBeNull();
   });
+});
+
+it("uses the same addressee for a room notification and the answer", () => {
+  const card = { askKey: "pick", askTo: { id: "a", name: "Ada" } };
+  const access = createRoomCardAccess<string>({
+    cardFor: () => card,
+    groupByThread: () => ROOM,
+    mayPost: () => true,
+    readerId: (id) => id,
+    peopleOf: () => { throw new Error("An addressed card does not need a room-wide lookup"); },
+    identity: (id) => ({ id, name: "Ada" }),
+  });
+  expect(access.roomAskAudienceFor(ROOM.threadId, card)).toEqual(["a"]);
+  expect(access.roomAskAnswerer("b", ROOM.threadId, "pick")).toBeNull();
+  expect(access.roomAskAnswerer("a", ROOM.threadId, "pick")).toEqual(card.askTo);
 });

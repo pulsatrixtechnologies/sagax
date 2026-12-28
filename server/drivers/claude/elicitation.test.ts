@@ -63,6 +63,12 @@ describe("claudeElicitations", () => {
     expect(elicit.frame({ type: "control_cancel_request", request_id: "other" })).toBe(false);
   });
 
+  it.each([{ format: "password" }, { writeOnly: true }, { title: "API key" }, { title: "Mot de passe" }])("never opens a secret field %j", (field) => {
+    const { elicit, events } = harness();
+    elicit.frame(ask("private", { requested_schema: { properties: { value: { type: "string", ...field } } } }));
+    expect(events.some(event => event.type === "request.opened")).toBe(false);
+  });
+
   it("keeps an MCP form pending and returns typed answers by field name", async () => {
     const { elicit, written, events } = harness();
     elicit.frame(ask("e4", { message: "Choose settings", requested_schema: {

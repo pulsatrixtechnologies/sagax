@@ -177,7 +177,7 @@ public enum IncomingLines {
     /// bot's line nor a relayed card) or a step of that turn. A card, a
     /// question, a failure and a row another line's turn wrote are not.
     public static func answersPhoneLine(_ message: Message, line lineId: String) -> Bool {
-        guard message.role == .bot, message.from == nil, message.attention == nil, message.relayVia == nil,
+        guard message.role == .bot, message.from == nil, message.attention == nil, message.provenanceMark == nil,
               message.threadRef == nil, message.inputRequest == nil, message.state == nil else { return false }
         if let request = message.requestMessageId, request != lineId { return false }
         return message.kind == .text || message.kind == .digest || isToolActivityRow(message)

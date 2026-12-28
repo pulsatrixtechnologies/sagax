@@ -864,6 +864,8 @@
   "composer.dictation.unavailable": "O ditado não está disponível nesta versão.",
   "composer.error.clipboardImage": "Não foi possível ler a imagem da área de transferência. Tente anexar o arquivo da imagem.",
   "composer.error.noImages": "O respondente selecionado não aceita imagens anexadas.",
+  "composer.error.modelTextOnly": "Este modelo não consegue ler imagens. Remova a imagem ou escolha um modelo que consiga.",
+  "composer.error.roomTextOnly": "O modelo de {bot} não consegue ler imagens. Remova a imagem ou mencione outro bot.",
   "composer.failed.attachment": "anexo",
   "composer.failed.dismiss": "Descartar",
   "composer.failed.dismissAria": "Descartar a mensagem que falhou",
@@ -2902,5 +2904,7 @@
   "approval.ruleCard.itShould": "Deve: {behavior}",
   "approval.ruleCard.confirmSave": "Confirmar salva esta regra para você. As regras da organização «Perguntar primeiro» e «Recusar» continuam tendo prioridade.",
   "approval.ruleCard.confirmRemove": "Confirmar remove esta regra. As regras da organização «Perguntar primeiro» e «Recusar» continuam se aplicando.",
-  "approval.ruleCard.now": "Agora: quando {scope} quiser: {sentence}"
+  "approval.ruleCard.now": "Agora: quando {scope} quiser: {sentence}",
+  "botModel.photos.textOnly": "Este modelo lê apenas texto. O modelo do Bot cuida das fotos.",
+  "botModel.photos.textOnlyHeld": "Este modelo lê apenas texto. As fotos não são lidas."
 }

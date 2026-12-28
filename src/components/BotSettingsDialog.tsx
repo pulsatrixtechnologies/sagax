@@ -10,6 +10,7 @@
 // window directly (SandboxDesktopModal); every other link to the bot's
 // computer (the store's computerOpen) lands here and opens that same window
 // (#4208: the old computer side panel is gone).
+import { useCoveringPanel } from "@/lib/covering-panel";
 import { useDesktopStrip } from "./DesktopCapabilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_PANEL_BOUNDS, DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
@@ -32,10 +33,12 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { botRoutineRuns } from "@/state/view-slices";
 
 import { showsComputer, visiblePanelTabs, type PanelTab } from "./bot-settings/panel-tabs";
+import { DesktopFolders } from "./bot-settings/DesktopFolders";
 import { ComputerCard, computerWindowRequest } from "./bot-settings/ComputerCard";
 import type { BrowserSignIn } from "./BrowserPanel";
 import { VoiceChatCard } from "./bot-settings/VoiceChatCard";
 import { ActivitySectionBody, CodingWorkSection, useBotCodingPanel } from "./bot-settings/ActivitySection";
+import { BotWorkSection } from "./bot-settings/UnfinishedWork";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { SuggestionsSection } from "./bot-settings/SuggestionsSection";
 import { BotNameTitleStack } from "./bot-settings/BotNameTitleStack";
@@ -88,6 +91,13 @@ const panelScroll = new Map<string, number>();
  */
 export const BOT_PANEL_AVATAR_SIZE = 64;
 
+// A covering panel hides the header control that would otherwise close it.
+function useShowPanelClose() {
+  const strip = useDesktopStrip();
+  const covering = useCoveringPanel();
+  return !strip || covering;
+}
+
 export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   bot: Bot;
   onOpenVmWorkspace?: (botId: string) => void;
@@ -101,7 +111,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
   const runs = useStoreSelector((current) => botRoutineRuns(current, bot.id), shallowEqual);
-  const strip = useDesktopStrip();
+  const showClose = useShowPanelClose();
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
@@ -289,7 +299,11 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const showCompact = compact;
 
-  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computerShown ? { onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace } : null} /></>;
+  const computer = computerShown ? {
+    onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"),
+    windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace,
+  } : null;
+  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computer} /></>;
   return (
     <>
       <PanelPageHostProvider value={panelHost}>
@@ -302,7 +316,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         data-panel-bot={bot.id}
         {...panelZoneProps}
         {...openMotion}
-        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", !strip && "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
+        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
         {...(reading ? { "data-side-reading": "" } : {})}
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
@@ -337,7 +351,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 <Settings size={18} strokeWidth={1.75} />
               </button>
             ),
-            close: strip ? null : (
+            close: !showClose ? null : (
               <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
                 <X size={18} strokeWidth={1.75} />
               </button>
@@ -440,19 +454,12 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                       onAddToMeeting={() => dispatch({ type: "openRoutine", botId: bot.id })}
                     />
                   ),
-                  ...(computerShown ? { computer: (
-                    <ComputerCard
-                      bot={bot}
-                      onPatch={derived.patch}
-                      readOnly={!canEditBotField(state.config, bot, "computer")}
-                      windowRequest={windowRequest}
-                      onWindowClose={closeComputerWindow}
-                      onOpenVmWorkspace={onOpenVmWorkspace}
-                    />
-                  ) } : {}),
+                  ...(computer ? { computer: <ComputerCard bot={bot} {...computer} /> } : {}),
+                  ...(computer && !computer.readOnly ? { desktopFolders: <DesktopFolders key={bot.id} bot={bot} /> } : {}),
                   voiceChat: <VoiceChatCard bot={bot} onPatch={derived.patch} readOnly={!canEditBotField(state.config, bot, "voice")} />,
                   // What the bot does now and did: each folds away when empty.
                   taskList: <BotTaskSection botId={bot.id} />,
+                  unfinishedWork: <BotWorkSection key={bot.id} bot={bot} />,
                   // #2599: the agent rows only; the pull requests and branches
                   // are in the Coding tab.
                   coding: <ActivitySectionBody bot={bot} panel={codingPanel} codeWork={false} streaming={state.connected} openStepThreadId={stepThreadId} />,

@@ -59,6 +59,30 @@ describe("a diagram in a reply being written (#10178)", () => {
     expect(host.querySelector("pre")).toBeNull();
   });
 
+  it("keeps the live canvas and toolbar space through drawing and settlement", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    const height = Math.round(window.innerHeight * 0.6);
+    mermaid.render.mockResolvedValue({ svg: '<svg viewBox="0 0 100 1500"><g/></svg>' });
+    await draw(open("Tall"), true);
+    await frames();
+    const reserved = band()!.parentElement!.style.minHeight;
+    expect(reserved).toBe(`calc(${height}px + 1.5rem)`);
+    expect(host.querySelector('button.invisible')?.hasAttribute("disabled")).toBe(true);
+    await draw(fence("Tall"), true);
+    await frames();
+    expect(drawing()!.parentElement!.style.minHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.style.maxHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.classList.contains("overflow-y-auto")).toBe(true);
+    expect(host.querySelector("button.invisible")).toBeNull();
+    await act(async () => root.render(createElement(ChatMarkdown, { key: "settled", text: fence("Tall") })));
+    expect(drawing()!.parentElement!.style.minHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.style.maxHeight).toBe(reserved);
+    expect(drawing()!.parentElement!.classList.contains("overflow-y-auto")).toBe(true);
+    await draw(fence("Other"));
+    await frames();
+    expect(drawing()!.parentElement!.style.minHeight).toBe("");
+  });
+
   it("is drawn from what was written once nobody writes it any more (a stopped reply)", async () => {
     await draw(open("Stopped"));
     await frames();

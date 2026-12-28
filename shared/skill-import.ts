@@ -1,5 +1,14 @@
 // What a skill brought in from outside carries with it: where it came from, and what came with SKILL.md.
 
+/** The recovery listing never exposes the workspace path. */
+export interface OrphanSkillSummary {
+  name: string;
+  hasSkillMd: boolean;
+  fileCount: number;
+  /** A symlink or file can only be archived. */
+  unsafe: boolean;
+}
+
 /** The GitHub folder a skill was imported from, at the commit its files were read at. */
 export interface GitHubSkillOrigin {
   owner: string;

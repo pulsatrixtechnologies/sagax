@@ -111,13 +111,13 @@ const __BUILD_DATE__: string;
     code?: "load-failed" | "renderer-gone";
   }
 
-  /** Whether the desktop is holding this computer awake for routines. */
+  /** Whether the desktop is holding this computer awake for bots and routines. */
   interface DesktopRoutineWake {
     /** the toggle */
     keepAwake: boolean;
     /** a power assertion is held right now */
     hold: boolean;
-    /** "due" | "running" while held; "off" | "battery" | "idle" | "stopped" otherwise */
+    /** "due" | "running" | "working" | "finishing" while held; "off" | "battery" | "idle" | "stopped" otherwise */
     reason: string;
     /** the due routine's time, when the hold is for a due routine */
     at: number | null;
@@ -154,6 +154,7 @@ const __BUILD_DATE__: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;
+      retryDelay?(ms: number): Promise<void>;
       /** macOS and Windows: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;
@@ -296,7 +297,7 @@ const __BUILD_DATE__: string;
         pair(endpoint: string, code: string): Promise<DesktopRemoteClientState>;
         disconnect(): Promise<DesktopRemoteClientState>;
       };
-      /** Keep this computer awake for scheduled routines; absent on remote
+      /** Keep this computer awake for bots and routines; absent on remote
        * server pages and in older desktop builds. */
       routines?: {
         wakeState(): Promise<DesktopRoutineWake>;
@@ -351,7 +352,7 @@ const __BUILD_DATE__: string;
         retry(): Promise<LinuxLocalControlStatus>;
       };
       /** Arms one user-initiated display capture request from this frame. */
-      beginScreenPreviewIntent(): boolean;
+      beginScreenPreviewIntent(displayId?: number): boolean;
       /** #4100: the one-shot intent before getDisplayMedia asks for the computer's sound. */
       beginListeningComputerIntent?(): boolean;
       /** One full frame of this computer: the local page only, never the
@@ -536,7 +537,7 @@ const __BUILD_DATE__: string;
         persistent: boolean;
         bounce: "critical" | "informational" | null;
         flash: boolean;
-        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string };
+        target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string; cardId?: string };
         /** Lets withdrawNotification take it down (an approval answered elsewhere). */
         withdrawKey?: string;
         /** macOS subtitle (group name). */
@@ -546,6 +547,8 @@ const __BUILD_DATE__: string;
         groupKey?: string;
         hasReply?: boolean;
         replyPlaceholder?: string;
+        /** One button, Deny. The shell drops any further button. */
+        actions?: Array<{ type: "button"; text: string }>;
         /** Local file path for the sender avatar when available. */
         icon?: string;
       }): void;
@@ -561,7 +564,9 @@ const __BUILD_DATE__: string;
       /** The id of a shell notification the person clicked. */
       onNotificationClick?(cb: (id: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
       /** Inline reply from the OS banner: open that chat and send the text. */
-      onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
+      onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string } | null) => void): () => void;
+      /** Deny tapped on the banner. `action` is only "deny". Does not focus the window. */
+      onNotificationAction?(cb: (id: string, action: "deny", target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string; requestId?: string } | null) => void): () => void;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
       quickBar?: {
         permissions?(): void;

@@ -232,6 +232,8 @@ function OptionCardBody({
 
   return (
     <QuestionSheet
+      question={card.requestType === "question" && !card.tool && !card.proactiveProposal && !card.terminalRequest}
+      summary={given && !card.autoApplied ? { label: subtitle || title, text: [...reading.picked.map(label => questionCardOptionLabel(card, label)), reading.rest].filter(Boolean).join(", ") } : undefined}
       ariaLabel={title}
       title={terminalPicked ? title : <CardMarkdown text={title} draftId={draftId} />}
       settled={settled}

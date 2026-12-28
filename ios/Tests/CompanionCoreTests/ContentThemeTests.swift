@@ -16,6 +16,19 @@ final class ContentThemeTests: XCTestCase {
         XCTAssertFalse(doc.contains("SAGAXTOKEN_"), "every placeholder is filled")
     }
 
+    func testSquareWidgetsKeepTheWholePaletteAndGeometry() {
+        for dark in [true, false] {
+            let css = ContentTheme.widgetThemeCSS(dark: dark, tokens: [
+                "--radius-xl": "0rem", "--radius-sm": "3px", "--spacing": "5px",
+                "--color-panel": "#223344", "--identity-green": "#008844"
+            ])
+            for pair in ["--radius-pill:0px", "--radius-sm:3px", "--spacing:5px",
+                         "--space-unit:5px", "--color-panel:#223344", "--chart-2:#008844"] {
+                XCTAssertTrue(css.contains(pair), pair)
+            }
+        }
+    }
+
     func testItFollowsLightAndDark() {
         let light = RichBlocks.widgetDocument("", dark: false)
         let dark = RichBlocks.widgetDocument("", dark: true)
@@ -48,8 +61,17 @@ final class ContentThemeTests: XCTestCase {
     func testAPaletteGivesTheDesktopTokens() {
         let tokens = SkinPalette.black.contentTokens
         XCTAssertEqual(tokens["--code-color-scheme"], "dark")
-        for name in WidgetKitGenerated.tokenNames where name != "--identity-purple" {
+        for name in WidgetKitGenerated.tokenNames {
             XCTAssertNotNil(ContentTheme.safeTokenValue(tokens[name]), name)
         }
+        // the address leaves out what the fallback skin gives anyway
+        XCTAssertLessThanOrEqual(ContentTheme.skinParam(tokens)?.count ?? .max, 4096)
+    }
+
+    func testTheAddressStaysUnderTheCapWhateverTheTheme() throws {
+        var tokens = ["--code-color-scheme": "dark", "--color-ink": "#eef2fb"]
+        for name in WidgetKitGenerated.tokenNames where tokens[name] == nil { tokens[name] = String(repeating: "a", count: 200) }
+        let skin = try XCTUnwrap(ContentTheme.skinParam(tokens))
+        XCTAssertLessThanOrEqual(skin.count + 512, 4096, "Reserve space for the frame path, ticket and options")
     }
 }

@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { serverErrorMessage } from "@/lib/server-error-text";
 import type {
   CloudAction,
   CloudComputerInventoryInstance,
@@ -8,6 +9,7 @@ import type {
   ComputerApiRequest,
   ComputerInventoryRequest,
   LocalVmInventoryInstance,
+  Status,
   VpsComputerInventoryInstance,
 } from "./types";
 
@@ -88,7 +90,7 @@ export function computerInventoryRequest(
   return [computerInventoryPaths[inventory], { signal }];
 }
 
-function jsonPostRequest(url: string, body: unknown): ComputerApiRequest {
+export function jsonPostRequest(url: string, body: unknown): ComputerApiRequest {
   return [url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -101,6 +103,38 @@ export function perBotLocalVmDeletePlan(instance: LocalVmInventoryInstance): Com
     confirmation: t("vm.confirm.deleteBotVm", { name: instance.name }),
     request: jsonPostRequest(`/api/bots/${instance.botId}/local-computer/remove`, {}),
   };
+}
+
+/** Whether a desktop is there. "unknown" is not one: no engine is installed or
+ * running, or it did not answer. */
+export const desktopCreated = (container: Status["container"] | undefined) => container === "running" || container === "stopped";
+
+/** Share one folder read-only with a bot's own desktop (or the shared one,
+ * botId null), or stop. An existing desktop is created again, so ask first. */
+export function sharedFolderPlan(
+  botId: string | null,
+  folder: string | null,
+  now: { exists: boolean; folder: string | null },
+): ComputerActionPlan {
+  return {
+    confirmation: !now.exists
+      ? null
+      : folder === null
+        ? t("vm.sharedFolder.confirmStop", { folder: now.folder ?? "" })
+        : t("vm.sharedFolder.confirmShare", { folder }),
+    request: jsonPostRequest(`${botId ? `/api/bots/${botId}` : "/api"}/local-computer/shared-folder`, { folder }),
+  };
+}
+
+/** Sends it; the server's refusal in the person's language. */
+export async function requestSharedFolder(request: ComputerApiRequest): Promise<unknown> {
+  const response = await fetch(...request);
+  const body = await response.json().catch(() => ({})) as { error?: string };
+  if (!response.ok) {
+    const localized = serverErrorMessage(body);
+    throw Object.assign(new Error(localized ?? body.error ?? t("vm.sharedFolder.error")), { localized });
+  }
+  return body;
 }
 
 export function cloudComputerActionPlan(

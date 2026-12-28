@@ -28,6 +28,8 @@ import { routineRowsByNextRun, type RoutineTableRow } from "@/lib/routine-table"
 import { scheduleLabel } from "@/lib/schedule-label";
 import type { Bot } from "@/state/store";
 import { RoutineRow, RoutineRowsCard } from "./RoutineCardRow";
+import type { WebhookTrigger } from "@/lib/webhooks";
+import { useFiledTriggers } from "./TriggerFolder";
 import { RoutineGroupedTable } from "./RoutineGroupedTable";
 import { RoutineRowMenuConnected } from "./RoutineRowMenu";
 import { RoutineTableHead, type RowMenu, type RowProps } from "./RoutineTable";
@@ -80,6 +82,7 @@ export interface RoutinesProfileListProps {
   error: boolean;
   query: string;
   period: RunsPeriod;
+  webhooks?: readonly WebhookTrigger[];
   groupBy: RoutineListGroupBy;
   /** The scheduled calls the bot filter leaves (none on a remote client). */
   calls: readonly CalendarCall[];
@@ -104,6 +107,7 @@ export interface RoutinesProfileListProps {
 
 export function RoutinesProfileList(props: RoutinesProfileListProps) {
   const { routines, runs, allRoutines, trendRuns, bots, viewerPrincipalId, loading, error, query, period, groupBy, calls, onCreate, renamingId } = props;
+  const triggers = useFiledTriggers(query, bots, props.webhooks);
   const { now, rows, loadingFigures } = useRoutineOverviewData({ routines, runs, bots, trendRuns, now: props.now, query, period });
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
@@ -169,10 +173,10 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
       </div>}
       {error && <div role="alert" className="rounded-xl bg-danger/10 p-3 text-[13px] text-danger">{t("routines.loadError")}</div>}
       {loading && rows.length === 0 && <p role="status" className="px-1 text-[13px] text-ink-secondary">{t("routines.loading")}</p>}
-      {rows.length > 0
+      {rows.length > 0 || (groupBy === "folder" && triggers.length > 0)
         ? groups ? <>{table(t("routines.today"), groups.today, "today")}{table(t("routinesProfile.later"), groups.later, "later")}</>
           : groupBy === "bot" || groupBy === "folder"
-            ? <div className="mt-3"><RoutineGroupedTable groupBy={groupBy} onCollapseChange={setCollapsed} rows={rows} allRoutines={allRoutines} runs={runs} bots={bots} now={now} viewerPrincipalId={viewerPrincipalId}
+            ? <div className="mt-3"><RoutineGroupedTable triggers={triggers} groupBy={groupBy} onCollapseChange={setCollapsed} rows={rows} allRoutines={allRoutines} runs={runs} bots={bots} now={now} viewerPrincipalId={viewerPrincipalId}
                 onOpen={stable.onOpen} onOpenRun={stable.onOpenRun} onCreate={props.onCreateInGroup} onDuplicate={props.onDuplicate} onViewRuns={props.onViewRuns} openRoomOf={props.openRoomOf}
                 renamingId={renamingId} onRenameStart={stable.onRenameStart} onRenameSave={stable.onRenameSave} onRenameCancel={stable.onRenameCancel} /></div>
             : table(t("routineCalendar.scheduledRoutines"), rows, "all")

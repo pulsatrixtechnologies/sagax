@@ -1,10 +1,4 @@
-// "Keep this computer awake for routines" (desktop only): the one lever the
-// app has against a sleeping computer. The scheduler runs inside the local
-// server, so while the Mac sleeps no routine fires; the shell holds a power
-// assertion for the hour before a due routine and while one runs, plugged in
-// only. The Routines page shows it as a bar (RoutineWakeBar, moved here from
-// RoutineCalendarPage.tsx); inside My profile it is a switch of the page's
-// "⋯" menu (RoutineWakeMenuSwitch), with the same words under it.
+// One desktop preference, shared by the Routines bar and the profile menu.
 import { useEffect, useState } from "react";
 import { Coffee } from "lucide-react";
 
@@ -12,6 +6,15 @@ import { t } from "@/lib/i18n";
 import { niceTime } from "@/lib/schedule-label";
 import { PageMenuSwitch } from "../content-page";
 import { Switch } from "../SettingsPrimitives";
+
+function wakeStatus(state: DesktopRoutineWake): string {
+  if (!state.keepAwake) return t("routineCalendar.wakeOff");
+  if (!state.hold) return state.onBattery ? t("routineCalendar.wakeBattery") : t("routineCalendar.wakeIdle");
+  if (state.reason === "working") return t("routineCalendar.wakeWorking");
+  if (state.reason === "finishing") return t("routineCalendar.wakeFinishing");
+  if (state.reason === "running") return t("routineCalendar.wakeRunning");
+  return state.at ? t("routineCalendar.wakeDue", { time: niceTime(state.at) }) : t("routineCalendar.wakeDueHour");
+}
 
 /** The shell's wake state, its words and its switch; null where there is no shell (the web) or before it answered. */
 export function useRoutineWake(): { keepAwake: boolean; busy: boolean; status: string; toggle: () => void } | null {
@@ -27,13 +30,7 @@ export function useRoutineWake(): { keepAwake: boolean; busy: boolean; status: s
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [bridge]);
   if (!bridge || !state) return null;
-  const status = !state.keepAwake
-    ? t("routineCalendar.wakeOff")
-    : state.onBattery
-      ? t("routineCalendar.wakeBattery")
-      : state.hold
-        ? state.reason === "running" ? t("routineCalendar.wakeRunning") : state.at ? t("routineCalendar.wakeDue", { time: niceTime(state.at) }) : t("routineCalendar.wakeDueHour")
-        : t("routineCalendar.wakeIdle");
+  const status = wakeStatus(state);
   const toggle = () => {
     setBusy(true);
     bridge.keepAwake(!state.keepAwake).then(setState).catch(() => {}).finally(() => setBusy(false));

@@ -6,9 +6,13 @@ import type { Bot, InstanceInfo } from "@/state/store";
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
-  return { instances: [] as InstanceInfo[], bots: [] as Bot[], dispatch: vi.fn() as (...args: unknown[]) => void };
+  return { layout: "sagax" as "sagax" | "claude", instances: [] as InstanceInfo[], bots: [] as Bot[], dispatch: vi.fn() as (...args: unknown[]) => void };
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, setAdvancedMode: () => {} }));
+vi.mock("@/lib/interface-layout", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/interface-layout")>();
+  return { ...real, useInterfaceLayout: () => real.INTERFACE_LAYOUTS[fixture.layout] };
+});
 vi.mock("./MenuMotion", () => ({ useMenuMotion: () => ({ shown: true, closing: false, className: "", exitProps: {} }) }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
@@ -231,5 +235,13 @@ describe("a thread's picker and its bot's model", () => {
     fixture.instances = [claude(true)];
     fixture.bots = [];
     expect(threadPicker(bot())).not.toContain("data-follow-bot-model");
+  });
+
+  it("writes the effort after the model's name where the layout writes both under the box (#10941)", () => {
+    fixture.instances = [claude(true)];
+    const effort = () => /data-composer-model-effort=""[^>]*>([^<]*)</.exec(renderToStaticMarkup(createElement(ModelPicker, { bot: bot(), inComposer: true })))?.[1];
+    expect(effort()).toBeUndefined();
+    fixture.layout = "claude";
+    try { expect(effort()).toBe("High"); } finally { fixture.layout = "sagax"; }
   });
 });

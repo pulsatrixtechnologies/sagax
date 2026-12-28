@@ -21,6 +21,7 @@ import { setLocale } from "@/lib/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let listingStatus = 200;
 let hostLabel = "Sagax";
 vi.mock("../DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("../DesktopCapabilities")>(),
@@ -67,7 +68,9 @@ const answer = (method: string, path: string, body: unknown): Response => {
     return json({ instructions: { text: instructions, bytes: instructions.length, lines: 1, maxBytes: 12_000, maxLines: 100, over: false }, project: NIMBUS });
   }
   if (path === "/api/bots/b-nimbus/projects/p-nimbus/files" && method === "POST") return json({ project: NIMBUS }, 201);
+  if (path === "/api/threads/t-guide/files") return json({ files: [{ id: "guide", name: "Guide.pdf", at: 7, available: true }] });
   if (path === "/api/threads/t-mockups/files") {
+    if (listingStatus !== 200) return json({}, listingStatus);
     return json({ files: [{ id: "file-mockups", messageId: "m-mockups", source: "written", path: "mockups.png", name: "mockups.png", at: 4, size: 100, available: true }] });
   }
   if (path === "/api/threads/t-b-nimbus/files") {
@@ -149,7 +152,7 @@ beforeAll(() => {
   });
   if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
 });
-beforeEach(() => { localStorage.clear(); calls.length = 0; hostLabel = "Sagax"; instructions = "# Nimbus\n- Answer in French."; });
+beforeEach(() => { listingStatus = 200; localStorage.clear(); calls.length = 0; hostLabel = "Sagax"; instructions = "# Nimbus\n- Answer in French."; });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
@@ -478,11 +481,73 @@ describe("P8 and P9: a project's page", () => {
     expect(calls.some((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/projects/p-nimbus/files?name=notes.md")).toBe(true);
   });
 
-  // GAP-1a: the deliverables card is the project page's real entry into
-  // src/lib/project-deliverables.ts, on the store and the fetch it really uses.
-  it("the deliverables card lists what the project's conversations produced, and nothing from outside the project", async () => {
+  const creations = () => click(host.querySelector('[data-project-tab="creations"]'));
+  const second = () => bot("nova", "Nova", {
+    projects: [NIMBUS],
+    tasks: [{ threadId: "t-guide", projectId: NIMBUS.id, title: "Visitors", createdAt: 2 }],
+  });
+
+  it("searches and filters across bots and returns to the source conversation", async () => {
+    await render([nimbusBot(), second()], open);
+    await creations();
+    expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Guide.pdf");
+    const search = host.querySelector('input[type="search"]');
+    await type(search, "viSItors");
+    expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Guide.pdf");
+    await type(search, "nOvA");
+    expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(1);
+    await click(host.querySelector('[data-project-filter="artifact"]'));
+    expect(host.querySelector("[data-project-deliverable]")).toBeNull();
+    await type(search, "board");
+    expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Mockup board");
+    await type(search, "Guide");
+    await click(host.querySelector('[data-project-filter="file"]'));
+    await click(host.querySelector('[data-project-source="t-guide"]'));
+    expect(host.querySelector("[data-project-page]")).toBeNull();
+  });
+
+  it("honors saved control order and visibility, ignoring controls from a newer client", async () => {
+    const { defaultUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+    const layout = defaultUiLayout();
+    layout.zones.projectTabs = { order: ["creations"], hidden: ["conversations"] };
+    layout.zones.creationTools = { order: ["filters", "results"], hidden: ["search"] };
+    layout.zones.creationFilters = { order: ["page", "future", "all", "file"], hidden: ["artifact"] };
+    layout.zones.creationRow = { order: ["source", "open"], hidden: [] };
+    setUiLayout(layout);
+    try {
+      await render(undefined, open);
+      expect(host.querySelector("[data-page-search]")).toBeNull();
+      expect([...host.querySelectorAll("[data-project-filter]")].map(node => node.getAttribute("data-project-filter")))
+        .toEqual(["page", "all", "file"]);
+      expect(host.querySelector("[data-project-deliverable] button")?.hasAttribute("data-project-source")).toBe(true);
+      await click(host.querySelector('[data-project-filter="page"]'));
+      expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(1);
+    } finally {
+      act(() => setUiLayout(defaultUiLayout()));
+    }
+  });
+
+  it("omits even catalog results for an inaccessible conversation", async () => {
+    listingStatus = 403;
+    await render([nimbusBot(), second()], open);
+    await creations();
+    expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(1);
+    expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Guide.pdf");
+  });
+
+  it("retries a failed listing without reporting an empty project", async () => {
+    listingStatus = 500;
     await render(undefined, open);
-    const card = host.querySelector('[data-project-card-section="deliverables"]')!;
+    await creations();
+    listingStatus = 200;
+    await click(host.querySelector("[data-project-retry]"));
+    expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(3);
+  });
+
+  it("lists the project's creations newest first and nothing from outside", async () => {
+    await render(undefined, open);
+    await creations();
+    const card = host.querySelector("[data-project-deliverables]")!;
     expect(card).toBeTruthy();
     expect([...card.querySelectorAll("[data-project-deliverable]")].map((row) => row.getAttribute("data-project-deliverable")))
       .toEqual(["Launch checklist", "mockups.png", "Mockup board"]);
@@ -493,10 +558,12 @@ describe("P8 and P9: a project's page", () => {
     expect(card.textContent).not.toContain("General board");
   });
 
-  it("a conversation moved out of the project drops its deliverables from the card", async () => {
+  it("a conversation moved out of the project drops its creations", async () => {
     const moved = nimbusBot();
     moved.tasks = moved.tasks!.map((task) => task.threadId === "t-mockups" ? { ...task, projectId: undefined } : task);
     await render([moved], open);
+    await creations();
+    expect(host.querySelector("[data-project-empty]")).toBeTruthy();
     expect(host.querySelector('[data-project-page="p-nimbus"]')).toBeTruthy();
     expect(host.querySelector('[data-project-card-section="deliverables"]')).toBeNull();
   });

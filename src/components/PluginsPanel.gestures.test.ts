@@ -116,6 +116,7 @@ vi.mock("./lazy-bot-catalog", async () => {
 });
 
 const { PluginsPanel } = await import("./PluginsPanel");
+const { PluginsMainView } = await import("./plugins/plugins-page");
 
 let host: HTMLDivElement;
 let root: Root;
@@ -211,7 +212,110 @@ const openFromBot = async () => {
 };
 const fromBotDone = () => { (state as { pluginsBotId: string | null }).pluginsBotId = null; };
 
+describe("Plugins in the Claude layout (#10941)", () => {
+  const draw = async (mainView: boolean) => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    await act(async () => { interfaceLayoutChoice.set("claude"); });
+    await act(async () => { root.render(mainView ? createElement(PluginsMainView, null, createElement(PluginsPanel)) : createElement(PluginsPanel)); });
+    await settle();
+  };
+  afterEach(async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    act(() => interfaceLayoutChoice.set("sagax"));
+  });
+  const panel = () => $("[data-tour='apps-panel']")!;
+
+  it("is a page of the main column as the shell's view: named after its place, keeping no focus to itself, left with Escape", async () => {
+    await draw(true);
+    expect(panel().getAttribute("role")).toBe("region");
+    expect(panel().hasAttribute("aria-modal")).toBe(false);
+    expect(panel().parentElement!.className).not.toContain("fixed");
+    expect(title()).toBe("Plugins");
+    const last = [...panel().querySelectorAll<HTMLElement>("button:not([disabled])")].at(-1)!;
+    last.focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    await act(async () => { last.dispatchEvent(tab); });
+    expect(tab.defaultPrevented).toBe(false);
+    dispatch.mockClear();
+    await act(async () => { last.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(dispatch).toHaveBeenCalled();
+  });
+
+  it("stays the centred window when a profile opens it over itself", async () => {
+    await draw(false);
+    expect(panel().getAttribute("role")).toBe("dialog");
+    expect(panel().getAttribute("aria-modal")).toBe("true");
+    expect(panel().parentElement!.className).toContain("fixed");
+    expect(title()).toBe("Connections");
+  });
+});
+
 describe("Plugins, driven like the owner does", () => {
+  it("assigns a local library skill without replacing a bot's other skills", async () => {
+    const original = API["/api/skills-library"];
+    const skill = { name: "proofread", source: "local-import", description: "Review prose", enabled: true, warnings: [], assignedBots: [] };
+    API["/api/skills-library"] = { skills: [skill] };
+    API["/api/skills-library/proofread"] = { text: "Review prose" };
+    API["/api/bots/bot-a/skills"] = { assignedSkills: ["notes"] };
+    API["/api/bots/bot-a/skills-library"] = {};
+    try {
+      await open();
+      await click($("[data-plugin-skill]"));
+      await click($("[data-bots-for] [role=switch]"));
+      expect((await import("@/state/store")).api).toHaveBeenCalledWith("/api/bots/bot-a/skills-library", {
+        method: "PUT", body: JSON.stringify({ skills: ["notes", "proofread"] }),
+      });
+    } finally {
+      API["/api/skills-library"] = original;
+      delete API["/api/skills-library/proofread"];
+      delete API["/api/bots/bot-a/skills"];
+      delete API["/api/bots/bot-a/skills-library"];
+    }
+  });
+
+  it("links just the chosen bots from a personal skill and can take it back from one", async () => {
+    owner = false;
+    const original = API["/api/me/skills-library"];
+    const detail = "/api/me/skills-library/my-writing";
+    API[detail] = { text: "---\nname: my-writing\ndescription: Write my notes\n---\nNotes" };
+    const extra = ["b", "c", "d"].map(id => ({ ...state.bots[0]!, id: "bot-" + id, name: id, ownerUserId: id === "d" ? "p-2" : "p-1" }));
+    state.bots.push(...extra);
+    try {
+      await open(true);
+      await go("installed");
+      await click(section("skills")!.querySelector("[data-plugin-skill]"));
+      const switches = () => [...host.querySelectorAll("[data-bots-for] [role=switch]")].map(el => el.getAttribute("aria-checked"));
+      expect(switches()).toEqual(["false", "false", "false"]);
+      const field = $("[data-skill-field=name]") as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "draft");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const choose = async (id: string, assignedBots: typeof state.bots) => {
+        const path = "/api/bots/" + id + "/skills/my-writing";
+        API[path] = { ok: true };
+        API["/api/me/skills-library"] = { skills: [{ name: "my-writing", description: "Write my notes", source: "local-import", enabled: true, warnings: [], assignedBots }] };
+        await click($(`[data-bots-for="${id}"] [role=switch]`));
+        expect((await import("@/state/store")).api).toHaveBeenCalledWith(path, {
+          method: "PATCH", body: JSON.stringify({ personalLink: assignedBots.some(bot => bot.id === id) ? "attach" : "me" }),
+        });
+      };
+      await choose("bot-a", state.bots.slice(0, 1));
+      await choose("bot-b", state.bots.slice(0, 2));
+      expect(switches()).toEqual(["true", "true", "false"]);
+      await choose("bot-a", state.bots.slice(1, 2));
+      expect(switches()).toEqual(["false", "true", "false"]);
+      expect(field.value).toBe("draft");
+      await click($("[data-plugins-back]"));
+      expect(section("skills")?.querySelector("[data-row-scope]")?.textContent).toBe("1 bot");
+    } finally {
+      state.bots.splice(1);
+      API["/api/me/skills-library"] = original;
+      delete API[detail];
+      for (const id of ["bot-a", "bot-b"]) delete API["/api/bots/" + id + "/skills/my-writing"];
+    }
+  });
+
   it("opens on Me without an organization permission and keeps its installs separate", async () => {
     owner = false;
     await open(true);
@@ -611,7 +715,7 @@ describe("Plugins, driven like the owner does", () => {
     };
     // one menu: every kind's ways, each once, in kind order; [M-20261211-003, D-20261206-088] "From the
     // catalog" and "From a marketplace" are gone: they led to the catalog the menu sits on
-    expect(await addMenu()).toEqual(["server", "paste", "url", "marketplace", "skill"]);
+    expect(await addMenu()).toEqual(["connections", "my-connections", "server", "paste", "url", "marketplace", "skill"]);
     await click($('[data-plugins-add-action="marketplace"]'));
     expect(selected()).toBe("sources");
     await go("discover");
@@ -629,6 +733,18 @@ describe("Plugins, driven like the owner does", () => {
     // GitHub, Code Review, Frontend Design, Ops Flow are plugins; Twilio Docs and the engine accounts' rows connectors
     expect(section("plugins")!.querySelectorAll("[data-installed-entry]")).toHaveLength(4);
     expect(section("connectors")!.querySelectorAll("[data-installed-entry]").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("opens a pinned account connector directly over Manage", async () => {
+    try {
+      Object.assign(state, { pluginsPage: "manage", pluginsFocusApps: ["account:Gmail"] });
+      await open(true);
+      expect($('[data-account-page="claude:Gmail"]')).not.toBeNull();
+      await click($("[data-plugins-back]"));
+      expect(selected()).toBe("installed");
+    } finally {
+      Object.assign(state, { pluginsPage: null, pluginsFocusApps: null });
+    }
   });
 
   it("an old link to My accounts or Providers opens Manage, with the Providers section; a link to the pages opens Pages", async () => {

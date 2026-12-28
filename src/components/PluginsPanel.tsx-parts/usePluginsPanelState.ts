@@ -8,7 +8,8 @@ import { readableError } from "@/lib/plain-error";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { viewerCan } from "@/lib/viewer";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId, viewerBotsReadOnly, viewerCan } from "@/lib/viewer";
 import type { SkillsLibrarySkillWire } from "../../../shared/wire";
 import { TAILSCALE_KEY, buildPluginItems, type PluginFilter, type PluginItem, type PluginTypeFilter } from "@/lib/plugins-model";
 import { readFeaturedCache, writeFeaturedCache } from "@/lib/featured-cache";
@@ -39,7 +40,7 @@ import type { FeaturedListing, MarketplaceListing, Page } from "./types";
 
 /** Navigation, scope, catalog loads and derived item lists for PluginsPanel. */
 export function usePluginsPanelState() {
-  const state = useStoreFields("pluginsSurface", "config", "pluginsBotId", "selectedId", "bots", "pluginsPage", "botCatalogTarget", "instances", "pluginsFocusApps");
+  const state = useStoreFields("pluginsSurface", "config", "pluginsBotId", "selectedId", "groups", "bots", "pluginsPage", "botCatalogTarget", "instances", "pluginsFocusApps");
   const dispatch = useStoreDispatch();
   const { flushBotPatches } = useStoreCommands();
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -186,6 +187,9 @@ export function usePluginsPanelState() {
       setFeatured(next);
     })
     .catch(() => setFeatured((current) => current ?? [])), []);
+  const viewer = viewerActorId(state.config);
+  const skillBots = scope === "bot" || viewerBotsReadOnly(state.config) ? [] : state.bots.filter(bot =>
+    !bot.hidden && viewerOwnsBot(bot, viewer));
   const skillsRoute: "/api/me/skills-library" | "/api/skills-library" = scope === "me" ? "/api/me/skills-library" : "/api/skills-library";
   const skillsRouteRef = useRef(skillsRoute);
   skillsRouteRef.current = skillsRoute;
@@ -261,7 +265,12 @@ export function usePluginsPanelState() {
     }
     // [M-20261211-003] a "Manage" link: the manage page, on the scope it was opened with
     if (state.pluginsPage === "manage") {
-      setStack([{ page: "main" }]);
+      const key = state.pluginsFocusApps?.[0];
+      const stack: Page[] = [{ page: "main" }];
+      if (key) stack.push(key.startsWith("account:")
+        ? { page: "account", key: "claude:" + key.slice("account:".length) }
+        : { page: "detail", key });
+      setStack(stack);
       setSearch("");
       setTab("installed");
       viewChosen.current = true;
@@ -288,7 +297,7 @@ export function usePluginsPanelState() {
       setKindState("connectors");
       revealLater("[data-plugins-providers]");
     }
-  }, [requestedTab, botCatalogTarget, state.pluginsPage, state.pluginsSurface]);
+  }, [requestedTab, botCatalogTarget, state.pluginsPage, state.pluginsSurface, state.pluginsFocusApps]);
   const skillsLibraryOn = skillsLibraryEnabled(state.config);
   const back = useCallback(() => setStack((current) => current.length > 1 ? current.slice(0, -1) : current), []);
   useEffect(() => { void BotCatalogPane.preload().catch(() => undefined); }, []);
@@ -396,7 +405,8 @@ export function usePluginsPanelState() {
         else if (action === "close") close();
         return;
       }
-      if (event.key !== "Tab" || !dialog) return;
+      // a page (the Claude layout) keeps no focus to itself
+      if (event.key !== "Tab" || !dialog || dialog.getAttribute("aria-modal") !== "true") return;
       const items = focusable();
       if (items.length === 0) {
         event.preventDefault();
@@ -499,7 +509,7 @@ export function usePluginsPanelState() {
     marketError, setMarketError, marketNeedsToken, setMarketNeedsToken, panelNotice, setPanelNotice,
     workspaceMarkets, scopeBot, scopeBotId, setScopeChoice, scope, botView, personalView,
     scopedPluginView, scopedPluginTarget, scopedPluginName, setScopedPluginView, orgRevision, botCapabilities,
-    botBusy, setBotBusy, loadFeatured, skillsRoute, loadSkills, loadMarketplaces, loadBotView,
+    botBusy, setBotBusy, loadFeatured, skillBots, skillsRoute, loadSkills, loadMarketplaces, loadBotView,
     loadPersonalView, close, skillsLibraryOn, back, revealLater, shownMarketplaces, grokConfigured,
     tailscaleView, setTailscaleView, items, scopedItems, refreshAll, refreshing, chooseTab,
     kind, setKind, viewChosen, homeView: homeView.current,

@@ -44,10 +44,13 @@ struct CodeBlockView: View {
     /// header strip (raised at 30 %) with the language chip, "N lines" and
     /// Wrap, Save, Copy; the code 12/18 monospaced, 12 in.
     private func desktopBody(_ theme: DesktopTheme) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // the reference layout: a block with no name has no strip over it
+        let quiet = Theme.isGrok && language?.isEmpty != false
+        let radius: CGFloat = Theme.isGrok ? 14 : 8
+        return VStack(alignment: .leading, spacing: 0) {
             // one row while every label fits whole, else the tools under
             // the language
-            ViewThatFits(in: .horizontal) {
+            if !quiet { ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     codeFacts(theme)
                     Spacer(minLength: 8)
@@ -63,7 +66,7 @@ struct CodeBlockView: View {
             }
             .padding(.horizontal, 12)
             .background(theme.raised.opacity(0.3))
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) } }
             Group {
                 // Shiki's github-dark / -light roles, once the block is settled
                 let body = !pending && DesktopCodeHighlight.supports(language)
@@ -101,9 +104,11 @@ struct CodeBlockView: View {
         // inside the 1 pt border, as the desktop's box
         .padding(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+        .background(theme.inset, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+        .modifier(GrokHoverTools(on: quiet, theme: theme) { codeTools })
+        .modifier(GrokBlockMenu(on: quiet) { menuItems })
         .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
@@ -136,39 +141,44 @@ struct CodeBlockView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.parity(Color.secondary.opacity(0.14), Theme.inset))
+            RoundedRectangle(cornerRadius: Theme.isGrok ? 14 : 10, style: .continuous)
+                .fill(Theme.isGrok ? Theme.cardRaised : Theme.parity(Color.secondary.opacity(0.14), Theme.inset))
         )
         .overlay(alignment: .topTrailing) {
             RichCopiedBadge(feedback: feedback, identifier: identifier.map { "\($0)-copied" } ?? "code-copied")
         }
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.isGrok ? 14 : 10, style: .continuous))
         .contextMenu {
-            Button {
-                feedback.copy("code", code)
-            } label: {
-                Label("Copy code", systemImage: "doc.on.doc")
-            }
-            Button {
-                share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
-            } label: {
-                Label("Save as file", systemImage: "square.and.arrow.down")
-            }
-            Button {
-                wrap.toggle()
-            } label: {
-                if wrap {
-                    Label("Disable line wrapping", systemImage: "arrow.left.and.right.text.vertical")
-                } else {
-                    Label("Wrap long lines", systemImage: "text.word.spacing")
-                }
-            }
+            menuItems
         }
         .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
         .accessibilityElement(children: .contain)
         .modifier(RichIdentifier(identifier: identifier))
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        Button {
+            feedback.copy("code", code)
+        } label: {
+            Label("Copy code", systemImage: "doc.on.doc")
+        }
+        Button {
+            share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+        } label: {
+            Label("Save as file", systemImage: "square.and.arrow.down")
+        }
+        Button {
+            wrap.toggle()
+        } label: {
+            if wrap {
+                Label("Disable line wrapping", systemImage: "arrow.left.and.right.text.vertical")
+            } else {
+                Label("Wrap long lines", systemImage: "text.word.spacing")
+            }
+        }
     }
 
     @ViewBuilder
@@ -222,7 +232,7 @@ struct CodeBlockView: View {
     @ViewBuilder
     private var codeText: some View {
         let text = (Text(verbatim: code) + caret)
-            .font(Theme.Font.code)
+            .font(Theme.isGrok ? Theme.mono(Theme.Font.bodySize - 1) : Theme.Font.code)
             .lineSpacing(Theme.bodyLineSpacing)
             .textSelection(.enabled)
         if wrap {

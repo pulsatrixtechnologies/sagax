@@ -104,6 +104,19 @@ const closeMenu = () => act(() => { document.querySelector("[role=menu][data-rou
 const menuActions = (kind: string) => [...document.querySelectorAll(`[data-routine-folder-menu="${kind}"] [role=menuitem]`)].map((item) => item.getAttribute("data-routine-action") ?? item.getAttribute("data-routine-folder-action") ?? (item.hasAttribute("data-routine-new-folder") ? "new-folder" : item.hasAttribute("data-group-new-routine") ? "new-routine" : ""));
 
 describe("Routines table: the three groupings", () => {
+  it("wears the name of its place in the Claude layout's column: Scheduled (#10941)", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { PageLookProvider } = await import("./content-page");
+    await act(async () => {
+      root.render(createElement(ConfirmProvider, null, createElement(Host, null, createElement(PageLookProvider, { value: "profile" }, createElement(RoutinesPage, { fill: true, onBack: () => {}, onOpenRoom: () => {} })))));
+    });
+    await flush();
+    const title = () => container.querySelector("[data-page-header] h1")!.textContent;
+    const usual = title();
+    act(() => interfaceLayoutChoice.set("claude"));
+    try { expect([usual, title()]).toEqual(["Routines", "Scheduled"]); } finally { act(() => interfaceLayoutChoice.set("sagax")); }
+  });
+
   it("No grouping is one table with the Bot and Folder columns and no group band", async () => {
     await mount();
     expect(container.querySelector("[data-routines-table] [role=table]")).not.toBeNull();
@@ -330,9 +343,10 @@ describe("Routines table: folder actions from a band reach the whole folder", ()
     expect(folderCalls().filter((body) => body.action === "rename").map((body) => body.botId).sort()).toEqual(["atlas", "scout"]);
   });
 
-  it("deletes an empty folder from its band, and Undo brings it back", async () => {
+  it("returns the server snapshot for a folder without routines on Undo", async () => {
     setGroupBy("folder");
-    answer();
+    const undo = { botId: "scout", folders: ["Empty"], routines: [], triggers: { folder: "Empty", ids: ["hook"] } };
+    fixture.api.mockImplementation(async (path: unknown) => String(path).includes("/api/routines/folders") ? { folders: [], routines: [], undo } : { calls: [] });
     await mount();
     act(() => container.querySelector<HTMLButtonElement>('[data-routine-group-folder="Empty"] [data-group-menu]')!.click());
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-routine-folder-action="delete"]')!.click(); });
@@ -342,7 +356,7 @@ describe("Routines table: folder actions from a band reach the whole folder", ()
     await flush();
     const restore = folderCalls().find((body) => body.action === "restore")!;
     expect(restore.botId).toBe("scout");
-    expect(restore.undo.folders).toContain("Empty");
+    expect(restore.undo).toEqual(undo);
   });
 
   it("Rename and Pause all reach the same routines", async () => {

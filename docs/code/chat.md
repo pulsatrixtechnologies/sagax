@@ -931,6 +931,13 @@ threads on keeps them. Do not seed the key at first run or in onboarding;
 leave it unset. The phone apps share the default (`SidebarPrefs.showThreadsDefault
 = false`) and the rule (section "One conversation: THE rule").
 
+Inspired by Claude lists the conversations themselves, as its reference does,
+so there a click on one always opens it, whatever that choice (#10941,
+2026-12-26). The layout says so (`ownConversations`,
+`src/lib/interface-layout.ts`) and `thread-preferences.ts` reads threads as
+shown while it is worn; nothing is written, the stored choice and every other
+layout stay as they were, and Settings does not offer the choice there.
+
 ## Opening a thread: the first frame (2026-12-18, #8325)
 
 A thread, a bot or a room opens at its latest message (`use-transcript-viewport.ts`
@@ -970,6 +977,9 @@ log's own pad stays the dock's.
   log is flush with the pane), in two cases: the strip just grew and the pane
   is about to move the card clear of it, or the strip holds nothing but cards
   that are free without it.
+- An answer of the thread counts as in reach only above the dock: the ground
+  the dock draws around the message box takes no pointer, so a hit test alone
+  reads through it (#10936).
 - A reader can scroll back to a rest, where nothing moves. A card under the
   strip there goes to the strip (#8393): it is never held nowhere.
 - A card the strip holds is handed back only when nothing covers the place it
@@ -1143,8 +1153,15 @@ the person asked for are not views.
   "Request a new link", which sends the bot a message asking for a fresh
   link (`onRequestRefresh`). Gallery `?expanded=1`; captures
   `scripts/capture/video-widgets.mjs`.
-- Settled screenshot at the end of a computer turn: needs an ask ("screen");
-  the live screen panel is unchanged.
+- Settled screenshot at the end of a computer turn, drawn whole: needs an
+  ask ("screen"); the live screen panel is unchanged.
+- A direct turn that acted on a screen and was not asked leaves its last frame
+  as one `finalCapture` row instead (#9883): a thumbnail that opens the image,
+  never a preview line, hidden by Customize (Message details). A repeated
+  frame adds nothing; an asked screenshot of the same screen takes the row's
+  place. Rows keep their pixels under a limit of their own, so they never
+  push out an asked screenshot. Rooms settle no capture; iOS and Android do
+  not draw the row.
 - Video and screen rows the server lets through carry `requested: true`;
   web (ChatView, GroupView) and iOS (`MessageRow`) draw only those, so older
   rows stay hidden.

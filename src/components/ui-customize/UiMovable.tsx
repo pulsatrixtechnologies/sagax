@@ -21,8 +21,8 @@ import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
-/** The zones a message repeats: each tool wears its page id. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "diagramTools"]);
+/** Repeated controls carry their page id in every row. */
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
@@ -39,7 +39,7 @@ export function uiMovableTag(zoneId: ZoneId, id: string) {
   return {
     "data-ui-movable": id,
     "data-ui-zone": zoneId,
-    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || PAGE_TOOL_ZONES.has(zoneId) ? elementId(zoneId, id) : undefined,
+    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || zoneId === "applicationGrant" || zoneId === "appConnections" || PAGE_TOOL_ZONES.has(zoneId) ? elementId(zoneId, id) : undefined,
   };
 }
 
@@ -189,6 +189,12 @@ export function UiMovable({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (zoneId === "teamMenu" && event.detail === 0) {
+              const menu = event.currentTarget.closest("details");
+              const rows = menu?.querySelectorAll<HTMLElement>("[data-ui-movable]");
+              const index = list?.indexOf(id) ?? 0;
+              (rows?.[index + 1] ?? rows?.[index - 1] ?? menu?.querySelector("summary"))?.focus();
+            }
             api.hide(zoneId, id);
           }}
           onMouseDown={(event) => event.stopPropagation()}

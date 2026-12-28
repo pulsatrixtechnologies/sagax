@@ -57,7 +57,7 @@ const NO_GROWTH_FILES = ["server/index.ts"];
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
   "server/routines/routines.ts": 5803,
-  "electron/main.mjs": 6217,
+  "electron/main.mjs": 6140,
   "server/store.ts": 4532,
   "server/perspicax/perspicax-mcp.ts": 2830,
   "src/components/Sidebar.tsx": 1264,
@@ -84,7 +84,7 @@ const LINES: Record<string, number> = {
   "src/components/ChatMarkdown.tsx": 1635,
   "src/components/LocalComputerSection.tsx": 1563,
   "server/computer/vps-computer.ts": 1628,
-  "src/components/CursorAvatar.tsx": 1607,
+  "src/components/CursorAvatar.tsx": 624,
   "server/voice/voice-mode.ts": 1534,
   "server/computer/boat.ts": 1520,
   "server/drivers/pi.ts": 1513,
@@ -147,7 +147,7 @@ const LINES: Record<string, number> = {
 function sourceFiles(): string[] {
   const out = execFileSync("git", ["ls-files", "server", "shared", "business", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
   return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
+    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.includes(".generated.") && !file.startsWith("electron/vendor/"));
 }
 
 function readBasePins(): ReadonlyMap<string, number> | undefined {

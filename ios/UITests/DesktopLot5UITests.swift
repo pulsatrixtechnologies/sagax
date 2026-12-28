@@ -25,17 +25,18 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ screen: String) -> XCUIApplication {
-        XCUIDevice.shared.orientation = .landscapeLeft
+    private func launch(_ screen: String, orientation: UIDeviceOrientation = .landscapeLeft, language: String = "en", skin: String? = nil) -> XCUIApplication {
+        XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.terminate()
         var arguments = [
             "-parityEndpoint", endpoint, "-parityToken", token, "-parityIPadScreen", screen,
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
             "-companion.sidebarPrefs.parity-harness", "{}",
         ]
+        if let skin { arguments += ["-paritySkin", skin] }
         if let environment { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
@@ -72,6 +73,37 @@ final class DesktopLot5UITests: XCTestCase {
     }
 
     // MARK: Routine panel
+
+    @MainActor
+    func testRoutineActionsStayInsideTheWindow() {
+        for language in ["en", "fr"] {
+            for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+                for skin in ["sagax-light", "black"] {
+                    let app = launch("routine-edit", orientation: orientation, language: language, skin: skin)
+                    let panel = element(app, "desktop-routine-panel")
+                    XCTAssertTrue(panel.waitForExistence(timeout: 30))
+                    let window = app.frame.insetBy(dx: -1, dy: -1)
+                    XCTAssertTrue(window.contains(panel.frame), "Panel outside window: \(panel.frame)")
+                    let labels = language == "fr"
+                        ? ["run": ["Exécuter maintenant"], "edit": ["Modifier"], "toggle": ["Désactiver", "Activer"], "delete": ["Supprimer"]]
+                        : ["run": ["Run now"], "edit": ["Edit"], "toggle": ["Disable", "Enable"], "delete": ["Delete"]]
+                    for (action, expected) in labels {
+                        let button = element(app, "desktop-routine-panel.\(action)")
+                        XCTAssertTrue(button.waitForExistence(timeout: 5), action)
+                        XCTAssertTrue(button.isHittable, action)
+                        XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(button.frame), action)
+                        XCTAssertTrue(expected.contains(button.label), "\(action): \(button.label)")
+                    }
+                    let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                    let direction = orientation == .portrait ? "portrait" : "landscape"
+                    image.name = "routine-\(skin)-\(language)-\(direction)"
+                    image.lifetime = .keepAlways
+                    add(image)
+                    app.terminate()
+                }
+            }
+        }
+    }
 
     /// The panel opens on a routine with its rows and the bar; Edit turns
     /// the name into a field with Save, Cancel comes back; Disable pauses
@@ -152,10 +184,16 @@ final class DesktopLot5UITests: XCTestCase {
     func testMemoryViewsAndTheRightRail() throws {
         let app = launch("memory-page")
         let rail = element(app, "desktop-memory.rail")
+        let strip = element(app, "desktop-memory.rail-show")
+        // DesktopShellRules opens the rail by default only on wide windows.
+        if app.frame.width < 1280 {
+            XCTAssertTrue(strip.waitForExistence(timeout: 30), "the rail starts folded")
+            strip.tap()
+        }
         XCTAssertTrue(rail.waitForExistence(timeout: 30), "the right rail")
         element(app, "desktop-memory.rail-hide").tap()
-        XCTAssertTrue(element(app, "desktop-memory.rail-show").waitForExistence(timeout: 5), "the folded strip")
-        element(app, "desktop-memory.rail-show").tap()
+        XCTAssertTrue(strip.waitForExistence(timeout: 5), "the folded strip")
+        strip.tap()
         XCTAssertTrue(rail.waitForExistence(timeout: 5), "the rail again")
 
         element(app, "desktop-memory.tab.map").tap()

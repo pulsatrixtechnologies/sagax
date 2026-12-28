@@ -160,7 +160,9 @@ describe("\"handled\" tells the work that waits, as a skip does (#3543)", () => 
     expect(appended[0]![0]).toBe("ask-1");
     expect(String(appended[0]![1].text)).toMatch(/marqué ceci comme réglé/);
     expect(rows.main[0]!.attention).toHaveProperty("handledAt");
-    expect(rows.main[0]!.attention).not.toHaveProperty("closed");
+    // #10921 (#9817): a handled request is stored as handled, so its closed
+    // line says handled, not that an answer was sent
+    expect(rows.main[0]!.attention).toMatchObject({ closed: "handled" });
   });
 
   it("says nothing more to the work once the person's own words reached it", () => {

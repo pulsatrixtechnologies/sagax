@@ -32,6 +32,7 @@ import {
   type TriggerSourceConfig,
   type TriggerSourceSetup,
   type TriggerSourceType,
+  sourceConfinesRuns,
 } from "../../shared/trigger-sources";
 import type { WebhookTrigger, WebhookTriggerInput } from "@/lib/webhooks";
 import { useBotInboundMail, type BotInboundMail } from "@/lib/bot-inbound-mail";
@@ -40,6 +41,8 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { Switch } from "./SettingsPrimitives";
 import { PageMenuItem, PageMenuSeparator } from "./content-page";
+import { TriggerDetails } from "./routines/TriggerFolder";
+import { typedSourceLabel } from "@/lib/trigger-source-label";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { outcomeLabel, outcomeTone, relativeTime, statusFor, webhookActivity } from "./WebhooksPanel";
 import { readableError } from "@/lib/plain-error";
@@ -77,15 +80,6 @@ export interface TypedDraft {
 }
 
 export const EMPTY_TYPED_DRAFT: TypedDraft = { events: [], filters: {}, signingSecret: "", tenantId: "", rateLimit: "" };
-
-/** The source's name: a brand as written, or for bot email (2026-10-21)
- * and bot phone (2026-10-26) the translated "Bot email" and "Bot phone". */
-export function typedSourceLabel(type: TriggerSourceType): string {
-  if (type === "botmail") return t("triggers.source.botmail");
-  if (type === "telephony") return t("triggers.source.telephony");
-  if (type === "perspicax") return t("triggers.source.perspicax");
-  return TRIGGER_SOURCES[type].label;
-}
 
 /** Bot email: the bot's own address (from the Perspicax relay) with a Copy
  * button, where other sources show their URL. Nothing while loading. */
@@ -135,7 +129,7 @@ export function typedSourceConfig(type: TriggerSourceType, draft: TypedDraft): T
   }
   const config: TriggerSourceConfig = { type, events: draft.events.filter((kind) => definition.events.includes(kind)), filters };
   if (type === "github" && draft.includeBotComments) config.includeBotComments = true;
-  if ((type === "botmail" || type === "telephony") && draft.allowFullTools) config.allowFullTools = true;
+  if (sourceConfinesRuns(type) && draft.allowFullTools) config.allowFullTools = true;
   const rate = Number(draft.rateLimit);
   if (draft.rateLimit.trim() && Number.isInteger(rate) && rate >= 1 && rate <= TRIGGER_RATE_LIMIT_MAX) config.rateLimitPerMinute = rate;
   if (GRAPH_TYPES.has(type) && draft.tenantId.trim()) config.tenantId = draft.tenantId.trim();
@@ -384,7 +378,7 @@ export function TypedSourceFields({
   const deferred = new Set(definition.deferredFilters ?? []);
   const contains = new Set(definition.containsFilters ?? []);
   const relay = definition.secretMode === "relay";
-  const confined = definition.confinedRuns === true;
+  const confined = sourceConfinesRuns(type);
   const mail = useBotInboundMail(type === "botmail" && creating ? botId : null);
   const toggleEvent = (kind: string) =>
     onChange({ ...draft, events: draft.events.includes(kind) ? draft.events.filter((value) => value !== kind) : [...draft.events, kind] });
@@ -476,7 +470,7 @@ export function TypedSourceFields({
         <div className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block text-[11.5px] font-medium text-ink-secondary">{t("triggers.botmail.fullTools")}</span>
-            <span className="mt-0.5 block text-[10.5px] text-warning">{t(type === "telephony" ? "triggers.telephony.fullToolsHelp" : "triggers.botmail.fullToolsHelp")}</span>
+            <span className="mt-0.5 block text-[10.5px] text-warning">{type === "telephony" || type === "botmail" ? t(`triggers.${type}.fullToolsHelp`) : t("triggers.typed.fullToolsHelp", { provider: definition.label })}</span>
           </span>
           <Switch
             checked={Boolean(draft.allowFullTools)}
@@ -680,6 +674,7 @@ export function TypedTriggerRow({
             )}
           </div>;
   const details = <div className="mt-3 space-y-3 pb-2 text-[11.5px] leading-relaxed text-ink-secondary">
+        <TriggerDetails hook={webhook}>
           {profile && events}
           {relay ? (
             <section data-typed-setup className="space-y-2 rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
@@ -756,6 +751,7 @@ export function TypedTriggerRow({
             </button>}
           </div>
           {!profile && events}
+        </TriggerDetails>
         </div>;
 
   if (expansion) return <>

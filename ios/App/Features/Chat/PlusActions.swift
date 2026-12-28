@@ -24,6 +24,34 @@ extension ChatView {
         plusRows(actions.filter(\.destructive))
     }
 
+    /// The reference layout's + > More: every action the card's own rows do not
+    /// hold, in the same groups. `close` puts the card away first.
+    @ViewBuilder
+    func plusMoreList(close: @escaping () -> Void) -> some View {
+        // the iPad keeps the rows its own + has: the others are in its window
+        let rest = plusActions.filter {
+            desktopChat == nil ? !["photos", "camera", "files"].contains($0.id) : ["voiceNote", "paste", "find"].contains($0.id)
+        }.map { action in
+            PlusAction(id: action.id, systemImage: action.systemImage, title: action.title, subtitle: action.subtitle,
+                       destructive: action.destructive, disabled: action.disabled) { close(); action.run() }
+        }
+        plusRows(rest.filter { !$0.destructive })
+        if desktopChat != nil, current.isBot, power.teachTask {
+            Section {
+                Button("Teach a task", systemImage: "record.circle") { close(); draft = "/learn "; composerFocused = true }
+                    .accessibilityIdentifier("desktop-composer-teach")
+            }
+        }
+        if case .bot = current, let label = composerModelLabel {
+            Section {
+                Button("Model: \(label)", systemImage: "brain") { close(); openModelSheet() }
+                    .accessibilityIdentifier("plus-model")
+            }
+        }
+        Section { Button("Customize", systemImage: "slider.horizontal.3") { close(); customizingComposer = true } }
+        plusRows(rest.filter(\.destructive))
+    }
+
     /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
     /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
     /// the + menu keeps its row.
@@ -73,7 +101,7 @@ extension ChatView {
     func openModelSheet() {
         dictation.stop()
         composerFocused = false
-        showingModelMenu = true
+        if let desktopChat { desktopChat.openModelPicker(.zero) } else { showingModelMenu = true }
     }
 
     /// Attachments, what the conversation offers, what the bot or the group

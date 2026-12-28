@@ -86,6 +86,19 @@ class TranscriptPresentationTest {
     }
 
     @Test
+    fun applicationMessagesNameTheirWriterInChatAndQueue() {
+        mount(ActivityDetail.FULL, transcript = CompanionJson.decodeFromString("""
+            [
+              {"id":"mine","role":"user","kind":"text","at":1000,"text":"Check the build."},
+              {"id":"app","role":"user","kind":"text","at":2000,"application":"Nimbus","text":"Build complete."}
+            ]
+        """), queued = """[{"queueId":"q1","text":"Review logs","application":"Scout CI"}]""")
+        screenshot("application-messages")
+        compose.onNodeWithText("Nimbus").assertIsDisplayed()
+        compose.onNodeWithText("Scout CI · Review logs").assertIsDisplayed()
+    }
+
+    @Test
     fun pastedNotesHideWrappersAndClaudeUpdateCanRecoverFromFailure() {
         val updates = AtomicInteger()
         server.dispatcher = object : Dispatcher() {
@@ -262,11 +275,13 @@ class TranscriptPresentationTest {
         compose.onNodeWithText(targetText).assertIsDisplayed()
     }
 
-    private fun mount(detail: ActivityDetail, reasoning: Boolean = false, transcript: List<Message> = messages) {
+    private fun mount(detail: ActivityDetail, reasoning: Boolean = false, transcript: List<Message> = messages, queued: String? = null) {
         val fixture = bot(name = "Scout", busy = reasoning).copy(messages = if (reasoning) emptyList() else transcript)
         scene = WiringScene(
             connection = Connection(id = "transcript-fixture", name = "Offline fixture", host = "127.0.0.1", port = server.port),
-            fleet = Fleet(listOf(fixture), emptyList()),
+            fleet = Fleet(listOf(fixture), emptyList(), botQueuedMessages = queued?.let {
+                CompanionJson.decodeFromString<Fleet>("""{"bots":[],"groups":[],"botQueuedMessages":{"${fixture.threadId}":$it}}""").botQueuedMessages
+            }),
         ) {
             flow {
                 emit(StreamFrame(Frame.Hello(cursor = "fixture:1", resumed = false), seq = 1))

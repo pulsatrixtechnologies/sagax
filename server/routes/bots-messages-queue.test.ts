@@ -44,3 +44,14 @@ it("an application's queued line joins the turn under its own name (#9826)", asy
   expect(lines[0]).toMatchObject({ text: "Send the report", ...marks });
   expect(prompt).toContain('The application "Osprey Desk" sent this');
 });
+
+it("keeps the whole queue when Send now would steer a command", async () => {
+  const threadId = "t-command";
+  const first = queueSteeredMessage("nimbus", threadId, "first");
+  const command = queueSteeredMessage("nimbus", threadId, "/compact");
+  const { reply, prompt } = await steer(threadId, first.id);
+  expect(reply.queued).toBe(true);
+  expect(prompt).toBeUndefined();
+  expect(cancelSteeredMessage("nimbus", first.id, threadId)).toBe(true);
+  expect(cancelSteeredMessage("nimbus", command.id, threadId)).toBe(true);
+});

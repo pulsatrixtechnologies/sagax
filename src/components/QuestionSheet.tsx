@@ -13,6 +13,8 @@
 // card in ios/App/Cards/QuestionSheet.swift.
 import { Fragment, useEffect, useRef, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { CardCloseButton, keyFromElsewhere, moveChoiceFocus } from "./AskCard";
@@ -65,6 +67,9 @@ export function QuestionSheet({
   dismissLabel,
   onKeyDown,
   settled = false,
+  question,
+  summary,
+  footer,
   tour,
   embedded = false,
   children,
@@ -78,35 +83,46 @@ export function QuestionSheet({
   dismissLabel?: string;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   settled?: boolean;
+  /** Opt in only for questions. Quizzes and permission cards share this frame. */
+  question?: boolean;
+  summary?: { label: string; text: string };
+  footer?: ReactNode;
   tour?: string;
   /** inside another card (the pinned card over the composer, #3214): no
    * frame, no width cap of its own; the host card draws them */
   embedded?: boolean;
   children?: ReactNode;
 }) {
+  const layout = useInterfaceLayout();
+  const widths = useChatBubbleWidthClasses();
+  const bubble = question && !embedded && layout.questionBubble;
+  const folded = bubble && settled && summary?.text.trim() ? summary : undefined;
   return (
     <div
       ref={ref}
       role="group"
-      aria-label={ariaLabel}
+      aria-label={folded?.label || ariaLabel}
       data-ask-card={settled ? "settled" : "pending"}
       data-question-sheet=""
       data-tour={tour}
       // focusable so A, B, C work as soon as the card is clicked
       tabIndex={settled ? undefined : -1}
       onKeyDown={onKeyDown}
-      className={cn("w-full", !embedded && "rounded-2xl bg-card p-3", "text-start text-ink outline-none")}
+      className={cn(bubble ? widths.fit : "w-full", !embedded && "rounded-2xl bg-card p-3", "text-start text-ink outline-none")}
     >
-      {(title || meta || onDismiss) && (
+      {((!folded && (title || meta)) || onDismiss) && (
         <div className="mb-2.5 flex min-w-0 items-start gap-2">
           <div className="min-w-0 flex-1 break-words text-[14px] font-semibold leading-5 text-ink">
-            <bdi dir="auto">{title}</bdi>
+            <bdi dir="auto">{!folded && title}</bdi>
           </div>
           {meta && <span className="shrink-0 pt-px text-[11.5px] tabular-nums text-ink-tertiary">{meta}</span>}
           {onDismiss && dismissLabel && <CardCloseButton label={dismissLabel} onClick={onDismiss} className="-mt-1" />}
         </div>
       )}
-      {children}
+      {folded
+        ? <div dir="auto" className="whitespace-pre-wrap text-[14px] leading-5 [overflow-wrap:anywhere]">{folded.text}</div>
+        : children}
+      {footer}
     </div>
   );
 }
@@ -378,9 +394,9 @@ export function SheetField({
 
 // the reference's Submit (#4490): a filled pill, 8px by 16px, 14/20 medium;
 // a second action is the same pill with no fill
-const SEND = "rounded-full px-4 py-2 text-[14px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default disabled:opacity-35";
-const SEND_MAIN = "bg-ink text-app hover:opacity-90";
-const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
+export const SEND = "rounded-full px-4 py-2 text-[14px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default disabled:opacity-35";
+export const SEND_MAIN = "bg-ink text-app hover:opacity-90";
+export const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
 
 /** The send of a choose-several question, a set or a form: the reference's
  * filled pill. Several actions (a checklist's buttons, #4490) sit side by side, the

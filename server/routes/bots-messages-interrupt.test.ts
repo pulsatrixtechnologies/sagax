@@ -145,3 +145,10 @@ describe("the turn.stopped event of the interrupt route", () => {
     expect(Object.keys(written[0]!).sort()).toEqual(["b", "n", "t", "x"]);
   });
 });
+
+it.each([true, false])("leaves a scheduled run alone on main-only pause (guest %s)", async (guest) => {
+  const world = { guest, run: { id: "weekly", threadId: "main", status: "running" } };
+  expect(await stop(world, { mainOnly: true, threadId: "main" })).toBe(409);
+  expect(rows()).toEqual([]);
+  expect(await stop(world, { mainOnly: true, threadId: "chat" })).toBe(200);
+});

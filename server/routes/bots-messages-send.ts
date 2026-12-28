@@ -2,6 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
+import { needsCommandTurn } from "../turns/turn-command.ts";
 import { unprovenLine, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
@@ -42,6 +43,7 @@ import { comparisonRow, decideComparison, wholeRunAnswer } from "../widgets/comp
 import { prepareWidgetPress } from "../widgets/chat-widgets.ts";
 import { claudeActivityEvents } from "../engines/claude-activity.ts";
 import { cloudGuestSendRefusal } from "../cloud-thread-refusal.ts";
+import { claimRun, skillRunsDir } from "../skills/skill-resume.ts";
 import { DATA_DIR } from "../config.ts";
 import { parseDataContext } from "../data-context.ts";
 import { parseFeedbackAppContext } from "./feedback.ts";
@@ -316,7 +318,7 @@ async function runSequencedBotSend(input: {
   // After this one: wait in the queue, never joining the running turn. A
   // barge-in's words wait there even once the conversation went idle, so the
   // lines said together drain into the one answering turn (#6627).
-  if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after")) {
+  if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after" || needsCommandTurn(text))) {
     return queueAfter();
   }
   // What a confined turn drew is answered in a confined turn: it waits for
@@ -856,6 +858,8 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           acceptLanguage = prepared.accept;
           return prepared.mark;
         };
+        const claim = body.work && claimRun(skillRunsDir(DATA_DIR, bot.id), deps.channelFilterViewerId(auth), threadId, body.work, Date.now());
+        if (body.work && !claim) throw Object.assign(new Error("This work is no longer available."), { status: 409 });
         const result = await runSequencedBotSend({
           auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
           wrote,
@@ -867,7 +871,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
           refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin, joining: deps.botmailConfined.joining,
           startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+        }).catch((error: unknown) => {
+          claim?.restore();
+          throw error;
         });
+        if (!result.message && !result.queued) claim?.restore();
         // Duplex can acknowledge a stop or a superseded send without admitting words.
         if (result.message || result.queued === true) acceptLanguage?.();
         return result;

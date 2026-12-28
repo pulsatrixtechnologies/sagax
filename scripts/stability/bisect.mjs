@@ -65,7 +65,10 @@ export function bisect({ repo, file, test, good, bad, run = DEFAULT_RUN, log = (
     git(worktree, ["checkout", "--quiet", "--detach", sha]);
     runs += 1;
     const cut = left < RUN_TIMEOUT_MS;
-    const result = spawnSync(command, { cwd: worktree, shell: true, stdio: "ignore", timeout: cut ? Math.max(1, Math.floor(left)) : RUN_TIMEOUT_MS });
+    // The command uses POSIX shell quoting. Git for Windows provides sh,
+    // while cmd.exe would pass the single quotes as part of the filename.
+    const shell = process.platform === "win32" ? "sh.exe" : true;
+    const result = spawnSync(command, { cwd: worktree, shell, stdio: "ignore", timeout: cut ? Math.max(1, Math.floor(left)) : RUN_TIMEOUT_MS });
     // Stopped by the deadline, not by the file: no verdict from this run.
     if (cut && result.error && now() >= deadline) throw new OutOfTime();
     const passed = result.status === 0;

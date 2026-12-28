@@ -8,8 +8,10 @@
 import { preventImeSubmit } from "@/lib/ime-composing";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
+import { setLibraryAssignment } from "@/lib/skills-ui";
 import { skillImportLines } from "@/lib/skill-import";
-import type { SkillImportSummary } from "../../../shared/skill-import";
+import { SkillBlocks } from "./SkillBlocks";
+import type { OrphanSkillSummary, SkillImportSummary } from "../../../shared/skill-import";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FolderOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
 
@@ -69,6 +71,8 @@ interface StagedSkillSummary {
 export function useManagedSkills(bot: Bot, libraryOn = true) {
   const confirm = useConfirm();
   const { request: api } = useBotEditor();
+  const [recovery, setRecovery] = useState<{ botId: string; folders: OrphanSkillSummary[] }>();
+  const orphans = recovery?.botId === bot.id ? recovery.folders : [];
   const [skills, setSkills] = useState<ManagedSkill[]>([]);
   const [assignedSkills, setAssignedSkills] = useState<string[]>([]);
   const [remaining, setRemaining] = useState<number>();
@@ -88,6 +92,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
       const query = [libraryOn ? "" : "overview=1", bot.threadId ? `threadId=${encodeURIComponent(bot.threadId)}` : ""].filter(Boolean).join("&");
       const result = (await api(`/api/bots/${bot.id}/skills${query && `?${query}`}`)) as {
         remaining?: number;
+        orphans?: OrphanSkillSummary[];
         skills?: ManagedSkill[];
         staged?: StagedSkillSummary[];
         library?: LibraryPoolSkill[];
@@ -95,6 +100,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
       };
       if (cancelled?.()) return;
       setRemaining(result.remaining);
+      setRecovery({ botId: bot.id, folders: result.orphans ?? [] });
       setSkills(result.skills ?? []);
       setStaged(result.staged ?? []);
       setLibraryPool(result.library ?? []);
@@ -119,13 +125,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
   }, [bot.id, bot.threadId]);
 
   const putAssignments = async (name: string, remove = false) => {
-    const listing = (await api(`/api/bots/${bot.id}/skills`)) as { assignedSkills?: string[] };
-    const current = listing.assignedSkills ?? assignedSkills;
-    const next = remove ? current.filter((skill) => skill !== name) : [...new Set([...current, name])];
-    await api(`/api/bots/${bot.id}/skills-library`, {
-      method: "PUT",
-      body: JSON.stringify({ skills: next }),
-    });
+    await setLibraryAssignment(api, bot.id, name, !remove, assignedSkills);
     await refresh();
   };
 
@@ -290,7 +290,7 @@ export function useManagedSkills(bot: Bot, libraryOn = true) {
   };
 
   return {
-    skills, staged, loading, working, setWorking, error, setError, reviewing, setReviewing, refresh, toggle, enableReviewed,
+    orphans, skills, staged, loading, working, setWorking, error, setError, reviewing, setReviewing, refresh, toggle, enableReviewed,
     share, unshare, deciding, decideError, decideStaged, assignedSkills,
     // the shared skills library (features.skillsLibrary): what this bot can still add, and assignment changes
     remaining, libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, putAssignments, addToBot,
@@ -512,14 +512,16 @@ export function SkillsSection({ bot, focus }: {
         onChoose: () => setAdding("import"),
       }] : []),
     ] : [];
+    const learningRow = learning && <div data-skill-learning="">{learning}</div>;
     const empty = !loading && skills.length === 0;
     const add = (className: string) => <AddMenu className={className} items={addItems} disabled={Boolean(working)} />;
     const allAssigned = skillWrites && libraryOn && libraryPool.length === 0 && assignedSkills.length > 0;
     return (
       <>
         <PaneSection title={t("botSettings.nav.skills")} help={help} action={empty ? undefined : add("")} plain data-skills-section="">
+          <SkillBlocks key={bot.id} botId={bot.id} folders={managed.orphans} writable={skillWrites} refresh={refresh}>
           <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={!skillWrites || Boolean(working)}>
-            {learning && <div data-skill-learning="">{learning}</div>}
+            {!managed.orphans.length && learningRow}
             {filter}
             {adding === "library" && skillWrites && libraryPool.length > 0 && (
               <div data-skills-library="" className="flex flex-col">
@@ -600,6 +602,8 @@ export function SkillsSection({ bot, focus }: {
             )}
             {error && <p role="alert" className="px-4 py-2.5 text-[12px] text-danger">{error}</p>}
           </ExtensionDrop>
+          </SkillBlocks>
+          {managed.orphans.length > 0 && learningRow}
         </PaneSection>
         <div ref={tailRef} className="contents">{tail}</div>
       </>
@@ -610,6 +614,8 @@ export function SkillsSection({ bot, focus }: {
     <div className="flex flex-col gap-5">
       <PaneSection title={t("botPanel.skills.title")} help={help}>
 
+        <SkillBlocks key={bot.id} botId={bot.id} folders={managed.orphans} writable={skillWrites} refresh={refresh}>
+        <div>
         {filter}
         {renderClassicTop({
           skillWrites, libraryOn, libraryPool: pool, addFromLibrary, setAddFromLibrary, working, addToBot,
@@ -639,6 +645,8 @@ export function SkillsSection({ bot, focus }: {
           </div>
         )}
         {error && <div role="alert" className="mt-2 text-[12px] text-danger">{error}</div>}
+        </div>
+        </SkillBlocks>
       </PaneSection>
 
       {tail}

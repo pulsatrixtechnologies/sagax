@@ -109,7 +109,7 @@ export function useRoutineScope({ config, routines, runs, ignoreStatus = false }
         search: asked,
         routines: Array.isArray(body.routines) ? body.routines : [],
         runs: Array.isArray(body.runs) ? body.runs : [],
-        info: { scope: body.scope ?? "mine", allowed: body.allowed ?? fallbackAllowed, facets: body.facets ?? { teams: [], owners: [], botChoices: [] } },
+        info: { triggerBotIds: body.triggerBotIds, scope: body.scope ?? "mine", allowed: body.allowed ?? fallbackAllowed, facets: body.facets ?? { teams: [], owners: [], botChoices: [] } },
       };
       setListing((previous) => shareListing(previous, next));
       setError(false);
@@ -177,6 +177,7 @@ export function useRoutineScope({ config, routines, runs, ignoreStatus = false }
     scope,
     allowed,
     live,
+    triggerBotIds: current?.info.triggerBotIds,
     facets: current?.info.facets ?? listing?.info.facets ?? { teams: [], owners: [], botChoices: [] },
     routines: shownRoutines,
     runs: shownRuns,

@@ -26,9 +26,9 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { controlSupportedOs } from "@/lib/remote-control-os";
 import { clearRemoteSessionLocal, focusRemoteSessionLocal } from "@/lib/remote-session-focus";
-import { closeRemoteSession } from "./remote-session-client";
+import { closeRemoteSession, setRemoteSessionOs } from "./remote-session-client";
 import { remoteClosePhase } from "./remote-close";
-import { useRemoteControl } from "./use-remote-control";
+import { useRemoteControl, type ScreenPickerState } from "./use-remote-control";
 
 /** How often the chat picture is refreshed while it plays. */
 export const SCREEN_POLL_MS = 4000;
@@ -52,10 +52,9 @@ export function remoteHasScreen(view: RemoteSessionView): boolean {
   return view.state === "connected" && !view.headless;
 }
 
-/** Take control is offered where live control exists (Windows), once the OS
- * is known. Elsewhere the picture stays view-only. */
+/** A picture alone does not mean the computer accepts input. */
 export function remoteControllable(view: RemoteSessionView): boolean {
-  return view.osKnown !== false && controlSupportedOs(view.os);
+  return view.osKnown !== false && !view.headless && !view.screenDenied && !view.screenReadOnly && controlSupportedOs(view);
 }
 
 /** Why there is no picture, in the person's words; undefined while it simply
@@ -175,8 +174,9 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
  * WebSocket, the polled picture until the first one arrives (none when the
  * person there accepts each viewing), and the mouse and keyboard while
  * control is held. */
-export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
-  const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
+export function RemoteLiveScreen({ botId, view, control, actual = false, onPicker, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onPicker?: (picker?: ScreenPickerState) => void; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
+  const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control, os: view.osKnown === false ? undefined : view.os });
+  useEffect(() => { onPicker?.(live.picker); }, [onPicker, live.picker]);
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it
@@ -250,14 +250,15 @@ export function RemoteTakeover({ botId, view, state, onClose, onSession }: {
   onSession?: (id: string) => void;
 }) {
   const [actual, setActual] = useState(false);
+  const [picker, setPicker] = useState<ScreenPickerState>();
   const [caps, setCaps] = useState<readonly string[]>([]);
   return (
     <SandboxDesktopModal
       title={remoteScreenCaption(view)}
       state={state === "paused" ? "running" : state}
       onClose={onClose}
-      toolbar={<RemoteTakeoverToolbar caps={caps} actual={actual} onActualChange={setActual} />}
-      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onCaps={setCaps} onSession={onSession} />}
+      toolbar={<RemoteTakeoverToolbar caps={caps} picker={picker} actual={actual} onActualChange={setActual} />}
+      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onPicker={setPicker} onCaps={setCaps} onSession={onSession} />}
     />
   );
 }
@@ -305,9 +306,15 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   // the one action that unblocks it, never a long paragraph alone.
   const denied = view.screenDenied === true;
   const readOnly = view.screenReadOnly === true;
+  // A picture alone cannot clear the Wayland flag. Recheck the desktop
+  // through the inventory request, even when still pictures are off.
+  const retryDesktop = () => {
+    void setRemoteSessionOs(botId, liveId, view.os).catch(() => undefined);
+    if (!view.screenAsks) poll.retry();
+  };
   const actions: ScreenAction[] = denied
     ? [{ label: t("remoteSession.openMacSettings"), primary: true, onClick: () => void window.ogb?.permOpenSettings?.("screen") }]
-    : readOnly ? (view.screenAsks ? [] : [{ label: t("remoteSession.retry"), onClick: poll.retry }])
+    : readOnly ? [{ label: t("remoteSession.retry"), onClick: retryDesktop }]
     : inWindow && controllable ? [{ label: t("remoteSession.takeControl"), primary: true, onClick: takeControl }]
     : [];
   const hint = denied ? t("remoteSession.screenDeniedHint") : readOnly ? t("remoteSession.screenReadOnlyHint") : undefined;

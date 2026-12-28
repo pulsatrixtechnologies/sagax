@@ -29,7 +29,7 @@
           "card": {
             "title": "Autorisation requise",
             "subtitle": "Envoyer la version 1 à TestFlight pour les tests internes?",
-            "options": ["Autoriser", "Refuser"],
+            "options": ["Allow", "Deny"],
             "requestId": "preview-request",
             "tool": "App Store Connect",
             "allowKey": "testflight:upload"

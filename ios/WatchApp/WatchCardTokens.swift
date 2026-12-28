@@ -44,16 +44,23 @@ extension Color {
 }
 
 struct WatchCardControlStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     let fill: Color
     var ink = WatchCardTokens.ink
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        // Cap the radius so multiline choices keep their inset at every height.
+        let shape = RoundedRectangle(cornerRadius: WatchCardTokens.radius, style: .circular)
+        return configuration.label
             .font(WatchCardTokens.caption)
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, WatchCardTokens.space)
+            .padding(.vertical, WatchCardTokens.smallSpace)
             .frame(maxWidth: .infinity, minHeight: WatchCardTokens.controlTarget)
-            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
-            .contentShape(Capsule())
+            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: shape)
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.5)
     }
 }

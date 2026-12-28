@@ -1692,6 +1692,9 @@ extension ChatListView {
                 roster.safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
         }
+        .background {
+            Theme.bg.skinTexture(Theme.palette.texture, ink: Theme.palette.textPrimary.uiColor).ignoresSafeArea()
+        }
         // Search and New bot focus a field as they open. They ignore the
         // keyboard themselves, but the home under them did not: its bottom
         // bar (Updates pill, search, +) rode the keyboard up the screen
@@ -1709,7 +1712,6 @@ extension ChatListView {
 
     private func standardHomeScroll(headerClearance: CGFloat) -> some View {
         ZStack(alignment: .top) {
-            Theme.bg.skinTexture(Theme.palette.texture, ink: Theme.palette.textPrimary.uiColor).ignoresSafeArea()
             ScrollViewReader { proxy in
             ScrollView {
                 // Lazy (#3029): an eager stack built and measured every row of
@@ -1899,7 +1901,7 @@ extension ChatListView {
             // a phone with a Home button has no band to sit into
             .padding(.bottom, avatarAtTrailingCorner ? 8 : Self.hasHomeIndicator ? 1 : 12)
             .offset(y: avatarAtTrailingCorner || !Self.hasHomeIndicator ? 0 : 6)
-            .bottomBarScrim()
+            .bottomBarScrim(enabled: !rosterTypeSize.isAccessibilitySize)
         }
     }
 

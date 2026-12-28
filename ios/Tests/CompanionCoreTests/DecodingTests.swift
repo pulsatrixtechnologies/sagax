@@ -144,6 +144,9 @@ final class DecodingTests: XCTestCase {
         let french = try JSONDecoder().decode(Fleet.self, from: Data(contentsOf: iosDirectory.appendingPathComponent("App/StorePreviewFR.json")))
         XCTAssertEqual(french.bots.map(\.id), fleet.bots.map(\.id))
         XCTAssertEqual(french.groups.map(\.name), ["Salle de lancement", "Général"])
+        let approval = try XCTUnwrap(french.bots.first?.messages?.compactMap(\.card).first)
+        XCTAssertEqual(approval.options, ["Allow", "Deny"])
+        XCTAssertEqual(approval.responseBehavior(for: approval.options.last ?? ""), "deny")
         XCTAssertEqual(french.bots.last?.title, "Ingénieur")
         XCTAssertTrue(french.bots.first?.messages?.first?.text?.contains("exigences") == true)
     }

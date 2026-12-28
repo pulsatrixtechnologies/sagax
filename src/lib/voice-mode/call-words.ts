@@ -1,5 +1,12 @@
 // What the person's words are, for the live call (call.ts): a backchannel,
-// a sound the recognizer spelled, or words that cut the bot. Pure.
+// a sound the recognizer spelled, words that cut the bot, or what the bot reads.
+import { heardLanguage, heardWords, type VoiceModeSettings } from "../../../shared/voice-mode";
+import { voiceLocale } from "./api";
+
+/** What the bot reads of a turn (#10569), in the call's language. */
+export function saidWords(settings: VoiceModeSettings, text: string): string {
+  return heardWords(settings, text, heardLanguage({ picked: settings.language, locale: voiceLocale() }));
+}
 
 /** xAI confidence under which a turn of a word or two is noise. */
 const NOISE_CONFIDENCE = 0.45;

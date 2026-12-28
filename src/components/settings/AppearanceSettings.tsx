@@ -1,6 +1,7 @@
 import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
+import { QuestionPlacementRow } from "./QuestionPlacementRow";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
@@ -965,6 +966,7 @@ export function AppearanceSettings() {
         <LayoutVisibilityRows />
         <MessageBarRow />
         <MessageBarLayoutFold />
+        <QuestionPlacementRow />
         <PersonalizeRows id="lightModelMenu" remoteActive={remoteActive} />
         <UsagePillRows />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />

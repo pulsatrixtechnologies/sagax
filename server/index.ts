@@ -11757,11 +11757,11 @@ function contentOwnerOf(threadId: string): { owner: string; confidential: boolea
 const store = new Store(
   () => bootSelection,
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
-  newBotApprovalMode,
-  newBotGreetingLanguage,
+  newBotApprovalMode, newBotGreetingLanguage,
   true,
 );
 storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
+if (utilityParentPort) store.watchBotWork(active => postDesktopPrivateMessage({ type: "sagax:bot-work", active }));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's

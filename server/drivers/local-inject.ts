@@ -394,8 +394,9 @@ function readUnslothKey(env: Record<string, string | undefined>): string | null 
   }
 }
 
-/** `name` and `context_length` a server adds to its /v1/models rows
- * (OpenRouter-style catalogs), keyed by model id. */
+/** `name` and the context window a server adds to its /v1/models rows
+ * (OpenRouter-style catalogs, or max_input_tokens when that is the only
+ * window), keyed by model id. */
 export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }> {
   const out = new Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }>();
   const records = payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)
@@ -408,7 +409,23 @@ export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffort
     // oxlint-disable-next-line no-control-regex -- strip control characters from a model name
     const name = typeof row.name === "string" ? row.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
     const raw = row.context_length ?? row.top_provider?.context_length;
-    const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
+    const listed = countedContext(raw);
+    // max_input_tokens counts only when the row publishes no other window.
+    // max_model_len, context_window and max_context_length stay out of this
+    // map: the model-server probe reads them after it, and prefers them.
+    // max_tokens is an output budget and stays ignored.
+    const fields = record as {
+      max_model_len?: unknown;
+      context_window?: unknown;
+      max_context_length?: unknown;
+      max_input_tokens?: unknown;
+      model_info?: unknown;
+    };
+    const keptByProbe = countedContext(fields.max_model_len) ?? countedContext(fields.context_window) ?? countedContext(fields.max_context_length);
+    const info = fields.model_info;
+    const inputTokens = countedContext(fields.max_input_tokens)
+      ?? (info && typeof info === "object" && !Array.isArray(info) ? countedContext((info as { max_input_tokens?: unknown }).max_input_tokens) : undefined);
+    const contextWindow = listed ?? (keptByProbe ? undefined : inputTokens);
     const modalities = localModelModalities(record);
     out.set(row.id, { ...localModelEffort(record), ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
   }

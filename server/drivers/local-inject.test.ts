@@ -415,6 +415,26 @@ describe("mergeLocalInject", () => {
     expect(modelFactsFromPayload(null).size).toBe(0);
   });
 
+  it("reads max_input_tokens as the window when no other window is published", () => {
+    const facts = modelFactsFromPayload({ data: [
+      { id: "input-only", max_input_tokens: 200000, max_tokens: 8192 },
+      { id: "nested-info", model_info: { max_input_tokens: 128000, max_tokens: 4096 } },
+      { id: "length-wins", context_length: 32768, max_input_tokens: 200000 },
+      { id: "provider-wins", top_provider: { context_length: 8192 }, max_input_tokens: 200000 },
+      { id: "ranked", max_model_len: 4096, max_input_tokens: 200000 },
+      { id: "budget", max_tokens: 8192 },
+      { id: "fraction", max_input_tokens: 3.2 },
+    ] });
+    expect(facts.get("input-only")).toEqual({ contextWindow: 200000 });
+    expect(facts.get("nested-info")).toEqual({ contextWindow: 128000 });
+    expect(facts.get("length-wins")).toEqual({ contextWindow: 32768 });
+    expect(facts.get("provider-wins")).toEqual({ contextWindow: 8192 });
+    // max_model_len stays the probe's window, so this reader does not hide it.
+    expect(facts.get("ranked")?.contextWindow).toBeUndefined();
+    expect(facts.get("budget")).toEqual({});
+    expect(facts.get("fraction")?.contextWindow).toBeUndefined();
+  });
+
   it("keeps a model's announced pictures, and says nothing when the server does not", () => {
     const facts = modelFactsFromPayload({ data: [
       { id: "eye", capabilities: ["vision"] },

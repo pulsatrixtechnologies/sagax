@@ -13,6 +13,9 @@ export interface DepartmentState {
   /** Solo: a device moved or nested departments by hand since the last plan. */
   edited?: true;
 }
+/** The bot and conversation a plan comes from, when that is the bot's only
+ * active work: a rename never waits for the turn that asks for it. */
+export interface ProposingTurn { botId: string; threadId: string }
 export interface DepartmentUndo {
   before: DepartmentState;
   revision: string;

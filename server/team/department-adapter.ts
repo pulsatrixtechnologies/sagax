@@ -5,13 +5,13 @@ import { departmentLayoutEdited } from "../rooms/section-context.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
-import type { DepartmentState } from "./department-plan.ts";
+import type { DepartmentState, ProposingTurn } from "./department-plan.ts";
 import type { DepartmentPlan } from "../../shared/team-setup.ts";
 
 export interface Departments {
   read(chief: BotRecord): DepartmentState;
   settled?(plan: DepartmentPlan): void;
-  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"]): void;
+  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"], proposing?: ProposingTurn): void;
 }
 
 /** #2045: display names this person already holds (bots, rooms, section channels).
@@ -66,7 +66,7 @@ export function createDepartmentAdapter(deps: {
   const { store, computers, preferences } = deps;
   if (!preferences) return {
     read: () => ({ ...store.soloDepartments(computers), ...(departmentLayoutEdited() ? { edited: true as const } : {}) }),
-    write: (_, next, renames) => store.saveSoloDepartments(next, renames, computers),
+    write: (_, next, renames, proposing) => store.saveSoloDepartments(next, renames, computers, proposing),
     settled: deps.settled,
   };
   return {

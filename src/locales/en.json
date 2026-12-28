@@ -18611,5 +18611,7 @@
   "approval.departments.immediate": "This conversation's approval level applies this request in the current turn without another confirmation.",
   "approval.departments.resumes": "After this decision the Primary Bot continues once with the result.",
   "approval.departments.changed": "Departments changed. Review a new plan.",
-  "approval.departments.noUndo": "No unchanged department plan to undo"
+  "approval.departments.noUndo": "No unchanged department plan to undo",
+  "approval.departments.busy": "Wait for active work before renaming a department",
+  "approval.departments.roomBusy": "Wait for the room before renaming its department"
 }

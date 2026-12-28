@@ -1497,8 +1497,9 @@ export class Store {
   }
 
   saveSoloDepartments(next: import("./team/department-plan.ts").DepartmentState,
-    renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers) {
-    this.departmentStore().write(next, renames, computers);
+    renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers,
+    proposing?: import("./team/department-plan.ts").ProposingTurn) {
+    this.departmentStore().write(next, renames, computers, proposing);
   }
 
   get sections(): string[] { return readSections(); }

@@ -16,7 +16,7 @@ import type { BotRecord, OptionCardData } from "../store.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupResult } from "../../shared/team-setup.ts";
 
 /** Department refusals the card says in the app's language. */
-const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo"] as const;
+const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo", "approval.departments.busy", "approval.departments.roomBusy"] as const;
 const heldCodeOf = (error?: string) => DEPARTMENT_REFUSALS.find(key => en[key] === error);
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
@@ -676,7 +676,8 @@ export class TeamSetupRequestService {
         const chief = this.chief(request.botId);
         const { before, next, adapter, owner } = this.departmentChange(chief, request);
         const renames = request.departments.renameTeams;
-        adapter.write(chief, next, renames);
+        const proposing = this.options.targetBusy(chief.id, request.threadId) ? undefined : { botId: chief.id, threadId: request.threadId };
+        adapter.write(chief, next, renames, proposing);
         try {
           const result = this.options.store.applyTeamSetup(request, request.departments.undoDepartments ? undefined :
             { before, revision: revision(next), owner, renames });
@@ -684,7 +685,7 @@ export class TeamSetupRequestService {
           return result;
         } catch (error) {
           if (this.options.store.bot(chief.id)?.lastTeamSetupReceipt?.requestId !== request.requestId) {
-            adapter.write(chief, before, renames.map(({ from, to }) => ({ from: to, to: from })));
+            adapter.write(chief, before, renames.map(({ from, to }) => ({ from: to, to: from })), proposing);
           }
           throw error;
         }

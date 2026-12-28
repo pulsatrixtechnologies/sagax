@@ -45,6 +45,9 @@ other team plans in between included.
   folded now. A solo device compares its own layout, after its missed plans,
   with what the plan left there, and tells the server
   (`PUT /api/sidebar-sections?layout=1`) when that changes.
+- Solo: a rename waits for active work in the department, except the turn that
+  proposes the plan (`ProposingTurn`), so it applies in automatic approval and
+  after Always allow. The bot's other conversations and rooms still hold it.
 
 ## Edit several bots at once (2026-10-29)
 

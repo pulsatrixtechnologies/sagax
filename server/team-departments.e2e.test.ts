@@ -1,6 +1,8 @@
 // #11180: a department plan through the server's own wiring, on a solo server:
 // recorded, listed for clients that were closed, and undone only while the
 // departments are unchanged.
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 import { mintInternalCapability } from "./testing/internal-capability.ts";
@@ -90,6 +92,92 @@ it("lists applied plans, and refuses an undo once departments were changed by ha
     const after = await list();
     expect(after.sections).toContain("Work");
     expect(after.departmentPlans.map((entry: any) => Boolean(entry.plan.undoDepartments))).toEqual([false, true]);
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);
+
+it("applies a plan that renames the proposing bot's own department during its turn, and waits for another working bot", async () => {
+  // Every turn stays at work until it is stopped.
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", SAGAX_TEST_INTERNAL_CAPABILITY_KEY: KEY });
+  const { url, dataDir } = fixture.info;
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const response = await fetch(url + path, {
+      method, headers: { origin: url, "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const result = await response.json() as any;
+    expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
+    return result;
+  };
+  const dump = join(dataDir, "fake-claude-dump.json");
+  const bot = async (id: string) => (await call("GET", "/api/bots?messages=0")).bots.find((row: any) => row.id === id);
+  const startTurn = async (target: { id: string; threadId: string }, text: string): Promise<string> => {
+    rmSync(dump, { force: true });
+    await call("POST", `/api/bots/${target.id}/messages`, { threadId: target.threadId, text });
+    let token = "";
+    await expect.poll(() => {
+      if (!existsSync(dump)) return "";
+      try { token = JSON.parse(readFileSync(dump, "utf8")).mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN; } catch { /* being written */ }
+      return token;
+    }, { timeout: 20_000 }).not.toBe("");
+    expect((await bot(target.id)).busy).toBe(true);
+    return token;
+  };
+  const stopTurn = async (target: { id: string; threadId: string }) => {
+    await call("POST", `/api/bots/${target.id}/interrupt`, { threadId: target.threadId });
+    await expect.poll(async () => (await bot(target.id)).busy ?? false, { timeout: 15_000 }).toBe(false);
+  };
+  const setMode = async (target: { id: string; threadId: string }, approvalMode: string) => {
+    await call("PATCH", `/api/bots/${target.id}`, { approvalMode });
+    await call("PATCH", `/api/bots/${target.id}/tasks/${target.threadId}`, { approvalMode });
+  };
+  const propose = (token: string, plan: object) =>
+    call("POST", "/api/internal/team-setup-requests", { plan: { reason: "Tidy up", operations: [], ...plan } }, token);
+  const cardOf = async (threadId: string, requestId: string) => (await call("GET", `/api/threads/${threadId}/messages?limit=100`))
+    .messages.find((message: any) => (message.card?.teamSetupRequest?.requestId ?? message.card?.requestId) === requestId).card;
+  try {
+    const chief = (await call("POST", "/api/bots", { name: "Clive", section: "Work" })).bot;
+    const ada = (await call("POST", "/api/bots", { name: "Ada", section: "Work" })).bot;
+    await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    for (const name of ["Empty", "Design"]) await call("POST", "/api/sidebar-sections", { name });
+
+    // Automatic approval: the whole plan applies in the turn that asked for it.
+    await setMode(chief, "auto");
+    let token = await startTurn(chief, "Tidy up my departments");
+    const automatic = await propose(token, { renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Design", "Studio"] });
+    expect(automatic, JSON.stringify(automatic)).toMatchObject({ state: "applied" });
+    expect((await call("GET", "/api/bots?messages=0")).sections).toEqual(["Design", "Studio"]);
+    expect(await bot(chief.id)).toMatchObject({ section: "Studio", busy: true });
+    await stopTurn(chief);
+
+    // Always allow: kept on one card, the next plan applies in its own turn.
+    await setMode(chief, "ask");
+    // A local browser answers a setup card only while every bot is idle.
+    token = await mintInternalCapability(url, KEY, { botId: chief.id, threadId: chief.threadId, kind: "agents" });
+    const asked = await propose(token, { renameTeams: [{ from: "Studio", to: "Atelier" }] });
+    expect(asked.state).toBe("pending");
+    await call("POST", `/api/bots/${chief.id}/respond`, { threadId: chief.threadId, requestId: asked.requestId, behavior: "allow", rule: "allow" });
+    expect(await cardOf(chief.threadId, asked.requestId)).toMatchObject({ answered: "allow" });
+    if ((await bot(chief.id)).busy) await stopTurn(chief);
+    token = await startTurn(chief, "Put it back");
+    const kept = await propose(token, { undoDepartments: true });
+    expect(kept, JSON.stringify(kept)).toMatchObject({ state: "applied" });
+    expect(await cardOf(chief.threadId, kept.requestId)).toMatchObject({ answered: "allow", ruleSaved: { behavior: "allow" } });
+    expect((await bot(chief.id)).section).toBe("Studio");
+    await stopTurn(chief);
+
+    // Another bot at work in the department still holds the rename.
+    await startTurn(ada, "Write the report");
+    token = await startTurn(chief, "Rename it again");
+    const held = await propose(token, { renameTeams: [{ from: "Studio", to: "Workshop" }] });
+    expect(held.state).not.toBe("applied");
+    expect(await cardOf(chief.threadId, held.requestId)).toMatchObject({ expired: true, held: en["approval.departments.busy"], heldCode: "approval.departments.busy" });
+    expect((await call("GET", "/api/bots?messages=0")).sections).toEqual(["Design", "Studio"]);
+    // Once it is done, the same plan goes through.
+    await stopTurn(ada);
+    expect(await propose(token, { renameTeams: [{ from: "Studio", to: "Workshop" }] })).toMatchObject({ state: "applied" });
+    expect((await bot(ada.id)).section).toBe("Workshop");
   } finally {
     await fixture.close();
   }

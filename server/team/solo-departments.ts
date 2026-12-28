@@ -1,8 +1,9 @@
+import en from "../../src/locales/en.json" with { type: "json" };
 import type { DepartmentPlan } from "../../shared/team-setup.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import { changeEmptySection, departmentRegistry, readSections, saveDepartmentRegistry } from "../rooms/section-context.ts";
 import type { BotRecord } from "../store-records.ts";
-import type { DepartmentState } from "./department-plan.ts";
+import type { DepartmentState, ProposingTurn } from "./department-plan.ts";
 
 interface DepartmentHost<Room> {
   bots: BotRecord[];
@@ -14,7 +15,7 @@ interface DepartmentHost<Room> {
   emit(event: { type: "bot"; botId: string } | { type: "group"; groupId: string } | { type: "sections" }): void;
 }
 
-export class SoloDepartments<Room extends { id: string; section?: string; busyBotId?: string | null }> {
+export class SoloDepartments<Room extends { id: string; section?: string; busyBotId?: string | null; threadId?: string; tasks?: Array<{ threadId: string }> }> {
   private readonly host: DepartmentHost<Room>;
   constructor(host: DepartmentHost<Room>) { this.host = host; }
 
@@ -32,23 +33,25 @@ export class SoloDepartments<Room extends { id: string; section?: string; busyBo
   }
 
   write(next: DepartmentState,
-    renames: DepartmentPlan["renameTeams"], computers: TeamComputers) {
+    renames: DepartmentPlan["renameTeams"], computers: TeamComputers, proposing?: ProposingTurn) {
     if (!next.registry) throw new Error("Missing department registry");
     const rename = new Map(renames.map(({ from, to }) => [from, to]));
     const grants = new Map(next.grants);
+    const proposes = (room: Room) => room.busyBotId === proposing?.botId &&
+      (room.threadId === proposing?.threadId || room.tasks?.some(task => task.threadId === proposing?.threadId));
     const bots = this.host.bots.map(bot => {
       const section = rename.get(this.host.sectionKey(bot.section));
       const managedSections = grants.get(bot.id);
       if (!section && !managedSections) return bot;
-      if ((section || bot.managedSections?.some(name => rename.has(name))) && (bot.busy || bot.tasks?.some(task => task.busy))) {
-        throw new Error("Wait for active work before renaming a department");
+      if (bot.id !== proposing?.botId && (section || bot.managedSections?.some(name => rename.has(name))) && (bot.busy || bot.tasks?.some(task => task.busy))) {
+        throw new Error(en["approval.departments.busy"]);
       }
       return { ...bot, ...(section ? { section } : {}), ...(managedSections ? { managedSections } : {}) };
     });
     const groups = this.host.groups.map(room => {
       const section = rename.get(this.host.sectionKey(room.section));
       if (!section) return room;
-      if (room.busyBotId) throw new Error("Wait for the room before renaming its department");
+      if (room.busyBotId && !proposes(room)) throw new Error(en["approval.departments.roomBusy"]);
       return { ...room, section };
     });
     const moved: typeof renames = [];

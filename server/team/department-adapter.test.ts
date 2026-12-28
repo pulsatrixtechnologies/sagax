@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import en from "../../src/locales/en.json" with { type: "json" };
 import { rmSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
 import { readPublishedTeam, writePublishedTeam } from "../pages/published-teams.ts";
@@ -132,4 +133,40 @@ it("reads a solo device's hand changes as changed departments, until each device
   reportDepartmentLayout({ at: 5, device: "one", edited: true });
   recordDepartmentPlan(plan, 6);
   expect(departmentLayoutEdited()).toBe(false);
+});
+
+it("renames around the proposing turn only, never around other active work", () => {
+  const store = new Store(selection);
+  const chief = store.createBot({ section: "Work" });
+  store.setPrimaryBot(chief.id);
+  const ada = store.createBot({ section: "Work" });
+  const room = store.createGroup("Room", [chief.id, ada.id], false, "Work");
+  const other = store.createGroup("Other room", [chief.id, ada.id], false, "Work");
+  const adapter = createDepartmentAdapter({ store, computers: computers(), owner: () => "", teams: () => [], settled: vi.fn() });
+  const rename = (from: string, to: string, threadId?: string) => {
+    const renames = [{ from, to }];
+    const next = projectDepartments(adapter.read(chief), { renameTeams: renames, deleteEmptyTeams: [], sectionOrder: [], revision: "" }, fail);
+    adapter.write(chief, next, renames, threadId ? { botId: chief.id, threadId } : undefined);
+  };
+  const sections = () => [chief.id, ada.id].map(id => store.bot(id)?.section).concat(store.group(room.id)?.section);
+
+  store.setTaskActivity(chief.id, chief.threadId, "working");
+  expect(() => rename("Work", "Studio")).toThrow(en["approval.departments.busy"]);
+  store.setTaskActivity(ada.id, ada.threadId, "working");
+  expect(() => rename("Work", "Studio", chief.threadId)).toThrow(en["approval.departments.busy"]);
+  store.setTaskActivity(ada.id, ada.threadId, "idle");
+  rename("Work", "Studio", chief.threadId);
+  expect(sections()).toEqual(["Studio", "Studio", "Studio"]);
+  store.setTaskActivity(chief.id, chief.threadId, "idle");
+
+  // The same from a room: its own turn, never a teammate's or another room's.
+  store.patchGroup(room.id, { busyBotId: ada.id });
+  expect(() => rename("Studio", "Atelier", room.threadId)).toThrow(en["approval.departments.roomBusy"]);
+  store.patchGroup(room.id, { busyBotId: chief.id });
+  store.patchGroup(other.id, { busyBotId: chief.id });
+  expect(() => rename("Studio", "Atelier", room.threadId)).toThrow(en["approval.departments.roomBusy"]);
+  expect(sections()).toEqual(["Studio", "Studio", "Studio"]);
+  store.patchGroup(other.id, { busyBotId: null });
+  rename("Studio", "Atelier", room.threadId);
+  expect(sections()).toEqual(["Atelier", "Atelier", "Atelier"]);
 });

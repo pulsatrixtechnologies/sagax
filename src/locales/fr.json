@@ -18611,5 +18611,7 @@
   "approval.departments.immediate": "Le niveau d'approbation permet ce changement immédiat.",
   "approval.departments.resumes": "Le bot principal reprendra après ta décision.",
   "approval.departments.changed": "Les départements ont changé. Demande un nouveau plan.",
-  "approval.departments.noUndo": "Les départements ont changé depuis ce plan. Il ne peut plus être défait."
+  "approval.departments.noUndo": "Les départements ont changé depuis ce plan. Il ne peut plus être défait.",
+  "approval.departments.busy": "Un bot travaille dans un département à renommer. Redemande le plan quand il aura fini.",
+  "approval.departments.roomBusy": "Un salon travaille dans un département à renommer. Redemande le plan quand il aura fini."
 }

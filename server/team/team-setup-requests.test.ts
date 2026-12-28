@@ -3,6 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import en from "../../src/locales/en.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
 import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
 import { SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
@@ -922,7 +924,7 @@ describe("department review", () => {
     let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
     const departments = {
       read: () => ({ rows }),
-      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }) => { rows = next.rows; }),
+      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }, _renames?: unknown, _proposing?: unknown) => { rows = next.rows; }),
     };
     const h = harness(undefined, { departments, french: () => french });
     const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
@@ -1017,6 +1019,25 @@ describe("department review", () => {
     h.rows()[2].items.push("bot:New");
     await h.resolve(card.requestId);
     expect(h.messages[0].card).toMatchObject({ expired: true, heldCode: "approval.departments.changed" });
+  });
+  it("sets the proposing turn apart only when the bot works nowhere else", async () => {
+    const h = setup();
+    h.autoApply.mockReturnValue(true);
+    const submit = (input: unknown) => h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await submit(plan);
+    expect(h.targetBusy).toHaveBeenLastCalledWith(h.chief.id, h.chief.threadId);
+    expect(h.departments.write.mock.lastCall?.[3]).toEqual({ botId: h.chief.id, threadId: h.chief.threadId });
+    h.targetBusy.mockReturnValue(true);
+    await submit({ reason: "Restore", undoDepartments: true });
+    expect(h.departments.write.mock.lastCall?.[3]).toBeUndefined();
+  });
+  it.each(["approval.departments.busy", "approval.departments.roomBusy"] as const)("gives %s a code the card can translate", async (key) => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    h.departments.write.mockImplementationOnce(() => { throw new Error(en[key]); });
+    await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
+    expect(h.messages[0].card).toMatchObject({ expired: true, held: en[key], heldCode: key });
+    expect(fr[key]).not.toBe(en[key]);
   });
   it("cancels the entire plan when an empty department gains a room", async () => {
     const h = setup();

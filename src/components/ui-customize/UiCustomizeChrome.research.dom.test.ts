@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { bannerDeny } from "@/lib/approval-appearance";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
@@ -29,11 +30,15 @@ function mount() {
     createElement(UiCustomizeProvider, null, createElement(Probe), createElement(UiCustomizeChrome)))));
   flushSync(() => undefined);
 }
+/** The desktop app's bridge; a browser has none. */
+const desktop = () => vi.stubGlobal("ogb", { onNotificationAction: () => () => undefined });
 const restorable = () => [...document.querySelectorAll("[data-ui-customize-restore]")].map((node) => node.getAttribute("data-ui-customize-restore"));
 
 afterEach(() => {
   flushSync(() => root.unmount());
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  bannerDeny.set("on");
   interfaceLayoutChoice.set("sagax");
   resetUiLayoutStoreForTests();
 });
@@ -67,6 +72,7 @@ describe("a saved Research in the Customize mode", () => {
 });
 
 it("offers every movable piece in the split layout, suggestions and calendar entries in the others, and saves positions on Save", async () => {
+  desktop();
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));
@@ -97,7 +103,41 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.save());
 });
 
+it.each([["grok", 13], ["dots", 6]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
+  interfaceLayoutChoice.set(layout);
+  bannerDeny.set("off");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const row = () => document.querySelector<HTMLSelectElement>("[data-piece-position=bannerDeny]");
+  expect(document.querySelectorAll("[data-piece-position]")).toHaveLength(count);
+  expect(row()).toBeNull();
+  // Another piece is changed and saved.
+  flushSync(() => api.position("calendarWaits", "hidden"));
+  flushSync(() => api.save());
+  expect(bannerDeny.get()).toBe("off");
+  // Reset, confirmed then saved, and the immediate reset: neither touches a row this window does not offer.
+  flushSync(() => api.begin());
+  click("[data-ui-customize-reset]");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(api.positions.calendarWaits).toBe("start");
+  flushSync(() => api.save());
+  expect(bannerDeny.get()).toBe("off");
+  flushSync(() => api.resetAndLeave());
+  expect(bannerDeny.get()).toBe("off");
+  // Back on the desktop: the row returns with the choice, and Reset covers it.
+  flushSync(() => root.unmount());
+  desktop();
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(document.querySelectorAll("[data-piece-position]")).toHaveLength(count + 1);
+  expect(row()?.value).toBe("hidden");
+  flushSync(() => api.resetAndLeave());
+  expect(bannerDeny.get()).toBe("on");
+});
+
 it("shows keyboard focus on each position choice (#10096)", async () => {
+  desktop();
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));

@@ -1,5 +1,5 @@
 import { DOCK_QUESTIONS_KEY } from "../../shared/user-preferences";
-import { approvalLine, bannerDeny } from "./approval-appearance";
+import { approvalLine, bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
@@ -16,8 +16,10 @@ export const pieceIds = Object.keys(pieces) as Piece[];
 export function visibilityOnly(id: Piece) {
   return id === "bannerDeny" || id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
+/** The pieces Customize lists and resets here. One this window cannot act on is left out, its stored choice untouched. */
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"];
+  const ids: readonly Piece[] = split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"];
+  return canDenyFromBanner() ? ids : ids.filter(id => id !== "bannerDeny");
 }
 
 export function defaultPosition(id: Piece) {

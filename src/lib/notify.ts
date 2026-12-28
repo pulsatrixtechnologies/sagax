@@ -9,7 +9,7 @@ import {
   notificationGroupKey,
   type NotificationTypeSettings,
 } from "./native-notification-payload";
-import { bannerDeny } from "./approval-appearance";
+import { bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { attentionSettings } from "./notification-preferences";
 import { notificationSoundPlan, playNotificationSound, toneReady } from "./notification-sound";
 
@@ -379,7 +379,7 @@ export function showNotification(
   openByTarget = onOpen;
   if (context?.onReply) replyByTarget = context.onReply;
   const offerDeny = frame.kind === "approval" && frame.requestId && frame.threadId
-    && bannerDeny.get() === "on" && typeof window !== "undefined" && window.ogb?.onNotificationAction;
+    && bannerDeny.get() === "on" && canDenyFromBanner();
   const target: NotificationTarget = {
     botId: frame.botId,
     threadId: frame.threadId,

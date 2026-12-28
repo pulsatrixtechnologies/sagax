@@ -13,6 +13,7 @@ import type { Routine } from "@/lib/routines";
 import { t } from "@/lib/i18n";
 import { flipRoutine } from "@/lib/routine-toggle";
 import { useServerFeature } from "@/lib/server-features";
+import { deletedFolderText } from "@/lib/routine-folders-across-bots";
 import { answerRoutinePrefixOffer, settleRoutinePrefixOffer } from "@/lib/routine-folder-prefs";
 import {
   groupRoutinesByFolder,
@@ -115,7 +116,9 @@ export function useRoutineFolders({ bot, routines, allRoutines, onFiledInto }: {
     const inside = botRoutines.filter((routine) => routine.folder && routineFolderKey(routine.folder) === key);
     const undoData: RoutineFolderUndo = { botId: bot.id, folders: [...folders], routines: inside.map((routine) => ({ id: routine.id, name: routine.name, folder: routine.folder })) };
     const answer = await act({ action: "delete", botId: bot.id, name: folder });
-    if (answer) setNotice({ text: t("routineFolders.deleted", { name: folder }), undo: answer.undo ?? undoData });
+    if (!answer) return;
+    const undone = answer.undo ?? undoData;
+    setNotice({ text: deletedFolderText(folder, [undone]), undo: undone });
   };
   const sortByPrefix = async () => {
     const answer = await act({ action: "sort-by-prefix", botId: bot.id });

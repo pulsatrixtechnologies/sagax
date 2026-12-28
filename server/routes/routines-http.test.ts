@@ -258,6 +258,14 @@ describe("createRoutinesHttpRoutes", () => {
     }
   });
 
+  it("lists the bots whose triggers sit in no folder, never one the viewer cannot see", async () => {
+    const route = createRoutinesHttpRoutes(deps({ listRoutines: () => [], listFolders: () => ({}), triggerBots: () => ["b1", "hidden"],
+      visible: () => ({ everything: false, bot: (id: unknown) => id === "b1", group: () => false }) }));
+    const { sent, run } = call(route, { path: "/api/routines", search: "?ownerId=pr_owner" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ triggerBotIds: ["b1"] });
+  });
+
   it("GET /api/routines happy path returns listing and folders", async () => {
     const route = createRoutinesHttpRoutes(deps());
     const { sent, run } = call(route, { path: "/api/routines" });

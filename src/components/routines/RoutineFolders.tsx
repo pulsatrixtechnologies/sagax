@@ -42,7 +42,9 @@ import {
   routineFolderKey,
   routinePrefixPlan,
 } from "../../../shared/routine-folders";
+import { GROUPED_CARD, PANEL_CARD } from "@/lib/grouped-card";
 import { RoutineList } from "./RoutineList";
+import { folderCountLabel, TriggerRow, useAllFiledTriggers } from "./TriggerFolder";
 import { useRoutineFolders, type FolderNotice } from "./useRoutineFolders";
 import { folderMoveTargets } from "@/lib/routine-folder-actions";
 import { routineRowActions, RoutineMenuPortal, RoutineRowMenuItems } from "./RoutineRowMenu";
@@ -108,6 +110,7 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
     act, move, step, reorder, setFolderEnabled, removeFolder, sortByPrefix, undo,
     drag, dropTarget, startDrag, canDrag: foldersDrag,
   } = useRoutineFolders({ bot, routines, allRoutines, onFiledInto: (folder) => expandRef.current(folder) });
+  const triggers = useAllFiledTriggers();
   const [menu, setMenu] = useState<MenuState | null>(null);
   // a row's menu acts on the whole state, read only while it is open
   const rowMenuState = useStoreSelector((current) => (menu?.kind === "row" ? current : null));
@@ -214,6 +217,7 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
     const isCollapsed = collapsed.has(routineFolderKey(folder));
     const index = folders.indexOf(folder);
     const anyOn = group.routines.some((routine) => routine.enabled);
+    const hooks = triggers.filter((hook) => hook.botId === bot.id && routineFolderKey(hook.folder!) === routineFolderKey(folder));
     return <div key={folder} data-routine-folder-section={folder}
       className={cn("flex flex-col rounded-lg", index > 0 || loose.routines.length > 0 ? "pt-1.5" : "", dropTarget === folder && "bg-hover/60 ring-1 ring-accent/50")}>
       {renaming === folder ? (
@@ -224,7 +228,8 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
       ) : (
         <RoutineFolderHeader
           name={folder}
-          count={group.routines.length}
+          count={group.routines.length + hooks.length}
+          countLabel={folderCountLabel(group.routines.length, hooks.length)}
           paused={group.routines.length > 0 && !anyOn}
           collapsed={isCollapsed}
           icon={folderIcon}
@@ -235,9 +240,10 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
           onCreate={() => onCreateIn(folder)}
         />
       )}
-      {!isCollapsed && (group.routines.length > 0
-        ? list(group.routines, folder)
-        : <p data-routine-folder-empty="" className="px-3 pb-1 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</p>)}
+      {!isCollapsed && group.routines.length > 0 && list(group.routines, folder)}
+      {!isCollapsed && (hooks.length > 0
+        ? <div className={leadingClock ? PANEL_CARD : GROUPED_CARD}>{hooks.map((hook) => <TriggerRow key={hook.id} hook={hook} panel />)}</div>
+        : group.routines.length === 0 && <p data-routine-folder-empty="" className="px-3 pb-1 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</p>)}
     </div>;
   };
 
@@ -336,9 +342,11 @@ export function FolderNotices({ serverNote, setServerNote, notice, setNotice, bu
 
 /** A folder's header, the sidebar section's: 30px high, the name at 12px
  * in the secondary ink, the chevron in the gutter before it, then a count. */
-export function RoutineFolderHeader({ name, count, paused, collapsed, icon = false, editable, onToggle, onMove, onMenu, onCreate }: {
+export function RoutineFolderHeader({ name, count, countLabel, paused, collapsed, icon = false, editable, onToggle, onMove, onMenu, onCreate }: {
   name: string;
   count: number;
+  /** The count in words when the folder also holds triggers. */
+  countLabel?: string;
   paused: boolean;
   collapsed: boolean;
   /** A folder icon after the chevron (the Automations list). */
@@ -369,9 +377,9 @@ export function RoutineFolderHeader({ name, count, paused, collapsed, icon = fal
       <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center"><ChevronRight size={12} className={cn("transition-transform", !collapsed && "rotate-90")} /></span>
       {icon && <Folder size={13} aria-hidden="true" data-routine-folder-icon="" className="shrink-0 text-ink-tertiary" />}
       <span className="truncate text-[12px] font-normal leading-4">{name}</span>
-      <span data-routine-folder-count={count} className="shrink-0 text-[11px] leading-4 tabular-nums text-ink-tertiary">{count}</span>
+      <span data-routine-folder-count={count} className="shrink-0 text-[11px] leading-4 tabular-nums text-ink-tertiary">{countLabel ?? count}</span>
       {paused && <span data-routine-folder-paused="" className="shrink-0 text-[11px] leading-4 text-ink-tertiary">· {t("routineFolders.allPaused")}</span>}
-      <span className="sr-only">{t("routineFolders.countLabel", { count })}</span>
+      {!countLabel && <span className="sr-only">{t("routineFolders.countLabel", { count })}</span>}
     </button>
     {editable && <div className="hidden shrink-0 items-center gap-0.5 pr-0.5 group-hover/folder:flex group-focus-within/folder:flex touch:flex">
       <button type="button" data-routine-folder-more="" aria-label={t("routineFolders.folderMenu", { name })} title={t("routineFolders.folderMenu", { name })}

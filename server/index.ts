@@ -32883,6 +32883,8 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   computerPrompt,
   computerToolsRefusal,
   confinedWhy,
+  autoVmClaims,
+  containerComputerStatus,
   containerComputerMcp,
   controlIntegration,
   coordinator,

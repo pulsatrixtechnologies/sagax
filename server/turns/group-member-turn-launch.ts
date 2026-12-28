@@ -176,20 +176,35 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         store.group(readyGroup.id)?.memberIds.includes(readyBot.id) === true &&
         store.bot(readyBot.id)?.busy === true &&
         store.group(readyGroup.id)?.busyBotId === readyBot.id;
-      const vm = await readyLocalVmForTurn(readyBot.id, target, setupIsCurrent);
-      if (!setupIsCurrent()) {
-        return false;
+      const prepare = async () => {
+        const vm = await readyLocalVmForTurn(readyBot.id, target, setupIsCurrent);
+        if (!setupIsCurrent()) {
+          return null;
+        }
+        if (!vm.ready || !vm.runtime) throw new Error(vm.problem ?? "the Local VM is not ready");
+        const owner = localVmLeaseFor(target).current(localVmOwnerBusy);
+        if (owner?.threadId !== threadId || owner.botId !== readyBot.id) {
+          throw new Error("the Local VM lease expired while preparing the turn");
+        }
+        return vm;
+      };
+      const control = () => controlIntegration(readyBot.id, threadId, internalGeneration, { localVmTarget: target });
+      if (unattended) {
+        const seen = await host.containerComputerStatus(undefined, undefined, target, { sameBootDesktop: true });
+        if (!setupIsCurrent()) return false;
+        if (!seen.runtime) throw new Error(seen.problem ?? "The Local VM runtime is unavailable");
+        host.autoVmClaims.set(threadId, {
+          owner: resourceOwner, lazy: true, localVm: true, label: "the Local VM", onRejected: failRoomClaim,
+          claim: async () => {
+            if (!setupIsCurrent() || !await prepare()) throw new Error("The room turn has ended");
+          },
+        });
+        integrations.localComputer = containerComputerMcp(seen.runtime, control(), target, undefined, !seen.ready);
+      } else {
+        const vm = await prepare();
+        if (!vm) return false;
+        integrations.localComputer = containerComputerMcp(vm.runtime, control(), target);
       }
-      if (!vm.ready || !vm.runtime) throw new Error(vm.problem ?? "the Local VM is not ready");
-      const owner = localVmLeaseFor(target).current(localVmOwnerBusy);
-      if (owner?.threadId !== threadId || owner.botId !== readyBot.id) {
-        throw new Error("the Local VM lease expired while preparing the turn");
-      }
-      integrations.localComputer = containerComputerMcp(
-        vm.runtime,
-        controlIntegration(readyBot.id, threadId, internalGeneration, { localVmTarget: target }),
-        target,
-      );
     }
   } catch (error) {
     const place = roomPlan.computer;

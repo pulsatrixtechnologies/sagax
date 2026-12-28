@@ -26,3 +26,10 @@ describe("room launch warm budget (#6000)", () => {
     expect(launchSrc).toMatch(/deadlineAt/);
   });
 });
+
+it("routes room routines through the first-call claim before preparing the Local VM", () => {
+  const vm = launchSrc.slice(launchSrc.indexOf('if (readyBot.computer === "vm")'), launchSrc.indexOf("await buildRoomMemberPrompt"));
+  expect(vm).toContain("if (unattended)");
+  expect(vm).toContain("autoVmClaims.set(threadId");
+  expect(vm).toContain("claim: async");
+});

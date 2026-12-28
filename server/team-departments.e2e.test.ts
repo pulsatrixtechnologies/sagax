@@ -3,6 +3,7 @@
 // departments are unchanged.
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
+import { mintInternalCapability } from "./testing/internal-capability.ts";
 import en from "../src/locales/en.json" with { type: "json" };
 
 const KEY = "team-departments-fixture-capability";
@@ -22,9 +23,8 @@ it("lists applied plans, and refuses an undo once departments were changed by ha
     await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     await call("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" });
     for (const name of ["Design", "Ops"]) expect((await call("POST", "/api/sidebar-sections", { name })).status).toBe(200);
-    const minted = await call("POST", "/api/testing/internal-capability", { botId: chief.id, threadId: chief.threadId, kind: "agents" }, { "x-openmausbot-test-capability": KEY });
-    expect(minted.status, JSON.stringify(minted.body)).toBe(201);
-    const propose = (plan: object) => call("POST", "/api/internal/team-setup-requests", { plan: { reason: "Tidy up", operations: [], ...plan } }, { authorization: `Bearer ${minted.body.token}` });
+    const token = await mintInternalCapability(fixture.info.url, KEY, { botId: chief.id, threadId: chief.threadId, kind: "agents" });
+    const propose = (plan: object) => call("POST", "/api/internal/team-setup-requests", { plan: { reason: "Tidy up", operations: [], ...plan } }, { authorization: `Bearer ${token}` });
     const approve = async (requestId: string) => {
       await call("POST", `/api/bots/${chief.id}/respond`, { threadId: chief.threadId, requestId, behavior: "allow" });
       const { messages } = (await call("GET", `/api/threads/${chief.threadId}/messages?limit=100`)).body;

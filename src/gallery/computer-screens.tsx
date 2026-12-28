@@ -110,6 +110,8 @@ function fakeDesktop(width = 1280): string {
 
 function Gallery() {
   const [actual, setActual] = useState(false);
+  const [current, setCurrent] = useState("left");
+  const [pending, setPending] = useState<string>();
   const modal = params.get("modal");
   const picture = modal === "sandbox" ? fakeDesktop() : pagePicture();
   return (
@@ -146,10 +148,17 @@ function Gallery() {
       {/* modal=remote: the take-over window's bar; &caps=… lists what the
           computer announces (mockup A, D-20261216-024). */}
       {modal === "remote" && <SandboxDesktopModal title={t("computer.screenOf", { name: "Poste-Reception" })} state="running" onClose={() => {}}
-        toolbar={<RemoteTakeoverToolbar actual={actual} onActualChange={setActual} caps={(params.get("caps") ?? "").split(",").filter(Boolean)} />}
+        toolbar={<RemoteTakeoverToolbar picker={{
+          screens: [{ id: "left", name: "Écran 1" }, { id: "right", name: "Écran 2" }],
+          current, pending,
+          select(id) {
+            setPending(id);
+            setTimeout(() => { setCurrent(id); setPending(undefined); }, 1000);
+          },
+        }} actual={actual} onActualChange={setActual} caps={(params.get("caps") ?? "").split(",").filter(Boolean)} />}
         screen={() => (
           <div className="flex h-full overflow-auto">
-            <img alt="" className={actual ? "m-auto max-w-none shrink-0" : "h-full w-full object-contain"} src={`data:image/png;base64,${fakeDesktop()}`} />
+            <img alt="" className={actual ? "m-auto max-w-none shrink-0" : "h-full w-full object-contain"} src={`data:image/png;base64,${current === "right" ? pagePicture() : fakeDesktop()}`} />
           </div>
         )} />}
     </div>

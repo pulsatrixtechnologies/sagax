@@ -3,7 +3,7 @@ import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-l
 export const PAGE_MAP = {
   chat: ["header", "composer", "context", "home", "routineNotice", "waitingActions", "appForm", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptParts", "keptTools", "keptBulk", "keptRow", "diagramTools"],
   shell: ["sidebar", "places", "inbox"],
-  bot: ["page", "sections", "buttons"],
+  bot: ["page", "sections", "buttons", "folders"],
   settings: ["rail", "general", "header", "security", "account", "usage", "apps", "applicationGrant"],
   work: ["routines", "room", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"],
   windows: ["record", "connections"],
@@ -37,6 +37,7 @@ export const ZONE_AREAS = {
   composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library",
   conversationHeader: "chat.header",
   sidebar: "shell.sidebar",
+  desktopFolderControls: "bot.folders",
   appearanceChoices: "settings.general",
   reviewChoices: "settings.security",
   places: "shell.places",

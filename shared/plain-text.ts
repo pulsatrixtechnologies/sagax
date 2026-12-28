@@ -232,10 +232,12 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
     code.push(expanded.replace(/(\d+)/g, (_match, index: string) => `\\${escaped[Number(index)] ?? ""}`));
     return `${code.length - 1}`;
   };
-  // (a closing fence is the same character, at least as long as the opening)
-  out = out.replace(/^[ \t]*((`|~)\2{2,})([^\n]*)(?:\n([\s\S]*?))?(?:\n[ \t]*\1\2*[ \t]*(?=\n|$(?![\s\S]))|$(?![\s\S]))/gm, (_block, _fence: string, _char: string, info: string, body: string | undefined) => {
+  // A closing fence is the same character, at least as long as the opening.
+  // The body starts on the opener's line, so an empty block (the closer on
+  // the next line) ends there instead of swallowing the rest of the reply.
+  out = out.replace(/^[ \t]*((`|~)\2{2,})([^\n]*)([\s\S]*?)(?:\n[ \t]*\1\2*[ \t]*(?=\n|$(?![\s\S]))|$(?![\s\S]))/gm, (_block, _fence: string, _char: string, info: string, body: string) => {
     if (options.dropCode || isRichFence(info)) return "\n";
-    return `\n${park(body ?? "")}\n`;
+    return `\n${park(body)}\n`;
   });
   out = parkInlineCode(out, park);
   // images read as their alt text, links as their label

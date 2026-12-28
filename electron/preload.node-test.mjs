@@ -221,3 +221,9 @@ test("usageTray hands the page's figures to main and hears main's request for fr
   emit("usage-tray:refresh");
   assert.equal(asked, 1);
 });
+
+test("desktop retries pass the requested delay to main", async () => {
+  const before = invocations.length;
+  await exposed.api.retryDelay(500);
+  assert.deepEqual(invocations.slice(before), [["desktop:retry-delay", 500]]);
+});

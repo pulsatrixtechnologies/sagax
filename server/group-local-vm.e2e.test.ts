@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -182,6 +182,18 @@ async function room() {
 }
 const send = (id: string) => api("POST", `/api/groups/${id}/messages`, { text: "Reply once." });
 const stop = (id: string) => api("POST", `/api/groups/${id}/interrupt`, {});
+
+it("reports desktop folder permissions after each change through the server", async () => {
+  vmState({ containers: ["shared"] });
+  await api("PATCH", "/api/config", { localVm: { mode: "shared" } });
+  const folder = join(realpathSync(fixtureHome), "Plans");
+  mkdirSync(folder);
+  for (const change of ["read", "edit", "remove"]) {
+    await api("POST", "/api/local-computer/shared-folder", { folder, change });
+    const status = await api("GET", "/api/local-computer");
+    expect(status.shared_folders).toMatchObject(change === "remove" ? [] : [{ folder, access: change }]);
+  }
+});
 
 describe("Local VM stop and resume", () => {
   it("stops an idle shared VM without deleting it, remembers why across restart, and starts it again", async () => {
@@ -406,7 +418,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
       await waitForExit(child, { signal: "SIGTERM" });
       await startServer();
     }
-  });
+  }, 45_000); // it restarts the server, as the two beside it do
 
   it("executes and attaches only for the current VM owner, respecting takeover and expiry", async () => {
     const { bots, group } = await room();

@@ -48,7 +48,7 @@ import { mixHex, MOVE_TIMING, ShapeEngine, stillFrame as restFrame, isShapeMove,
 import { loadBakedStill, useBakedStill } from "./shape-stills";
 import { shapeSkinLayers, type ShapeSkinBase, type ShapeSkinLayers } from "./skin-fx/shape-skins";
 import { useAliveSeat } from "./shape-alive";
-import { createSmallCadence } from "./shape-small-cadence";
+import { createSmallCadence, SMALL_FRAME_S } from "./shape-small-cadence";
 import { EquipFx, MoveFx } from "./skin-fx/SkinFx";
 import { fxDetail, fxPalette, useEquipBurst, useFxVisibility, useMoveBurst, useReducedMotion, useReplayMove, type FxDetail, type FxMoveRequest } from "./skin-fx/skin-fx";
 
@@ -102,7 +102,6 @@ export interface ShapeMascotProps {
 export const LIVE_MIN = 88;
 /** Live mascots under this size redraw at 30 frames a second, as the engine's own small avatars do. */
 const SMALL_LIVE = 128;
-const SMALL_FRAME_S = 1 / 30 - 0.004;
 
 /**
  * Whether a shape is live: animated and large (LIVE_MIN), or asked for in

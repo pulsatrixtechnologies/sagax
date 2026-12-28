@@ -41,6 +41,19 @@ const bot = (messages: Message[]): Bot => ({
   modelSelection: { instanceId: "test", model: "m" },
 });
 
+describe("what a post webhook wrote", () => {
+  it("says over the message that it came from the webhook, and over no other line [D-20261226-007]", () => {
+    const posted = { ...message("m1", "Deploy 42 finished."), role: "bot", webhookPost: true, relayVia: "webhook", relayAsk: { text: "", by: "Deploys" } } as Message;
+    const before = { ...message("m2", "Deploy 41 finished."), role: "bot", webhookPost: true } as Message;
+    const own = { ...message("m3", "I looked at it."), role: "bot" } as Message;
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot: bot([before, posted, own]) }));
+    expect(markup.match(/data-relay-via="webhook"/g)).toHaveLength(2);
+    expect(markup).toContain("Webhook · Deploys");
+    expect(markup.indexOf("Webhook · Deploys")).toBeGreaterThan(markup.indexOf("Deploy 41 finished."));
+    expect(markup.indexOf("Webhook · Deploys")).toBeLessThan(markup.indexOf("Deploy 42 finished."));
+  });
+});
+
 describe("via call label", () => {
   it("marks a request spoken on a Live call, and only that one", () => {
     const markup = renderToStaticMarkup(createElement(ChatView, {

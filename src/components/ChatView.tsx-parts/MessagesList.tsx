@@ -9,7 +9,7 @@ import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { repeatedFailureIds } from "../../../shared/failure-dedup";
 import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice, recentToolSteps } from "@/lib/activity-runs";
 import { inputRequestsDrawnElsewhere } from "@/lib/pending-question";
-import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
+import { pinnedJumpTarget, usePinnedHeld, useQuestionRows } from "@/lib/pinned-waiting";
 import { collapseBotExchanges, startsNewStretch } from "@/lib/bot-exchange";
 import { foldCollapsedEntry, voiceCallPlan } from "@/lib/voice-call-transcript";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
@@ -41,7 +41,7 @@ import { SANDBOX_WAKE_NOTICE } from "../../../shared/sandbox-wake";
 import { EAGER_TAIL_PANES, eagerTailStart, useFilledEagerTail } from "../VirtualRow";
 
 export const MessagesList = memo(function MessagesList({
-  messages,
+  messages: windowRows,
   transcript,
   lookups,
   place,
@@ -106,6 +106,7 @@ export const MessagesList = memo(function MessagesList({
   const getState = useStoreGetter();
   const { botId, threadId, botName, hasMore, bots, focus, showToolCalls, locale, dispatch, botDmIds } = useChatRows();
   const showThreads = useShowThreads();
+  const { messages, threads } = useQuestionRows(windowRows, Boolean(paneRef));
   const accessPlaces = useAccessNoticePlaces(messages, transcript, config?.viewer?.principalId ?? null);
   const appleMobileWeb = isAppleMobileWebClient();
   // #3681: an ask the pinned card over the box holds is drawn there only
@@ -326,7 +327,7 @@ export const MessagesList = memo(function MessagesList({
               bots={bots}
               storeGroups={storeGroups}
               botId={botId}
-              threadId={threadId}
+              threadId={(id && threads.get(id)) || threadId}
               botName={botName}
               hasMore={hasMore}
               engine={engine}
@@ -381,6 +382,6 @@ function canJoinToolRun(run: Extract<ListedItem, { kind: "run" }>, message: Mess
   if (!message.turnTerminal && message.id !== lastBotTextId) return false;
   const last = run.messages.at(-1)!;
   if (last.turnId !== message.turnId || startsNewStretch(last.at, message.at)) return false;
-  if (message.parallelTask || message.relayVia || message.from?.botId !== last.from?.botId) return false;
+  if (message.parallelTask || message.relayVia || message.webhookPost || message.from?.botId !== last.from?.botId) return false;
   return !run.messages.some((step) => shownCwWidget(step.tool));
 }

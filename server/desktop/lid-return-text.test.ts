@@ -88,7 +88,7 @@ function server(options: { language?: string; readable?: boolean; room?: boolean
   const rows: Array<{ threadId: string; message: unknown }> = [];
   const host = createLidReturnHost(() => ({
     store: {
-      bot: (id: string) => (options.bot === false ? undefined : { id }),
+      bot: (id: string) => (options.bot === false ? undefined : { id, name: "Scribe" }),
       taskByThread: () => (options.task === false ? undefined : { threadId: "t" }),
       groupByThread: () => (options.room ? { id: "room" } : undefined),
       appendMessage: (threadId: string, message: unknown) => { rows.push({ threadId, message }); },
@@ -137,4 +137,29 @@ it.each(["en", "fr"])("states a grouped refusal once and counts omitted files in
   expect(text.match(/reports/g)).toHaveLength(1);
   expect(text).toContain("/work/9.txt");
   expect(text).toContain(language === "fr" ? "et 10 de plus" : "and 10 more");
+});
+
+it("names the bot in room activity and explains why an update is required", () => {
+  const { host, rows } = server({ room: true });
+  host.announce({ person: "ada", botId: "bot-1", threadId: "t", report: report({ updateRequired: true }) });
+  expect(rows[0]?.message).toMatchObject({ from: { botId: "bot-1", name: "Scribe" }, kind: "text", text: expect.stringMatching(/update/i) });
+  expect(JSON.stringify(rows)).not.toContain("Maple");
+});
+
+it.each(["de", "es", "hi", "ja", "pt-BR", "uk", "zh", "zh-TW"])("uses the app language %s for every activity and card", language => {
+  const input = report({ returned: ["a"], keptBoth: [{ existing: "a", returned: "b" }], refused: [{ path: "c", reason: "EIO" }], denied: 1, updateRequired: true });
+  const english = lidReturnLines(input, "en");
+  lidReturnLines(input, language).forEach(({ text }, i) => {
+    expect(text).not.toBe(english[i]?.text);
+    expect(text).toContain("Maple");
+  });
+  const ask = { path: "a", rule: "R", computer: "Maple" };
+  expect(lidReturnAskSummary(ask, language)).not.toBe(lidReturnAskSummary(ask, "en"));
+});
+
+it("groups translated refusals and counts files instead of reasons", () => {
+  const ruled = Array.from({ length: 20 }, (_, i) => ({ path: "/work/" + i, id: "r", rule: "reports" }));
+  const text = lidReturnLines(report({ ruled }), "de")[0]!.text;
+  expect(text.match(/reports/g)).toHaveLength(1);
+  expect(text).toContain("10 weitere");
 });

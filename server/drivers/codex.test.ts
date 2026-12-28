@@ -2012,7 +2012,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       pinnedSuffixes: ["_action", "_query", "_write"],
     });
     expect(upstream.args).toEqual([SPAWNED_PROXIES.perspicax]);
-    expect(argv).toContain(SPAWNED_PROXIES.mcpGate);
+    expect(argv).toContain(JSON.stringify(SPAWNED_PROXIES.mcpGate));
     expect(argv).toContain('mcp_servers.perspicax.default_tools_approval_mode="prompt"');
     expect(argv).not.toContain("SAGAX_PERSPICAX_PROFILE");
   });
@@ -4212,6 +4212,39 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(recorder.events.filter((e) => e.type === "turn.retrying")).toHaveLength(1);
       const error = recorder.events.find((e) => e.type === "runtime.error");
       expect(error?.message).toContain("connection reset");
+    } finally {
+      spawnSpy.mockRestore();
+      delete process.env.FAKE_CODEX_ACK_CRASH;
+    }
+  }, 20_000);
+  it("masks credentials in the error output quoted by a failed turn", async () => {
+    const ackGate = join(scratch, "masked-ack-crash-gate");
+    process.env.FAKE_CODEX_ACK_CRASH = ackGate;
+    const key = `sk-ant-api03-${"abcdefghij".repeat(4)}`;
+    const realSpawnCli = procs.spawnCli;
+    const spawnSpy = vi.spyOn(procs, "spawnCli").mockImplementation((...args: Parameters<typeof procs.spawnCli>) => {
+      const child = realSpawnCli(...args);
+      let stdoutSeen = "";
+      child.stdout.on("data", (c: Buffer) => {
+        stdoutSeen += c.toString();
+        if (stdoutSeen.includes(`"result":{"turn":{"id":"turn-1"}}`)) writeFileSync(ackGate, "");
+      });
+      // The padding puts the 300-character cut inside the key: masking must come first.
+      child.stderr.on("data", (c: Buffer) => {
+        if (c.toString().includes("connection reset")) child.stderr.emit("data", Buffer.from(` api key ${key} ${"x ".repeat(115)}end`));
+      });
+      return child;
+    });
+    try {
+      await create({ mode: "resume" });
+      await instance.adapter.sendTurn({ threadId: "t-codex-masked-crash", text: "hi" });
+      const done = await recorder.until((e) => e.type === "turn.completed" && e.ok === false);
+      expect(done).toMatchObject({ stopReason: "exit_before_result" });
+      const error = recorder.events.find((e) => e.type === "runtime.error");
+      expect(error?.message).toContain("before turn/completed: ");
+      expect(error?.message).toContain("x end");
+      expect(error?.message).toContain("chars»");
+      expect(JSON.stringify(recorder.events)).not.toContain(key.slice(-12));
     } finally {
       spawnSpy.mockRestore();
       delete process.env.FAKE_CODEX_ACK_CRASH;

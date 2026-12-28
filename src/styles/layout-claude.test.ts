@@ -106,3 +106,26 @@ it("keeps the display face, compact controls and danger button exception", () =>
   expect(sheet).toMatch(/\[data-dialog-footer\]\) \.ui-button \{\s*height: 28px/);
   expect(sheet).toContain('[role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"])');
 });
+
+it("centres the empty Projects prompt without a frame and leaves one primary action", () => {
+  expect(sheet).toMatch(/\[data-projects-page\] \[data-page-empty\]:has\(\[data-projects-new\]\) \{[^}]*border: 0;[^}]*margin-inline: auto;/);
+  expect(sheet).toMatch(/\[data-projects-page\] \[data-page-empty\] \[data-projects-new\] \{[^}]*background: color-mix/);
+});
+
+it.each([
+  ["keep the Projects title above its controls", "[data-projects-header]:not([data-page-look]) [data-page-title]", "flex-basis: 100%"],
+  ["keep New project in flow on phones", "[data-projects-header]:not([data-page-look]) [data-projects-actions]", "position: static"],
+  ["wrap the empty prompt in a short column", "[data-projects-page] [data-page-empty]:has([data-projects-new])", "max-width: 264px"],
+  ["give the empty folder the same contrast as the heading", "[data-projects-page] [data-page-empty] > svg", "color: var(--color-ink)"],
+  ["match the empty action to the header control", "[data-projects-page] [data-page-empty] [data-projects-new]", "height: 28px"],
+  ["constrain the creation window", '[data-project-dialog="new"]', "max-width: 512px"],
+  ["leave space for a multiline project description", '[data-project-dialog="new"] [data-project-description-field]', "min-height: 76px"],
+  ["outline the expanded More row", 'button[aria-expanded="true"] > [data-places-more]', "outline: 1px solid var(--places-unread)"],
+  ["size the More menu to its labels", '[role="menu"]:has([data-menu-key="edit-sidebar"])', "min-width: min(168px, calc(100vw - 16px))"],
+  ["show the Library plus on the selected destination", '[data-sidebar-place="library"][aria-current="page"] + [data-places-organize]', "opacity: 1"],
+  ["stack plugin results in one list", "[data-plugins-as-page] .grid:has([data-discover-card])", "grid-template-columns: minmax(0, 1fr)"],
+  ["separate single-column plugin rows", "[data-plugins-as-page] [data-discover-card]", "border-bottom: 1px solid var(--color-hairline)"],
+])("uses the Claude sheet to %s", (_, selector, declaration) => {
+  const rule = sheet.split(`& ${selector} {`)[1]?.split("}")[0];
+  expect(rule).toContain(declaration);
+});

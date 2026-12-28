@@ -211,6 +211,12 @@ describe("phone-line requests", () => {
     expect(entries[1]!.reply).toBe("Three duplicates.");
   });
 
+  it("keeps an older webhook post visible after a phone request", () => {
+    const post = { id: "post", role: "bot", kind: "text", at, text: "Deployment finished", webhookPost: true } as Message;
+    const out = line([texted("t1", "+1 555 010 0142"), post]);
+    expect(out.map((item) => item.kind)).toEqual(["incomingLine", "message"]);
+  });
+
   it("does the same for a text: text, answer, text, answer from one number is one row of 2 requests, each answer kept for the sheet", () => {
     const rows = [texted("t1", "+1 555 010 0142"), answer("r1", "t1"), texted("t2", "+1 555 010 0142"), answer("r2", "t2")];
     const out = line(rows);

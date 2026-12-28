@@ -16,7 +16,7 @@ const PACKAGE_INSTALL_CAPS = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", ...SU
 /** The only capability sets a hardened desktop may hold; one made with just SUPERVISOR_CAPS is sealed but cannot install packages. */
 const HARDENED_CAP_SETS = [SUPERVISOR_CAPS, PACKAGE_INSTALL_CAPS];
 /** The pinned base image's own CMD (trycua/xfce-cua 0.1.0). */
-const SUPERVISORD = "/usr/bin/supervisord -c /etc/supervisor/supervisord.conf";
+export const SUPERVISORD = "/usr/bin/supervisord -c /etc/supervisor/supervisord.conf";
 /** Runs as PID 1 before supervisord and gives cua the host workspace owner's ids. Files move before /etc/passwd does, so a
  * start interrupted mid-way finds the old ids again and finishes; it fails closed if /etc/passwd did not take them. */
 const GUEST_IDS_SCRIPT = [

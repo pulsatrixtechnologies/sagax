@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useRightRailOpen } from "@/components/RightRail";
 import { useDismissMenus } from "@/components/content-page";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import { ROUTINES_CALENDAR_ENABLED } from "@/lib/routines-calendar-availability";
 import { useRoutineScope } from "@/lib/use-routine-scope";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -65,7 +66,9 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const [section, setSection] = useState<"calendar" | "logs" | "webhooks">(state.routinesFocus?.section === "logs" || state.routinesFocus?.section === "webhooks" ? state.routinesFocus.section : "calendar");
   const [requestedScheduleView, setScheduleView] = useState<"calendar" | "list">(state.routinesFocus?.view ?? "list");
-  const scheduleView = ROUTINES_CALENDAR_ENABLED ? requestedScheduleView : "list";
+  const calendarPosition = usePiecePosition("routineCalendarView");
+  const calendarEnabled = ROUTINES_CALENDAR_ENABLED || calendarPosition !== "hidden";
+  const scheduleView = calendarEnabled ? requestedScheduleView : "list";
   const profileDetail = useStoreSelector((current) => current.profileView?.view === "routine-detail");
   // Open details keep their record when a status change moves it out of the List filter.
   const scoped = useRoutineScope({ config: state.config, routines: state.routines ?? [], runs: state.routineRuns ?? [],
@@ -89,6 +92,8 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const [webhookCreateRequest, setWebhookCreateRequest] = useState(0);
   const [error, setError] = useState("");
   const { calls, setCalls, waits, loadCalls } = useCalendarFeed(routinesOnly, setError);
+  const showWaits = usePiecePosition("calendarWaits") !== "hidden";
+  const showCheckBacks = usePiecePosition("calendarCheckBacks") !== "hidden";
   const visibleBots = state.bots.filter((bot) => !bot.hidden);
   const rangeStart = viewDays === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, viewDays);
@@ -121,7 +126,8 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const items = useMemo<CalendarEventItem[]>(() => {
     const routineItems = scheduledRoutineItems(scopedRoutines, [], rangeStart, rangeEnd).map((item) => ({ ...item, kind: "routine" as const }));
     const callItems = projectCalls(calls, rangeStart, rangeEnd).map((item) => ({ ...item, kind: "call" as const }));
-    const waitItems = waits.filter((wait) => wait.at >= rangeStart && wait.at < rangeEnd)
+    const waitItems = waits.filter((wait) => wait.at >= rangeStart && wait.at < rangeEnd
+      && (wait.kind === "check_back" ? showCheckBacks : showWaits))
       .map((wait) => ({ kind: "wait" as const, id: `wait:${wait.id}`, at: wait.at, durationMinutes: 30, wait }));
     const next = [...routineItems, ...callItems, ...waitItems]
       .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.kind === "wait" ? item.wait.botId : item.routine?.botId ?? item.run?.botId) === botFilter))
@@ -140,7 +146,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     });
     heldItems.current = kept;
     return shared;
-  }, [scopedRoutines, calls, waits, rangeStart, rangeEnd, botFilter]);
+  }, [scopedRoutines, calls, waits, showWaits, showCheckBacks, rangeStart, rangeEnd, botFilter]);
 
   // The ranges either side are projected while the page is idle, one day per
   // idle slice (no long task), so Previous and Next (and Day, 3 days, Week)
@@ -428,7 +434,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
     onOpenRoom, onBack, embedded, fill,
     confirm, state, dispatch, capabilities, advanced, routinesOnly,
     newMenuRef, navMenuRef, filtersMenuRef, dragProps, noDragStyle, controlsShiftStyle,
-    section, setSection, scheduleView, setScheduleView, scoped, viewDays, setViewDays,
+    section, setSection, calendarEnabled, scheduleView, setScheduleView, scoped, viewDays, setViewDays,
     anchor, setAnchor, botFilter, setBotFilter, setBotFilterState, routineFilter, setRoutineFilter,
     statusFilter, setStatusFilter, calls, setCalls, quick, setQuick, editor, setEditor,
     selected, setSelected, botsOpen, setBotsOpen,

@@ -1,18 +1,23 @@
+import { DOCK_QUESTIONS_KEY } from "../../shared/user-preferences";
 import { approvalLine } from "./approval-appearance";
 import { followUpSuggestions } from "./follow-up-preference";
 import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
-import { routineStatistics, routineSwitches } from "./routine-appearance";
+import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, approvalLine, jumpLatest, followUpSuggestions };
+export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "off");
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, jumpLatest, followUpSuggestions, dockQuestions };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
-/** The suggestions under a reply are in every layout; the others are the split one's. */
+// The dock and scheduled entries can only be switched on or off.
+export function visibilityOnly(id: Piece) {
+  return id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
+}
 export function layoutPieces(split: boolean): readonly Piece[] {
-  return split ? pieceIds : ["followUpSuggestions"];
+  return split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions"];
 }
 
 export function defaultPosition(id: Piece) {
@@ -30,7 +35,11 @@ export const positions = {
   searchDates: positionChoice("searchDates"),
   routineSwitches: positionChoice("routineSwitches"),
   routineStatistics: positionChoice("routineStatistics"),
+  routineCalendarView: positionChoice("routineCalendarView"),
+  calendarWaits: positionChoice("calendarWaits"),
+  calendarCheckBacks: positionChoice("calendarCheckBacks"),
   approvalLine: positionChoice("approvalLine"),
+  dockQuestions: positionChoice("dockQuestions"),
   jumpLatest: positionChoice("jumpLatest"),
   followUpSuggestions: positionChoice("followUpSuggestions"),
 };
@@ -39,11 +48,11 @@ export function savePositions(draft: PositionDraft) {
   for (const id of pieceIds) {
     const value = draft[id];
     if (!value) continue;
-    if (value !== "hidden") positions[id].set(value);
+    if (value !== "hidden" && !visibilityOnly(id)) positions[id].set(value);
     pieces[id].set(value === "hidden" ? "off" : "on");
   }
 }
 
 export function defaultPositions(ids: readonly Piece[] = pieceIds): PositionDraft {
-  return Object.fromEntries(ids.map(id => [id, defaultPosition(id)]));
+  return Object.fromEntries(ids.map(id => [id, id === "routineCalendarView" ? "hidden" : defaultPosition(id)]));
 }

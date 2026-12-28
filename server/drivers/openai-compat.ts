@@ -9,6 +9,7 @@ import { hostOnThisNetwork, localServerAlias, normalizeEndpointBase } from "../.
 import { publishedContextWindow, serverPropsContextWindow } from "../pages/published-context-window.ts";
 import { refusedModelsStore } from "../models/refused-models.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
+import { openAIReplacement } from "./openai-retired-models.ts";
 import { anthropicTransport } from "./anthropic-compat.ts";
 import { currentEnvName, readEnvName } from "../../electron/legacy-names.mjs";
 import { operatorEnvKey } from "./operator-env-key.ts";
@@ -21,7 +22,7 @@ import {
 } from "../../shared/azure-openai.ts";
 import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
 import { announcedModels, chatCapable, LOCAL_MODEL_STREAMS, localModelStreams, type AnnouncedModels, type LocalModelStream } from "../../shared/local-model-engines.ts";
-import { announcedImageInput, announcedModelEffortFacts, localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
+import { announcedAudioFacts, announcedImageInput, announcedModelEffortFacts, localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { NATIVE_EFFORT_LEVELS } from "../../shared/ultracode-effort.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -69,12 +70,14 @@ const DEFAULT_KEY_ENV = "OPENAI_COMPAT_API_KEY";
  * OpenAI-compatible key, URL, model or routing. */
 const OWN_KEY_ENVS = new Set(["SAGAX_OPENAI_API_KEY", "SAGAX_OPENROUTER_API_KEY", "SAGAX_COMPAT_SERVER_API_KEY"]);
 
-/** OpenAI's own API, seeded until its live catalog loads. */
+/** OpenAI's own API, seeded until its live catalog loads. gpt-5 and gpt-5-mini
+ * were shut down on 2026-12-11, so a bot created before that list loads, or
+ * whose key cannot list models, starts on a model OpenAI still serves. */
 const OPENAI_MODELS: ModelCatalog = {
-  default: "gpt-5",
+  default: "gpt-6.2-sol",
   options: [
-    { id: "gpt-5", label: "gpt-5" },
-    { id: "gpt-5-mini", label: "gpt-5-mini" },
+    { id: "gpt-6.2-sol", label: "gpt-6.2-sol" },
+    { id: "gpt-6.1-terra", label: "gpt-6.1-terra" },
   ],
 };
 
@@ -223,6 +226,13 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
   };
 }
 
+/** A connection saved on a model OpenAI has shut down starts on the replacement, at OpenAI's own address only. */
+function withLiveModel(config: OpenAICompatConfig): OpenAICompatConfig {
+  if (config.catalog !== "openai" || !config.model) return config;
+  const replacement = openAIReplacement(config.url, config.model);
+  return replacement ? { ...config, model: replacement } : config;
+}
+
 export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
   driverKind: DRIVER_KIND,
   metadata: {
@@ -243,7 +253,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
   defaultConfig: () => decodeConfig({}),
 
   async create(input) {
-    const { config } = input;
+    const config = withLiveModel(input.config);
     // An instance that names its own key variable reads only that one: the
     // workspace key (OPENAI_COMPAT_API_KEY) belongs to the workspace's
     // endpoint and must not reach this instance's host.
@@ -292,6 +302,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const announcedEfforts = new Map<string, ModelEffortFacts & { effortLevels: readonly EffortLevel[] }>();
     /** What each listed model's row says about pictures; a model it says nothing about is absent. */
     let imageInputs = new Map<string, boolean>();
+    let audioInputs = new Map<string, boolean>();
     const readsAnnouncedEfforts = !openai && !azure && config.protocol !== "anthropic";
     let syncEffortLevels = (): void => {};
     /** Models OpenAI refused for a conversation (openai-chat.ts): they leave
@@ -452,6 +463,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         const options: ModelCatalog["options"] = [];
         announcedEfforts.clear();
         const listedImageInputs = new Map<string, boolean>();
+        const listedAudioInputs = new Map<string, boolean>();
         for (const row of rows) {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
@@ -462,6 +474,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           const rootInputs = Array.isArray(row.input_modalities) ? row.input_modalities : undefined;
           const sees = announcedImageInput(row) ?? (rootInputs?.length ? announcedImageInput({ architecture: row }) : undefined);
           if (sees !== undefined) listedImageInputs.set(id, sees);
+          const audio = announcedAudioFacts(row);
+          if (audio.listens !== undefined) listedAudioInputs.set(id, audio.listens);
           const published = publishedContextWindow(row);
           const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};
           if (efforts.effortLevels?.length) announcedEfforts.set(id, { ...efforts, effortLevels: efforts.effortLevels });
@@ -491,6 +505,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         syncEffortLevels();
         if (!options.length) return;
         imageInputs = listedImageInputs;
+        audioInputs = listedAudioInputs;
         if (config.model && !options.some((model) => model.id === config.model)) {
           // upstream #8241: a llama.cpp server that runs one model answers any name with it, at that model's window.
           const window = rows.length === 1 && rows[0]!.owned_by === "llamacpp" ? options[0]!.contextWindow : undefined;
@@ -547,6 +562,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       // upstream #8158: a model its listing says reads text only gets the
       // picture as a note; one the listing says nothing about still gets it.
       imageInput: (model: string) => imageInputs.get(model) ?? true,
+      // ENG-07: only a model whose listing says it listens receives the
+      // recording; one that says nothing keeps the transcript it had.
+      ...(config.protocol === "anthropic" ? {} : { audioInput: (model: string) => audioInputs.get(model) ?? false }),
       // OpenAI's own API: /responses, where its newer models take tools
       // with reasoning, and a model it refuses gives way to another one.
       ...(openai ? {

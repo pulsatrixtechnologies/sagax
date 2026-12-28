@@ -59,7 +59,7 @@ describe("remote command lines", () => {
 
 describe("spawnSource", () => {
   it("streams stdout and reports a clean exit once", async () => {
-    const source = spawnSource(() => ({ argv: ["/bin/sh", "-c", "printf '@@begin\\n@@os\\nLinux\\n@@end\\n'"] }));
+    const source = spawnSource(() => ({ argv: [process.execPath, "-e", "process.stdout.write('@@begin\\n@@os\\nLinux\\n@@end\\n')"] }));
     let text = "";
     const exits: Array<string | undefined> = [];
     await new Promise<void>((resolve) => {

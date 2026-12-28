@@ -49,6 +49,25 @@ function harness(initial: ContainerComputerStatus, overrides: Partial<LocalVmAut
 }
 
 describe("Local VM automatic start", () => {
+  it("never takes an unanswered look for a desktop", async () => {
+    const unknown = vm({ container: "unknown", managed: false, imageMatches: false, persistence: "unsafe", ready: false, problem: "Could not inspect the Local VM" });
+    expect(localVmNeedsRecreate({ ...unknown, managed: true })).toBe(false);
+    const h = harness(unknown);
+    expect(await h.auto.ensure("launch")).toMatchObject({ phase: "waiting", problem: "start_failed" });
+    expect(h.calls).toEqual([]);
+  });
+
+  it("creates the desktop again when a stopped engine cannot confirm the removal", async () => {
+    let gone = false;
+    const old = vm({ imageMatches: false, ready: false });
+    const h = harness(old, {
+      status: async () => gone ? vm({ container: "missing", ready: false, managed: false }) : old,
+      remove: async () => { gone = true; return vm({ container: "unknown", ready: false, managed: false }); },
+    });
+    expect(await h.auto.ensure("launch")).toMatchObject({ phase: "running" });
+    expect(h.calls).toEqual(["create"]);
+  });
+
   it("creates a missing shared VM at launch and reports it running", async () => {
     const h = harness(vm({ container: "missing", ready: false, managed: false }));
     const result = await h.auto.ensure("launch");

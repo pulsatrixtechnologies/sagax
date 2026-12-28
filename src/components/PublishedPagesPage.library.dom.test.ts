@@ -22,7 +22,7 @@ const { setLocale } = await import("@/lib/i18n");
 setLocale("en");
 
 const page = (id: string, title: string, status = "draft") => ({ id, title, status, access: "private", expiresAt: null, currentVersion: 1, botId: "nova", threadId: "one", createdAt: 1, updatedAt: 2, expired: false, versions: [] });
-const nova = { id: "nova", threadId: "one", name: "Nova", title: "", color: "green", messages: [], modelSelection: { instanceId: "test", model: "m" }, tasks: [{ threadId: "one", title: "Shelf count", createdAt: 1, updatedAt: 3 }] } as unknown as Bot;
+const nova = { projects: [{ id: "p", name: "Nimbus", project: { updatedAt: 1 } }], id: "nova", threadId: "one", name: "Nova", title: "", color: "green", messages: [], modelSelection: { instanceId: "test", model: "m" }, tasks: [{ threadId: "one", title: "Shelf count", projectId: "p", createdAt: 1, updatedAt: 3 }] } as unknown as Bot;
 const routine = { id: "r1", name: "Morning summary", botId: "nova", enabled: true, schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] } };
 let host: HTMLDivElement;
 let root: Root;
@@ -128,5 +128,23 @@ it.each(["tile", "menu"])("returns focus after cancelling a project from the %s"
     expect(document.activeElement === trigger).toBe(true);
   } finally {
     await act(async () => { projectsSwitch.set("off"); });
+  }
+});
+
+it("finds a project's pages and opens its conversations and creations from Recents", async () => {
+  const { projectsSwitch } = await import("@/lib/project-view");
+  await type("nImBuS");
+  expect(all("[data-page-app]")).toHaveLength(0);
+  try {
+    act(() => projectsSwitch.set("on"));
+    expect(all("[data-page-app]")).toHaveLength(2);
+    expect(q("[data-library-project]")?.textContent).toContain("Nimbus");
+    expect(q("[data-library-no-match]")).toBeNull();
+    await click("[data-library-tab=recents]");
+    await type("Nimbus");
+    await click("[data-library-project]");
+    expect(actions.at(-1)).toEqual({ type: "showProjects", botId: "nova", projectId: "p" });
+  } finally {
+    act(() => projectsSwitch.set("off"));
   }
 });

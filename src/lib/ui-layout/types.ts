@@ -26,7 +26,7 @@ export const ZONE_IDS = [
   "waitingActions", "appForm", "inbox",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
-  "appearanceChoices",
+  "desktopFolderControls", "appearanceChoices",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
@@ -64,12 +64,18 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "search",
   "new",
   "pinnedTiles",
+  "unreadFilter",
   "projects",
   "dots-work",
+  "dots-work-date",
   "dots-roster",
   "library",
   "accountUsage",
   "placesInbox",
+  "placesPinned",
+  "placesRecents",
+  "placesMore",
+  "placesAll",
   "create-project",
   "create-markdown",
   "create-presentation",
@@ -137,6 +143,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "routines",
   "suggestions",
   "computer",
+  "desktopFolders",
   "voiceChat",
   "taskList",
   "unfinishedWork",
@@ -157,7 +164,7 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"] as const;
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsDeleteTask", "dotsPlan", "dotsVisit"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 /** composerBar: what the person saw of the context's ring and the plan's that

@@ -1275,6 +1275,13 @@ describe("mermaid diagrams", () => {
     expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
   });
 
+  it("reserves the live height before a layout measurement is available", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart TD\n  Start-->End", streaming: true,
+    }));
+    expect(html).toContain("min-height:calc(560px + 1.5rem)");
+  });
+
   it("never shows the diagram source raw while its fence is open (#10178)", () => {
     // the live reply's mermaid fence, open mid-word: no raw source and no
     // half-written parse error, so closing the fence does not swap code for

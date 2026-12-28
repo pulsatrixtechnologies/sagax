@@ -102,6 +102,21 @@ final class OutsideLineTests: XCTestCase {
         XCTAssertNotNil(row.range(of: #"if let via = message\.provenanceMark \{\s*RelayViaLabel\(via: via\)"#, options: .regularExpression))
         let label = try String(contentsOf: Self.root.appendingPathComponent("ios/App/Cards/ParallelTaskCardView.swift"), encoding: .utf8)
         XCTAssertTrue(label.contains(#"case "telegram": return ("Telegram","#))
+        XCTAssertTrue(label.contains(#"case "webhook": return ("Webhook","#))
+    }
+
+    func testLegacyWebhookProvenance() throws {
+        var row: [String: Any] = ["id": "m", "kind": "text", "role": "bot", "at": 1, "text": "Done", "webhookPost": true]
+        XCTAssertEqual(try read(row).provenanceMark, "webhook")
+        XCTAssertFalse(IncomingLines.answersPhoneLine(try read(row), line: "sms"))
+        row["relayVia"] = "routine"
+        XCTAssertEqual(try read(row).provenanceMark, "routine")
+        row["relayVia"] = nil
+        row["role"] = "user"
+        XCTAssertNil(try read(row).provenanceMark)
+        row["role"] = "bot"
+        row["webhookPost"] = false
+        XCTAssertNil(try read(row).provenanceMark)
     }
 
     func testAnOutsideLineHasNoPersonToOpenOrBlock() throws {

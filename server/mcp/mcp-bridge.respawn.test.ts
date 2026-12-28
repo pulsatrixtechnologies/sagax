@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,7 +39,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 `);
   const entry = join(home, "bridge-entry.ts");
   writeFileSync(entry, `
-import { runMcpBridge } from ${JSON.stringify(resolve("server/mcp/mcp-bridge.ts"))};
+import { runMcpBridge } from ${JSON.stringify(pathToFileURL(resolve("server/mcp/mcp-bridge.ts")).href)};
 runMcpBridge({ command: process.execPath, args: [${JSON.stringify(helper)}], label: "fake", respawn: { stopped: ${JSON.stringify(STOPPED)} } });
 `);
   return { home, log, entry, helper };

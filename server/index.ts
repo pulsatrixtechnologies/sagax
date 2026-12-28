@@ -1861,6 +1861,7 @@ import { createPhoneIntegration } from "./index-leaves/phoneIntegration.ts";
 import { createMountPluginMcp } from "./index-leaves/mountPluginMcp.ts";
 import { createLocalVmInventoryPayload } from "./index-leaves/localVmInventoryPayload.ts";
 import { createLocalComputerLifecycle } from "./index-leaves/localComputerLifecycle.ts";
+import { localVmImageIsOlder, localVmTerminalPlace } from "./index-leaves/localVmPresence.ts";
 import { createAccountConnectorInput } from "./index-leaves/accountConnectorInput.ts";
 import { createAddPersonalMcpServer } from "./index-leaves/addPersonalMcpServer.ts";
 import { createAdminAnswersPendingApproval } from "./index-leaves/adminAnswersPendingApproval.ts";
@@ -1900,6 +1901,7 @@ import { createHoldBootEngineSlot } from "./index-leaves/holdBootEngineSlot.ts";
 import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabilityIsActive.ts";
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
 import { createLocalVmActions } from "./index-leaves/localVmActions.ts";
+import { sweepFolderMarks } from "./computer/desktop-shared-folder.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
 import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
@@ -11755,11 +11757,11 @@ function contentOwnerOf(threadId: string): { owner: string; confidential: boolea
 const store = new Store(
   () => bootSelection,
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
-  newBotApprovalMode,
-  newBotGreetingLanguage,
+  newBotApprovalMode, newBotGreetingLanguage,
   true,
 );
 storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
+if (utilityParentPort) store.watchBotWork(active => postDesktopPrivateMessage({ type: "sagax:bot-work", active }));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
@@ -15227,10 +15229,7 @@ const terminalFeature = installTerminalFeature({
         if (!ctx.botId) return null;
         const target = localVmTargetForStatus(ctx.botId, ctx.threadId);
         const status = await containerComputerStatus(undefined, undefined, target, { probeDesktop: false }).catch(() => null);
-        if (!status?.runtime || status.container === "missing") return null;
-        return status.container === "running"
-          ? { hostLabel: target.containerName, status: "online" }
-          : { hostLabel: target.containerName, status: "offline", statusNote: "La VM locale est arrêtée; démarre-la avant d'ouvrir le terminal." };
+        return status && localVmTerminalPlace(status, target.containerName);
       },
       async open(ctx) {
         if (IDENTITY.kind === "perspicax") return bridgeTerminal(ctx, "vm");
@@ -17557,11 +17556,9 @@ bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
   limitFailover.observePeer(event);
-  if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
-  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
-  else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
-  else if (event.type === "turn.wait_ended") watchdog.setWaitingOnComputer(event.threadId, false);
-  else if (event.type === "turn.completed") {
+  // One answered card must not restart the silence limit while another card of this turn is still open.
+  if (watchdog.noteWait(event)) return;
+  if (event.type === "turn.completed") {
     watchdog.settle(event.threadId);
     revokeInternalCapabilityForProviderEvent(event);
     completeDirectFollowup(event, getLeafHost());
@@ -17932,7 +17929,7 @@ const skillReview = createSkillReview({
   transcript: (botId, threadId) => {
     const owned = connectorThread(botId, threadId);
     if (!owned || selfApplyBlocked(threadId) || store.isConfidentialThread(threadId)) return null;
-    return { messages: store.activePath(threadId), room: Boolean(owned.group) };
+    return { messages: store.activePath(threadId), room: Boolean(owned.group), narrowerRoom: Boolean(owned.group && !roomFeedsBot(owned.group, owned.bot)) };
   },
   skills: (botId) => listSkills(botId).map((skill) => ({
     name: skill.name,
@@ -19906,6 +19903,9 @@ const {
   legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
   routineEffectivePostResults,
 } = createRoutineZoneHelpers(getLeafHost);
+const routineTimeZone = () => botSettings.server().timeZone
+  ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) : null)
+  ?? hostTimeZone();
 const {
   commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
@@ -20563,9 +20563,6 @@ function drainTeamSetupResumes(): void {
  * or an idle local browser on loopback, an organization admin, or on an
  * organization server the member a member-sized plan belongs to
  * (server/team/team-setup-review.ts). Null: allowed; else the 403 body. */
-const routineTimeZone = () => botSettings.server().timeZone
-  ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) : null)
-  ?? hostTimeZone();
 /** A webhook or email key is shown once, and only to the person who tapped
  * Allow. A bot replaying that tap, or a service on loopback, leaves the key
  * for the app. */
@@ -20651,13 +20648,13 @@ const webhooks = new WebhookManager({
   cancelQueued: (webhookId, message) => routines!.cancelQueuedWebhook(webhookId, message),
   pendingRuns: (webhookId) => routines!.activeWebhookRunCount(webhookId),
   // delivery:"post" webhooks land in a dedicated "Updates" task, never
-  // bot.threadId (the bot's currently-selected task) -- see
-  // resolvePostThread below. Fixes
+  // bot.threadId (the bot's currently-selected task) -- see resolvePostThread below.
   // Post to the thread named by the routine. The bot's selected thread may
   // have changed while the routine was running.
-  post: (botId, threadId, text) => {
+  post: (botId, threadId, text, webhookName) => {
     if (!store.bot(botId)) return;
-    const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
+    // The chat says the message came from that webhook; the turn it wakes stays an ordinary one [D-20261226-007].
+    const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true, relayVia: "webhook", relayAsk: { text: "", by: webhookName } });
     // News in its own thread like any reply: unread, so an activity row
     // reaches it while threads are hidden.
     store.patchTask(botId, threadId, { unread: true });
@@ -23737,7 +23734,7 @@ async function scheduledLocalVmUpdate(): Promise<void> {
   await localComputerLifecycle("update");
   if (localVmMode(cfg) !== "shared") return;
   const status = await containerComputerStatus(undefined, undefined, SHARED_LOCAL_VM_TARGET);
-  if (status.container !== "missing" && !status.imageMatches) await localComputerLifecycle("reset");
+  if (localVmImageIsOlder(status)) await localComputerLifecycle("reset");
 }
 const SANDBOX_RECENT_USE_MS = 10 * 60_000;
 const computerCareScheduler = new MaintenanceScheduler({ store: computerCare, computer: maintainedComputer, log: (line) => console.warn(line) });
@@ -30621,6 +30618,7 @@ ROUTES.push(createTemporaryAgentRoutes({
   }
 }));
 setTimeout(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, 30_000).unref?.();
+void sweepFolderMarks().catch(reportBackgroundError);
 setInterval(() => { void sweepTemporaryAgents().catch(reportBackgroundError); }, TEMP_AGENT_SWEEP_MS).unref?.();
 const agentApiCallerBot = (caller: AgentCaller) => (caller.kind === "bot" ? store.bot(caller.id) ?? null : null);
 /** #4632: the files the server staged for this conversation's sends

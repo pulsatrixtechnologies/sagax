@@ -53,8 +53,15 @@ export function createHelperRestarts({
     timer.unref?.();
   };
 
+  const cancelRestart = () => {
+    epoch++;
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+
   return {
     started() {
+      cancelRestart();
       startedAt = now();
     },
     exited(detail) {
@@ -64,17 +71,25 @@ export function createHelperRestarts({
       tryAgain();
     },
     reset() {
-      epoch++;
-      if (timer !== null) clearTimer(timer);
-      timer = null;
+      cancelRestart();
       failures = 0;
       startedAt = null;
     },
   };
 }
 
-/** The Linux runtime publishes its own connection records; a died daemon and a ready one are what restarts need from them. */
+const retryableLinuxFailures = new Set([
+  "daemon-exited", "handshake-timeout", "daemon-start-timeout", "daemon-start-failed",
+  "runtime-start-failed", "spawn-error", "ENOENT", "ECONNREFUSED",
+]);
+
+export function linuxRestartResult(connection) {
+  if (connection?.status === "ready") return true;
+  return !connection || retryableLinuxFailures.has(connection.reasonCode) ? false : "needs-person";
+}
+
 export function followLinuxConnection(restarts, connection) {
   if (connection?.status === "ready") restarts.started();
+  else if (connection?.reasonCode === "handshake-timeout") restarts.exited(connection.reasonCode);
   else if (connection?.reasonCode === "daemon-exited") restarts.exited(`exit ${connection.exitCode ?? connection.exitSignal ?? "unknown"}`);
 }

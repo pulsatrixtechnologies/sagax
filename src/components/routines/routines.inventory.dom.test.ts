@@ -241,6 +241,21 @@ describe("Routines in My profile: the toolbar", () => {
     expect(view()).toBe("routines-logs");
   });
 
+  it("opens Calendar from the saved Customize choice and returns to List when hidden", async () => {
+    const key = "sagax.routineCalendarView.v1";
+    localStorage.setItem(key, "on");
+    await mount();
+    await click('[data-page-tab="calendar"]');
+    expect(view()).toBe("routines-calendar");
+    expect(find('[data-routines-body="calendar"]')).not.toBeNull();
+    await act(async () => {
+      localStorage.setItem(key, "off");
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+    await settle();
+    expectListWithoutCalendar();
+  });
+
   it("opens a legacy Calendar link on List", async () => {
     const target = profileHashTarget("#profile/routines-calendar");
     expect(target).toEqual({ view: "routines-calendar" });
@@ -324,6 +339,17 @@ describe("Routines in My profile: the toolbar", () => {
     // a wider scope adds Team
     await choose("[data-routine-scope-select]", "team");
     expect(options(`${menu} [data-routine-filter="team"]`)).toEqual(["", "t1"]);
+  });
+
+  it("shows active bot work even on battery in the existing switch", async () => {
+    const bridge = window.ogb!.routines!;
+    vi.spyOn(bridge, "wakeState").mockResolvedValue({
+      hold: true, keepAwake: true, onBattery: true, reason: "working", at: null,
+    });
+    await mount();
+    const row = find("[data-routine-wake]");
+    expect(row?.textContent).toContain("A bot is working on this computer");
+    expect(row?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toContain("bots and routines");
   });
 
   it("the more menu holds Webhooks, the folders (Sort by prefix included), Move to after reset and the keep-awake switch", async () => {

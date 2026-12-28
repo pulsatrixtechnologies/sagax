@@ -595,33 +595,66 @@ project person's own threads only, through the one start rule:
 - the project's binary files are copied where the tools run, at the first tool
   call, by the attachments' staging (`server/projects/project-files-staging.ts`).
 
-## A folder shared read-only with one private desktop (#9879)
+## Folders shared with one private desktop (#9879, #9880)
 
-A person makes one more folder of their computer available to one Local VM, in
-Settings > Computer > Advanced (the Local VM row in shared mode, the bot's own
-row in per-bot mode), or by `computer.localVmSharedFolder` and
-`bot.localVmSharedFolder`. The desktop reads it at `/mnt/shared`.
+A person makes folders of their computer available to one Local VM, each to read
+or to edit: in the bot's settings (`DesktopFolders.tsx`), or one folder to read in
+Settings > Computer > Advanced (the Local VM row in shared mode, the bot's own row
+in per-bot mode), `computer.localVmSharedFolder` and `bot.localVmSharedFolder`.
+The desktop finds them at `/mnt/shared`, `/mnt/shared-2` and so on.
 
-- `server/computer/desktop-shared-folder.ts` keeps one folder per desktop
-  (`LocalVmTarget.key`) in `desktop-shared-folders.json` (0600, never in a
-  backup, forgotten with the bot). An unreadable file shares nothing.
+- `server/computer/desktop-shared-folder.ts` keeps the folders of each desktop
+  (`LocalVmTarget.key`) with their access and their directory's device and inode,
+  in `desktop-shared-folders.json` (0600, never in a backup, forgotten with the
+  bot). An unreadable file shares nothing. An edit share saved without an inode
+  has to be chosen again.
 - `server/computer/desktop-mounts.ts` accepts a desktop whose mounts are exactly
-  its writable workspace and its own shared folder, read-only. Any other mount
-  makes it `unsafe`: never started, never used.
+  its writable workspace and its own folders, each with its access. Any other
+  mount makes it `unsafe`: never started, never used.
 - Mounts are fixed at creation: a change creates a running desktop again and
-  keeps its workspace. A stopped one is removed and created at its next use;
-  the settings page keeps its row while a folder is saved for it. A share that
-  fails goes back to the earlier choice.
-- After Docker or Podman starts it, every mount under the folder is read from
-  inside the desktop. One left writable (another drive mounted in the folder)
-  removes the desktop and refuses the folder (`shared_folder_writable`).
+  keeps its workspace. A stopped one is removed and created at its next use.
+  A share that fails goes back to the earlier choice.
+- The folder is compared with the saved directory before and after the mount. A
+  volume gets another device number each time it is mounted, so a folder to read
+  is recorded again at each launch while its path is still the chosen one. A
+  folder to edit is not: `shared_folder_retry` asks the person to allow editing
+  again, one folder at a time, and the desktop does not run meanwhile.
+- A folder to edit is also proved from inside, on every platform: `markFolders`
+  writes an empty `.sagax-check-<random>` file in it before the mount, looks for
+  it in the desktop, and removes it. A mismatch removes the desktop. The refusal
+  says why: `shared_folder_not_writable` or `shared_folder_not_seen`. A file that
+  a crash left is removed at the app's next start (`sweepFolderMarks`). On Linux
+  the start command compares the device and inode too.
+- Nothing is ever written in a folder to read: it would change the folder's date
+  and make a synced folder upload and delete a file at every start. On Linux its
+  device and inode are compared from inside after the start. An engine in a
+  virtual machine (macOS, Windows, Docker Desktop on Linux) shows inodes of its
+  own, so there the comparison on the computer, before and after the mount, and
+  the check that every mount is read-only remain. Apple `container` has the first.
+- After Docker or Podman starts it, every mount under a folder to read must be
+  read-only, or the desktop is removed (`shared_folder_writable`). A folder to
+  edit is mounted alone, without the drives mounted inside it.
+- Withdrawing a right is saved before any engine is called, and stays pending
+  (`shared_folder_retry`) until the desktop is confirmed gone.
+  `container-presence.ts` keeps in `desktop-engines.json` every engine that may
+  still hold each desktop. Each of those has to answer; without a readable record,
+  every installed engine has to. An engine that is no longer installed is not
+  asked. The entry is forgotten with the bot.
+- Deleting a bot whose desktop may edit asks every engine first (`unanswered` in
+  the status). While one does not answer, nothing is removed, cloud computers
+  included, and the refusal names it (`local_vm_unconfirmed`).
+- `container: "unknown"` means that no engine showed whether the desktop exists.
+  Test `desktopExists`, never `!== "missing"`.
 - A folder that holds Sagax's data or saved sign-ins, or is inside one, is
   refused: the whole home folder is one. The person's folder is never
   relabelled and its owner never changes.
+- A member never sees a host path: refusals name none, and `localVmMemberView`
+  hides the fields that hold one.
 - An organization server refuses both routes; the Local VM its members' desktop
   app runs (`electron/local-vm.mjs`) has no shared folder.
 
-Test: `server/computer/desktop-shared-folder.test.ts`.
+Tests: `server/computer/desktop-shared-folder.test.ts`,
+`server/index-leaves/deleteBotWithLifecycle.localVm.test.ts`.
 
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 

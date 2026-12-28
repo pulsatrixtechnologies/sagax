@@ -61,7 +61,8 @@ import { createOrgJoin, forgetDetail } from "./org-join.mjs";
 import { createOwnerIdentitySync, organizationOrigins } from "./owner-identity.mjs";
 import { createMachineWorker, readMachineIdentity } from "./machine-worker.mjs";
 import { trafficLightsForSkin, windowChromeOptions } from "./window-chrome.mjs";
-import { attachFullscreenPush, setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
+import { installWindowStatePersistence, readWindowState } from "./window-state-persistence.mjs";
+import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
@@ -170,7 +171,7 @@ const { desktopViewerUrl, handleViewerNavigation } = require("./desktop-viewer.c
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
 const { DESKTOP_MUTATION_HEADER, desktopServerHeaders } = require("./desktop-server-auth.cjs");
-const { MIN_BOUNDS, normalizeUnreadCount, parseWindowState, resolveWindowState } = require("./window-state.cjs");
+const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./window-state.cjs");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 127.0.0.1 explicitly — vite binds IPv4; a bare "localhost" here can
@@ -274,77 +275,6 @@ function pageHandle(contents) {
 }
 let unreadCount = 0;
 let unreadOverlayIcon;
-
-function windowStateFile() {
-  return path.join(app.getPath("userData"), "window-state.json");
-}
-
-function readWindowState() {
-  try {
-    return parseWindowState(fs.readFileSync(windowStateFile(), "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-function writeWindowState(win) {
-  if (!win || win.isDestroyed()) return;
-  const file = windowStateFile();
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      temporary,
-      JSON.stringify({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }),
-      { mode: 0o600 },
-    );
-    fs.renameSync(temporary, file);
-  } catch (error) {
-    try {
-      fs.rmSync(temporary, { force: true });
-    } catch {}
-    slog(`window state save failed: ${error?.message ?? error}`);
-  }
-}
-
-function installWindowStatePersistence(win) {
-  let timer = null;
-  const flush = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    writeWindowState(win);
-  };
-  const schedule = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(flush, 250);
-    timer.unref?.();
-  };
-  win.on("resize", schedule);
-  win.on("move", schedule);
-  // The renderer's caption buttons track the native maximize state (the
-  // restore/maximize glyph flips); a lost push just leaves a stale glyph
-  // until the next toggle, so a send failure is not fatal.
-  const pushMaximized = () => {
-    try {
-      if (win.isDestroyed()) return;
-      // every account's page draws the caption buttons, the hidden ones too
-      const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-      for (const page of new Set([win.webContents, ...pages])) {
-        if (page && !page.isDestroyed()) page.send("window:maximized-changed", win.isMaximized());
-      }
-    } catch {}
-  };
-  win.on("maximize", pushMaximized);
-  win.on("unmaximize", pushMaximized);
-  win.on("maximize", schedule);
-  win.on("unmaximize", schedule);
-  // OS fullscreen label (#2043): every account page of this window hears it.
-  attachFullscreenPush(win, () => {
-    const pages = win === mainWindow && pageContexts ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin)) : [];
-    return [...new Set([win.webContents, ...pages])];
-  });
-  win.on("close", flush);
-}
 
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
@@ -1126,10 +1056,7 @@ const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdate
 const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
 const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
-// Keep this computer awake for scheduled routines (electron/routine-wake.mjs):
-// the scheduler lives in the local server, which cannot run while the Mac
-// sleeps. One power assertion, held for the hour before a due routine and
-// while a run is in flight, plugged in only; the server says when.
+// Local bot activity arrives over private IPC. Poll the schedule separately.
 const routineWake = createRoutineWakeHold({
   fetchStatus: () => (serverReady
     ? fetch(`http://127.0.0.1:${SERVER_PORT}/api/routines/wake`, { signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit" })
@@ -1890,6 +1817,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   const portOpened = new Promise((resolve) => { resolvePortOpen = resolve; });
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
+    if (message?.type === "sagax:bot-work") return routineWake.setWorking(message.active === true);
     if (message?.type === "offline:submit") return void ownerIdentitySync.submit(message);
     // Only on this computer's own data folder: a named environment that
     // fails while it loads must still fail the boot, so startup falls back
@@ -2378,9 +2306,7 @@ const windowNudger = createWindowNudger(undefined, () => {
     app.focus();
   }
 }, process.platform);
-// Presence (shared/presence.ts): whether the person is at this computer.
-// The main window only, its top frame only; the answer is a state and a
-// number of seconds, so an organization server's page may ask too.
+// Presence (shared/presence.ts) gives only state and idle seconds to the main window top frame, including organization pages.
 ipcMain.handle("desktop:system-idle", (event) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return null;
@@ -2390,8 +2316,7 @@ ipcMain.handle("desktop:system-idle", (event) => {
   return systemIdleSnapshot(powerMonitor);
 });
 
-/** The main window's top frame, the only page that may ask for attention:
- * any account's page (a hidden account still notifies, as a chat app does). */
+/** Only the main window's top frame may request attention, including hidden accounts on saved servers. */
 function fromMainWindowTop(event) {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed() || !isMainWindowPage(event.sender)) return false;
@@ -2399,9 +2324,12 @@ function fromMainWindowTop(event) {
   const mainFrame = event.sender?.mainFrame;
   return !(frame && mainFrame && frame !== mainFrame);
 }
+ipcMain.handle("desktop:retry-delay", (event, ms) => {
+  if (!fromMainWindowTop(event) || !Number.isInteger(ms) || ms < 500 || ms > 10_000) throw new Error("Invalid desktop retry request");
+  return new Promise((resolve) => setTimeout(resolve, ms));
+});
 
-/** Which account's page asked for each notification still on screen, so a
- * click opens that account and tells its page (bounded, oldest first). */
+/** Track on-screen notifications by account so clicks open and notify its page. Evict oldest first. */
 const notificationAccounts = new Map();
 function rememberNotificationAccount(event, request) {
   const id = typeof request?.id === "string" ? request.id : null;
@@ -3885,7 +3813,7 @@ function createWindow({ deferNavigation = false } = {}) {
   const stayHidden = hiddenForPageLink || quietLogin;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
-  const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
+  const restored = resolveWindowState(readWindowState(app), displays.map((display) => display.workArea));
   const win = new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
@@ -3968,7 +3896,13 @@ function createWindow({ deferNavigation = false } = {}) {
     win.once("show", clearSkinSyncFallback);
     win.once("closed", clearSkinSyncFallback);
   }
-  installWindowStatePersistence(win);
+  installWindowStatePersistence(win, {
+    app,
+    slog,
+    accountPages: () => win === mainWindow && pageContexts
+      ? pageContexts.openOrigins().map((origin) => pageContexts.contentsFor(origin))
+      : [],
+  });
   applyUnreadBadge(win);
   if (restored.maximized) win.maximize();
   win.once("closed", () => {

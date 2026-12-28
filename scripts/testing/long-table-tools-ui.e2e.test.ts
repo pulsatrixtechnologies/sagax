@@ -112,6 +112,8 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
   const table = () => page.locator('[data-reveal-tools="table"]').first();
   const scrollTo = async (top: number) => {
     await table().locator("[data-table-scroll]").evaluate(async (box, value) => {
+      // Entering Customize moves the conversation: bring the titles back in view.
+      box.scrollIntoView({ block: "center" });
       box.scrollTop = value;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, top);

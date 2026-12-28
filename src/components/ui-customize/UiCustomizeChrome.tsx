@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef } from "react";
 
+import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -32,6 +33,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchTiles: "settings.searchTiles",
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
+  triggerFolders: "routines.group.folder",
   routineStatistics: "settings.routineStatistics",
   routineCalendarView: "connectApps.capabilities.calendar",
   calendarWaits: "settings.calendarWaits",
@@ -45,9 +47,9 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
-  const vertical = id === "searchFilters" || id === "routineStatistics";
+  const vertical = id === "searchFilters" || id === "routineStatistics" || id === "triggerFolders";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(PIECE_LABELS[id])}
+    {id === "triggerFolders" ? `${t("routines.webhooks")} · ` : ""}{t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{id === "dockQuestions" ? t("settings.dockQuestions.docked") : visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
@@ -86,7 +88,9 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
 
   // #10232: the trays float over the app's foot; the shell reserves their
   // measured height while the mode is on, so they cover no row of the app.
+  const dialog = useActiveDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!api.active || typeof document === "undefined") return;
     const root = document.documentElement;
@@ -101,7 +105,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       delete root.dataset.uiCustomizeActive;
       root.style.removeProperty("--ui-customize-chrome");
     };
-  }, [api.active]);
+  }, [api.active, dialog]);
 
   if (!api.active) return null;
   const split = layout.search === "split";
@@ -152,9 +156,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         )}
       >
         <button
+          ref={resetRef}
           type="button"
           data-ui-customize-reset=""
-          onClick={() => api.requestReset()}
+          onClick={() => api.requestReset(resetRef)}
           className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
         >
           {t("ui.customize.reset")}
@@ -177,6 +182,6 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         </button>
       </div>
     </div>,
-    document.body,
+    dialog ?? document.body,
   );
 }

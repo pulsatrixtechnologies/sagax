@@ -146,6 +146,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchTiles.v1",
   "sagax.searchDates.v1",
   "sagax.routineSwitches.v1",
+  "sagax.triggerFolders.v1",
   "sagax.routineStatistics.v1",
   "sagax.routineCalendarView.v1",
   "sagax.calendarWaits.v1",
@@ -156,6 +157,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchTiles.position.v1",
   "sagax.searchDates.position.v1",
   "sagax.routineSwitches.position.v1",
+  "sagax.triggerFolders.position.v1",
   "sagax.routineStatistics.position.v1",
   // the pending approval's line over the composer (#9889)
   "sagax.approvalLine.v1",

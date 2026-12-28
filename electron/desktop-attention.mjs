@@ -152,7 +152,7 @@ export function notificationUrgency(platform, persistent) {
  *   getWindow: () => any,
  *   onClick: (id: string, target: object | null, origin?: string | null) => void,
  *   onReply?: (id: string, reply: string, target: object | null, origin?: string | null) => void,
- *   onAction?: (id: string, action: "deny", target: object | null, origin?: string | null) => void,
+ *   onAction?: (id: string, action: "deny", target: object | null, origin: string | null, signal: AbortSignal) => Promise<boolean> | boolean,
  *   icon?: string,
  *   ensureAuthorized?: () => boolean | Promise<boolean>,
  *   store?: { read(): unknown, write(value: object): void },
@@ -168,6 +168,7 @@ export function createDesktopAttention(deps) {
   /** native id → what a click needs after a restart ({id, target, ...}),
    * mirrored to deps.store so the next launch can re-attach or re-post it. */
   const records = new Map();
+  const delivering = new Map();
   let bounceId = null;
   let authAsked = false;
   let seq = 0;
@@ -225,6 +226,8 @@ export function createDesktopAttention(deps) {
   const forget = (nid, note) => {
     if (note && kept.get(nid) !== note) return null;
     const held = kept.get(nid);
+    delivering.get(nid)?.abort();
+    delivering.delete(nid);
     kept.delete(nid);
     if (records.delete(nid)) persist();
     return held;
@@ -280,14 +283,23 @@ export function createDesktopAttention(deps) {
     }
     const actions = Array.isArray(rec?.actions) ? rec.actions : [];
     if (actions.length > 0 && typeof deps.onAction === "function") {
-      note.on("action", (event, index) => {
-        if (actionIndexOf(event, index) !== 0) return;
-        // The person answered from the banner. The window stays where it is.
-        if (!forget(nid, note)) return;
-        if (rec?.id) deps.onAction(rec.id, "deny", rec.target ?? null, rec.origin || null);
+      note.on("action", async (event, index) => {
+        if (actionIndexOf(event, index) !== 0 || kept.get(nid) !== note || delivering.has(nid)) return;
+        const controller = new AbortController();
+        delivering.set(nid, controller);
+        let received = false;
+        try {
+          received = rec.id && await deps.onAction(rec.id, "deny", rec.target ?? null, rec.origin || null, controller.signal);
+        } catch { /* Restore the banner below. */ }
+        if (delivering.get(nid) !== controller) return;
+        delivering.delete(nid);
+        if (received) forget(nid, note);
+        else repost(nid, rec);
       });
     }
-    note.on("close", () => forget(nid, note));
+    note.on("close", () => {
+      if (!delivering.has(nid)) forget(nid, note);
+    });
   }
 
   /** The ids macOS still lists in Notification Center, or null when it
@@ -316,7 +328,7 @@ export function createDesktopAttention(deps) {
           // restart does not bring it back
           let changed = false;
           for (const [held, rec] of records) {
-            if (!ids.has(held) && held !== nid && now() - rec.at > PROBE_MS) { records.delete(held); changed = true; }
+            if (!delivering.has(held) && !ids.has(held) && held !== nid && now() - rec.at > PROBE_MS) { records.delete(held); changed = true; }
           }
           if (changed) persist();
         }
@@ -399,6 +411,26 @@ export function createDesktopAttention(deps) {
     return true;
   }
 
+  function repost(nid, rec) {
+    try {
+      const note = new deps.Notification({
+        id: nid,
+        ...(rec.groupId ? { groupId: rec.groupId } : {}),
+        title: rec.title,
+        ...(rec.subtitle ? { subtitle: rec.subtitle } : {}),
+        body: rec.body,
+        silent: true,
+        timeoutType: "default",
+        urgency: notificationUrgency(deps.platform, false),
+        ...(rec.actions?.length ? { actions: rec.actions } : {}),
+      });
+      hold(nid, note, rec, false);
+      records.set(nid, rec);
+      note.show();
+      return true;
+    } catch { return false; }
+  }
+
   /** At launch (macOS): take back what Notification Center still lists from
    * the last run, with its click, and post again, quietly, what quitting
    * removed (Electron clears its own notifications on quit, an update
@@ -427,23 +459,7 @@ export function createDesktopAttention(deps) {
       .slice(0, MAX_REPOST);
     let reposted = 0;
     for (const [nid, rec] of missing) {
-      try {
-        const note = new deps.Notification({
-          id: nid,
-          ...(rec.groupId ? { groupId: rec.groupId } : {}),
-          title: rec.title,
-          ...(rec.subtitle ? { subtitle: rec.subtitle } : {}),
-          body: rec.body,
-          silent: true,
-          timeoutType: "default",
-          urgency: notificationUrgency(deps.platform, false),
-          ...(rec.actions?.length ? { actions: rec.actions } : {}),
-        });
-        hold(nid, note, rec, false);
-        records.set(nid, rec);
-        note.show();
-        reposted++;
-      } catch { /* skip this one */ }
+      if (repost(nid, rec)) reposted++;
     }
     persist();
     return { adopted, reposted };
@@ -496,19 +512,4 @@ export function createDesktopAttention(deps) {
   }
 
   return { notify, withdraw, requestAttention, setBadge, settle, adoptDelivered, deliveryStatus, test, keptCount: () => kept.size };
-}
-
-// Renderer ids restart at one in every account. Only the posting page can
-// answer, even when another account is in front. Never switch or focus it.
-export function deliverBannerAction(pages, id, action, target, origin) {
-  if (action !== "deny" || !origin) return;
-  const page = pages?.contentsFor(origin);
-  if (!page || page.isDestroyed()) return;
-  const send = () => {
-    if (!page.isDestroyed() && pages.contentsFor(origin) === page) {
-      page.send("desktop:notification-action", id, action, target);
-    }
-  };
-  if (page.isLoadingMainFrame()) page.once("did-stop-loading", send);
-  else send();
 }

@@ -465,23 +465,28 @@ test("the delivery probe reports delivered or not-delivered from Notification Ce
 });
 
 test("a Windows action reaches only the posting account even while its page loads", async () => {
-  const { deliverBannerAction } = await import("./desktop-attention.mjs");
+  const { EventEmitter } = await import("node:events");
+  const { createBannerDelivery } = await import("./banner-delivery.mjs");
   const sent = [];
-  let loaded;
-  const page = {
-    isDestroyed: () => false,
-    isLoadingMainFrame: () => true,
-    once: (event, cb) => { assert.equal(event, "did-stop-loading"); loaded = cb; },
-    send: (...args) => sent.push(args),
-  };
-  const pages = { contentsFor: (origin) => origin === "posting" ? page : null };
+  const origin = "https://posting.example";
+  const frame = { url: origin, send: (...args) => sent.push(args) };
+  const page = { isDestroyed: () => false, mainFrame: frame };
+  const pages = { homeOrigin: () => origin, originOf: () => origin, contentsFor: key => key === origin ? page : null };
+  const ipc = new EventEmitter();
+  const delivery = createBannerDelivery({ ipc, pages: () => pages, allowed: () => true });
   const target = { threadId: "thread", requestId: "request" };
-  deliverBannerAction(pages, "notice", "deny", target, "posting");
+  const deny = () => delivery.deliver("notice", "deny", target, origin, new AbortController().signal);
+  const event = { sender: page, senderFrame: frame };
+  const first = deny();
   assert.deepEqual(sent, []);
-  loaded();
-  assert.deepEqual(sent, [["desktop:notification-action", "notice", "deny", target]]);
-  deliverBannerAction(pages, "notice", "deny", target, "posting");
+  ipc.emit("desktop:notification-ready", event, true);
+  assert.deepEqual(sent, [["desktop:notification-action", "notice", "deny", target, 1]]);
+  ipc.emit("desktop:notification-received", event, 1);
+  assert.equal(await first, true);
+  ipc.emit("desktop:notification-ready", event, false);
+  const second = deny();
   pages.contentsFor = () => null;
-  loaded();
+  ipc.emit("desktop:notification-ready", event, true);
+  assert.equal(await second, false);
   assert.equal(sent.length, 1);
 });

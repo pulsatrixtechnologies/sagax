@@ -2,8 +2,11 @@
 // shows the page already open, never loads it again, keeps each account on
 // its own page, and closes only the page of the account that goes.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
+import { createDesktopAttention } from "./desktop-attention.mjs";
+import { createBannerDelivery } from "./banner-delivery.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 
 const PERSONAL = "http://127.0.0.1:8799";
@@ -196,4 +199,112 @@ test("only the account root reuses the page without navigating", () => {
   assert.equal(isAccountHome(ORG + "/settings", ORG), false);
   assert.equal(isAccountHome(ORG + "/?join=demo", ORG), false);
   assert.equal(isAccountHome(PERSONAL, ORG), false);
+});
+
+async function restoredDeny(scenario, timeoutMs) {
+  const f = fixture({ maxPages: 3 });
+  const ipc = new EventEmitter();
+  let pages = scenario === "early" ? null : f.pages;
+  f.pages.show(PERSONAL);
+  if (scenario === "evicted") {
+    f.pages.show(ORG);
+    f.pages.show(OTHER);
+    f.pages.show("https://fourth.example.test");
+  }
+  assert.equal(f.pages.contentsFor(ORG), null);
+  const active = f.pages.activeContents();
+  const visible = f.visible();
+  const notes = [];
+  class Note extends EventEmitter {
+    static async getHistory() { return []; }
+    show() { notes.push(this); }
+  }
+  const target = { threadId: "thread", requestId: "request" };
+  let records = { notice: { id: "n1", origin: ORG, title: "Review", target,
+    actions: [{ type: "button", text: "Deny" }], withdrawKey: "request" } };
+  const bundles = [];
+  const delivery = createBannerDelivery({
+    ipc, pages: () => pages, allowed: origin => origin === ORG, timeoutMs,
+    syncBundle: () => bundles.push([...delivery.loading]),
+  });
+  const attention = createDesktopAttention({
+    platform: "darwin", Notification: Note, getWindow: () => f.win,
+    store: { read: () => ({ records }), write: (value) => { records = value.records; } },
+    onAction: delivery.deliver,
+  });
+  await attention.adoptDelivered();
+  notes[0].emit("action", null, 0);
+  notes[0].emit("close");
+  assert.ok(records.notice, "keep the record until the posting page receives Deny");
+  pages = f.pages;
+  delivery.resume();
+  return { f, pages, bundles, active, visible, ipc, notes, target, attention, record: () => records.notice };
+}
+
+for (const scenario of ["restored", "evicted", "early"]) {
+  test(`Deny waits for the posting account without switching (${scenario})`, async () => {
+    const { f, pages, bundles, active, visible, ipc, target, record } = await restoredDeny(scenario);
+    const page = pages.contentsFor(ORG);
+    assert.ok(page);
+    assert.equal(page.focused, 0);
+    assert.equal(pages.activeContents(), active);
+    assert.deepEqual(f.visible(), visible);
+    assert.ok(pages.openOrigins().length <= 3);
+    const sent = [];
+    page.mainFrame = { url: ORG, send: (...args) => sent.push(args) };
+    const event = { sender: page, senderFrame: page.mainFrame };
+    ipc.emit("desktop:notification-ready", event, true);
+    assert.deepEqual(sent[0].slice(0, 4), ["desktop:notification-action", "n1", "deny", target]);
+    assert.deepEqual(bundles, [[ORG]]);
+    active.mainFrame = { url: pages.activeOrigin() };
+    ipc.emit("desktop:notification-received", { sender: active, senderFrame: active.mainFrame }, sent[0][4]);
+    await Promise.resolve();
+    assert.ok(record());
+    ipc.emit("desktop:notification-received", event, sent[0][4]);
+    assert.deepEqual(bundles, [[ORG], []]);
+    await Promise.resolve();
+    assert.equal(record(), undefined);
+  });
+}
+
+test("a failed handoff restores the banner, and a second tap can deliver it", async () => {
+  const { pages, ipc, notes, record } = await restoredDeny("restored");
+  const page = pages.contentsFor(ORG);
+  page.mainFrame = { url: ORG, send: () => { throw new Error("frame gone"); } };
+  const event = { sender: page, senderFrame: page.mainFrame };
+  ipc.emit("desktop:notification-ready", event, true);
+  await Promise.resolve();
+  assert.equal(notes.length, 2);
+  assert.ok(record());
+  page.mainFrame.send = (_channel, _id, _action, _target, key) => ipc.emit("desktop:notification-received", event, key);
+  notes[1].emit("action", null, 0);
+  await Promise.resolve();
+  assert.equal(record(), undefined);
+});
+
+test("a page that never subscribes gets a visible retry, not a late denial", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pages, ipc, notes, record } = await restoredDeny("restored", 100);
+  t.mock.timers.tick(100);
+  await Promise.resolve();
+  assert.equal(notes.length, 2);
+  assert.ok(record());
+  const page = pages.contentsFor(ORG);
+  let sends = 0;
+  page.mainFrame = { url: ORG, send: () => { sends++; } };
+  ipc.emit("desktop:notification-ready", { sender: page, senderFrame: page.mainFrame }, true);
+  assert.equal(sends, 0);
+});
+
+test("withdrawal cancels a pending Deny without reposting it", async () => {
+  const { pages, ipc, attention, notes, record } = await restoredDeny("restored");
+  attention.withdraw("request");
+  const page = pages.contentsFor(ORG);
+  let sends = 0;
+  page.mainFrame = { url: ORG, send: () => { sends++; } };
+  ipc.emit("desktop:notification-ready", { sender: page, senderFrame: page.mainFrame }, true);
+  await Promise.resolve();
+  assert.equal(sends, 0);
+  assert.equal(notes.length, 1);
+  assert.equal(record(), undefined);
 });

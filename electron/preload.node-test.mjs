@@ -12,6 +12,7 @@ const listeners = new Map(); // channel -> Set<handler>
 const exposed = { name: null, api: null };
 const invocations = [];
 const syncCalls = [];
+const messages = [];
 const fakeIpcRenderer = {
   on: (channel, handler) => {
     if (!listeners.has(channel)) listeners.set(channel, new Set());
@@ -21,7 +22,7 @@ const fakeIpcRenderer = {
     listeners.get(channel)?.delete(handler);
   },
   invoke: async (...args) => { invocations.push(args); },
-  send: () => undefined,
+  send: (...args) => messages.push(args),
   sendSync: (channel) => {
     syncCalls.push(channel);
     return channel === "desktop-language:get" ? "fr" : undefined;
@@ -230,11 +231,17 @@ test("desktop retries pass the requested delay to main", async () => {
 
 test("the banner bridge forwards only Deny and detaches its listener", () => {
   const received = [];
+  const start = messages.length;
   const stop = exposed.api.onNotificationAction((...args) => received.push(args));
   const target = { threadId: "thread", requestId: "request" };
   emit("desktop:notification-action", "notice", "allow", target);
-  emit("desktop:notification-action", "notice", "deny", target);
+  emit("desktop:notification-action", "notice", "deny", target, 42);
   stop();
   emit("desktop:notification-action", "notice", "deny", target);
   assert.deepEqual(received, [["notice", "deny", target]]);
+  assert.deepEqual(messages.slice(start), [
+    ["desktop:notification-ready", true],
+    ["desktop:notification-received", 42],
+    ["desktop:notification-ready", false],
+  ]);
 });

@@ -542,13 +542,18 @@ const bridge = {
   },
   /** The banner's Deny button. Allow is not forwarded. The window stays put. */
   onNotificationAction: (cb) => {
-    const listener = (_event, id, action, target) => {
+    const listener = (_event, id, action, target, key) => {
       if (typeof id === "string" && action === "deny") {
         cb(id, "deny", target && typeof target === "object" ? target : null);
+        ipcRenderer.send("desktop:notification-received", key);
       }
     };
     ipcRenderer.on("desktop:notification-action", listener);
-    return () => ipcRenderer.removeListener("desktop:notification-action", listener);
+    ipcRenderer.send("desktop:notification-ready", true);
+    return () => {
+      ipcRenderer.removeListener("desktop:notification-action", listener);
+      ipcRenderer.send("desktop:notification-ready", false);
+    };
   },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
   setBotRoster: (roster, quick, primaryIcon) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick, primaryIcon),

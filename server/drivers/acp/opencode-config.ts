@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 // The OpenCode configuration Sagax writes into a turn's environment, kept
 // out of opencode-go.ts (which sits at its size ceiling).
 /** JSON with comments and trailing commas, as OpenCode reads its config. */
@@ -35,12 +37,24 @@ export function parseOpenCodeConfigContent(raw: string | undefined): Record<stri
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
 }
 
+// OpenCode uses the last matching rule. Move an existing deny past any later allows.
+function withFinalDeny(entries: unknown, action: string, resource: string): unknown[] {
+  const deny = { action, resource, effect: "deny" };
+  const rules = Array.isArray(entries) ? entries : [];
+  return [...rules.filter((rule) => !isDeepStrictEqual(rule, deny)), deny];
+}
+
 /** OpenCode 2.6.4 turns on built-in `automation` tools, `/automation` and its
  * scheduler lease unless `automations` is false in OPENCODE_CONFIG_CONTENT;
  * 2.0.14 ignores unknown keys, while 1.x rejects them, so a 1.x installation
  * is left untouched. */
-export function disableOpenCodeAutomations(env: Record<string, string | undefined>): void {
+export function configureOpenCodeV2(env: Record<string, string | undefined>, denyBackgroundSubagents = false): void {
   const config = parseOpenCodeConfigContent(env.OPENCODE_CONFIG_CONTENT);
   if (!config) return;
+  // Background reports arrive after the ACP turn ends, when the chat no longer receives updates.
+  if (denyBackgroundSubagents) {
+    config.permissions = withFinalDeny(config.permissions, "subagent", "*");
+    config.policies = withFinalDeny(config.policies, "tool.use", "subagent:*");
+  }
   env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...config, automations: false });
 }

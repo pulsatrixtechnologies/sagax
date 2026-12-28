@@ -42,7 +42,7 @@ import { Copy, Ellipsis, Reply, Smile, SmilePlus } from "lucide-react";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
-import { copyText } from "@/lib/copy-text";
+import { copyText, type CopyResult } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { trackAnswerCopied } from "@/lib/insights";
 import { BAR_REACTIONS } from "../../shared/reactions";
@@ -302,7 +302,10 @@ export function MessageHoverActions({
     moveFocus(event, popupRef.current);
   };
 
-  const copied = (key: "chat.copyMessageDone" | "chat.copyRequestIdDone") => setAnnounce(t(key));
+  const noteCopy = (result: CopyResult, done: "chat.copyMessageDone" | "chat.copyRequestIdDone") => {
+    if (result === "copied") setAnnounce(t(done));
+    else if (result === "failed") setAnnounce(t("chat.copyMessageFailed"));
+  };
   const replyIcon = <Reply {...HOVER_ICON} aria-hidden="true" className={cn(mirrored && "-scale-x-100")} />;
 
   return (
@@ -424,10 +427,9 @@ export function MessageHoverActions({
                 icon={<Copy {...HOVER_ICON} />}
                 onSelect={() => {
                   void copyText(copy).then((result) => {
-                    if (result !== "copied") return;
-                    copied("chat.copyMessageDone");
+                    noteCopy(result, "chat.copyMessageDone");
                     // An answer copied: the count only, never the text.
-                    if (side === "bot") trackAnswerCopied();
+                    if (result === "copied" && side === "bot") trackAnswerCopied();
                   });
                 }}
               />
@@ -437,7 +439,7 @@ export function MessageHoverActions({
                 label={t("chat.copyRequestId")}
                 icon={<Copy {...HOVER_ICON} />}
                 onSelect={() => {
-                  void copyText(requestId).then((result) => { if (result === "copied") copied("chat.copyRequestIdDone"); });
+                  void copyText(requestId).then((result) => noteCopy(result, "chat.copyRequestIdDone"));
                 }}
               />
             )}

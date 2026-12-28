@@ -11757,11 +11757,11 @@ function contentOwnerOf(threadId: string): { owner: string; confidential: boolea
 const store = new Store(
   () => bootSelection,
   (selection) => withNewBotEffort(selection, cfg.newBotDefaults?.profile.modelSelection?.effort, registry.get(selection.instanceId)?.adapter.capabilities.effortLevels),
-  newBotApprovalMode,
-  newBotGreetingLanguage,
+  newBotApprovalMode, newBotGreetingLanguage,
   true,
 );
 storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
+if (utilityParentPort) store.watchBotWork(active => postDesktopPrivateMessage({ type: "sagax:bot-work", active }));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
@@ -17556,11 +17556,9 @@ bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
   limitFailover.observePeer(event);
-  if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
-  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
-  else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
-  else if (event.type === "turn.wait_ended") watchdog.setWaitingOnComputer(event.threadId, false);
-  else if (event.type === "turn.completed") {
+  // One answered card must not restart the silence limit while another card of this turn is still open.
+  if (watchdog.noteWait(event)) return;
+  if (event.type === "turn.completed") {
     watchdog.settle(event.threadId);
     revokeInternalCapabilityForProviderEvent(event);
     completeDirectFollowup(event, getLeafHost());
@@ -17931,7 +17929,7 @@ const skillReview = createSkillReview({
   transcript: (botId, threadId) => {
     const owned = connectorThread(botId, threadId);
     if (!owned || selfApplyBlocked(threadId) || store.isConfidentialThread(threadId)) return null;
-    return { messages: store.activePath(threadId), room: Boolean(owned.group) };
+    return { messages: store.activePath(threadId), room: Boolean(owned.group), narrowerRoom: Boolean(owned.group && !roomFeedsBot(owned.group, owned.bot)) };
   },
   skills: (botId) => listSkills(botId).map((skill) => ({
     name: skill.name,

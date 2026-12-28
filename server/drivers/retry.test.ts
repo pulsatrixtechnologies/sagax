@@ -173,6 +173,25 @@ describe("classifyError", () => {
     });
   });
 
+  it.each([
+    "upstream HTTP 404: The model `gpt-5` does not exist or you do not have access to it. (model_not_found)",
+    "upstream HTTP 400: Unknown model gpt-5 (model_not_found)",
+  ])("classes a refusal that carries model_not_found on HTTP 400 or 404 as an unknown model: %s", (text) => {
+    expect(classifyError({ text })).toEqual({ transient: false, reason: "unknown_model" });
+  });
+
+  it.each([
+    ["upstream HTTP 503: No available channel for model gpt-5.6-sol under group default (model_not_found)", "server_error"],
+    ["upstream HTTP 429: The upstream load is saturated (model_not_found)", "rate_limited"],
+  ])("keeps retrying a gateway that sends model_not_found while its model is only busy: %s", (text, reason) => {
+    expect(classifyError({ text })).toEqual({ transient: true, reason });
+  });
+
+  it("treats the shut-down sentence as final, the same as an unknown model", () => {
+    expect(classifyError({ text: "OpenAI has shut down the model gpt-5, so this bot can't answer with it. OpenAI names gpt-6.2-sol as its replacement." }))
+      .toEqual({ transient: false, reason: "unknown_model" });
+  });
+
   it("never retries a model the engine has no route to (upstream #5460)", () => {
     const noRoute = "Internal error: Unsupported package for ollama-cloud/deepseek-v4.1-flash:1017: no package for this model "
       + "(session/prompt, service: session, provider.no-route)";

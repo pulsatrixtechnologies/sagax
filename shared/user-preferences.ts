@@ -12,6 +12,7 @@
 // (openmausbot.remote-voice.v1), the settings cards left open, caches and
 // credentials.
 
+export const DOCK_QUESTIONS_KEY = "sagax.dockQuestions.v1";
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
@@ -159,6 +160,8 @@ export const USER_PREFERENCE_KEYS = [
   // the pending approval's line over the composer (#9889)
   "sagax.approvalLine.v1",
   "sagax.approvalLine.position.v1",
+  // Dock waiting questions above the message bar or leave them in the conversation.
+  DOCK_QUESTIONS_KEY,
   // the round "jump to latest" button (#9901)
   "sagax.jumpLatest.v1",
   "sagax.jumpLatest.position.v1",

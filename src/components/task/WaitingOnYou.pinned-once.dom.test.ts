@@ -99,3 +99,23 @@ describe("WaitingOnYou leaves to the pinned card what it holds (#4204)", () => {
     flushSync(() => other.set(new Set()));
   });
 });
+
+it("gives an inline question to its loaded topic once, even beside a task head", async () => {
+  const { pinnedItemsFrom, useQuestionRows } = await import("@/lib/pinned-waiting");
+  const hold = createPinnedHold();
+  const ask = question("q1");
+  hold.setQuestions(pinnedItemsFrom([], "old", [ask]).filter(item => item.kind === "question"));
+  function Rows({ earlier }: { earlier: boolean }) {
+    const { messages } = useQuestionRows(earlier ? [ask] : [], !earlier);
+    return createElement("div", { "data-topic": earlier ? "old" : "live" }, messages.map(row => row.id));
+  }
+  const view = (earlier: boolean) => head(node => createElement(PinnedHoldContext, { value: hold },
+    earlier && createElement(Rows, { earlier: true }), createElement(Rows, { earlier: false }), node));
+  view(true);
+  expect(host.querySelector('[data-topic="old"]')?.textContent).toBe("q1");
+  expect(host.querySelector('[data-topic="live"]')?.textContent).toBe("");
+  expect(drawn().sort()).toEqual(["a1", "q2"]);
+  view(false);
+  expect(host.querySelector('[data-topic="live"]')?.textContent).toBe("q1");
+  expect(drawn().sort()).toEqual(["a1", "q2"]);
+});

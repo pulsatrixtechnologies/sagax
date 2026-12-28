@@ -18,13 +18,6 @@ Nested `AGENTS.md` wins in its directory.
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
-## Desktop freezes (#11207)
-
-While a desktop window has focus, electron/diagnostics.mjs samples the main
-loop every second. The existing desktop log timestamps recovery and records
-the delay and CPU time in milliseconds. Lock and sleep pause sampling.
-Test with electron/desktop-stalls.test.mjs.
-
 ## Where work goes
 
 - All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.

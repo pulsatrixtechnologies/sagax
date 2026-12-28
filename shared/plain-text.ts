@@ -286,10 +286,22 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
-/** Read document links even in older titles clipped mid-address. Leave
- * unrelated text alone: a numbered title or an API path can be intentional. */
+// Quoted code and image markup stay as typed; the address may sit in angle
+// brackets (what a paste over words with parentheses writes) or hold one
+// balanced pair of its own.
+const WEB_LINK = /`[^`]*`|(?<!!)\[((?:\\.|[^\\[\]])+)\]\((?:<https?:\/\/[^<>\s]+>|https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[ \t]+"[^"]*")?\)/gi;
+
+/** Chat text whose web links read as their labels, everything else as typed:
+ * for the places that show a person's words without drawing links. */
+export function webLinksAsLabels(text: string): string {
+  return text.replace(WEB_LINK, (run: string, label?: string) => label === undefined ? run : label.replace(/\\(.)/g, "$1"));
+}
+
+/** A title reads a web link as its label, and a document link too, even in
+ * older titles clipped mid-address. Leave unrelated text alone: a numbered
+ * title or an API path can be intentional. */
 export function plainTopicTitle(title: string): string {
-  return title
+  return webLinksAsLabels(title)
     .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
       (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
     .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")

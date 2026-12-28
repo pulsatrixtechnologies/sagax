@@ -385,6 +385,15 @@ describe("search and recall over sealed rows", () => {
     insertMessage("a", msg("m4", "café crème", { at: 4, role: "bot", kind: "digest" }));
   });
 
+  it("shows a sealed row's words, never its Markdown (#11262)", () => {
+    insertMessage("a", msg("m5", "keyboard only [guide](https://example.test/keys) **now**", { at: 5 }));
+    const [hit] = searchMessages("keyboard only");
+    expect(hit?.snippet).toBe("keyboard only guide now");
+    expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("keyboard only");
+    // a match in the address alone still finds the message, and marks no words
+    expect(searchMessages("example.test/keys")).toMatchObject([{ messageId: "m5", snippet: "keyboard only guide now", matchLength: 0 }]);
+  });
+
   it("finds substrings (text, tool names, short needles) the same way, in the worker too", async () => {
     expect(searchMessages("hello").map((hit) => hit.messageId)).toEqual(["m2", "m1"]);
     expect(searchMessages("10%_\\").map((hit) => hit.messageId)).toEqual(["m1"]);

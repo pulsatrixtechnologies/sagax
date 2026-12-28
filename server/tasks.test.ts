@@ -4,6 +4,7 @@
 // transcript AND its own provider session. If resume cursors leaked
 // between tasks, a "fresh" task would silently resume the previous
 // conversation, which is the exact thing tasks exist to prevent.
+import { copiedThreadUrl, serializeThreadRefs, splitThreadRefsForDisplay, threadTokenFromPaste } from "../src/lib/thread-refs.ts";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -175,6 +176,30 @@ describe("tasks", () => {
     expect(Buffer.from(clipped).toString("utf8")).toBe(clipped);
     expect(clipped.endsWith("…")).toBe(true);
     expect(clipped.includes("\uFFFD")).toBe(false);
+  });
+
+  it("keeps a thread link whole when the thread was named by a pasted web link (#11262)", async () => {
+    const { store } = await freshStore();
+    const said = "see the [docs](https://example.com/guide) today";
+    const bot = store.createBot();
+    const task = store.createTask(bot.id)!;
+    const room = store.createGroup("Nimbus", [bot.id]);
+    const titles = [
+      store.titleTaskFromFirstMessage(bot.id, said, task.threadId)!.title,
+      store.titleGroupTaskFromFirstMessage(room.id, said, store.createGroupTask(room.id)!.threadId)!.title,
+    ];
+    expect(titles).toEqual(["see the docs today", "see the docs today"]);
+
+    // copy the thread's link, paste it over a word, send, read the bubble
+    const threads = [{ botId: bot.id, botName: bot.name, threadId: task.threadId, title: titles[0]! }];
+    const { token } = threadTokenFromPaste(copiedThreadUrl(threads[0]!), threads, bot.id)!;
+    expect(token).toBe("#see the docs today");
+    const sent = serializeThreadRefs(`compare with ${token} one`, threads, bot.id);
+    expect(splitThreadRefsForDisplay(sent, threads, bot.id)).toEqual([
+      { text: "compare with " },
+      { text: "see the docs today", ref: expect.objectContaining({ threadId: task.threadId }) },
+      { text: " one" },
+    ]);
   });
 
   it("returns the task it named, so a caller knows which title it may replace", async () => {

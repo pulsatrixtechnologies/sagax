@@ -183,11 +183,13 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
     from_name: string | null;
     webhook_post: number | null;
   }>;
-  // #10224: a snippet reads as words, never as Markdown marks or a raw
-  // attachment tag; the SQL match ran on the stored text, the snippet re-finds
-  // the needle inside the words it becomes.
-  return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : markdownToPlainText(row.text ?? "", { attachmentLabels: serverAttachmentLabels() }), needle));
+  return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : wordsOf(row.text ?? ""), needle));
 }
+
+/** #10224: a snippet reads as words, never as Markdown marks or a raw
+ * attachment tag; the match ran on the stored text, the snippet re-finds the
+ * needle inside the words it becomes. Plain and sealed rows read the same. */
+const wordsOf = (text: string): string => markdownToPlainText(text, { attachmentLabels: serverAttachmentLabels() });
 
 interface HitRow {
   thread_id: string;
@@ -263,7 +265,7 @@ function sealedHits(database: DatabaseSync, needle: string, limit: number, threa
     catch (error) { if (error instanceof ContentSealError || error instanceof SyntaxError) continue; throw error; }
     const haystack = row.kind === "activity" ? (typeof message.tool?.name === "string" ? message.tool.name : "") : (typeof message.text === "string" ? message.text : "");
     if (!haystack.toLowerCase().includes(needle)) continue;
-    out.push(hitOf(row, haystack, needle));
+    out.push(hitOf(row, row.kind === "activity" ? haystack : wordsOf(haystack), needle));
     if (out.length >= limit) break;
   }
   return out;

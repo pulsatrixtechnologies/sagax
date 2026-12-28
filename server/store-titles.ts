@@ -20,11 +20,12 @@ const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
 /** A task's name, taken from the first thing you asked it to do. */
 export function titleFromMessage(text: string): string {
   // Redact before cutting: a key cut short no longer looks like a key, and
-  // its start would stay in the title (and in every copy of it).
+  // its start would stay in the title (and in every copy of it). Links read as
+  // their labels first: a mask inside an address would break the link apart.
   const lines = text.trim().split("\n");
   // A message that opens with a paste is named by the pasted text, not the wrapper the composer puts around it.
   const opensWithPaste = PASTE_WRAPPER_LINE.test(lines[0]!) && /<\/pasted-text>/i.test(text);
-  const line = plainTopicTitle(redactSecretsInText(opensWithPaste ? firstPastedLine(lines) : lines[0]!.trim()));
+  const line = redactSecretsInText(plainTopicTitle(opensWithPaste ? firstPastedLine(lines) : lines[0]!));
   return line.length > 48 ? `${toolResultPrefix(line, 47)}…` : line || UNTITLED_TASK;
 }
 

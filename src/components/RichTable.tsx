@@ -47,18 +47,52 @@ export function tableRowLabel(count: number): string {
   return one ? t("rich.table.rowsOne", { count }) : t("rich.table.rows", { count });
 }
 
+// Extend the sticky band to the bottom of the row cut by the tools (#11005).
+// Read the spacer, whose height stays fixed even when the band grows.
+function coverCutRow(scroller: HTMLElement, focused?: Element) {
+  const table = scroller.querySelector("table");
+  const head = table?.tHead;
+  const title = head?.rows[0]?.cells[0];
+  const rows = table?.tBodies[0]?.rows;
+  if (!head || !title || !rows) return;
+  const room = parseFloat(getComputedStyle(head, "::after").height);
+  let extra = 0;
+  if (room && scroller.scrollTop > 0) {
+    const edge = title.getBoundingClientRect().bottom + room;
+    // The browser scrolls the link into view, but its row may still start
+    // under the band. Align it only on focus so wheel scrolling stays free.
+    const target = focused?.closest("tbody tr")?.getBoundingClientRect();
+    if (target && target.top < edge) {
+      scroller.scrollTop += Math.floor(target.top - edge);
+    }
+    // Rows can wrap. Find the first bottom past the edge without measuring
+    // every row on each scroll.
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (rows[mid]!.getBoundingClientRect().bottom <= edge) low = mid + 1;
+      else high = mid;
+    }
+    const rect = rows[low]?.getBoundingClientRect();
+    if (rect && rect.top < edge) extra = rect.bottom - edge;
+  }
+  head.style.setProperty("--table-row-cover", `${extra}px`);
+}
+
 /** Horizontal edge fade while a table scrolls inside a bubble: left once
  * scrolled, right while more columns remain. */
-function useTableScrollFade() {
+function useTableScrollFade(coverRows: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
+    if (coverRows) coverCutRow(el);
     const left = el.scrollLeft > 1;
     const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-  }, []);
+  }, [coverRows]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -221,12 +255,13 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const { draft } = useUiCustomize();
   const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
-  const scroll = useTableScrollFade();
   // The floating tools sit under the column titles, however tall they are.
   const headRow = useRef<HTMLTableRowElement>(null);
   // Keep rows still between pressing a link and releasing it, even though
   // the empty filter loses focus on pointer down (#10175).
   const [toolsPinned, setToolsPinned] = useState(false);
+  const coverRows = revealTools && (toolsPinned || !!query.trim());
+  const scroll = useTableScrollFade(coverRows);
   const [headHeight, setHeadHeight] = useState(0);
   useEffect(() => {
     const row = headRow.current;
@@ -347,6 +382,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           data-overflow-left={scroll.edges.left ? "" : undefined}
           data-overflow-right={scroll.edges.right ? "" : undefined}
           onScroll={scroll.onScroll}
+          onFocus={coverRows ? (event) => coverCutRow(event.currentTarget, event.target) : undefined}
           className={cn("overflow-auto overscroll-x-contain", large ? "max-h-[calc(94dvh-10rem)]" : long ? "max-h-[min(70vh,34rem)]" : undefined)}
           tabIndex={0}
           role="region"

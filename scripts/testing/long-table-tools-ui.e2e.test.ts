@@ -57,7 +57,7 @@ function measure(table: HTMLElement) {
     const rect = row.getBoundingClientRect();
     // One pixel is the shared collapsed rule, counted in both rows. A real
     // fragment (the link underline, the rest of the row) is taller.
-    return rect.height > 0 && rect.top < bandBottom - 2 && rect.bottom > bandBottom + 2;
+    return rect.height > 0 && rect.top < bandBottom - 0.5 && rect.bottom > bandBottom + 0.5;
   }).map((row) => (row.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40));
   const below = [...table.querySelectorAll("tbody a")].filter((link) => {
     const rect = link.getBoundingClientRect();
@@ -122,7 +122,7 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }, top);
   };
   const check = async (label: string) => {
-    for (const top of [0, 600, 100_000]) {
+    for (const top of [0, 1, 580, 600, 614, 615, 616, 100_000]) {
       await scrollTo(top);
       const state = await table().evaluate(measure);
       if (outDir) {
@@ -152,6 +152,12 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     await page.mouse.move(0, 0);
     expect(await table().getAttribute("data-filtered")).toBe("");
     await check("filtered");
+    // The link itself can fit below the tools while its row is still cut.
+    await scrollTo(580);
+    const cut = table().getByRole("link", { name: "Ticket 15", exact: true });
+    await cut.focus();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect((await cut.boundingBox())!.y).toBeGreaterThanOrEqual((await table().evaluate(measure)).bandBottom - 0.5);
     // a link reached from the keyboard, going up, stops below the tools
     await scrollTo(100_000);
     const link = table().getByRole("link", { name: "Ticket 20", exact: true });

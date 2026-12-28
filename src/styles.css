@@ -7544,7 +7544,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       height: 38px;
     }
     /* A long table scrolls under its sticky titles: the same room hangs
-       from them, so no row ever passes under the tools. */
+       from them, so no row ever passes under the tools. A cut row's own
+       bottom (its underline and its rule) is still part of that room. */
     &:not(:has(.ui-movable))[data-tools-pinned],
     &[data-filtered] {
       & [data-block-title]::after {
@@ -7552,7 +7553,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
         position: absolute;
         top: 100%;
         inset-inline: 0;
-        height: 38px;
+        height: calc(38px + var(--table-row-cover, 0px));
         background: var(--color-panel);
       }
       /* A focused link scrolls to below that room, not under it. */

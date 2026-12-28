@@ -33,7 +33,8 @@ async function openPdf() {
   await act(async () => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null,
     createElement(PdfViewer, { path: "sample.pdf", name: "sample.pdf", message: { threadId: "chat", messageId: "file" }, returnFocus: null, onClose: () => {} }),
   ))));
-  await vi.waitFor(() => expect(document.querySelector("[data-pdf-page]")).toBeTruthy());
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(document.querySelector("[data-pdf-page]")).toBeTruthy();
 }
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -52,9 +53,14 @@ it("prints the whole file on demand and releases it on close", async () => {
   expect(create).not.toHaveBeenCalled();
   await act(async () => printButton()!.click());
   const frame = document.querySelector<HTMLIFrameElement>('iframe[src="blob:sample"]')!;
-  const print = vi.spyOn(frame.contentWindow!, "print").mockImplementation(() => {});
-  frame.dispatchEvent(new Event("load"));
+  // The DOM runner does not load native PDF frames.
+  const print = vi.fn();
+  Object.defineProperty(frame, "contentWindow", { value: { print } });
+  await act(async () => { frame.dispatchEvent(new Event("load")); });
   expect(print).toHaveBeenCalledOnce();
+  await act(async () => printButton()!.click());
+  expect(print).toHaveBeenCalledTimes(2);
+  expect(create).toHaveBeenCalledOnce();
   const blob = create.mock.calls[0]![0] as Blob;
   expect(blob.type).toBe("application/pdf");
   expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);

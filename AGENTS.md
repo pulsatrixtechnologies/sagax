@@ -59,6 +59,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Design
 
+- Print in the PDF viewer uses the whole document. Customize can hide or move the button (2026-12-27, #11187).
 - Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).

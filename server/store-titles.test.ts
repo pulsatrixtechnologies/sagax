@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addHeldSecretScrubber, HELD_SECRET_MASK, openValueAt } from "../shared/redact.ts";
+import { addHeldSecretScrubber, HELD_SECRET_MASK, mask, openValueAt } from "../shared/redact.ts";
 import { threadTitleFrom, titleFromLlm, titleFromMessage, UNTITLED_TASK } from "./store-titles.ts";
 import { noteFilledSecret, resetFilledSecrets } from "./vault/filled-secret-guard.ts";
 
@@ -95,8 +95,14 @@ describe("a secret in a long first line", () => {
     { name: "filled value", value: (n) => `Q${body(n)}Q`, filled: true },
   ];
 
-  /** What a title shows of `value`: each run of four of its characters. */
-  function shown(value: string, title: string): string[] {
+  /** The mark `mask` (shared/redact.ts) leaves for a value. */
+  const MASK_MARK = /«redacted \d+ chars»/g;
+
+  /** What a title shows of `value`: each run of four of its characters. A
+   * mask's own length is not one, even when its digits are in the value. */
+  function shown(value: string, titleWithMarks: string): string[] {
+    // A character no value holds keeps the two sides of a mark apart.
+    const title = titleWithMarks.replace(MASK_MARK, "\0");
     const found: string[] = [];
     for (let at = 0; at + 4 <= title.length; at++) if (value.includes(title.slice(at, at + 4))) found.push(title.slice(at, at + 4));
     return found;
@@ -113,6 +119,15 @@ describe("a secret in a long first line", () => {
       resetFilledSecrets();
     }
   }
+
+  it("does not read a mask's length as a piece of the value, and still sees one beside a mark", () => {
+    const value = "LLM|123456|" + body(2_334);
+    expect(mask(value)).toBe("«redacted 2345 chars»");
+    expect(shown(value, `word ${mask(value)} b`)).toEqual([]);
+    expect(shown(value, `${mask(value)}QZ7X`)).toEqual(["QZ7X"]);
+    expect(shown(value, `2345${mask(value)}`)).toEqual(["2345"]);
+    expect(shown(value, `12${mask(value)}34`)).toEqual([]);
+  });
 
   // A label is all a title shows of a link: a long address puts what follows
   // it at any place of the line and still in the title.

@@ -15108,7 +15108,7 @@
   "voiceProviders.none": "Ajoute une clé dans Fournisseurs, ou utilise une voix installée, pour choisir qui parle et qui écoute.",
   "voiceProviders.fallbackNote": "Seuls les fournisseurs dont tu as une clé sont proposés. Si l'un échoue ou atteint sa limite, un autre que tu as prend le relais tout seul, et l'onglet Événements de la conversation l'indique.",
   "voiceProviders.removeFillers": "Dictée sans mots de remplissage",
-  "voiceProviders.removeFillersHelp": "La dictée, les notes vocales et le mode vocal laissent tomber les sons d'hésitation comme « euh » et « um ».",
+  "voiceProviders.removeFillersHelp": "La dictée, les notes vocales et le mode vocal laissent tomber les sons d'hésitation comme « euh » et « heu ».",
   "voiceMode.keyLineProvider": "Voix : {provider} avec {key}",
   "voiceProviders.localDefault": "Par défaut",
   "voiceProviders.namedDefault": "{voice} (par défaut)",

@@ -965,6 +965,20 @@ describe("voice mode routes", () => {
     expect(stripped.body.text).toBe("Peux-tu regarder le billet de CONTOSO?");
   });
 
+  it.each([
+    { name: "a solo server, switch off", organization: false, query: "&removeFillers=0", kept: true },
+    { name: "a solo server, switch on", organization: false, query: "&removeFillers=1", kept: false },
+    { name: "a solo server, a client that says nothing", organization: false, query: "", kept: false },
+    { name: "an organization, off on this device before the sync", organization: true, query: "&removeFillers=0", saved: {}, kept: true },
+    { name: "an organization, on on this device before the sync", organization: true, query: "&removeFillers=1", saved: { removeFillers: false }, kept: false },
+  ])("follows the filler choice the request carries: $name", async ({ organization, query, saved, kept }) => {
+    const { call, xai } = harness({ organization, orgMeansForMembers: () => true, preference: () => saved });
+    xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });
+    const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=fr${query}`, raw: WAV, contentType: "audio/wav" });
+    expect(out.status).toBe(200);
+    expect(out.body.text).toBe(kept ? "Euh, peux-tu regarder le billet euh de CONTOSO?" : "Peux-tu regarder le billet de CONTOSO?");
+  });
+
   it("passes xAI's end of turn confidence to the page", () => {
     expect(listenTranscriptFrame({ text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 }))
       .toEqual({ type: "transcript", text: "euh", final: false, speechFinal: false, endOfTurnConfidence: 0.1 });

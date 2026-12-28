@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
 import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { backupTakesCall, voiceCallRoute, type CallVoiceRoute, type LocalCallRoute } from "../../../shared/voice-call-route";
+import { fillerQuery } from "../../../shared/voice-mode";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";
@@ -508,6 +509,8 @@ export async function transcribeVoiceClip(
   provider?: Exclude<VoiceSttChoice, "auto">,
 ) {
   const query = sttQuery(language, threadId, voiceLocale(), botId);
+  // #10569: a solo server holds no preference of the person
+  for (const [name, value] of Object.entries(fillerQuery(readVoiceModeSettings()))) query.set(name, value);
   if (provider) query.set("stt", provider);
   if (isCatalogVoiceProvider(provider)) query.set("localCall", "1");
   const controller = new AbortController();

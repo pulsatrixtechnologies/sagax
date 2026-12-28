@@ -175,6 +175,32 @@ it("toggles dictation without filler words in the synced voice preference, on th
   expect(container.querySelector('[data-row-id="dictationFillers"]')).toBeNull();
 });
 
+it("draws the filler row with the provider rows, never before them, and hides it when nothing hears (#10569)", async () => {
+  let answer!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://fixture.test");
+    if (url.pathname.endsWith("/status")) return new Promise<Response>((resolve) => { answer = resolve; });
+    return Response.json({ voices: [{ id: "ara", label: "Ara" }] });
+  }));
+  const row = () => container.querySelector('[data-row-id="dictationFillers"]');
+  act(() => root.render(createElement(VoiceProviderSettings, {})));
+  await flush();
+  expect(container.querySelector('[data-row-id="voiceProviders.backup"]')).not.toBeNull();
+  expect(row()).toBeNull();
+  answer(Response.json({ provider: "xai", available: true, tts: "xai", stt: "xai", providers: { tts: ["xai"], stt: ["xai"] } }));
+  await flush();
+  expect(select("voiceProviders.stt")).not.toBeNull();
+  expect(row()).not.toBeNull();
+
+  act(() => root.unmount());
+  root = createRoot(container);
+  act(() => root.render(createElement(VoiceProviderSettings, {})));
+  await flush();
+  answer(Response.json({ provider: "xai", available: false, providers: { tts: [], stt: [] } }));
+  await flush();
+  expect(row()).toBeNull();
+});
+
 it("changes only the bot without its own voice after the Settings default changes", async () => {
   localStorage.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify({ voice: "eve", speed: 1, language: "auto" }));
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {

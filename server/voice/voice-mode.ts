@@ -30,8 +30,8 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
-  keepsFillers,
-  stripFillers,
+  heardWords,
+  requestedFillers,
   sttRequest,
   ttsLanguage,
   type VoiceKeyInfo,
@@ -385,7 +385,7 @@ export async function resolveMeetingTranscriber(
         input: audio.byteLength,
         ...(provider !== "xai" ? { provider } : {}),
       });
-      return keepsFillers(preference) ? heard.text : stripFillers(heard.text);
+      return heardWords(preference, heard.text);
     },
   };
 }
@@ -1255,7 +1255,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     // the provider keeps fillers (filler_words); unless the person asked to
     // keep them (#10569), whoever reads this text does not need them
-    return json(res, 200, { text: keepsFillers(preference) ? heard.text : stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    return json(res, 200, { text: heardWords(requestedFillers(url.searchParams, preference), heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

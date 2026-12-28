@@ -19,6 +19,8 @@ import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { voiceErrorNote } from "@/lib/voice-mode/failure";
 import { openPreferredMicrophone } from "@/lib/audio-input";
 import { readDictationLanguage } from "@/lib/composer-voice";
+import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { heardWords } from "../../shared/voice-mode";
 
 export type DictationPhase = "idle" | "recording" | "processing";
 
@@ -28,6 +30,13 @@ export const DICTATION_FINAL_TIMEOUT_MS = 1_500;
 
 interface Microphone {
   stop: () => void;
+}
+
+/** The field with what was heard so far, by the person's filler choice
+ * (#10569): streamed words never pass the server's upload route, and the
+ * socket hands them over whole because a call's turn detector needs them. */
+function dictatedField(base: string, heard: string): string {
+  return joinDictated(base, heardWords(readVoiceModeSettings(), heard));
 }
 
 /** Opens the microphone: 16 kHz frames for xAI (`onFrame`), loudness for the bars. */
@@ -135,7 +144,7 @@ export function useComposerDictation({
     try {
       const heard = await transcriber.finishHeard();
       if (heard.failed) throw transcriber.uploadError ?? new Error(t("composer.dictation.failed"));
-      if (!discard.current) editRef.current(joinDictated(base.current, heard.text));
+      if (!discard.current) editRef.current(dictatedField(base.current, heard.text));
       // ids and milliseconds only, never the words
       console.info(`[dictation] words ready ${Math.round(performance.now() - stoppedAt)} ms after the stop (${transcriber.streaming ? "streaming" : "whole recording"})`);
     } catch (failure) {
@@ -161,7 +170,7 @@ export function useComposerDictation({
       return;
     }
     const offTranscript = bridge.onSpeechTranscript((line) => {
-      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, line.text));
+      if (typeof line.text === "string" && !discard.current) editRef.current(dictatedField(base.current, line.text));
     });
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {
       closeMic();
@@ -223,7 +232,7 @@ export function useComposerDictation({
     const transcriber = new LiveTranscriber({ botId, language: () => readDictationLanguage(), threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS });
     ears.current = transcriber;
     transcriber.onPartial((heard) => {
-      if (!discard.current && ears.current === transcriber) editRef.current(joinDictated(base.current, heard));
+      if (!discard.current && ears.current === transcriber) editRef.current(dictatedField(base.current, heard));
     });
     void transcriber.connect();
     transcriber.begin([]);

@@ -164,17 +164,33 @@ export function stripFillers(text: string): string {
   return out;
 }
 
-/** The person's synced voice preference (#10569): true when they asked to
- * keep the fillers of what dictation, voice notes and voice mode hand back.
+/** The person's voice preference (#10569): true when they asked to keep the
+ * fillers of what dictation, voice notes and voice mode hand back.
  * A malformed or absent preference removes them, as always. */
-export function keepsFillers(preference: unknown): boolean {
+function keepsFillers(preference: unknown): boolean {
   return recordOf(preference).removeFillers === false;
 }
 
-/** The heard words a call or a transcript sends on (#10569): without "euh" /
- * "um" unless the person's preference keeps them. */
-export function heardWords(settings: { removeFillers?: boolean }, text: string): string {
-  return keepsFillers(settings) ? text : stripFillers(text);
+/** The heard words dictation, a call or a transcript hands on (#10569):
+ * without "euh" / "um" unless the person's preference keeps them. The one
+ * place that decides; every path passes its words here. */
+export function heardWords(preference: unknown, text: string): string {
+  return keepsFillers(preference) ? text : stripFillers(text);
+}
+
+/** The filler choice as an upload's query says it. A solo server holds no
+ * preference of the person, so the page names it with each request. */
+export const REMOVE_FILLERS_PARAM = "removeFillers";
+
+export function fillerQuery(preference: unknown): Record<string, string> {
+  return { [REMOVE_FILLERS_PARAM]: keepsFillers(preference) ? "0" : "1" };
+}
+
+/** The preference `heardWords` reads for a request: its own choice, else
+ * (an older page, the phone) the synced one. */
+export function requestedFillers(query: URLSearchParams, saved: unknown): unknown {
+  const asked = query.get(REMOVE_FILLERS_PARAM);
+  return asked === "0" || asked === "1" ? { removeFillers: asked === "1" } : saved;
 }
 
 function recordOf(input: unknown): Record<string, unknown> {

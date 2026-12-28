@@ -1,9 +1,21 @@
 import type { BotActivity } from "../shared/wire.ts";
-import type { Store } from "./store.ts";
+
+interface WorkSource {
+  bots: readonly {
+    id: string;
+    tasks?: readonly { busy?: boolean; closedBy?: unknown; activity?: BotActivity }[];
+  }[];
+  onChange(listener: (change: { type: string }) => void): () => void;
+}
 
 /** Local desktop only. A waiting task can mask a working room in the
  * bot-wide badge, and routine tasks are deliberately absent from it. */
-export function watchBotWork(store: Store, rooms: ReadonlyMap<string, BotActivity>, busy: ReadonlySet<BotActivity>, report: (active: boolean) => void): () => void {
+export function watchBotWork(
+  store: WorkSource,
+  rooms: ReadonlyMap<string, BotActivity>,
+  busy: ReadonlySet<BotActivity>,
+  report: (active: boolean) => void,
+): () => void {
   const working = (activity?: BotActivity) =>
     activity !== undefined && activity !== "waiting-on-you" && busy.has(activity);
   let active = false;

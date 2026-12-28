@@ -8,7 +8,8 @@ import { readableError } from "@/lib/plain-error";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { viewerCan } from "@/lib/viewer";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId, viewerBotsReadOnly, viewerCan } from "@/lib/viewer";
 import type { SkillsLibrarySkillWire } from "../../../shared/wire";
 import { TAILSCALE_KEY, buildPluginItems, type PluginFilter, type PluginItem, type PluginTypeFilter } from "@/lib/plugins-model";
 import { readFeaturedCache, writeFeaturedCache } from "@/lib/featured-cache";
@@ -186,6 +187,9 @@ export function usePluginsPanelState() {
       setFeatured(next);
     })
     .catch(() => setFeatured((current) => current ?? [])), []);
+  const viewer = viewerActorId(state.config);
+  const skillBots = scope === "bot" || viewerBotsReadOnly(state.config) ? [] : state.bots.filter(bot =>
+    !bot.hidden && viewerOwnsBot(bot, viewer));
   const skillsRoute: "/api/me/skills-library" | "/api/skills-library" = scope === "me" ? "/api/me/skills-library" : "/api/skills-library";
   const skillsRouteRef = useRef(skillsRoute);
   skillsRouteRef.current = skillsRoute;
@@ -505,7 +509,7 @@ export function usePluginsPanelState() {
     marketError, setMarketError, marketNeedsToken, setMarketNeedsToken, panelNotice, setPanelNotice,
     workspaceMarkets, scopeBot, scopeBotId, setScopeChoice, scope, botView, personalView,
     scopedPluginView, scopedPluginTarget, scopedPluginName, setScopedPluginView, orgRevision, botCapabilities,
-    botBusy, setBotBusy, loadFeatured, skillsRoute, loadSkills, loadMarketplaces, loadBotView,
+    botBusy, setBotBusy, loadFeatured, skillBots, skillsRoute, loadSkills, loadMarketplaces, loadBotView,
     loadPersonalView, close, skillsLibraryOn, back, revealLater, shownMarketplaces, grokConfigured,
     tailscaleView, setTailscaleView, items, scopedItems, refreshAll, refreshing, chooseTab,
     kind, setKind, viewChosen, homeView: homeView.current,

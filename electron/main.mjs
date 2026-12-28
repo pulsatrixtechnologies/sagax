@@ -1056,10 +1056,7 @@ const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdate
 const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
 const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
-// Keep this computer awake for scheduled routines (electron/routine-wake.mjs):
-// the scheduler lives in the local server, which cannot run while the Mac
-// sleeps. One power assertion, held for the hour before a due routine and
-// while a run is in flight, plugged in only; the server says when.
+// Local bot activity arrives over private IPC. Poll the schedule separately.
 const routineWake = createRoutineWakeHold({
   fetchStatus: () => (serverReady
     ? fetch(`http://127.0.0.1:${SERVER_PORT}/api/routines/wake`, { signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit" })
@@ -1820,6 +1817,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   const portOpened = new Promise((resolve) => { resolvePortOpen = resolve; });
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
+    if (message?.type === "sagax:bot-work") return routineWake.setWorking(message.active === true);
     if (message?.type === "offline:submit") return void ownerIdentitySync.submit(message);
     // Only on this computer's own data folder: a named environment that
     // fails while it loads must still fail the boot, so startup falls back

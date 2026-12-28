@@ -487,11 +487,15 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
         .then(() => loadSkills(), (failure: unknown) => setPanelError(readableError(failure)))
         .finally(() => setSkillBusy(null));
     };
-    const where = scope === "bot" ? "bot" as const : skill.enabled ? everyone : noBot;
+    const assigned = new Set(skill.assignedBots?.map(bot => bot.id));
+    const recipients = s.skillBots.filter(bot => assigned.has(bot.id)).length;
+    const allAssigned = recipients === s.skillBots.length;
+    const where = scope === "bot" ? "bot" as const : !skill.enabled ? noBot
+      : reason || !skill.assignedBots ? everyone : whereLabel(recipients, s.skillBots.length);
     const skillUpdate = updateOf(updates.data, "skill", item.name, item.updateKey);
     return (
       <ItemTrailer update={rowUpdate("skill", item.name, undefined, item.updateKey)} name={item.name} where={where} whereKind={typeof where === "string" ? undefined : where.kind} on={skill.enabled} busy={skillBusy !== null} onToggle={reason ? undefined : flip} lockedReason={reason}
-        actions={{ ...detail, ...(skillUpdate?.canUpdate ? { update: () => void updates.update([skillUpdate.key]) } : {}), ...(reason || scope === "bot" ? {} : { allBots: () => flip(true), offEverywhere: () => flip(false) }) }} />
+        actions={{ ...detail, ...(skillUpdate?.canUpdate ? { update: () => void updates.update([skillUpdate.key]) } : {}), ...(reason || scope === "bot" ? {} : { allBots: allAssigned ? () => flip(true) : undefined, offEverywhere: () => flip(false) }) }} />
     );
   };
 

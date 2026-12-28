@@ -1382,7 +1382,7 @@
   "Email drafts": "botPanel.emailDrafts",
   "Enter an email address or a phone number.": "botPanel.recipients.invalid",
   "Idle Claude threads with a big context get one cache read every 50 minutes for the window set in Settings → Models.": "bot.keepWarm.help",
-  "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.": "settings.recovery.help",
+  "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed.": "settings.recovery.help",
   "It writes to these people and bots without a card. For anyone else, an approval card shows.": "botPanel.recipients.description",
   "Keep prompt cache warm": "bot.keepWarm.title",
   "Let this bot send voice notes": "botPanel.voice.notesAria",

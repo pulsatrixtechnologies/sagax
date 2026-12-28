@@ -52,6 +52,7 @@ describe("sending while a question waits", () => {
   };
 
   beforeEach(() => {
+    localStorage.setItem("sagax.dockQuestions.v1", "on");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
@@ -62,6 +63,7 @@ describe("sending while a question waits", () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem("sagax.dockQuestions.v1");
     // #10167: an unsent draft is kept per request; each test starts without one
     globalThis.sessionStorage?.clear();
     flushSync(() => root.unmount());

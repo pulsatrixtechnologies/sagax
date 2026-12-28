@@ -1006,6 +1006,7 @@ final class VoiceModeWireTests: XCTestCase {
 
 private final class VoiceStub: URLProtocol {
     static var requests: [(URLRequest, Data?)] = []
+    static var firstStatus: Int?
     static var status = 200
     static var headers: [String: String] = ["Content-Type": "application/json"]
     static var body = Data("{}".utf8)
@@ -1027,7 +1028,8 @@ private final class VoiceStub: URLProtocol {
             body = data
         }
         Self.requests.append((request, body))
-        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: Self.headers)!
+        let status = Self.requests.count == 1 ? Self.firstStatus ?? Self.status : Self.status
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: Self.headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.body)
         client?.urlProtocolDidFinishLoading(self)
@@ -1041,6 +1043,7 @@ final class VoiceModeClientTests: XCTestCase {
 
     override func setUp() {
         VoiceStub.requests = []
+        VoiceStub.firstStatus = nil
         VoiceStub.status = 200
         VoiceStub.headers = ["Content-Type": "application/json"]
         VoiceStub.body = Data("{}".utf8)
@@ -1172,6 +1175,23 @@ final class VoiceModeClientTests: XCTestCase {
             XCTAssertEqual(code, 500)
             XCTAssertEqual(message, "boom")
         }
+    }
+
+    func test415RetriesOriginalWAVAndRemembersOnlyThatServer() async throws {
+        VoiceStub.firstStatus = 415
+        VoiceStub.body = Data(#"{"text":"hello"}"#.utf8)
+        let wav = VoiceNoteRecording.wav(pcm: Data([232, 3, 24, 252, 232, 3]))
+        let legacy = Connection(name: "Legacy", host: "legacy.example", port: 443)
+        for bot in ["one", "two"] {
+            let server = CompanionClient(connection: legacy, token: nil, session: session)
+            let text = try await server.voiceModeTranscribe(botId: bot, wav: wav, language: "fr", threadId: nil)
+            XCTAssertEqual(text, "hello")
+        }
+        _ = try await client.voiceModeTranscribe(botId: "two", wav: wav, language: "fr", threadId: nil)
+        XCTAssertEqual(VoiceStub.requests.map { $0.0.value(forHTTPHeaderField: "Content-Type") },
+                       ["audio/x-ima-adpcm", "audio/wav", "audio/wav", "audio/x-ima-adpcm"])
+        XCTAssertEqual(VoiceStub.requests[1].1, wav)
+        XCTAssertEqual(VoiceStub.requests[2].1, wav)
     }
 
     func testCompressedTurnUsesFourBitsPerSample() async throws {

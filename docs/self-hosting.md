@@ -284,6 +284,19 @@ changes. To pick up the current ones, rebuild with a new tag:
 docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker compose up -d
 ```
 
+## Write the first welcome
+
+Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. Restart the server to read it.
+
+```json
+{
+  "en": { "intro": ["Welcome to the team!", "What are you working on?"], "followup": "Pick a topic or write your own." },
+  "fr": { "intro": ["Bienvenue dans l'équipe!"], "followup": "Choisis un sujet ou écris ta question." }
+}
+```
+
+Each new bot uses the person's language. The greeting shows one to three paragraphs from `intro`. The first question keeps its choices and uses `followup` as its hint. Omit either field or language to keep the standard wording. Each entry is one line of up to 600 characters. If the file is invalid, the server logs a warning and uses standard wording. A first-run conversation can update on the first language request until someone answers, dismisses the card or writes in it.
+
 ## How many bots a server accepts
 
 A server accepts 100 bots. To change that, set `SAGAX_MAX_BOTS` to a whole

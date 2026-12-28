@@ -1,3 +1,4 @@
+import { refreshSeedGreeting } from "./bots/new-bot-greeting.ts";
 import { savedRoster } from "./testing/saved-roster.ts";
 // The persisted roster survives a restart except for busy state.
 import { REGISTRY_DB } from "./bots/bot-registry.ts";
@@ -695,6 +696,26 @@ describe("Store", () => {
     });
     expect(messages[1]).toMatchObject({ role: "bot", kind: "options", card: { title: "What should we start with?" } });
     expect(bot.modelSelection).toEqual(selection());
+  });
+
+  it("seeds the operator's welcome once and keeps imported bots quiet", () => {
+    const store = new Store(selection, undefined, undefined, () => "fr", false, {
+      fr: { intro: ["Bienvenue!"], followup: "À toi." },
+    });
+    const bot = store.seedIfEmpty()!;
+    expect(store.messagesTail(bot.threadId, 2).messages).toMatchObject([
+      { role: "bot", kind: "text", text: "Bienvenue!", operatorWelcome: true },
+      { role: "bot", kind: "options", card: { title: "Par quoi on commence?", subtitle: "À toi." } },
+    ]);
+    const imported = store.createBot({ name: "Juno" }, { seedMessages: false });
+    expect(store.messagesFor(imported.threadId)).toEqual([]);
+    expect(new Store(selection).messagesFor(bot.threadId)[0]).toMatchObject({ text: "Bienvenue!", operatorWelcome: true });
+    refreshSeedGreeting(store, bot, "fr", {});
+    expect(store.messagesFor(bot.threadId)[0]?.operatorWelcome).toBeUndefined();
+    expect(store.messagesFor(bot.threadId)[1]?.card?.subtitle).toBe("Choisis. Ou écris ce que tu veux.");
+    store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Salut" });
+    refreshSeedGreeting(store, bot, "en", { en: { intro: ["Hello"] } });
+    expect(store.messagesFor(bot.threadId)[0]?.text).toContain("Bonjour");
   });
 
   it("greets in the language of the person who owns the new bot (#1075)", () => {

@@ -82,6 +82,18 @@ export function ownsBrowserViewport(env: NodeJS.ProcessEnv): boolean {
 
 export class TransportError extends Error {}
 
+/** A completed MCP exchange can still leave the daemon action unconfirmed. */
+function lostDaemonCall(result: unknown): boolean {
+  const reply = result as {
+    isError?: boolean;
+    structuredContent?: { response?: { success?: boolean; code?: unknown; error?: unknown } };
+  } | null;
+  const response = reply?.structuredContent?.response;
+  if (reply?.isError !== true || response?.success !== false) return false;
+  return response.code === "outcome_unknown" ||
+    (typeof response.error === "string" && /^Failed to (?:read|send|connect): .*\(os error 10060\)/u.test(response.error));
+}
+
 /** The vault as one turn's browser sees it (server/vault/credential-vault.ts
  * fillResolverFor), built per call by the caller, which knows the bot, the
  * conversation and whose vault it is. */
@@ -359,6 +371,7 @@ class BrowserClient {
       this.pending.delete(message.id!);
       clearTimeout(pending.timer);
       if (message.error) pending.reject(new Error(message.error.message || "Browser request failed."));
+      else if (lostDaemonCall(message.result)) pending.reject(new TransportError("Browser action outcome unknown."));
       else if (Object.hasOwn(message, "result")) pending.resolve(message.result);
       else pending.reject(new TransportError("Browser response has no result."));
       this.armIdle();
@@ -1092,8 +1105,10 @@ export class BrowserRuntime {
   /** The active page's URL as the engine reads it (location.href, which a
    * page cannot redefine, through agent_browser_get_url), never as a page
    * script reports it in its own answer. Empty when it cannot be read. */
-  private async engineUrl(client: BrowserClient): Promise<string> {
-    const text = firstText(await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} })).trim();
+  private async engineUrl(client: BrowserClient, timeoutMs?: number): Promise<string> {
+    const result = await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, timeoutMs);
+    if ((result as { isError?: unknown } | null)?.isError === true) return "";
+    const text = firstText(result).trim();
     try { return new URL(text).href; } catch { return ""; }
   }
 
@@ -1605,11 +1620,12 @@ export class BrowserRuntime {
     try {
       const { client } = this.connect(session, spec);
       await client.ready;
-      const result = await client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, this.options.recoveryCheckMs);
+      const url = await this.engineUrl(client, this.options.recoveryCheckMs);
+      if (!url) return null;
       if (gate.closing || gate.owner !== null || !gate.uncertain || gate.lostCall === null) return null;
       gate.uncertain = false;
       gate.lostCall = null;
-      return firstText(result).trim().slice(0, 500);
+      return url.slice(0, 500);
     } catch {
       return null;
     } finally {

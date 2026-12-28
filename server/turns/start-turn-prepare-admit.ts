@@ -21,6 +21,7 @@ import { unprovenLineText } from "../messages/written-by.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
+import { needsCommandTurn } from "./turn-command.ts";
 import { expandSwarmTurnText } from "../swarm-command.ts";
 
 function editOrRetry(store: Store, state: TurnState): Message {
@@ -48,7 +49,15 @@ function editOrRetry(store: Store, state: TurnState): Message {
  * recording for a model that listens likewise keeps its tag in the text, so
  * every other engine keeps what it had. */
 function resolvedMediaFor(state: TurnState, extractTurnImages: (text: string) => unknown): void {
-  state.resolvedImages = extractTurnImages(state.text);
+  // The queue prepends reply quotes and page context. Only the actual
+  // message can open a command. Restore its context after skill expansion.
+  const queued = state.opts?.userMessage;
+  const line = queued?.text;
+  if (queued?.queueId && state.opts.excludeMessageIds?.length === 1 && !queued.peerAsk &&
+      !queued.unproven && !state.opts.unattended && line && state.text.endsWith(line) && needsCommandTurn(line)) {
+    state.queuedCommandPrefix = state.text.slice(0, -line.length);
+  }
+  state.resolvedImages = extractTurnImages(state.text.slice(state.queuedCommandPrefix?.length));
   state.resolvedAudio = state.instance.adapter.capabilities.nativeAudioInput === true ? extractTurnAudio(state.text) : [];
 }
 
@@ -180,7 +189,7 @@ export function createPrepareAdmitStartTurn(
 
   // Parse the person's command before the clock, page context or workplace
   // notes wrap it. The transcript keeps the submitted text.
-  const inputText = usesNativeImageInput ? state.resolvedImages.text : state.text;
+  const inputText = usesNativeImageInput ? state.resolvedImages.text : state.text.slice(state.queuedCommandPrefix?.length);
   state.setupMode = state.peerToolsMounted && setupModeActive({ text: inputText });
   state.providerText = questionWithBrowserPage(state.setupMode ? expandSetupTurnText(inputText) : state.peerToolsMounted ? expandSwarmTurnText(inputText) : inputText, state.opts?.dataContext, state.opts?.browserPageBlock);
   state.turnImages = usesNativeImageInput ? state.resolvedImages.images : [];

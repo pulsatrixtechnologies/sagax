@@ -10,7 +10,7 @@
 //
 // POSIX-gated like the other CLI e2es (the fakes are shebang scripts).
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,7 +72,7 @@ posixOnly("messages read mid-turn e2e", () => {
       instances: {
         claude: {
           driver: "claudeAgent",
-          environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_GATE_DIR: join(home, "gates"), FAKE_CLAUDE_STEER_RECEIVED: join(home, "steer-received") },
+          environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_PROMPTS: join(home, "prompts"), FAKE_CLAUDE_GATE_DIR: join(home, "gates"), FAKE_CLAUDE_STEER_RECEIVED: join(home, "steer-received") },
           config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
         },
         gemini: {
@@ -124,6 +124,27 @@ posixOnly("messages read mid-turn e2e", () => {
     expect((await getBot(bot.id)).busy).toBe(true);
     writeFileSync(join(home, "gates", "main"), "go");
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the turn to end");
+  }, 60_000);
+
+  it("queues /setup even on a live engine and expands it in its own turn", async () => {
+    const { id, threadId } = await busyBot("claude", "[gate:setup] first job");
+    const path = `/api/bots/${id}/messages`;
+    const first = (await messages(threadId)).find((row) => row.role === "user");
+    try {
+      const sent = await api("POST", path, { text: "/setup x", threadId, replyToId: first.id });
+      expect(sent.body.queued).toBe(true);
+      const joined = await api("POST", `/api/bots/${id}/queue/${sent.body.queueId}/steer`, { threadId });
+      expect(joined.body.queued).toBe(true);
+      await api("POST", path, { text: "next job", threadId, busyMode: "after" });
+    } finally {
+      writeFileSync(join(home, "gates", "setup"), "go");
+    }
+    const prompts = () => readFileSync(join(home, "prompts"), "utf8").split("\n");
+    await waitFor(async () => prompts().some((line) => line.includes("next job")), "the following turn");
+    const setup = prompts().filter((line) => line.includes("Set yourself up for this job: x"));
+    expect(setup).toHaveLength(1);
+    expect(setup[0]).toContain("first job");
+    expect(setup[0]).not.toContain("next job");
   }, 60_000);
 
   it.each([

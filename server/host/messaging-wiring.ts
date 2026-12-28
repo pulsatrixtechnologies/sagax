@@ -6,6 +6,9 @@ import type { MaintenanceQueue } from "../backup/workspace-backup-maintenance.ts
 import type { ArtifactRouteDeps } from "../routes/artifacts.ts";
 import type { MeetingService } from "../meetings/meeting-requests.ts";
 import type { InternalRouteHandler } from "../routes/internal-route.ts";
+import { readDepartmentPlans, recordDepartmentPlan } from "../rooms/section-context.ts";
+import { createDepartmentAdapter, setupTeamNames } from "../team/department-adapter.ts";
+import { TeamSetupError, TeamSetupRequestService } from "../team/team-setup-requests.ts";
 
 export function buildPersonAttentionDeps({
   store, attentionPerson, aiClientConversation, personItemCards, syncItemCardsIn, PEER_ITEM_SCOPE,
@@ -335,14 +338,17 @@ export function buildRuleRequests({ RuleRequestService, store, customRules, effe
   return ruleRequests;
 }
 
+export function buildTeamSetupTeams({ sectionChannels, store }: Record<string, any>) {
+  return (owner: string) => setupTeamNames(store, sectionChannels, owner);
+}
+
 export function buildTeamSetupRequests({
-  TeamSetupRequestService, store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
+  store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
   ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread,
   hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal,
-  driverCapabilitiesFor, deleteBotWithLifecycle, TeamSetupError, importPluginTeamForBot,
-  languageOfPerson, createDepartmentAdapter, teamComputers, syncedPreferenceStore, recordDepartmentPlan,
-  readDepartmentPlans, broadcast, remoteHostTeams, renamePublishedTeam,
+  driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot,
+  languageOfPerson, teamComputers, syncedPreferenceStore, broadcast, remoteHostTeams, renamePublishedTeam,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   const teamSetupRequests = new TeamSetupRequestService({
     store, teams: teamSetupTeams,

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { reportDepartmentLayout } from "../rooms/section-context.ts";
 
 export function registerTemporaryAgentRoutes({ ROUTES, createTemporaryAgentRoutes, store, actorPrincipalId, orgAdminCaller, temporaryAudit }: Record<string, any>) {
   /** Archive what has been idle past its expiry; delete what has been archived
@@ -300,7 +301,7 @@ export function registerTeamLibraryRoutesGroup({
   teamComputersPayload, botHasActiveTurn, botComputerControlSnapshot, computerControl, sessions,
   computerProviderConfigTransitions, providerTransitionMessage, boatLifecycleBusyBots,
   claimTeamComputerLifecycle, claimBotComputerLifecycle, teamComputerInUse, boat, cfg,
-  sectionDeletion, samePerson, reportDepartmentLayout,
+  sectionDeletion, samePerson,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   ROUTES.push(createTeamLibraryRoutes());
   ROUTES.push(createSidebarSectionsRoutes({

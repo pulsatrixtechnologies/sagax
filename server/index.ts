@@ -38,7 +38,7 @@ import {
   buildPersonAttentionDeps, buildPeerOutcomeDeps, buildHandoffs, buildCustomRulesModel,
   buildRoutineCoverageRoute, buildHeldRolesRoute, buildConsoleMemoryMirror, buildRoutineRequests,
   buildChiefPeerTargetRule, buildValidateModelProposal, buildProfileRequests, buildModelRequests,
-  buildRuleRequests, buildTeamSetupRequests, buildGraphTokens, buildWebhooks,
+  buildRuleRequests, buildTeamSetupTeams, buildTeamSetupRequests, buildGraphTokens, buildWebhooks,
   buildSaveCustomSecret, buildWorkspaceBackupAccess, buildPerspicaxNativeReview, buildMeetingService,
   buildDispatchKpi, buildArtifactRefresher, buildArtifactRouteDeps, buildINTERNAL_ROUTES, buildProductFixCards,
   buildPerspicaxEvents,
@@ -807,9 +807,9 @@ import {
 import {
   clearSectionContext,
   migrateSectionContextKeys,
-  readDepartmentPlans, readSectionContext,
+  readSectionContext,
   readSections,
-  readTeamDefaults, recordDepartmentPlan, reportDepartmentLayout,
+  readTeamDefaults,
   sectionContextKey,
   sectionContextLabel,
   sectionContextSystemPrompt,
@@ -961,7 +961,6 @@ import { buildBotOverview } from "./bots/bot-overview.ts";
 import { ProfileRequestService } from "./profiles/profile-requests.ts";
 import { ModelRequestService } from "./models/model-requests.ts";
 import { RuleRequestService } from "./rules/rule-requests.ts";
-import { createDepartmentAdapter, setupTeamNames } from "./team/department-adapter.ts";
 import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply } from "./team/team-setup-requests.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import { profileRevision, profileSnapshot } from "./profiles/profile-revision.ts";
@@ -17969,15 +17968,13 @@ const modelRequests = buildModelRequests({
 });
 // bot proposes add/change/remove of a personal
 const ruleRequests = buildRuleRequests({ RuleRequestService, store, customRules, effectiveBotOwner, appliesDirectly, proposalPersistence });
-const teamSetupTeams = (owner: string) => setupTeamNames(store, sectionChannels, owner);
+const teamSetupTeams = buildTeamSetupTeams({ sectionChannels, store });
 const teamSetupRequests = buildTeamSetupRequests({
-  TeamSetupRequestService, store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
+  store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam, languageOfPerson, teamComputers,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
-  ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread,
-  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal,
-  driverCapabilitiesFor, deleteBotWithLifecycle, TeamSetupError, importPluginTeamForBot,
-  languageOfPerson, createDepartmentAdapter, teamComputers, syncedPreferenceStore, recordDepartmentPlan,
-  readDepartmentPlans, broadcast, remoteHostTeams, renamePublishedTeam,
+  ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread, broadcast,
+  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal, remoteHostTeams,
+  driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot, syncedPreferenceStore, renamePublishedTeam,
 }, { get routines() { return routines; } });
 
 /** #2669: the request auth of a bot's person (their screen would carry it),
@@ -24603,7 +24600,7 @@ registerTeamLibraryRoutesGroup({
   teamComputersPayload, botHasActiveTurn, botComputerControlSnapshot, computerControl, sessions,
   computerProviderConfigTransitions, providerTransitionMessage, boatLifecycleBusyBots,
   claimTeamComputerLifecycle, claimBotComputerLifecycle, teamComputerInUse, boat, cfg,
-  sectionDeletion, samePerson, reportDepartmentLayout,
+  sectionDeletion, samePerson,
 }, { get routines() { return routines; } });
 const sharedRoutines = routineShares(DATA_DIR);
 registerRoutinesHttpRoutesGroup({

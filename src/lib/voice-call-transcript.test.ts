@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "@/state/store";
 import type { CollapsedItem } from "@/lib/bot-exchange";
 import {
-  callBarLines,
   foldCollapsedEntry,
   foldVoiceMessage,
   formatVoiceCallDuration,
+  callBarLines,
   spokenLines,
   voiceCallDurationMs,
   voiceCallPlan,
@@ -49,6 +49,12 @@ describe("voice call transcript", () => {
     expect(plan.hidden.has("ask")).toBe(false);
     expect(plan.hidden.has("b")).toBe(true);
     expect(spokenLines(plan.byCall.get("call-1")!.messages).map((spoken) => spoken.text)).toEqual(["hello there", "hi back"]);
+  });
+
+  it("reads a link typed during the call as its words", () => {
+    const typed = line("u", "user", "see the [docs](https://example.com/guide)", 1_000, { voiceCall: { callId: "call-1" } });
+    expect(spokenLines([typed]).map((spoken) => spoken.text)).toEqual(["see the docs"]);
+    expect(callBarLines([typed]).map((shown) => shown.text)).toEqual(["see the docs"]);
   });
 
   it("replaces a fragment when the next turn continues it", () => {

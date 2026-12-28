@@ -6,6 +6,7 @@
 // their results (#4216).
 import type { CollapsedItem, ExchangeRun } from "@/lib/bot-exchange";
 import type { Message } from "@/state/store";
+import { webLinksAsLabels } from "../../shared/plain-text";
 
 export interface SpokenLine {
   id: string;
@@ -103,12 +104,17 @@ export function foldVoiceMessage(message: Message, plan: VoiceCallPlan, seen: Se
   return { kind: "skip" };
 }
 
+/** What a line of the call says: a person can type during a call, and a link
+ * they pasted reads as its words (#11262). */
+const wordsOf = (message: Message): string | undefined =>
+  message.role === "user" && message.text ? webLinksAsLabels(message.text) : message.text;
+
 /** Spoken lines inside the card. A `continues` turn is the whole sentence,
  * so it replaces the fragment sent just before it. */
 export function spokenLines(messages: readonly Message[]): SpokenLine[] {
   const lines: SpokenLine[] = [];
   for (const message of messages) {
-    const text = message.text?.trim();
+    const text = wordsOf(message)?.trim();
     if (!text || (message.role !== "user" && message.role !== "bot") || message.kind !== "text") continue;
     if (message.role === "user" && message.voiceCall?.continues && lines.at(-1)?.role === "user") {
       const previous = lines.at(-1)!;
@@ -140,7 +146,10 @@ export function callBarLines(messages: readonly Message[], limit = 8): Message[]
     }
     lines.push(message);
   }
-  return lines.slice(-limit);
+  return lines.slice(-limit).map((line) => {
+    const text = wordsOf(line);
+    return text === line.text ? line : { ...line, text };
+  });
 }
 
 /** m:ss, minutes padded (`00:34`). An hour or more is h:mm:ss. */

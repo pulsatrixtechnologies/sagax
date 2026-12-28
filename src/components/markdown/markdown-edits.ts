@@ -1,4 +1,4 @@
-import { escapeLinkLabel, webLinkHref } from "../../lib/markdown-links";
+import { escapeLinkLabel, linkDestination, webLinkHref } from "../../lib/markdown-links";
 
 // Pure text edits behind the shared markdown editor (MarkdownEditor.tsx):
 // the toolbar actions, list continuation on Enter, Tab and Shift+Tab in
@@ -366,9 +366,7 @@ export function linkFromPaste(selected: string, pasted: string, mode: "editor" |
   // Editor selections already contain Markdown, including code and escapes.
   if (mode === "editor") return isUrl(url) ? `[${selected}](${url})` : null;
   if (!webLinkHref(url) || webLinkHref(selected.trim())) return null;
-  // Angle brackets keep parentheses inside the destination.
-  const destination = /[()]/.test(url) ? `<${url}>` : url;
-  return `[${escapeLinkLabel(selected)}](${destination})`;
+  return `[${escapeLinkLabel(selected)}](${linkDestination(url)})`;
 }
 
 function tableCell(value: string): string {

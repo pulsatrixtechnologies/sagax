@@ -299,7 +299,7 @@ export function threadRefMarkdown(ref: ResolvedThreadRef): string {
   return "[" + escapeLinkLabel(ref.title) + "](" + threadRefUrl(ref) + ")";
 }
 
-interface MarkdownLinkSpan {
+export interface MarkdownLinkSpan {
   /** exact source text of the run */
   raw: string;
   /** a markdown link to a thread: label plus parsed address when valid */
@@ -366,7 +366,7 @@ function inlineLinkTail(rest: string, from: number): { tail: number; destination
  * Every markdown link is kept verbatim — a #Title inside a label would
  * nest links — and so is code: inline backticks and fenced blocks quote
  * their contents, so only plain runs carry #Title mentions. */
-function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
+export function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
   if (!text.includes("](") && !text.includes("`")) return [{ raw: text }];
   const spans: MarkdownLinkSpan[] = [];
   let plain = "";

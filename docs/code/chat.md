@@ -35,10 +35,13 @@ now means the section of that title in one of the files of `docs/code/`.
 ## Links in a person's words (2026-12-28, #10566)
 
 - A web address pasted over selected words makes them one Markdown link, in one
-  undo (`Composer.tsx-parts/useComposerSend.ts`). Test:
-  `src/components/Composer.pasteLink.test.ts`.
+  undo (`Composer.tsx-parts/useComposerSend.ts`). `pasteLinkEdit`
+  (`src/lib/paste-link.ts`) leaves the native paste in code, inside a typed
+  address and on an image. Over the words of a link it replaces the address.
+  Test: `src/components/Composer.pasteLink.test.ts`.
 - The bubble draws the link and shows every other character as typed. Where no
-  link is drawn (titles, the waiting row, the quick bar), `webLinksAsLabels`
+  link is drawn (titles, the waiting row, the quick bar, the pinned banner, a
+  reply or a quote, a call's transcript), `webLinksAsLabels`
   (`shared/plain-text.ts`) reads it as its words. A search snippet
   reads a line as its bubble does: `drawnWords` (`shared/peer-line.ts`) says
   Markdown or as typed, from the same `peerLine` the bubble uses

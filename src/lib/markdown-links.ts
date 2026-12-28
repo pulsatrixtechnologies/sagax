@@ -20,5 +20,8 @@ export function webLinkHref(value: string): string | null {
   return parseOpenableExternalUrl(value);
 }
 
+/** The address as a link's destination: angle brackets keep its parentheses inside. */
+export const linkDestination = (url: string): string => (/[()]/.test(url) ? `<${url}>` : url);
+
 export const escapeLinkLabel = (title: string): string =>
   title.replace(/[[\]\\]/g, "\\$&");

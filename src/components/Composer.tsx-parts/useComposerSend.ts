@@ -49,7 +49,7 @@ import { isStopIntent } from "../../../shared/stop-intent";
 import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
-import { linkFromPaste } from "@/components/markdown/markdown-edits";
+import { pasteLinkEdit } from "@/lib/paste-link";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import { goalSubcommandBlock } from "@/lib/composer-commands";
 import { goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-goal";
@@ -556,13 +556,14 @@ export function useComposerSend({
       return;
     }
     const { selectionStart: start, selectionEnd: end, value } = e.currentTarget;
-    const link = linkFromPaste(value.slice(start, end), pasted, "chat");
+    const link = pasteLinkEdit(value, start, end, pasted);
     if (link) {
       e.preventDefault();
-      const caret = start + link.length;
+      const caret = link.from + link.insert.length;
       // Let the browser record one native edit so Undo restores the selection.
-      if (!document.execCommand?.("insertText", false, link)) {
-        editText(value.slice(0, start) + link + value.slice(end));
+      if (link.from !== start || link.to !== end) e.currentTarget.setSelectionRange(link.from, link.to);
+      if (!document.execCommand?.("insertText", false, link.insert)) {
+        editText(value.slice(0, link.from) + link.insert + value.slice(link.to));
         requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret));
       }
       setCaret(caret);

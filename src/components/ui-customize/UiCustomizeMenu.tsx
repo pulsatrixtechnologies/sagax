@@ -85,7 +85,9 @@ function mayOpenMenu(event: PointerEvent): boolean {
   return event.button === 2 || event.ctrlKey || event.pointerType === "touch";
 }
 
-type CustomizeMenu = { left: number; top: number; target: UiSelection; dialog?: HTMLDialogElement | null };
+type CustomizeMenu = { left: number; top: number; target: UiSelection; dialog?: HTMLDialogElement | null;
+  /** The element to give the focus back to: set when a key opened the menu. */
+  opener?: HTMLElement };
 
 export function UiCustomizeContextMenu() {
   const [menu, setMenu] = useState<CustomizeMenu | null>(null);
@@ -107,7 +109,7 @@ export function UiCustomizeContextMenu() {
     // The contextmenu event in flight and what its press said about the
     // selection; the event this menu answered, so the check after the
     // dispatch never closes it.
-    let current: { event: Event; onSelection: boolean } | null = null;
+    let current: { event: Event; onSelection: boolean; keyboard: boolean } | null = null;
     let answered: Event | null = null;
     // A finger is down, and the menu opened during its press: its lift is
     // not a click.
@@ -119,10 +121,10 @@ export function UiCustomizeContextMenu() {
     // this one first, even for a blink.
     let touchFiresMenu = false;
 
-    const openAt = (left: number, top: number, node: Element | null): boolean => {
+    const openAt = (left: number, top: number, node: Element | null, opener?: HTMLElement): boolean => {
       const target = targetFor(node);
       if (!target) return false;
-      setMenu({ left, top, target, dialog: node?.closest("dialog") });
+      setMenu({ left, top, target, dialog: node?.closest("dialog"), opener });
       return true;
     };
 
@@ -142,7 +144,9 @@ export function UiCustomizeContextMenu() {
       if (timer !== 0 || pressOpened || (event as PointerEvent).pointerType === "touch") touchFiresMenu = true;
       cancelPress();
       const node = event.target instanceof Element ? event.target : null;
-      current = { event, onSelection: pressOnSelection ?? onSelectedText(node) };
+      // The menu key and Shift+F10 come with no press before them.
+      const keyboard = pressOnSelection === null && event.button !== 2;
+      current = { event, onSelection: pressOnSelection ?? onSelectedText(node), keyboard };
       pressOnSelection = null;
       window.setTimeout(() => {
         if (event.defaultPrevented && answered !== event) setMenu(null);
@@ -155,6 +159,7 @@ export function UiCustomizeContextMenu() {
       const node = event.target instanceof Element ? event.target : null;
       if (keepsOwnMenu(node)) return;
       const onSelection = current?.event === event ? current.onSelection : onSelectedText(node);
+      const opener = current?.event === event && current.keyboard && node instanceof HTMLElement ? node : undefined;
       current = null;
       if (onSelection) return;
       // A long press already opened it: the platform's own contextmenu is the
@@ -168,7 +173,7 @@ export function UiCustomizeContextMenu() {
         event.preventDefault();
         return;
       }
-      if (!openAt(event.clientX, event.clientY, node)) return;
+      if (!openAt(event.clientX, event.clientY, node, opener)) return;
       answered = event;
       event.preventDefault();
       if (fingerDown) pressOpened = true;
@@ -247,7 +252,7 @@ export function UiCustomizeContextMenu() {
     };
   }, []);
 
-  return useCustomizeMenu(menu, () => setMenu(null), { liftUntil });
+  return useCustomizeMenu(menu, () => setMenu(null), { liftUntil, opener: menu?.opener });
 }
 
 /** A zone can supply its own actions above the same Customize command. */
@@ -275,6 +280,7 @@ export function useCustomizeMenu(
     if (menu && opener) focusFirstMenuItem(menuRef.current);
   }, [menu, opener]);
 
+  const onlyCustomize = !actions;
   useEffect(() => {
     if (!menu) return;
     const close = (event: MouseEvent) => {
@@ -284,10 +290,17 @@ export function useCustomizeMenu(
       closeMenu.current();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
+      // Tab leaves a menu of one row: it closes, and Tab goes on from the opener.
+      const leaves = event.key === "Tab" && opener && onlyCustomize;
+      if (event.key !== "Escape" && !leaves) return;
+      if (!leaves) event.preventDefault();
       event.stopPropagation();
       opener?.focus();
+      if (opener && document.activeElement !== opener) {
+        // Its own menu (<details>) closed when the focus left it: open it again.
+        opener.closest("details")?.setAttribute("open", "");
+        opener.focus();
+      }
       closeMenu.current();
     };
     window.addEventListener("mousedown", close, true);
@@ -296,7 +309,7 @@ export function useCustomizeMenu(
       window.removeEventListener("mousedown", close, true);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [menu, opener, liftUntil]);
+  }, [menu, opener, liftUntil, onlyCustomize]);
 
   if (!menu) return null;
   if (typeof document === "undefined" || !document.body) return null;

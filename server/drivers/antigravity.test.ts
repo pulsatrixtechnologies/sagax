@@ -1417,7 +1417,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   } else if (msg.method === 'initialize') {
     send({ id: msg.id, result: { agentInfo: { version: '1.4.3' }, authMethods: [{ id: 'oauth-personal' }] } });
   } else if (msg.method === 'session/new') {
-    project = realpathSync(msg.params.cwd) + sep;
+    // Match the native realpath used by staging, including Windows short temp names.
+    project = realpathSync.native(msg.params.cwd) + sep;
     send({ id: msg.id, result: { sessionId: 'fixture' } });
   } else if (msg.method === 'session/set_config_option') {
     send({ id: msg.id, result: { configOptions: [{ id: 'mode', currentValue: msg.params.value }] } });
@@ -1428,7 +1429,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     if (!quoted) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
     const file = JSON.parse(quoted);
     path = join(dirname(file), 'references', 'check.md');
-    if (![file, path].every(entry => realpathSync(entry).startsWith(project))) {
+    if (![file, path].every(entry => realpathSync.native(entry).startsWith(project))) {
       return send({ id: prompt, error: { code: -32602, message: 'Skill outside session project' } });
     }
     if (readFileSync(file, 'utf8') !== 'Read references/check.md' || readFileSync(path, 'utf8') !== 'fixture skill reference') {
@@ -1460,7 +1461,8 @@ createInterface({ input: process.stdin }).on('line', line => {
         ],
       },
     });
-    await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    const completed = await events.until((event) => event.type === "turn.completed");
+    expect(completed, JSON.stringify(completed)).toMatchObject({ ok: true });
     expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | full report | true" }));
     expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
     expect(warn).toHaveBeenCalledWith('[antigravity] Skipped skill "oversized" because its folder exceeds the skill folder limits.');

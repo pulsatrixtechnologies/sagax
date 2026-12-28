@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
@@ -22,7 +22,7 @@ describe("the settings files of the bot's own engine", () => {
     expect(at(path)).toBeNull();
   });
   it("only where that engine starts: its bot's folder, the conversation's, the person's home; never another project's or another bot's", () => {
-    const task = join(DATA_DIR, "task-workspaces", BOT, "t1"), project = "/srv/parcels";
+    const task = join(DATA_DIR, "task-workspaces", BOT, "t1"), project = resolve("/srv/parcels");
     for (const file of [".mcp.json", ".claude/settings.json"]) {
       for (const [folder, ground] of [[homedir(), {}], [task, {}], [project, { projects: [project] }]] as const) expect(at(join(folder, file), ground), folder).toBe("file");
       expect(at(file, { from: project, projects: [project] })).toBe("file");

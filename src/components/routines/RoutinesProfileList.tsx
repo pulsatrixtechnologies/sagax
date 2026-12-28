@@ -107,7 +107,7 @@ export interface RoutinesProfileListProps {
 
 export function RoutinesProfileList(props: RoutinesProfileListProps) {
   const { routines, runs, allRoutines, trendRuns, bots, viewerPrincipalId, loading, error, query, period, groupBy, calls, onCreate, renamingId } = props;
-  const triggers = useFiledTriggers(query, props.webhooks);
+  const triggers = useFiledTriggers(query, bots, props.webhooks);
   const { now, rows, loadingFigures } = useRoutineOverviewData({ routines, runs, bots, trendRuns, now: props.now, query, period });
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);

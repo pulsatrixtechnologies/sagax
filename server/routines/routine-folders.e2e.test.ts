@@ -195,6 +195,19 @@ posixOnly("Routine folders: a member arranges their own bot's routines", () => {
     expect(await folders()).toEqual(["Daily", "Daily"]);
   });
 
+  it("Undo of a sort leaves the folder of a trigger filed there since", async () => {
+    const change = (body: object) => api("POST", "/api/routines/folders", auth.bob, { botId, ...body });
+    const sorted = await change({ action: "sort-by-prefix" });
+    expect(sorted.body.folders).toContain("Dev");
+    const created = await api("POST", "/api/webhooks", auth.bob, { name: "Build finished", prompt: "Prepare notes", botId });
+    const id = created.body.webhook.id;
+    expect((await api("PATCH", `/api/webhooks/${id}`, auth.bob, { folder: "Dev" })).body.webhook?.folder).toBe("Dev");
+    const undone = await change({ action: "restore", undo: sorted.body.undo });
+    expect(undone.status, undone.text).toBe(200);
+    expect(undone.body.folders).toContain("Dev");
+    expect((await api("GET", "/api/routines", auth.bob)).body.folders[botId]).toContain("Dev");
+  });
+
   it("another member never reaches this bot's folders", async () => {
     const refused = await api("POST", "/api/routines/folders", auth.carol, { action: "create", botId, name: "Mine" });
     expect(refused.status, refused.text).toBe(403);

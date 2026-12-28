@@ -1,8 +1,9 @@
 // A stdio bridge into Cua Driver's MCP server in the Local VM.
 import { cuaExecArgs } from "./computer/container-computer.ts";
+import linuxDriver from "./computer/cua-linux-tools.json" with { type: "json" };
 import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 
-const [runtime, container, socket] = process.argv.slice(2);
+const [runtime, container, socket, mode] = process.argv.slice(2);
 if (!runtime || !["docker", "podman", "container"].includes(runtime)) {
   process.stderr.write("invalid Local VM runtime\n");
   process.exit(2);
@@ -39,6 +40,23 @@ function textInputResultLine(line: string): string {
 
 
 runMcpBridge({
+  // Refresh via scripts/capture-cua-linux-tools.mjs. Both paths go
+  // through the same provider-specific schema normalization in the bridge.
+  ...(mode === "--defer" ? { respawn: {
+    stopped: "The Local VM driver did not respond. Try a fresh screen call.",
+    discover(method, params) {
+      switch (method) {
+        case "initialize":
+          return { ...linuxDriver.initialize, protocolVersion: params?.protocolVersion ?? linuxDriver.initialize.protocolVersion };
+        case "tools/list": return { ...linuxDriver.toolMetadata, tools: linuxDriver.tools };
+        case "resources/list": return { resources: linuxDriver.resources };
+        case "skills/list": return { skills: linuxDriver.skills };
+        // The pinned driver exposes only static skill documents.
+        case "resources/read": return linuxDriver.reads.find(read => read.contents[0].uri === params?.uri);
+        default: return undefined;
+      }
+    },
+  } } : {}),
   rewriteResponse: textInputResultLine,
   command: runtime,
   args: cuaExecArgs(["mcp", "--socket", socket], { container, interactive: true }),

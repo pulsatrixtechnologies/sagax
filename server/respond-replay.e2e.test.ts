@@ -112,8 +112,8 @@ posixOnly("a replayed respond for a settled card", () => {
     await removeTempDir(home);
   });
 
-  it("settles both live clients on the first decision and still reports an unknown request", async () => {
-    const created = await api("POST", "/api/bots", { name: "Replayed" });
+  it.each(["allow", "deny"] as const)("settles both live clients on %s and ignores the opposite answer", async (behavior) => {
+    const created = await api("POST", "/api/bots", { name: `Replayed ${behavior}` });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const bot = created.body.bot as { id: string; threadId: string };
     // a new bot starts on Approve for me; the card under test needs Ask
@@ -133,17 +133,17 @@ posixOnly("a replayed respond for a settled card", () => {
         const clients = [firstClient, secondClient];
         await Promise.all(clients.map((client) => client.until((frame) => isCardFrame(frame) && !frame.message.card.answered)));
 
-        const first = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "allow" });
+        const first = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior });
         expect(first.status, JSON.stringify(first.body)).toBe(200);
         expect(first.body.outcome).not.toBe("unavailable");
 
-        const replay = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: "deny" });
+        const replay = await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId, behavior: behavior === "allow" ? "deny" : "allow" });
         expect(replay.status, JSON.stringify(replay.body)).toBe(200);
         expect(replay.body.outcome).toBe("unavailable");
         const settled = await Promise.all(clients.map((client) =>
           client.until((frame) => frame.kind === "message.patch" && isCardFrame(frame) && frame.message.card.answered)));
-        expect(settled.map((frame) => frame.message.card.answered)).toEqual(["allow", "allow"]);
-        expect((await messages(bot.threadId)).find((m) => m.card?.requestId === requestId)?.card.answered).toBe("allow");
+        expect(settled.map((frame) => frame.message.card.answered)).toEqual([behavior, behavior]);
+        expect((await messages(bot.threadId)).find((m) => m.card?.requestId === requestId)?.card.answered).toBe(behavior);
         // The decision row is appended fire-and-forget, so it can land a
         // moment after the card settles: wait for it, then count.
         const decisions = await waitFor(() => userDecisionsFor(requestId).then((rows) => (rows.length ? rows : null)), 10_000);

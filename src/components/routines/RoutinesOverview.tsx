@@ -124,7 +124,7 @@ export function RoutinesOverview({ webhooks, routines, runs, bots, viewerPrincip
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
-  const triggers = useFiledTriggers(query, webhooks);
+  const triggers = useFiledTriggers(query, bots, webhooks);
   const { now, rows, loadingFigures } = useRoutineOverviewData({ routines, runs, bots, trendRuns, now: nowGiven, query, period });
   // Row handlers that keep their identity, so a run event redraws only the rows whose data changed.
   const latest = useRef({ onOpen, onOpenRun, onRowMenu, onRenameStart, onRenameSave, onRenameCancel });

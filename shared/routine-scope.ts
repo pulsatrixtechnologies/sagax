@@ -62,7 +62,7 @@ export interface RoutineScopeChoice {
 
 /** What the scoped listing adds next to `routines` and `runs`. */
 export interface RoutineScopeInfo {
-  /** Visible folder owners matching the request, including bots with no routines. */
+  /** Visible bots with a folder or a trigger that match the request, including bots with no routines. */
   triggerBotIds?: string[];
   /** The scope answered. */
   scope: RoutineScope;

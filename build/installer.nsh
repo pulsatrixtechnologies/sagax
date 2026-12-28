@@ -8,6 +8,16 @@
 ; and taskbar pin that points at Sagax.exe with a blank icon, and it may keep
 ; that blank icon cached after the new Sagax.exe is back. Telling the shell
 ; the icons changed once the files are in makes it draw them again.
+;
+; Why the folder rights: Electron 43 and later abort at launch with
+; STATUS_BREAKPOINT (0x80000003), no window and no log, when the install
+; directory has an AppContainer package SID and no ALL APPLICATION PACKAGES
+; entry. The sandbox token is then denied read access to its own files. Some
+; Windows 11 images put that entry on the parent folder without (OI)(CI), so
+; it never reaches a per-user install, while an inherited package SID does.
+; Every install and every update re-runs this macro, so the grant repairs the
+; folder each time. The sandbox stays on. The tool is the system copy: a bare
+; name would let a copy planted next to the installer run first.
 
 !macro customInstall
   ; SHCNE_UPDATEITEM (0x2000) on the executable and each shortcut,
@@ -23,6 +33,13 @@
   ; cache for the taskbar pins too (pinned .lnk files live in the user's
   ; roaming profile, outside the install).
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
+  ; ALL APPLICATION PACKAGES and ALL RESTRICTED APPLICATION PACKAGES.
+  ; (OI)(CI) so files added by a later update inherit the entry. /T repairs
+  ; files already there. /C keeps going past a locked file.
+  nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$INSTDIR" /grant *S-1-15-2-1:(OI)(CI)(RX) /T /C'
+  Pop $R0
+  nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$INSTDIR" /grant *S-1-15-2-2:(OI)(CI)(RX) /T /C'
+  Pop $R0
 !macroend
 
 !macro customUnInstall

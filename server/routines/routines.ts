@@ -140,7 +140,7 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
+import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, roomGoalAwaitsPerson, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
 import { cancelUnfinishedRuns, interruptRunTurns, type RoutineRunInterruptions } from "./routine-stops.ts";
@@ -1412,14 +1412,10 @@ export class RoutineManager {
         console.error(`routines: ignoring unreadable ${this.file}: ${reason}`);
       }
     }
-    // A local process cannot still own these turns after a full restart.
-    // A bot run cut once resumes in its own thread (takeRestartResumes); a
-    // run whose teammates' work the job runtime still carries goes on with
-    // it (the runtime's restart policy reruns a cut turn and resumes the run
-    // with the results); a room goal, or a run cut a second time, fails as
-    // before.
+    // After a restart a cut bot run resumes once, and work the runtime still holds goes on. A room goal asking the person, or paused, stays waiting; one still working, or a second cut, fails.
     const recovered: RoutineRun[] = [];
     let resumable = false;
+    let stampedWaits = false;
     // Only live runs change here: the settled history stays as stored.
     const live = this.runList.filter((run) => !this.storedRuns.has(run));
     for (const run of live) {
@@ -1445,6 +1441,10 @@ export class RoutineManager {
       // 2026-11-03: a question card survives the restart, and its answer starts the next turn
       if (run.status === "waiting" && isEngineReconnectAttention(run.attention)) continue;
       if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.awaitsPerson?.(run.threadId)) continue;
+      if ((run.status === "running" || run.status === "waiting") && roomGoalAwaitsPerson(run)) {
+        if (run.status === "waiting" && run.waitingSince === undefined) { this.wait(run, run.attention); stampedWaits = true; }
+        continue;
+      }
       if (run.status === "running" || run.status === "waiting") {
         run.status = "failed";
         if (run.target === "room-goal") run.goalStatus = "failed";
@@ -1475,7 +1475,7 @@ export class RoutineManager {
       this.settleRepeatingStreak(run);
       recovered.push(cloneRun(run));
     }
-    if (recovered.length > 0 || resumable) {
+    if (recovered.length > 0 || resumable || stampedWaits) {
       this.saveLater();
       for (const run of recovered) {
         this.notifyRunChanged(run);
@@ -3853,7 +3853,7 @@ export class RoutineManager {
         // not a resume of that run; only the goal lifecycle can change its
         // receipt. In-flight provider approvals have no goalStatus and
         // continue to resolve normally below.
-        run.goalStatus === "needs-input" || run.goalStatus === "paused" ||
+        roomGoalAwaitsPerson(run) ||
         event.type === "turn.completed" || (event.type === "item.completed" && event.itemType === "assistant_text")
       )
     ) return null;

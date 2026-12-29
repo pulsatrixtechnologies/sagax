@@ -21,6 +21,11 @@ describe("assertIsolatedDataDir", () => {
     expect(() => assertIsolatedDataDir(join(fresh, ".sagax"), fresh)).toThrow(/real data folder/);
   });
 
+  it.runIf(process.platform === "win32")("rejects a different drive as outside temporary storage", () => {
+    const drive = fresh.toUpperCase().startsWith("D:") ? "E:" : "D:";
+    expect(() => assertIsolatedDataDir(drive + "/outside", fresh, [fresh])).toThrow(/fresh temporary folder/);
+  });
+
   it("refuses a folder outside the temporary folder", () => {
     // explicit folders: a build machine may keep its home under the temporary folder
     expect(() => assertIsolatedDataDir(join(fresh, "home", "Documents", "fixture"), join(fresh, "home"), [join(fresh, "temp")])).toThrow(/fresh temporary folder/);

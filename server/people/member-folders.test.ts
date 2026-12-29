@@ -18,6 +18,7 @@ describe("member folder roots (#1098)", () => {
 
   it("accepts a root and what is inside it", () => {
     expect(insideFolderRoots(own, [own])).toBe(true);
+    expect(insideFolderRoots(realpathSync.native(own), [own])).toBe(true);
     expect(insideFolderRoots(join(own, "project"), [own])).toBe(true);
   });
   it("refuses another folder, a system folder, a symlink or `..` out, a missing or relative path", () => {

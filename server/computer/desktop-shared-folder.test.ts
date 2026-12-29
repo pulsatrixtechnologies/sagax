@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
@@ -24,7 +24,7 @@ let folder = "";
 
 beforeEach(() => {
   mkdirSync(DATA_DIR, { recursive: true });
-  root = realpathSync(mkdtempSync(join(tmpdir(), "sagax-shared-folder-")));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), "sagax-shared-folder-")));
   folder = join(root, "Plans, 2026");
   mkdirSync(folder);
 });
@@ -194,7 +194,7 @@ describe("choosing the folder", () => {
     const home = join(root, "home");
     mkdirSync(join(home, ".ssh"), { recursive: true });
     mkdirSync(join(home, "Documents"));
-    for (const input of [DATA_DIR, join(DATA_DIR, "vm-homes"), "/", home, join(home, ".ssh")]) {
+    for (const input of [DATA_DIR, join(DATA_DIR, "vm-homes"), parse(DATA_DIR).root, home, join(home, ".ssh")]) {
       expect(checkSharedFolder(input, home), input).toMatchObject({ ok: false, code: "shared_folder_protected" });
     }
     expect(checkSharedFolder(join(home, "Documents"), home)).toMatchObject({ ok: true });

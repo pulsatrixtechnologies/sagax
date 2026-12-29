@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
@@ -14,7 +14,7 @@ it("keeps the Dots conversation at least 320px wide with the profile open before
     const terms = await fetch(url + "/api/me/terms").then(r => r.json());
     if (terms.current) await fetch(url + "/api/me/terms", { method: "POST", headers: { origin: url, "content-type": "application/json" }, body: JSON.stringify({ version: terms.current }) });
     ui = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__dots.html", title: "Profile", logLevel: "error" });
-    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+    browser = await launchHeadlessBrowser(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]);
     for (const theme of ["light", "dark"] as const) {
       const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, colorScheme: theme, reducedMotion: "reduce" });
       await page.addInitScript(skin => {

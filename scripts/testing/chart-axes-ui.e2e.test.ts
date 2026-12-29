@@ -1,15 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 
 it("keeps readable axis titles inside the chart in a narrow conversation", async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true }).catch(async error => {
-    if (process.env.SAGAX_UI_E2E || process.env.AXIS_SHOTS) throw error;
-    return chromium.launch({ headless: true });
-  });
+  const browser = await launchHeadlessBrowser([], !process.env.AXIS_SHOTS);
   const cacheDir = await mkdtemp(join(tmpdir(), "chart-axes-"));
   const vite = await createServer({ configFile: "vite.gallery.config.ts", cacheDir, logLevel: "error",
     server: { host: "127.0.0.1", port: 54672, open: false } });

@@ -210,10 +210,6 @@ private struct UpdateRow: View {
                             if let labels = NotificationChoiceLabels.labels(for: options) {
                             HStack(spacing: 8) {
                                 ForEach(Array(zip(labels, options)), id: \.1) { label, option in
-                                    // Keep the wire answer intact. Only the standard permission
-                                    // pair has app-owned labels.
-                                    let standard = options == ["Allow", "Deny"]
-                                    let title = standard ? (option == "Allow" ? String(localized: "Allow") : String(localized: "Deny")) : label
                                     Button {
                                         Haptics.selection()
                                         answering = true
@@ -222,7 +218,7 @@ private struct UpdateRow: View {
                                             answering = false
                                         }
                                     } label: {
-                                        Text(title)
+                                        Text(CardStyle.title(for: option, on: card, fallback: label))
                                             .font(.system(size: 13, weight: .semibold))
                                             .lineLimit(1)
                                             .fixedSize()
@@ -239,7 +235,7 @@ private struct UpdateRow: View {
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(answering)
-                                    .accessibilityLabel(standard ? title : option)
+                                    .accessibilityLabel(CardStyle.title(for: option, on: card))
                                 }
                             }
                             .padding(.top, 6)
@@ -289,6 +285,11 @@ private struct UpdateRow: View {
 /// One definition of "the refusal", shared by every place a card's options
 /// are drawn as buttons, so the tints cannot drift apart.
 enum CardStyle {
+    static func title(for option: String, on card: OptionCard, fallback: String? = nil) -> String {
+        guard card.isPermission, option == "Allow" || option == "Deny" else { return fallback ?? option }
+        return AppStrings.localized(option)
+    }
+
     static func isRefusal(_ option: String) -> Bool {
         OptionCard.isRefusal(option)
     }

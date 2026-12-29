@@ -140,5 +140,8 @@ extension View {
     }
 
     /// Blur and dim whatever scrolls under a floating bottom bar.
-    func bottomBarScrim() -> some View { modifier(BottomBarScrim()) }
+    @ViewBuilder
+    func bottomBarScrim(enabled: Bool = true) -> some View {
+        if enabled { modifier(BottomBarScrim()) } else { self }
+    }
 }

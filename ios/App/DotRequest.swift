@@ -39,3 +39,22 @@ struct DotShortcut: AppIntent {
         return .result()
     }
 }
+
+extension OpenDotIntent {
+    /// Opens the Primary Bot's conversation with the action asked for, once the session is live.
+    @MainActor static func installOpener() {
+        open = { operation, destination in
+            let session = SessionHub.session
+            session.connect()
+            for _ in 0..<60 where session.status != .live || session.state.bots.isEmpty {
+                try await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard session.status == .live, let connection = session.connection?.id,
+                  let bot = DotIdentity.primary(session.state.bots, viewer: session.account?.principalId),
+                  destination == nil || destination == target(connection, bot.id) else { return }
+            let action = CallController.shared.active ? DotOperation.write : operation
+            session.openBot(id: bot.id)
+            session.pendingDot = DotRequest(connection: connection, bot: bot.id, action: action)
+        }
+    }
+}

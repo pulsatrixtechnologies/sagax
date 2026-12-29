@@ -30,21 +30,13 @@ struct OpenDotIntent: AppIntent {
         connection + "/" + id
     }
 
+    /// What opening Dot does in the app. The app sets it at launch (App/DotRequest.swift);
+    /// the widget extension only names the intent and never runs it, so it stays nil there.
+    @MainActor static var open: ((DotOperation, String?) async throws -> Void)?
+
     @MainActor
     func perform() async throws -> some IntentResult {
-        #if !DOT_WIDGET_EXTENSION
-        let session = SessionHub.session
-        session.connect()
-        for _ in 0..<60 where session.status != .live || session.state.bots.isEmpty {
-            try await Task.sleep(nanoseconds: 250_000_000)
-        }
-        guard session.status == .live, let connection = session.connection?.id,
-              let bot = DotIdentity.primary(session.state.bots, viewer: session.account?.principalId),
-              destination == nil || destination == Self.target(connection, bot.id) else { return .result() }
-        let action = CallController.shared.active ? DotOperation.write : operation
-        session.openBot(id: bot.id)
-        session.pendingDot = DotRequest(connection: connection, bot: bot.id, action: action)
-        #endif
+        try await Self.open?(operation, destination)
         return .result()
     }
 }

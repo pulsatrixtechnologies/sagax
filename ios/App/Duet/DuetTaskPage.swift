@@ -424,12 +424,12 @@ struct DuetTaskPage: View {
         let picked = photos
         photos = []
         for item in picked {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                  let jpeg = image.jpegData(compressionQuality: 0.9) else {
+            // read as the message bar reads it: same types, same limits
+            guard let media = try? await item.loadTransferable(type: PickedAttachmentMedia.self) else {
                 problem = String(localized: "duetTasks.problem.file")
                 continue
             }
-            take([PendingMessageAttachment(id: UUID(), data: jpeg, name: "Photo.jpg", mime: "image/jpeg", kind: .image)])
+            take([media.attachment])
         }
     }
 

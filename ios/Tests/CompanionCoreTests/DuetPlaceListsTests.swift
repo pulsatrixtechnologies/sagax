@@ -37,6 +37,29 @@ final class DuetPlaceListsTests: XCTestCase {
         XCTAssertEqual(DuetPageList.shown(entries, kind: nil, search: "", sort: .name).map(\.orderName), ["Board", "Été.md", "plan.png"])
     }
 
+    func testDeleteAndShareAreOfferedOnlyWhereTheServerAllowsThem() throws {
+        func page(_ extra: [String: Any]) throws -> PublishedPageSummary {
+            try JSONDecoder().decode(PublishedPageSummary.self, from: JSONSerialization.data(
+                withJSONObject: ["id": "page-one-1", "title": "Board", "threadId": "open"].merging(extra) { _, new in new }))
+        }
+        let own = try page([:])
+        XCTAssertTrue(PublishedPagesRules.isMine(own))
+        XCTAssertTrue(PublishedPagesRules.canDelete(own))
+        let shared = try page(["sharedBy": "Ada", "canRemove": false])
+        XCTAssertFalse(PublishedPagesRules.isMine(shared), "someone else shared it")
+        XCTAssertFalse(PublishedPagesRules.canDelete(shared), "a delete the server refuses is not offered")
+        XCTAssertFalse(PublishedPagesRules.canDelete(try page(["sharedBy": "Ada"])), "an older server says nothing: not offered")
+        XCTAssertTrue(PublishedPagesRules.canDelete(try page(["sharedBy": "Ada", "canRemove": true])), "the server lets this person remove it")
+    }
+
+    func testARefusedConversationDoesNotMakeTheListPartial() {
+        XCTAssertFalse(DuetPageList.leavesListIncomplete(APIError.status(code: 403, message: nil)), "another person's conversation")
+        XCTAssertFalse(DuetPageList.leavesListIncomplete(APIError.status(code: 404, message: "No such thread.")), "a deleted conversation")
+        XCTAssertTrue(DuetPageList.leavesListIncomplete(APIError.status(code: 500, message: nil)))
+        XCTAssertTrue(DuetPageList.leavesListIncomplete(APIError.transport("offline")))
+        XCTAssertTrue(DuetPageList.leavesListIncomplete(CancellationError()))
+    }
+
     // MARK: Computer
 
     func testAPairedComputerHoldsEveryBotButTheCloudOnes() {

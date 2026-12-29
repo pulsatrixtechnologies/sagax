@@ -37,6 +37,15 @@ public enum DuetPageList {
         return ordered(all.filter { seen.insert($0.id).inserted }, by: .recent)
     }
 
+    /// A linked conversation the server refuses or no longer has (another
+    /// person's bot handed work over, a deleted thread) is not this person's
+    /// to list: nothing is missing from what is shown. Only a read that could
+    /// not be made at all leaves the list incomplete.
+    public static func leavesListIncomplete(_ error: Error) -> Bool {
+        guard case let .status(code, _) = error as? APIError else { return true }
+        return ![401, 403, 404].contains(code)
+    }
+
     /// The kinds there are, in the menu's order: no entry that shows nothing.
     public static func kinds(in entries: [LibraryEntry]) -> [DuetPageKind] {
         let there = Set(entries.map(DuetPageKind.of))

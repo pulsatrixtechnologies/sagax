@@ -67,8 +67,7 @@ final class DuetTasksModel: ObservableObject {
             let threads = Set([bot.threadId] + (bot.tasks ?? []).map(\.threadId))
             return threads.flatMap { thread in
                 session.visibleTranscript(forThread: thread).compactMap { message -> Suggestion? in
-                    guard let card = message.card, ProactiveProposalRules.isProposal(card), card.answered == nil,
-                          card.dismissed != true, card.expired != true else { return nil }
+                    guard let card = message.card, DuetTasks.isOpenSuggestion(card) else { return nil }
                     return Suggestion(id: message.id, bot: bot, threadId: thread, title: PlainText.from(markdown: card.title),
                                       detail: PlainText.from(markdown: card.subtitle), card: card)
                 }
@@ -95,7 +94,7 @@ final class DuetTasksModel: ObservableObject {
         retry?.cancel()
         guard let client = session.settingsClient else { phase = todos.isEmpty ? .offline : .ready; return }
         let primary = DuetGate.shared.primary(session).bot?.id
-        let ids = session.state.bots.filter { $0.hidden != true }.map(\.id).sorted { a, _ in a == primary }
+        let ids = DuetTasks.readOrder(session.state.bots.filter { $0.hidden != true }.map(\.id), primary: primary)
         guard !ids.isEmpty else {
             if case .offline = session.status { phase = .offline }
             return

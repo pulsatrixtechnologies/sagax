@@ -222,6 +222,21 @@ public enum DuetTasks {
         return out
     }
 
+    /// The bots whose lists are read, the Primary Bot's first: its rows are
+    /// the ones the place draws before the others answer. The others keep
+    /// the order they came in.
+    public static func readOrder(_ ids: [String], primary: String?) -> [String] {
+        guard let primary, ids.contains(primary) else { return ids }
+        return [primary] + ids.filter { $0 != primary }
+    }
+
+    /// A bot's proposal the person can still start: not answered, not put
+    /// away, not expired, and not one they asked never to see again.
+    public static func isOpenSuggestion(_ card: OptionCard) -> Bool {
+        ProactiveProposalRules.isProposal(card) && card.answered == nil && card.dismissed != true
+            && card.expired != true && !ProactiveProposalRules.saidNever(card)
+    }
+
     // MARK: Sections
 
     public static func sections(_ tasks: [DuetTask], filter: DuetTaskFilter = .all, query: String = "", botId: String? = nil, now: Date = Date()) -> DuetTaskSections {

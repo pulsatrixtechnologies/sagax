@@ -147,6 +147,30 @@ final class DuetTasksTests: XCTestCase {
         XCTAssertFalse(state.duetLiveWork.contains { $0.botId == nil }, "a group's talk is not a task")
     }
 
+    func testThePrimaryBotsListIsReadFirstAndTheOthersKeepTheirOrder() {
+        XCTAssertEqual(DuetTasks.readOrder(["a", "b", "c", "d"], primary: "c"), ["c", "a", "b", "d"])
+        XCTAssertEqual(DuetTasks.readOrder(["c", "a"], primary: "c"), ["c", "a"])
+        XCTAssertEqual(DuetTasks.readOrder(["a", "b"], primary: "gone"), ["a", "b"], "a Primary Bot that is hidden reads nothing first")
+        XCTAssertEqual(DuetTasks.readOrder(["a", "b"], primary: nil), ["a", "b"])
+        XCTAssertEqual(DuetTasks.readOrder([], primary: "c"), [])
+    }
+
+    func testAProposalThePersonNeverWantsAgainIsNoLongerSuggested() throws {
+        func card(_ extra: [String: Any]) throws -> OptionCard {
+            let base: [String: Any] = ["title": "Watch the inbox", "subtitle": "Every morning", "options": ["Yes", "Not now"],
+                                       "proactiveProposal": ["id": "proposal-1", "botId": "atlas"]]
+            return try JSONDecoder().decode(OptionCard.self, from: JSONSerialization.data(withJSONObject: base.merging(extra) { _, new in new }))
+        }
+        XCTAssertTrue(DuetTasks.isOpenSuggestion(try card([:])))
+        XCTAssertFalse(DuetTasks.isOpenSuggestion(try card(["feedback": "never"])), "Never suggest again")
+        XCTAssertFalse(DuetTasks.isOpenSuggestion(try card(["answered": "Yes"])))
+        XCTAssertFalse(DuetTasks.isOpenSuggestion(try card(["dismissed": true])))
+        XCTAssertFalse(DuetTasks.isOpenSuggestion(try card(["expired": true])))
+        var plain = try card([:])
+        plain.proactiveProposal = nil
+        XCTAssertFalse(DuetTasks.isOpenSuggestion(plain), "any other card is not a suggestion")
+    }
+
     func testEveryPartOfThePlaceCanBeHiddenAndTheSectionsMoved() {
         var layout = UILayout()
         XCTAssertEqual(layout.visible(.duetTasks), ["important", "active", "suggested", "canWait", "archived"])

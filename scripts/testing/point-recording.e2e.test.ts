@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { expect, it } from "vitest";
 import { build } from "vite";
 
@@ -8,11 +8,7 @@ it("keeps one playable narrated crop, discards the cancelled take and releases e
     configFile: false, define: { "process.env.NODE_ENV": JSON.stringify("production") }, logLevel: "silent", publicDir: false,
     build: { write: false, lib: { entry: "src/components/quick-bar/pointRecording.ts", name: "point", formats: ["iife"] } },
   });
-  const options = { headless: true, args: ["--autoplay-policy=no-user-gesture-required"] };
-  const browser = await chromium.launch({ ...options, channel: "chrome" }).catch(error => {
-    if (process.env.SAGAX_UI_E2E) throw error;
-    return chromium.launch(options);
-  });
+  const browser = await launchHeadlessBrowser(["--autoplay-policy=no-user-gesture-required"], true);
   try {
     const page = await browser.newPage();
     await page.addScriptTag({ content: bundle[0].output[0].code });

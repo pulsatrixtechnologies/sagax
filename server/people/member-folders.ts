@@ -29,7 +29,8 @@ export function personFolder(dataDir: string, principalId: string): string {
 }
 
 function real(path: string): string | null {
-  try { return realpathSync(path); } catch { return null; }
+  // Compare the same on-disk names even when one Windows path uses 8.3 aliases.
+  try { return realpathSync.native(path); } catch { return null; }
 }
 
 /** Whether `folder`, symlinks and `..` resolved, is one of `roots` or inside one. */

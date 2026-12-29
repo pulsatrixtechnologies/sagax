@@ -63,7 +63,7 @@ extension DuetTasksFixture {
 }
 
 #Preview("Duet tasks") {
-    NavigationStack { DuetTasksPage(session: SessionHub.session, fixture: .named("older")) }
+    DuetTasksPage(session: SessionHub.session, fixture: .named("older"))
         .environment(\.themePalette, .duet(.dark, .large))
         .environmentObject(SessionHub.session)
         .preferredColorScheme(.dark)

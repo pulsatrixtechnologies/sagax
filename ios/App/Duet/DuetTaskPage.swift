@@ -12,6 +12,9 @@ struct DuetTaskPage: View {
     @ObservedObject var model: DuetTasksModel
     /// The task as it was when it was opened.
     let start: DuetTask
+    /// Leaves the page when it stands over its place; nil on a navigation
+    /// stack, where the page is popped.
+    var close: (() -> Void)?
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -128,7 +131,7 @@ struct DuetTaskPage: View {
         }
         .overlay(alignment: .top) { header(task, updates: updates) }
         .background(palette.bg.color.ignoresSafeArea())
-        .background { SwipeBackBridge() }
+        .background { if close == nil { SwipeBackBridge() } }
         .ignoresSafeArea(.container, edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: start.threadId) {
@@ -148,7 +151,7 @@ struct DuetTaskPage: View {
         }
         .themedConfirmation(Text("Remove this task?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { todo in
             Button(String(localized: "Remove"), role: .destructive) {
-                Task { if await model.perform(.remove, on: todo, session) { dismiss() } }
+                Task { if await model.perform(.remove, on: todo, session) { leave() } }
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: { Text(verbatim: $0.title) }
@@ -159,11 +162,16 @@ struct DuetTaskPage: View {
 
     private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.9) }
 
+    private func leave() {
+        typing = false
+        if let close { close() } else { dismiss() }
+    }
+
     // MARK: Header
 
     private func header(_ task: DuetTask, updates: Int) -> some View {
         HStack(spacing: 12) {
-            round("chevron.left", label: Text("Back"), id: "duet-task-back") { dismiss() }
+            round("chevron.left", label: Text("Back"), id: "duet-task-back") { leave() }
             Menu {
                 DuetTaskMoves(task: task, session: session, model: model, remove: { removing = $0 })
                 Section { Button(String(localized: "Customize"), systemImage: "slider.horizontal.3") { customizing = true } }
@@ -188,7 +196,7 @@ struct DuetTaskPage: View {
             if let tick = task.tick, layout.shows("taskPageTick", in: .duetTaskParts) {
                 round(tick == .reopen ? "arrow.counterclockwise" : "checkmark",
                       label: tick == .reopen ? Text("Reopen") : tick == .read ? Text("duetTasks.read") : Text("Mark done"), id: "duet-task-tick") {
-                    Task { if await model.tick(task, session), tick != .reopen { dismiss() } }
+                    Task { if await model.tick(task, session), tick != .reopen { leave() } }
                 }
                 .disabled(task.todo.map { model.busy.contains($0.id) } ?? false)
             }

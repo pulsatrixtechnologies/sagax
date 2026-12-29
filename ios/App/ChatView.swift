@@ -1440,6 +1440,8 @@ struct ChatView: View {
                 // Before the transcript: a card or the "/" menu above the field
                 // keeps its own height instead of sharing the screen in halves.
                 .layoutPriority(1)
+                // under a place of Duet the message bar is not read: the place has its own fields
+                .accessibilityHidden(duetPlace != nil)
                 .background {
                     if sendingMessage, let sample = session.chatLatency, sample.matches(.busy, thread: threadId) {
                         ChatLatencyProbe(trace: sample, render: .busy, thread: threadId)

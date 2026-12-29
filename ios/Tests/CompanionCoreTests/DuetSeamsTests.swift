@@ -83,6 +83,34 @@ final class DuetSeamsTests: XCTestCase {
         XCTAssertTrue(typing.contains("if !Task.isCancelled, !composerFocused"), "a cancelled sleep returns early: it must not act")
     }
 
+    // MARK: - Who is looking
+
+    /// A Primary Bot the fleet shows is the viewer's until the server says
+    /// otherwise. Named before the account was read, the viewer was the
+    /// server's owner, their own bots someone else's, and the page that asks
+    /// for a Primary Bot covered a first screen that had one.
+    func testTheViewerIsNotNamedBeforeTheServerSaidWhoLooks() throws {
+        let holder = try JSONDecoder().decode(Bot.self, from: Data("""
+        {"id":"atlas","threadId":"t","name":"Atlas","title":"","description":"","notifications":true,"color":"blue","unread":false,
+         "modelSelection":{"instanceId":"engine","model":"default"},"createdAt":0,"chiefOfStaff":true,"ownerUserId":"pr_ada"}
+        """.utf8))
+        guard case .ready = DuetRules.primary(in: [holder], loaded: true, viewerId: nil, last: nil) else {
+            return XCTFail("nobody named yet: the fleet's Primary Bot is shown")
+        }
+        guard case .ready = DuetRules.primary(in: [holder], loaded: true, viewerId: "pr_ada", last: nil) else {
+            return XCTFail("the viewer's own Primary Bot")
+        }
+        guard case .missing = DuetRules.primary(in: [holder], loaded: true, viewerId: "local-owner", last: nil) else {
+            return XCTFail("named as the server's owner, the viewer has no Primary Bot: the wrong name must not be given early")
+        }
+        let gate = try source("App/Duet/DuetGate.swift")
+        let load = try part(gate, from: "func load(_ session: Session) async {", to: "func primary(_ session: Session) -> DuetPrimary {")
+        XCTAssertFalse(load.contains("viewerId = \"local-owner\""), "no name is given before the server's answer")
+        let account = try XCTUnwrap(load.range(of: "await session.loadAccount()"))
+        let named = try XCTUnwrap(load.range(of: "viewerId = config == nil ? session.roomViewer.actorId"))
+        XCTAssertLessThan(account.lowerBound, named.lowerBound, "the account is read before it names the viewer")
+    }
+
     // MARK: - The places
 
     /// What a place of the bar opens is the conversation's own state, never

@@ -6,7 +6,9 @@
 // given by the conversation that holds the places (`frame`): the header says
 // "Tasks" where the bot stands, the bar folds into its round when the person
 // reads further down and the field comes down beside it, as the message bar
-// does under the conversation. A task's page is pushed over all of it.
+// does under the conversation. A task's page comes in over all of it, from
+// the side, and leaves the way it came: the place needs no navigation stack
+// of its own, and stands in the same safe area as the conversation.
 import CompanionCore
 import SwiftUI
 
@@ -80,17 +82,20 @@ struct DuetTasksPage: View {
         }
         .overlay(alignment: .top) { top }
         .overlay(alignment: .bottom) { bottom }
+        .overlay {
+            if let opened {
+                DuetTaskPage(session: session, model: model, start: opened) { withAnimation(motion) { self.opened = nil } }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(1)
+            }
+        }
         .background(palette.bg.color.ignoresSafeArea())
         .ignoresSafeArea(.container, edges: .bottom)
-        .toolbar(.hidden, for: .navigationBar)
         .task(id: session.connection?.id) { await model.load(session) }
         .onDisappear { model.stop(); dictation.stop() }
         .onValueChange(of: scenePhase) { if $0 == .active { reload() } }
         .onValueChange(of: session.status) { if $0 == .live { reload() } }
         .onReceive(NotificationCenter.default.publisher(for: .sagaxBotTasksChanged)) { _ in reload() }
-        .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
-            if let opened { DuetTaskPage(session: session, model: model, start: opened) }
-        }
         .themedFullScreenCover(item: $document) { PageFullScreen(pageId: $0.id, title: $0.title).environmentObject(session) }
         .themedSheet(isPresented: $customizing) {
             NavigationStack { UILayoutEditor(zones: UILayout.Zone.duetTasks) { customizing = false } }.environmentObject(session)
@@ -398,7 +403,7 @@ struct DuetTasksPage: View {
     private func open(_ task: DuetTask) {
         typing = false
         finding = false
-        if let openTask { openTask(task) } else { opened = task }
+        if let openTask { openTask(task) } else { withAnimation(motion) { opened = task } }
     }
 
     private func notice(_ words: String) -> some View {

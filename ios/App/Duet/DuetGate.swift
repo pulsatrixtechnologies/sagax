@@ -42,14 +42,24 @@ final class DuetGate: ObservableObject {
     private var viewerOf: String?
 
     /// Reads who is looking (`PrimaryBotRules.viewerId`) when a connection opens.
+    ///
+    /// Until the server has said who that is, nobody is named: the Primary
+    /// Bot the fleet shows is taken as the viewer's (`DuetRules.primary`).
+    /// Naming the server's owner meanwhile made a person whose bots carry
+    /// their own id (an organization, the demo) look like someone with no
+    /// bot at all, and the page that asks for a Primary Bot took the screen.
     func load(_ session: Session) async {
         let connection = session.connection?.id
         if viewerOf != connection { viewerId = nil }
-        if session.isDemo { viewerId = "local-owner" }
         let config = await session.configStatus()
         guard session.connection?.id == connection else { return }
         // a pairing that may not read the settings still knows its account
         guard config != nil || session.status == .live else { return }
+        // ... once that account is read: before, it says nothing of the viewer
+        if config == nil, session.account == nil {
+            await session.loadAccount()
+            guard session.connection?.id == connection else { return }
+        }
         viewerId = config == nil ? session.roomViewer.actorId : PrimaryBotRules.viewerId(config: config)
         viewerOf = connection
     }

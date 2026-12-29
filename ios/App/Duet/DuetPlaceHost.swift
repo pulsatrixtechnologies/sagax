@@ -71,14 +71,7 @@ extension ChatView {
             Group {
                 switch place {
                 case .tasks:
-                    // a task's own page is pushed over the place, header and bar included
-                    NavigationStack {
-                        DuetTasksPage(session: session, frame: frame, fixture: DuetTasksFixture.launch)
-                    }
-                    // the stack takes the whole screen and keeps the safe area for its pages,
-                    // as the stack of any other screen does: the place meets the same edges
-                    // as the conversation under it
-                    .ignoresSafeArea()
+                    DuetTasksPage(session: session, frame: frame, fixture: DuetTasksFixture.launch)
                 case .pages:
                     DuetPagesPage(
                         chat: current, threadId: threadId, frame: frame, model: DuetPlaceLaunch.pages ?? duetPages,
@@ -92,8 +85,8 @@ extension ChatView {
             }
             .environmentObject(session)
             .transition(.opacity)
-            // VoiceOver reads the place, not the conversation under it
-            .accessibilityAddTraits(.isModal)
+            // (what stands under the place is hidden from VoiceOver where it is
+            // drawn: the rows and the header, the bar, the message bar)
             .accessibilityAction(.escape) { closeDuetPlace() }
         }
     }

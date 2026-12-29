@@ -342,6 +342,7 @@ struct WatchChat: View {
                         conversationLinks.padding(.top, WatchCardTokens.inset)
                     }
                 }
+                .padding(.bottom, WatchCardTokens.space)
             }
             .onChange(of: messages.last?.id) {
                 // The bot's last words open at their first line: on the
@@ -390,6 +391,7 @@ struct WatchChat: View {
         return Text(markdown ?? AttributedString(text))
             .font(.footnote)
             .fontDesign(.rounded)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(fromUser ? WatchCardTokens.receivedInk : WatchCardTokens.ink)
             .padding(.horizontal, WatchCardTokens.space)
             .padding(.vertical, WatchCardTokens.compactSpace)

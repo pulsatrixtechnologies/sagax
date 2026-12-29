@@ -191,7 +191,7 @@ public struct DesktopColumns: Equatable, Sendable {
     ///   - paneMin: the least that pane can be drawn at.
     public static func at(window: Double, sidebar: Double, pane: Double = 0, paneMin: Double = 0) -> DesktopColumns {
         guard window > 0 else { return DesktopColumns(sidebar: sidebar, content: 0, pane: pane, folded: false) }
-        let least = pane > 0 ? min(pane, paneMin) : 0
+        let least = pane > 0 ? min(window, pane, paneMin) : 0
         let room = window - least - minContent
         var shown = sidebar
         var folded = false
@@ -203,6 +203,9 @@ public struct DesktopColumns: Equatable, Sendable {
                 folded = true
             }
         }
+        // A split window can be narrower than the rail and the panel
+        // together. Give the panel the remaining rail space in that case.
+        if shown + least > window { shown = 0 }
         let width = pane > 0 ? max(least, min(pane, window - shown - minContent)) : 0
         return DesktopColumns(sidebar: shown, content: max(0, window - shown - width), pane: width, folded: folded)
     }
@@ -217,6 +220,7 @@ public struct DesktopColumns: Equatable, Sendable {
 /// The bot panel's widths.
 public enum DesktopPanelPlacement {
     /// Bot panel opens at 308 like the reference app (`BOT_PANEL_BOUNDS`, #2141).
+    public static let accessibilityWidth: Double = 360
     public static let defaultWidth: Double = 308
     public static let minWidth: Double = 308
     public static let maxWidth: Double = 720

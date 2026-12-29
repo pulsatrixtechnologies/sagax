@@ -167,7 +167,7 @@ private struct WatchWaitingDetail: View {
     var body: some View {
         ScrollView {
             if let entry {
-                WatchWaitingCard(entry: entry, session: session, onAnswered: onAnswered)
+                WatchWaitingCard(entry: entry, session: session, choiceInk: WatchCardTokens.choiceInk(palette), onAnswered: onAnswered)
                     .padding(.horizontal, WatchCardTokens.smallSpace)
             } else {
                 Text("Closed").foregroundStyle(WatchCardTokens.inkMuted)
@@ -188,7 +188,7 @@ struct WatchMessageCard: View {
 
     var body: some View {
         if let entry = PinnedWaitingEntry(message: message, botId: bot.id, botName: bot.name, threadId: threadId) {
-            WatchWaitingCard(entry: entry, session: session, onAnswered: onAnswered)
+            WatchWaitingCard(entry: entry, session: session, choiceInk: WatchCardTokens.choiceInk(WatchCardTokens.palette(for: bot)), onAnswered: onAnswered)
         }
     }
 }

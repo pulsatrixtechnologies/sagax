@@ -160,7 +160,9 @@ struct ComposerVoiceSendButton: View {
     private var duet: Bool { themePalette.id.isDuet }
     private var grok: Bool { themePalette.id.isGrok }
 
-    private var held: Bool { blocked && !(onCall && !canSend) }
+    /// A block holds a send and a call that starts, never what ends something:
+    /// hanging up, or the turn's Stop.
+    private var held: Bool { blocked && (canSend || !(onCall || stop != nil)) }
 
     var body: some View {
         Button {
@@ -198,6 +200,7 @@ struct ComposerVoiceSendButton: View {
             .frame(width: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.width, height: duet ? 37 : grok ? GrokLook.round : Theme.Chat.voiceCapsule.height)
             .background(onCall && !canSend ? AnyShapeStyle(Color(red: 0.89, green: 0.27, blue: 0.27)) : grok ? AnyShapeStyle(botFill) : Theme.primaryFillStyle, in: Capsule())
             .opacity(busy || held ? 0.45 : 1)
+            .padding(duet ? 3.5 : 0)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

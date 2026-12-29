@@ -8,9 +8,6 @@ import SwiftUI
 enum DuetBarMetrics {
     static let field: CGFloat = 51
     static let places: CGFloat = 60
-    /// 302 pt on a 402 pt phone; a narrower phone keeps the computer's round
-    /// whole beside the places (375 pt: 275).
-    static var placesWidth: CGFloat { min(302, UIScreen.main.bounds.width - 2 * Duet.edge - 8 - places) }
     static let gap: CGFloat = 13
     /// From the screen's bottom edge to the lowest bar.
     static let bottom: CGFloat = 34
@@ -140,18 +137,27 @@ struct DuetPlaces: View, Animatable {
     }
 
     private typealias M = DuetBarMetrics
-    private static let step: CGFloat = (M.placesWidth - 10) / 3
 
+    // Use the same safe-area width as the composer, also after a rotation.
+    // Leave room for the round, its gap and the capsule's two insets.
     var body: some View {
+        GeometryReader { geometry in
+            placesBar(step: max(0, geometry.size.width - M.places - 8 - 10) / 3)
+        }
+        .frame(height: M.places)
+        .padding(.horizontal, Duet.edge)
+    }
+
+    private func placesBar(step: CGFloat) -> some View {
         let c = duetSpan(progress, 0, 0.6)
         let folded = progress >= 0.5
         let bar = Array(places.dropLast())
-        let full = bar.isEmpty ? 0 : 10 + Self.step * CGFloat(bar.count)
+        let full = bar.isEmpty ? 0 : 10 + step * CGFloat(bar.count)
         // the conversation's mark slides to the middle of the round
         let home = bar.firstIndex { $0.id == "conversation" }
         // the middle of the Conversation place, whatever the places' width
-        let start = home.map { Self.step / 2 - 7.5 + Self.step * CGFloat($0) } ?? 13
-        HStack(alignment: .bottom, spacing: bar.isEmpty ? 8 * c : 8) {
+        let start = home.map { step / 2 - 7.5 + step * CGFloat($0) } ?? 13
+        return HStack(alignment: .bottom, spacing: bar.isEmpty ? 8 * c : 8) {
             ZStack(alignment: .leading) {
                 HStack(spacing: 0) { ForEach(bar) { place($0) } }
                     .padding(5)
@@ -207,8 +213,7 @@ struct DuetPlaces: View, Animatable {
                 .accessibilityIdentifier("duet-place-\(last.id)")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Duet.edge)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 
     private var customizeButton: some View {
@@ -333,6 +338,15 @@ struct DuetThreadObservers: View {
 
 // MARK: - In the conversation
 
+// Hardware keyboards do not post a software keyboard notification.
+struct DuetAnswerFocus: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        let focused = nextValue()
+        value = value || focused
+    }
+}
+
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.
@@ -350,22 +364,29 @@ extension ChatView {
         return composerFocused || duetTyping ? 8 : Duet.edge
     }
 
-    /// The room the thread has in Duet and in the reference layout: what the scroll view takes on screen
-    /// (`approvalViewport`), less what the top keeps of it (the header, a
-    /// confidential band, the pinned banner, the call bar).
+    /// The room the thread has on a phone, in every layout: what the scroll
+    /// view takes on screen (`approvalViewport`), less what the top keeps of
+    /// it (the header, a confidential band, the pinned banner, the call bar).
     ///
     /// The thread is laid out at least that tall, its rows at the foot of
     /// it, so a thread shorter than its room is no longer one the scroll view
     /// holds down itself. On each new drawing of the screen, the scroll view
     /// put such a thread (a lazy stack) back with the free room above it
     /// counted twice: once in its own top inset, once more in the offset. The
-    /// thread came down by that free room (58 points on a 6.9 inch phone, 183
-    /// on a 4.7 inch one), its end under the message bar, until something
-    /// scrolled to the end again: at launch, when the + card opened, after a
-    /// sheet [M-20261222-002].
+    /// thread came down by that free room, its end under the message bar,
+    /// until something scrolled to the end again. Duet and the reference
+    /// layout were held first. The ordinary layout does the same (#10908).
     var duetThreadRoom: CGFloat? {
-        guard Theme.isDuet || Theme.isGrok, desktopChat == nil, approvalViewport.height > 0 else { return nil }
-        return max(0, approvalViewport.height - barHeight - confidentialBandInset - roomUnderHeader)
+        let layout: PhoneLayout = Theme.isDuet ? .duet : Theme.isGrok ? .reference : .ordinary
+        guard ShortTranscriptRoom.pinsToFoot(
+            layout: layout, onPhone: desktopChat == nil, viewportHeight: approvalViewport.height
+        ) else { return nil }
+        return ShortTranscriptRoom.height(
+            viewport: approvalViewport.height,
+            header: barHeight,
+            confidentialBand: confidentialBandInset,
+            underHeader: roomUnderHeader
+        )
     }
 
     private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
@@ -433,10 +454,12 @@ extension ChatView {
                 // larger text) the list scrolls instead of leaving the screen.
                 ViewThatFits(in: .vertical) {
                     duetPlusList
-                    ScrollView(showsIndicators: false) { duetPlusList }
+                    ScrollView { duetPlusList }
                 }
-                // the second step holds longer names
-                .frame(width: duetPlusMore ? 300 : 252)
+                .id(duetPlusMore)
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                .frame(maxWidth: duetPlusMore ? 300 : 252)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 // a ground of the glass's own colour over it: a bubble or a card's
                 // button behind the menu no longer shows through its rows
                 .background(Theme.glassFill.opacity(0.8), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -448,7 +471,7 @@ extension ChatView {
                 // above the message bar
                 .padding(.bottom, composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * (showsDuetPlaces && follow.reading.away ? 1 : 0))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
             }
             .transition(.opacity)
         }
@@ -463,7 +486,7 @@ extension ChatView {
         let rest = actions.filter { !["camera", "photos", "files"].contains($0.id) }
         VStack(alignment: .leading, spacing: 0) {
             if duetPlusMore {
-                duetPlusRow("chevron.left", "Back", quiet: true, id: "plus-back") { withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { duetPlusMore = false } }
+                duetPlusRow("chevron.left", "Back", quiet: true, id: "plus-back") { changePlusPage(false) }
                 duetPlusRule
                 ForEach(rest) { action in duetPlusRow(action) }
                 if case .bot = current, let label = composerModelLabel {
@@ -491,10 +514,16 @@ extension ChatView {
                     }
                 }
                 duetPlusRule
-                duetPlusRow("ellipsis", "More", quiet: true, chevron: true, id: "plus-more") { withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { duetPlusMore = true } }
+                duetPlusRow("ellipsis", "More", quiet: true, chevron: true, id: "plus-more") { changePlusPage(true) }
             }
         }
         .padding(.vertical, 8)
+    }
+
+    // Replace the rows together. Animating both lists during the height
+    // change leaves outgoing actions over the message bar.
+    private func changePlusPage(_ more: Bool) {
+        withAnimation(.easeOut(duration: 0.16)) { duetPlusMore = more }
     }
 
     private func closeDuetPlus() { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
@@ -504,7 +533,7 @@ extension ChatView {
     }
 
     private func duetPlusRow(_ action: PlusAction) -> some View {
-        duetPlusRow(action.systemImage, action.title, destructive: action.destructive, id: "plus-\(action.id)") {
+        duetPlusRow(action.systemImage, action.id == "task" ? "New session" : action.title, destructive: action.destructive, id: "plus-\(action.id)") {
             closeDuetPlus()
             action.run()
         }
@@ -521,7 +550,11 @@ extension ChatView {
         } label: {
             HStack(spacing: 0) {
                 Image(systemName: symbol).font(.system(size: 18)).frame(width: 26).padding(.leading, 23)
-                Text(title).font(Theme.font(16.5)).lineLimit(1).minimumScaleFactor(0.85).padding(.leading, 15).padding(.trailing, value == nil ? 18 : 0)
+                Text(title).font(Theme.font(16.5))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 15).padding(.trailing, value == nil ? 18 : 0)
                 Spacer(minLength: 6)
                 if let value { Text(verbatim: value).font(Theme.font(14)).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.trailing, 20) }
                 if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).padding(.trailing, 20) }

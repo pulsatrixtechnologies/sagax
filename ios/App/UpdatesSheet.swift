@@ -26,7 +26,7 @@ struct UpdatesSheet: View {
                     Text(String(localized: "updates.inbox", defaultValue: "Updates"))
                         .font(.system(size: 22, weight: .bold))
                     Spacer()
-                    Text(updates.isEmpty ? "All quiet" : "\(updates.count) active")
+                    Text(updates.isEmpty ? String(localized: "All quiet") : String(localized: "\(updates.count) active"))
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                 }
@@ -218,7 +218,7 @@ private struct UpdateRow: View {
                                             answering = false
                                         }
                                     } label: {
-                                        Text(label)
+                                        Text(CardStyle.title(for: option, on: card, fallback: label))
                                             .font(.system(size: 13, weight: .semibold))
                                             .lineLimit(1)
                                             .fixedSize()
@@ -235,7 +235,7 @@ private struct UpdateRow: View {
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(answering)
-                                    .accessibilityLabel(option)
+                                    .accessibilityLabel(CardStyle.title(for: option, on: card))
                                 }
                             }
                             .padding(.top, 6)
@@ -285,6 +285,11 @@ private struct UpdateRow: View {
 /// One definition of "the refusal", shared by every place a card's options
 /// are drawn as buttons, so the tints cannot drift apart.
 enum CardStyle {
+    static func title(for option: String, on card: OptionCard, fallback: String? = nil) -> String {
+        guard card.isPermission, option == "Allow" || option == "Deny" else { return fallback ?? option }
+        return AppStrings.localized(option)
+    }
+
     static func isRefusal(_ option: String) -> Bool {
         OptionCard.isRefusal(option)
     }

@@ -26,12 +26,25 @@ extension ChatView {
         return currentTargets.union(earlierApprovals.map(\.id))
     }
 
+    /// The approvals a person can see in the thread now. Duet's call page
+    /// covers the thread: a card under it is on no one's screen.
+    private var approvalsInView: Set<String> { showsDuetCall ? [] : visibleApprovalIds }
+
+    /// The thread's approvals that are out of view, oldest first.
+    private var approvalsOutOfView: [PinnedWaitingEntry] {
+        PinnedWaiting.outOfView(session.pinnedEntries(for: current).filter { $0.approval != nil }, inThread: approvalTargets, visible: approvalsInView)
+    }
+
+    /// What Duet's call page offers to open: every approval it covers.
+    var duetCallApprovals: [PendingApproval] {
+        guard showsDuetCall, session.account?.canWrite(in: threadId) != false else { return [] }
+        return approvalsOutOfView.compactMap(\.approval)
+    }
+
     @ViewBuilder
     var approvalReminder: some View {
-        let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
-        let targets = approvalTargets
-        let pending = PinnedWaiting.reachable(approvals)
-        if let next = pending.first(where: { targets.contains($0.id) && !visibleApprovalIds.contains($0.id) }) {
+        // during a call in Duet the page over the thread has its own way to them
+        if !showsDuetCall, let next = approvalsOutOfView.first {
             Button {
                 Task {
                     await session.jump(to: next.message.id, inThread: next.threadId)
@@ -51,7 +64,7 @@ extension ChatView {
         let entries = pinnedEntries
         let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
         let targets = approvalTargets
-        let fallback = PinnedWaiting.stillWaiting(approvals, shown: targets.union(visibleApprovalIds))
+        let fallback = PinnedWaiting.stillWaiting(approvals, shown: targets.union(approvalsInView))
         if !fallback.isEmpty {
             PinnedFoldedApprovals(chat: current, entries: fallback)
         }

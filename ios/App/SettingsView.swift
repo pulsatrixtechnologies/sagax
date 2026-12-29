@@ -76,6 +76,11 @@ struct SettingsView: View {
                 withTransaction(transaction) { navigator.routes = Self.initialRoutes }
             }
             await model.load()
+            #if DEBUG
+            if let screen = ParityLaunch.current?.screen, navigator.routes == Self.initialRoutes {
+                ParityReady.shared.arrived(screen.rawValue)
+            }
+            #endif
         }
     }
 

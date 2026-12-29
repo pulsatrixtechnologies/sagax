@@ -220,7 +220,7 @@ final class CallUITests: XCTestCase {
         XCTAssertTrue(app.buttons["composer-end-call"].exists, "the capsule hangs up while on the call")
         wait(15, "connected") { !["", "connecting"].contains(label(app, "call-debug-phase")) }
         assertCallBar(app)
-        attach("Call connected", app)
+        attach("Call connected", app, ready: app.descendants(matching: .any)["call-pill"].firstMatch)
 
         // the person speaks (the first clip, said once the call listens):
         // endpointing ends the turn, the words are sent
@@ -233,13 +233,13 @@ final class CallUITests: XCTestCase {
         let route = spoken(app).first { $0.hasSuffix("hello from fake claude") }?.split(separator: "|")
         XCTAssertEqual(route?.first.map(String.init), name, "spoken as the bot")
         XCTAssertEqual(route?.dropFirst().first.map(String.init), "device", "no voice mode or provider on the fixture: the phone's own voice")
-        attach("The bot speaking", app)
+        attach("The bot speaking", app, ready: question)
 
         // talking over it cuts it (the second clip, said while the bot speaks)
         wait(15, "barge-in") { counter(app, "cancelled") > 0 && counter(app, "injected") >= 2 }
         let followUp = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "parle-moi plutôt de demain")).firstMatch
         XCTAssertTrue(followUp.waitForExistence(timeout: 20), "the words said over the bot are the next turn")
-        attach("After the barge-in", app)
+        attach("After the barge-in", app, ready: followUp)
 
         // the server got call turns, the second marked interrupted
         wait(20, "both turns on the server") {
@@ -258,7 +258,7 @@ final class CallUITests: XCTestCase {
         // (the call's turns fold into the thread's "Voice" row)
         let voiceRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Voice ·")).firstMatch
         XCTAssertTrue(voiceRow.waitForHittable(timeout: 5), "the thread stays visible and usable under the bar")
-        attach("Call bar", app)
+        attach("Call bar", app, ready: app.descendants(matching: .any)["call-pill"].firstMatch)
 
         // the gear grows the settings card under the bar, Advanced folded
         app.buttons["call-settings"].tap()
@@ -266,10 +266,10 @@ final class CallUITests: XCTestCase {
         XCTAssertTrue(advanced.waitForExistence(timeout: 5), "the settings card under the bar")
         let input = app.buttons["Hands-free"]
         XCTAssertFalse(input.exists && input.isHittable, "Advanced starts folded")
-        attach("Call settings", app)
+        attach("Call settings", app, ready: advanced)
         advanced.tap()
         let unfolded = input.waitForHittable(timeout: 3)
-        attach("Call settings, Advanced open", app)
+        attach("Call settings, Advanced open", app, ready: input)
         XCTAssertTrue(unfolded, "Advanced unfolds")
         advanced.tap()
 
@@ -277,7 +277,7 @@ final class CallUITests: XCTestCase {
         app.buttons["call-transcript-toggle"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-transcript"].waitForExistence(timeout: 5), "the transcript card under the bar")
         XCTAssertFalse(advanced.exists && advanced.isHittable, "one card at a time")
-        attach("Call transcript", app)
+        attach("Call transcript", app, ready: app.descendants(matching: .any)["call-transcript"].firstMatch)
         app.buttons["call-transcript-toggle"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-transcript"].waitForNonExistence(timeout: 3), "the card folds back into the bar")
 
@@ -290,7 +290,7 @@ final class CallUITests: XCTestCase {
         voiceRow.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5), "the transcript stays in the thread")
         XCTAssertTrue(followUp.exists)
-        attach("After the call", app)
+        attach("After the call", app, ready: voiceRow)
     }
 
     // MARK: - The iPad's desktop shell
@@ -330,22 +330,22 @@ final class CallUITests: XCTestCase {
         wait(15, "connected") { !["", "connecting"].contains(label(app, "call-debug-phase")) }
         assertCallBar(app)
         wait(45, "the reply spoken") { spoken(app).contains { $0.hasSuffix("hello from fake claude") } }
-        attach("iPad call bar", app)
+        attach("iPad call bar", app, ready: app.descendants(matching: .any)["call-pill"].firstMatch)
 
         app.buttons["call-settings"].tap()
         let advanced = app.buttons["call-advanced"]
         XCTAssertTrue(advanced.waitForExistence(timeout: 5))
         let input = app.buttons["Hands-free"]
         XCTAssertFalse(input.exists && input.isHittable, "Advanced starts folded")
-        attach("iPad call settings", app)
+        attach("iPad call settings", app, ready: advanced)
         advanced.tap()
         XCTAssertTrue(input.waitForHittable(timeout: 3), "Advanced unfolds")
-        attach("iPad call settings, Advanced open", app)
+        attach("iPad call settings, Advanced open", app, ready: input)
         advanced.tap()
 
         app.buttons["call-transcript-toggle"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-transcript"].waitForExistence(timeout: 5))
-        attach("iPad call transcript", app)
+        attach("iPad call transcript", app, ready: app.descendants(matching: .any)["call-transcript"].firstMatch)
 
         app.buttons["call-transcript-toggle"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-transcript"].waitForNonExistence(timeout: 3))
@@ -359,7 +359,7 @@ final class CallUITests: XCTestCase {
 
         app.buttons["call-end"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-pill"].waitForNonExistence(timeout: 10), "hang up leaves the plain header")
-        attach("iPad after the call", app)
+        attach("iPad after the call", app, ready: voice)
     }
 
     @MainActor
@@ -392,7 +392,7 @@ final class CallUITests: XCTestCase {
         wait(15, "connected") { !["", "connecting"].contains(label(app, "call-debug-phase")) }
         assertBarUnderHeader(app)
         XCTAssertTrue(app.buttons["composer-voice"].exists || app.buttons["composer-end-call"].exists, "the conversation stays under the bar")
-        attach("Room call", app)
+        attach("Room call", app, ready: app.descendants(matching: .any)["call-room-faces"].firstMatch)
 
         wait(60, "three members answer") {
             spoken(app).filter { $0.hasSuffix("hello from fake claude") }.count >= 3
@@ -403,12 +403,12 @@ final class CallUITests: XCTestCase {
         wait(30, "a member in focus while speaking") {
             app.descendants(matching: .any)["call-member-focused"].exists || label(app, "call-debug-phase") == "listening"
         }
-        attach("Members taking turns", app)
+        attach("Members taking turns", app, ready: app.descendants(matching: .any)["call-room-faces"].firstMatch)
 
         // the transcript card under the bar, with the room's hint
         app.buttons["call-transcript-toggle"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["call-room-hint"].waitForExistence(timeout: 5), "how to direct a turn")
-        attach("Room call transcript", app)
+        attach("Room call transcript", app, ready: app.descendants(matching: .any)["call-room-hint"].firstMatch)
         app.buttons["call-transcript-toggle"].tap()
 
         app.buttons["call-end"].tap()
@@ -442,16 +442,16 @@ final class CallUITests: XCTestCase {
         XCTAssertTrue(soft.exists, "Soft tone")
         XCTAssertEqual(soft.value as? String, "1", "on by default, as on the desktop")
         XCTAssertTrue(app.switches["call-earcons"].exists)
-        attach("Call Advanced, Only my voice", app)
+        attach("Call Advanced, Only my voice", app, ready: soft)
 
         for _ in 0..<4 where !app.buttons["call-enroll"].isHittable { app.descendants(matching: .any)["call-card"].swipeDown() }
         app.buttons["call-enroll"].tap()
         let recording = app.descendants(matching: .any)["call-enrolling"]
         let settled = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your voice is enrolled' OR label BEGINSWITH 'Not enough speech'")).firstMatch
         XCTAssertTrue(recording.waitForExistence(timeout: 5) || settled.exists, "the enrollment listens")
-        attach("Call Advanced, recording my voice", app)
+        attach("Call Advanced, recording my voice", app, ready: recording.exists ? recording : settled)
         XCTAssertTrue(settled.waitForExistence(timeout: 40), "the enrollment ends, enrolled or not enough speech")
-        attach("Call Advanced, enrollment done", app)
+        attach("Call Advanced, enrollment done", app, ready: settled)
         app.buttons["call-end"].tap()
     }
 
@@ -473,8 +473,8 @@ final class CallUITests: XCTestCase {
     }
 
     @MainActor
-    private func attach(_ name: String, _ app: XCUIApplication) {
-        ParityShots.save(name, app)
+    private func attach(_ name: String, _ app: XCUIApplication, ready: XCUIElement) {
+        ParityShots.save(name, app, ready: ready)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

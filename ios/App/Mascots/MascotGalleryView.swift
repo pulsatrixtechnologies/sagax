@@ -456,6 +456,8 @@ struct MascotGalleryGate<Content: View>: View {
             HeavyTeamGallery(thoughts: page == "heavy-thoughts", character: page == "heavy-character")
         } else if let page = MascotGalleryView.requestedPage {
             MascotGalleryView(page: page)
+                .overlay { ParityReadyMarker() }
+                .onAppear { ParityReady.shared.arrived("gallery-" + page) }
         } else {
             content()
         }

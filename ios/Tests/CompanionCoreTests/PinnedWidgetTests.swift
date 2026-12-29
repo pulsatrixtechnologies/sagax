@@ -35,6 +35,28 @@ final class PinnedWidgetTests: XCTestCase {
         XCTAssertNil(desktop.read()?.failedRefresh(for: "first"))
     }
 
+    /// While the session is not live, the file of the same account wins over
+    /// memory, memory serves an account that has no file yet, and another
+    /// account's file never gives its pins.
+    func testPinsWhileNotLive() throws {
+        func pins(_ value: String) throws -> [PinnedWidgetContent] {
+            let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"\#(value)"}]}]}}}"#.utf8)
+            let message = try JSONDecoder().decode(Message.self, from: data)
+            return [try XCTUnwrap(PinnedWidgetContent(message: message, threadID: "shared", name: "Studio", color: "blue"))]
+        }
+        let kept = try pins("970")
+        var file = WidgetSnapshot.empty(connectionID: "first")
+        file.pins = kept
+        XCTAssertEqual(WidgetSnapshot.pinsWhileNotLive(account: "first", held: [], previous: file), kept)
+        XCTAssertEqual(WidgetSnapshot.pinsWhileNotLive(account: "first", held: nil, previous: file), kept)
+        XCTAssertEqual(WidgetSnapshot.pinsWhileNotLive(account: "first", held: try pins("840"), previous: file), kept)
+
+        let switched = try pins("420")
+        XCTAssertEqual(WidgetSnapshot.pinsWhileNotLive(account: "second", held: switched, previous: nil), switched)
+        XCTAssertNil(WidgetSnapshot.pinsWhileNotLive(account: "second", held: [], previous: nil))
+        XCTAssertNil(WidgetSnapshot.pinsWhileNotLive(account: "second", held: kept, previous: file))
+    }
+
     func testReplaceRemoveSwitchAndFailure() throws {
         let data = Data(#"{"id":"pin","role":"bot","kind":"widget","at":1000,"text":"Wood 840","widget":{"v":1,"root":{"type":"ListView","children":[{"type":"ListViewItem","children":[{"type":"Text","value":"Wood"},{"type":"Text","value":"840"}]}]}}}"#.utf8)
         let message = try JSONDecoder().decode(Message.self, from: data)

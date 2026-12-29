@@ -229,6 +229,11 @@ private struct PhoneBotPanelContent: View {
             mailRow = await session.profileClient?.botInboundMail(botId: bot.id)
             #if DEBUG
             await applyParityScreen()
+            if let screen = ParityLaunch.current?.screen, screen.opensProfile {
+                if screen != .routineDetail && screen != .routineInstruction || !botRoutines.isEmpty {
+                    ParityReady.shared.arrived(screen.rawValue)
+                }
+            }
             #endif
         }
     }

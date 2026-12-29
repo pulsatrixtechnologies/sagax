@@ -185,6 +185,11 @@ public final class DemoServer: @unchecked Sendable {
             return encode(CompanionClient.HealthIdentity(app: CompanionClient.HealthIdentity.expectedApp))
         case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "overview":
             return overview(botId: parts[2])
+        case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "activity":
+            lock.lock(); defer { lock.unlock() }
+            guard bots.contains(where: { $0.id == parts[2] }) else { return refusal(status: 404) }
+            // The demo has no task history. Both the panel and filtered history read this list.
+            return encode(["items": [BotActivityItem]()])
         case ("GET", ["api", "routines"]):
             lock.lock(); defer { lock.unlock() }
             return encode(RoutinesResponse(routines: routines, runs: runs))
@@ -436,7 +441,23 @@ public final class DemoServer: @unchecked Sendable {
         if let room = rooms.first(where: { $0.threadId == threadId }) {
             return ThreadPage(messages: room.messages ?? [], hasMore: false, activeLeafId: room.messages?.last?.id)
         }
-        return ThreadPage(messages: [], hasMore: false, activeLeafId: nil)
+        // Pixel's two completed tasks have their own transcripts. Never
+        // substitute the live conversation for an unknown thread.
+        let reply: String
+        let days: Double
+        switch threadId {
+        case "demo-thread-pixel-icons":
+            reply = language.pick("The new app icons are ready.", "Les nouvelles icônes de l’app sont prêtes.")
+            days = 3
+        case "demo-thread-pixel-welcome":
+            reply = language.pick("I simplified the welcome screen.", "J’ai simplifié l’écran d’accueil.")
+            days = 7
+        default:
+            return ThreadPage(messages: [], hasMore: false, activeLeafId: nil)
+        }
+        let message = Message(id: threadId + "-reply", role: .bot, kind: .text,
+                              at: (now.timeIntervalSince1970 - days * 86400) * 1000, text: reply)
+        return ThreadPage(messages: [message], hasMore: false, activeLeafId: message.id)
     }
 
     private func nextID(_ prefix: String) -> String {

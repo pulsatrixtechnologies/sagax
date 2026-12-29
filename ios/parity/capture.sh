@@ -4,7 +4,6 @@
 #   ios/parity/capture.sh                       build, seed, capture every screen
 #   ios/parity/capture.sh --skip-build          reuse the last build
 #   ios/parity/capture.sh 02-chat 13-computer   only these screens
-#   PARITY_WAIT=14 ios/parity/capture.sh         seconds to wait per screen (10)
 #   PARITY_SKIN=lagoon ios/parity/capture.sh     wear a skin (DEBUG -paritySkin;
 #                                                "system" follows the simulator)
 #   PARITY_APPEARANCE=light ios/parity/capture.sh  the simulator's appearance;
@@ -57,7 +56,6 @@ fi
 BUILD="$HERE/build"
 DEVICE_NAME="${PARITY_DEVICE:-parity-17pro}"
 BUNDLE_ID="ca.pulsatrix.sagax"
-WAIT="${PARITY_WAIT:-10}"
 
 SKIP_BUILD=0
 SCREENS=()
@@ -153,6 +151,8 @@ import json, sys; s = json.load(open(sys.argv[1]))
 print(s['endpoint'], s['token'], s.get('environmentId') or '')" "$SESSION")
 log "fixture at $ENDPOINT"
 
+source "$HERE/capture-ready.sh"
+
 # ── screens ──────────────────────────────────────────────────────────────
 for screen in "${SCREENS[@]}"; do
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
@@ -168,9 +168,7 @@ for screen in "${SCREENS[@]}"; do
   # PARITY_EXTRA_ARGS="-companion.prefs.rosterChromeAtTop YES": launch
   # arguments added as they are (space-separated)
   [ -n "${PARITY_EXTRA_ARGS:-}" ] && read -r -a EXTRA <<< "$PARITY_EXTRA_ARGS" && ARGS+=(${EXTRA[@]+"${EXTRA[@]}"})
-  xcrun simctl launch "$UDID" "$BUNDLE_ID" "${ARGS[@]}" >/dev/null
-  sleep "$WAIT"
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$screen.png" >/dev/null 2>&1
+  capture_screen "$screen" "$OUT/$screen.png"
   log "$screen -> $OUT/$screen.png"
 done
 log "done; compare with: python3 $HERE/diff.py"

@@ -64,6 +64,7 @@ struct DuetCallPage: ViewModifier, Animatable {
     var progress: CGFloat
     let bot: Bot
     let mood: DuetMood
+    let headerBusy: Bool
     let status: String
     let interrupt: (() -> Void)?
 
@@ -111,7 +112,7 @@ struct DuetCallPage: ViewModifier, Animatable {
         let heard = Double(duetSpan(progress, 0.7, 1))
         let radius = 27 + 72 * way, reach = 3 + 13 * way
         return ZStack {
-            DuetFace(bot: bot, size: 50 + 94 * way, mood: mood, animated: true)
+            DuetFace(bot: bot, size: duetMix(DuetHead.faceSize(live: headerBusy), 144, way), mood: mood, animated: true)
             DuetLive { phase in DuetRing(mood: mood == .idle ? .listening : mood, phase: phase, radius: radius, reach: reach) }
                 .opacity(heard)
         }
@@ -197,6 +198,11 @@ struct DuetCallNotes: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let name: String
     let status: String
+    /// The conversation, and its approvals this page covers: a yes that needs
+    /// the whole text read is refused by voice, so it is read and given here.
+    let chat: Chat
+    let approvals: [PendingApproval]
+    @State private var reviewing = false
     @State private var shown: CallBarPanel?
     @State private var list: CallSettingsPanel.List?
 
@@ -206,6 +212,11 @@ struct DuetCallNotes: View {
                 HStack {
                     Spacer()
                     Menu {
+                        if call.callSettings.input == .push && prefs.uiLayout.duetCallButtons.contains("callMute") {
+                            Button(call.state.muted ? "Unmute" : "Mute", systemImage: call.state.muted ? "mic" : "mic.slash") {
+                                call.setMuted(!call.state.muted)
+                            }
+                        }
                         Button("Voice chat settings", systemImage: "gearshape") { shown = .settings }
                         Button("View transcript", systemImage: "text.bubble") { shown = .transcript }
                         let held = call.state.phase == .held
@@ -213,8 +224,15 @@ struct DuetCallNotes: View {
                         // the way out, also for a person who hid its round
                         Button(role: .destructive) { call.end() } label: { Label("Hang up", systemImage: "phone.down") }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(palette.textPrimary.color)
-                            .frame(width: Duet.menuButton, height: Duet.menuButton).contentShape(Circle()).duetGlass(Circle())
+                        HStack(spacing: 8) {
+                            Text(verbatim: status).font(palette.duetFont(14, .medium))
+                            Image(systemName: "ellipsis").font(.system(size: 17))
+                        }
+                        .foregroundStyle(palette.textPrimary.color)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: Duet.menuButton)
+                        .contentShape(Capsule())
+                        .duetGlass(Capsule())
                     }
                     .accessibilityLabel(Text("Voice chat settings"))
                     .accessibilityIdentifier("call-settings")
@@ -223,6 +241,11 @@ struct DuetCallNotes: View {
                 .padding(.top, Duet.headerTop + (Duet.round - Duet.menuButton) / 2)
             }
             Spacer()
+            if !approvals.isEmpty {
+                DuetButton(title: Text("Review pending approval"), filled: true, wide: false) { reviewing = true }
+                    .accessibilityIdentifier("duet-call-approval")
+                    .padding(.horizontal, 40).padding(.bottom, 18)
+            }
             if let note = call.note {
                 VStack(spacing: 10) {
                     Text(verbatim: note).font(palette.duetFont(14.5)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -240,6 +263,16 @@ struct DuetCallNotes: View {
             }
         }
         .onAppear { call.loadVoices() }
+        // answered, here or by voice: back to the call
+        .onValueChange(of: approvals.isEmpty) { none in if none { reviewing = false } }
+        .themedSheet(isPresented: $reviewing) {
+            ScrollView {
+                ApprovalDock(chat: chat, approvals: approvals, inline: true).padding(16)
+            }
+            .background(palette.bg.color.ignoresSafeArea())
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .themedSheet(item: $shown) { which in
             ScrollView {
                 Group {
@@ -280,7 +313,7 @@ extension ChatView {
     @ViewBuilder
     var duetCall: some View {
         if case let .bot(bot) = current {
-            DuetCallStage(chat: current, bot: bot, call: call) { jumpToEnd += 1 }
+            DuetCallStage(chat: current, bot: bot, call: call, approvals: duetCallApprovals) { jumpToEnd += 1 }
         }
     }
 }
@@ -291,6 +324,8 @@ struct DuetCallStage: View {
     let chat: Chat
     let bot: Bot
     @ObservedObject var call: CallController
+    /// The approvals of the conversation the page covers.
+    let approvals: [PendingApproval]
     /// The call is over and the conversation is back.
     let ended: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -331,9 +366,9 @@ struct DuetCallStage: View {
     private func page(_ progress: CGFloat, status: String) -> some View {
         ZStack {
             Color.clear.modifier(DuetCallPage(
-                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), headerBusy: chat.busy, status: status,
                 interrupt: call.state.botAudible ? { call.interrupt() } : nil))
-            DuetCallNotes(call: call, name: bot.name, status: status)
+            DuetCallNotes(call: call, name: bot.name, status: status, chat: chat, approvals: approvals)
                 .opacity(Double(duetSpan(progress, 0.6, 1)))
         }
     }

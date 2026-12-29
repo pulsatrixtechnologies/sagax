@@ -34,7 +34,8 @@ struct QuestionSheetColors {
     }
 
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        desktop?.font(size * scale, weight) ?? .system(size: (size + 1) * scale, weight: weight)
+        if duet { return Theme.font(size + 1, weight) }
+        return desktop?.font(size * scale, weight) ?? .system(size: (size + 1) * scale, weight: weight)
     }
 }
 
@@ -364,6 +365,7 @@ struct QuestionSheetField: View {
                 .foregroundStyle(colors.ink)
                 .lineLimit(1...4)
                 .focused(focus)
+                .preference(key: DuetAnswerFocus.self, value: colors.duet && focus.wrappedValue)
                 .textFieldStyle(.plain)
                 .submitLabel(.send)
                 .onSubmit { if canSend { send() } }

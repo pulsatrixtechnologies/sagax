@@ -665,26 +665,21 @@ struct TasksRoutinesView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                if desktop { desktopHeader }
-                pageContent
+            if !sidePaneOpen || sidePaneDocked {
+                VStack(spacing: 0) {
+                    if desktop { desktopHeader }
+                    pageContent
+                }
+                .frame(width: desktop ? pageWidth : nil, alignment: .leading)
             }
-            .frame(width: desktop ? pageWidth : nil, alignment: .leading)
-            .accessibilityHidden(sidePaneOpen && !sidePaneDocked)
             if sidePaneDocked {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                AnyView(sidePane)
-                    .frame(width: Self.sidePaneWidth)
-                    .transition(.move(edge: .trailing))
             }
-        }
-        .overlay {
-            if sidePaneOpen, !sidePaneDocked {
-                AnyView(sidePane)
-                    .frame(width: columnWidth)
+            // Keep one panel across rotations so an in-progress edit survives.
+            if sidePaneOpen {
+                sidePane
+                    .frame(width: sidePaneDocked ? Self.sidePaneWidth : columnWidth)
                     .frame(maxHeight: .infinity)
-                    .background(dtheme.app)
-                    .transition(.move(edge: .trailing))
             }
         }
         .desktopSidePane(width: requestedPaneWidth) {

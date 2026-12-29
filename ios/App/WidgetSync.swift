@@ -51,33 +51,40 @@ final class WidgetSyncBridge {
         // Both the fleet and the connection matter: an unpaired app must
         // clear the snapshot even when no state change would have said so.
         identity = session.$connection.map { $0?.id }.removeDuplicates().sink { [weak self] id in
-            guard let self, let store = self.store else { return }
-            self.writeQueue.sync {
-                guard id == nil || store.read()?.connectionID != id else { return }
-                store.remove()
-                WidgetCenter.shared.reloadAllTimelines()
-            }
-            self.lastWritten = nil
-            self.sinceClock = WidgetSinceClock(seed: store.read())
+            self?.accountChanged(to: id)
         }
         cancellable = Publishers.CombineLatest4(session.statePublisher, session.$connection, session.$isDemo, session.$status)
             .combineLatest(SidebarPrefsModel.shared.$prefs, CallController.shared.$target, session.$account)
             .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
             .sink { [weak self, weak session] _ in
                 guard let session else { return }
-                self?.sync(session.state, connectionID: session.isDemo ? nil : session.connection?.id, memo: true)
+                self?.sync(session.state, connectionID: session.isDemo ? nil : session.connection?.id, status: session.status, memo: true)
             }
+    }
+
+    /// Another account (or none) is current: the file of the previous one
+    /// goes at once, before anything is written for the new one.
+    func accountChanged(to id: String?) {
+        guard let store else { return }
+        writeQueue.sync {
+            guard id == nil || store.read()?.connectionID != id else { return }
+            store.remove()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        lastWritten = nil
+        sinceClock = WidgetSinceClock(seed: store.read())
     }
 
     /// The last write before suspension. The debounced stream may never
     /// fire for the newest state, and a snapshot one ask behind is the
     /// difference between answering from the home screen and opening a
-    /// chat that has already moved on.
-    func flush(_ state: CompanionState, connectionID: String?) {
+    /// chat that has already moved on. `status` is the attached session's
+    /// unless the caller names one.
+    func flush(_ state: CompanionState, connectionID: String?, status: Session.Status? = nil) {
         // Let every queued write land first: the guard below then compares
         // with what is really on disk, and nothing older lands after this.
         writeQueue.sync {}
-        sync(state, connectionID: connectionID, inBackground: false)
+        sync(state, connectionID: connectionID, status: status ?? session?.status, inBackground: false)
     }
 
     /// The snapshot's JSON encode and file write leave the main thread
@@ -86,9 +93,9 @@ final class WidgetSyncBridge {
     /// serial queue, so they land in the order they were asked for.
     private let writeQueue = DispatchQueue(label: "sagax.widget-sync.write", qos: .utility)
 
-    private func sync(_ state: CompanionState, connectionID: String?, inBackground: Bool = true, memo: Bool = false) {
+    private func sync(_ state: CompanionState, connectionID: String?, status: Session.Status?, inBackground: Bool = true, memo: Bool = false) {
         guard let store else { return }
-        guard let connectionID, self.session?.status != .unauthorized else {
+        guard let connectionID, status != .unauthorized else {
             // Unpaired: no snapshot at all beats a stale one claiming a
             // connection that no longer exists — the widgets fall back to
             // their pairing placeholder.
@@ -116,12 +123,12 @@ final class WidgetSyncBridge {
             sinceClock.stamp(for: update.chat, kind: update.kind)
         }
         sinceClock.forget(absentFrom: state.widgetUpdates.map(\.chat))
-        if let status = self.session?.status, status != .live {
-            // During a switch the state stream can still contain the previous
-            // account. Only a snapshot for this connection may bridge the gap.
+        if let status, status != .live {
+            // Not live: the file may be newer than memory (the widget
+            // refreshes it by itself), and it is this account's or gone.
             let previous = store.read() ?? lastWritten
             snapshot.dot = previous?.connectionID == connectionID ? previous?.dot : nil
-            snapshot.pins = previous?.connectionID == connectionID ? previous?.pins : nil
+            snapshot.pins = WidgetSnapshot.pinsWhileNotLive(account: connectionID, held: snapshot.pins, previous: previous)
             snapshot.pinRefreshFailed = previous?.connectionID == connectionID ? previous?.pinRefreshFailed : nil
             if case .offline = status { snapshot.pinRefreshFailed = true }
         } else if let bot = DotIdentity.primary(state.bots, viewer: self.session?.account?.principalId) {

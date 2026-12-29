@@ -80,7 +80,11 @@ struct LaunchMascotOverlay: View {
 
     var body: some View {
         if gone || reduceMotion {
+            #if DEBUG
+            ParityReadyMarker()
+            #else
             EmptyView()
+            #endif
         } else {
             TimelineView(.animation) { timeline in
                 let t = clock.elapsed(at: timeline.date)
@@ -99,6 +103,9 @@ struct LaunchMascotOverlay: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .task {
+                #if DEBUG
+                ParityReady.shared.mark("overlay")
+                #endif
                 Self.played = true
                 let total = LaunchMascot.fadeAt + LaunchMascot.fade + 0.05
                 // at most a few seconds in all, whatever happens to the frames
@@ -106,6 +113,9 @@ struct LaunchMascotOverlay: View {
                     try? await Task.sleep(nanoseconds: 50_000_000)
                     if let t = clock.since(Date()), t >= total { break }
                 }
+                #if DEBUG
+                ParityReady.shared.mark("uncovered")
+                #endif
                 gone = true
             }
         }

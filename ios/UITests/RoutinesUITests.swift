@@ -406,7 +406,7 @@ final class RoutinesUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Runs as in the editor")
         let current = (options["current"] as? [String: Any])?["name"] as? String ?? ""
         XCTAssertTrue(field.label.contains(current), "the routine's current person")
-        ParityShots.save("Routine editor Runs as", app)
+        ParityShots.save("Routine editor Runs as", app, ready: field)
         field.tap()
         for person in people {
             let id = try XCTUnwrap(person["principalId"] as? String)
@@ -414,7 +414,7 @@ final class RoutinesUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), "\(person["name"] ?? id) listed")
             XCTAssertEqual(row.isEnabled, person["selectable"] as? Bool ?? false, "only who may run it can be chosen")
         }
-        ParityShots.save("Routine Runs as picker", app)
+        ParityShots.save("Routine Runs as picker", app, ready: app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'routine-run-as.'")).firstMatch)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Runs as picker"
         attachment.lifetime = .keepAlways

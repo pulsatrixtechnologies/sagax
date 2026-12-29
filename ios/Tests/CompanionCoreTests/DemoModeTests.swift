@@ -6,6 +6,20 @@ import XCTest
 final class DemoModeTests: XCTestCase {
     private let clock = Date(timeIntervalSince1970: 1_790_000_000)
 
+    func testPastWatchThreadsHaveTheirOwnLocalizedReplies() async throws {
+        let server = DemoServer(now: clock, language: .french)
+        defer { server.stop() }
+        let client = server.makeClient()
+        for (suffix, word) in [("icons", "icônes"), ("welcome", "accueil")] {
+            let page = try await client.messages(threadId: "demo-thread-pixel-" + suffix)
+            let reply = try XCTUnwrap(page.messages.last)
+            XCTAssertEqual(page.activeLeafId, reply.id)
+            XCTAssertTrue(reply.text?.contains(word) == true)
+        }
+        let unknown = try await client.messages(threadId: "unknown")
+        XCTAssertTrue(unknown.messages.isEmpty)
+    }
+
     func testTheFixtureIsDeterministicAndGeneric() {
         let a = DemoServer(now: clock, chunkDelay: 0).fleet
         let b = DemoServer(now: clock, chunkDelay: 0).fleet
@@ -38,6 +52,17 @@ final class DemoModeTests: XCTestCase {
         let page = try await client.messages(threadId: "demo-thread-scout")
         XCTAssertEqual(page.messages.last?.id, "scout-approval")
         XCTAssertTrue(server.handledRequests.allSatisfy { $0.contains("/api/") })
+    }
+
+    func testDemoActivityPanelAndCodingHistoryLoadWithoutANetwork() async throws {
+        let server = DemoServer(now: clock, chunkDelay: 0)
+        defer { server.stop() }
+        let client = server.makeClient()
+        let panel = try await client.botActivity(botId: "demo-pixel")
+        XCTAssertEqual(panel, BotActivityList())
+        let history = try await client.botActivity(botId: "demo-pixel", filter: .coding)
+        XCTAssertEqual(history, BotActivityList())
+        XCTAssertEqual(server.respond(method: "GET", path: "/api/bots/missing/activity", body: nil).status, 404)
     }
 
     func testASendStreamsAReplyAndSettlesIt() async throws {

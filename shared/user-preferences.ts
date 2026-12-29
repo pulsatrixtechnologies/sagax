@@ -17,6 +17,9 @@ export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
 
+export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
+export const SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -71,8 +74,8 @@ export const USER_PREFERENCE_KEYS = [
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
-  "openmausbot.sidebarCollapsedSections.v1",
-  "openmausbot.sidebarSectionOrder.v1",
+  SIDEBAR_COLLAPSED_SECTIONS_KEY,
+  SIDEBAR_SECTION_ORDER_KEY,
   "openmausbot.sidebarAttentionPinned.v1",
   // what the person hid from their sidebar (src/lib/sidebar-hidden.ts)
   "sagax.sidebarHidden.v1",
@@ -264,4 +267,16 @@ export function cleanUserPreferences(input: unknown): UserPreferences {
     if (isUserPreferenceKey(key) && typeof value === "string" && value.length <= MAX_PREFERENCE_VALUE) out[key] = value;
   }
   return out;
+}
+
+export function parseStringList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
+      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
+    return [...new Set(parsed)].slice(0, 100);
+  } catch {
+    return [];
+  }
 }

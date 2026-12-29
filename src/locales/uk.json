@@ -2456,5 +2456,7 @@
   "approval.ruleCard.itShould": "Має: {behavior}",
   "approval.ruleCard.confirmSave": "Підтвердження збереже це правило для вас. Правилам організації «Спочатку питати» і «Відмовити» продовжує мати пріоритет.",
   "approval.ruleCard.confirmRemove": "Підтвердження вилучить це правило. Правилам організації «Спочатку питати» і «Відмовити» продовжує діяти.",
-  "approval.ruleCard.now": "Тепер: коли {scope} хоче: {sentence}"
+  "approval.ruleCard.now": "Тепер: коли {scope} хоче: {sentence}",
+  "approval.departments.busy": "Зачекайте, доки завершиться поточна робота, перш ніж перейменовувати відділ",
+  "approval.departments.roomBusy": "Зачекайте, доки кімната завершить роботу, перш ніж перейменовувати її відділ"
 }

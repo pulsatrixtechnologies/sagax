@@ -36,7 +36,7 @@ const fileSchema = z.object({ version: z.literal(1), teams: z.record(z.string(),
 
 export type PublishedTeam = z.output<typeof publishedTeamSchema>;
 
-function load(): Map<string, PublishedTeam> {
+export function readPublishedTeams(): Map<string, PublishedTeam> {
   const teams = new Map<string, PublishedTeam>();
   if (!existsSync(PUBLISHED_TEAMS_FILE)) return teams;
   try {
@@ -87,7 +87,7 @@ export function migratePublishedTeamEntries(
 export function migratePublishedTeamKeys(
   resolve: (name: string) => string | null,
 ): number {
-  const loaded = load();
+  const loaded = readPublishedTeams();
   if (!loaded.size) return 0;
   const { next, moved } = migratePublishedTeamEntries(loaded, resolve);
   if (moved) save(next);
@@ -96,7 +96,7 @@ export function migratePublishedTeamKeys(
 
 /** Prefer a stable section id; fall back to a legacy display-name key. */
 export function readPublishedTeam(section: string, sectionId?: string | null): PublishedTeam | null {
-  const teams = load();
+  const teams = readPublishedTeams();
   const id = sectionId?.trim();
   if (id && isSectionId(id)) {
     const byId = teams.get(id);
@@ -106,12 +106,21 @@ export function readPublishedTeam(section: string, sectionId?: string | null): P
 }
 
 export function writePublishedTeam(section: string, entry: PublishedTeam, sectionId?: string | null): void {
-  const teams = load();
+  const teams = readPublishedTeams();
   const id = sectionId?.trim();
   const key = id && isSectionId(id) ? id : section;
   teams.set(key, entry);
   // Drop a leftover name key once the record lives under the id.
   if (key !== section && teams.has(section)) teams.delete(section);
+  save(teams);
+}
+
+/** Save the name-keyed part of a solo plan together, including on undo. */
+export function updatePublishedDepartments(previous: string[], rows: { name: string; published?: PublishedTeam }[]) {
+  const teams = readPublishedTeams();
+  if (!previous.some(name => teams.has(name)) && !rows.some(row => row.published)) return;
+  for (const name of previous) teams.delete(name);
+  for (const row of rows) if (row.published) teams.set(row.name, row.published);
   save(teams);
 }
 
@@ -123,7 +132,7 @@ export function renamePublishedTeam(
   nextName: string | null,
   sectionId?: string | null,
 ): void {
-  const teams = load();
+  const teams = readPublishedTeams();
   const id = sectionId?.trim();
   const fromKey = id && isSectionId(id) && teams.has(id) ? id : name;
   const entry = teams.get(fromKey) ?? (id && isSectionId(id) ? teams.get(name) : undefined);

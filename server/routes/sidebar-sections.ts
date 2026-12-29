@@ -2,6 +2,7 @@
 import { isEmptyTeam, type TeamOccupancy } from "../../shared/team-occupancy.ts";
 import { z } from "zod";
 import { botListBound } from "../bots/workspace-bot-limit.ts";
+import type { DepartmentLayoutReport } from "../../shared/team-setup.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import type { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
@@ -15,7 +16,12 @@ const createSidebarSectionSchema = (bound: number) => z.object({
   botIds: z.array(z.string().regex(/^[\w-]+$/)).max(bound).default([]),
 }).strict();
 
+const layoutReportSchema = z.object({ at: z.number().finite(), device: z.string().regex(/^[\w-]{1,64}$/), edited: z.boolean() }).strict();
+
 export interface SidebarSectionsRouteDeps {
+  /** Solo only (#11180): a device says its departments were changed by hand
+   * since the latest department plan. */
+  reportLayout?(report: DepartmentLayoutReport): void;
   sections(): readonly string[];
   /** #2045: the teams this caller may see and manage (their own on an
    * organization server). Every other team answers as if it did not exist. */
@@ -143,6 +149,13 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       if (nextName === null) deps.onSectionRemoved?.(section, auth);
       else deps.onSectionRenamed?.(section, nextName, auth);
       return json(res, 200, { sections: listed() });
+    }
+    if (method === "PUT" && path === "/api/sidebar-sections" && url.searchParams.get("layout") === "1") {
+      if (!deps.reportLayout) return json(res, 404, { error: "This server keeps the layout itself" });
+      const parsed = layoutReportSchema.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Provide at, device and edited" });
+      deps.reportLayout(parsed.data);
+      return json(res, 200, { ok: true });
     }
     if (method === "PUT" && path === "/api/sidebar-sections") {
       const section = url.searchParams.get("section")?.trim();

@@ -2710,5 +2710,7 @@
   "approval.ruleCard.itShould": "应当：{behavior}",
   "approval.ruleCard.confirmSave": "确认后将为你保存这条规则。组织的「先询问」和「拒绝」规则仍然优先。",
   "approval.ruleCard.confirmRemove": "确认后将移除这条规则。组织的「先询问」和「拒绝」规则仍然适用。",
-  "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}"
+  "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}",
+  "approval.departments.busy": "请等待进行中的工作完成后再重命名部门",
+  "approval.departments.roomBusy": "请等待房间的工作完成后再重命名其部门"
 }

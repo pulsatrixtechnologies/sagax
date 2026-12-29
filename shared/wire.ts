@@ -1946,7 +1946,7 @@ export interface ThreadReadsResponse {
   self: string | null;
 }
 export type ServerFrame =
-  | { kind: "sections"; sections: string[] }
+  | { kind: "sections"; sections: string[]; departmentPlans?: import("./team-setup.ts").AppliedDepartmentPlan[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
   | { kind: "message"; threadId: string; message: WireMessage }
   | { kind: "message.patch"; threadId: string; message: WireMessage }

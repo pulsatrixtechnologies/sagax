@@ -199,6 +199,15 @@ describe("team creation with every optional field filled in", () => {
     expect(calls[0].body.modelSelection).toEqual({ instanceId: "codex", model: "gpt-5" });
   });
 
+  it("passes a department-only plan when a strict engine fills optional fields with null", async () => {
+    const calls: Array<{ path: string; body: any }> = [];
+    const plan = { reason: "Organize", sectionOrder: ["Studio"] };
+    await callTool("propose_team_setup", {
+      ...plan, operations: null, newTeams: null, renameTeams: null, deleteEmptyTeams: null, undoDepartments: null,
+    }, recording(calls, { state: "pending" }));
+    expect(calls[0].body.plan).toEqual(plan);
+  });
+
   it("propose_team_setup drops null optional fields but keeps an empty description", async () => {
     const calls: Array<{ path: string; body: any }> = [];
     await callTool("propose_team_setup", {
